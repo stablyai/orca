@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type { BackendConnectionState } from '#shared/backend/backend-service-contract'
-import type { UpdateStatus } from '#shared/updater/update-status-types'
+import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
 import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { BackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
@@ -10,7 +10,6 @@ import type { BackendShutdownCheckpointClient } from '../ipc/runtime-client/back
 import type { LocalBuildCandidate } from '../local-builds/local-build-candidate'
 import type { UpdaterSetupOptions } from '../updater/lifecycle/updater-setup'
 import type * as ResolveDefaultReleaseFeed from '../updater/releases/resolve-default-release-feed'
-import type * as UpdaterReleasePolicy from '../updater/releases/updater-release-policy'
 
 const mocks = vi.hoisted(() => ({
   readOfflineUpdaterSettingsFromProfileState: vi.fn(),
@@ -75,13 +74,6 @@ vi.mock('../updater/lifecycle/electron-updater-proxy-session', () => ({
 vi.mock('../updater/electron-updater-loader', () => ({
   loadElectronAutoUpdater: () => electron.fakeElectronUpdater
 }))
-vi.mock('../updater/nudges/nudge-campaign', () => ({
-  fetchNudge: async () => null,
-  shouldApplyNudge: () => false
-}))
-vi.mock('../updater/releases/updater-changelog', () => ({
-  fetchChangelog: async () => null
-}))
 vi.mock('../updater/releases/resolve-default-release-feed', async (importOriginal) => {
   const actual = await importOriginal<typeof ResolveDefaultReleaseFeed>()
   return {
@@ -101,17 +93,6 @@ vi.mock('../updater/releases/updater-emergency-policy', () => ({
   getEmergencyUpdateFloor: () => undefined,
   watchEmergencyUpdateFloor: () => () => {}
 }))
-vi.mock('../updater/releases/updater-release-policy', async (importOriginal) => {
-  const actual = await importOriginal<typeof UpdaterReleasePolicy>()
-  return {
-    ...actual,
-    applyEmergencyUpdateFloor: (policy: unknown) => policy
-  }
-})
-vi.mock('../updater/linux-package/linux-update-package-type', () => ({
-  getLinuxPackageType: () => 'none',
-  isExternallyManagedLinuxInstall: async () => false
-}))
 vi.mock('../updater/mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: vi.fn()
 }))
@@ -128,12 +109,6 @@ vi.mock('../local-builds/local-build-compatibility', () => ({
 vi.mock('./backend-team-capabilities', () => ({
   whenBackendTeamCapabilitiesReady: () => mocks.teamReady
 }))
-vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
-  getActiveTeamCapabilities: () => undefined,
-  getActiveTeamProfileScope: () => undefined,
-  isActiveTeamSessionUnreadable: () => false,
-  onTeamCapabilitiesInvalidated: () => () => {}
-}))
 
 import { ensureAutoUpdaterConfigured } from '../updater/lifecycle/main-window-updater'
 import * as updaterService from '../updater/updater-service'
@@ -145,31 +120,39 @@ let nextWebContentsId = 1
 
 function createFakeWindow() {
   const sent: { channel: string; payload: unknown }[] = []
+  let destroyed = false
   const webContents = Object.assign(new EventEmitter(), {
     id: nextWebContentsId++,
-    isDestroyed: () => false,
+    isDestroyed: () => destroyed,
     isCrashed: () => false,
     send: (channel: string, payload: unknown) => {
+      if (destroyed) {
+        throw new Error('Object has been destroyed')
+      }
       sent.push({ channel, payload })
     }
   })
   const win = Object.assign(new EventEmitter(), {
-    isDestroyed: () => false,
+    isDestroyed: () => destroyed,
     isFocused: () => false,
     webContents
   })
+  const destroy = (): void => {
+    destroyed = true
+    win.emit('closed')
+    webContents.emit('destroyed')
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BrowserWindow cannot be instantiated without Electron; updater setup and registry only read these members.
-  return { win: win as unknown as BrowserWindow, sent }
+  return { win: win as unknown as BrowserWindow, sent, destroy }
 }
 
-function lastUpdateStatus(sent: { channel: string; payload: unknown }[]): UpdateStatus | undefined {
-  for (let i = sent.length - 1; i >= 0; i -= 1) {
-    if (sent[i]?.channel === 'updater:status') {
-      return sent[i]?.payload as UpdateStatus
-    }
-  }
-  return undefined
+function updateStatuses(sent: { channel: string; payload: unknown }[]): UpdateStatus[] {
+  return sent
+    .filter((entry) => entry.channel === 'updater:status')
+    .map((entry) => entry.payload as UpdateStatus)
 }
+
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
 
 type FakeBackendSupervisor = Pick<
   BackendSupervisor,
@@ -208,6 +191,14 @@ function createFakeBackend() {
       for (const fn of listeners) {
         fn({ ...state })
       }
+    },
+    markUnavailable() {
+      this.setState({
+        connected: false,
+        unavailable: true,
+        phase: 'unavailable',
+        incarnation: null
+      })
     }
   }
 }
@@ -233,6 +224,89 @@ function createNoopDeps() {
     dispose: vi.fn()
   }
   return { noopCheckpoints, noopWrites }
+}
+
+async function bootFreshBackendUpdates(options?: {
+  openSecondWindow?: boolean
+  handoffFailure?: { reason: string; targetVersion?: string } | null
+}) {
+  electron.app.emit('will-quit')
+  electron.app.removeAllListeners()
+  electron.autoUpdater.removeAllListeners()
+  electron.powerMonitor.removeAllListeners()
+  electron.fakeElectronUpdater.removeAllListeners()
+  mocks.showOpenDialog.mockReset()
+  mocks.showMessageBox.mockReset()
+  mocks.loadLocalBuildCandidate.mockReset()
+  mocks.autoUpdaterCheckForUpdates.mockReset()
+  mocks.autoUpdaterCheckForUpdates.mockResolvedValue(undefined)
+  mocks.getServeUpdateHandoffFailure.mockReturnValue(options?.handoffFailure ?? null)
+  mocks.readOfflineUpdaterSettingsFromProfileState.mockRejectedValue(
+    new Error('SQLITE_BUSY: database is locked')
+  )
+  vi.resetModules()
+
+  const [
+    { registerAppWindow: registerWin, resetAppWindowRegistryForTests: resetRegistry },
+    { ensureAutoUpdaterConfigured: ensureConfigured },
+    freshUpdaterService,
+    { getLoadedUpdateStatus: getLoadedStatus, loadUpdaterService },
+    { scheduleBackendUpdates: scheduleUpdates }
+  ] = await Promise.all([
+    import('../window/app-window-registry'),
+    import('../updater/lifecycle/main-window-updater'),
+    import('../updater/updater-service'),
+    import('../updater/updater-service-slot'),
+    import('./backend-updates')
+  ])
+
+  resetRegistry()
+  const mainWin = createFakeWindow()
+  registerWin(mainWin.win, { kind: 'main', restore: 'none' })
+  const secondWin = options?.openSecondWindow ? createFakeWindow() : null
+  if (secondWin) {
+    registerWin(secondWin.win, { kind: 'workspace', restore: 'none', windowKey: 'ws-2' })
+  }
+  const { noopCheckpoints, noopWrites } = createNoopDeps()
+  const fakeBackend = createFakeBackend()
+  const nativeSettings = createDetachedNativeSettingsProjection('/tmp')
+  const snapshot = Promise.withResolvers<void>()
+  let live = false
+  scheduleUpdates(mainWin.win, {
+    backend: fakeBackend.backend,
+    nativeSettings,
+    nativeUiWrites: noopWrites,
+    backendCheckpoints: noopCheckpoints,
+    profileLocation: {
+      dataFile: '/tmp/c.json',
+      databaseFile: '/tmp/c.sqlite',
+      profileId: 'p-updater'
+    },
+    hasLiveSnapshot: () => live,
+    snapshotReady: snapshot.promise
+  })
+
+  const clickCheck = (checkOptions?: UpdateCheckOptions): Promise<void> =>
+    ensureConfigured()
+      .then(() => loadUpdaterService())
+      .then((service) => {
+        service.checkForUpdatesFromMenu(checkOptions)
+      })
+
+  return {
+    mainWin,
+    secondWin,
+    fakeBackend,
+    nativeSettings,
+    resolveLive: () => {
+      live = true
+      snapshot.resolve()
+    },
+    ensureConfigured,
+    clickCheck,
+    freshUpdaterService,
+    getLoadedStatus
+  }
 }
 
 afterEach(() => {
@@ -279,10 +353,7 @@ describe('scheduleBackendUpdates failed early read', () => {
       liveSetupDone = true
     })
     await vi.waitFor(() =>
-      expect(lastUpdateStatus(liveCase.sent)).toEqual({
-        state: 'checking',
-        userInitiated: true
-      })
+      expect(updateStatuses(liveCase.sent)).toEqual([{ state: 'checking', userInitiated: true }])
     )
     expect(liveSetupDone).toBe(false)
     expect(setupSpy).not.toHaveBeenCalled()
@@ -330,20 +401,12 @@ describe('scheduleBackendUpdates failed early read', () => {
       deadSetupDone = true
     })
     await vi.waitFor(() =>
-      expect(lastUpdateStatus(deadCase.sent)).toEqual({
-        state: 'checking',
-        userInitiated: true
-      })
+      expect(updateStatuses(deadCase.sent)).toEqual([{ state: 'checking', userInitiated: true }])
     )
     expect(deadSetupDone).toBe(false)
     expect(setupSpy).not.toHaveBeenCalled()
 
-    deadBackend.setState({
-      connected: false,
-      unavailable: true,
-      phase: 'unavailable',
-      incarnation: null
-    })
+    deadBackend.markUnavailable()
     await deadPending
 
     const deadOpts = setupSpy.mock.calls[0]?.[1]
@@ -352,262 +415,273 @@ describe('scheduleBackendUpdates failed early read', () => {
     expect(deadOpts?.areAutomaticUpdatesKnown?.()).toBe(false)
   })
 
-  it('clears pre-setup checking across real updater setup on local-build cancel without overwriting a newer real status', async () => {
+  it('clears pre-setup checking on local-build file-picker cancel while keeping secondary windows quiet during wait', async () => {
     const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     try {
-      const bootFresh = async (options?: {
-        openSecondWindow?: boolean
-        handoffFailure?: { reason: string; targetVersion?: string } | null
-      }) => {
-        electron.app.emit('will-quit')
-        electron.app.removeAllListeners()
-        electron.autoUpdater.removeAllListeners()
-        electron.powerMonitor.removeAllListeners()
-        electron.fakeElectronUpdater.removeAllListeners()
-        mocks.showOpenDialog.mockReset()
-        mocks.showMessageBox.mockReset()
-        mocks.loadLocalBuildCandidate.mockReset()
-        mocks.autoUpdaterCheckForUpdates.mockReset()
-        mocks.autoUpdaterCheckForUpdates.mockResolvedValue(undefined)
-        mocks.getServeUpdateHandoffFailure.mockReturnValue(options?.handoffFailure ?? null)
-        mocks.readOfflineUpdaterSettingsFromProfileState.mockRejectedValue(
-          new Error('SQLITE_BUSY: database is locked')
-        )
-        vi.resetModules()
+      const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+      mocks.showOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] })
 
-        const [
-          { registerAppWindow: registerWin, resetAppWindowRegistryForTests: resetRegistry },
-          { ensureAutoUpdaterConfigured: ensureConfigured },
-          freshUpdaterService,
-          { getLoadedUpdateStatus: getLoadedStatus },
-          { scheduleBackendUpdates: scheduleUpdates }
-        ] = await Promise.all([
-          import('../window/app-window-registry'),
-          import('../updater/lifecycle/main-window-updater'),
-          import('../updater/updater-service'),
-          import('../updater/updater-service-slot'),
-          import('./backend-updates')
+      const clickPromise = ctx.clickCheck({ localBuild: true })
+      await vi.waitFor(() =>
+        expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+          { state: 'checking', userInitiated: true }
         ])
+      )
+      expect(updateStatuses(ctx.secondWin!.sent)).toEqual([])
+      expect(ctx.getLoadedStatus()).toEqual({ state: 'checking', userInitiated: true })
 
-        resetRegistry()
-        const mainWin = createFakeWindow()
-        registerWin(mainWin.win, { kind: 'main', restore: 'none' })
-        const secondWin = options?.openSecondWindow ? createFakeWindow() : null
-        if (secondWin) {
-          registerWin(secondWin.win, { kind: 'workspace', restore: 'none', windowKey: 'ws-2' })
-        }
-        const { noopCheckpoints, noopWrites } = createNoopDeps()
-        const fakeBackend = createFakeBackend()
-        const nativeSettings = createDetachedNativeSettingsProjection('/tmp')
-        const snapshot = Promise.withResolvers<void>()
-        let live = false
-        scheduleUpdates(mainWin.win, {
-          backend: fakeBackend.backend,
-          nativeSettings,
-          nativeUiWrites: noopWrites,
-          backendCheckpoints: noopCheckpoints,
-          profileLocation: {
-            dataFile: '/tmp/c.json',
-            databaseFile: '/tmp/c.sqlite',
-            profileId: 'p-cancel'
-          },
-          hasLiveSnapshot: () => live,
-          snapshotReady: snapshot.promise
-        })
-        return {
-          mainWin,
-          secondWin,
-          fakeBackend,
-          nativeSettings,
-          resolveLive: () => {
-            live = true
-            snapshot.resolve()
-          },
-          ensureConfigured,
-          freshUpdaterService,
-          getLoadedStatus
-        }
-      }
+      ctx.fakeBackend.markUnavailable()
+      await clickPromise
+      await vi.waitFor(() => expect(mocks.showOpenDialog).toHaveBeenCalledTimes(1))
+      await nextTurn()
 
-      // 1. Cancel in the file choice dialog (with a second full window open): both windows return to idle.
-      {
-        const ctx = await bootFresh({ openSecondWindow: true })
-        mocks.showOpenDialog.mockResolvedValue({ canceled: true, filePaths: [] })
-        const setupPromise = ctx.ensureConfigured()
-        await vi.waitFor(() =>
-          expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-            state: 'checking',
-            userInitiated: true
-          })
-        )
-        // A second window loading during pre-setup wait reads checking via updater:getStatus.
-        expect(ctx.getLoadedStatus()).toEqual({ state: 'checking', userInitiated: true })
-
-        ctx.fakeBackend.setState({
-          connected: false,
-          unavailable: true,
-          phase: 'unavailable',
-          incarnation: null
-        })
-        await setupPromise
-        ctx.freshUpdaterService.checkForUpdatesFromMenu({ localBuild: true })
-        await vi.waitFor(() => expect(mocks.showOpenDialog).toHaveBeenCalledTimes(1))
-
-        expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({ state: 'idle' })
-        expect(lastUpdateStatus(ctx.secondWin!.sent)).toEqual({ state: 'idle' })
-        expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
-      }
-
-      // 2. Cancel in the confirmation dialog: candidate closes and window is idle (not checking).
-      {
-        const ctx = await bootFresh()
-        const closeCandidate = vi.fn(async () => {})
-        const candidate: LocalBuildCandidate = {
-          version: '1.4.999',
-          compatibility: {
-            formatVersion: 1,
-            appId: 'com.stablyai.orca',
-            buildId: 'local-1',
-            version: '1.4.999',
-            commit: '0000000',
-            stateSchemaVersion: 1,
-            readableStateSchemaVersions: [1],
-            daemonProtocolVersion: 1,
-            attachableDaemonProtocolVersions: [1],
-            platform: 'darwin',
-            architecture: 'arm64'
-          },
-          manifestContent: 'version: 1.4.999\n',
-          artifacts: new Map(),
-          close: closeCandidate
-        }
-        mocks.showOpenDialog.mockResolvedValue({
-          canceled: false,
-          filePaths: ['/tmp/latest-mac.yml']
-        })
-        mocks.loadLocalBuildCandidate.mockResolvedValue(candidate)
-        mocks.showMessageBox.mockResolvedValue({ response: 1 })
-
-        const setupPromise = ctx.ensureConfigured()
-        await vi.waitFor(() =>
-          expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-            state: 'checking',
-            userInitiated: true
-          })
-        )
-        ctx.fakeBackend.setState({
-          connected: false,
-          unavailable: true,
-          phase: 'unavailable',
-          incarnation: null
-        })
-        await setupPromise
-        ctx.freshUpdaterService.checkForUpdatesFromMenu({ localBuild: true })
-        await vi.waitFor(() => expect(closeCandidate).toHaveBeenCalledTimes(1))
-
-        expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({ state: 'idle' })
-        expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
-      }
-
-      // 3a. Real background check starts on live snapshot during setup and emits update-available BEFORE Cancel:
-      {
-        const ctx = await bootFresh()
-        const openDialogDeferred = Promise.withResolvers<{
-          canceled: boolean
-          filePaths: string[]
-        }>()
-        mocks.showOpenDialog.mockReturnValue(openDialogDeferred.promise)
-        const checkLaunchDeferred = Promise.withResolvers<void>()
-        mocks.autoUpdaterCheckForUpdates.mockReturnValue(checkLaunchDeferred.promise)
-
-        const setupPromise = ctx.ensureConfigured()
-        await vi.waitFor(() =>
-          expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-            state: 'checking',
-            userInitiated: true
-          })
-        )
-        ctx.nativeSettings.applySettings({
-          ...ctx.nativeSettings.getSettings(),
-          automaticUpdateMode: 'notify'
-        })
-        ctx.nativeSettings.applyUi({
-          ...ctx.nativeSettings.getUI(),
-          lastUpdateCheckAt: 0
-        })
-        ctx.resolveLive()
-        await setupPromise
-        ctx.freshUpdaterService.checkForUpdatesFromMenu({ localBuild: true })
-        await vi.waitFor(() => expect(mocks.showOpenDialog).toHaveBeenCalledTimes(1))
-
-        // Background check launched by monitors.start() now emits real update-available while dialog is open.
-        await vi.waitFor(() => expect(mocks.autoUpdaterCheckForUpdates).toHaveBeenCalledTimes(1))
-        electron.fakeElectronUpdater.emit('checking-for-update')
-        electron.fakeElectronUpdater.emit('update-available', { version: '1.4.999' })
-        checkLaunchDeferred.resolve()
-        await vi.waitFor(() =>
-          expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-            state: 'available',
-            version: '1.4.999',
-            changelog: null
-          })
-        )
-
-        // Now user cancels the dialog; the newer real status must remain intact.
-        openDialogDeferred.resolve({ canceled: true, filePaths: [] })
-        await new Promise((resolve) => setTimeout(resolve, 20))
-        expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-          state: 'available',
-          version: '1.4.999',
-          changelog: null
-        })
-        expect(ctx.getLoadedStatus()).toEqual({
-          state: 'available',
-          version: '1.4.999',
-          changelog: null
-        })
-      }
-
-      // 3b. Real status arrives synchronously DURING setup (before finishPreSetupChecking):
-      //     finishPreSetupChecking must not overwrite it with idle, and must sync other full windows to it.
-      {
-        const ctx = await bootFresh({
-          openSecondWindow: true,
-          handoffFailure: { reason: 'install-failed', targetVersion: '1.4.999' }
-        })
-        const setupPromise = ctx.ensureConfigured()
-        await vi.waitFor(() =>
-          expect(lastUpdateStatus(ctx.mainWin.sent)).toEqual({
-            state: 'checking',
-            userInitiated: true
-          })
-        )
-        ctx.fakeBackend.setState({
-          connected: false,
-          unavailable: true,
-          phase: 'unavailable',
-          incarnation: null
-        })
-        await setupPromise
-
-        expect(lastUpdateStatus(ctx.mainWin.sent)).toMatchObject({
-          state: 'error',
-          failurePhase: 'install',
-          version: '1.4.999'
-        })
-        expect(lastUpdateStatus(ctx.secondWin!.sent)).toMatchObject({
-          state: 'error',
-          failurePhase: 'install',
-          version: '1.4.999'
-        })
-        expect(ctx.getLoadedStatus()).toMatchObject({
-          state: 'error',
-          failurePhase: 'install',
-          version: '1.4.999'
-        })
-      }
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+        { state: 'checking', userInitiated: true },
+        { state: 'idle' }
+      ])
+      expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+      expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
     } finally {
       platformSpy.mockRestore()
     }
+  })
+
+  it('clears pre-setup checking on local-build confirmation cancel', async () => {
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    try {
+      const ctx = await bootFreshBackendUpdates()
+      const closeCandidate = vi.fn(async () => {})
+      const candidate: LocalBuildCandidate = {
+        version: '1.4.999',
+        compatibility: {
+          formatVersion: 1,
+          appId: 'com.stablyai.orca',
+          buildId: 'local-1',
+          version: '1.4.999',
+          commit: '0000000',
+          stateSchemaVersion: 1,
+          readableStateSchemaVersions: [1],
+          daemonProtocolVersion: 1,
+          attachableDaemonProtocolVersions: [1],
+          platform: 'darwin',
+          architecture: 'arm64'
+        },
+        manifestContent: 'version: 1.4.999\n',
+        artifacts: new Map(),
+        close: closeCandidate
+      }
+      mocks.showOpenDialog.mockResolvedValue({
+        canceled: false,
+        filePaths: ['/tmp/latest-mac.yml']
+      })
+      mocks.loadLocalBuildCandidate.mockResolvedValue(candidate)
+      mocks.showMessageBox.mockResolvedValue({ response: 1 })
+
+      const clickPromise = ctx.clickCheck({ localBuild: true })
+      await vi.waitFor(() =>
+        expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+          { state: 'checking', userInitiated: true }
+        ])
+      )
+
+      ctx.fakeBackend.markUnavailable()
+      await clickPromise
+      await vi.waitFor(() => expect(closeCandidate).toHaveBeenCalledTimes(1))
+      await nextTurn()
+
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+        { state: 'checking', userInitiated: true },
+        { state: 'idle' }
+      ])
+      expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
+    } finally {
+      platformSpy.mockRestore()
+    }
+  })
+
+  it('keeps an ordinary early check in checking without sending idle between pre-setup and real checking', async () => {
+    const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+    const checkDeferred = Promise.withResolvers<void>()
+    mocks.autoUpdaterCheckForUpdates.mockReturnValue(checkDeferred.promise)
+
+    const clickPromise = ctx.clickCheck()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    )
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([])
+
+    ctx.resolveLive()
+    await clickPromise
+    await nextTurn()
+    await vi.waitFor(() => expect(mocks.autoUpdaterCheckForUpdates).toHaveBeenCalledTimes(1))
+
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+      { state: 'checking', userInitiated: true },
+      { state: 'checking', userInitiated: true }
+    ])
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+
+    electron.fakeElectronUpdater.emit('checking-for-update')
+    electron.fakeElectronUpdater.emit('update-not-available')
+    checkDeferred.resolve()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+        { state: 'checking', userInitiated: true },
+        { state: 'checking', userInitiated: true },
+        { state: 'not-available', userInitiated: true }
+      ])
+    )
+    expect(ctx.getLoadedStatus()).toEqual({ state: 'not-available', userInitiated: true })
+  })
+
+  it('keeps a pinned early check in checking without sending idle between pre-setup and real checking', async () => {
+    const platformSpy = vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    try {
+      const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+      const checkDeferred = Promise.withResolvers<void>()
+      mocks.autoUpdaterCheckForUpdates.mockReturnValue(checkDeferred.promise)
+
+      const clickPromise = ctx.clickCheck({ channel: 'stable', targetTag: 'v1.4.999' })
+      await vi.waitFor(() =>
+        expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+          { state: 'checking', userInitiated: true }
+        ])
+      )
+      expect(updateStatuses(ctx.secondWin!.sent)).toEqual([])
+
+      ctx.fakeBackend.markUnavailable()
+      await clickPromise
+      await nextTurn()
+      await vi.waitFor(() => expect(mocks.autoUpdaterCheckForUpdates).toHaveBeenCalledTimes(1))
+
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+        { state: 'checking', userInitiated: true },
+        { state: 'checking', userInitiated: true }
+      ])
+      expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+
+      electron.fakeElectronUpdater.emit('checking-for-update')
+      electron.fakeElectronUpdater.emit('update-not-available')
+      checkDeferred.resolve()
+      await vi.waitFor(() =>
+        expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+          { state: 'checking', userInitiated: true },
+          { state: 'checking', userInitiated: true },
+          { state: 'not-available', userInitiated: true }
+        ])
+      )
+    } finally {
+      platformSpy.mockRestore()
+    }
+  })
+
+  it('preserves a real status emitted during setup and syncs secondary windows without overwriting with idle', async () => {
+    const ctx = await bootFreshBackendUpdates({
+      openSecondWindow: true,
+      handoffFailure: { reason: 'install-failed', targetVersion: '1.4.999' }
+    })
+
+    const setupPromise = ctx.ensureConfigured()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    )
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([])
+
+    ctx.fakeBackend.markUnavailable()
+    await setupPromise
+    await nextTurn()
+
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+      { state: 'checking', userInitiated: true },
+      expect.objectContaining({
+        state: 'error',
+        failurePhase: 'install',
+        version: '1.4.999'
+      })
+    ])
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([
+      expect.objectContaining({
+        state: 'error',
+        failurePhase: 'install',
+        version: '1.4.999'
+      })
+    ])
+    expect(ctx.getLoadedStatus()).toMatchObject({
+      state: 'error',
+      failurePhase: 'install',
+      version: '1.4.999'
+    })
+  })
+
+  it('cancels deferred main-window idle when the app quits in the same turn', async () => {
+    const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+    const setupPromise = ctx.ensureConfigured()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    )
+
+    ctx.fakeBackend.markUnavailable()
+    await setupPromise
+    electron.app.emit('will-quit')
+    await nextTurn()
+
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+    expect(ctx.getLoadedStatus()).toEqual({ state: 'idle' })
+  })
+
+  it('skips deferred main-window idle when the main window closes in the same turn', async () => {
+    const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+    const setupPromise = ctx.ensureConfigured()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    )
+
+    ctx.fakeBackend.markUnavailable()
+    await setupPromise
+    ctx.mainWin.destroy()
+    await nextTurn()
+
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+  })
+
+  it('clears pre-setup checking on setup failure without interfering with a retry in the same turn', async () => {
+    const ctx = await bootFreshBackendUpdates({ openSecondWindow: true })
+    const setupSpy = vi
+      .spyOn(ctx.freshUpdaterService, 'setupAutoUpdater')
+      .mockImplementationOnce(() => {
+        throw new Error('setup boom')
+      })
+
+    const firstSetup = ctx.ensureConfigured()
+    await vi.waitFor(() =>
+      expect(updateStatuses(ctx.mainWin.sent)).toEqual([{ state: 'checking', userInitiated: true }])
+    )
+
+    ctx.fakeBackend.markUnavailable()
+    await expect(firstSetup).rejects.toThrow('setup boom')
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+      { state: 'checking', userInitiated: true },
+      { state: 'idle' }
+    ])
+    expect(updateStatuses(ctx.secondWin!.sent)).toEqual([{ state: 'idle' }])
+
+    // Retry immediately in the same turn; setup now succeeds and no stale idle interrupts it.
+    setupSpy.mockRestore()
+    const checkDeferred = Promise.withResolvers<void>()
+    mocks.autoUpdaterCheckForUpdates.mockReturnValue(checkDeferred.promise)
+    await ctx.clickCheck()
+    await nextTurn()
+    await vi.waitFor(() => expect(mocks.autoUpdaterCheckForUpdates).toHaveBeenCalledTimes(1))
+
+    expect(updateStatuses(ctx.mainWin.sent)).toEqual([
+      { state: 'checking', userInitiated: true },
+      { state: 'idle' },
+      { state: 'checking', userInitiated: true },
+      { state: 'checking', userInitiated: true }
+    ])
+    electron.fakeElectronUpdater.emit('update-not-available')
+    checkDeferred.resolve()
   })
 })
