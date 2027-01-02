@@ -91,6 +91,7 @@ function registerFullWindow(id: number, windowKey: string) {
     id,
     mainFrame,
     isDestroyed: () => false,
+    getType: () => 'window',
     getURL: () => 'http://localhost:5173/index.html',
     isLoadingMainFrame: () => false,
     send: vi.fn()

@@ -321,6 +321,7 @@ export function PendingBrowserAnnotationCard({
           }}
         />
         <BrowserAnnotationImageStrip
+          worktreeId={worktreeId}
           images={images}
           onRemove={(id) => {
             removeImage(id)

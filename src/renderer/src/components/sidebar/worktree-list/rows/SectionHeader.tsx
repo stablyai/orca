@@ -127,11 +127,11 @@ export function renderWorktreeSectionHeaderRow(
       ref={args.measureVirtualRowElement}
       className={cn(
         'left-0 right-0',
-        // Why: drop the inter-group spacer once the header pins so it sits flush at top (see getActiveStickyHeaderIndexForScroll).
+        // Why: a pinned header's spacer is its margin, so it sits flush at top (see getStickyHeaderRowProps).
         args.hasHeaderTopSpacing && !isActiveStickyHeader && 'pt-1',
         isActiveStickyHeader
           ? cn(
-              'sticky z-20 bg-worktree-sidebar',
+              'sticky z-20 self-start bg-worktree-sidebar [grid-area:1/1]',
               // Why: when a host card is pinned, the group tier pins flush beneath it, not at the viewport top.
               args.hasStickyHost ? 'top-[35px]' : '-top-px'
             )
@@ -141,7 +141,8 @@ export function renderWorktreeSectionHeaderRow(
         vItem,
         isActiveStickyHeader,
         args.stickyPush,
-        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + GROUP_HEADER_ROW_HEIGHT,
+        args.hasHeaderTopSpacing
       )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>

@@ -57,7 +57,9 @@ export function assertProfileStateDocumentRevision(
   if (revision > profileRevision) {
     throw new ProfileStateDocumentCorruptionError(
       `Profile state document revision ${revision} exceeds profile revision ${profileRevision}`,
-      domain
+      domain,
+      revision,
+      profileRevision
     )
   }
 }

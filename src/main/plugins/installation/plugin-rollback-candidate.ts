@@ -5,7 +5,7 @@ import { readPluginCurrentPointer, readPluginRolledBackFrom } from './plugin-cur
 import { readPluginManifestText } from '../artifacts/plugin-manifest-file'
 import { PLUGIN_CONTENT_HASH_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
 
-export type PluginRollbackCandidate =
+type PluginRollbackCandidate =
   | { ok: true; currentContentHash: string; contentHash: string }
   | { ok: false; error: string }
 

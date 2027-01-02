@@ -37,18 +37,47 @@ function cardKey(label: string, details: unknown) {
   )
 }
 
+type SavedReply = { label: string; text: string; structured: boolean }
+
+/** An assistant message as a reply; an async question or images match by their content too. */
+function savedReply(body: AgentJournalItemBody | undefined): SavedReply | undefined {
+  if (body?.kind !== 'message' || body.role !== 'assistant') {
+    return undefined
+  }
+  const block = body.blocks[0]
+  const label = block?.type === 'text' ? block.text : ''
+  const tool = body.blocks.find(
+    (block) => block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL
+  )
+  const details =
+    tool?.type === 'tool-call' ? tool.input : block?.type === 'image-ref' ? body.blocks : undefined
+  if (details) {
+    return { label, text: cardKey(label, details), structured: true }
+  }
+  return label ? { label, text: label, structured: false } : undefined
+}
+
+/** Whether the saved reply is the one the turn has at this slot, perhaps with one side cut short. */
+function continuesReply(
+  reply: Replay,
+  saved: SavedReply,
+  { live, active }: CodexRepliesRead,
+  cards: ReadonlyMap<string, Occurrences>
+): boolean {
+  if (reply.structured !== saved.structured) {
+    // The turn can name a card by its label alone.
+    return saved.structured && reply.text === saved.label && !cards.has(saved.text)
+  }
+  return (
+    reply.text === saved.text ||
+    (!saved.structured &&
+      ((!!active && reply.text.startsWith(saved.text)) ||
+        (!!live && saved.text.startsWith(reply.text))))
+  )
+}
+
 export function readCodexReplies({ db, prefix }: JournalSqlScope, request: CodexRepliesRead) {
-  const {
-    threadId,
-    turnId,
-    live,
-    active,
-    messages,
-    replies: input,
-    ordinal,
-    last,
-    cancelled
-  } = request
+  const { threadId, turnId, live, messages, replies: input, ordinal, last, cancelled } = request
   // Utility processes cannot receive a shared cancellation flag. Bound their scan locally.
   const deadline = performance.now() + 1_000
   const maxSlots = 16_384
@@ -100,40 +129,19 @@ export function readCodexReplies({ db, prefix }: JournalSqlScope, request: Codex
       // A hidden user message can leave a gap before a matching saved reply.
       direct.vacant = true
     }
-    if (body?.kind !== 'message' || body.role !== 'assistant') {
+    const saved = savedReply(body)
+    if (!saved) {
       return
     }
-    const block = body.blocks[0]
-    const label = block?.type === 'text' ? block.text : ''
-    const tool = body.blocks.find(
-      (block) => block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL
-    )
-    const details =
-      tool?.type === 'tool-call'
-        ? tool.input
-        : block?.type === 'image-ref'
-          ? body.blocks
-          : undefined
-    const structured = !!details
-    if (!label && !structured) {
-      return
-    }
+    const { label, text, structured } = saved
     const prior = original.get(lastPlain)
     if (!structured) {
       lastPlain = slot
     } else if (prior && slot === (prior.afterCards ?? lastPlain + 1)) {
       prior.afterCards = slot + 1
     }
-    const text = structured ? cardKey(label, details) : label
     // Reserve direct continuations before shifted matches can claim a separate async note.
-    if (
-      direct &&
-      ((direct.text === text && direct.structured === structured) ||
-        (structured && !direct.structured && direct.text === label && !cards.has(text)) ||
-        (!structured &&
-          !direct.structured &&
-          ((active && direct.text.startsWith(label)) || (live && label.startsWith(direct.text)))))
-    ) {
+    if (direct && continuesReply(direct, saved, request, cards)) {
       direct.slot = slot
       direct.preserve = structured || label.length >= direct.text.length
     } else {

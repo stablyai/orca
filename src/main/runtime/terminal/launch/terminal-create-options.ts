@@ -86,6 +86,8 @@ export type TerminalCreateOptions = {
   /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
   callerPaneKey?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
+  /** Main-internal: a person wrote `command`, as in a default tab; see `PtySpawnOptions`. */
+  userWroteCommand?: true
   telemetry?: WorktreeStartupLaunch['telemetry']
   /** Attribute host-built startupAgent launches by surface; missing/unknown surface becomes unknown. Ignore without startupAgent. */
   launchSource?: string

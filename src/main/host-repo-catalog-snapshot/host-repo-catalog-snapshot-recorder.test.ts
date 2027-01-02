@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
 import type { HostRepoCatalogSnapshot } from '#shared/execution-host/host-repo-catalog-snapshot'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { MobileProjectSectionCatalog } from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
+import { withSavedServerProjects } from '../runtime/sidebar-inputs/catalog/sidebar-project-catalog'
 import {
   listHostRepoCatalogSeeds,
   listHostRepoCatalogSnapshots,
@@ -10,10 +13,11 @@ import {
 it('keeps a paired server’s last project list for the next offline start', () => {
   const saved: Record<string, HostRepoCatalogSnapshot> = {}
   const store: HostRepoCatalogSnapshotStore = {
-    getHostRepoCatalogSnapshots: () => saved,
+    // Round-trip through JSON to match disk persistence across a desktop restart.
+    getHostRepoCatalogSnapshots: () => JSON.parse(JSON.stringify(saved)),
     setHostRepoCatalogSnapshot: (environmentId, snapshot) => {
       if (snapshot) {
-        saved[environmentId] = snapshot
+        saved[environmentId] = JSON.parse(JSON.stringify(snapshot))
       }
     }
   }
@@ -72,10 +76,11 @@ it('keeps a paired server’s last project list for the next offline start', () 
 it('retains a projectGroup.list answer received before the first repo.list without seeding early', () => {
   const saved: Record<string, HostRepoCatalogSnapshot> = {}
   const store: HostRepoCatalogSnapshotStore = {
-    getHostRepoCatalogSnapshots: () => saved,
+    // Round-trip through JSON to match disk persistence across a desktop restart.
+    getHostRepoCatalogSnapshots: () => JSON.parse(JSON.stringify(saved)),
     setHostRepoCatalogSnapshot: (environmentId, snapshot) => {
       if (snapshot) {
-        saved[environmentId] = snapshot
+        saved[environmentId] = JSON.parse(JSON.stringify(snapshot))
       }
     }
   }
@@ -129,4 +134,161 @@ it('retains a projectGroup.list answer received before the first repo.list witho
     { id: 'root-group', isCollapsed: true }
   ])
   expect(seed?.openWorkspacesOnly).toBe(true)
+})
+
+it('does not surface unopened repos or unreferenced groups from pre-upgrade snapshots lacking hiddenAt', async () => {
+  const group = (id: string, name: string, parentGroupId: string | null = null) => ({
+    id,
+    name,
+    parentPath: `/srv/${name}`,
+    parentGroupId,
+    createdFrom: 'folder-scan' as const,
+    tabOrder: 0,
+    isCollapsed: false,
+    color: null,
+    createdAt: 1,
+    updatedAt: 1
+  })
+  const executionHostId = toRuntimeExecutionHostId('env-legacy')
+  // Pre-upgrade snapshot written before hiddenAt was preserved: hidden-repo lacks hiddenAt.
+  const saved: Record<string, HostRepoCatalogSnapshot> = {
+    'env-legacy': {
+      repos: [
+        {
+          id: 'open-repo',
+          path: '/srv/open',
+          displayName: 'open',
+          badgeColor: '#fff',
+          addedAt: 1,
+          projectGroupId: 'child-group',
+          projectGroupOrder: 0
+        },
+        {
+          id: 'hidden-repo',
+          path: '/srv/hidden',
+          displayName: 'hidden',
+          badgeColor: '#fff',
+          addedAt: 2,
+          projectGroupId: 'hidden-group',
+          projectGroupOrder: 0
+        }
+      ],
+      projectGroups: [
+        group('root-group', 'Root'),
+        group('child-group', 'Child', 'root-group'),
+        group('hidden-group', 'Hidden Group')
+      ]
+    }
+  }
+  const store: HostRepoCatalogSnapshotStore = {
+    // Round-trip through JSON to match disk persistence across a desktop restart.
+    getHostRepoCatalogSnapshots: () => JSON.parse(JSON.stringify(saved)),
+    setHostRepoCatalogSnapshot: (environmentId, snapshot) => {
+      if (snapshot) {
+        saved[environmentId] = JSON.parse(JSON.stringify(snapshot))
+      }
+    }
+  }
+  const heldCatalog: MobileProjectSectionCatalog = {
+    repos: [
+      {
+        id: 'open-repo',
+        path: '/srv/open',
+        displayName: 'open',
+        badgeColor: '#fff',
+        executionHostId,
+        projectGroupId: 'child-group'
+      }
+    ],
+    projects: [],
+    setups: [],
+    projectOrderBy: 'manual',
+    projectGroups: []
+  }
+
+  // Pre-upgrade snapshot: unopened repos and unreferenced groups stay out, while held repos still get their ancestor groups.
+  const preUpgrade = await withSavedServerProjects(
+    heldCatalog,
+    { parts: { hostRepoCatalogSnapshots: store } },
+    async () => ['env-legacy']
+  )
+  expect(preUpgrade.repos.map((r) => r.id)).toEqual(['open-repo'])
+  expect(preUpgrade.projectGroups?.map((g) => g.id)).toEqual(['root-group', 'child-group'])
+
+  // A projectGroup.list before a fresh repo.list must not mark the old repo list as hiddenAt-aware.
+  recordHostRepoCatalogAnswer(store, { id: 'env-legacy' }, 'projectGroup.list', {
+    id: '1',
+    ok: true,
+    result: { groups: saved['env-legacy'].projectGroups },
+    _meta: { runtimeId: 'runtime-1' }
+  })
+  const afterGroupsOnly = await withSavedServerProjects(
+    heldCatalog,
+    { parts: { hostRepoCatalogSnapshots: store } },
+    async () => ['env-legacy']
+  )
+  expect(afterGroupsOnly.repos.map((r) => r.id)).toEqual(['open-repo'])
+  expect(afterGroupsOnly.projectGroups?.map((g) => g.id)).toEqual(['root-group', 'child-group'])
+
+  // Once a fresh repo.list is recorded, hiddenAt is preserved and offline supplementation includes full repos & groups.
+  recordHostRepoCatalogAnswer(store, { id: 'env-legacy' }, 'repo.list', {
+    id: '2',
+    ok: true,
+    result: {
+      repos: [
+        {
+          id: 'open-repo',
+          path: '/srv/open',
+          displayName: 'open',
+          badgeColor: '#fff',
+          addedAt: 1,
+          projectGroupId: 'child-group',
+          projectGroupOrder: 0
+        },
+        {
+          id: 'empty-visible-repo',
+          path: '/srv/visible',
+          displayName: 'visible',
+          badgeColor: '#fff',
+          addedAt: 2,
+          projectGroupId: 'root-group',
+          projectGroupOrder: 1
+        },
+        {
+          id: 'hidden-repo',
+          path: '/srv/hidden',
+          displayName: 'hidden',
+          badgeColor: '#fff',
+          addedAt: 3,
+          projectGroupId: 'hidden-group',
+          projectGroupOrder: 0,
+          hiddenAt: 1700000000000
+        }
+      ]
+    },
+    _meta: { runtimeId: 'runtime-1' }
+  })
+  const postUpgrade = await withSavedServerProjects(
+    heldCatalog,
+    { parts: { hostRepoCatalogSnapshots: store } },
+    async () => ['env-legacy']
+  )
+  expect(postUpgrade.repos.map(({ id, hiddenAt }) => ({ id, hiddenAt }))).toEqual([
+    { id: 'open-repo', hiddenAt: undefined },
+    { id: 'empty-visible-repo', hiddenAt: undefined },
+    { id: 'hidden-repo', hiddenAt: 1700000000000 }
+  ])
+  expect(postUpgrade.projectGroups?.map((g) => g.id)).toEqual([
+    'root-group',
+    'child-group',
+    'hidden-group'
+  ])
+
+  // Online servers do not get supplemented from disk.
+  const whileOnline = await withSavedServerProjects(
+    heldCatalog,
+    { parts: { hostRepoCatalogSnapshots: store } },
+    async () => []
+  )
+  expect(whileOnline).toBe(heldCatalog)
 })

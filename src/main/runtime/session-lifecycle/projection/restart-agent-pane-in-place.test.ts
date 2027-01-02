@@ -13,6 +13,7 @@ import {
   partialRuntimeStore,
   storeFolderWorkspace
 } from '../../construction/test-context/runtime-store-partial-fixture'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import {
@@ -356,16 +357,16 @@ it('resumes a custom Claude agent that only its status row names with its own ar
   const paneKey = `${TAB}:${LEAF}`
   delete store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![paneKey]
   expect(pty.launchConfig ?? null).toBeNull()
-  syncCustomCliProcessConfigs([
-    {
-      id: 'claude-opus',
-      name: 'Claude Opus',
-      command: 'claude',
-      args: ['--model', 'opus'],
-      env: { FOO: 'bar' },
-      hookPreset: 'claude-hooks'
-    }
-  ])
+  let harness: 'claude' | undefined
+  const config: CustomCliAgentConfig = {
+    id: 'claude-opus',
+    name: 'Claude Opus',
+    command: 'claude',
+    args: ['--model', 'opus'],
+    env: { FOO: 'bar' },
+    hookPreset: 'claude-hooks'
+  }
+  syncCustomCliProcessConfigs([config])
   vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockImplementation((key) =>
     key === paneKey
       ? [
@@ -373,6 +374,7 @@ it('resumes a custom Claude agent that only its status row names with its own ar
             state: 'done',
             prompt: '',
             agentType: 'claude-opus',
+            harness,
             paneKey,
             connectionId: null,
             receivedAt: 1,
@@ -383,10 +385,13 @@ it('resumes a custom Claude agent that only its status row names with its own ar
       : []
   )
 
-  const resumed = await runtime.parts.launches.paneRestartCommands.resolve(pty, {
-    agent: 'claude',
-    providerSession
-  })
+  const resolve = () =>
+    runtime.parts.launches.paneRestartCommands.resolve(pty, { agent: 'claude', providerSession })
+  const resumed = await resolve()
   expect(resumed?.command).toMatch(/^claude .*--model.*opus.*--resume.*conversation/)
   expect(resumed?.env).toMatchObject({ FOO: 'bar', ORCA_CUSTOM_CLI_AGENT_ID: 'claude-opus' })
+
+  harness = 'claude'
+  syncCustomCliProcessConfigs([{ ...config, hookPreset: 'none' }])
+  expect(await resolve()).toEqual(resumed)
 })

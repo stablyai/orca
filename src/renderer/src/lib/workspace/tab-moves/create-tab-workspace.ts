@@ -30,7 +30,7 @@ export async function moveTabToNewWorkspace(
 ): Promise<void> {
   const cancelled = (): boolean =>
     workspaceTabCanLeave(worktreeId, tabId)?.hostId !== from.hostId ||
-    tabMoveProject(from)?.id !== repoId
+    tabMoveProject(from, tabId)?.id !== repoId
   if (creating.has(tabId) || cancelled()) {
     return
   }

@@ -29,6 +29,19 @@ import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/manage
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 
+function isAdditionHere(
+  addition: ReturnType<typeof useAccountAddition>,
+  accountOwner: AccountsPaneSectionModel['accountOwner'],
+  target: Pick<AccountsPaneSectionModel['accountRuntime'], 'runtime' | 'wslDistro'>
+): boolean {
+  return accountOwner.kind === 'environment'
+    ? addition?.target.kind === 'environment' &&
+        addition.target.environmentId === accountOwner.environmentId
+    : addition?.target.kind === 'local' &&
+        addition.runtime.runtime === target.runtime &&
+        addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
+}
+
 export function useAddAccount(
   model: AccountsPaneSectionModel,
   provider: 'claude' | 'codex',
@@ -40,12 +53,7 @@ export function useAddAccount(
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
   const addition = useAccountAddition(provider)
   const remote = accountOwner.kind === 'environment'
-  const here = remote
-    ? addition?.target.kind === 'environment' &&
-      addition.target.environmentId === accountOwner.environmentId
-    : addition?.target.kind === 'local' &&
-      addition.runtime.runtime === target.runtime &&
-      addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
+  const here = isAdditionHere(addition, accountOwner, target)
   // On Windows, Codex opens the browser by itself.
   const copyCodexLink = target.runtime === 'wsl' || !isWindowsUserAgent()
   const linkSupported = provider === 'codex' || canOfferClaudeSignInLink(target.runtime)
@@ -133,6 +141,8 @@ export function useAddAccount(
     }
   }
   const pending = Boolean(addition) || action === 'adding'
+  // Codex and a server's login show Cancel with their own sign-in link.
+  const renewingHere = provider === 'claude' && !remote && action.startsWith('reauth:')
   const disabledReason = model.wslCapabilitiesLoading
     ? t('accounts.directory.checkWsl', 'Checking WSL availability…')
     : model.accountRuntimeUnavailable
@@ -171,11 +181,11 @@ export function useAddAccount(
       />
     ) : null
   const button =
-    pending && !row ? (
+    (pending || renewingHere) && !row ? (
       <span data-cancel-sign-in="">
         <AccountRowActionButton
           className="size-8"
-          icon={<X />}
+          icon={<X className="size-4" />}
           label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
           onClick={cancel}
         />

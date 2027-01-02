@@ -12,7 +12,7 @@ import type {
   SessionSearchScopeCatalog
 } from './session-search-scope-catalog'
 
-export type SessionSearchScopeStore = {
+type SessionSearchScopeStore = {
   getRepos(): readonly (SessionSearchScopeCatalog['repos'][number] & {
     connectionId?: string | null
     executionHostId?: ProjectHostSetup['hostId'] | null

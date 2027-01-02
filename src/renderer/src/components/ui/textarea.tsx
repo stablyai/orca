@@ -13,7 +13,10 @@ const textareaVariants = cva('', {
       line: 'block min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content] wrap-anywhere aria-busy:text-transparent aria-busy:disabled:opacity-100',
       cell: 'h-full min-h-0 resize-none rounded-none border-0 px-2 py-0 font-mono text-xs shadow-none md:text-xs focus-visible:ring-1 focus-visible:ring-inset',
       composite:
-        'resize-none rounded-none border-0 p-0 font-mono text-xs leading-5 shadow-none md:text-xs focus-visible:ring-0 dark:bg-transparent'
+        'resize-none rounded-none border-0 p-0 font-mono text-xs leading-5 shadow-none md:text-xs focus-visible:ring-0 dark:bg-transparent',
+      // Pull request text, at the 14px on 22px lines it is read in.
+      reading:
+        'block resize-y text-sm leading-[22px] read-only:cursor-not-allowed read-only:opacity-50'
     },
     // The text size, and for compact also the box, of an Input that gives way to it.
     density: {

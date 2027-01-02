@@ -1,3 +1,4 @@
+import { findHtmlCommentEnd, isEscapedAt } from '../../markdown/markdown-plain-delimiters'
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
 import {
   getMarkdownFenceRanges,
@@ -47,7 +48,7 @@ const ESCAPED_STRING =
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(
-    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
+    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|<!--|${unaddressed.source}`,
     'gmu'
   )
 const LIST_ITEM_QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+>.*$/gm
@@ -89,6 +90,7 @@ export function maskGroupMentionData(text: string, reply: boolean): string {
 function maskProse(source: string, pattern: RegExp): string {
   // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
   const lastClose = source.lastIndexOf('\u201d')
+  let lastCommentClose: number | undefined
   let visible = ''
   let from = 0
   let fences: MarkdownFenceRanges | undefined
@@ -96,7 +98,17 @@ function maskProse(source: string, pattern: RegExp): string {
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
-    if (match[0] === '\u201c') {
+    if (match[0] === '<!--') {
+      if (isEscapedAt(source, start)) {
+        continue
+      }
+      lastCommentClose ??= source.lastIndexOf('-->')
+      const commentEnd = findHtmlCommentEnd(source, start, lastCommentClose)
+      if (commentEnd === -1) {
+        continue
+      }
+      pattern.lastIndex = commentEnd
+    } else if (match[0] === '\u201c') {
       if (start > lastClose) {
         continue
       }

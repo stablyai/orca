@@ -150,27 +150,32 @@ it('connects nothing once the account was taken off, the bot deleted, Orca signe
   await writeFile(join(dir, 'ranger.enc'), Buffer.from([0, 1, 2]))
   expect((await accounts.byBot()).get('ranger')).toBeNull()
   expect((await accounts.byBot()).get('scout')?.login).toBe('acme-bot')
-  expect(await connects.use(await signedIn())).toBe(true)
+  expect(await connects.use(await signedIn())).toEqual({ connected: true })
   expect([...(await accounts.byBot()).keys()].sort()).toEqual(['ranger', 'scout'])
   connects.drop('ranger')
   await accounts.disconnect('ranger')
 
+  // A late yes to taking another account off leaves the one that replaced it.
+  await accounts.disconnect('scout', 'old-bot')
+  expect((await accounts.byBot()).get('scout')?.login).toBe('acme-bot')
+
+  const expired = { connected: false, reason: 'expired' }
   const off = await signedIn()
   connects.drop('ranger')
-  expect(await connects.use(off)).toBe(false)
+  expect(await connects.use(off)).toEqual(expired)
 
   const out = await signedIn()
   connects.drop()
-  expect(await connects.use(out)).toBe(false)
+  expect(await connects.use(out)).toEqual(expired)
 
   const deleted = await signedIn()
   mayConnect = false
-  expect(await connects.use(deleted)).toBe(false)
+  expect(await connects.use(deleted)).toEqual(expired)
   mayConnect = true
 
   const forgotten = await signedIn()
   time += HOUR
-  expect(await connects.use(forgotten)).toBe(false)
+  expect(await connects.use(forgotten)).toEqual(expired)
 
   const starting = connects.start('ranger')
   connects.drop('ranger')
@@ -180,6 +185,6 @@ it('connects nothing once the account was taken off, the bot deleted, Orca signe
   const saving = connects.use(await signedIn())
   connects.drop('ranger')
   await accounts.disconnect('ranger')
-  expect(await saving).toBe(false)
+  expect(await saving).toEqual(expired)
   expect((await accounts.byBot()).has('ranger')).toBe(false)
 })

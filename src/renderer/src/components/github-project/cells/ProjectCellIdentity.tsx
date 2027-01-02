@@ -4,6 +4,7 @@ import { FileText, GitPullRequest, Lock } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubIssueType, GitHubProjectRow } from '#shared/github/projects/project-types'
 import { ProjectIssueTypeCell } from './ProjectCellIssueType'
+import { projectItemTypeLabel } from './project-item-type-label'
 
 export function ProjectTitleCell({
   row,
@@ -73,26 +74,16 @@ export function ProjectTypeCell({
       />
     )
   }
-  const meta =
+  const Icon =
     row.itemType === 'PULL_REQUEST'
-      ? {
-          Icon: GitPullRequest,
-          label: t('auto.components.github.project.ProjectCell.d0d0e13a5a', 'PR')
-        }
+      ? GitPullRequest
       : row.itemType === 'DRAFT_ISSUE'
-        ? {
-            Icon: FileText,
-            label: t('auto.components.github.project.ProjectCell.6efdc0d920', 'Draft')
-          }
-        : {
-            Icon: Lock,
-            label: t('auto.components.github.project.ProjectCell.8d669084f6', 'Restricted')
-          }
-  const { Icon, label } = meta
+        ? FileText
+        : Lock
   return (
     <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
       <Icon className="size-3.5 shrink-0" />
-      <span className="truncate">{label}</span>
+      <span className="truncate">{projectItemTypeLabel(t, row.itemType)}</span>
     </span>
   )
 }

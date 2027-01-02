@@ -257,7 +257,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
   const { autoConnectHostIds, hostAttempts } = connections
-  const unreachableHosts = useHomeUnreachableHosts(
+  const { unreachableHosts, onDemandHosts } = useHomeUnreachableHosts(
     hosts,
     { autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates },
     now
@@ -321,8 +321,17 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const watching = useAppInForeground(homeFocused)
   const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
-    () => ({ bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
-    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
+    () => ({
+      bots,
+      asks,
+      askingBotIds,
+      unfetchedItemsByBot,
+      now,
+      botAsks,
+      activityNeedsYou,
+      onDemandHosts
+    }),
+    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou, onDemandHosts]
   )
   const settledBotsList = useSettledBotsList({
     current: liveBotsList,

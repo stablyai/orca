@@ -23,7 +23,6 @@ import { BrowserPageGrabToast } from './grab/browser-page-grab-toast'
 import type { BrowserAnnotationDraft } from './delivery/pending-browser-annotation-card'
 import { BrowserAnnotateSelectionOverlays } from './browser-annotate-selection-overlays'
 import { useBrowserAnnotationDrafts } from './delivery/use-browser-annotation-drafts'
-import { useCarriedAnnotationDraftKey } from './delivery/use-carried-annotation-draft-key'
 import type { useBrowserPageAnnotationSend } from './delivery/use-browser-page-annotation-send'
 import type { useBrowserPageGrabAnnotations } from './grab/use-browser-page-grab-annotations'
 import { BrowserAnnotateToolPalette } from './palette/BrowserAnnotateToolPalette'
@@ -119,19 +118,15 @@ export function BrowserGuestAnnotateOverlays({
   const activeTool = toolSwitch?.activeTool ?? null
   const notesPageId = toolSwitch?.toolTargetId ?? grab.browserPageId ?? ''
   const documentOwner = toolSwitch?.drawOwner ?? notesPageId
-  const { pendingDraftKey, carryDraft } = useCarriedAnnotationDraftKey(
-    `${worktreeId}\n${documentOwner}`,
-    activeTool === 'annotate',
-    pendingAnnotationPayload,
-    selectedPayloads
-  )
   const drafts = useBrowserAnnotationDrafts(
     toolSwitch,
     currentUrl,
-    pendingDraftKey,
+    `${worktreeId}\n${documentOwner}`,
+    pendingAnnotationPayload,
     selectedPayloads,
     grab.cancelledByNavigation || !canPickElements
   )
+  const { pendingDraftKey, carryDraft } = drafts
   if (activeTool !== 'annotate' && notesOpen) {
     setNotesOpen(false)
   }

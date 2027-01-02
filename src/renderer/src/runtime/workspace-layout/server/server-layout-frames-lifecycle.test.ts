@@ -24,6 +24,7 @@ import {
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import {
   setFrameDrawnServerWorkspaces,
+  setPureClientPartitionFrozen,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
@@ -152,6 +153,7 @@ describe('paired server layout frames lifecycle', () => {
     for (const environmentId of [ENV, WSL]) {
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       setPureClientServerEnvironment(environmentId, null)
+      setPureClientPartitionFrozen(environmentId, false)
     }
     resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
@@ -162,8 +164,14 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
-          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
-            void patches.push(patch)
+          setPureClientFrozen: async () => setPureClientPartitionFrozen(ENV, true),
+          savePureClientDesktopOverlay: async (
+            _id: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => {
+            patches.push(patch)
+            return true
+          }
         }
       }
     })
@@ -620,8 +628,14 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
-          savePureClientDesktopOverlay: async (_id: string, patch: PureClientDesktopOverlayPatch) =>
-            void patches.push(patch)
+          setPureClientFrozen: async () => setPureClientPartitionFrozen(ENV, true),
+          savePureClientDesktopOverlay: async (
+            _id: string,
+            patch: PureClientDesktopOverlayPatch
+          ) => {
+            patches.push(patch)
+            return true
+          }
         }
       }
     })
