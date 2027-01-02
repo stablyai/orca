@@ -233,7 +233,8 @@ const AccountReading = React.memo(function AccountReading({
                 />
                 <ResetTime at={row.resetAt} blockedReason={reason} />
                 <span className="min-w-8 shrink-0 whitespace-nowrap text-right font-medium tabular-nums text-foreground">
-                  {row.percentageText}
+                  <span aria-hidden="true">{row.percentageText}</span>
+                  <span className="sr-only">{row.percentageLabel}</span>
                 </span>
               </div>
             </UsageReadingTooltip>

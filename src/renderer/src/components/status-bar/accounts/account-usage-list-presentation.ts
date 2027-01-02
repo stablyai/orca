@@ -11,7 +11,10 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '#shared/agent-usage/display/grouped-usage-pool'
-import { formatBareUsagePercentage } from '../usage/usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsagePercentageLabel
+} from '../usage/usage-percentage-label'
 import { isUsageDimmed } from '../usage/usage-health-tone'
 import { formatPoolRosterLabel } from '../usage/usage-pool-label'
 import { getWindowSections } from '../usage/provider-usage-labels'
@@ -25,6 +28,7 @@ type AccountUsageDisplayRow = {
   window: RateLimitWindow
   usedPercent: number
   percentageText: string
+  percentageLabel: string
   blocker: RateLimitWindow | undefined
   resetAt: number | null
   dimmed: boolean
@@ -81,6 +85,7 @@ export function buildAccountUsageDisplay({
       window,
       usedPercent: window.usedPercent,
       percentageText: formatBareUsagePercentage(window.usedPercent, display, t),
+      percentageLabel: formatUsagePercentageLabel(window.usedPercent, display, t),
       blocker,
       resetAt: blocker ? blocker.resetsAt : window.resetsAt,
       dimmed: isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
