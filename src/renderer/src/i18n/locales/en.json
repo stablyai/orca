@@ -16480,6 +16480,10 @@
           "machinesDescription": "Choose which machines can notify you here. Each paired server includes work routed through it."
         },
         "SettingsHostScopePicker": {
+          "clearPin": "Clear host pin",
+          "pin": "Pin this host for Settings",
+          "unpin": "Unpin this host",
+          "pinFailed": "Could not save the Settings host preference.",
           "label": "Host",
           "unavailable": "{{value0}} (unavailable)",
           "loading": "Loading hosts…",

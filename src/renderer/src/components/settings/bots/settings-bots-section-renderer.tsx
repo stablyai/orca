@@ -79,6 +79,7 @@ function BotNotToChange({ bot }: { bot: Bot }): React.JSX.Element {
 
 export function renderBotsSettingsSections(context: SettingsRenderContext): React.ReactNode {
   const { model, navigation, view } = context
+  const pin = model.isWebClient ? undefined : model.settingsHostPin
   return navigation.navSections.map((section) => {
     if (section.id === BOTS_SETTINGS_SECTION_ID) {
       return (
@@ -98,11 +99,13 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
               cleanupHostPicker={
                 shouldShowSettingsHostScopePicker(
                   model.settingsHostScope,
-                  model.runtimeEnvironments
+                  model.runtimeEnvironments,
+                  pin?.value
                 ) ? (
                   <SettingsHostScopePicker
                     scope={model.settingsHostScope}
                     environments={model.runtimeEnvironments}
+                    pin={pin}
                     onChoose={model.setSettingsHostChoice}
                   />
                 ) : undefined
