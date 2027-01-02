@@ -26,6 +26,7 @@ module.exports = {
   grantAccessAsync: (path, sid, mask, options) =>
     getAddon().grantAccessAsync(path, sid, mask, options),
   clearStdHandleInheritance: () => getAddon().clearStdHandleInheritance(),
+  withDetachedStdHandles: (fn) => getAddon().withDetachedStdHandles(fn),
   spawnDetachedIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
     getAddon().spawnDetachedIsolated(file, commandLine, cwd, environmentBlock, onExit),
   spawnDetachedAppIsolated: (file, commandLine, cwd, environmentBlock, onExit) =>
