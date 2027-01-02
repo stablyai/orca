@@ -97,6 +97,7 @@ export async function openBotItemNumber(
     {
       item: String(number),
       newest: true,
+      ...(home.group ? {} : { saidBy: home.bot.id }),
       // A teammate's call must name the shared bot; an owner's item may be another bot's.
       ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
     }

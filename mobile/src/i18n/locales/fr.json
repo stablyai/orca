@@ -2024,6 +2024,7 @@
       "downloadShort": "Téléchargement de {{size}} Mo"
     },
     "stateCard": {
+      "paused": "{{bot}} ne reçoit aucun message tant que vous ne le reprenez pas.",
       "unpaired": "{{host}} n’accepte plus ce téléphone.",
       "savedAt": "Discussion mise à jour : {{time}}",
       "sentence": "{{text}}. "
@@ -4868,7 +4869,8 @@
       "quickCommands": "Commandes rapides",
       "items": "Éléments",
       "tabsAndFiles": "Onglets et fichiers",
-      "notPaired": "Non appairé"
+      "notPaired": "Non appairé",
+      "limitReached": "Limite atteinte"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -6820,7 +6822,8 @@
       "connectLinear": "Connecter Linear",
       "source": "Créer dans",
       "linearTeamsEmpty": "Aucune équipe Linear trouvée. Vérifiez la connexion à Linear sur votre ordinateur.",
-      "linearTeamsFailed": "Impossible de charger les équipes Linear."
+      "linearTeamsFailed": "Impossible de charger les équipes Linear.",
+      "draftLoadFailed": "Impossible de charger votre brouillon"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal vierge"
@@ -10819,6 +10822,18 @@
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
       "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+    },
+    "people": {
+      "title": "Personnes",
+      "admin": "Administrateur",
+      "member": "Membre",
+      "declined": "Refusé",
+      "emailNotSent": "E-mail non envoyé",
+      "invited": "Invité"
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela."
     }
   },
   "hostMutation": {

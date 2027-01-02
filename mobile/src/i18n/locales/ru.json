@@ -2008,6 +2008,7 @@
       "downloadShort": "Загрузка {{size}} МБ"
     },
     "stateCard": {
+      "paused": "{{bot}} не принимает сообщения, пока вы не возобновите его работу.",
       "unpaired": "{{host}} больше не принимает этот телефон.",
       "savedAt": "Данные чата: {{time}}",
       "sentence": "{{text}}. "
@@ -4922,7 +4923,8 @@
       "items": "Элементы",
       "itemsNeedYou": "Элементы, вас ждут: {{count}}",
       "tabsAndFiles": "Вкладки и файлы",
-      "notPaired": "Нет сопряжения"
+      "notPaired": "Нет сопряжения",
+      "limitReached": "Лимит исчерпан"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",
@@ -6815,7 +6817,8 @@
       "connectLinear": "Подключить Linear",
       "source": "Создать в",
       "linearTeamsFailed": "Не удалось загрузить команды Linear.",
-      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере.",
+      "draftLoadFailed": "Не удалось загрузить черновик"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
@@ -10813,6 +10816,18 @@
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
       "agentCopies_few": "{{agents}} хранят свои копии чатов.",
       "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
+    },
+    "people": {
+      "title": "Люди",
+      "admin": "Администратор",
+      "member": "Участник",
+      "declined": "Отклонено",
+      "emailNotSent": "Письмо не отправлено",
+      "invited": "Приглашение отправлено"
+    },
+    "member": {
+      "askAdmin": "Это может сделать только администратор. К кому обратиться: {{names}}.",
+      "adminOnly": "Это может сделать только администратор."
     }
   },
   "sidebar": {

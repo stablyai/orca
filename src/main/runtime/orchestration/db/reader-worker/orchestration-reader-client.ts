@@ -75,6 +75,9 @@ const IN_PLACE: {
   dispatchesCreatedByAny: (connection, args) =>
     listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
+  localConnectorWorkerCandidates: () => {
+    throw new Error('localConnectorWorkerCandidates needs an orchestration database file')
+  },
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
       structuredHandlesToFetch: args.structuredHandles,

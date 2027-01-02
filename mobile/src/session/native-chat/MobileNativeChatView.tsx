@@ -19,6 +19,7 @@ import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
 import { useMobileNativeChatSettlingSend } from './composer/delivery/use-mobile-native-chat-settling-send'
 import { MobileNativeChatComposerNotices } from './status/MobileNativeChatComposerNotices'
+import { MobileNativeChatStateProvider } from './status/MobileNativeChatStateProvider'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -26,9 +27,9 @@ import { stylesSheet } from './mobile-native-chat-view-styles'
 import { MobileNativeChatRidingColumn } from './composer/menus/MobileNativeChatRidingColumn'
 import * as Install from './install/MobileNativeChatInstall'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
-import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
+import { useMobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-chat-list-header'
-import { mobileNativeChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
+import { useChatEmptyState } from './transcript/projection/mobile-native-chat-render-data'
 import { useMobileNativeChatTransientData } from './transcript/projection/use-mobile-native-chat-transient-data'
 import { useMobileNativeChatRowKeys } from './transcript/projection/mobile-native-chat-row-keys'
 import { useMobileNativeChatPinchGesture } from './transcript/viewport/mobile-native-chat-pinch-zoom'
@@ -244,7 +245,7 @@ export function MobileNativeChatView({
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
   const botPaused = useContext(MobileBotPausedContext)
-  const sendDisabled = botPaused || (!structuredActivityUi && hasPrompt)
+  const sendDisabled = botPaused !== null || (!structuredActivityUi && hasPrompt)
   const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
     key: draftKey,
     followUp: sendFollowUp ?? null,
@@ -344,7 +345,7 @@ export function MobileNativeChatView({
     () => (attentionRead ? <MobileNativeChatReadMark read={attentionRead} /> : null),
     [attentionRead]
   )
-  const footer = mobileNativeChatListFooter({
+  const footer = useMobileNativeChatListFooter({
     readMark,
     awaitingInput,
     liveLine: turns.liveLine,
@@ -360,7 +361,7 @@ export function MobileNativeChatView({
   const offlineKeys = offlineQueue.sends.flatMap(({ id, sending }) => (sending ? [] : [id]))
   const dockKey = [promptCardKey, queueKey, ...offlineKeys].join('\0')
   const emptyAgent = pickedTargetSelection?.agent ?? agent
-  const emptyState = mobileNativeChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
+  const emptyState = useChatEmptyState(status, emptyAgent, t, error, sessionLive, clearing)
 
   const composerPlaceholder = mobileNativeChatComposerPlaceholder(
     offlineQueue.lockReason,
@@ -375,11 +376,8 @@ export function MobileNativeChatView({
 
   const stateCard = (
     <MobileNativeChatComposerNotices
-      {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
-      {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
       onDismissError={onDismissSendError ?? onClearSendError}
-      sendAgain={again.sendAgain}
-      onCoverError={failedSend?.cover}
+      {...{ sendAgain: again.sendAgain, onCoverError: failedSend?.cover }}
     />
   )
 
@@ -390,10 +388,7 @@ export function MobileNativeChatView({
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
-        <MobileNativeChatOfflineQueue
-          queue={offlineQueue}
-          {...{ agent, sessionId, told: hostOutage?.tellsSends === true }}
-        />
+        <MobileNativeChatOfflineQueue {...{ queue: offlineQueue, agent, sessionId, hostOutage }} />
         {stateCard}
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
@@ -415,10 +410,9 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ draftKey, sendSurfaceId, readOnly: member, sendRef: again.sendRef }}
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
-          sendRef={again.sendRef}
           {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
@@ -496,27 +490,33 @@ export function MobileNativeChatView({
           floor={insets.bottom}
           isFollowing={tail.pageListProps.isFollowing}
         >
-          {readFailedFinally && emptyStateView ? (
-            <>
-              {emptyStateView}
-              {stateCard}
-            </>
-          ) : (
-            <>
-              {body}
-              <MobileNativeChatDockMotion
-                scope={sendSurfaceId}
-                dock={dockKey}
-                markRows={tail.markRows}
-              />
-              <MobileNativeChatLowerRegion
-                scopeKey={sendSurfaceId}
-                composerPresent={!promptOwnsInput}
-              >
-                {lowerContent}
-              </MobileNativeChatLowerRegion>
-            </>
-          )}
+          <MobileNativeChatStateProvider
+            {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder }}
+            {...{ hostOutage, messages, error: banner }}
+            startFailure={agentInstall ? null : startFailure}
+          >
+            {readFailedFinally && emptyStateView ? (
+              <>
+                {emptyStateView}
+                {stateCard}
+              </>
+            ) : (
+              <>
+                {body}
+                <MobileNativeChatDockMotion
+                  scope={sendSurfaceId}
+                  dock={dockKey}
+                  markRows={tail.markRows}
+                />
+                <MobileNativeChatLowerRegion
+                  scopeKey={sendSurfaceId}
+                  composerPresent={!promptOwnsInput}
+                >
+                  {lowerContent}
+                </MobileNativeChatLowerRegion>
+              </>
+            )}
+          </MobileNativeChatStateProvider>
         </MobileNativeChatRidingColumn>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>

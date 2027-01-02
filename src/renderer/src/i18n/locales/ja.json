@@ -11101,7 +11101,6 @@
           "c2ee313198": "ファイル、ターミナル、Git、ワークスペースに既存のマシンを SSH 経由で使用します。",
           "7686cb5c36": "このブラウザを保存された Orca サーバーに接続します。",
           "8acf3f22e0": "Orca の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
-          "a737a4bb22": "よく使う操作のキーボードショートカット。",
           "23bf7a1ad4": "ショートカット",
           "7210ac09c4": "Agent のアクティビティとターミナルイベントに関するネイティブのデスクトップ通知。",
           "9907545fa3": "通知",
@@ -11178,7 +11177,6 @@
           "progressComplete": "{{value0}}/{{value1}} 完了"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "状態",
           "8a1e78c14b": "ショートカットステータスフィルター",
           "df8466f3fc": "ショートカット検索のクリア",
           "f733c4b89f": "コマンドまたはキーを検索する",
@@ -11194,13 +11192,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "ターミナル優先",
           "63308571d8": "Orca 優先",
-          "c43c7ff5f9": "ショートカットの優先順位",
           "0f55c6f15c": "Orca とターミナルでショートカットが重なる場合、どちらが処理するか選択します。",
           "7d81bebd89": "ターミナルのショートカット"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "を直接編集します。",
-          "38e86e206a": "ショートカットを視覚的にカスタマイズするか、",
           "f0b35b0b2e": "ターミナルまたは TUI にキーボードフォーカスがある間は無効になります。",
           "5c65d5db9d": "ターミナル優先",
           "dfa8ff612f": "ターミナルまたは TUI にキーボードフォーカスがあるときにも実行されます。",
@@ -11209,9 +11204,7 @@
           "25b0004fbf": "ターミナルでも有効",
           "781cb74d22": "ターミナルペインから実行します。",
           "cb02e00202": "ターミナル",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "ショートカットは利用できなくなりました。",
-          "9a3a3ca03d": "キーボードショートカット",
           "errors": {
             "disableFailed": "ショートカットの無効化に失敗しました。",
             "launchFailed": "そのエディターを起動できませんでした。",
@@ -21444,22 +21437,14 @@
         },
         "ArtifactPublishButton": {
           "a4a49da6af": "アーティファクトとして共有",
-          "confirmTitle": "アーティファクトとして共有",
-          "confirmDescription": "これにより、現在のファイルが、URL を知っている人なら誰でも閲覧できるリンクで公開されます。",
-          "accountTitle": "Orca アカウント",
-          "accountDescription": "このリンクを作成・管理するにはサインインしてください。",
-          "signInAgain": "再度サインイン",
-          "signIn": "サインイン",
           "publishingOffTitle": "アーティファクトの共有はオフになっています",
           "publishingOffDescription": "パブリックリンクについて確認し、設定で共有を有効にしてください。",
           "openSettings": "アーティファクト設定を開く",
-          "sharing": "共有中…",
-          "sharePublicLink": "リンクを生成",
           "shareAnyway": "このまま共有",
-          "publishedDescription": "このリンクを知っている人は誰でも共有ファイルを閲覧できます。",
           "checkingLink": "既存のリンクを確認しています…",
           "checkFailed": "既存のリンクを確認できませんでした。",
-          "tryAgain": "再試行"
+          "tryAgain": "再試行",
+          "shareAndCopy": "アーティファクトとして共有し、パブリックリンクをコピー"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "アーティファクトの共有は利用できません",
@@ -21475,10 +21460,17 @@
           "29a406be09": "アーティファクトにはテキストが含まれている必要があります。"
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "リンクをコピー",
           "openLink": "リンクを開く",
-          "updating": "更新中…",
-          "update": "共有コンテンツを更新する"
+          "copied": "コピー済み",
+          "updateAndCopy": "更新してリンクをコピー",
+          "manage": "アーティファクトを管理",
+          "publishing": "公開中…",
+          "shared": "このファイルは共有されています",
+          "live": "リンクを公開しました",
+          "updated": "リンクは最新の状態です",
+          "copiedDescription": "コピーしました。リンクを知っている人は誰でも閲覧できます。",
+          "publicDescription": "リンクを知っている人は誰でも閲覧できます。",
+          "copy": "コピー"
         },
         "copySuccess": "アーティファクトリンクがコピーされました",
         "copyFailed": "アーティファクトのリンクをコピーできませんでした",
@@ -21545,6 +21537,16 @@
           "clear": "クリア",
           "selected_other": "{{count}} 件選択中",
           "selected_one": "{{count}} 件を選択中"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "共有をオンにしてリンクを取得",
+          "getLink": "リンクを取得",
+          "signInAndGet": "サインインしてリンクを取得",
+          "noticeTitle": "一部の画像は含まれません",
+          "title": "このファイルをリンクで共有",
+          "description": "リンクを知っている人は誰でもブラウザで開けます。Orca アカウントは不要です。",
+          "signInStep": "ブラウザでサインインしてください。この画面を開いたままにするとリンクを取得できます。",
+          "turnOnStep": "このデバイスで共有をオンにします。Agent や orca CLI もパブリックリンクを公開できるようになります。アーティファクトで削除するまで、リンクは公開されたままです。"
         }
       },
       "ComposerParentWorktreePicker": {
@@ -31227,7 +31229,7 @@
       "exportIncompletePreview": "これらのプロジェクトの一部の保存済み状態はまだ移動できません:",
       "tooLarge": "これらのプロジェクトは保存済み状態が多すぎて、一度に移動できません。一度に移動するプロジェクトを減らしてください。",
       "pauseFailed": "Orca はこれらのプロジェクトのターミナルを一時停止できなかったため、何も移動されませんでした。一時停止したターミナルは、開くと再び開始されます。もう一度お試しください。",
-      "terminalsStillOpen": "プロジェクトのフォルダーでターミナル（{{names}}）がまだ開いているため、何も移動されませんでした。閉じてから、もう一度お試しください。",
+      "terminalsStillOpen": "開いている次のターミナルが、プロジェクトに属しているか、プロジェクトのフォルダーにあったことがあるため、何も移動されませんでした: {{names}}。作業を完了または保存して閉じてから、もう一度お試しください。",
       "unknownTerminalsNamed": "ターミナル（{{names}}）がどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。閉じてから、もう一度お試しください。",
       "unknownTerminals": "開いている一部のターミナルがどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。フローティング、セットアップ、サインイン用のターミナルを閉じてから、もう一度お試しください。",
       "outsideTerminalsNamed": "ターミナル（{{names}}）がどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。閉じるか、Orca を再起動して閉じてから、もう一度お試しください。",
@@ -31368,7 +31370,7 @@
         "hostUpdate": "先にホストを更新する必要があります",
         "attemptsExhausted": "何度か試しても完了しませんでした"
       },
-      "openAtLastTry": "前回の試行時、次のターミナルがプロジェクトのフォルダーで開いていました: {{names}}。まだ開いているものがあれば閉じてから、もう一度お試しください。",
+      "openAtLastTry": "前回の試行時、開いていた次のターミナルは、プロジェクトに属しているか、プロジェクトのフォルダーにあったことがあるものでした: {{names}}。まだ開いているものがあれば、作業を完了または保存して閉じてから、もう一度お試しください。",
       "finishPending": "{{distro}} ホストへの以前の移動はホスト側で完了しています。Orca は再起動時、または「再確認」ですぐに、ここでの処理を完了します。",
       "pathConflict": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: {{path}} はすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
       "pathConflictUnnamed": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: あるプロジェクトがすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
@@ -31805,6 +31807,7 @@
         "autoMergeAlreadyMergeable": "この PR はすでにマージ可能です。自動マージではなく「マージ」を使用してください。",
         "noFailedChecks": "再実行対象の失敗した GitHub Actions チェックはありません。",
         "noRerunnableChecks": "再実行できるチェックが見つかりませんでした。",
+        "checksHeadChanged": "PR が新しいコミットに更新されました。再実行する前に最新のチェックを確認してください。",
         "stackMergeInvalidResponse": "GitHub がスタックのマージに対して無効な応答を返しました。",
         "stackMergePending": "GitHub はまだこのスタックをマージ中です。更新して状態を確認してください。",
         "rateLimited": "GitHub のレート制限に達しました。数分後にもう一度お試しください。",
@@ -35949,7 +35952,8 @@
         "stillTeam": "{{firstName}} はチームを通じて再び {{agent}} を使えるようになります。",
         "title": "{{name}} のアクセス権を削除しますか？",
         "body": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。このコンピュータ上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。",
-        "confirm": "アクセス権を削除"
+        "confirm": "アクセス権を削除",
+        "bodyOf": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。{{owner}} のコンピュータ上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。"
       },
       "addPlaceholderOrca": "メールアドレスまたは Orca アカウント",
       "namesAnd": "、",
@@ -35964,7 +35968,19 @@
         "titleOne": "このコンピュータの {{name}} へのアクセス権を {{person}} に付与しますか？",
         "titleMany": "このコンピュータの {{name}} へのアクセス権を {{count}} 人に付与しますか？",
         "confirm": "アクセス権を付与",
-        "warning": "このコンピュータ上でオーナーと同じアクセス権が付与されます。"
+        "warning": "このコンピュータ上でオーナーと同じアクセス権が付与されます。",
+        "titleAdmin": "{{person}} を {{name}} の管理者にしますか？",
+        "confirmAdmin": "管理者にする",
+        "memberFiles": "コマンドを実行し、あなたのファイルを変更できる {{name}} に依頼する",
+        "memberAccounts": "GitHub や Google など、あなたのアカウントを使った回答を受け取る",
+        "memberChats": "自分のチャットだけを見る",
+        "memberWarning": "{{name}} をメンバーとして使います。このコンピュータを任せられる人とだけ共有してください。",
+        "memberChatsShared": "自分のチャットと、共有されたチャットを見る",
+        "titleOneOf": "{{name}} へのアクセス権を {{person}} に付与しますか？",
+        "titleManyOf": "{{name}} へのアクセス権を {{count}} 人に付与しますか？",
+        "memberFilesOf": "コマンドを実行し、{{owner}} のファイルを変更できる {{name}} に依頼する",
+        "memberAccountsOf": "GitHub や Google など、{{owner}} のアカウントを使った回答を受け取る",
+        "memberWarningOf": "{{name}} をメンバーとして使います。{{owner}} のコンピュータを任せられる人とだけ共有してください。"
       },
       "teammate": "チームメイト",
       "everyone": {
@@ -35978,9 +35994,23 @@
         "unreadable": "現在、Orca はチームを通じて {{agent}} を使える人を読み取れません。",
         "leftOutOne": "{{team}} の 1 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
         "leftOutMany": "{{team}} の {{people}} 人がまだ {{agent}} を使えません。ボットを共有できるのは {{max}} 人までです。",
-        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。"
+        "what": "{{team}} のメンバーは {{agent}} を使えます。管理者は変更したり、{{host}} を使ったりすることもできます。",
+        "titleIn": "{{team}} の全員",
+        "whoOne": "1 人と、今後参加する人",
+        "whoMany": "{{count}} 人と、今後参加する人"
       },
-      "member": "メンバー"
+      "member": "メンバー",
+      "level": {
+        "memberLine": "{{agent}} との自分のチャット。",
+        "adminLine": "{{agent}} を変更でき、すべてのチャットを見られます。",
+        "none": "アクセスなし",
+        "admin": "管理者",
+        "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
+      },
+      "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。",
+      "addedBy": "{{name}} が追加",
+      "theOwner": "オーナー",
+      "accessWarningOf": "{{name}} は常に {{owner}} のプラン、ファイル、アカウントを使います。"
     },
     "sharingPage": {
       "teammates": "チームメイト",
@@ -38089,6 +38119,9 @@
     "baseBranchLookupFailedHelp": "もう一度試すか、オプションで別の開始ブランチを選択してください。",
     "missingBaseBranchHelp": "最初のコミットを作成するか（例: main）、オプションで別の開始ブランチを選択してからもう一度お試しください。",
     "moreProjects": "他 {{count}} 件",
+    "pinnedProjects": "ピン留め",
+    "pinProject": "プロジェクトをピン留め",
+    "unpinProject": "プロジェクトのピン留めを解除",
     "projectOrFolder": "プロジェクトまたはフォルダー",
     "clearProject": "プロジェクトなしで作業",
     "startFrom": "開始元",

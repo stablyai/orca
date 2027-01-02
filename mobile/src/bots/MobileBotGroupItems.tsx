@@ -24,6 +24,7 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
+import { MobileNativeChatStateProvider } from '../session/native-chat/status/MobileNativeChatStateProvider'
 import { MobileNativeChatComposerNotices } from '../session/native-chat/status/MobileNativeChatComposerNotices'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import { spacing } from '../theme/mobile-theme'
@@ -359,7 +360,10 @@ export function MobileBotGroupItems({
 
   const summary = [
     needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
+      ? t('bots.groups.items.needsYouCount', '{{count}} need you', {
+          count: needsYouShown,
+          defaultValue_one: '{{count}} needs you'
+        })
       : null,
     working > 0
       ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
@@ -389,7 +393,9 @@ export function MobileBotGroupItems({
       />
       {scope === 'all' ? <MobileBotGroupScopeChip onRemove={() => read.setScope('group')} /> : null}
       {state === 'rows' ? (
-        <MobileNativeChatComposerNotices lockReason="disconnected" hostOutage={outage} />
+        <MobileNativeChatStateProvider lockReason="disconnected" hostOutage={outage}>
+          <MobileNativeChatComposerNotices />
+        </MobileNativeChatStateProvider>
       ) : null}
       <SheetTopFade list={list} />
       <ScrollView
@@ -430,6 +436,7 @@ export function MobileBotGroupItems({
           BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
         }
         isNew={isUnseen}
+        onRead={read.noteRead}
       />
     ) : null
 
