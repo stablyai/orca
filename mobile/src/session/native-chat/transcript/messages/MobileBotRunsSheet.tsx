@@ -18,7 +18,6 @@ import {
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { SheetTopFade } from '../../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { MobileSegmentedControl } from '../../../../components/controls/MobileSegmentedControl'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
@@ -185,7 +184,6 @@ export function MobileBotRunsSheet({
               }}
               onClose={close}
             />
-            <SheetTopFade list={details} />
             <ScrollView
               ref={details}
               style={styles.scroll}
@@ -236,7 +234,6 @@ export function MobileBotRunsSheet({
                 style={styles.filter}
               />
             ) : null}
-            <SheetTopFade list={list} />
             <ScrollView
               ref={list}
               style={[styles.scroll, { minHeight: listHeight }]}
@@ -301,7 +298,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   dayLabel: { color: colors.textSecondary },
   dayCount: { color: colors.textMuted, fontWeight: '400' },
-  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.group, overflow: 'hidden' },
+  group: { backgroundColor: colors.sheetGroup, borderRadius: radii.surface, overflow: 'hidden' },
   run: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -314,7 +311,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: 0,
     left: spacing.lg + 20 + spacing.md,
-    right: spacing.lg,
+    right: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },

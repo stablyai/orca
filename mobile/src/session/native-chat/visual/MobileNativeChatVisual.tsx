@@ -167,7 +167,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
         hitSlop={8}
         style={({ pressed }) => [styles.openButton, pressed && pressedStyle]}
       >
-        <Maximize2 size={16} color={colors.textPrimary} strokeWidth={2.2} />
+        <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
       </Pressable>
       <MobileNativeChatVisualDrawer page={page} visible={fullscreen} onClose={closeFullscreen} />
     </View>
@@ -196,9 +196,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: spacing.xs,
     right: spacing.xs,
-    width: 36,
-    height: 36,
-    borderRadius: radii.button,
+    width: 28,
+    height: 28,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.chatPanel,
