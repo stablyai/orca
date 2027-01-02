@@ -256,9 +256,12 @@ it('holds mail again when a released mail turn hits a limit on the picked accoun
   expect(j.queuedMessages.releasedMailTurn).toBeUndefined()
   expect(await current.handoff(mail2)).toBeUndefined()
   expect(await j.queuedMessages.get(mail2)).toMatchObject({ state: 'waiting' })
-  expect((await publishedQueue(host)).messages).toEqual([
-    expect.objectContaining({ messageId: mail2, limitHeld: true })
-  ])
+  // New mail is left out of the shown queue until the check of the queue ends.
+  await eventually(async () =>
+    expect((await publishedQueue(host)).messages).toEqual([
+      expect.objectContaining({ messageId: mail2, limitHeld: true })
+    ])
+  )
 
   current.host.usageLimitContinue.dispose()
   await current.crashRestartHostFromDisk()
