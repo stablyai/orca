@@ -1,5 +1,10 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { toast } from 'sonner'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { imageReferenceToken } from '#shared/native-chat/attachments/native-chat-image-reference'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import {
   chipScopes,
@@ -26,6 +31,34 @@ import {
   saveNativeChatPastedClipboardImage
 } from './native-chat-clipboard-image-save'
 import type { UseNativeChatComposerPasteArgs } from './native-chat-composer-paste-options'
+
+// Normal chip removal consumes the following space. An appended notes chip can
+// also have inserted a leading separator. Never undo edits made during the save.
+function notesImageDrop(
+  scope: string | undefined,
+  id: string | null,
+  before: ReturnType<typeof readNativeChatComposerDraft> | undefined,
+  drop: () => void
+): () => void {
+  if (!scope || !id || !before || !/\S$/.test(before.text)) {
+    return drop
+  }
+  const pending = readNativeChatComposerDraft(scope)
+  if (pending.text !== `${before.text} ${imageReferenceToken(id)} `) {
+    return drop
+  }
+  return () => {
+    const unchanged = readNativeChatComposerDraft(scope) === pending
+    drop()
+    if (unchanged && readNativeChatComposerDraft(scope).text === `${before.text} `) {
+      updateNativeChatComposerDraft(
+        scope,
+        { text: before.text, document: before.document },
+        'immediate'
+      )
+    }
+  }
+}
 
 function resolveImagePasteDestinationOwner(
   scope: string,
@@ -132,15 +165,20 @@ export function useNativeChatClipboardImagePaste({
       {
         png,
         fileName,
+        before,
         paneDestination = capturePaneAttachmentDestination(attachmentScopeKey)
       }: {
         png?: Uint8Array
         /** The name a drawn image is saved under. */
         fileName?: string
+        before?: ReturnType<typeof readNativeChatComposerDraft>
         /** Images of one paste share a capture, so all of them follow a pane that moves meanwhile. */
         paneDestination?: ReturnType<typeof capturePaneAttachmentDestination>
       } = {}
     ): Promise<boolean> => {
+      const drop = notesImageDrop(attachmentScopeKey, pendingId, before, () =>
+        dropImagePaste(pendingId)
+      )
       const stageLocally =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
@@ -160,7 +198,7 @@ export function useNativeChatClipboardImagePaste({
         ...(png ? { png, ...(fileName ? { fileName } : {}) } : {})
       })
       if (saved.status !== 'saved') {
-        dropImagePaste(pendingId)
+        drop()
         return false
       }
 
@@ -212,7 +250,7 @@ export function useNativeChatClipboardImagePaste({
         }
       }
 
-      dropImagePaste(pendingId)
+      drop()
       releaseBrowserAttachmentFiles([saved.tempPath])
       console.warn('[native-chat] saved image paste dropped', reason)
       // The notes viewer reports its own failure; a paste notice would name the wrong action.
