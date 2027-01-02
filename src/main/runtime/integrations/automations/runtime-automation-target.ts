@@ -87,11 +87,11 @@ export async function resolveRuntimeAutomationTarget(
   if (workspaceMode === 'existing') {
     const workspaceId = workspace?.id ?? current?.workspaceId
     const projectId = workspace?.repoId ?? current?.projectId
-    if (repo && repo.id !== projectId) {
-      throw new Error('Selected workspace belongs to a different repo.')
-    }
     if (!workspaceId || !projectId) {
       throw new Error('Existing-workspace automation requires --workspace.')
+    }
+    if (repo && repo.id !== projectId) {
+      throw new Error('Selected workspace belongs to a different repo.')
     }
     return { projectId, workspaceMode, workspaceId, repo, workspace }
   }

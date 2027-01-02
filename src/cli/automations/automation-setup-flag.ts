@@ -15,18 +15,27 @@ export function getAutomationSetupFlag(
 }
 
 // The cwd note applies only when create fell back to the current worktree.
-export function assertAutomationSetupMode(
-  decision: 'run' | 'skip' | undefined,
+export function assertNewWorktreeFlagsApply(
+  given: { setupDecision?: 'run' | 'skip'; baseBranch?: string | null },
   mode: AutomationWorkspaceMode | undefined,
-  createFlags?: Map<string, string | boolean>
+  { createFlags, isBot }: { createFlags?: Map<string, string | boolean>; isBot?: boolean }
 ): void {
-  if (decision === undefined || mode !== 'existing') {
+  // An empty --base-branch only clears the saved branch, so it fits every automation.
+  const flag =
+    given.setupDecision !== undefined ? '--setup' : given.baseBranch ? '--base-branch' : undefined
+  if (!flag || mode !== 'existing') {
     return
+  }
+  if (isBot) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `${flag} cannot be used with a bot automation; it runs in the bot's own folder.`
+    )
   }
   const cwdDefault =
     createFlags && !createFlags.has('workspace') && !createFlags.has('workspace-mode')
   throw new RuntimeClientError(
     'invalid_argument',
-    `--setup only applies to automations that create a new worktree per run, but this one runs in an existing worktree${cwdDefault ? ' (with no target, create uses the current worktree)' : ''}. Pass --workspace-mode new-per-run or omit --setup.`
+    `${flag} only applies to automations that create a new worktree per run, but this one runs in an existing worktree${cwdDefault ? ' (with no target, create uses the current worktree)' : ''}. Pass --workspace-mode new-per-run or omit ${flag}.`
   )
 }
