@@ -1,4 +1,6 @@
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
+import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { ClaudeHelperKillPoller } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-helper-kill-poller'
 import type { AgentStatusApplier } from '../ingest/agent-status-applier'
 import type { IncomingAgentHookEvent } from '../ingest/incoming-hook-event'
@@ -24,6 +26,7 @@ export class ClaudeHelperKills {
       run: Pick<HookServerRun, 'isListening' | 'statusHooksEnabled'>
       ownerLoaded: () => boolean
       restate: AgentStatusApplier['restate']
+      renewEvidence: (row: EnrichedAgentHookEventPayload) => void
     }
   ) {
     this.poller = new ClaudeHelperKillPoller(parts.rows.state, {
@@ -33,6 +36,7 @@ export class ClaudeHelperKills {
       },
       publish: (event) => parts.restate(event),
       listening: () => parts.run.isListening && parts.run.statusHooksEnabled && parts.ownerLoaded(),
+      stillAwaitingShells: (row) => this.renewWatchedHold(row),
       readabilityChanged: (paneKey) => {
         const row = parts.rows.get(paneKey)
         if (row) {
@@ -64,6 +68,19 @@ export class ClaudeHelperKills {
         ...row.payload,
         mainAgent: watched ? { ...observed, shellEndWatched: true as const } : observed
       }
+    }
+  }
+
+  /** A paired client ages a mirrored row by when its evidence last changed, so while this poll still sees
+   *  the shell running, the hold's evidence is renewed every half lease; if this host goes away, it ages out. */
+  private renewWatchedHold(anchor: AgentHookEventPayload): void {
+    const row = this.parts.rows.get(anchor.paneKey)
+    if (
+      row &&
+      isClaudeLeadAwaitingWatchedShell(row.payload) &&
+      Date.now() - (row.evidenceObservedAt ?? row.receivedAt) >= AGENT_STATUS_STALE_AFTER_MS / 2
+    ) {
+      this.parts.renewEvidence(row)
     }
   }
 

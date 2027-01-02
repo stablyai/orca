@@ -8,6 +8,11 @@ export function createAgentHookServerParts() {
   const rowParts = createStatusRowParts({
     apply: (...args) => ingestParts.applier.apply(...args),
     restate: (...args) => ingestParts.applier.restate(...args),
+    renewEvidence: (row) =>
+      ingestParts.evidenceRefresh.refresh(row, undefined, {
+        restatesHookRow: true,
+        extendsAwakeLease: false
+      }),
     normalize: (...args) => ingestParts.normalizer.normalize(...args),
     ownerLoaded: () => serverParts.owner.isLoaded,
     followOpenDialog: (row) => ingestParts.openDialogs.followRow(row)

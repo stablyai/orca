@@ -93,7 +93,7 @@ export class OpenDialogRenewals {
       return false
     }
     // A replay, since the person was already told of this wait, maybe before a restart.
-    this.parts.refresh.refresh(row, undefined, { restatesHookRow: true }, 'republishAsReplay')
+    this.parts.refresh.refresh(row, undefined, { restatesHookRow: true })
     // A refused refresh keeps the row due, so it must count as a miss.
     return this.parts.rows.get(row.paneKey) !== row
   }

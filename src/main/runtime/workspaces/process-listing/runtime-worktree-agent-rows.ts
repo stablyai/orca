@@ -198,6 +198,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.mainAgent ? { mainAgent: source.mainAgent } : {}),
       stateStartedAt: source.stateStartedAt,
       updatedAt: source.updatedAt,
+      ...(source.evidenceObservedAt !== undefined && source.evidenceObservedAt !== source.updatedAt
+        ? { evidenceObservedAt: source.evidenceObservedAt }
+        : {}),
       ...(source.children !== undefined ? { children: source.children } : {}),
       ...(source.subagents !== undefined ? { subagents: source.subagents } : {}),
       ...(source.structuredHost === 'owned' ? { structuredHostOwned: true as const } : {}),

@@ -21,23 +21,50 @@ export function agentStatusEvidenceObservedAt(
   return entry.mirroredEvidenceReceivedAt ?? agentStatusAuthorityObservedAt(entry)
 }
 
+/** When the agent was last active: when its status was observed, which a renewal of the evidence clock keeps at the
+ *  last hook's own time (a replayed hook arrives late). A mirrored row uses this machine's receipt of that observation. */
+export function agentStatusLastActivityAt(
+  entry: Pick<AgentStatusEntry, 'evidenceObservedAt' | 'observation'> &
+    Partial<Pick<AgentStatusEntry, 'mirroredEvidenceReceivedAt' | 'mirroredActivityReceivedAt'>>,
+  lastHookAt: number
+): number {
+  return entry.mirroredEvidenceReceivedAt !== undefined
+    ? (entry.mirroredActivityReceivedAt ?? entry.mirroredEvidenceReceivedAt)
+    : (entry.observation?.observedAt ?? entry.evidenceObservedAt ?? lastHookAt)
+}
+
 type MirroredEvidenceClocks = Pick<
   AgentStatusEntry,
-  'updatedAt' | 'evidenceObservedAt' | 'mirroredEvidenceReceivedAt'
->
+  'updatedAt' | 'evidenceObservedAt' | 'mirroredEvidenceReceivedAt' | 'mirroredActivityReceivedAt'
+> &
+  Partial<Pick<AgentStatusEntry, 'observation'>>
 
-/** Stamp local receipt to avoid host-clock skew. Carry the first locally stamped receipt for repeated observations so snapshots cannot extend quiet-pane freshness; never trust another machine's receipt stamp. */
+/** Stamp local receipt to avoid host-clock skew. Carry the first locally stamped receipt for repeated observations so snapshots cannot extend quiet-pane freshness; never trust another machine's receipt stamp.
+ *  The activity receipt likewise moves only when the observation itself is new, not when a renewal moves the evidence clock. */
 export function withMirroredEvidenceReceipt<T extends MirroredEvidenceClocks>(
   entry: T,
   existing: MirroredEvidenceClocks | undefined,
   now: number
-): T {
+): T & { mirroredEvidenceReceivedAt: number; mirroredActivityReceivedAt: number } {
   const receivedAt =
     existing?.mirroredEvidenceReceivedAt !== undefined &&
     agentStatusAuthorityObservedAt(existing) === agentStatusAuthorityObservedAt(entry)
       ? existing.mirroredEvidenceReceivedAt
       : now
-  return { ...entry, mirroredEvidenceReceivedAt: receivedAt }
+  const activityReceivedAt =
+    existing?.mirroredActivityReceivedAt !== undefined &&
+    observedAtOf(existing) === observedAtOf(entry)
+      ? existing.mirroredActivityReceivedAt
+      : now
+  return {
+    ...entry,
+    mirroredEvidenceReceivedAt: receivedAt,
+    mirroredActivityReceivedAt: activityReceivedAt
+  }
+}
+
+function observedAtOf(entry: MirroredEvidenceClocks): number {
+  return entry.observation?.observedAt ?? agentStatusAuthorityObservedAt(entry)
 }
 
 export function isFreshNonDoneAgentStatus(

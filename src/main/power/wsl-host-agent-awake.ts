@@ -294,8 +294,16 @@ function workingHostObservedAt(tab: unknown): { observedAt: number; monitoring: 
       return null
     }
   }
-  const observedAt =
-    typeof status.evidenceObservedAt === 'number' ? status.evidenceObservedAt : status.updatedAt
+  // While a shell runs, the host renews a watched hold's evidence; only the lead's turn end dates its work.
+  const watchedHold =
+    monitoring && isRecord(status.mainAgent) && status.mainAgent.shellEndWatched === true
+      ? status.mainAgent
+      : null
+  const observedAt = watchedHold
+    ? watchedHold.stateStartedAt
+    : typeof status.evidenceObservedAt === 'number'
+      ? status.evidenceObservedAt
+      : status.updatedAt
   return typeof observedAt === 'number' && Number.isFinite(observedAt)
     ? { observedAt, monitoring }
     : null

@@ -57,7 +57,10 @@ export type RuntimeWorktreeAgentRow = {
   /** Same as `terminal show`, only when requested: null is "looked, no wait"; absent is not evaluated (structured workers, old hosts). */
   agentWait?: RuntimeTerminalInteractiveWait | null
   stateStartedAt: number
+  /** The agent's last activity. */
   updatedAt: number
+  /** The host's freshness clock when it is not `updatedAt`: a watched shell's renewals. Old hosts omit it. */
+  evidenceObservedAt?: number
   /** Native canonical views win over the CLI roster, including an explicit empty list. */
   children?: AgentChildWorkView[]
   subagents?: AgentSubagentSnapshot[]

@@ -45,7 +45,11 @@ export type AgentStatusObservation = {
 export type WithAgentStatusObservation = { observation?: AgentStatusObservation }
 
 /** Replica-local receipt advances only for new authority evidence, never repeated snapshots. Freshness uses this clock to avoid host skew; absent locally, never persisted or sent over IPC. */
-export type MirroredEvidenceReceipt = { mirroredEvidenceReceivedAt?: number }
+export type MirroredEvidenceReceipt = {
+  mirroredEvidenceReceivedAt?: number
+  /** Replica-local receipt of the observation itself; a renewal that moves only the evidence clock carries it. */
+  mirroredActivityReceivedAt?: number
+}
 
 /** The paired server a mirrored row came from, since the row's connectionId is that server's own. Replica-local like the receipt. */
 type MirroredRowSource = { mirroredFromHostId?: ExecutionHostId }

@@ -1,3 +1,4 @@
+import { agentStatusLastActivityAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import type {
   AgentConversationRow,
   AgentListResult
@@ -154,7 +155,7 @@ export async function agentConversationPlaces(
       ...(terminalHandle ? { terminalHandle } : {}),
       title,
       lastAssistantMessage: status.lastAssistantMessage ?? null,
-      updatedAt: status.evidenceObservedAt ?? status.receivedAt
+      updatedAt: agentStatusLastActivityAt(status, status.receivedAt)
     }
   })
 }

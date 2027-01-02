@@ -20,7 +20,7 @@ export class TerminalEvidenceRefresh {
       observedPanes: Pick<RuntimeObservedPanes, 'observe'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
-      publisher: Pick<StatusPublisher, 'publish' | 'republishAsReplay'>
+      publisher: Pick<StatusPublisher, 'publish' | 'republishRenewal'>
       subscribers: Pick<StatusSubscribers, 'freshness'>
     }
   ) {}
@@ -28,11 +28,21 @@ export class TerminalEvidenceRefresh {
   refresh(
     previous: EnrichedAgentHookEventPayload,
     mutationBefore?: EnrichedAgentHookEventPayload,
-    /** restatesHookRow: a program lease renews and republishes only a hook row's evidence clock; receivedAt stays the last hook's time for precedence. */
-    options: { emitEnrichedStatus?: boolean; newRun?: boolean; restatesHookRow?: boolean } = {},
-    via: 'publish' | 'republishAsReplay' = 'publish'
+    /** restatesHookRow: a program lease renews and republishes only a hook row's evidence clock; receivedAt stays the last hook's time for precedence, and no enriched subscriber runs unless the row changed too.
+     *  extendsAwakeLease: false when the renewal shows only that this host still answers, not that an agent works. */
+    options: {
+      emitEnrichedStatus?: boolean
+      newRun?: boolean
+      restatesHookRow?: boolean
+      extendsAwakeLease?: boolean
+    } = {}
   ): void {
-    const { emitEnrichedStatus = false, newRun = false, restatesHookRow = false } = options
+    const {
+      emitEnrichedStatus = false,
+      newRun = false,
+      restatesHookRow = false,
+      extendsAwakeLease = true
+    } = options
     if (!this.parts.rows.canWrite(previous)) {
       return
     }
@@ -54,7 +64,12 @@ export class TerminalEvidenceRefresh {
         evidenceObservedAt: now,
         stateStartedAt,
         observation: restatesHookRow
-          ? this.parts.rowTiming.stamp({ ...payload, isReplay: true }, 'hook', now)
+          ? this.parts.rowTiming.stamp(
+              { ...payload, isReplay: true },
+              'hook',
+              // The last hook's own time, for readers that date activity.
+              previous.observation?.observedAt ?? previous.receivedAt
+            )
           : this.parts.rowTiming.stamp(
               payload,
               previous.observation?.origin === 'launch' && !newRun ? 'launch' : 'osc',
@@ -77,13 +92,16 @@ export class TerminalEvidenceRefresh {
     this.parts.subscribers.freshness.emit({
       paneKey: refreshed.paneKey,
       state: refreshed.payload.state,
-      receivedAt: now,
+      receivedAt: extendsAwakeLease ? now : refreshed.receivedAt,
       observedInCurrentRuntime: true,
+      ...(restatesHookRow ? { evidenceRenewed: true as const } : {}),
       ...(refreshed.worktreeId ? { worktreeId: refreshed.worktreeId } : {}),
       ...(refreshed.terminalHandle ? { terminalHandle: refreshed.terminalHandle } : {})
     })
-    if (emitEnrichedStatus || restatesHookRow) {
-      this.parts.publisher[via](refreshed)
+    if (restatesHookRow && mutationBefore === undefined) {
+      this.parts.publisher.republishRenewal(refreshed)
+    } else if (emitEnrichedStatus || restatesHookRow) {
+      this.parts.publisher.publish(restatesHookRow ? { ...refreshed, isReplay: true } : refreshed)
     }
   }
 }

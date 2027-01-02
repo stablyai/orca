@@ -175,3 +175,32 @@ describe('a mirrored pane idle after a turn', () => {
     }
   })
 })
+
+it('takes the host renewing only the evidence of a quiet background wait', () => {
+  const store = createTestStore()
+  const receipts = [0, 15, 30, 45].map((minute) => {
+    const at = NOW + minute * 60_000
+    const frame = hostFrame('working', NOW, {
+      workingMode: 'monitoring',
+      mainAgent: { state: 'done', stateStartedAt: NOW, shellEndWatched: true },
+      evidenceObservedAt: at
+    })
+    store.setState(
+      buildMirroredAgentStatusPatch(store.getState(), [], [frame], [], ENV, WT, new Set(), at) ?? {}
+    )
+    const { agentStatusByPaneKey, agentStatusEpoch, sortEpoch } = store.getState()
+    return [
+      agentStatusByPaneKey.get(PANE_KEY)?.mirroredEvidenceReceivedAt,
+      agentStatusEpoch,
+      sortEpoch
+    ]
+  })
+
+  const [, statusEpoch, sortEpoch] = receipts[0]!
+  expect(receipts).toEqual([
+    [NOW, statusEpoch, sortEpoch],
+    [NOW + 900_000, statusEpoch, sortEpoch],
+    [NOW + 1_800_000, statusEpoch, sortEpoch],
+    [NOW + 2_700_000, statusEpoch, sortEpoch]
+  ])
+})
