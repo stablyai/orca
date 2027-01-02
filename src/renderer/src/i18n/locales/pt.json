@@ -4995,6 +4995,7 @@
         "removeTitle": "Remover {{name}}?",
         "removeDeletes": "Qualquer valor salvo será excluído em {{computers}}",
         "removeOffline": "Offline: {{computers}}",
+        "removeHere": "este computador",
         "removeMore": "mais {{count}}"
       },
       "hub": {

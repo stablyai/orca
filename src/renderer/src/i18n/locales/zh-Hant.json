@@ -3852,6 +3852,7 @@
         "removeTitle": "移除 {{name}}？",
         "removeDeletes": "將刪除下列位置儲存的值: {{computers}}",
         "removeOffline": "離線: {{computers}}",
+        "removeHere": "這台電腦",
         "removeMore": "另外 {{count}} 台"
       },
       "hub": {

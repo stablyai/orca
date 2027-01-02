@@ -2576,6 +2576,7 @@
         "removeTitle": "¿Quitar {{name}}?",
         "removeDeletes": "Se elimina cualquier valor guardado en {{computers}}",
         "removeOffline": "Sin conexión: {{computers}}",
+        "removeHere": "este equipo",
         "removeMore": "{{count}} más"
       },
       "hub": {

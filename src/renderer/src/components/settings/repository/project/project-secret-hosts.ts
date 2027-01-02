@@ -33,23 +33,23 @@ export function selectProjectSecretHostIds(
   return ids.length > 0 ? [...new Set(ids)] : [LOCAL_EXECUTION_HOST_ID]
 }
 
-/** Named as the picker names them; a shared name also gets the computer's own name, then its id. */
+/** Other computers are named as the picker names them; a shared one also gets its own, unique name. */
 export function nameProjectSecretComputers(
   ids: readonly ExecutionHostId[],
   t: Translate
 ): ProjectSecretComputer[] {
   const state = useAppStore.getState()
   const label = (id: ExecutionHostId, settings = state.settings): string =>
-    selectExecutionHostDisplayLabel({ ...state, settings }, id, { t })
-  let names = ids.map((id) => label(id))
-  for (const extra of [ids.map((id) => label(id, null)), ids]) {
-    names = names.map((name, index, all) =>
-      all.indexOf(name) === all.lastIndexOf(name) || name === extra[index]
-        ? name
-        : `${name} (${extra[index]})`
-    )
-  }
-  return ids.map((id, index) => ({ id, label: names[index] ?? id }))
+    id === LOCAL_EXECUTION_HOST_ID
+      ? t('settings.project.secrets.localHost', 'This device')
+      : selectExecutionHostDisplayLabel({ ...state, settings }, id, { t })
+  const shown = ids.map((id) => label(id))
+  return ids.map((id, index) => {
+    const own = label(id, null)
+    const name = shown[index] ?? own
+    const isShared = shown.indexOf(name) !== shown.lastIndexOf(name)
+    return { id, label: isShared && name !== own ? `${name} (${own})` : name }
+  })
 }
 
 /** What removing `name` is about right now; `key` stays the same through events that don't matter to it. */

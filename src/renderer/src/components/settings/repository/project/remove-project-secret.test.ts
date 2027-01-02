@@ -9,7 +9,6 @@ import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { uncheckedRuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { i18n, loadRendererUiLanguage, translate } from '@/i18n/i18n'
-import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
@@ -243,20 +242,16 @@ it('accepts the answer after a last-use stamp, an equal re-read of the YAML and 
   expect(savedConfigs).toContainEqual({ secretDeclarations: [{ name: 'ADDED' }] })
 })
 
-const localName = getTranslatedExecutionHostLabel('local')
-it.each([
-  ['Cedar', 'Cedar', [`Cedar (${localName})`, 'Cedar (Build box)']],
-  ['Cedar', 'this computer', ['Cedar', 'this computer']],
-  [undefined, localName, [localName, `${localName} (Build box)`]],
-  ['Build box', undefined, [`Build box (${localName})`, 'Build box']]
-])('tells this computer named %s from a server named %s', async (here, there, expected) => {
+// Two servers under one name would leave it open which one loses the value.
+it('calls a renamed computer of your own "this computer" and tells two servers of one name apart', async () => {
   useAppStore.setState((state) => ({
-    projectHostSetups: computers.slice(0, 2).map(setup),
+    projectHostSetups: computers.slice(0, 3).map(setup),
     settings: {
       ...state.settings!,
       hostSettingOverrides: {
-        local: { displayLabel: here },
-        'runtime:build-box': { displayLabel: there }
+        local: { displayLabel: 'Cedar' },
+        'runtime:build-box': { displayLabel: 'Cedar' },
+        'runtime:staging': { displayLabel: 'Cedar' }
       }
     }
   }))
@@ -265,7 +260,9 @@ it.each([
     text = isValidElement(description) ? renderToStaticMarkup(description) : ''
     return false
   })
-  expect([...text.matchAll(/title="([^"]+)"/g)].map((match) => match[1])).toEqual(expected)
+  expect(text.replaceAll(/<[^>]+>/g, '')).toBe(
+    'Any saved value is deleted on this computer,Cedar (Build box) andCedar (Staging)'
+  )
 })
 
 // A computer missing from the question is still deleted from.
@@ -274,7 +271,7 @@ it.each(['en', 'de', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh', 'zh-Hant'] 
   async (language) => {
     await i18n.changeLanguage(await loadRendererUiLanguage(language))
     useAppStore.setState({ projectHostSetups: computers.slice(0, 3).map(setup) })
-    const here = getTranslatedExecutionHostLabel('local')
+    const here = translate('settings.project.secrets.removeHere', 'this computer')
     let text = ''
     await remove((description) => {
       text = isValidElement(description) ? renderToStaticMarkup(description) : ''

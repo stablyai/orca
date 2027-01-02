@@ -21,7 +21,11 @@ import type { ProjectSecretsState } from './use-project-secrets-state'
 /** Names up to three computers; from four, the first two and a number. */
 function listComputers(t: Translate, computers: readonly ProjectSecretComputer[]): string {
   const shown = computers.length > 3 ? computers.slice(0, 2) : computers
-  const items = shown.map((_, index) => hostNameSlot(index))
+  const items = shown.map(({ id }, index) =>
+    id === LOCAL_EXECUTION_HOST_ID
+      ? t('settings.project.secrets.removeHere', 'this computer')
+      : hostNameSlot(index)
+  )
   if (shown.length < computers.length) {
     items.push(
       t('settings.project.secrets.removeMore', '{{count}} more', {
@@ -37,11 +41,7 @@ function listComputers(t: Translate, computers: readonly ProjectSecretComputer[]
 function computersLine(text: string, computers: readonly ProjectSecretComputer[]): ReactNode {
   return (
     <span className="block">
-      <HostNamesInText
-        text={text}
-        names={computers.map(({ label }) => label)}
-        hereIndex={computers.findIndex(({ id }) => id === LOCAL_EXECUTION_HOST_ID)}
-      />
+      <HostNamesInText text={text} names={computers.map(({ label }) => label)} />
     </span>
   )
 }
