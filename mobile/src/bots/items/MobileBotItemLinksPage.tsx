@@ -8,7 +8,6 @@ import {
   botItemLinkSearchIndex,
   type BotItemLinkFilter
 } from '#shared/bots/items/bot-item-link-search'
-import { SheetTopFade } from '../../components/bottom-drawer/sheet-top-fade'
 import { usePageSurface } from '../../components/bottom-drawer/use-page-surface'
 import {
   MobileSegmentedControl,
@@ -114,7 +113,6 @@ export function MobileBotItemLinksPage({
           largeTargets
         />
       </View>
-      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={result.rows}
@@ -154,7 +152,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden',
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
@@ -169,8 +167,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET,
-    marginRight: spacing.lg
+    marginLeft: LIST_LEADING_INSET
   },
   count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }

@@ -400,6 +400,8 @@ export type LayoutApplyReply = (
 
 export type LayoutContext = Pane.PaneStartGuard & {
   visibility?: LayoutClientVisibility
+  /** False keeps group sizes when a split or close changes a row or column; absent shares it evenly. */
+  equalizeGroupSplits?: boolean
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
   mintLeafId: () => string
