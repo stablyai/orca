@@ -31982,6 +31982,7 @@
         "hostUpdate": "l'hôte doit d'abord être mis à jour",
         "attemptsExhausted": "il n'a pas abouti après plusieurs tentatives"
       },
+      "openAtLastTry": "Lors de la dernière tentative, ces terminaux ouverts appartenaient aux projets ou s’étaient trouvés dans leurs dossiers : {{names}}. Terminez ou enregistrez votre travail dans ceux qui sont encore ouverts, fermez-les, puis réessayez.",
       "finishPending": "Un déplacement précédent vers l'hôte {{distro}} est terminé là-bas. Orca le finalise ici au redémarrage, ou dès maintenant avec Revérifier.",
       "pathConflict": "Le déplacement des projets vers l'hôte {{distro}} est en pause : {{path}} existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",
       "pathConflictUnnamed": "Le déplacement des projets vers l'hôte {{distro}} est en pause : un projet existe déjà sur l'hôte en tant qu'autre projet. Supprimez l'un d'eux, puis cliquez sur Revérifier.",

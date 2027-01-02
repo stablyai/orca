@@ -31217,6 +31217,7 @@
         "hostUpdate": "ana makinenin önce güncellenmesi gerekiyor",
         "attemptsExhausted": "birkaç denemeden sonra tamamlanamadı"
       },
+      "openAtLastTry": "Son denemede şu açık terminaller projelere aitti veya daha önce projelerin klasörlerinde bulunmuştu: {{names}}. Hâlâ açık olanlardaki işinizi bitirin veya kaydedin, bu terminalleri kapatın, ardından yeniden deneyin.",
       "finishPending": "{{distro}} ana makinesine yapılan önceki bir taşıma orada tamamlandı. Orca bu taşımayı burada yeniden başladığında ya da şimdi Yeniden kontrol et ile tamamlar.",
       "pathConflict": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: {{path}} ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",
       "pathConflictUnnamed": "Projelerin {{distro}} ana makinesine taşınması duraklatıldı: bir proje ana makinede zaten farklı bir proje olarak bulunuyor. Bunlardan birini kaldırın, ardından Yeniden kontrol et seçeneğini seçin.",

@@ -30488,6 +30488,7 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
+      "openAtLastTry": "Beim letzten Versuch gehörten diese offenen Terminals zu den Projekten oder waren zuvor in deren Ordnern: {{names}}. Beende oder speichere deine Arbeit in allen, die noch offen sind, schließe sie und versuche es dann erneut.",
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
       "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",

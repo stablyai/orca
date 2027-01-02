@@ -31982,6 +31982,7 @@
         "hostUpdate": "primero hay que actualizar el host",
         "attemptsExhausted": "no se completó después de varios intentos"
       },
+      "openAtLastTry": "En el último intento, estas terminales abiertas pertenecían a los proyectos o habían estado en sus carpetas: {{names}}. Termina o guarda tu trabajo en las que sigan abiertas, ciérralas y vuelve a intentarlo.",
       "finishPending": "Un traslado anterior al host {{distro}} ya terminó allí. Orca lo termina aquí cuando se reinicie, o ahora con «Verificar de nuevo».",
       "pathConflict": "El traslado de proyectos al host {{distro}} está en pausa: en el host, {{path}} ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
       "pathConflictUnnamed": "El traslado de proyectos al host {{distro}} está en pausa: en el host, la carpeta de uno de los proyectos ya corresponde a otro proyecto. Quita uno de ellos y luego selecciona «Verificar de nuevo».",
