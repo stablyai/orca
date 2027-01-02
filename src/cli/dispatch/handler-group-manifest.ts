@@ -106,6 +106,17 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../files/file.js')).FILE_HANDLERS
   },
   {
+    name: 'quick-command',
+    keys: [
+      'quick-command list',
+      'quick-command show',
+      'quick-command add',
+      'quick-command edit',
+      'quick-command rm'
+    ],
+    load: async () => (await import('../quick-commands/quick-command.js')).QUICK_COMMAND_HANDLERS
+  },
+  {
     name: 'terminal',
     keys: [
       'terminal list',
