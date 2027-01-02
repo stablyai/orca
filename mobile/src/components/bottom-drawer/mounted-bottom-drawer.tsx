@@ -454,6 +454,7 @@ export function MountedBottomDrawer({
                 testID="bottom-drawer-sheet"
                 style={[
                   styles.drawer,
+                  dimsBackground ? null : styles.drawerUndimmed,
                   fillAvailable ? styles.drawerFill : null,
                   {
                     width: '100%',

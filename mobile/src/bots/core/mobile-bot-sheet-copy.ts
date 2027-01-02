@@ -73,7 +73,9 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     deploy_finished: (t) => t('bots.events.github.deployFinished', 'When a deployment finishes'),
     security_alert: (t) => t('bots.events.github.securityAlert', 'On a security alert'),
     workflow_finished: (t) =>
-      t('bots.events.github.workflowFinished', 'When a workflow run finishes')
+      t('bots.events.github.workflowFinished', 'When a workflow run finishes'),
+    release_published: (t) =>
+      t('bots.events.github.releasePublished', 'When a release is published')
   },
   linear: {
     assigned: (t) => t('bots.events.linear.assigned', 'When assigned in Linear'),
