@@ -1,8 +1,14 @@
 # Start independent workers in parallel
 
-Each `worker-start` waits until its agent is ready (often about 10 seconds). Many agents run their
-own tool calls one after another, so separate tool calls do not overlap. Start a group of up to
-about 4 from one shell command instead, then start the rest as that group returns.
+Follow any concurrency instructions from the user or `SOUL.md`. Otherwise, try about 4 at a time.
+Use fewer if the host is busy. **Worker nesting limit** controls how many levels deep workers
+can delegate.
+
+For example, if the user asks for 6 at a time and the host has room, start 6 of 7 independent
+tasks together. Start the seventh when one finishes.
+
+Each `worker-start` waits until its agent is ready (often about 10 seconds). Many agents run
+tool calls one after another, so start the group from one shell command.
 
 Rules:
 

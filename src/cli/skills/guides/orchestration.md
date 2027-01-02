@@ -58,10 +58,12 @@ running as when the worker shares your execution host. Otherwise, such as a
 different SSH/WSL host or `--on`, ask the user. `worker-start` does not check
 that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
 
-- Start independent workers at the same time, up to about 4 at once, and
-  start the rest as those return. Separate tool calls often run one after
-  another, so start each group from one shell command: load
-  the `parallel-start` reference for the POSIX and PowerShell forms.
+- For independent workers, follow any concurrency instructions from the user
+  or `SOUL.md`. Otherwise, try about 4 at a time. Use fewer if the host is busy.
+  Start the next worker as one finishes. **Worker nesting limit** controls
+  how many levels deep workers can delegate.
+  Separate tool calls often run one after another, so start each group from
+  one shell command. Load `parallel-start` for the POSIX and PowerShell forms.
   Then **end your turn**. "Report back" and
   "tell me when it's done" still mean end your turn; Orca wakes you and you
   report then.
