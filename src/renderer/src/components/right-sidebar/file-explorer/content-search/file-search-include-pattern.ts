@@ -23,5 +23,9 @@ export function folderRelativePathToIncludeGlob(relativePath: string, rootPath: 
 
 export function selectedExplorerFolderIncludeGlob(activeElement: Element | null): string | null {
   const explorerShell = activeElement?.closest('[data-orca-explorer-shell]')
+  // Host mode hides the selected folder; an empty glob still takes the shortcut from the Host filter field.
+  if (explorerShell?.querySelector('[data-file-explorer-host-overlay]')) {
+    return ''
+  }
   return explorerShell?.getAttribute('data-selected-folder-include-glob') ?? null
 }

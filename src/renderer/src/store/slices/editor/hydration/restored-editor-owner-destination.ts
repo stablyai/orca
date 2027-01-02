@@ -68,7 +68,10 @@ export function resolveRestoredEditorOwnerDestination(
     (file) => file.markdownPreviewSourceFileId === source.id
   )
   const previewIdMigrations = new Map(
-    dependentPreviews.map((preview) => [preview.id, `markdown-preview::${newFileId}`])
+    dependentPreviews.map((preview) => [
+      preview.id,
+      `${preview.hostBrowse ? 'host-' : ''}markdown-preview::${newFileId}`
+    ])
   )
   const destinationIds = new Set([newFileId, ...previewIdMigrations.values()])
   if (

@@ -53,6 +53,11 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
+// Focus can stay on the toolbar in Host mode, where Delete would trash the hidden tree's selection.
+function isExplorerTreeCoveredByHostMode(shell: Element | null): boolean {
+  return shell?.querySelector('[data-file-explorer-host-overlay]') != null
+}
+
 /** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -209,6 +214,9 @@ export function useFileExplorerKeys(opts: {
           containerRef: opts.containerRef
         })
       ) {
+        return
+      }
+      if (isExplorerTreeCoveredByHostMode(opts.containerRef.current)) {
         return
       }
       if (tryHandleFileExplorerUndoShortcut({ event: e, platform, keybindings })) {

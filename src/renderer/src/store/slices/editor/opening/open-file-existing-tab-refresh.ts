@@ -13,6 +13,10 @@ export function refreshExistingOpenFile(args: {
   operationProvenance: OpenFile['operationProvenance']
 }): OpenFile | null {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
+  // Why: a Host-mode open only focuses a writable tab; a link's path and grant must not replace its own.
+  if (file.hostBrowse === true && existing.readOnly !== true) {
+    return null
+  }
   const updatedPreview = args.isPreview ? existing.isPreview : false
   const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
   const refreshExternalSshProvenance = file.externalSshTargetId !== undefined
@@ -28,9 +32,17 @@ export function refreshExistingOpenFile(args: {
   )
     ? (existing.fileContentReloadNonce ?? 0) + 1
     : existing.fileContentReloadNonce
-  // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
+  // Normal open explicitly enables editing of a View Log or Explorer Host tab; read-only opens must never downgrade an already writable tab.
   const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
-  const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
+  // Why: a Host-mode open only focuses an existing View Log tab; it must not end its
+  // live tail or make it session-only.
+  const isHostOpen = file.hostBrowse === true
+  const nextLiveTail = isHostOpen
+    ? existing.liveTail
+    : file.liveTail === true && nextReadOnly === true
+      ? true
+      : undefined
+  const nextHostBrowse = isHostOpen ? existing.hostBrowse : undefined
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
@@ -53,7 +65,8 @@ export function refreshExistingOpenFile(args: {
     existing.operationProvenance !== nextOperationProvenance ||
     existing.fileContentReloadNonce !== fileContentReloadNonce ||
     existing.readOnly !== nextReadOnly ||
-    existing.liveTail !== nextLiveTail
+    existing.liveTail !== nextLiveTail ||
+    existing.hostBrowse !== nextHostBrowse
   if (!needsExistingUpdate) {
     return null
   }
@@ -82,6 +95,7 @@ export function refreshExistingOpenFile(args: {
     isPreview: updatedPreview,
     fileContentReloadNonce,
     readOnly: nextReadOnly,
-    liveTail: nextLiveTail
+    liveTail: nextLiveTail,
+    hostBrowse: nextHostBrowse
   }
 }

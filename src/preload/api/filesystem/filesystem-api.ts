@@ -18,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { HostBrowseFsApi } from './host-browse-api'
 import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
@@ -58,8 +59,10 @@ export type ExportApi = {
   htmlToPdf: (args: { html: string; title: string }) => Promise<PdfExportResult>
 }
 
+type FileWatchAndHostBrowseApi = FileWatchApi & HostBrowseFsApi
+
 export type FilesystemApi = {
-  fs: FileWatchApi & {
+  fs: FileWatchAndHostBrowseApi & {
     onPortReplaced?: (listener: () => void) => () => void
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>

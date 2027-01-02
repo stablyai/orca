@@ -211,6 +211,14 @@ export function getReusableOpenFileModes(mode: OpenFile['mode']): readonly OpenF
   return [mode]
 }
 
+/** Main restores a tab with a Markdown preview id from that id alone; a Host file's preview must not come back. */
+export function previewFileId(
+  file: Parameters<typeof markdownPreviewFileId>[0] & Pick<OpenFile, 'hostBrowse'>
+): string {
+  const id = markdownPreviewFileId(file)
+  return file.hostBrowse ? `host-${id}` : id
+}
+
 export function resolveMarkdownPreviewTarget(
   state: AppState,
   file: Pick<
@@ -223,6 +231,7 @@ export function resolveMarkdownPreviewTarget(
     | 'terminalArtifactGrantId'
     | 'operationProvenance'
     | 'readOnly'
+    | 'hostBrowse'
   >,
   runtimeEnvironmentId: string | null | undefined,
   explicitSourceFileId?: string
@@ -272,12 +281,18 @@ export function resolveMarkdownPreviewTarget(
     resolveEditorFileIdForOwner(state, file.filePath, file.worktreeId, runtimeEnvironmentId, [
       'edit'
     ])
+  const source = state.openFiles.find((open) => open.id === sourceFileId)
+  const hostBrowse = file.hostBrowse === true || source?.hostBrowse === true
+  // A source reopened as editable, or the reverse, needs a preview whose id says so.
+  const reused =
+    source && (existingPreview?.hostBrowse === true) !== hostBrowse ? undefined : existingPreview
   return {
     id:
-      existingPreview?.id ??
-      markdownPreviewFileId({
+      reused?.id ??
+      previewFileId({
         ...fileWithSourceAuthority,
         readOnly: file.readOnly ?? explicitSource?.readOnly,
+        hostBrowse,
         runtimeEnvironmentId
       }),
     sourceFileId
