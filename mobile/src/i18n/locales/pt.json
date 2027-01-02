@@ -6463,7 +6463,6 @@
     },
     "fileList": {
       "stageAll": "Adicionar tudo ao stage",
-      "mergedCleanly": "Mesclado de forma limpa",
       "unstageAll": "Remover tudo do stage",
       "onThisBranchHeading": "Nesta branch",
       "versusBase": "versus {{base}}"

@@ -6260,7 +6260,6 @@
     },
     "fileList": {
       "stageAll": "Stage all",
-      "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
       "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"

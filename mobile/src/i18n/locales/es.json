@@ -6463,7 +6463,6 @@
     },
     "fileList": {
       "stageAll": "Agregar todo al stage",
-      "mergedCleanly": "Fusionado sin conflictos",
       "unstageAll": "Quitar todo del stage",
       "onThisBranchHeading": "En esta rama",
       "versusBase": "vs. {{base}}"

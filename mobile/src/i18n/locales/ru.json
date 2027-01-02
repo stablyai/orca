@@ -6548,7 +6548,6 @@
     },
     "fileList": {
       "stageAll": "Добавить все в индекс",
-      "mergedCleanly": "Слито без конфликтов",
       "unstageAll": "Убрать все из индекса",
       "onThisBranchHeading": "В этой ветке",
       "versusBase": "относительно {{base}}"

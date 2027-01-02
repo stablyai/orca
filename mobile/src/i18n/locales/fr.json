@@ -6463,7 +6463,6 @@
     },
     "fileList": {
       "stageAll": "Tout indexer",
-      "mergedCleanly": "Fusionnés sans conflit",
       "unstageAll": "Tout désindexer",
       "onThisBranchHeading": "Sur cette branche",
       "versusBase": "par rapport à {{base}}"
