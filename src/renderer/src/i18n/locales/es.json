@@ -35979,10 +35979,10 @@
         "view": "Ver invitación",
         "sharedWithYou": "{{owner}} lo compartió contigo",
         "uses": "Usa",
-        "ownChats": "Tienes tus propios chats con {{name}}, con las cuentas de {{owner}}.",
+        "ownChatsWith": "Tienes tus propios chats con {{name}}, con las cuentas de {{owner}}.",
         "everyoneSeesChats": "Todas las personas con acceso ven todos los chats de {{name}}.",
         "membersSeeOwnChats": "Quienes pueden cambiar {{name}} ven todos sus chats. Los demás solo ven los suyos.",
-        "pausesThere": "Se pausa mientras el equipo de {{owner}} está apagado."
+        "pausesWhenOwnerOff": "Se pausa mientras el equipo de {{owner}} está apagado."
       },
       "shareBot": "Compartir bot…",
       "manageSharing": "Gestionar el uso compartido…",

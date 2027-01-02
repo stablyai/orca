@@ -66,7 +66,7 @@ function inviteFacts(
   return [
     // Nobody's level is known before they accept, so it says what a Member gets.
     t(
-      'bots.share.invite.ownChats',
+      'bots.share.invite.ownChatsWith',
       'You get your own chats with {{name}}, using {{owner}}’s accounts.',
       {
         name: agent,
@@ -84,7 +84,9 @@ function inviteFacts(
           'Everyone with access sees all of {{name}}’s chats.',
           { name: agent }
         ),
-    t('bots.share.invite.pausesThere', 'It pauses while {{owner}}’s computer is off.', { owner })
+    t('bots.share.invite.pausesWhenOwnerOff', 'It pauses while {{owner}}’s computer is off.', {
+      owner
+    })
   ]
 }
 

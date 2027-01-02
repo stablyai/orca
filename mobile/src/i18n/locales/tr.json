@@ -10055,10 +10055,10 @@
         "invitedYou": "{{owner}} sizi davet etti",
         "view": "Daveti gör",
         "sharedWithYou": "{{owner}} sizinle paylaştı",
-        "ownChats": "{{name}} ile kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
+        "ownChatsWith": "{{name}} ile kendi sohbetleriniz olur; {{owner}} adlı kişinin hesaplarını kullanırsınız.",
         "everyoneSeesChats": "Erişimi olan herkes {{name}} ajanının tüm sohbetlerini görür.",
         "membersSeeOwnChats": "{{name}} ajanını değiştirebilenler tüm sohbetlerini görür. Diğerleri yalnızca kendi sohbetlerini görür.",
-        "pausesThere": "{{owner}} adlı kişinin bilgisayarı kapalıyken duraklar.",
+        "pausesWhenOwnerOff": "{{owner}} adlı kişinin bilgisayarı kapalıyken duraklar.",
         "uses": "Kullanır"
       },
       "original": {

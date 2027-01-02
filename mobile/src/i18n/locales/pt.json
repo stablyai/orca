@@ -10100,10 +10100,10 @@
         "invitedYou": "{{owner}} convidou você",
         "view": "Ver convite",
         "sharedWithYou": "{{owner}} compartilhou com você",
-        "ownChats": "Você tem suas próprias conversas com {{name}}, usando as contas de {{owner}}.",
+        "ownChatsWith": "Você tem suas próprias conversas com {{name}}, usando as contas de {{owner}}.",
         "everyoneSeesChats": "Todos com acesso veem todas as conversas de {{name}}.",
         "membersSeeOwnChats": "Quem pode alterar {{name}} vê todas as conversas. As outras pessoas veem só as próprias.",
-        "pausesThere": "Ele pausa enquanto o computador de {{owner}} está desligado.",
+        "pausesWhenOwnerOff": "Ele pausa enquanto o computador de {{owner}} está desligado.",
         "uses": "Usa"
       },
       "shareCopy": "Enviar uma cópia…",

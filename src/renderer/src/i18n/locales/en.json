@@ -34766,10 +34766,10 @@
         "view": "View invite",
         "sharedWithYou": "{{owner}} shared it with you",
         "uses": "Uses",
-        "ownChats": "You get your own chats with {{name}}, using {{owner}}’s accounts.",
+        "ownChatsWith": "You get your own chats with {{name}}, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
-        "pausesThere": "It pauses while {{owner}}’s computer is off."
+        "pausesWhenOwnerOff": "It pauses while {{owner}}’s computer is off."
       }
     },
     "apps": {

@@ -35357,10 +35357,10 @@
         "view": "招待を表示",
         "sharedWithYou": "{{owner}} さんがあなたと共有しました",
         "uses": "使用サービス",
-        "ownChats": "{{owner}} さんのアカウントを使って、{{name}} との自分専用のチャットを持てます。",
+        "ownChatsWith": "{{owner}} さんのアカウントを使って、{{name}} との自分専用のチャットを持てます。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
         "membersSeeOwnChats": "{{name}} を変更できる人はすべてのチャットを見られます。それ以外の人に見えるのは自分のチャットだけです。",
-        "pausesThere": "{{owner}} さんのコンピュータがオフの間は一時停止します。"
+        "pausesWhenOwnerOff": "{{owner}} さんのコンピュータがオフの間は一時停止します。"
       },
       "shareBot": "ボットを共有…",
       "manageSharing": "共有を管理…",
