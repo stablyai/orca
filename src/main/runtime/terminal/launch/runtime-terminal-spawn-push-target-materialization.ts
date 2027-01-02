@@ -8,6 +8,9 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Store } from '../../../persistence/loading-store/store'
+import { isWslMoveWorktreeBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { WorktreePushTargetStore } from '../../../git/remotes/worktree-push-target-cleanup'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 
@@ -80,6 +83,51 @@ export function triggerWorktreeLaunchPushTargetMaterialization(
     worktree.id,
     { wslUserStart: options.wslUserAct === true }
   )
+}
+
+/** The trigger for a caller that has only a workspace id: a GUI terminal or a chat on this machine. */
+export function triggerLocalWorktreePushTargetMaterialization(
+  worktreeId: string,
+  store: TerminalPushTargetStore & Pick<Store, 'getWorktreeMetaForHost' | 'getRepos' | 'getRepo'>,
+  options: { wslUserStart: boolean }
+): void {
+  const parsed = splitWorktreeIdForFilesystem(worktreeId)
+  if (!parsed) {
+    return
+  }
+  // Failed lookups must not turn this best-effort hook into a spawn failure.
+  try {
+    // Host-qualified reads can migrate legacy rows; leave moving WSL rows frozen.
+    if (isWslMoveWorktreeBlocked(worktreeId, LOCAL_EXECUTION_HOST_ID)) {
+      return
+    }
+    // Same-ID twins on another host have independent push targets.
+    const pushTarget = store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)?.pushTarget
+    const repo =
+      store
+        .getRepos()
+        .find(
+          (candidate) =>
+            candidate.id === parsed.repoId &&
+            getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID
+        ) ??
+      store.getRepo(parsed.repoId) ??
+      null
+    triggerTerminalSpawnPushTargetMaterialization(
+      parsed.worktreePath,
+      pushTarget,
+      repo,
+      store,
+      parsed.repoId,
+      worktreeId,
+      options
+    )
+  } catch (error) {
+    console.warn(
+      `[terminal-spawn] failed to trigger push target materialization for ${worktreeId}:`,
+      error
+    )
+  }
 }
 
 function localGitOptionsForTerminalSpawn(

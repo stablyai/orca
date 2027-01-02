@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,6 +9,14 @@ import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec
 import { composeWorktreeId } from '#shared/worktree/id'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { Store } from '../../persistence/loading-store/store'
+import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import {
+  composeStructuredLaunch,
+  structuredAgentLaunchSources
+} from '../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { agentModelCatalogDeps } from '../../runtime/session-tabs/chat/agent-model-catalog-deps'
 import {
   cleanupUnusedWorktreePushTargetRemoteWithExec,
   hasBranchConfigUsingRemote,
@@ -282,5 +290,95 @@ it.skipIf(process.platform === 'win32')(
       expect((await execGit(upstream, repoPath)).stdout).toBe(`pr-alice-orca/${branchName}\n`)
     }
     await expect(execGit(['config', 'branch.stuck-twin.remote'], repoPath)).rejects.toThrow()
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "sends a chat agent's plain push to the PR's fork, not the main repository",
+  async () => {
+    const { repoPath, git, execGit } = createRealGitRepo('orca-fork-chat-')
+    const [hub, worktreePath] = [join(repoPath, 'hub'), join(repoPath, 'fix-typo')]
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+    for (const owner of ['acme', 'alice']) {
+      mkdirSync(join(hub, owner), { recursive: true })
+      git('clone', '--quiet', '--bare', repoPath, join(hub, owner, 'app.git'))
+    }
+    git('push', '--quiet', join(hub, 'alice', 'app.git'), 'HEAD:refs/heads/fix-typo')
+    const ssh = join(repoPath, 'ssh.sh')
+    writeFileSync(ssh, `#!/bin/sh\ncd '${hub}' && eval "$2"\n`, { mode: 0o755 })
+    vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
+    git('config', 'core.sshCommand', `'${ssh}'`)
+    git('config', 'ssh.variant', 'simple')
+    git('config', 'push.autoSetupRemote', 'true')
+    git('remote', 'add', 'origin', 'git@github.com:acme/app.git')
+    git('worktree', 'add', '--quiet', '-b', 'fix-typo', worktreePath)
+
+    const store = new Store({ serializedState: '{}' })
+    store.addRepo({ id: 'repo', path: repoPath, displayName: 'app', badgeColor: '', addedAt: 0 })
+    const worktree = hostWorktreeTarget({
+      id: composeWorktreeId('repo', worktreePath),
+      hostId: 'local'
+    })
+    store.setWorktreeMeta(worktree, {
+      pushTarget: {
+        remoteName: 'pr-alice-app',
+        branchName: 'fix-typo',
+        localBranchName: 'fix-typo',
+        remoteUrl: 'git@github.com:alice/app.git'
+      }
+    })
+    const record = agentSessionRecordFixture({
+      sessionId: 'chat',
+      location: { workspaceId: worktree.id, workspaceKind: 'git-worktree' }
+    })
+    const { chatHost } = new OrcaRuntimeService(store).parts
+    const launch = composeStructuredLaunch(
+      CLAUDE_STRUCTURED_AGENT,
+      structuredAgentLaunchSources(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only these.
+        {
+          deps: agentModelCatalogDeps(chatHost['deps'], chatHost['hostOwner']()),
+          store: {
+            selectWritableRecord: () => ({ kind: 'writable', record }),
+            requireWritableRecord: () => record,
+            pinLaunchDirectory: async () => record
+          },
+          environment: {
+            resolveBaseEnvironment: async () => ({}),
+            resolveAgentEnvironment: async () => ({})
+          }
+        } as unknown as Parameters<typeof structuredAgentLaunchSources>[0]
+      ),
+      async () => ({ launch: {}, env: {}, inheritedEnvToDelete: [] })
+    )
+    await launch({
+      identity: {
+        sessionId: record.sessionId,
+        workspaceId: worktree.id,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      },
+      spawnToken: 'token'
+    })
+    // The launch doesn't wait for the remote; without one, the push below shows where commits went.
+    await vi
+      .waitUntil(
+        () => store.getWorktreeMetaForHost(worktree.id, 'local')?.pushTarget?.remoteCreated,
+        { timeout: 5000 }
+      )
+      .catch(() => undefined)
+    const commit = ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm']
+    await execGit([...commit, 'agent work'], worktreePath)
+    await execGit(['push', '--quiet'], worktreePath)
+
+    const pushed = async (owner: string) => {
+      const args = ['log', '--branches', '--format=%D %s', '--grep=agent work']
+      return (await execGit(args, join(hub, owner, 'app.git'))).stdout.trim()
+    }
+    expect({ acme: await pushed('acme'), alice: await pushed('alice') }).toEqual({
+      acme: '',
+      alice: 'fix-typo agent work'
+    })
   }
 )
