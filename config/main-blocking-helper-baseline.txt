@@ -759,6 +759,7 @@
 3 src/main/orcad/host-runtime/orcad-entry.ts
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
 3 src/main/orcad/host-runtime/orcad-runtime-rpc.ts # desktop backend checks the bundled web client once at startup instead of the server lookup
+1 src/main/orcad/host-runtime/orcad-server-notification-forwarder.ts # one deferred watchRuntimeEnvironmentRegistry install when headless orcad has at least one live mobile push registration
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
 1 src/main/orcad/host-runtime/orcad-speech-services.ts
 2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts

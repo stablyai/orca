@@ -191,7 +191,8 @@ export class RuntimeMobileNotificationController {
       event = {
         ...event,
         legacySocketAllowed,
-        desktopAway: this.resolveDesktopAway(surface)
+        // Preserve the originating host's away verdict on forwarded notifications.
+        desktopAway: event.desktopAway ?? this.resolveDesktopAway(surface)
       }
     }
     const recorded = recordMobileNotificationDelivery(
@@ -340,7 +341,7 @@ export class RuntimeMobileNotificationController {
     } catch {
       // Headless runtimes still relay the notification to mobile clients.
     }
-    this.dispatch({ type: 'notification', source: 'plugin', title, body })
+    this.dispatch({ type: 'notification', source: 'plugin', title, body, emittedAt: Date.now() })
     return { delivered: await delivered }
   }
 
