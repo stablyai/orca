@@ -58,7 +58,9 @@ export function useComposioCatalog(
         // Reading the same search again keeps its apps on screen meanwhile.
         ...(before.client === client && before.botId === botId && before.search === query
           ? before
-          : { client, botId, search: query, apps: [], cursor: null }),
+          : { client, botId, search: query, apps: [] }),
+        // A failed read is retried from the page it asked for.
+        cursor,
         loading: true,
         failed: false
       }))
