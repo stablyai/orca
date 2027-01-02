@@ -14,7 +14,7 @@ export function NativeChatLatestLoadingLine({
   inSheet: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!mounted && !shown) {
+  if (!mounted) {
     return null
   }
   return (

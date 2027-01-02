@@ -24,7 +24,7 @@ export function NativeChatOlderHistoryRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const showsLabel = useNativeChatDelayedFlag(loadingEarlier && !quiet, LOADING_LABEL_DELAY_MS, {
-    lingerMs: LOADING_LABEL_LINGER_MS
+    lingerMs: quiet ? 0 : LOADING_LABEL_LINGER_MS
   })
   const { sentinelRef, loadFailed, loadEarlierManually, isAutoLoadEnabled } = olderHistory
   return (
@@ -45,7 +45,7 @@ export function NativeChatOlderHistoryRow({
         </span>
       ) : isAutoLoadEnabled ? (
         <span role="status" aria-live="polite" className="text-xs text-chat-foreground-faint">
-          {showsLabel && !quiet
+          {showsLabel
             ? t('components.native-chat.loadingEarlierMessages', 'Loading earlier messages…')
             : null}
         </span>
