@@ -49,7 +49,7 @@ const { saveLoginEnd } = await import('../../linear/accounts/linear-workspace-re
 const { clearToken, saveWorkspaceToken } = await import('../../linear/accounts/linear-token-store')
 const { getLegacyViewerPath, LEGACY_WORKSPACE_ID } =
   await import('../../linear/accounts/linear-credential-paths')
-const { forgetLegacyViewer } = await import('../../linear/accounts/linear-legacy-viewer-store')
+const { resetLegacyViewerCache } = await import('../../linear/accounts/linear-legacy-viewer-store')
 const { getStatus } = await import('../../linear/accounts/linear-account-client')
 const { insertStartingDispatchContextRow } =
   await import('../../runtime/orchestration/db/dispatch-row-writer')
@@ -534,8 +534,11 @@ it('reads where the bot was woken, not in the workspace its owner has selected',
     JSON.stringify({ displayName: 'Old', organizationName: 'Acme', organizationId: 'org-1' })
   )
   await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'old-key')
-  forgetLegacyViewer()
-  expect((await getStatus()).workspaces?.[0]).toMatchObject({ id: LEGACY_WORKSPACE_ID })
+  resetLegacyViewerCache()
+  expect((await getStatus()).workspaces?.[0]).toMatchObject({
+    id: LEGACY_WORKSPACE_ID,
+    organizationId: 'org-1'
+  })
   expect(await readsIn()).toBe('org-1')
   await saveLoginEnd(ACME.workspaceId, true)
   await clearWorkspaceLogin(ACME.workspaceId)
