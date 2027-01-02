@@ -14,7 +14,7 @@ export type LanguageListProps = {
   builtIns: LanguageRowModel[]
   official: LanguageRowModel[]
   community: LanguageRowModel[]
-  /** The device-match pack, pinned above every group with no header of its own. */
+  /** The device-match community pack, pinned above every group with no header of its own. */
   pinned: LanguageRowModel | null
   catalogStatus: LanguageCatalogStatus
   /** False where packs cannot be installed (web client): only installed packs are listed. */
@@ -98,6 +98,9 @@ function BuiltInGroup({ rows }: { rows: LanguageRowModel[] }): React.JSX.Element
 function OfficialGroup(props: LanguageListProps): React.JSX.Element {
   const t = useTranslate()
   const headingId = useId()
+  const refreshLabel = t('languages.refresh', 'Check for new translations')
+  const showRefresh =
+    !showCommunityGroup(props) && props.catalogSupported && props.catalogStatus === 'ready'
   return (
     <section aria-labelledby={headingId} className="group/community">
       <div className="flex items-center justify-between gap-2 pr-1">
@@ -107,12 +110,18 @@ function OfficialGroup(props: LanguageListProps): React.JSX.Element {
             {pluginOfficialPacksLabel(t)}
           </span>
         </h3>
-        {!showCommunityGroup(props) && props.catalogSupported && props.catalogStatus === 'ready' && (
-          <CatalogRefresh
-            refreshing={props.refreshing}
-            busy={props.busy}
-            onRefresh={props.onRefresh}
-          />
+        {showRefresh && (
+          <Button
+            size="icon-xs"
+            variant="muted-field-icon"
+            className="opacity-0 group-hover/community:opacity-100 group-focus-within/community:opacity-100"
+            aria-label={refreshLabel}
+            title={refreshLabel}
+            disabled={props.refreshing || props.busy}
+            onClick={props.onRefresh}
+          >
+            {props.refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
+          </Button>
         )}
       </div>
       <ul className="flex flex-col">
@@ -136,6 +145,7 @@ function CommunityGroup({
   const t = useTranslate()
   const headingId = useId()
   const searching = query.trim() !== ''
+  const refreshLabel = t('languages.refresh', 'Check for new translations')
   const loading = catalogSupported && catalogStatus === 'loading'
   return (
     <section aria-labelledby={headingId} data-community-group="" className="group/community">
@@ -145,7 +155,25 @@ function CommunityGroup({
           {loading && <LoadingSpinner className="size-3" />}
         </h3>
         {catalogSupported && catalogStatus === 'ready' && (
-          <CatalogRefresh refreshing={refreshing} busy={busy} onRefresh={onRefresh} />
+          // Why hover-only: refresh is rarely needed; the catalog already revalidates on open.
+          <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  size="icon-xs"
+                  variant="muted-field-icon"
+                  aria-label={refreshLabel}
+                  disabled={refreshing || busy}
+                  onClick={onRefresh}
+                >
+                  {refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="left" sideOffset={4}>
+                {refreshLabel}
+              </TooltipContent>
+            </Tooltip>
+          </span>
         )}
       </div>
       <ul className="flex flex-col">
@@ -172,35 +200,6 @@ function CommunityGroup({
         <p className={stateLine}>{t('languages.noPacks', 'No community translations yet.')}</p>
       )}
     </section>
-  )
-}
-
-function CatalogRefresh({
-  refreshing,
-  busy,
-  onRefresh
-}: Pick<LanguageListProps, 'refreshing' | 'busy' | 'onRefresh'>): React.JSX.Element {
-  const t = useTranslate()
-  const refreshLabel = t('languages.refresh', 'Check for new translations')
-  return (
-    <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            aria-label={refreshLabel}
-            disabled={refreshing || busy}
-            onClick={onRefresh}
-          >
-            {refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="left" sideOffset={4}>
-          {refreshLabel}
-        </TooltipContent>
-      </Tooltip>
-    </span>
   )
 }
 
