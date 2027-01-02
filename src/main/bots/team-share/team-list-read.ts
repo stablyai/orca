@@ -90,6 +90,14 @@ export async function askForTeam(
   return result?.status === 'ok' ? result.value : null
 }
 
+/** Everybody on the team now, also who never signed in to Orca; null without an answer that names
+ *  somebody. */
+export async function readTeamMembers(call: BotInviteCloudCall | null, orgId: string) {
+  const answer = await askForTeam(call, orgId).catch(() => null)
+  const list = answer?.status === 200 ? TeamMembers.safeParse(answer.body).data : undefined
+  return list?.members.length ? list.members : null
+}
+
 export type SeenTeam = Pick<BotTeam, 'orgId' | 'ownerId'>
 
 const keyOf = ({ orgId, ownerId }: SeenTeam) => `${ownerId}\0${orgId}`

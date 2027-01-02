@@ -24,6 +24,7 @@ export const orcaCloudTeamPolicySchema = lazyZodSchema(() =>
   z.object({
     orgIds: z.array(z.string().min(1)).min(1),
     reportingOrgIds: z.array(z.string().min(1)).optional(),
+    botSharingInsideOrgIds: z.array(z.string().min(1)).optional(),
     internalCatalogs: z.array(pluginMarketplaceGitSourceSchema).optional(),
     internalCatalogAttribution: z
       .array(

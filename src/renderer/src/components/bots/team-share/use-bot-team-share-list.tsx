@@ -11,7 +11,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
 import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
-import { botErrorMessage } from '../core/bot-presentation'
+import { botFailureOf } from '../core/bot-presentation'
+import { botShareErrorMessage } from '../sharing/bot-share-error-copy'
 import {
   listedOwnLevel,
   teamSharePeople,
@@ -52,6 +53,8 @@ export type BotTeamShareList = {
   staged: readonly TeamShareSuggestion[]
   onStage: (suggestion: TeamShareSuggestion) => void
   onUnstage: (suggestion: TeamShareSuggestion) => void
+  /** Why the picks weren't added, until they change. */
+  refusal?: string
   /** Asks Give access, then saves the picks; true once added, false (picks kept) if declined or failed. */
   onShare: () => Promise<boolean>
   /** Give access in place (`asksInPlace`); it stays up until the grant settles. */
@@ -99,6 +102,7 @@ export function useBotTeamShareList(
   // Grants being saved: on Settings › Sharing a second one can start before the first is through.
   const [granting, setGranting] = useState(0)
   const sharing = granting > 0
+  const [refused, setRefused] = useState<{ staged: unknown; why: string }>()
   const [savingLevels, setSavingLevels] = useState<ReadonlySet<string>>(new Set())
   const account = useBotHostOrcaAccount(bot.hostId, !bot.shareViewer)
   const everyone = useBotTeamEveryone(bot, readsTeam)
@@ -166,7 +170,7 @@ export function useBotTeamShareList(
     : account?.state === 'signed-in' && account.email
       ? { name: botAccountDisplayName(account) ?? account.email, email: account.email }
       : null
-  const failed = (error: unknown) => toast.error(botErrorMessage(error))
+  const failed = (error: unknown) => toast.error(botShareErrorMessage(error))
   const stagedKeys = new Set(staged.map((suggestion) => suggestion.key))
   const suggestions =
     teamShareSuggestions(query, shares, viewer !== undefined)?.filter(
@@ -189,7 +193,11 @@ export function useBotTeamShareList(
   }
   // Every grant, a first share or Share again, asks Give access, then saves. In place, the ask stays
   // up (busy) until the save settles, so the dialog closes straight from it.
-  const grant = async (ask: GiveAccessAsk, save: () => Promise<unknown>): Promise<boolean> => {
+  const grant = async (
+    ask: GiveAccessAsk,
+    save: () => Promise<unknown>,
+    onError: (error: unknown) => unknown = failed
+  ): Promise<boolean> => {
     if (!(await askGive(ownersName ? { ...ask, owner: ownersName } : ask))) {
       return false
     }
@@ -197,7 +205,7 @@ export function useBotTeamShareList(
     const saved = await save().then(
       () => true,
       (error: unknown) => {
-        failed(error)
+        onError(error)
         return false
       }
     )
@@ -217,7 +225,11 @@ export function useBotTeamShareList(
         addBotTeamShare(
           bot,
           sent.map((suggestion) => suggestion.email)
-        )
+        ),
+      (error) =>
+        botFailureOf(error)?.code === 'shareOutsideTeam'
+          ? setRefused({ staged: sent, why: botShareErrorMessage(error) })
+          : failed(error)
     )
     if (saved) {
       setStaged((current) => current.filter((entry) => !sent.includes(entry)))
@@ -287,6 +299,7 @@ export function useBotTeamShareList(
     },
     onUnstage: (suggestion) =>
       setStaged((current) => current.filter((entry) => entry.key !== suggestion.key)),
+    refusal: refused?.staged === staged ? refused.why : undefined,
     sharing,
     onShare: share,
     giveAsk,
