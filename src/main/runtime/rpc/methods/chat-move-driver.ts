@@ -502,7 +502,7 @@ export async function moveBotChats(
     const gone = chats.find(({ identity }) => !now.includes(identity.sessionId))
     if (gone) {
       // Deleted meanwhile: the other computer would bring it back.
-      throw new Stopped('changed', gone.identity.sessionId)
+      throw new Stopped('changed')
     }
     for (const sessionId of now.filter((id) => !move.sessionIds.includes(id))) {
       chats.push(await copy(sessionId))
@@ -512,8 +512,8 @@ export async function moveBotChats(
     }
     return {}
   } catch (error) {
-    const reason = error instanceof Stopped ? error.reason : signal.aborted ? 'offline' : 'invalid'
-    const sessionId = error instanceof Stopped ? error.sessionId : undefined
-    return { stopped: reason, sessionId }
+    return error instanceof Stopped
+      ? { stopped: error.reason, detail: error.detail }
+      : { stopped: signal.aborted ? 'offline' : 'invalid' }
   }
 }

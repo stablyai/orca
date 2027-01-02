@@ -325,22 +325,20 @@ async function checkTarget(
   }
   signal.throwIfAborted()
   const catalog = await parts.chatHost.structuredAgentModelCatalog()
-  let listing =
+  const listing =
     catalog &&
     (await waitForPromiseWithSignal(
       catalog.read({ agent, workspacePath: repo?.path, waitForListing: true, progress: false }),
       signal
     ))
-  if (listing?.unavailable && botMove) {
-    listing = undefined
-  }
-  if (listing?.unavailable) {
+  if (listing?.unavailable && !botMove) {
     return { reason: listing.unavailable.reason === 'notSignedIn' ? 'signed-out' : 'not-installed' }
   }
   let options = filterSupportedSwitchOptions(host.deps.agents, agent, params.options)
   const modelChanged = Boolean(
     options?.model &&
     listing &&
+    !listing.unavailable &&
     listing.origin !== 'unknown' &&
     !listedModelDescribing(listing.models, undefined, options.model)
   )
