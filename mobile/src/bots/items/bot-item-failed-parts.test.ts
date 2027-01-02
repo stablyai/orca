@@ -3,7 +3,7 @@
 import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { makeTestBotItem } from '../../../../src/shared/bots/items/bot-item.test-fixture'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import {
   createFakeRpcClient,
   type FakeRpcClient

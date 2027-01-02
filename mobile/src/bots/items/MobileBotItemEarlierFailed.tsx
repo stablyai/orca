@@ -6,7 +6,7 @@ import { CircleAlert } from 'lucide-react-native'
 import {
   createBotItemSendingCueHook,
   RETRY_CUE_DELAY_MS
-} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+} from '#shared/bots/items/bot-item-pending-comment-row'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

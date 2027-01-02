@@ -6,7 +6,7 @@ import { CircleAlert } from 'lucide-react-native'
 import {
   createBotItemSendingCueHook,
   type BotItemPendingCommentNotice
-} from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+} from '#shared/bots/items/bot-item-pending-comment-row'
 import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
