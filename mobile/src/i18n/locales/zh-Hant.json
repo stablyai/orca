@@ -3331,6 +3331,14 @@
       "addAccountsOnComputer": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。",
       "openComputerAccountsHint": "開啟這台電腦的帳戶"
     },
+    "botWidget": {
+      "updated": "更新於 {{time}}",
+      "neededYou": "曾需要你處理",
+      "wasWorking": "曾在工作",
+      "wasIdle": "曾閒置",
+      "automatic": "自動",
+      "empty": "開啟 Orca 以載入你的 bot。"
+    },
     "bots": {
       "noBotsTitle": "還沒有 bots",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用 Bots」。",

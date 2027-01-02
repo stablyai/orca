@@ -1092,6 +1092,14 @@
       "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
       "openComputerAccountsHint": "Opens this computer’s accounts"
     },
+    "botWidget": {
+      "automatic": "Automatic",
+      "neededYou": "Needed you",
+      "wasWorking": "Was working",
+      "wasIdle": "Was idle",
+      "updated": "Updated {{time}}",
+      "empty": "Open Orca to load your bots."
+    },
     "bots": {
       "noBotsTitle": "No bots yet",
       "offOneBody": "To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.",

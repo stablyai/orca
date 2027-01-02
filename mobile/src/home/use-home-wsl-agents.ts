@@ -16,6 +16,7 @@ import { homeWorktreeRead } from './home-worktree-read'
 import { withoutEmptyChatRows } from '../worktree/row-presentation/worktree-host-row-identity'
 import {
   pickHomeWslHosts,
+  withUnreadRelayedHosts,
   withWslHostAgents,
   type HomeWslHostList,
   type HomeWslHostRows,
@@ -189,7 +190,13 @@ export function useHomeWslAgents(
   }, [cache, retires, rowQueries, reads])
   const pairings = useDirectPairingInstallations()
   return useMemo(
-    () => withWslHostAgents(withStores, picks, rows, { pairings, hostStates }),
-    [withStores, picks, rows, pairings, hostStates]
+    () =>
+      withUnreadRelayedHosts(
+        withWslHostAgents(withStores, picks, rows, { pairings, hostStates }),
+        reads,
+        picks,
+        rows
+      ),
+    [withStores, reads, picks, rows, pairings, hostStates]
   )
 }

@@ -3400,6 +3400,14 @@
       "addAccountsOnComputer": "コンピュータの Orca で「設定」→「AI プロバイダーアカウント」を開き、アカウントを追加してください。",
       "openComputerAccountsHint": "このコンピュータのアカウントを開きます"
     },
+    "botWidget": {
+      "updated": "更新: {{time}}",
+      "neededYou": "対応待ちでした",
+      "wasWorking": "作業中でした",
+      "wasIdle": "待機中でした",
+      "automatic": "自動",
+      "empty": "Orca を開いてボットを読み込んでください。"
+    },
     "bots": {
       "noBotsTitle": "ボットはまだありません",
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",

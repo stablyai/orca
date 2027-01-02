@@ -3487,6 +3487,14 @@
       "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas.",
       "openComputerAccountsHint": "Abre las cuentas de este equipo"
     },
+    "botWidget": {
+      "updated": "Actualizado: {{time}}",
+      "neededYou": "Te necesitaba",
+      "wasWorking": "Estaba trabajando",
+      "wasIdle": "Estaba inactivo",
+      "automatic": "Automático",
+      "empty": "Abre Orca para cargar tus bots."
+    },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",

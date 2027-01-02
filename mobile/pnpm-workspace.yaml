@@ -34,3 +34,10 @@ patchedDependencies:
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
   react-native-web@0.21.4: patches/react-native-web@0.21.4.patch
   '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch
+
+packageExtensions:
+  # Its Xcode build phase imports both without declaring them, which the global virtual store refuses.
+  expo-widgets:
+    dependencies:
+      '@expo/spawn-async': ^1.8.0
+      resolve-workspace-root: ^2.0.0

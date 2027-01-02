@@ -104,6 +104,31 @@ function sameProcess(
   )
 }
 
+/** Marks each live desktop's relayed hosts that no agents have been read from. */
+export function withUnreadRelayedHosts(
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
+  reads: Readonly<Record<string, HomeWslHostList | undefined>>,
+  picks: readonly HomeWslHostPick[],
+  rows: readonly (HomeWslHostRows | undefined)[]
+): Readonly<Record<string, HostWorktreeInfo>> {
+  const unread = Object.entries(worktreeInfo).flatMap(([hostId, info]) => {
+    if (!info.agents) {
+      return []
+    }
+    const read = reads[hostId]
+    const unreadRelayedHosts =
+      read && (read.hasRoster || read.available.length > 0)
+        ? picks.flatMap(({ desktopHostId, host }, at) =>
+            desktopHostId === hostId && (rows[at] === undefined || rows[at] === HOME_ROWS_TOO_LARGE)
+              ? [host.hostId]
+              : []
+          )
+        : ('all' as const)
+    return unreadRelayedHosts.length > 0 ? [[hostId, { ...info, unreadRelayedHosts }]] : []
+  })
+  return unread.length > 0 ? { ...worktreeInfo, ...Object.fromEntries(unread) } : worktreeInfo
+}
+
 type Projected = {
   hostId: string
   label: string

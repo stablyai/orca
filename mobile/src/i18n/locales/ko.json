@@ -3323,6 +3323,14 @@
     }
   },
   "home": {
+    "botWidget": {
+      "updated": "업데이트: {{time}}",
+      "neededYou": "확인이 필요했음",
+      "wasWorking": "작업 중이었음",
+      "wasIdle": "대기 중이었음",
+      "automatic": "자동",
+      "empty": "Orca를 열어 봇을 불러오세요."
+    },
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",

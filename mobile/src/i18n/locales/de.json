@@ -3407,6 +3407,14 @@
       "addAccountsOnComputer": "Konten in Orca auf dem Computer unter Einstellungen → Konten bei KI-Anbietern hinzufügen.",
       "openComputerAccountsHint": "Öffnet die Konten dieses Computers"
     },
+    "botWidget": {
+      "updated": "Aktualisiert: {{time}}",
+      "neededYou": "Brauchte dich",
+      "wasWorking": "Hat gearbeitet",
+      "wasIdle": "War inaktiv",
+      "automatic": "Automatisch",
+      "empty": "Öffne Orca, um deine Bots zu laden."
+    },
     "bots": {
       "noBotsTitle": "Noch keine Bots",
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",

@@ -55,6 +55,7 @@ import { homeNewBotComputers } from './bots/home-bot-rows'
 import { useHomeBotOpening } from './bots/use-home-bot-opening'
 import { BotOpeningToast } from './bots/BotOpeningToast'
 import { HomeSentTray } from './HomeSentTray'
+import { BotWidgetSync } from './bot-widget/BotWidgetSync'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
@@ -263,6 +264,7 @@ export function MobileHomeScreen() {
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
+      <BotWidgetSync bots={bots} worktreeInfo={data.worktreeInfo} active={data.homeFocused} />
       <SafeAreaView style={styles.container} edges={['top']}>
         <AboveTabBar height={tabBarHeight} focused={focused}>
           {HOME_TABS.map((id) =>

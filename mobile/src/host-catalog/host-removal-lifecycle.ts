@@ -15,6 +15,7 @@ import { forgetHostPath } from '../transport/connection/host-path-memory'
 import { removeHost } from './host-store'
 import { forgetKeptBots } from '../bots/hosts/kept-server-bot-listings'
 import { forgetBotAvatarClients } from '../bots/avatars/bot-avatar-uploads'
+import { forgetBotWidgetHost } from '../home/bot-widget/bot-widget-store'
 import { forgetHostAgentCliUpdates } from '../host-screen/identity/updates/host-agent-cli-updates'
 import { forgetHostOrcaUpdate } from '../host-screen/identity/updates/host-orca-update'
 import { forgetManagedServerUpdates } from '../host-screen/identity/updates/host-managed-server-update'
@@ -41,6 +42,7 @@ export async function removeHostAndCloseClient(
   forgetNativeHostQueries(queryClient, hostId)
   forgetKeptBots(hostId)
   forgetBotAvatarClients(hostId)
+  forgetBotWidgetHost(hostId)
   forgetHostAgentCliUpdates(hostId)
   forgetHostOrcaUpdate(hostId)
   forgetManagedServerUpdates((key) => hostOrcaUpdateKeyOwnedBy(key, hostId), {

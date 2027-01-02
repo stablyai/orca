@@ -3484,6 +3484,14 @@
       "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
       "openComputerAccountsHint": "Abre as contas deste desktop"
     },
+    "botWidget": {
+      "updated": "Atualizado: {{time}}",
+      "neededYou": "Precisava de você",
+      "wasWorking": "Estava trabalhando",
+      "wasIdle": "Estava inativo",
+      "automatic": "Automático",
+      "empty": "Abra o Orca para carregar seus bots."
+    },
     "bots": {
       "noBotsTitle": "Ainda não há bots",
       "offOneBody": "Para ativá-los, abra o Orca em {{host}} e vá em Configurações › Bots › Ativar bots.",

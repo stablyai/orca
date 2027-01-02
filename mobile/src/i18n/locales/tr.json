@@ -3335,6 +3335,14 @@
     "sections": {
       "tasks": "Görevler"
     },
+    "botWidget": {
+      "updated": "Güncellendi: {{time}}",
+      "neededYou": "Size ihtiyacı vardı",
+      "wasWorking": "Çalışıyordu",
+      "wasIdle": "Boştaydı",
+      "automatic": "Otomatik",
+      "empty": "Botlarınızı yüklemek için Orca’yı açın."
+    },
     "bots": {
       "noBotsTitle": "Henüz bot yok",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
