@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
+import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { cn } from '@/lib/class-names'
 
 /** `label` is the compact text beside the track; `name`, when given, is what assistive tech announces. */
@@ -9,6 +10,7 @@ type NativeChatEffortSliderProps = {
   stops: readonly NativeChatEffortStop[]
   /** Stops a full-length track holds; with fewer, the track ends at its last stop and spacing stays the same. */
   spots?: number
+  stepEffortRef?: Ref<StepEffort>
   value: string | undefined
   onValueChange: (value: string) => void
   ariaLabel: string
@@ -52,6 +54,7 @@ const along = (fraction: number, inset: number): string =>
 export function NativeChatEffortSlider({
   stops,
   spots = 0,
+  stepEffortRef,
   value,
   onValueChange,
   ariaLabel,
@@ -112,6 +115,14 @@ export function NativeChatEffortSlider({
     setPicked({ index: next, from: value })
     onValueChange(stop.value)
   }
+  const stepIndex = (step: number): number => Math.min(count - 1, Math.max(0, restIndex + step))
+  useImperativeHandle(stepEffortRef, () => (direction) => {
+    if (off || busy) {
+      return false
+    }
+    commit(stepIndex(direction))
+    return true
+  })
   const isDragging = (clientX: number): boolean =>
     drag !== null && (drag.moved || Math.abs(clientX - drag.x) >= 3)
   const pointAt = (clientX: number): { f: number; index: number } => {
@@ -252,7 +263,7 @@ export function NativeChatEffortSlider({
           const step = KEY_STEPS[event.key]
           const next =
             step !== undefined
-              ? Math.min(count - 1, Math.max(0, restIndex + step))
+              ? stepIndex(step)
               : event.key === 'Home'
                 ? 0
                 : event.key === 'End'
