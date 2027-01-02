@@ -9,7 +9,8 @@ import { botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import { botAgentLabel } from '../core/bot-presentation'
 import type { BotMoveComputer } from './bot-move-computers'
 import type { BotMoveNeeds } from './bot-move-needs'
-import { listed, startBotMove } from './start-bot-move'
+import { listed } from './bot-move-words'
+import { startBotMove } from './start-bot-move'
 
 function botMoveQuestionText(
   t: Translate,
@@ -21,9 +22,11 @@ function botMoveQuestionText(
   const agentName = botAgentLabel(bot.agent)
   const names = [
     ...apps,
-    ...(tools.length > 1
-      ? [t('bots.move.ask.tools', '{{count}} tools', { count: tools.length })]
-      : tools.map(botToolTitle))
+    ...(tools === null
+      ? [t('bots.move.ask.itsTools', 'its tools')]
+      : tools.length > 1
+        ? [t('bots.move.ask.tools', '{{count}} tools', { count: tools.length })]
+        : tools.map(botToolTitle))
   ]
   return [
     t('bots.move.ask.comesAlong', '{{name}}’s chats, memory and automations come along.', { name }),
@@ -64,7 +67,7 @@ async function askAndMove(
   t: Translate,
   confirm: Confirm,
   bot: Bot,
-  { environmentId }: BotMoveComputer
+  { environmentId, installationId }: BotMoveComputer
 ): Promise<void> {
   const from = botTarget(bot)
   const to: RuntimeClientTarget = environmentId
@@ -88,6 +91,7 @@ async function askAndMove(
       botId: bot.id,
       from: from.kind === 'environment' ? from.environmentId : null,
       to: environmentId,
+      installationId,
       sourceLabel,
       targetLabel
     })

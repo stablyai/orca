@@ -17,8 +17,13 @@ import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-cata
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useMovesBots } from './use-moves-bots'
 
-/** `environmentId`: null is this computer. */
-export type BotMoveComputer = { environmentId: string | null; label: string; offline: boolean }
+/** `environmentId`: null is this computer. `installationId`: the paired one's, as it was listed here. */
+export type BotMoveComputer = {
+  environmentId: string | null
+  installationId: string
+  label: string
+  offline: boolean
+}
 
 export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
   const t = useTranslate()
@@ -44,11 +49,13 @@ export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
   return useMemo(() => {
     const others = environments.flatMap(({ id }, at): BotMoveComputer[] => {
       const entry = runtimeHostStatusEntry(statuses, id)
-      const moves = lastVerifiedRuntimeStatus(entry)?.capabilities?.some(
-        (each) => each === CHAT_MOVE_RUNTIME_CAPABILITY
-      )
+      const status = lastVerifiedRuntimeStatus(entry)
+      const moves = status?.capabilities?.some((each) => each === CHAT_MOVE_RUNTIME_CAPABILITY)
+      const installationId = status?.hostDescriptor?.installationId
       const offline = runtimeHostConnectionStateForEntry(entry) !== 'connected'
-      return moves ? [{ environmentId: id, label: labels[at]!, offline }] : []
+      return moves && installationId
+        ? [{ environmentId: id, installationId, label: labels[at]!, offline }]
+        : []
     })
     if (!movesHere) {
       return []
@@ -60,9 +67,9 @@ export function useBotMoveComputers(bot: BotOnHost): BotMoveComputer[] {
     return own
       ? [
           {
+            ...own,
             environmentId: null,
-            label: t('bots.move.thisComputer', 'This computer'),
-            offline: own.offline
+            label: t('bots.move.thisComputer', 'This computer')
           }
         ]
       : []

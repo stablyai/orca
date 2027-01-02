@@ -1,25 +1,39 @@
 // The moves that this desktop drives, as all of its windows show them. One that ended with something to say stays
 // until a person has dealt with it.
-import type { BotMoveProgress, BotMoveRun, BotMoveStart } from '#shared/rpc-contract/bot-move-start'
+import type { BotMoveProgress, BotMoveRun } from '#shared/rpc-contract/bot-move-start'
 
 const runs = new Map<string, BotMoveRun>()
 const watchers = new Set<(runs: BotMoveRun[]) => void>()
 const publish = () => watchers.forEach((tell) => tell([...runs.values()]))
 
-export function showBotMove(params: BotMoveStart, progress: BotMoveProgress): void {
-  const isDone =
-    'result' in progress && (progress.result === 'moved' || progress.reason === 'cancelled')
-  if (isDone) {
-    runs.delete(params.botId)
+/** The bot is where the person wanted it, and nothing stayed behind. */
+function isSettled(progress: BotMoveProgress): boolean {
+  if (!('result' in progress)) {
+    return false
+  }
+  if (progress.result === 'stayed') {
+    return progress.reason === 'cancelled'
+  }
+  const { leftOut, left } = progress
+  return left !== null && !leftOut.length && !left?.files.length && !left?.records.length
+}
+
+export function showBotMove(run: BotMoveRun): void {
+  if (isSettled(run.progress)) {
+    runs.delete(run.botId)
   } else {
-    runs.set(params.botId, { ...params, progress })
+    runs.set(run.botId, run)
   }
   publish()
 }
 
-export function hideBotMove(botId: string): void {
-  if (runs.delete(botId)) {
-    publish()
+/** Puts away what this run ended with. */
+export function hideBotMove(run: string): void {
+  for (const [botId, each] of runs) {
+    if (each.run === run) {
+      runs.delete(botId)
+      publish()
+    }
   }
 }
 
