@@ -351,7 +351,7 @@ export async function verifyPairedDrafts(
   const groups = Map.groupBy(drafts, pathKey)
   const pending = Array.from(groups.values())
   pendingResumes.set(key, pending)
-  const verify = (view: OpenFile): Promise<void> | undefined => {
+  const verify = async (view: OpenFile): Promise<void> => {
     const files = useAppStore.getState().openFiles
     const file = files === snapshot ? view : firstOpenFileById(files, view.id)
     if (
