@@ -28,22 +28,24 @@ import { assertNoComposioEvents } from './bots/composio/composio-ingress'
 import type { Step } from './chat-move-transfer'
 import { requireInstalledStructuredHost } from './structured-sessions/creation/structured-agent-session-gate'
 
-/** By bot, the home this computer packed last. Lost by a restart, then the next copy is a whole one. */
-const lastHomes = new Map<string, PackedHome & { moveId: string; sessionIds: string[] }>()
+/** By bot, the home this computer packed last, for every try to bring it to that computer. Lost by a restart,
+ *  then the next copy is a whole one. */
+const lastHomes = new Map<string, PackedHome & { move: BotMoveIdentity; sessionIds: string[] }>()
 /** By bot, the packing that began last. One whose try is over may still hang, and end after it. */
 const packings = new Map<string, object>()
-const lastHomeOf = ({ botId, moveId }: Pick<BotMoveIdentity, 'moveId' | 'botId'>) => {
+const lastHomeOf = ({ botId, targetInstallationId }: BotMoveIdentity) => {
   const last = lastHomes.get(botId)
-  return last?.moveId === moveId ? last : undefined
+  return last?.move.targetInstallationId === targetInstallationId ? last : undefined
 }
 
 export async function packBot(
   ctx: RpcContext,
   root: string,
-  { botId, sessionIds, moveId, copy, since }: Extract<Step, { action: 'pack-bot' }>,
+  { move, sessionIds, copy, since }: Extract<Step, { action: 'pack-bot' }>,
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
   const { records } = ctx.runtime.parts.bots
+  const { botId } = move
   // Before anything is waited for.
   const packing = {}
   packings.set(botId, packing)
@@ -57,7 +59,7 @@ export async function packBot(
   await removeUnusedTransfers(root)
   const home = botHomeFolder(bot)
   const uploads = agentSessionAttachmentStoreRoot(root)
-  const last = lastHomeOf({ botId, moveId })
+  const last = lastHomeOf(move)
   const work = holdTransfer(path, async () =>
     packBotFolder(
       home,
@@ -71,18 +73,19 @@ export async function packBot(
     throw error
   })
   requireMove(packings.get(botId) === packing, 'changed')
-  lastHomes.set(botId, { ...packed, moveId, copy, sessionIds })
+  lastHomes.set(botId, { ...packed, move, copy, sessionIds })
   return { file: { id, ...file }, leftOut }
 }
 
-/** What changed since the last copy of this move. Null when this computer no longer knows that copy. */
+/** What changed since this move's last copy. Null when this computer no longer knows that copy. */
 export async function changedInMovingBot(
   ctx: Pick<RpcContext, 'runtime'>,
-  move: Pick<BotMoveIdentity, 'moveId' | 'botId'>
+  move: BotMoveIdentity
 ): Promise<BotMoveLeft | null> {
   const bot = ctx.runtime.parts.bots.records.list().find(({ id }) => id === move.botId)
-  const base = lastHomeOf(move)
-  if (!bot || !base) {
+  // An earlier try's copy may hold what never got to the other computer.
+  const base = lastHomes.get(move.botId)
+  if (!bot || base?.move.moveId !== move.moveId) {
     return null
   }
   const { deps } = await requireInstalledStructuredHost(ctx)

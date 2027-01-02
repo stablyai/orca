@@ -2,7 +2,12 @@ import { expect, it, vi } from 'vitest'
 import type { BotMoveStep } from '#shared/rpc-contract/bot-move-step'
 import { BOT_MOVE_METHODS } from './bot-move'
 
-const mocks = vi.hoisted(() => ({ works: vi.fn(), chats: vi.fn(), changed: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  works: vi.fn(),
+  chats: vi.fn(),
+  changed: vi.fn(),
+  held: vi.fn()
+}))
 vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
   loadOrCreateHostInstallationId: async () => 'a3726ef1-0613-47a4-831c-ce0764261a9e'
 }))
@@ -13,6 +18,11 @@ vi.mock('../../../native-chat/chat-deletion/orca-chat-delete', () => ({
   readBotChats: async () => ({ host: {}, chats: mocks.chats() })
 }))
 vi.mock('./bot-move-copy', () => ({ changedInMovingBot: mocks.changed }))
+vi.mock('./bot-move-driver', () => ({}))
+vi.mock('./structured-sessions/subscriptions/structured-agent-session-status-stream', () => ({
+  bindStructuredAgentSessionStream: (_ctx: unknown, _id: string, closed: () => void) =>
+    mocks.held(closed)
+}))
 vi.mock('./chat-move-check', () => ({ chatWork: async () => mocks.works() }))
 vi.mock('./chat-move', () => ({
   streamMove: async (
@@ -28,7 +38,8 @@ const move = {
   moveId: '5b0f2f0e-58c5-4d0e-8f3b-7c1f6f8f2a01',
   botId,
   installationId,
-  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+  targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+  account: 'ada'
 }
 
 function start() {
@@ -53,7 +64,7 @@ function start() {
     let answer: unknown
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a step reads only the bots' records
     const ctx = { runtime: { parts: { bots: { records } } } } as never
-    await BOT_MOVE_METHODS[0]!.handler(step, ctx, (said: unknown) => (answer = said))
+    await BOT_MOVE_METHODS[0].handler(step, ctx, (said: unknown) => (answer = said))
     return answer
   }
   return { ask, done, departures, bots }
@@ -64,15 +75,20 @@ it('lets a bot go again that began to work before it was locked', async () => {
   mocks.chats.mockReturnValue([{ records: [{ sessionId: 'one' }] }])
   mocks.works.mockReturnValue({ working: true, asks: false })
   const { ask, done, departures } = start()
-  expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
   expect(done).toEqual(['lock', 'call-off'])
   mocks.works.mockReturnValue({ working: false, asks: false })
-  expect(await ask({ action: 'lock', move })).toEqual({ state: 'locked' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ state: 'locked' })
+  // The desktop that drives the move went away: nobody else would let the bot go again.
+  const lost = mocks.held.mock.calls[0]?.[0]
+  expect([mocks.held.mock.calls.length, done.pop()]).toEqual([1, 'lock'])
+  lost()
+  expect(done.pop()).toBe('call-off')
   // A message that ended the last try is still on its way back: the desktop waits and asks again.
   departures.lock = async () => {
     throw new Error('bot_move_busy')
   }
-  expect(await ask({ action: 'lock', move })).toEqual({ reason: 'busy' })
+  expect(await ask({ action: 'lock', move, label: 'Mac mini' })).toEqual({ reason: 'busy' })
 })
 
 // A desktop that went away meanwhile never hears of the lock, and would not end it.
@@ -81,7 +97,7 @@ it('ends the lock when it cannot look at the bot any more', async () => {
   mocks.chats.mockImplementationOnce(() => {
     throw new Error('no chats')
   })
-  await expect(ask({ action: 'lock', move })).rejects.toThrow('no chats')
+  await expect(ask({ action: 'lock', move, label: 'Mac mini' })).rejects.toThrow('no chats')
   expect(done).toEqual(['lock', 'call-off'])
 })
 
@@ -120,11 +136,17 @@ it('does nothing for another computer, and never takes a fault for an answer', a
     installationId: move.targetInstallationId,
     targetInstallationId: installationId
   }
-  expect(await ask({ action: 'lock', move: other })).toEqual({ reason: 'wrong-host' })
+  expect(await ask({ action: 'lock', move: other, label: 'Mac mini' })).toEqual({
+    reason: 'wrong-host'
+  })
   expect(await ask({ action: 'take', move })).toEqual({ reason: 'wrong-host' })
   expect(done).toEqual([])
   expect(await ask({ action: 'take', move: other })).toEqual({ refused: 'bot_move_changed' })
-  expect(await ask({ action: 'open', move })).toEqual({ reason: 'offline' })
+  expect(await ask({ action: 'open', move })).toEqual({ refused: 'bot_move_unreachable' })
+  departures.open = async () => {
+    throw Object.assign(new Error('no room'), { code: 'ENOSPC' })
+  }
+  expect(await ask({ action: 'open', move })).toEqual({ reason: 'disk' })
   departures.open = async () => {
     throw new Error('disk full')
   }
