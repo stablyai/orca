@@ -410,7 +410,7 @@
       "typingFailed": "A digitação não chegou à página"
     },
     "stream": {
-      "updateApp": "Atualize o aplicativo Orca para transmitir as guias do navegador aqui.",
+      "updateApp": "Atualize o aplicativo Orca para transmitir as abas do navegador aqui.",
       "hostCannotStream": "Este host não pode transmitir abas do navegador aqui.",
       "pageUnavailable": "A página do navegador ainda não está disponível.",
       "timedOut": "A transmissão do navegador expirou.",
@@ -3783,7 +3783,7 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
-      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não confirmadas e os terminais em execução nele.",
+      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não commitadas e os terminais em execução nele.",
       "deleteKeepsEnvironment": "O ambiente \"{{environment}}\" que o Orca criou para ele continua em execução: a receita não tem um passo de destruição.",
       "pin": "Fixar",
       "removeHost": "Remover host",
@@ -4647,11 +4647,11 @@
       "unstaged": "Não preparado",
       "commitFiles_one": "{{count}} arquivo",
       "commitFiles_other": "{{count}} arquivos",
-      "uncommittedFiles_one": "{{count}} não confirmado",
-      "uncommittedFiles_other": "{{count}} não confirmados",
+      "uncommittedFiles_one": "{{count}} sem commit",
+      "uncommittedFiles_other": "{{count}} sem commit",
       "viewedOfCount": "{{viewedCount}} de {{count}} visualizados",
       "commitFiles_many": "{{count}} arquivos",
-      "uncommittedFiles_many": "{{count}} não confirmados"
+      "uncommittedFiles_many": "{{count}} sem commit"
     },
     "failure": {
       "forkOriginalMissing": "{{agent}} não encontrou esta resposta no chat original. Abra-o e faça o fork a partir de lá.",
@@ -5394,13 +5394,13 @@
       "projectRemoved": "O projeto foi removido do Orca.",
       "folderWorkspaceRemoved": "O espaço de trabalho de pasta foi removido.",
       "goneGeneric": "O chat do agente não está mais neste host, portanto não pode ser reaberto aqui.",
-      "unknownGeneric": "Não foi possível encontrar o bate-papo do agente neste host. Reconecte-se ao computador e tente novamente.",
+      "unknownGeneric": "Não foi possível encontrar o chat do agente neste host. Reconecte-se ao computador e tente novamente.",
       "unsupportedGeneric": "O chat do agente não pode ser reaberto até que o Orca seja atualizado.",
       "unreachableGeneric": "O chat do agente ainda não está disponível. Tente novamente em alguns instantes.",
-      "gone": "O bate-papo de {{agent}} não está mais neste host, portanto não pode ser reaberto aqui.",
-      "unknown": "O bate-papo de {{agent}} não foi encontrado neste host. Reconecte-se ao computador e tente novamente.",
-      "unsupported": "O bate-papo de {{agent}} não pode ser reaberto até que o Orca seja atualizado.",
-      "unreachable": "O bate-papo de {{agent}} ainda não está disponível. Tente novamente em alguns instantes.",
+      "gone": "O chat de {{agent}} não está mais neste host, portanto não pode ser reaberto aqui.",
+      "unknown": "O chat de {{agent}} não foi encontrado neste host. Reconecte-se ao computador e tente novamente.",
+      "unsupported": "O chat de {{agent}} não pode ser reaberto até que o Orca seja atualizado.",
+      "unreachable": "O chat de {{agent}} ainda não está disponível. Tente novamente em alguns instantes.",
       "paneUnavailable": "O painel do agente não está mais disponível."
     },
     "nativeChatView": {
@@ -5414,7 +5414,7 @@
       "tabsAsOf": "Abas de {{time}}"
     },
     "presentation": {
-      "loadingTabs": "Carregando guias",
+      "loadingTabs": "Carregando abas",
       "tapToRetry": "{{status}} · Conectar"
     },
     "documentReaders": {
