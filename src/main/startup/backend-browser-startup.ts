@@ -131,12 +131,15 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
-      const [{ setBrowserSshTargets }, { setHostedSshBrowserRouteFactory }, { hostedSshRoute }] =
-        await Promise.all([
-          import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
-          import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
-          import('../backend-desktop/backend-hosted-ssh-route')
-        ])
+      const [
+        { browserSshTargetIds, setBrowserSshTargets },
+        { setHostedSshBrowserRouteFactory },
+        { hostedSshRoute }
+      ] = await Promise.all([
+        import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
+        import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
+        import('../backend-desktop/backend-hosted-ssh-route')
+      ])
       if (disposed) {
         return
       }
@@ -165,7 +168,8 @@ export function startBackendBrowserStartup(
         allowUnreadKeychain: false,
         routeMaintenance: await routeMaintenance,
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
-        listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
+        listLocalSshTargetIds: () => browserSshTargetIds(),
+        sweepMissingLocalSshProfiles: true
       })
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
