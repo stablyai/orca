@@ -275,7 +275,6 @@
 1 src/renderer/src/components/settings/section-layout/SearchableSetting.tsx:wildcard
 1 src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx:wildcard
 1 src/renderer/src/components/settings/shortcuts/use-keybinding-action-editor.ts:wildcard
-1 src/renderer/src/components/settings/tasks/use-task-source-provider-readiness.ts:wildcard
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:ptyIdsByTabId
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:tabsByWorktree
 1 src/renderer/src/components/settings/voice/VoiceVocabularySetting.tsx:wildcard

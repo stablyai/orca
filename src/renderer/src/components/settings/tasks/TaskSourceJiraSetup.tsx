@@ -1,16 +1,16 @@
-import { useState } from 'react'
 import { JiraConnectDialog } from '@/components/integrations/task-trackers/jira-connect-dialog'
-import { Button } from '@/components/ui/button'
+import { useShownJiraConnection } from '@/components/integrations/task-trackers/jira-integration-card'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
-import { TaskSourceStepRow } from './TaskSourceStepRow'
+import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { getConnectStepState, type ConnectStepProps } from './task-source-setup-state'
 
 export function JiraSetupSteps(
-  props: ConnectStepProps & { onConnected: () => void; onOpenIntegrations: () => void }
+  props: ConnectStepProps & { onOpenIntegrations: () => void }
 ): React.JSX.Element {
   const t = useTranslate()
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const access = useShownJiraConnection()
+  const [dialogOpen, setDialogOpen] = useHostDialogOpen(access.hostKey)
 
   return (
     <>
@@ -23,17 +23,17 @@ export function JiraSetupSteps(
             'auto.components.settings.TasksPane.connectJiraDescription',
             'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
           )}
+          note={access.unreachableNote ?? access.writeBlockedNote}
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant={props.connected ? 'outline' : 'default'}
+            <TrackerAccessButton
+              access={access}
+              connected={props.connected}
               onClick={props.connected ? props.onOpenIntegrations : () => setDialogOpen(true)}
             >
               {props.connected
                 ? t('auto.components.settings.TasksPane.manageJira', 'Manage keys')
                 : t('auto.components.settings.TasksPane.addJira', 'Add Jira access')}
-            </Button>
+            </TrackerAccessButton>
           }
         />
         <TaskSourceShowInTasksStep
@@ -45,9 +45,11 @@ export function JiraSetupSteps(
         />
       </ol>
       <JiraConnectDialog
+        key={access.hostKey}
+        host={access.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onConnected={props.onConnected}
+        onConnected={access.dialogHost ? undefined : access.recheck}
       />
     </>
   )

@@ -30,11 +30,15 @@ import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
+  defaultHostKey,
   isSameHost,
   NO_PICKED_HOST,
   type IntegrationCardConnection
 } from './integration-card-connection'
-import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
+import {
+  usePickedHostJiraConnection,
+  usePickedIntegrationConnections
+} from './task-tracker-host-adapters'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -73,6 +77,12 @@ export function JiraIntegrationCard({
   )
 }
 
+/** The connection the Jira card of this Settings page shows, for the other rows about Jira access. */
+export function useShownJiraConnection(): JiraCardConnection {
+  const ofDefault = useDefaultHostJiraConnection()
+  return usePickedIntegrationConnections().jira ?? ofDefault
+}
+
 function useDefaultHostJiraConnection(): JiraCardConnection {
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
@@ -87,7 +97,7 @@ function useDefaultHostJiraConnection(): JiraCardConnection {
   )
   const contextMatches = jiraStatusContextKey === providerRuntimeContextKey
   return {
-    hostKey: 'default',
+    hostKey: defaultHostKey(settings),
     status: jiraStatus,
     checking: !contextMatches || !jiraStatusChecked,
     connected: contextMatches && jiraStatus.connected,

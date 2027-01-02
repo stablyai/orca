@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow } from './TaskSourceStepRow'
@@ -8,8 +9,9 @@ export function CodeHostSetupSteps(
   props: ConnectStepProps & {
     providerLabel: string
     unavailable?: boolean
+    unavailableNote?: ReactNode
     onOpenIntegrations: () => void
-    onRetryConnection: () => void
+    onRetryConnection?: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
@@ -34,11 +36,13 @@ export function CodeHostSetupSteps(
           { provider: props.providerLabel }
         )}
         description={connectionDescription}
+        note={props.unavailableNote}
         action={
           <Button
             type="button"
             size="sm"
             variant={props.connected ? 'outline' : 'default'}
+            hidden={props.unavailable && !props.onRetryConnection}
             onClick={props.unavailable ? props.onRetryConnection : props.onOpenIntegrations}
           >
             {props.unavailable

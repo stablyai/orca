@@ -33,11 +33,15 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
+  defaultHostKey,
   isSameHost,
   NO_PICKED_HOST,
   type IntegrationCardConnection
 } from './integration-card-connection'
-import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
+import {
+  usePickedHostLinearConnection,
+  usePickedIntegrationConnections
+} from './task-tracker-host-adapters'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -77,6 +81,12 @@ export function LinearIntegrationCard({
   )
 }
 
+/** The connection the Linear card of this Settings page shows, for the other rows about Linear access. */
+export function useShownLinearConnection(): LinearCardConnection {
+  const ofDefault = useDefaultHostLinearConnection()
+  return usePickedIntegrationConnections().linear ?? ofDefault
+}
+
 function useDefaultHostLinearConnection(): LinearCardConnection {
   const linearStatus = useAppStoreKey('linearStatus')
   const linearStatusChecked = useAppStoreKey('linearStatusChecked')
@@ -91,7 +101,7 @@ function useDefaultHostLinearConnection(): LinearCardConnection {
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
   return {
-    hostKey: 'default',
+    hostKey: defaultHostKey(settings),
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
     connected: contextMatches && linearStatus.connected,

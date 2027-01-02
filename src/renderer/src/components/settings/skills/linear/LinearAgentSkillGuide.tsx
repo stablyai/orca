@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Check, Circle, TriangleAlert } from 'lucide-react'
+import { TrackerAccessButton } from '../../tasks/TaskSourceStepRow'
 import { Button } from '@/components/ui/button'
 import {
   IntegrationStatusPill,
@@ -24,6 +25,7 @@ type LinearSetupReadiness = TaskProviderReadiness & {
 
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
+  access: ComponentProps<typeof TrackerAccessButton>['access']
   onOpenTaskSources: () => void
   onManageLinearAccess: () => void
   renderSkillRow: (title: string, description: string) => ReactNode
@@ -92,6 +94,16 @@ function getLinearSetupPill(
       showCount: false
     }
   }
+  if (status === 'unavailable') {
+    return {
+      tone,
+      label: t(
+        'auto.components.settings.TaskSourceProviderCard.statusUnavailable',
+        'Status unavailable'
+      ),
+      showCount: false
+    }
+  }
   // Report confirmed facts; unverifiable absence must not count as user failure.
   if (status === 'skill-unverified') {
     return {
@@ -113,6 +125,7 @@ function getLinearSetupPill(
 
 export function LinearAgentSkillGuide({
   readiness,
+  access,
   onOpenTaskSources,
   onManageLinearAccess,
   renderSkillRow
@@ -154,23 +167,24 @@ export function LinearAgentSkillGuide({
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
-                'Personal API key so Orca can list issues and open linked workspaces.'
-              )}
+              {access.unreachableNote ??
+                access.writeBlockedNote ??
+                t(
+                  'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
+                  'Personal API key so Orca can list issues and open linked workspaces.'
+                )}
             </p>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={readiness.connected ? 'outline' : 'default'}
+          <TrackerAccessButton
+            access={access}
+            connected={readiness.connected}
             className="ml-auto shrink-0"
             onClick={onManageLinearAccess}
           >
             {readiness.connected
               ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
               : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-          </Button>
+          </TrackerAccessButton>
         </div>
 
         <div className="flex items-start gap-3 py-3">

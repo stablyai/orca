@@ -30,6 +30,8 @@ import {
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
 import { useTranslate } from '@/i18n/use-translate'
+import { hostNameLine } from '@/components/settings/host-scope/SettingsHostBadge'
+import { useKeyServerName } from './integration-card-connection'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
@@ -38,6 +40,18 @@ export type LinearApiKeyDialogHost = {
   label: string
   remote: boolean
   connect: (apiKey: string) => Promise<LinearConnectResult>
+}
+
+/** Names the server that keeps a key; undefined for this computer. */
+export function useLinearKeyServerLine(host?: LinearApiKeyDialogHost): React.ReactNode {
+  const t = useTranslate()
+  const serverName = useKeyServerName(host)
+  return serverName
+    ? hostNameLine(
+        (name) => t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', name),
+        serverName
+      )
+    : undefined
 }
 
 type LinearApiKeyDialogProps = {
@@ -162,11 +176,9 @@ export function LinearApiKeyDialog({
           'taskProviders.linear.apiKeyHint',
           'Paste a Personal API key for the Linear workspace you want Orca to use. If that workspace is already connected, Orca replaces its stored key.'
         ))
-  const storageCopy = host?.remote
-    ? t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}.', {
-        host: host.label
-      })
-    : !host && runtimeTarget.kind === 'environment'
+  const storageCopy =
+    useLinearKeyServerLine(host) ??
+    (!host && runtimeTarget.kind === 'environment'
       ? t(
           'taskProviders.linear.remoteKeyStorage',
           'This key is stored by the active remote runtime.'
@@ -174,7 +186,7 @@ export function LinearApiKeyDialog({
       : t(
           'taskProviders.linear.localKeyStorage',
           'Local runtime keys are stored on this device using Electron encrypted storage when available.'
-        )
+        ))
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

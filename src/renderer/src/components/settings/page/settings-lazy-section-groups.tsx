@@ -4,6 +4,20 @@ import type { Translate } from '@/i18n/use-translate'
 import { getSettingsPageDefinition } from '../navigation/settings-pages'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
+import {
+  PickedIntegrationConnectionsContext,
+  usePickedHostJiraConnection,
+  usePickedHostLinearConnection
+} from '../../integrations/task-trackers/task-tracker-host-adapters'
+import {
+  isSameHost,
+  NO_PICKED_HOST
+} from '../../integrations/task-trackers/integration-card-connection'
+import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { SettingsRenderContext } from './settings-render-context'
 
 type SectionGroupProps = {
@@ -246,6 +260,40 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
   void GROUP_COMPONENTS[resolveSettingsSectionGroup(sectionId)].preload()
 }
 
+function useSharedIntegrationConnections({ model, navigation, view }: SettingsRenderContext) {
+  const hostScope = model.settingsHostScope
+  const isWeb = isWebClientLocation()
+  // The default host's Linear and Jira access is the app's own, as in their cards.
+  const pickedIsDefault = useAppStoreKey(
+    'settings',
+    (s) => hostScope.available && isSameHost(hostScope.target, defaultScopeHost(s))
+  )
+  // Visited sections stay mounted; only those of the open page that match the search are on screen.
+  const shown = navigation.activePageSectionIds.filter(view.isSectionMounted)
+  const showsAll = shown.includes('integrations') || shown.includes('tasks')
+  const scope = showsAll ? hostScope : NO_PICKED_HOST
+  const linearScope = shown.includes('linear') ? hostScope : scope
+  const reviewScope = isWeb && showsAll ? undefined : scope
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(scope, reviewScope)
+  const preflight = usePickedPreflightCardStatuses(usesStorePreflight ? undefined : reviewScope)
+  const linear = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : linearScope)
+  const jira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : scope)
+  return { target: hostScope.target, preflight, ...(pickedIsDefault ? null : { linear, jira }) }
+}
+
+/** The sections of one page share one read of the picked host, so a key added in one shows in all. */
+export function PickedIntegrationConnections({
+  context,
+  children
+}: React.PropsWithChildren<Pick<SectionGroupProps, 'context'>>): React.JSX.Element {
+  const connections = useSharedIntegrationConnections(context)
+  return (
+    <PickedIntegrationConnectionsContext.Provider value={connections}>
+      {children}
+    </PickedIntegrationConnectionsContext.Provider>
+  )
+}
+
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
   const { activeSectionId } = model
@@ -278,10 +326,12 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
         </div>
       }
     >
-      {groupsToRender.map((groupId) => {
-        const GroupComponent = GROUP_COMPONENTS[groupId]
-        return <GroupComponent key={groupId} context={context} t={t} />
-      })}
+      <PickedIntegrationConnections context={context}>
+        {groupsToRender.map((groupId) => {
+          const GroupComponent = GROUP_COMPONENTS[groupId]
+          return <GroupComponent key={groupId} context={context} t={t} />
+        })}
+      </PickedIntegrationConnections>
     </Suspense>
   )
 }

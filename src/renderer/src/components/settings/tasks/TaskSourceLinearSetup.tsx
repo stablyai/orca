@@ -1,13 +1,15 @@
-import { useState } from 'react'
-import { LinearApiKeyDialog } from '@/components/integrations/task-trackers/linear-api-key-dialog'
+import {
+  LinearApiKeyDialog,
+  useLinearKeyServerLine
+} from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
-import { TaskSourceStepRow } from './TaskSourceStepRow'
+import { useShownLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
+import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useLinearAgentSkillSetup } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
 
 type TaskSourceLinearSetupProps = {
   connected: boolean
@@ -27,8 +29,9 @@ export function TaskSourceLinearSetup({
   canHide
 }: TaskSourceLinearSetupProps): React.JSX.Element {
   const t = useTranslate()
-  const checkLinearConnection = appStoreActions.checkLinearConnection
-  const [dialogOpen, setDialogOpen] = useState(false)
+  const access = useShownLinearConnection()
+  const storedOn = useLinearKeyServerLine(access.dialogHost)
+  const [dialogOpen, setDialogOpen] = useHostDialogOpen(access.hostKey)
   const skillSetup = useLinearAgentSkillSetup()
 
   const connectState = checking ? 'in-progress' : connected ? 'done' : 'pending'
@@ -52,11 +55,11 @@ export function TaskSourceLinearSetup({
             'auto.components.settings.TaskSourceLinearSetup.connectDescription',
             'Add a personal API key to browse issues and start workspaces with ticket details.'
           )}
+          note={access.unreachableNote ?? access.writeBlockedNote}
           action={
-            <Button
-              type="button"
-              size="sm"
-              variant={connected ? 'outline' : 'default'}
+            <TrackerAccessButton
+              access={access}
+              connected={connected}
               onClick={connected ? onOpenIntegrations : () => setDialogOpen(true)}
             >
               {connected
@@ -65,15 +68,16 @@ export function TaskSourceLinearSetup({
                     'auto.components.settings.TaskSourceLinearSetup.addAccess',
                     'Add Linear access'
                   )}
-            </Button>
+            </TrackerAccessButton>
           }
         >
-          {connected ? (
+          {access.unreachableNote ? null : connected ? (
             <p className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.settings.TaskSourceLinearSetup.connectedHint',
-                'Workspaces and keys are stored for the active runtime. You can add more access any time.'
-              )}
+              {storedOn ??
+                t(
+                  'auto.components.settings.TaskSourceLinearSetup.connectedHint',
+                  'Workspaces and keys are stored for the active runtime. You can add more access any time.'
+                )}
             </p>
           ) : (
             <Button
@@ -81,7 +85,8 @@ export function TaskSourceLinearSetup({
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs"
-              onClick={() => void checkLinearConnection(true)}
+              disabled={access.rechecking}
+              onClick={access.recheck}
             >
               {t('auto.components.settings.TaskSourceLinearSetup.recheck', 'Re-check connection')}
             </Button>
@@ -143,15 +148,15 @@ export function TaskSourceLinearSetup({
       </ol>
 
       <LinearApiKeyDialog
+        key={access.hostKey}
+        host={access.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         connectLabel={t(
           'auto.components.settings.TaskSourceLinearSetup.addAccess',
           'Add Linear access'
         )}
-        onConnected={() => {
-          void checkLinearConnection(true)
-        }}
+        onConnected={access.dialogHost ? undefined : access.recheck}
       />
     </>
   )

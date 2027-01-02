@@ -14,10 +14,9 @@ import {
 import { JiraIntegrationCard } from '../../integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '../../integrations/task-trackers/linear-integration-card'
 import { IntegrationCardPresentationProvider } from '../../integrations/presentation/integration-card-presentation'
-import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { usePickedIntegrationConnections } from '../../integrations/task-trackers/task-tracker-host-adapters'
 import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -93,12 +92,9 @@ export function IntegrationsPane({
   const [expanded, setExpanded] = useState<string | null>(null)
   const directory = { expanded, setExpanded }
   const t = useTranslate()
+  const { linear, jira, preflight } = usePickedIntegrationConnections()
   const reviewHostScope = isWebClientLocation() ? undefined : hostScope
-  const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
-  const pickedPreflight = usePickedPreflightCardStatuses(
-    usesStorePreflight ? undefined : reviewHostScope
-  )
-  const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight }
+  const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight: preflight }
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -135,10 +131,10 @@ export function IntegrationsPane({
           )}
         >
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
-            <LinearIntegrationCard hostScope={hostScope} />
+            <LinearIntegrationCard hostScope={hostScope} pickedConnection={linear} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
-            <JiraIntegrationCard hostScope={hostScope} />
+            <JiraIntegrationCard hostScope={hostScope} pickedConnection={jira} />
           </ProviderRow>
         </SettingsGroup>
       </div>

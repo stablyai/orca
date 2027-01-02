@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react'
 import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import {
   jiraConnectForTarget,
@@ -18,8 +19,11 @@ import type { LinearConnectionStatus } from '../../../../../shared/linear/worksp
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
 import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { PreflightCardStatuses } from '../source-control/source-control-preflight-card-status'
 import {
   linearStatusWithAccess,
+  NO_PICKED_HOST,
   type IntegrationCardConnection
 } from './integration-card-connection'
 import {
@@ -79,6 +83,7 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   string
 > = {
   integration: 'linear',
+  refreshOnReconnect: true,
   notConnected: { connected: false, viewer: null },
   readStatus: linearStatusOfHost,
   connect: linearConnectForTarget,
@@ -102,11 +107,11 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.linear.updateHostToChange',
-      'Update Orca on {{host}} to change its Linear access from here.',
+      'To change Linear access from here, update Orca on {{host}}',
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }
 
 const JIRA_ADAPTER: HostIntegrationAdapter<
@@ -117,6 +122,7 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   string | undefined
 > = {
   integration: 'jira',
+  refreshOnReconnect: true,
   notConnected: { connected: false, viewer: null },
   readStatus: jiraStatusForTarget,
   connect: jiraConnectForTarget,
@@ -138,11 +144,11 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   updateHostToChange: (t, host) =>
     t(
       'components.integrations.jira.updateHostToChange',
-      'Update Orca on {{host}} to change its Jira access from here.',
+      'To change Jira access from here, update Orca on {{host}}',
       { host }
     ),
   hostUnreachable: (t, host) =>
-    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}.", { host })
+    t('components.integrations.hostUnreachable', "Couldn't reach {{host}}", { host })
 }
 
 /** Linear access on the host the Settings picker names. */
@@ -210,4 +216,20 @@ export function usePickedHostJiraConnection(
     supportsScopedTokens: !host.remote || host.status.supportsScopedTokens === true,
     connect: host.connect
   })
+}
+
+/** Access on the picked host; each is undefined while it is the default host, which the app's own store answers for. */
+type PickedIntegrationConnections = {
+  target: RuntimeClientTarget
+  linear?: ReturnType<typeof usePickedHostLinearConnection>
+  jira?: ReturnType<typeof usePickedHostJiraConnection>
+  preflight?: PreflightCardStatuses
+}
+
+export const PickedIntegrationConnectionsContext = createContext<PickedIntegrationConnections>({
+  target: NO_PICKED_HOST.target
+})
+
+export function usePickedIntegrationConnections(): PickedIntegrationConnections {
+  return useContext(PickedIntegrationConnectionsContext)
 }

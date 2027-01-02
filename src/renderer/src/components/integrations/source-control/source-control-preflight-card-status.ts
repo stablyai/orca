@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -19,7 +19,7 @@ import { appStoreActions } from '@/store/actions'
 export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses
   unavailable: boolean
-  unreachableNote?: string | null
+  unreachableNote?: ReactNode
   /** False when Re-check cannot reach anything, such as a server that is no longer saved. */
   canRecheck?: boolean
   /** The host the shown status came from; null until a current answer exists. */

@@ -1,7 +1,11 @@
+import type { ReactNode } from 'react'
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   hostAcceptsIntegrationWrite,
@@ -39,11 +43,11 @@ export type IntegrationCardConnection<
   checking: boolean
   connected: boolean
   /** The owning host gave no answer; shown with a retry in place of the account. */
-  unreachableNote: string | null
+  unreachableNote: ReactNode
   /** False when a retry cannot reach anything, such as a server that is no longer saved. */
   canRecheck?: boolean
   /** Why access cannot be added or removed here; the account is still shown. */
-  writeBlockedNote: string | null
+  writeBlockedNote: ReactNode
   recheck: () => void
   /** A re-check is already out. */
   rechecking?: boolean
@@ -51,6 +55,22 @@ export type IntegrationCardConnection<
   disconnect: (id: DisconnectId) => Promise<void>
   /** Set when credentials go to an explicitly picked host rather than the default one. */
   dialogHost?: DialogHost
+}
+
+/** Keys the app's own connection, so a dialog opened for one default host closes when another becomes it. */
+export function defaultHostKey(settings: Parameters<typeof defaultScopeHost>[0]): string {
+  const host = defaultScopeHost(settings)
+  return host.kind === 'environment' ? `default:${host.environmentId}` : 'default'
+}
+
+/** The saved name of the server that keeps a key typed for `host`, or for the default host without one. */
+export function useKeyServerName(host?: { label: string; remote: boolean }): string | undefined {
+  const defaultServerId = useAppStoreKey('settings', (settings) => {
+    const target = defaultScopeHost(settings)
+    return target.kind === 'environment' ? target.environmentId : null
+  })
+  const defaultServerName = useSavedHostName(defaultServerId)
+  return host ? (host.remote ? host.label : undefined) : defaultServerName
 }
 
 export function isSameHost(a: RuntimeClientTarget, b: RuntimeClientTarget): boolean {

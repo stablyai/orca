@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getRuntimeEnvironmentRevision,
@@ -17,6 +18,8 @@ import {
   useServerSettingValue,
   useSettingsHostLabel
 } from '../../settings/host-scope/use-host-setting'
+import { hostNameLine, settingsHostSentenceName } from '../../settings/host-scope/SettingsHostBadge'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
@@ -29,16 +32,16 @@ type HostRead<Status> =
 type ShownRead<Status> = { hostKey: string; read: HostRead<Status> } | null
 
 export type HostIntegrationConnection<Status, ConnectArg, ConnectResult, TestArg, DisconnectArg> = {
-  /** Changes when the picked host does; state made for one host must not outlive it. */
+  /** Changes when the picked host does, not when it reconnects; state made for one host must not outlive it. */
   hostKey: string
   hostLabel: string
   remote: boolean
   status: Status
   checking: boolean
   /** Set when the host gave no answer; this computer's access never stands in for it. */
-  unreachableNote: string | null
+  unreachableNote: ReactNode
   /** Why access cannot be changed or tested on this host from here, or null when it can. */
-  writeBlockedNote: string | null
+  writeBlockedNote: ReactNode
   recheck: (options?: { supersedePending: boolean }) => void
   /** A read or change of this host is out; Re-check is off until it answers. */
   rechecking: boolean
@@ -111,10 +114,12 @@ export function useHostIntegrationConnection<
         ? `${entry.connectionGeneration ?? 0}:${entry.hostContactEpoch ?? 0}`
         : undefined
   )
-  const hostKey = environmentId
-    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
-    : LOCAL_HOST_KEY
-  const hostLabel = useSettingsHostLabel(target)
+  const pairingKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : LOCAL_HOST_KEY
+  const hostKey = connectionEpoch ? `${pairingKey}/${connectionEpoch}` : pairingKey
+  const savedLabel = useSettingsHostLabel(target)
+  // Until the saved servers have loaded, this server has no name to show.
+  const unnamed = useSavedHostName(environmentId) === undefined && environmentId !== null
+  const hostLabel = unnamed ? settingsHostSentenceName(null, t) : savedLabel
   const hostConnected = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId ? isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry)) : true
   )
@@ -219,6 +224,8 @@ export function useHostIntegrationConnection<
       activeKey.current = null
       visit.current += 1
       leaving.abort()
+      // Access can change while the host is not shown, so a return starts from nothing.
+      setRead(null)
       // A remount of the same host (React re-running effects) must read again: its first read is dropped.
       opened.current = null
     }
@@ -238,17 +245,16 @@ export function useHostIntegrationConnection<
   const settingsUnreadable = gatedEnvironmentId !== null && writes.setting.state === 'error'
   const unreachable =
     !available || shown.state === 'error' || settingsUnreadable || (contact.lost && !hostConnected)
-  const checking =
-    !unreachable &&
-    (shown.state === 'loading' ||
-      (gatedEnvironmentId !== null && writes.setting.state === 'loading'))
+  const writesPending =
+    gatedEnvironmentId !== null && (unnamed || writes.setting.state === 'loading')
+  const checking = !unreachable && (shown.state === 'loading' || writesPending)
   // This computer (and a paired browser's own server) is changed as before: only another host
   // has to say first that it checks who asks.
   const gated = gatedEnvironmentId !== null
   const acceptsWrites = !gated || (writes.setting.state === 'ready' && writes.setting.value)
   /** The pairing a change may be sent under, or why none is sent. */
   const admit = (): { pin: IntegrationHostWritePin | undefined } | string => {
-    if (unreachable) {
+    if (unreachable || writesPending) {
       return t(
         'automations.hostUnreachable',
         "Couldn't reach {{host}}. Try again once it's back.",
@@ -263,7 +269,7 @@ export function useHostIntegrationConnection<
     }
   }
   return {
-    hostKey,
+    hostKey: pairingKey,
     hostLabel,
     remote: environmentId !== null,
     // Nothing of the host is shown, or testable, until it has said whether it takes changes.
@@ -276,10 +282,12 @@ export function useHostIntegrationConnection<
           'This server is no longer saved, so nothing can be shown for it. Choose another host at the top of Settings.'
         )
       : unreachable
-        ? adapter.hostUnreachable(t, hostLabel)
+        ? hostNameLine(({ host }) => adapter.hostUnreachable(t, host), hostLabel, !environmentId)
         : null,
     writeBlockedNote:
-      gated && writes.setting.state === 'ready' && !writes.setting.value ? unsupportedNote : null,
+      writes.setting.state === 'ready' && !acceptsWrites
+        ? hostNameLine(({ host }) => adapter.updateHostToChange(t, host), hostLabel)
+        : null,
     rechecking: out > 0,
     recheck: (options) => {
       const busy = outNow.current > 0 && !options?.supersedePending
