@@ -8,6 +8,7 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { forgetMovedTelegramBots, keepTelegramBots, telegramBotsToMove } from './telegram-bot-move'
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
+import { commitTelegramLink } from './telegram-link-record'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const ID = '777001'
@@ -135,6 +136,27 @@ it('keeps the people of each of two Telegram bots', async () => {
   expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID, '777002'])
   expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID, '777002'])
   expect(next.bot().members).toEqual(members)
+})
+
+// Its own people would lose it, and its messages would go to the bot that came.
+it('takes no Telegram bot that another bot connects to meanwhile, and leaves no half move', async () => {
+  const next = await computer('new')
+  const second = { ...CREDENTIAL, telegramBotId: '777002', botToken: TOKEN.replace(ID, '777002') }
+  const both = [{ credential: CREDENTIAL }, { credential: second }]
+  const owner = async () => (await next.host.credentialStore.getBot('777002'))?.botId
+  const attach = next.host.attachBot.bind(next.host)
+  const spy = vi.spyOn(next.host, 'attachBot')
+  spy.mockImplementationOnce(attach).mockRejectedValueOnce(new Error('disk full'))
+  await expect(keepTelegramBots(next.host, next.update, next.bot(), both)).rejects.toThrow('disk')
+  expect(next.bot().telegramBots ?? []).toEqual([])
+  expect(await next.host.credentialStore.listBots()).toEqual([])
+
+  const theirs = { ...second, botId: 'bot-robin' }
+  const taking = commitTelegramLink(next.host, async () => {}, theirs, undefined)
+  expect(await keepTelegramBots(next.host, next.update, next.bot(), both)).toEqual([ID])
+  await taking
+  expect(await owner()).toBe('bot-robin')
+  expect(next.bot().telegramBots?.map((each) => each.telegramBotId)).toEqual([ID])
 })
 
 // Its token would be on neither computer.

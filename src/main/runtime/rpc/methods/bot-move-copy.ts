@@ -46,6 +46,9 @@ export async function packBot(
 ): Promise<ChatMoveTransferReply> {
   const { records } = ctx.runtime.parts.bots
   const { botId } = move
+  if (ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() !== move.account) {
+    throw new Error('bot_move_other_account')
+  }
   // Before anything is waited for.
   const before = packings.get(botId)
   // A step of an earlier move that comes late.
@@ -56,9 +59,6 @@ export async function packBot(
       : (before?.earlier ?? new Set<string>())
   const packing = { moveId: move.moveId, earlier }
   packings.set(botId, packing)
-  if (ctx.runtime.parts.bots.getConnectorCloud()?.signedInAccount() !== move.account) {
-    throw new Error('bot_move_other_account')
-  }
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')

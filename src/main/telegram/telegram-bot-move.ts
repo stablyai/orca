@@ -1,11 +1,20 @@
 // A Telegram bot's sign-in and what is known of its chats, on the way to the computer its bot moved to.
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
-import { TelegramBotCredentialSchema, TelegramCredentialStore } from './telegram-credential-store'
+import {
+  BOT_MAX_CONNECTOR_WORKSPACES,
+  botTelegramBots,
+  type Bot,
+  type BotTelegramLink
+} from '#shared/bot-types'
+import {
+  TelegramBotCredentialSchema,
+  TelegramCredentialStore,
+  type TelegramBotCredential
+} from './telegram-credential-store'
 import type { InstalledTelegramHost } from './telegram-host-install'
 import type { TelegramHostService } from './telegram-host-service'
-import { commitTelegramLink, telegramLinkOf } from './telegram-link-record'
+import { inTelegramLinkTurns, telegramLinkOf } from './telegram-link-record'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** `state`: where it is in Telegram's messages, and its conversations there. */
@@ -37,42 +46,50 @@ export async function keepTelegramBots(
   bot: Bot,
   sent: readonly TelegramBotOnMove[]
 ): Promise<string[]> {
-  const kept: string[] = []
-  const free: { one: TelegramBotOnMove; isHere: boolean }[] = []
-  for (const each of sent) {
-    const here = await host.credentialStore.getBot(each.credential.telegramBotId)
-    if (!here || here.botId === each.credential.botId) {
-      free.push({ one: each, isHere: here !== null })
-    }
-  }
-  // The first write names all of them: with only some, the people of the others would lose the bot.
-  const withAll: UpdateBotFn = (botId, edit) =>
-    updateBot(botId, (saved) => {
-      const next = edit(saved)
-      if (!next.telegramBots) {
-        return next
+  const ids = sent.map(({ credential }) => credential.telegramBotId)
+  // All at once: another bot may connect to one of them while this waits for the one before.
+  return inTelegramLinkTurns(ids, async () => {
+    const kept: string[] = []
+    const added: { link: BotTelegramLink; before: TelegramBotCredential | null }[] = []
+    let named: string[] = []
+    try {
+      for (const { credential, state } of sent) {
+        const { telegramBotId, botId } = credential
+        const before = await host.credentialStore.getBot(telegramBotId)
+        if (before && before.botId !== botId) {
+          continue
+        }
+        if (before && botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)) {
+          kept.push(telegramBotId)
+          continue
+        }
+        added.push({ link: telegramLinkOf(credential), before })
+        await (state && host.stateStore.restoreBot(telegramBotId, state))
+        await host.attachBot(credential)
       }
-      const named = new Set(next.telegramBots.map(({ telegramBotId }) => telegramBotId))
-      const others = free
-        .map(({ one }) => telegramLinkOf(one.credential))
-        .filter(({ telegramBotId }) => !named.has(telegramBotId))
-      const room = BOT_MAX_CONNECTOR_WORKSPACES - named.size
-      return { ...next, telegramBots: [...next.telegramBots, ...others.slice(0, room)] }
-    })
-  for (const { one, isHere } of free) {
-    const { credential, state } = one
-    const { telegramBotId } = credential
-    const isLinked =
-      isHere && botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
-    if (!isLinked && state) {
-      await host.stateStore.restoreBot(telegramBotId, state)
+      if (added.length > 0) {
+        // In one write: with only some of them, the people of the others would lose the bot.
+        let fit: BotTelegramLink[] = []
+        await updateBot(bot.id, (saved) => {
+          const others = botTelegramBots(saved).filter(
+            (each) => !added.some(({ link }) => link.telegramBotId === each.telegramBotId)
+          )
+          const room = Math.max(0, BOT_MAX_CONNECTOR_WORKSPACES - others.length)
+          fit = added.slice(0, room).map(({ link }) => link)
+          return fit.length > 0 ? { telegramBots: [...others, ...fit] } : {}
+        })
+        named = fit.map(({ telegramBotId }) => telegramBotId)
+      }
+    } finally {
+      for (const { link, before } of added) {
+        if (!named.includes(link.telegramBotId)) {
+          const undone = before ? host.attachBot(before) : host.detachBot(link.telegramBotId)
+          await undone.catch(() => undefined)
+        }
+      }
     }
-    // Null: the bot has no room for it.
-    if (isLinked || (await commitTelegramLink(host, withAll, credential, undefined))) {
-      kept.push(telegramBotId)
-    }
-  }
-  return kept
+    return [...kept, ...named]
+  })
 }
 
 /** Also while Telegram is off: what the new computer has must not come back here. */

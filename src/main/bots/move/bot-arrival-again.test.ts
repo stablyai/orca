@@ -70,6 +70,29 @@ describe('a second try to bring a bot here', () => {
     expect(textOf('bots', 'scout', 'SOUL.md')).toBe('I am Scout')
   })
 
+  // The first computer could then still give it old sign-ins, and its old chats would be here beside the new ones.
+  it('changes nothing in a bot that went on and came back with another move', async () => {
+    const here = start()
+    const { bots } = here.store.parts
+    const installed = vi.spyOn(here.deps, 'installArrivedChat')
+    installed.mockRejectedValue(new Error('no agent'))
+    await arrive(here)
+    await here.arrivals.keepChat(move.moveId, chatOf('old'), take)
+    expect(await here.arrivals.open(move)).toBe('arrived')
+    const row = () => bots.getBotOfferRow('botArrival', move.moveId)
+    expect(row()).toMatchObject({ chats: [{ sessionId: 'old' }] })
+    here.store.removeBot(here.store.getBots()[0]!)
+    bots.saveBotOfferRow('botArrival', move.moveId, { ...row()!, left: true })
+    installed.mockClear()
+    await here.arrivals.arrive(otherMove, input)
+    await here.arrivals.keepHome(otherMove, 1, async (folder) => void mkdirSync(folder))
+    expect(await here.arrivals.open(otherMove)).toBe('arrived')
+    await here.arrivals.resume()
+    expect(installed).not.toHaveBeenCalled()
+    expect(row()).toEqual({ move, state: 'arrived', left: true })
+    expect([here.live(), waiting()]).toEqual([[[BOT_ID, 'Scout']], []])
+  })
+
   // Each try sends its chats under new names, so a bot that many write to would fill the disk.
   it('keeps no chat of the try before', async () => {
     const here = start()

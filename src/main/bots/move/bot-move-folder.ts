@@ -59,7 +59,7 @@ type Index = z.infer<typeof Index>
 export class BotFolderRefused extends Error {
   constructor(
     /** changed: it can be tried again. absent: without this file the bot would be another one. */
-    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent',
+    readonly reason: 'size' | 'invalid' | 'changed' | 'needs-update' | 'absent' | 'unreadable',
     /** The largest folder in the home, or what can't be read there, is a link, or changed. */
     readonly path: string
   ) {
@@ -196,7 +196,8 @@ async function listHome(home: string, leave: (path: string) => void) {
     const end = endOf(path, index.links)
     // A link may spell it otherwise where that is the same file.
     const stat = listed.has(end) ? null : await lstat(join(home, end)).catch(unreadable)
-    const spelled = stat && [...listed].find(([, each]) => each.ino === stat.ino)?.[0]
+    const spelled =
+      stat && [...listed].find(([, each]) => each.dev === stat.dev && each.ino === stat.ino)?.[0]
     if (listed.has(spelled ?? end)) {
       needed.set(path, spelled ?? end)
     }
@@ -270,6 +271,10 @@ export async function packBotFolder(
         (error: unknown) => {
           if (isNeeded.has(file.path) && errnoCodeOrUnknown(error) === 'ENOENT') {
             throw new BotFolderRefused('changed', file.path)
+          }
+          if (['EACCES', 'EPERM'].includes(errnoCodeOrUnknown(error))) {
+            // Only its owner can change that, and every comparison would find it changed.
+            throw new BotFolderRefused('unreadable', file.path)
           }
           return unreadable(error)
         }
