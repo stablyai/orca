@@ -1,5 +1,6 @@
 import {
   hasAgentShortcutContexts,
+  rendererHasActiveWorkspace,
   rendererKeybindings
 } from '../../../../window/renderer-focus-mirror'
 import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
@@ -68,6 +69,7 @@ export function setupGuestShortcutForwarding(args: {
     browserTabId,
     resolveRenderer,
     isLocalRenderer,
+    hasActiveWorkspace: rendererHasActiveWorkspace,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
     resolveWorktreeId,

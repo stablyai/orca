@@ -33752,7 +33752,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "rename": "名前を変更",
       "resume": "ボットを再開",
@@ -33777,8 +33776,7 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要",
-      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
+      "permissionNeeded": "承認が必要"
     },
     "items": {
       "view": {
@@ -36826,7 +36824,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "move": {
       "cancel": "移動をキャンセル",
