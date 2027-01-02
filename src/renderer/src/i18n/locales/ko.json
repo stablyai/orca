@@ -2669,6 +2669,12 @@
       "description": "최소 한 개의 섹션은 표시하세요.",
       "botsUnavailable": "봇이 꺼져 있습니다."
     },
+    "sidebarProjectDividers": {
+      "title": "프로젝트 사이에 선 표시",
+      "description": "프로젝트별로 그룹화할 때 사이드바의 프로젝트를 가는 선으로 구분합니다.",
+      "divider": "구분선",
+      "separator": "구분 기호"
+    },
     "unifiedSidebar": {
       "newChatsStartIn": "새 채팅 시작 위치",
       "newChatsStartInDescription": "마지막 워크스페이스는 이전 위치에서 엽니다. 새 워크스페이스는 항상 자체 사본으로 시작합니다.",

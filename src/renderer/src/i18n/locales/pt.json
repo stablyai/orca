@@ -5142,6 +5142,12 @@
       "labelRequired": "Informe um rótulo de menu para salvar este app.",
       "commandRequired": "Informe um comando de terminal para salvar este app."
     },
+    "sidebarProjectDividers": {
+      "title": "Mostrar Linhas Entre Projetos",
+      "description": "Separa os projetos na barra lateral com uma linha fina ao agrupar por projeto.",
+      "divider": "divisor",
+      "separator": "separador"
+    },
     "unifiedSidebar": {
       "newChatsStartIn": "Novos chats começam em",
       "newChatsStartInDescription": "Último espaço de trabalho abre onde você estava. Novo espaço de trabalho sempre começa com sua própria cópia.",

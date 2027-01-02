@@ -62,6 +62,12 @@
       "description": "少なくとも 1 つのセクションを表示したままにしてください。",
       "botsUnavailable": "Bots はオフになっています。"
     },
+    "sidebarProjectDividers": {
+      "title": "プロジェクト間に線を表示",
+      "description": "プロジェクト別にグループ化しているとき、サイドバーのプロジェクトを細い線で区切ります。",
+      "divider": "区切り線",
+      "separator": "セパレーター"
+    },
     "pages": {
       "groups": {
         "agents": "Agent",

@@ -9,7 +9,11 @@ import {
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
-import { getShowPinnedWorktreesInGroupsEntry, getSidebarEntries } from './appearance-sidebar-search'
+import {
+  getShowPinnedWorktreesInGroupsEntry,
+  getSidebarEntries,
+  getSidebarProjectDividersEntry
+} from './appearance-sidebar-search'
 
 export function AppearanceSidebarAdvancedSettings({
   settings,
@@ -24,6 +28,7 @@ export function AppearanceSidebarAdvancedSettings({
   const t = useTranslate()
   const sidebarEntries = getSidebarEntries(t)
   const pinnedInGroupsEntry = getShowPinnedWorktreesInGroupsEntry(t)
+  const projectDividersEntry = getSidebarProjectDividersEntry(t)
 
   return (
     <SettingsGroupSubsection
@@ -133,6 +138,19 @@ export function AppearanceSidebarAdvancedSettings({
           onChange={() =>
             updateSettings({
               showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
+            })
+          }
+        />
+      </SearchableSetting>
+
+      <SearchableSetting {...projectDividersEntry}>
+        <SettingsSwitchRow
+          label={projectDividersEntry.title}
+          description={projectDividersEntry.description}
+          checked={settings.showSidebarProjectDividers === true}
+          onChange={() =>
+            updateSettings({
+              showSidebarProjectDividers: settings.showSidebarProjectDividers !== true
             })
           }
         />

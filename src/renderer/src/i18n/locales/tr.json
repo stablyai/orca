@@ -4000,6 +4000,12 @@
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
     },
+    "sidebarProjectDividers": {
+      "title": "Projeler Arasında Çizgi Göster",
+      "description": "Projeye göre gruplandığında kenar çubuğundaki projeleri ince bir çizgiyle ayırır.",
+      "divider": "ayırıcı çizgi",
+      "separator": "ayırıcı"
+    },
     "unifiedSidebar": {
       "newChatsStartIn": "Yeni sohbetler şurada başlasın",
       "newChatsStartInDescription": "Son çalışma alanı kaldığınız yerde açılır. Yeni çalışma alanı her zaman kendi kopyasıyla başlar.",

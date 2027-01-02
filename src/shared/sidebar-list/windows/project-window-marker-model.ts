@@ -34,6 +34,7 @@ export type ForeignProjectMarkerContext = {
     overrides?: {
       readonly repo?: Repo
       readonly label?: string
+      readonly projectKey?: string
       readonly projectGroupDepth?: number
       readonly hostContextLabel?: string
     }
@@ -138,6 +139,7 @@ export function buildForeignProjectMarkerContext(args: {
       repoId: entry.claim.repoId,
       repo,
       label,
+      ...(overrides?.projectKey ? { projectKey: overrides.projectKey } : {}),
       ...(overrides?.projectGroupDepth !== undefined
         ? { projectGroupDepth: overrides.projectGroupDepth }
         : {}),

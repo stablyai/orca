@@ -1409,6 +1409,12 @@
       "description": "Keep at least one section visible.",
       "botsUnavailable": "Bots are turned off."
     },
+    "sidebarProjectDividers": {
+      "title": "Show lines between projects",
+      "description": "Separate projects in the sidebar with a thin line when grouped by project.",
+      "divider": "divider",
+      "separator": "separator"
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",

@@ -51,7 +51,8 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--worktree-sidebar-accent': 'Hover and multi-selected rows in the workspace sidebar',
   '--worktree-sidebar-accent-foreground': 'Text on `--worktree-sidebar-accent`',
   '--worktree-sidebar-border': 'Workspace sidebar borders, including its edge beside the workspace',
-  '--worktree-sidebar-section-divider': 'Line between Bots and Projects in the workspace sidebar',
+  '--worktree-sidebar-section-divider':
+    'Lines between Bots and Projects, and between projects, in the workspace sidebar',
   '--worktree-sidebar-ring': 'Focus rings in the workspace sidebar',
   '--worktree-sidebar-active':
     'The current workspace row; may be translucent, it paints over `--worktree-sidebar`',
