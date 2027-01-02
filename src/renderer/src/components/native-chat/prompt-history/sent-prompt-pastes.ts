@@ -16,6 +16,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { replaceImageReferences } from '#shared/native-chat/attachments/native-chat-image-reference'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { SentPrompt } from './prompt-history-storage'
 
 async function readPaste(path: string): Promise<string | null> {
@@ -40,6 +41,27 @@ export async function readPastedTexts(
     })
   )
   return Object.fromEntries(texts.flat())
+}
+
+/** Two boxes can take the same prompt at once, and a paste being saved is known by its id alone. */
+export function withNewPasteIds(prompt: SentPrompt): SentPrompt {
+  const { draft, pastedTexts = {} } = prompt
+  if (Object.keys(pastedTexts).length === 0) {
+    return prompt
+  }
+  const ids = Object.keys(pastedTexts).map((id) => [id, createNonSecureContextUuid()] as const)
+  const renamed = (text: string): string =>
+    ids.reduce((now, [id, next]) => now.replaceAll(id, next), text)
+  return {
+    ...prompt,
+    draft: {
+      ...draft,
+      text: renamed(draft.text),
+      // The document names its pastes too, and only counts while it matches the text.
+      ...(draft.document ? { document: JSON.parse(renamed(JSON.stringify(draft.document))) } : {})
+    },
+    pastedTexts: Object.fromEntries(ids.map(([id, next]) => [next, pastedTexts[id]]))
+  }
 }
 
 /** Shows each paste as saving, as when it was first pasted, until its text has a file again.

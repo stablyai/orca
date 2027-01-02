@@ -15,7 +15,12 @@ import {
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { readPastedTexts, restorePastedTexts } from './sent-prompt-pastes'
+import {
+  readPastedTexts,
+  restorePastedTexts,
+  sentPromptText,
+  withNewPasteIds
+} from './sent-prompt-pastes'
 import { changeSentPrompts, readSentPrompts, type SentPrompt } from './prompt-history-storage'
 
 const NO_PROMPTS: readonly SentPrompt[] = []
@@ -74,7 +79,7 @@ const activeProfileId = (): string | null => useAppStore.getState().activeOrcaPr
 const isEnabled = (): boolean => useAppStore.getState().settings?.nativeChatPromptHistory !== false
 
 /** The settings file can turn history off too, and "off" promises nothing stays saved. */
-async function deleteHiddenPrompts(profileId: string): Promise<void> {
+export async function deleteHiddenPrompts(profileId: string): Promise<void> {
   const kept = await readSentPrompts(profileId).catch(() => [])
   if (kept.length > 0) {
     await change(profileId, () => [])
@@ -93,11 +98,6 @@ export function useSentPrompts(active: boolean): readonly SentPrompt[] {
       void load(profileId)
     }
   }, [active, enabled, profileId])
-  useEffect(() => {
-    if (!enabled && profileId) {
-      void deleteHiddenPrompts(profileId)
-    }
-  }, [enabled, profileId])
   return useSyncExternalStore(subscribe, () =>
     enabled && shown && shown.profileId === profileId ? shown.prompts : NO_PROMPTS
   )
@@ -130,18 +130,30 @@ export function rememberSentPrompt(
   if (pastedTextFiles && Object.keys(pastedTextFiles).length > 0) {
     // Read after the prompt itself is safe, which must not wait for its files.
     void Promise.all([readPastedTexts(pastedTextFiles), saved]).then(([pastedTexts]) =>
-      change(profileId, (prompts) =>
-        prompts.map((prompt) => (prompt.id === sent.id ? { ...prompt, pastedTexts } : prompt))
-      )
+      change(profileId, (prompts) => {
+        const full = { ...sent, pastedTexts }
+        const text = sentPromptText(full)
+        // A paste used again has a new id, so only its text shows that it was sent before.
+        return prompts.flatMap((prompt) =>
+          prompt.id === sent.id
+            ? [full]
+            : sentPromptText(prompt) === text &&
+                sameNativeChatComposerDraftImages(prompt.draft.images, images)
+              ? []
+              : [prompt]
+        )
+      })
     )
   }
 }
 
-export function restoreSentPrompt(
-  reference: string,
-  { draft: { savedAt: _savedAt, ...draft }, stagedPaths, pastedTexts = {} }: SentPrompt
-): void {
+export function restoreSentPrompt(reference: string, prompt: SentPrompt): void {
   const scope = currentDraftScope(reference)
+  const {
+    draft: { savedAt: _savedAt, ...draft },
+    stagedPaths,
+    pastedTexts = {}
+  } = withNewPasteIds(prompt)
   const pastedTextFiles = Object.fromEntries(
     Object.entries(draft.pastedTextFiles ?? {}).filter(([id]) => !Object.hasOwn(pastedTexts, id))
   )
@@ -196,7 +208,8 @@ async function takeWithUndo(
     toast.message(message, {
       action: {
         label: translate('startPage.promptHistory.undo', 'Undo'),
-        onClick: () => void putBack(profileId, taken)
+        // Turned off since, nothing may be saved again.
+        onClick: () => void (isEnabled() && putBack(profileId, taken))
       }
     })
   }

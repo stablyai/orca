@@ -265,9 +265,12 @@ function PromptHistoryList({
       )
     }
   }
+  const searchLabel = t('startPage.promptHistory.search', 'Search recent prompts')
   const menuText = menu.row ? sentPromptText(menu.row) : ''
   return (
     <Command
+      // cmdk names the search field after this, not after its own label.
+      label={searchLabel}
       shouldFilter={false}
       surface="menu"
       value={highlighted}
@@ -289,7 +292,7 @@ function PromptHistoryList({
         value={query}
         onValueChange={onQuery}
         trailing={<HistoryOptionsButton />}
-        placeholder={t('startPage.promptHistory.search', 'Search recent prompts')}
+        placeholder={searchLabel}
       />
       <ContextMenu onOpenChange={(open) => setMenu((now) => ({ ...now, open }))}>
         <ContextMenuTrigger asChild onPointerDownCapture={aimMenu} onContextMenuCapture={aimMenu}>
