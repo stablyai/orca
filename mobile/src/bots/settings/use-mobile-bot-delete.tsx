@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert } from 'react-native'
+import { readBotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
@@ -12,6 +13,7 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { triggerError } from '../../platform/haptics/haptics'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { subscribeRuntimeClientEvents } from '../../transport/runtime-client-event-subscription'
 import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
 import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
@@ -41,6 +43,27 @@ export function useMobileBotDelete(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const nameAgents = (agents: readonly string[]) =>
     formatList(t, agents.map(botAgentLabel), intlLocale, { type: 'conjunction' })
+  const showCopiesLeft = (agents: readonly string[] = []) => {
+    if (agents.length > 0) {
+      // The page and its messages close with the bot.
+      Alert.alert(bot.name, copiesLeftText(t, agents, nameAgents))
+    }
+  }
+  /** The host names the agents that may keep some chats once it is through, after its answer. */
+  const tellCopiesLeft = (client: RpcClient): (() => void) => {
+    const stop = subscribeRuntimeClientEvents(client, {
+      onReady: () => {},
+      onEvent: (event) => {
+        const { botIds, copiesLeft } =
+          (event.type === 'botsChanged' && readBotChangeScope(event)) || {}
+        if (copiesLeft && botIds?.includes(bot.id)) {
+          stop()
+          showCopiesLeft(copiesLeft)
+        }
+      }
+    })
+    return stop
+  }
   const deleteErrorMessage = (error: unknown) =>
     isHostNotConnectedError(error)
       ? botSaveErrorMessage(error, props.hostName)
@@ -70,6 +93,7 @@ export function useMobileBotDelete(props: {
 
   const deleteBot = async (client: RpcClient, plan: BotDeletePlan | null) => {
     setSaving(true)
+    const stop = tellCopiesLeft(client)
     try {
       const { changed, copiesLeft } = botDelete.interpret(
         await botDelete.request(
@@ -78,11 +102,9 @@ export function useMobileBotDelete(props: {
           { failWhenDisconnected: true, responseTimeoutMs: BOT_DELETE_REPLY_TIMEOUT_MS }
         )
       )
-      if (copiesLeft?.length) {
-        // The page and its messages close with the bot.
-        Alert.alert(bot.name, copiesLeftText(t, copiesLeft, nameAgents))
-      }
+      showCopiesLeft(copiesLeft)
       if (changed) {
+        stop()
         setDeleting({ plan: changed, again: true })
         return
       }
