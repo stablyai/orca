@@ -550,6 +550,36 @@ describe('window list persistence and sequenced restore', () => {
     }
   )
 
+  it('follows an already maximized window across displays without shrinking it', async () => {
+    const small = { x: 1920, y: 0, width: 1024, height: 700 }
+    screenState.displays = [
+      DISPLAY_PRIMARY,
+      { id: 2, bounds: small, workArea: small, scaleFactor: 1 }
+    ]
+    coordinator = new AppWindowListCoordinator({ yieldAfterPaint: () => Promise.resolve() })
+    await coordinator.initialize(profileDir)
+    const created = { x: 100, y: 80, width: 1300, height: 760 }
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-followed',
+      bounds: created
+    })
+    window.maximized = true
+    window.emit('maximize')
+    const savedAfterMoveTo = async (bounds: typeof small): Promise<unknown> => {
+      window.bounds = { ...bounds }
+      window.emit('move')
+      coordinator?.freezeAndFlushForQuit()
+      coordinator?.resumeAfterQuitAborted()
+      const [record] = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+      return { bounds: record?.bounds, display: record?.display?.id }
+    }
+
+    expect(await savedAfterMoveTo(small)).toEqual({ bounds: small, display: 2 })
+    expect(await savedAfterMoveTo(DISPLAY_PRIMARY.bounds)).toEqual({ bounds: created, display: 1 })
+  })
+
   it('reopens a window wider than its new display on that display', async () => {
     const wide = { x: 0, y: 0, width: 3440, height: 1440 }
     const small = { x: -1280, y: 0, width: 1280, height: 800 }

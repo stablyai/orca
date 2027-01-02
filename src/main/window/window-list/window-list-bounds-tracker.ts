@@ -32,7 +32,7 @@ export type TrackedWindowState = {
   closingRecord: PersistedWindowRecord | null
   disposeListeners: () => void
   clearBoundsTimer: () => void
-  refreshLiveBounds: () => void
+  refreshLiveBounds: () => boolean
 }
 
 export function resolvePrimaryFullScreenDisplayId(
@@ -238,17 +238,19 @@ export function createTrackedWindowState(options: {
       if (
         window.isDestroyed() ||
         safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
-        safeReadWindowFlag(() => window.isMaximized())
+        safeReadWindowFlag(() => window.isFullScreen())
       ) {
-        return
+        return false
+      }
+      if (safeReadWindowFlag(() => window.isMaximized())) {
+        return followMaximizedDisplay()
       }
       const bounds = readValidWindowBounds(window, kind)
       if (!bounds) {
-        return
+        return false
       }
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
+      saveNormalPlace(bounds)
+      return true
     },
     disposeListeners: () => {
       window.off('ready-to-show', markPainted)
@@ -262,6 +264,13 @@ export function createTrackedWindowState(options: {
     }
   }
 
+  // Kept apart from the saved place, so passing through a smaller display does not shrink the window.
+  let normal = { bounds: initialBounds, display: initialDisplay }
+  const saveNormalPlace = (bounds: WindowRect): void => {
+    normal = { bounds, display: displayForBounds(bounds) ?? tracked.display }
+    Object.assign(tracked, normal)
+  }
+
   const onBoundsChanged = (): void => {
     if (isFrozen()) {
       return
@@ -269,24 +278,32 @@ export function createTrackedWindowState(options: {
     clearBoundsTimer()
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (
-        isFrozen() ||
-        window.isDestroyed() ||
-        safeReadWindowFlag(() => window.isMinimized()) ||
-        safeReadWindowFlag(() => window.isFullScreen()) ||
-        safeReadWindowFlag(() => window.isMaximized())
-      ) {
-        return
+      if (!isFrozen() && tracked.refreshLiveBounds()) {
+        onChanged()
       }
-      const bounds = readValidWindowBounds(window, kind)
-      if (!bounds) {
-        return
-      }
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
-      onChanged()
     }, saveDebounceMs)
     boundsTimer.unref?.()
+  }
+
+  const followMaximizedDisplay = (): boolean => {
+    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
+    const display = readDisplayOfWindow(window)
+    if (
+      normal.bounds &&
+      normal.display?.bounds &&
+      display?.bounds &&
+      display.id !== tracked.display?.id
+    ) {
+      tracked.bounds = moveBoundsToDisplay(
+        normal.bounds,
+        normal.display.bounds,
+        display.bounds,
+        kind
+      )
+      tracked.display = display
+      return true
+    }
+    return false
   }
 
   const onMaximize = (): void => {
@@ -294,22 +311,7 @@ export function createTrackedWindowState(options: {
       return
     }
     tracked.maximized = true
-    // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
-    const display = readDisplayOfWindow(window)
-    if (
-      tracked.bounds &&
-      tracked.display?.bounds &&
-      display?.bounds &&
-      display.id !== tracked.display.id
-    ) {
-      tracked.bounds = moveBoundsToDisplay(
-        tracked.bounds,
-        tracked.display.bounds,
-        display.bounds,
-        kind
-      )
-      tracked.display = display
-    }
+    followMaximizedDisplay()
     onChanged()
   }
 
@@ -320,8 +322,7 @@ export function createTrackedWindowState(options: {
     tracked.maximized = false
     const bounds = readValidWindowBounds(window, kind)
     if (bounds) {
-      tracked.bounds = bounds
-      tracked.display = displayForBounds(bounds) ?? tracked.display
+      saveNormalPlace(bounds)
     }
     onChanged()
   }
