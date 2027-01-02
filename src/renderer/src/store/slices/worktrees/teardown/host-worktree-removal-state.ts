@@ -1,14 +1,14 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

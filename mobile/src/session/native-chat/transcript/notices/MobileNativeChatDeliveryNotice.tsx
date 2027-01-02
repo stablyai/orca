@@ -4,7 +4,7 @@ import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { spacing } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -60,11 +60,11 @@ export function MobileNativeChatDeliveryNotice({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
-  const { onSendAgain } = notice
+  const { onSendAgain, onEdit } = notice
   const type = chatMetaType(fontScale)
   return (
     <View style={styles.row}>
-      <View style={styles.pill}>
+      <View style={styles.pill} accessibilityRole={notice.waiting ? undefined : 'alert'}>
         {notice.waiting ? (
           <Clock size={type.fontSize} color={colors.textMuted} />
         ) : (
@@ -81,8 +81,14 @@ export function MobileNativeChatDeliveryNotice({
             setSending(true)
             void onSendAgain().finally(() => setSending(false))
           }}
+          style={({ pressed }) => pressed && pressedStyle}
         >
           <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
+        </Pressable>
+      ) : null}
+      {onEdit ? (
+        <Pressable accessibilityRole="button" disabled={sending} hitSlop={8} onPress={onEdit}>
+          <Text style={[styles.action, type]}>{t('common.edit', 'Edit')}</Text>
         </Pressable>
       ) : null}
     </View>

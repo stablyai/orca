@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { SayAutomationRun } from '../../../../../src/shared/automations/automation-run-row-words'
-import { typography } from '../../../theme/mobile-theme'
+import { pressedStyle, typography } from '../../../theme/mobile-theme'
 import { stylesSheet as markdownStylesSheet } from '../../../components/markdown/mobile-markdown-styles'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
+import { MobileNativeChatLeaveTailContext } from './viewport/mobile-native-chat-leave-tail-context'
 import { useMobileNativeChatDisclosure } from './viewport/mobile-native-chat-disclosure-store'
 import { scaledType } from './messages/mobile-native-chat-message-styles'
 import { stylesSheet } from './mobile-automation-run-row-styles'
@@ -25,10 +26,15 @@ export function MobileAutomationRunInstructions({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const markdownStyles = useThemedStyles(markdownStylesSheet)
-  const [whole, setWhole] = useMobileNativeChatDisclosure(
+  const [whole, showWhole] = useMobileNativeChatDisclosure(
     `automation-run-instructions:${messageId}`,
     false
   )
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
+  const setWhole = (next: boolean) => {
+    leaveTail?.(next)
+    showWhole(next)
+  }
   // The unclamped text's height, measured off-screen: onTextLayout differs per platform and is absent on web.
   const [overflows, setOverflows] = useState(false)
   // The details' size: part of the row, not a chat reply.
@@ -63,7 +69,7 @@ export function MobileAutomationRunInstructions({
           accessibilityRole="button"
           accessibilityState={{ expanded: whole }}
           onPress={() => setWhole(!whole)}
-          style={styles.showAll}
+          style={({ pressed }) => [styles.showAll, pressed && pressedStyle]}
         >
           <Text style={[styles.link, scaledType(typography.metaSize, fontScale, 4)]}>
             {whole ? say('showLess') : say('showAll')}

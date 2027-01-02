@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
@@ -12,8 +13,8 @@ export const TOOLBAR_MARGIN = spacing.md
 export const TOOLBAR_LEADING_OFFSET = TOOLBAR_MARGIN + TOOLBAR_EDGE + TOOLBAR_INSET
 
 /** A D-pad key: a 44 pt touch target, as the HIG asks of every control. */
-export const DIRECTION_PAD_KEY = 44
-export const DIRECTION_PAD_GAP = spacing.xs
+const DIRECTION_PAD_KEY = 44
+const DIRECTION_PAD_GAP = spacing.xs
 export const DIRECTION_PAD_WIDTH = 3 * DIRECTION_PAD_KEY + 2 * DIRECTION_PAD_GAP
 const DIRECTION_PAD_HANDLE_HEIGHT = 28
 /** The Shortcuts panel's inset, the toolbar's margin, so its keys line up with the pill's edge. */
@@ -115,7 +116,8 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   // Dictation or an upload covers the items in place, so the pill never changes size.
   status: {
@@ -206,11 +208,11 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     alignSelf: 'flex-start'
   },
   // The floating pad.
+  padLayer: { zIndex: 30 },
   pad: {
     position: 'absolute',
     width: DIRECTION_PAD_WIDTH,
-    alignItems: 'center',
-    zIndex: 30
+    alignItems: 'center'
   },
   padHandleRow: {
     height: DIRECTION_PAD_HANDLE_HEIGHT,

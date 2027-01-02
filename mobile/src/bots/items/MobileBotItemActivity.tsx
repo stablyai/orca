@@ -28,6 +28,7 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   botItemFoldedAskSummary,
+  botItemPendingReplyQuote,
   splitBotItemActivityBeforeLiveAsk
 } from './bot-item-activity-fold'
 import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
@@ -36,6 +37,7 @@ import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
+import { useBotItemEarlierPlace, type BotItemMovedRow } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
@@ -55,7 +57,8 @@ export function MobileBotItemActivity({
   hasEarlier = false,
   earlierFailed = false,
   onLoadEarlier,
-  onExpandEarlier
+  onExpandEarlier,
+  onEarlierShown
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -82,6 +85,8 @@ export function MobileBotItemActivity({
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
+  /** Earlier activity the reader asked for was drawn; `rows` were shown before it. */
+  onEarlierShown?: (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -90,7 +95,7 @@ export function MobileBotItemActivity({
   const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
-  // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
+  // Set once initial activity (and any paged-back waiting ask) loads; from then on only the reader opens it.
   const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
@@ -102,26 +107,33 @@ export function MobileBotItemActivity({
   const waitKey = botItemWaitEntryKey(item, entries)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
-  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
+  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
+    visibleEntries,
+    typeof foldVisit === 'object' ? foldVisit.askId : liveAsk
+  )
   const waitingOn = item.waitingAsk ?? item.question?.eventId
   const waitingLoading =
     hasEarlier === true &&
     waitingOn !== undefined &&
     !events.some((event) => event.id === waitingOn)
   const nextFold: 'pending' | 'open' | { askId: string } =
-    foldVisit === 'open' || (typeof foldVisit === 'object' && liveAsk !== foldVisit.askId)
-      ? 'open'
-      : foldVisit === 'pending' && events.length > 0 && !waitingLoading
-        ? liveAsk !== null && earlier.length > 0
-          ? { askId: liveAsk }
-          : 'open'
-        : foldVisit
+    foldVisit === 'pending' && events.length > 0 && !waitingLoading
+      ? liveAsk !== null && earlier.length > 0
+        ? { askId: liveAsk }
+        : 'open'
+      : foldVisit
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
+  const { root, keepPlace } = useBotItemEarlierPlace({
+    shown: shownEntries,
+    rowsAbove: earlierFolded || (hasEarlier && onLoadEarlier) ? 1 : 0,
+    shownFrom: `${earlierFolded}:${events[0]?.id}`,
+    onEarlierShown
+  })
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
@@ -248,19 +260,21 @@ export function MobileBotItemActivity({
   const loadEarlier =
     hasEarlier && onLoadEarlier
       ? () => {
+          keepPlace()
           onExpandEarlier?.()
           setFoldVisit('open')
           onLoadEarlier()
         }
       : null
   return (
-    <View>
+    <View ref={root}>
       {earlierFolded ? (
         <Pressable
           testID="bot-item-show-earlier"
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => {
+            keepPlace()
             onExpandEarlier?.()
             setFoldVisit('open')
           }}
@@ -293,12 +307,14 @@ export function MobileBotItemActivity({
       {shownEntries.map(renderEntry)}
       {pending.shown.map((comment) => {
         const row = botItemPendingCommentRow(comment, { sent })
+        const replyTo = botItemPendingReplyQuote(entries, comment.origin)
         return (
           <MobileBotItemCommentCard
             key={comment.event.id}
             viewer={viewer}
             item={item}
-            entry={row.entry}
+            entry={replyTo ? { ...row.entry, replyTo } : row.entry}
+            onShowQuestion={showQuestion(replyTo?.eventId)}
             attachments={attachments}
             botAvatar={botAvatar}
             notice={row.notice}

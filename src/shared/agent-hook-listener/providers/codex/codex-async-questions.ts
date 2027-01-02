@@ -40,7 +40,7 @@ const REPLY_OPEN = '<send_user_message_question_reply>'
 const REPLY_CLOSE = '</send_user_message_question_reply>'
 
 /** The questions Codex's TUI is holding open for the user. */
-export type CodexPendingAsyncQuestion = { toolName: string; prompt: string; title: string }
+type CodexPendingAsyncQuestion = { toolName: string; prompt: string; title: string }
 
 /**
  * Codex asks a non-blocking question mid-turn: its status stays working, and each answer arrives

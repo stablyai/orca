@@ -12,7 +12,8 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import {
   useHostScreenConnection,
@@ -31,7 +32,9 @@ import {
   botGroupRoomKey,
   parseGroupRouteExecutionHost
 } from './bot-group-room-host'
+import { botGroupNavFaces } from './bot-group-nav-faces'
 import { hostBotsKey } from './core/host-bots-read'
+import { useListedBotGroup } from './listed-bot-group'
 
 export function MobileBotGroupChat() {
   const styles = useThemedStyles(groupStylesSheet)
@@ -105,9 +108,7 @@ export function MobileBotGroupChat() {
     useHostConnectionInputs(params.hostId),
     t,
     roomClient ? undefined : params.hostId,
-    pairedHostState !== 'connected' && forceReconnect
-      ? () => void forceReconnect(params.hostId)
-      : null
+    pairedHostState !== 'connected' ? () => void forceReconnect(params.hostId) : null
   )
   const pairedHostName = useHostDisplay(useHostProfile(params.hostId)).title
   const computerKey = hostBotsKey(params.hostId, executionHost)
@@ -115,9 +116,7 @@ export function MobileBotGroupChat() {
     subscribeKeptHomeComputers,
     () => keptHomeComputers().get(params.hostId)?.kept ?? null
   )
-  const keptName = kept?.groupsByKey[computerKey]?.find(
-    (group) => group.id === params.groupId
-  )?.name
+  const listed = useListedBotGroup(place)
   const keptServerLabel = executionHost
     ? kept?.answers.find((entry) => entry.key === computerKey)?.serverLabel
     : undefined
@@ -131,7 +130,7 @@ export function MobileBotGroupChat() {
           pairedHostState,
           pairedVerdict: verdict,
           hostName: pairedHostName,
-          reconnect: forceReconnect ? () => void forceReconnect(params.hostId) : null,
+          reconnect: () => void forceReconnect(params.hostId),
           server: workspaceServer
             ? {
                 ...workspaceServer,
@@ -160,6 +159,7 @@ export function MobileBotGroupChat() {
         initialThreadId={params.threadId}
         hostName={hostName}
         visible={focused}
+        listed={listed}
       />
     )
   }
@@ -173,7 +173,8 @@ export function MobileBotGroupChat() {
             onPress={() => router.back()}
           />
         }
-        title={keptName ?? t('bots.groups.group', 'Group')}
+        title={listed?.group.name ?? t('bots.groups.group', 'Group')}
+        {...botGroupNavFaces(listed?.faces ?? [], 0, t)}
       />
       {waiting ? (
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />

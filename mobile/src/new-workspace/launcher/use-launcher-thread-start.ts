@@ -5,6 +5,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
+import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { LauncherPlace } from './launcher-places'
@@ -37,6 +38,7 @@ export function useLauncherThreadStart(args: {
   const queryClient = useQueryClient()
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false)
+  const retry = useRef<{ target: string; text: string; id: string } | null>(null)
   const closed = useRef(false)
   useEffect(() => {
     closed.current = false
@@ -53,6 +55,13 @@ export function useLauncherThreadStart(args: {
     inFlight.current = true
     setStarting(true)
     try {
+      const target =
+        bot && prompt.trim() ? JSON.stringify([hostId, bot.key, args.photos.paths]) : null
+      if (!target) {
+        retry.current = null
+      } else if (retry.current?.target !== target || retry.current.text !== prompt) {
+        retry.current = { target, text: prompt, id: structuredSessionOperationId() }
+      }
       const result = bot
         ? desktopClient && hostId
           ? await startLauncherBotChat({
@@ -61,6 +70,7 @@ export function useLauncherThreadStart(args: {
               hostId,
               bot,
               text: prompt,
+              newChatId: retry.current?.id,
               photos: args.photos
             })
           : null
@@ -87,6 +97,7 @@ export function useLauncherThreadStart(args: {
         args.setError(result.message)
         return
       }
+      retry.current = null
       const draftWarning = await args.settleDraft(result.promptSent)
       const thread = result.thread
       if (draftWarning) {

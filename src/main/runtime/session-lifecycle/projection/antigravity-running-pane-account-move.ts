@@ -3,11 +3,11 @@ import { detectAntigravityTerminalUsageLimit } from '../../terminal/recovery/ter
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type {
   AgyTerminal,
@@ -18,12 +18,12 @@ import type {
 import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
 import { continueAgyTerminalNote } from './antigravity-terminal-note'
 import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeAccountSwitchRunningSessions } from '#shared/agent-accounts/claude/claude-account-switch-settings'
+import type { ClaudeHostRunningSessionsMove } from '#shared/agent-accounts/managed-account-types'
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountSelectionChange
-} from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 

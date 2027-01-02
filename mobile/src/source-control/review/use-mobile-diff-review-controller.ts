@@ -17,6 +17,8 @@ import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-revi
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
 import { reviewDiffOpenKey } from './diff-loading/mobile-diff-review-open-intent'
 import { noteUserOpen } from '../../query/user-open-intent'
+import { withStagingMoves } from '../changes/staging-moves'
+import { useStagingQueue } from '../changes/use-staging-queue'
 import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compare'
 import {
   NO_REVIEW_SHEETS,
@@ -52,8 +54,7 @@ type ControllerInput = {
   /** A line of the tapped file to scroll to once, e.g. from a review thread's "Open in diff". */
   initialLine?: number | null
   onOpenSession: () => void
-  /** Null on the page, where the shell owns the connection. */
-  onReconnect: ((hostId: string) => void | Promise<void>) | null
+  onReconnect: (hostId: string) => Promise<void>
 }
 
 export function useMobileDiffReviewController(input: ControllerInput) {
@@ -87,6 +88,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
   const { composerBody, setComposerBody } = noteDraft
   const [actionError, setActionError] = useState<string | null>(null)
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const staging = useStagingQueue(hostId, client, worktreeId)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
   const { screenState, setScreenState, statusRevision, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
@@ -135,7 +137,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : []
     const built = buildMobileDiffReviewQueue({
       worktreeId,
-      statusEntries: screenState.status.entries,
+      statusEntries: withStagingMoves(screenState.status.entries, staging.moves),
       branchEntries,
       branchHeadOid: screenState.branchCompare?.summary.headOid,
       branchMergeBase: screenState.branchCompare?.summary.mergeBase,
@@ -144,7 +146,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
       reviewState: screenState.reviewState
     })
     return applyViewed(built)
-  }, [applyViewed, screenState, worktreeId])
+  }, [applyViewed, screenState, staging.moves, worktreeId])
 
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
   const notePick = useCallback(() => {
@@ -235,6 +237,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     moveSelection,
     remoteViewed: setRemoteViewed,
     noteDraft,
+    staging,
     setActionError,
     setBusyAction,
     sheets: sheetIntents,
@@ -274,6 +277,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : null,
     clearScrollToLine,
     actionError,
+    stagingError: staging.failureText,
     busyAction,
     commentsByLine,
     composerBody,
