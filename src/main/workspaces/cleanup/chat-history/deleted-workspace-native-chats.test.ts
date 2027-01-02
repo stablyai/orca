@@ -11,6 +11,7 @@ import {
   pinRemovedFolderTaskChatLaunchDirectories,
   resolveAgentSessionLaunchDirectory
 } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
+import { resolvePlainFolderTaskRootPath } from '../../../runtime/workspaces/task-folder/plain-folder-task-folder-plan'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/sql-writer/journal-sql-owner-worker'
@@ -302,13 +303,30 @@ it('sweeps deleted multi-repo folder project chats and transcripts while protect
   const workspaceDir = join(root, 'workspaces')
   const projectPath = join(root, 'code', 'multi-repo')
   const parent = join(workspaceDir, 'multi-repo')
-  const deletedTask = join(parent, 'deleted-task')
-  const deletedTaskMember = join(deletedTask, 'api')
-  const archivedTask = join(parent, 'archived-task')
-  const liveTask = join(parent, 'live-task')
-  const movedTask = join(parent, 'moved-task')
   mkdirSync(projectPath, { recursive: true })
-  mkdirSync(liveTask, { recursive: true })
+  const repo = {
+    id: 'folder-proj',
+    path: projectPath,
+    displayName: 'multi-repo',
+    badgeColor: '#000000',
+    addedAt: 0,
+    kind: 'folder' as const
+  }
+  const createTask = (requestedName: string, fallbackId: string) =>
+    resolvePlainFolderTaskRootPath({
+      repo,
+      settings: { workspaceDir, nestWorkspaces: true, branchPrefix: 'none' },
+      requestedName,
+      fallbackId
+    }).then((plan) => plan.taskRootPath)
+  const deletedTask = await createTask('deleted-task', '00000001')
+  const archivedTask = await createTask('archived-task', '00000002')
+  const liveTask = await createTask('live-task', '00000003')
+  const movedTask = await createTask('moved-task', '00000004')
+  const deletedTaskMember = join(deletedTask, 'api')
+  rmSync(deletedTask, { recursive: true, force: true })
+  rmSync(archivedTask, { recursive: true, force: true })
+  rmSync(movedTask, { recursive: true, force: true })
 
   const now = Date.parse('2026-06-01T12:00:00.000Z')
   const oldAt = now - WORKSPACE_CLEANUP_RULE_GRACE_MS - 60_000
@@ -327,7 +345,6 @@ it('sweeps deleted multi-repo folder project chats and transcripts while protect
   const liveTranscript = writeTranscript('live.jsonl', liveTask)
   const projectRootTranscript = writeTranscript('project-root.jsonl', projectPath)
 
-  const repo = { id: 'folder-proj', path: projectPath, kind: 'folder' as const }
   const instanceId = (repoId: string, uuidSuffix: string) =>
     `${composeWorktreeId(repoId, projectPath)}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}00000000-0000-4000-8000-${uuidSuffix}`
   const deletedWorktreeId = instanceId(repo.id, '000000000001')

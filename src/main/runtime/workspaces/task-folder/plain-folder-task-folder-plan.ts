@@ -19,7 +19,10 @@ import {
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
-import { getWorktreePathSettings } from '../../../workspaces/paths/worktree-logic'
+import {
+  computeWorktreePath,
+  getWorktreePathSettings
+} from '../../../workspaces/paths/worktree-logic'
 import { resolveCreateWorkspaceRoot } from '../../../workspaces/creation/create-workspace-root'
 import {
   clampTaskNameSegment,
@@ -148,10 +151,18 @@ export async function resolvePlainFolderTaskRootPath(
       process.platform
     ) || fallbackName
 
-  await fs.mkdir(workspaceRoot, { recursive: true })
+  const taskParentDir = path.dirname(
+    computeWorktreePath(baseSegment, args.repo.path, pathSettings, workspaceRoot)
+  )
+  await fs.mkdir(taskParentDir, { recursive: true })
   let branchConflicts = 0
   for (let suffix = 1; ; suffix += 1) {
-    const taskRootPath = path.join(workspaceRoot, getWorktreeCreateCandidate(baseSegment, suffix))
+    const taskRootPath = computeWorktreePath(
+      getWorktreeCreateCandidate(baseSegment, suffix),
+      args.repo.path,
+      pathSettings,
+      workspaceRoot
+    )
     try {
       // Exclusive mkdir atomically claims the directory so concurrent creates cannot share a root.
       await fs.mkdir(taskRootPath)
