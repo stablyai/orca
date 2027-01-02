@@ -22843,22 +22843,14 @@
         "expires": "Bağlantının süresi {{when}} doluyor",
         "ArtifactPublishButton": {
           "a4a49da6af": "Artifact olarak paylaş",
-          "confirmTitle": "Artifact olarak paylaş",
-          "confirmDescription": "Bu, geçerli dosyayı URL'ye sahip herkesin görüntüleyebileceği bir bağlantıda yayınlar.",
-          "accountTitle": "Orca hesabı",
-          "accountDescription": "Bu bağlantıyı oluşturmak ve yönetmek için oturum açın.",
-          "signInAgain": "Yeniden oturum aç",
-          "signIn": "Oturum aç",
           "publishingOffTitle": "Artifact paylaşımı kapalı",
           "publishingOffDescription": "Herkese açık bağlantılar hakkında bilgi alın ve Ayarlar bölümünde paylaşımı etkinleştirin.",
           "openSettings": "Artifact'ler ayarlarını aç",
-          "sharing": "Paylaşılıyor…",
-          "sharePublicLink": "Bağlantı oluştur",
           "shareAnyway": "Yine de paylaş",
-          "publishedDescription": "Bu bağlantıya sahip olan herkes paylaşılan dosyayı görüntüleyebilir.",
           "checkingLink": "Mevcut bir bağlantı kontrol ediliyor…",
           "checkFailed": "Mevcut bir bağlantı kontrol edilemedi.",
-          "tryAgain": "Yeniden dene"
+          "tryAgain": "Yeniden dene",
+          "shareAndCopy": "Artifact olarak paylaş ve herkese açık bağlantıyı kopyala"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Artifact paylaşımı kullanılamıyor",
@@ -22874,10 +22866,17 @@
           "29a406be09": "Artifact'ler metin içermelidir."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Bağlantıyı kopyala",
           "openLink": "Bağlantıyı aç",
-          "updating": "Güncelleniyor…",
-          "update": "Paylaşılan içeriği güncelle"
+          "copied": "Kopyalandı",
+          "updateAndCopy": "Güncelle ve bağlantıyı kopyala",
+          "manage": "Artifact'leri yönet",
+          "publishing": "Yayınlanıyor…",
+          "shared": "Bu dosya paylaşılıyor",
+          "live": "Bağlantınız yayında",
+          "updated": "Bağlantınız güncel",
+          "copiedDescription": "Kopyalandı. Bağlantıya sahip herkes görüntüleyebilir.",
+          "publicDescription": "Bağlantıya sahip herkes görüntüleyebilir.",
+          "copy": "Kopyala"
         },
         "ArtifactDetailDrawer": {
           "description": "Bu paylaşılan artifact'i önizleyin ve yönetin."
@@ -22920,6 +22919,16 @@
           "clear": "Temizle",
           "selected_one": "{{count}} seçili",
           "selected_other": "{{count}} seçili"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Paylaşımı aç ve bağlantıyı al",
+          "getLink": "Bağlantıyı al",
+          "signInAndGet": "Oturum aç ve bağlantıyı al",
+          "noticeTitle": "Bazı görseller dahil edilmeyecek",
+          "title": "Bu dosyayı bir bağlantıyla paylaşın",
+          "description": "Bağlantıya sahip herkes tarayıcıda açabilir. Orca hesabı gerekmez.",
+          "signInStep": "Tarayıcınızda oturum açın. Bağlantınızı almak için bunu açık bırakın.",
+          "turnOnStep": "Bu cihazda paylaşımı açar. Ajanlar ve orca CLI da herkese açık bağlantılar yayınlayabilir. Bağlantılar, Artifact'ler bölümünden silinene kadar herkese açık kalır."
         }
       },
       "native": {
@@ -38157,6 +38166,9 @@
     "baseBranchLookupFailedHelp": "Yeniden deneyin veya Seçenekler bölümünde başlanacak başka bir branch seçin.",
     "missingBaseBranchHelp": "İlk commit'i oluşturun (örneğin main üzerinde) veya Seçenekler bölümünde başlanacak başka bir branch seçip yeniden deneyin.",
     "moreProjects": "+{{count}} tane daha",
+    "pinnedProjects": "Sabitlenenler",
+    "pinProject": "Projeyi sabitle",
+    "unpinProject": "Projenin sabitlemesini kaldır",
     "projectOrFolder": "Proje veya klasör",
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",
