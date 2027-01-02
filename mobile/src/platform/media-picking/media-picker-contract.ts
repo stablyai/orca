@@ -77,6 +77,7 @@ export class ImageLibraryPermissionError extends Error {
 
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
+  canPickMedia: boolean
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>
   pickImages: (source: MobileImageSource) => AsyncIterable<PickedMobileImage>
   pickFiles: () => AsyncIterable<PickedMobileFile>

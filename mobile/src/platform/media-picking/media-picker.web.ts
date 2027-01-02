@@ -218,6 +218,7 @@ export function useMediaPicker(): MediaPicker {
 
   return useMemo<MediaPicker>(
     () => ({
+      canPickMedia: verbs.canPickMedia,
       pickImage: async (source) => {
         for await (const image of readPicked(
           verbs,
