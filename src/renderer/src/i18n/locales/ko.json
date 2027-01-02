@@ -35980,11 +35980,11 @@
       },
       "member": "멤버",
       "level": {
-        "memberLine": "{{agent}}와(과) 나눈 자신의 채팅.",
-        "adminLine": "{{agent}}을(를) 변경하고 모든 채팅을 봅니다.",
+        "memberLine": "{{agent}}을(를) 사용합니다. 자신의 채팅만 봅니다.",
+        "adminLine": "모든 채팅을 보고 {{agent}}을(를) 변경할 수 있습니다.",
         "none": "액세스 없음",
         "admin": "관리자",
-        "memberLineShared": "{{agent}}와(과) 나눈 자신의 채팅과 공유받은 채팅."
+        "memberLineShared": "{{agent}}을(를) 사용합니다. 자신의 채팅과 공유받은 채팅을 봅니다."
       },
       "accessWarningLevels": "{{name}}은(는) 항상 내 요금제, 파일, 계정을 사용합니다.",
       "addedBy": "{{name}} 님이 추가",

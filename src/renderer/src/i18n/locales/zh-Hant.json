@@ -35813,11 +35813,11 @@
       },
       "member": "成員",
       "level": {
-        "memberLine": "自己與 {{agent}} 的聊天。",
-        "adminLine": "可變更 {{agent}} 並查看所有聊天。",
+        "memberLine": "使用 {{agent}}。只能看到自己的聊天。",
+        "adminLine": "可查看所有聊天並變更 {{agent}}。",
         "none": "無存取權限",
         "admin": "管理員",
-        "memberLineShared": "自己與 {{agent}} 的聊天，以及分享給他們的聊天。"
+        "memberLineShared": "使用 {{agent}}。能看到自己的聊天和分享給他們的聊天。"
       },
       "accessWarningLevels": "{{name}} 一律使用你的方案、檔案和帳戶。",
       "addedBy": "由 {{name}} 新增",

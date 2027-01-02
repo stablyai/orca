@@ -35730,11 +35730,11 @@
       },
       "member": "Üye",
       "level": {
-        "memberLine": "{{agent}} ile kendi sohbetleri.",
-        "adminLine": "{{agent}} adlı botu değiştirir ve tüm sohbetleri görür.",
+        "memberLine": "{{agent}} botunu kullanır. Yalnızca kendi sohbetlerini görür.",
+        "adminLine": "Tüm sohbetleri görür ve {{agent}} botunu değiştirebilir.",
         "none": "Erişim yok",
         "admin": "Yönetici",
-        "memberLineShared": "{{agent}} ile kendi sohbetleri ve onlarla paylaşılan sohbetler."
+        "memberLineShared": "{{agent}} botunu kullanır. Kendi sohbetlerini ve kendisiyle paylaşılanları görür."
       },
       "accessWarningLevels": "{{name}} her zaman sizin planınızı, dosyalarınızı ve hesaplarınızı kullanır.",
       "addedBy": "Ekleyen: {{name}}",

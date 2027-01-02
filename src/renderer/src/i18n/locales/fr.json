@@ -36641,11 +36641,11 @@
       },
       "member": "Membre",
       "level": {
-        "memberLine": "Ses propres discussions avec {{agent}}.",
-        "adminLine": "Modifie {{agent}} et voit toutes les discussions.",
+        "memberLine": "Utilise {{agent}}. Ne voit que ses propres discussions.",
+        "adminLine": "Voit toutes les discussions et peut modifier {{agent}}.",
         "none": "Aucun accès",
         "admin": "Administrateur",
-        "memberLineShared": "Ses propres discussions avec {{agent}} et celles qu’on partage avec elle."
+        "memberLineShared": "Utilise {{agent}}. Voit ses propres discussions et celles partagées avec cette personne."
       },
       "accessWarningLevels": "{{name}} utilise toujours votre forfait, vos fichiers et vos comptes.",
       "addedBy": "Ajout par {{name}}",

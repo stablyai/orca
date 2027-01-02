@@ -36641,11 +36641,11 @@
       },
       "member": "Miembro",
       "level": {
-        "memberLine": "Sus propios chats con {{agent}}.",
-        "adminLine": "Modifica {{agent}} y ve todos los chats.",
+        "memberLine": "Usa {{agent}}. Solo ve sus propios chats.",
+        "adminLine": "Ve todos los chats y puede cambiar {{agent}}.",
         "none": "Sin acceso",
         "admin": "Administrador",
-        "memberLineShared": "Sus propios chats con {{agent}} y los que se compartan con ellos."
+        "memberLineShared": "Usa {{agent}}. Ve sus propios chats y los compartidos con esa persona."
       },
       "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas.",
       "addedBy": "Añadido por {{name}}",

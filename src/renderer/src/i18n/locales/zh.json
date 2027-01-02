@@ -35896,11 +35896,11 @@
       },
       "member": "成员",
       "level": {
-        "memberLine": "自己与 {{agent}} 的聊天。",
-        "adminLine": "可更改 {{agent}} 并查看所有聊天。",
+        "memberLine": "使用 {{agent}}。只能看到自己的聊天。",
+        "adminLine": "可查看所有聊天并更改 {{agent}}。",
         "none": "无访问权限",
         "admin": "管理员",
-        "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
+        "memberLineShared": "使用 {{agent}}。能看到自己的聊天和分享给他们的聊天。"
       },
       "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。",
       "addedBy": "由 {{name}} 添加",

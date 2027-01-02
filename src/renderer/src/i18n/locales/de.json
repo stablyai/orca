@@ -35839,11 +35839,11 @@
       },
       "member": "Mitglied",
       "level": {
-        "memberLine": "Eigene Chats mit {{agent}}.",
-        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "memberLine": "Nutzt {{agent}}. Sieht nur die eigenen Chats.",
+        "adminLine": "Sieht alle Chats und kann {{agent}} ändern.",
         "none": "Kein Zugriff",
         "admin": "Admin",
-        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
+        "memberLineShared": "Nutzt {{agent}}. Sieht eigene und mit ihnen geteilte Chats."
       },
       "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
       "addedBy": "Hinzugefügt von {{name}}",

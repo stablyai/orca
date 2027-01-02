@@ -36548,11 +36548,11 @@
       },
       "member": "Membro",
       "level": {
-        "memberLine": "Conversas próprias com {{agent}}.",
-        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "memberLine": "Usa {{agent}}. Vê apenas as próprias conversas.",
+        "adminLine": "Vê todas as conversas e pode alterar {{agent}}.",
         "none": "Sem acesso",
         "admin": "Administrador",
-        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+        "memberLineShared": "Usa {{agent}}. Vê as próprias conversas e as compartilhadas com a pessoa."
       },
       "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
       "addedBy": "Adição de {{name}}",

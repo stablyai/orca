@@ -35973,11 +35973,11 @@
       },
       "member": "Member",
       "level": {
-        "memberLine": "Own chats with {{agent}}.",
-        "adminLine": "Changes {{agent}} and sees all chats.",
+        "memberLine": "Uses {{agent}}. Sees only their own chats.",
+        "adminLine": "Sees all chats and can change {{agent}}.",
         "none": "No access",
         "admin": "Admin",
-        "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
+        "memberLineShared": "Uses {{agent}}. Sees their own chats and chats shared with them."
       },
       "accessWarningLevels": "{{name}} always uses your plan, files and accounts.",
       "addedBy": "Added by {{name}}",

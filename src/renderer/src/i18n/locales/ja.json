@@ -36021,11 +36021,11 @@
       },
       "member": "メンバー",
       "level": {
-        "memberLine": "{{agent}} との自分のチャット。",
-        "adminLine": "{{agent}} を変更でき、すべてのチャットを見られます。",
+        "memberLine": "{{agent}} を使えます。見られるのは自分のチャットだけです。",
+        "adminLine": "すべてのチャットを見られ、{{agent}} を変更できます。",
         "none": "アクセスなし",
         "admin": "管理者",
-        "memberLineShared": "{{agent}} との自分のチャットと、共有されたチャット。"
+        "memberLineShared": "{{agent}} を使えます。自分のチャットと、共有されたチャットを見られます。"
       },
       "accessWarningLevels": "{{name}} は常にあなたのプラン、ファイル、アカウントを使います。",
       "addedBy": "{{name}} が追加",
