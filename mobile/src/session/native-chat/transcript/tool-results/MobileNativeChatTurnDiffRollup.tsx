@@ -24,7 +24,7 @@ import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
 /** "+4 −1" as every diff row says it: a real minus, no zero side, at the value column's caption size. */
-function DiffCounts({
+export function DiffCounts({
   added,
   removed,
   fontScale
