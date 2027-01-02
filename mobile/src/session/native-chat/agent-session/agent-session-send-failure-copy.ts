@@ -31,6 +31,12 @@ export function sendFailureCopy(t: Translate) {
         '{{agent}} has stopped, so your answer was not sent. Send a message to continue.',
         values
       ),
+    toolFreeRunStopped: (values) =>
+      t(
+        'session.failure.toolFreeRunStopped',
+        AGENT_SESSION_FAILURE_COPY.toolFreeRunStopped,
+        values
+      ),
     claudeEffortInvalid: (values) =>
       t(
         'session.failure.claudeEffortInvalid',

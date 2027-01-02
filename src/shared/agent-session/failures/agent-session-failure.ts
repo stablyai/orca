@@ -75,6 +75,8 @@ const AGENT_SESSION_FAILURE_KINDS = [
   /** Orca's own Codex server never let go of the conversation's file; only its exit does. */
   'conversationHeldByOrcaServer',
   'providerExited',
+  /** Orca stopped the agent in a tool-free run because it tried to use a tool. */
+  'toolFreeRunStopped',
   'restartFailed',
   'providerRejected',
   'providerUnavailable',

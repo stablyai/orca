@@ -65,6 +65,8 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     /** A queued message's Send, Send all or Resume before the chat's usage limit resets. */
     'usageLimitReached',
     'botPaused',
+    /** A reply-only background run (e.g. Memory Tidy-up) accepts no follow-up messages or commands. */
+    'backgroundRunReadOnly',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option

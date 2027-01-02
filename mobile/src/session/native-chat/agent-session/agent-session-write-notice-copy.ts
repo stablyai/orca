@@ -221,6 +221,8 @@ function baseWriteNoticeSentences(
         'Wait for pending work and messages to finish before using this command.'
       ),
     botPaused: () => t('session.writeNotice.botPaused', 'This bot is paused.'),
+    backgroundRunReadOnly: () =>
+      t('session.writeNotice.backgroundRunReadOnly', 'This background run is read-only.'),
     queueTooLarge: () =>
       t('session.writeNotice.queueTooLarge', 'Too much text is waiting in the queue.'),
     shrinkQueue: () =>

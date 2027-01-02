@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import {
   acquireScriptedAcpRun,
@@ -84,5 +85,35 @@ describe('a tool-free ACP run', () => {
       }
     ])
     expect(session.journalClosed).not.toBeNull()
+  })
+
+  it('reports toolFreeRunStopped instead of providerExited when stopped for tool work', async () => {
+    const { session, agent, lifecycleEvents } = await acquireScriptedAcpRun({
+      toolFree: true
+    })
+    agent.on('session/prompt', () => {
+      agent.notify('session/update', toolCall)
+    })
+    session.turns!.dispatch(
+      {
+        clientMessageId: 'tidy-2',
+        prompt: [{ type: 'text', text: 'Tidy your memory' }],
+        requestedAt: 1
+      },
+      'cancel'
+    )
+    for (let i = 0; i < 5; i++) {
+      await tick()
+    }
+    const ended = lifecycleEvents.find((event) => event.type === 'ended')
+    expect(ended).toMatchObject({
+      type: 'ended',
+      cause: 'unexpected-exit',
+      closedByOrca: true,
+      failure: { kind: 'toolFreeRunStopped' }
+    })
+    expect(
+      agentSessionFailureWords(ended!.failure!, { agentName: 'Antigravity', surface: 'row' }).text
+    ).toBe('Orca stopped Antigravity because it tried to use a tool in a run without tools.')
   })
 })

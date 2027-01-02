@@ -34,6 +34,7 @@ export function updateAllowsSend(
 }
 
 type PausableHost = { deps: Pick<StructuredAgentSessionHostDeps, 'chatPaused'> }
+type ReplyOnlyHost = { deps: Pick<StructuredAgentSessionHostDeps, 'chatReplyOnly'> }
 
 export function assertChatNotPaused(
   context: PausableHost,
@@ -49,14 +50,28 @@ export function assertChatNotPaused(
   }
 }
 
-/** Every way a turn starts asks this: a paused bot's chat takes none, and an update may hold them. */
+/** A reply-only background run takes only its opening prompt; refuse later sends and commands. */
+export function assertChatNotReplyOnly(context: ReplyOnlyHost, sessionId: string): void {
+  if (context.deps.chatReplyOnly?.(sessionId)) {
+    throw agentSessionRefusalError(
+      'agent_session_operation_invalid',
+      { reason: 'backgroundRunReadOnly' },
+      'This background run is read-only.'
+    )
+  }
+}
+
+/** Every way a turn starts asks this: a paused bot's chat takes none, a reply-only run takes no follow-ups, and an update may hold them. */
 export function assertChatTakesSend(
-  context: SendHost & PausableHost,
+  context: SendHost & PausableHost & ReplyOnlyHost,
   sessionId: string,
   switchesAgent: boolean,
   founding?: AgentSessionConversationView
 ): void {
   assertChatNotPaused(context, sessionId, founding)
+  if (!founding) {
+    assertChatNotReplyOnly(context, sessionId)
+  }
   if (!updateAllowsSend(context, sessionId, switchesAgent)) {
     throw new AgentSessionRefusalError(
       refuseUnclassified('execution_owner_reconciling', TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE)

@@ -207,6 +207,9 @@ export async function installOnJournal(
       ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
       : {}),
     ...(deps.chatPaused ? { chatPaused: deps.chatPaused } : {}),
+    ...(deps.readOnlySession
+      ? { chatReplyOnly: (sessionId) => deps.readOnlySession?.(sessionId) === 'reply-only' }
+      : {}),
     ...(deps.restartContinued ? { restartContinued: deps.restartContinued } : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
     ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),

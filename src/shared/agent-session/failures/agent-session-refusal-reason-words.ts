@@ -103,6 +103,7 @@ const REASON_WORDS = {
     messagesUnsettled: causeWords('messagesUnsettled', 'actFirst', 'settleEarlierMessage'),
     queueTooLarge: causeWords('queueTooLarge', 'actFirst', 'shrinkQueue'),
     botPaused: causeWords('botPaused', 'actFirst'),
+    backgroundRunReadOnly: causeWords('backgroundRunReadOnly', 'goElsewhere', 'startNewChat'),
     usageLimitReached: { fact: 'usageLimitReached', action: 'wait' },
     // The rewind control words its own refusals; anywhere else says only that it did not happen.
     rewindRefused: codeWords('hostFinding'),

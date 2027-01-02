@@ -1038,7 +1038,8 @@
       "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
       "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
       "startStorageFull": "Orca has no storage space left on the computer running this chat.",
-      "startStorageFullStep": "Free some up, then send your message again."
+      "startStorageFullStep": "Free some up, then send your message again.",
+      "toolFreeRunStopped": "Orca stopped {{agent}} because it tried to use a tool in a run without tools."
     },
     "fileReader": {
       "reviewNotes_one": "{{count}} review note",

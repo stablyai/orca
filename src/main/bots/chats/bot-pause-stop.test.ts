@@ -393,3 +393,94 @@ it.each([
     })
   }
 )
+
+it('allows the opening prompt on a reply-only run but refuses follow-up sends and commands', async () => {
+  const id = '00000000-0000-4000-8000-0000000000a9'
+  const rig = await createQueuedMessageTestRig({
+    sessionId: CHAT,
+    agent: 'claude',
+    restartable: true,
+    hostDeps: { chatReplyOnly: (sessionId) => sessionId === id }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  dispose = async () => {
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
+
+  const firstMessage = {
+    clientMessageId: hostTestOperationId(),
+    body: hostTestMessage('Tidy your memory')
+  }
+  const created = await rig.host.create(QUEUED_RIG_CALLER, createTestParams(firstMessage, {}, id), {
+    firstMessage
+  })
+  expect(created).toMatchObject({ ok: true })
+  const fence = rig.store.getRecord(id)!.lease.runtimeFence
+
+  const followUp = rig.send('continue', undefined, { sessionId: id, fence })
+  expect(await followUp.result).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'backgroundRunReadOnly' }
+    }
+  })
+  expect(await rig.submission(followUp.id, id)).toBeUndefined()
+
+  const compactFields = agentSessionConversationCommandFields('compact')
+  expect(
+    await rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+      envelope: envelope(
+        rig.host,
+        { sessionId: id },
+        'agentSession.conversationCommand',
+        compactFields
+      )!,
+      command: 'compact',
+      userSend: true
+    })
+  ).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'backgroundRunReadOnly' }
+    }
+  })
+
+  const clearFields = agentSessionConversationCommandFields('clear')
+  expect(
+    await rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...envelope(rig.host, { sessionId: id }, 'agentSession.conversationCommand', clearFields)!,
+        clientOperationId: hostTestOperationId()
+      },
+      command: 'clear',
+      userSend: true
+    })
+  ).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'backgroundRunReadOnly' }
+    }
+  })
+
+  expect(
+    await rig.host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
+      envelope: {
+        ...envelope(rig.host, { sessionId: id }, 'agentSession.queuedMessagesResume', {})!,
+        clientOperationId: hostTestOperationId()
+      }
+    })
+  ).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'backgroundRunReadOnly' }
+    }
+  })
+
+  // Normal (non-reply-only) sessions remain unaffected.
+  expect(await rig.send('normal chat').result).toMatchObject({ ok: true })
+})
