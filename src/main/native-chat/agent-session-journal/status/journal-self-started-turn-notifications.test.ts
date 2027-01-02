@@ -4,6 +4,7 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionAttentionAssistantMessage,
+  agentSessionAttentionNews,
   type AgentSessionAttentionEdge
 } from '#shared/agent-session/view/agent-session-attention'
 import type { AgentChildWorkLivenessCandidate } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
@@ -121,6 +122,7 @@ function openAlertedChat(db: Database) {
     write,
     readState,
     edges,
+    feed,
     alertText,
     setChildWork: (next: typeof childWork): void => {
       childWork = next
@@ -470,6 +472,45 @@ it("alerts a failed turn with its own reason, not another row's", () => {
     ).toEqual(['usageLimitReached', undefined])
     close()
   } finally {
+    db.close()
+  }
+})
+
+it('keeps a bot item question notice on the turn that asked, even when a provider reuses its id', () => {
+  const db = new Database(':memory:')
+  const { write, edges, feed, alertText, close } = openAlertedChat(db)
+  try {
+    const start = (id: string) => {
+      write(id, runningTurn('same', id))
+      alertText()
+      return feed.captureQuestionNotice('chat')
+    }
+    start('turn-2')?.()
+    write('reply', message('assistant', 'Waiting for your decision'), 'turn-2')
+    write('turn-2', turn('same', 'turn-2'))
+    alertText()
+    const late = start('turn-3')
+    late?.()
+    write('turn-3', {
+      kind: 'turn',
+      turnId: 'same',
+      userItemId: 'turn-3',
+      state: 'completed',
+      outcome: 'failure',
+      completedAt: 2
+    })
+    alertText()
+    start('turn-4')
+    late?.()
+    write('turn-4', turn('same', 'turn-4'))
+    alertText()
+    expect(edges.map(agentSessionAttentionNews)).toEqual([
+      null,
+      { agentState: 'done', outcome: 'failure' },
+      { agentState: 'done', outcome: 'success' }
+    ])
+  } finally {
+    close()
     db.close()
   }
 })

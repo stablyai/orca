@@ -69,6 +69,7 @@ type SessionBaseline = CompletionFeedCursor & {
   announcedReplyId: string | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
+  itemQuestion?: { notified: boolean }
   latestState: StructuredAgentSessionStatusState
   promptHolds: SessionPromptHolds
 }
@@ -99,6 +100,19 @@ export class StructuredAgentSessionTurnCompletionFeed {
     this.subscribers.add(subscriber)
     subscriber.readsState?.((id) => this.readObservedState(id))
     return () => this.unsubscribe(subscriber.id)
+  }
+
+  /** Capture before the item write awaits anything. A late notice can only mark its original turn. */
+  captureQuestionNotice = (sessionId: string): (() => void) | undefined => {
+    const baseline = this.baselines.get(sessionId)
+    const request = baseline?.latestState.latestRequest
+    if (!baseline || request?.kind !== 'turn' || request.turnState !== 'running') {
+      return undefined
+    }
+    const question = (baseline.itemQuestion ??= { notified: false })
+    return () => {
+      question.notified = true
+    }
   }
 
   private async readObservedState(
@@ -249,6 +263,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
     if (baseline.epoch !== cursor.epoch || cursor.sequence < baseline.sequence) {
       // Rewind/import changes identity without a provider edge; silently replace the baseline.
       baseline.promptHolds.clear()
+      baseline.itemQuestion = undefined
       baseline.epoch = cursor.epoch
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
@@ -258,6 +273,16 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.asksOnlyQuestions = asksOnlyQuestions
       baseline.latestState = state
       return
+    }
+    const previous = baseline.latestState.latestRequest
+    if (
+      baseline.itemQuestion &&
+      (!request ||
+        !sameMark(previous, request) ||
+        previous?.startedAt !== request.startedAt ||
+        (previous?.turnState !== 'running' && request.turnState === 'running'))
+    ) {
+      baseline.itemQuestion = undefined
     }
     baseline.sequence = cursor.sequence
     const raised = state.pendingPromptIds.filter((id) => !baseline.prompts.has(id))
@@ -398,7 +423,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
       ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
       ...(!withoutAssistantMessage && lastAssistantMessage ? { lastAssistantMessage } : {}),
-      ...(state.quiet ? { quiet: true as const } : {})
+      ...(state.quiet || (outcome === 'success' && baseline.itemQuestion?.notified)
+        ? { quiet: true as const }
+        : {})
     }
   }
 }
