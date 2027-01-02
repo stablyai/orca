@@ -46,7 +46,8 @@ export type CodexPendingPrompt = {
   answers: Map<string, string>
   /** Set when the request limits the decisions, so an unoffered one is refused. */
   offeredDecisions?: readonly CodexMcpToolApprovalDecision[]
-  /** Set for an MCP server's form: turns the card's answers into Codex's reply. */
+  /** Set for an MCP server's form: its card kind and reply builder. */
+  formKind?: AcpRequestPresentation['body']['kind']
   formReply?: AcpRequestPresentation['reply']
   formBytes?: number
 }
@@ -144,7 +145,11 @@ export class CodexPromptRegistry {
         ? codexItemId
         : (readString(request.params, 'approvalId') ?? codexItemId),
       ...(form
-        ? { formReply: form.reply, formBytes: codexPromptFormBytes(request.params) }
+        ? {
+            formKind: form.body.kind,
+            formReply: form.reply,
+            formBytes: codexPromptFormBytes(request.params)
+          }
         : isMcpElicitation
           ? { offeredDecisions: codexMcpToolApprovalDecisions(request.params) }
           : {}),
@@ -305,6 +310,9 @@ export class CodexPromptRegistry {
   }
 
   private kind(prompt: CodexPendingPrompt): 'approval' | 'question' {
+    if (prompt.formKind) {
+      return prompt.formKind
+    }
     return prompt.method === CODEX_USER_INPUT_METHOD || prompt.formReply ? 'question' : 'approval'
   }
 
