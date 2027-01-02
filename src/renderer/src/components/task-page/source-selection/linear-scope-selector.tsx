@@ -43,6 +43,7 @@ type LinearScopeTeamSelectionInput = {
 }
 
 export const LINEAR_SCOPE_TEAM_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 function isLinearScopeTeamFilterQueryTooLarge(
   query: string,
@@ -63,14 +64,20 @@ export function filterLinearScopeTeams(
   if (!trimmed) {
     return teams
   }
-  const searchQuery = toComposedSearchQuery(foldSearchText(trimmed))
+  const words = [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))]
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+  if (words.length === 0) {
+    return teams
+  }
   return teams.filter((team) => {
     const workspaceName =
       team.workspaceName ??
       (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : '')
-    return [team.name, team.key, workspaceName ?? ''].some((value) =>
-      includesComposedSearchText(foldSearchText(value), searchQuery)
-    )
+    const fields = [team.name, team.key, workspaceName]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => foldSearchText(value))
+    return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
   })
 }
 

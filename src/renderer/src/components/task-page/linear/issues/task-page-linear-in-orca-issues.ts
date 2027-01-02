@@ -183,6 +183,8 @@ export function filterLinearIssuesForInOrcaWorkspace(
   })
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterLinearIssuesBySearchQuery(
   issues: readonly LinearIssue[],
   query: string
@@ -191,15 +193,22 @@ export function filterLinearIssuesBySearchQuery(
   if (!trimmed) {
     return [...issues]
   }
-  const searchQuery = toComposedSearchQuery(foldSearchText(trimmed))
+  const words = [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))]
+    .filter(Boolean)
+    .map(toComposedSearchQuery)
+  if (words.length === 0) {
+    return [...issues]
+  }
   const intent = parseLinearIssueUrlIntent(trimmed)
-  return issues.filter(
-    (issue) =>
-      (intent && isLinearIssueUrlResolutionMatch(intent, issue)) ||
-      [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
-        (value) => includesComposedSearchText(foldSearchText(value), searchQuery)
-      )
-  )
+  return issues.filter((issue) => {
+    if (intent && isLinearIssueUrlResolutionMatch(intent, issue)) {
+      return true
+    }
+    const fields = [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName]
+      .filter((value): value is string => Boolean(value))
+      .map((value) => foldSearchText(value))
+    return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
+  })
 }
 
 export function linkedLinearIssueRefsSignature(refs: readonly LinkedLinearIssueRef[]): string {
