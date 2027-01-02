@@ -61,7 +61,8 @@ export function findRustAliasedUse(
   user: Node,
   importNodes: readonly Node[]
 ): { symbolName: string; importStatementsText: string } | undefined {
-  const clause = [user, user.parent].find((node) => node?.nextSibling?.type === 'as')?.parent
+  const path = user.parent?.childForFieldName('name')?.equals(user) ? user.parent : user
+  const clause = path.nextSibling?.type === 'as' ? path.parent : null
   const alias = clause?.type === 'use_as_clause' ? clause.childForFieldName('alias')?.text : null
   const statement = importNodes.find(
     ({ startIndex, endIndex }) =>
@@ -72,7 +73,12 @@ export function findRustAliasedUse(
     return undefined
   }
   const importStatementsText = importNodes
-    .filter((node) => node === statement || node.type === 'mod_item')
+    // `mod run;` is not what `use other::start as run;` imports.
+    .filter(
+      (node) =>
+        node === statement ||
+        (node.type === 'mod_item' && !isNamed(node.childForFieldName('name'), alias))
+    )
     .map((node) => node.text)
     .join('\n')
   return { symbolName: alias, importStatementsText }
