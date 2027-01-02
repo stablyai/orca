@@ -46,7 +46,7 @@ export function buildDocJsonLd({
   description: string
   url: string
   ogImagePath: string
-  dateModified: Date
+  dateModified?: Date
   keywords?: string[]
   breadcrumbs: BreadcrumbItem[]
   isIndexPage: boolean
@@ -76,7 +76,7 @@ export function buildDocJsonLd({
       },
       image: imageUrl,
       inLanguage: 'en-US',
-      dateModified: dateModified.toISOString(),
+      dateModified: dateModified?.toISOString(),
       ...(keywords && keywords.length > 0 ? { keywords: keywords.join(', ') } : {}),
       author: ORGANIZATION,
       publisher: ORGANIZATION,
