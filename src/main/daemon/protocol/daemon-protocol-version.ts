@@ -1,7 +1,7 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
 // v82 lets a daemon with chats move to any of four addresses, so several updates in a row can each leave one behind.
 // v78 to v81 are those addresses, never a daemon's own version. Bump by CHATS_ASIDE_ADDRESS_COUNT + 1 to keep as many free.
-// v77 lets a daemon with chats give up its address to a same-version successor (see CHATS_ASIDE_PROTOCOL_VERSION).
+// v77 lets a daemon with chats give up its address to a same-version successor (see CHATS_ASIDE_PROTOCOL_VERSIONS).
 // v76 is never a daemon's own version: it is the one address v77 daemons move aside to.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).

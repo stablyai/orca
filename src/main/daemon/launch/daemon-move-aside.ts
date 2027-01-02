@@ -5,7 +5,10 @@ import {
 } from '../protocol/daemon-protocol-version'
 import type { RebindEndpointResult } from '../protocol/daemon-handover-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { probeDaemonSocket } from './daemon-launch-paths'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import { classifyDaemonGeneration } from './daemon-generation-liveness'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -37,7 +40,7 @@ async function claimFreeAddress(runtimeDir: string, protocolVersion: number): Pr
     throw error
   })
   if (
-    (await probeDaemonSocket(socketPath)) ||
+    !endpointIsProvenDead(await probeSocketConnect(socketPath)) ||
     (await classifyDaemonGeneration(runtimeDir, protocolVersion)) !== 'exited'
   ) {
     return false
