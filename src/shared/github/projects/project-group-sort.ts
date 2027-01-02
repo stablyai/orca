@@ -253,7 +253,7 @@ export function groupRowsByField(
 /** Orca's own Type column, which has no field on GitHub. */
 export const TYPE_FIELD_DATA_TYPE = '__TYPE__'
 
-export type ProjectItemTypeNames = Readonly<Record<GitHubProjectRow['itemType'], string>>
+type ProjectItemTypeNames = Readonly<Record<GitHubProjectRow['itemType'], string>>
 
 // What the Type column shows for an item without an Issue Type.
 const ITEM_TYPE_NAMES: ProjectItemTypeNames = {
