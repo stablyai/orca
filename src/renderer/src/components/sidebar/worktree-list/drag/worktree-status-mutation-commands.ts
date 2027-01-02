@@ -134,7 +134,7 @@ export function moveWorktreeToStatus(
 }
 
 export function moveWorktreesToStatusAtIndex(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   requestedDrop: WorktreeStatusDropAtIndexArgs
 ): void {
   const { worktreeIds: requestedIds, status, draggedCopies } = requestedDrop
@@ -157,7 +157,7 @@ export function moveWorktreesToStatusAtIndex(
     draggedIds: draggedKeys,
     dropIndex: dropArgs.dropIndex,
     now: Date.now(),
-    rankByWorktreeId: manualOrderCatalog.rankByKey,
+    rankByWorktreeId: sortBy === 'manual' ? manualOrderCatalog.rankByKey : undefined,
     allWorktreeIds: manualOrderCatalog.orderedKeys
   })
   const updates = collectDropWrites({
@@ -186,7 +186,7 @@ export function pinWorktrees(
 }
 
 export function reorderWorktrees(
-  { workspaceStatuses }: WorktreeStatusMutationContext,
+  { workspaceStatuses, sortBy }: WorktreeStatusMutationContext,
   reorderArgs: WorktreeReorderArgs
 ): void {
   const manualOrderCatalog = readManualOrderCatalog()
@@ -196,7 +196,7 @@ export function reorderWorktrees(
     draggedIds: reorderArgs.draggedKeys,
     dropIndex: reorderArgs.dropIndex,
     now: Date.now(),
-    rankByWorktreeId: manualOrderCatalog.rankByKey,
+    rankByWorktreeId: sortBy === 'manual' ? manualOrderCatalog.rankByKey : undefined,
     allWorktreeIds: manualOrderCatalog.orderedKeys
   })
   const updates = collectDropWrites({

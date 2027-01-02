@@ -9,7 +9,7 @@ import type {
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { isWorkspaceItemRow, workspaceRowKey } from '../listing/renderable-rows'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
@@ -142,6 +142,36 @@ function renderHostHeaderVirtualRow(
   )
 }
 
+function getDragAnchorScopeKey(
+  row: RenderRow,
+  groupKeyByRowKey: ReadonlyMap<string, string>
+): string | null {
+  if (row.type === 'item') {
+    return groupKeyByRowKey.get(row.rowKey) ?? row.rowKey
+  }
+  return row.type === 'folder-workspace' ? workspaceRowKey(row) : null
+}
+
+function isRowInHiddenDragRange(ctx: WorktreeVirtualRowContext, rowIndex: number): boolean {
+  const { sourceGroupKey } = ctx.worktreeDragState
+  if (sourceGroupKey === null) {
+    return false
+  }
+  for (const { start, end } of ctx.hiddenDragRanges) {
+    if (rowIndex < start || rowIndex > end) {
+      continue
+    }
+    const anchorRow = ctx.renderRows[start]
+    if (
+      anchorRow &&
+      getDragAnchorScopeKey(anchorRow, ctx.item.groupKeyByRowKey) === sourceGroupKey
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function folderLineageToggle(
   ctx: WorktreeVirtualRowContext,
   row: { lineageGroupKey?: string }
@@ -225,20 +255,18 @@ export function renderWorktreeVirtualRow(
     !folder && ctx.groupBy === 'workspace-status'
       ? getWorkspaceStatus(row.worktree, ctx.workspaceStatuses)
       : null
-  const itemKey = folder ? null : getWorktreeHostIdentity(row.worktree)
-  const sourceHidden = ctx.hiddenDragRanges.some(
-    ({ start, end }) => vItem.index >= start && vItem.index <= end
-  )
+  const sourceHidden = isRowInHiddenDragRange(ctx, vItem.index)
   const itemPreviewOffset =
-    (itemKey
-      ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-          ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
-        )
-      : 0) ?? 0
+    !folder &&
+    ctx.worktreeDragState.previewOffsetsByWorktreeId.size > 0 &&
+    ctx.item.groupKeyByRowKey.get(row.rowKey) ===
+      (ctx.worktreeDragState.dropGroupKey ?? ctx.worktreeDragState.sourceGroupKey)
+      ? (ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
+          ctx.dragUnitsByRow.get(vItem.index)?.identity ?? getWorktreeHostIdentity(row.worktree)
+        ) ?? 0)
+      : 0
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
-  const familyHidden = ctx.hiddenDragRanges.some(
-    ({ start, end }) => frame.root >= start && frame.root <= end
-  )
+  const familyHidden = isRowInHiddenDragRange(ctx, frame.root)
 
   return (
     <div
@@ -344,14 +372,16 @@ function renderActiveFamilyBackdrops(
     const lastFrame = ctx.projection.frames[last.index]
     const top = first.start
     const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
-    const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
-    const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
+    const familyHidden = isRowInHiddenDragRange(ctx, root)
     const rootPreviewOffset =
-      (rootKey
-        ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-            ctx.dragUnitsByRow.get(root)?.identity ?? rootKey
-          )
-        : 0) ?? 0
+      rootRow.type === 'item' &&
+      ctx.worktreeDragState.previewOffsetsByWorktreeId.size > 0 &&
+      ctx.item.groupKeyByRowKey.get(rootRow.rowKey) ===
+        (ctx.worktreeDragState.dropGroupKey ?? ctx.worktreeDragState.sourceGroupKey)
+        ? (ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
+            ctx.dragUnitsByRow.get(root)?.identity ?? getWorktreeHostIdentity(rootRow.worktree)
+          ) ?? 0)
+        : 0
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(

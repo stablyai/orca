@@ -13,6 +13,7 @@ export type WorktreeRowDragState = {
   /** Host identity of the dragged card; preview offsets are keyed the same way. */
   draggingWorktreeId: string | null
   sourceGroupKey: string | null
+  dropGroupKey?: string | null
   dropIndex: number | null
   dropIndicatorY: number | null
   previewOffsetsByWorktreeId: ReadonlyMap<string, number>
@@ -25,6 +26,7 @@ export const EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS: ReadonlyMap<string, number> = 
 export const WORKTREE_ROW_DRAG_INITIAL_STATE: WorktreeRowDragState = {
   draggingWorktreeId: null,
   sourceGroupKey: null,
+  dropGroupKey: null,
   dropIndex: null,
   dropIndicatorY: null,
   previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
@@ -118,10 +120,12 @@ export function clearWorktreeDropPreview(
   previous: WorktreeRowDragState,
   args: { pointerY: number | null; matchPointerY?: boolean; preserveOffsets?: boolean }
 ): WorktreeRowDragState {
+  const nextDropGroupKey = args.preserveOffsets ? (previous.dropGroupKey ?? null) : null
   const unchanged =
     previous.lineageDropTargetIdentity === null &&
     previous.dropIndex === null &&
     previous.dropIndicatorY === null &&
+    (previous.dropGroupKey ?? null) === nextDropGroupKey &&
     (args.preserveOffsets === true || previous.previewOffsetsByWorktreeId.size === 0) &&
     (args.matchPointerY !== true || previous.pointerY === args.pointerY)
   return unchanged
@@ -129,6 +133,7 @@ export function clearWorktreeDropPreview(
     : {
         ...previous,
         lineageDropTargetIdentity: null,
+        dropGroupKey: nextDropGroupKey,
         dropIndex: null,
         dropIndicatorY: null,
         previewOffsetsByWorktreeId: args.preserveOffsets
@@ -143,10 +148,12 @@ export function applyWorktreeDropPreview(
   drop: WorktreeSidebarDropPreview,
   args: { pointerY: number; matchPointerY?: boolean }
 ): WorktreeRowDragState {
+  const nextDropGroupKey = drop.dropGroupKey ?? null
   const unchanged =
     previous.lineageDropTargetIdentity === null &&
     previous.dropIndex === drop.dropIndex &&
     previous.dropIndicatorY === drop.dropIndicatorY &&
+    (previous.dropGroupKey ?? null) === nextDropGroupKey &&
     (args.matchPointerY !== true || previous.pointerY === args.pointerY) &&
     areWorktreeDragPreviewOffsetsEqual(
       previous.previewOffsetsByWorktreeId,
@@ -154,7 +161,13 @@ export function applyWorktreeDropPreview(
     )
   return unchanged
     ? previous
-    : { ...previous, ...drop, lineageDropTargetIdentity: null, pointerY: args.pointerY }
+    : {
+        ...previous,
+        ...drop,
+        dropGroupKey: nextDropGroupKey,
+        lineageDropTargetIdentity: null,
+        pointerY: args.pointerY
+      }
 }
 
 export function applyWorktreeLineageDropPreview(

@@ -77,18 +77,18 @@ export function useWorktreeLineageDropCommit(args: {
       sourceGroupKey: string
     ) => {
       const parents = new Set<string>()
-      let members: readonly string[] | undefined
-      for (const copy of pickedCopies) {
-        const identity = getWorktreeHostIdentity(copy)
-        // Why: rows move after the reorder, so measure either parent kind's card before it.
-        const parent = folderParentOf(identity) ?? workspaceParentOf(identity)
-        if (parent) {
-          if (members === undefined) {
-            members =
-              getWorktreeDragGroups().find((group) => group.key === sourceGroupKey)?.worktreeIds ??
-              []
+      const nestedWorktreeIds = getWorktreeDragGroups().find(
+        (group) => group.key === sourceGroupKey
+      )?.nestedWorktreeIds
+      if (nestedWorktreeIds?.size) {
+        for (const copy of pickedCopies) {
+          const identity = getWorktreeHostIdentity(copy)
+          if (!nestedWorktreeIds.has(identity)) {
+            continue
           }
-          if (members.includes(identity)) {
+          // Why: rows move after the reorder, so measure either parent kind's card before it.
+          const parent = folderParentOf(identity) ?? workspaceParentOf(identity)
+          if (parent) {
             parents.add(parent)
           }
         }
@@ -214,13 +214,13 @@ export function useWorktreeLineageDropCommit(args: {
       const sourceGroup = getWorktreeDragGroups().find(
         (group) => group.key === unnestArgs.sourceGroupKey
       )
-      if (!sourceGroup) {
+      if (!sourceGroup?.nestedWorktreeIds?.size) {
         return
       }
       const rowsByIdentity = getCachedRowsByIdentity(worktrees)
       const rows = getReorderUnnestRows({
         pickedCopies: unnestArgs.pickedCopies ?? [],
-        sourceGroupIdentities: sourceGroup.worktreeIds,
+        nestedWorktreeIds: sourceGroup.nestedWorktreeIds,
         folderParentOf,
         workspaceParentOf,
         keepsParent: (parent) => keepsParent(parent, unnestArgs.dropPoint)

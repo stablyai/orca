@@ -17,6 +17,7 @@ export type WorktreeSidebarDropPreview = {
   previewOffsetsByWorktreeId: ReadonlyMap<string, number>
   // Hold the destination unit’s identity across card resizing instead of deciding again from moved geometry.
   dropAnchorId: string | null
+  dropGroupKey?: string | null
   lineageParentIdentity?: string
 }
 

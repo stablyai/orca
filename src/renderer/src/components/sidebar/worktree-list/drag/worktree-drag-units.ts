@@ -1,10 +1,6 @@
 import type { WorktreeDragGroup } from './worktree-manual-order'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
-import {
-  ALL_GROUP_KEY,
-  PINNED_GROUP_KEY
-} from '../../../../../../shared/sidebar-list/sections/group-keys'
-import { getNaturalWorktreeKeys } from '../listing/natural-worktree-keys'
+import { ALL_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { hostScopedDragGroupKey } from './groups'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -79,7 +75,6 @@ export function getWorktreeDragUnitGroups(
   let folderChildUnit: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
   // The dragged card's parent: while inside its subtree, the parent's children start units.
   let split: { units: WorktreeDragUnitGroup['units']; depth: number } | null = null
-  let naturalWorktreeKeys: Set<string> | undefined
 
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
@@ -119,12 +114,6 @@ export function getWorktreeDragUnitGroups(
       continue
     }
     const worktreeKey = composeWorktreeHostIdentity(row.worktree.hostId, row.worktree.id)
-    if (row.sectionKey === PINNED_GROUP_KEY) {
-      naturalWorktreeKeys ??= getNaturalWorktreeKeys(rows)
-      if (naturalWorktreeKeys.has(worktreeKey)) {
-        continue
-      }
-    }
     let target: { key: string; units: WorktreeDragUnitGroup['units'] } | null = current
     if (isFolderLaneSectionKey(row.sectionKey)) {
       const laneKey = hostScopedDragGroupKey(row.sectionKey, hostHeaderKey)

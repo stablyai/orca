@@ -170,6 +170,7 @@ export function useWorktreePointerDrag(args: {
       setWorktreeDragState({
         draggingWorktreeId: drag.worktreeKey,
         sourceGroupKey: drag.sourceGroupKey,
+        dropGroupKey: null,
         lineageDropTargetIdentity: null,
         dropIndex: null,
         dropIndicatorY: null,
@@ -201,7 +202,7 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const groupKey = session.groupKeyByRowKey.get(rowKey)
-      // Folder rows and pinned copies have no reorder group, but can still move between desktop windows.
+      // Folder rows have no reorder group, but can still move between desktop windows.
       const windowOnly = !groupKey && Boolean(window.api?.ownership?.dropTarget)
       const sourceGroupKey = windowOnly ? rowKey : groupKey
       const container = scrollRef.current
@@ -227,7 +228,7 @@ export function useWorktreePointerDrag(args: {
         selectedWorktreeIds.has(getWorktreeHostIdentity(worktree)) && selectedWorktrees.length > 1
       )
       const draggedIds = draggedCopies.map((copy) => copy.id)
-      const reorderDraggedCopies = session.getReorderDraggedCopies(draggedCopies)
+      const reorderDraggedCopies = session.getReorderDraggedCopies(draggedCopies, groupKey)
       const reorderDraggedIds = uniqueDraggedIds(reorderDraggedCopies)
       const reorderDraggedKeys = uniqueDraggedKeys(reorderDraggedCopies)
       const reorderUnitDraggedKeys = session.getReorderUnitDraggedKeys(

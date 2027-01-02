@@ -95,6 +95,8 @@ export function renderWorktreeItemRow(
     })
   const isInFront = isActiveWorktree && !ctx.startPageFocused
   const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
+  const dragGroupKey = ctx.groupKeyByRowKey.get(itemRow.rowKey)
+  const dragScopeKey = dragGroupKey ?? itemRow.rowKey
   return (
     <div
       key={itemRow.rowKey}
@@ -107,13 +109,12 @@ export function renderWorktreeItemRow(
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
-      data-worktree-drag-id={
-        ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
-      }
+      data-worktree-drag-id={dragGroupKey ? itemRow.worktree.id : undefined}
       className={cn(
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
         ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
+          ctx.worktreeDragState.sourceGroupKey === dragScopeKey &&
           // Why: the fixed drag preview is the affordance; a translucent source row would bleed through sticky headers/footers.
           'pointer-events-none opacity-0'
       )}
