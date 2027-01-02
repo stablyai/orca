@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PinnedWebsite } from '#shared/browser/pinned-websites'
 import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
@@ -26,10 +26,14 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   ensureWebsiteBrowser,
+  finalizePendingWebsiteUnpin,
+  setPendingWebsiteUnpinRestoring,
+  stagePendingWebsiteUnpin,
+  usePendingWebsiteUnpinsStore,
   websiteBrowserId,
   websiteBrowserPage
 } from '@/store/pinned-website-browsers'
-import { updatePinnedWebsite } from './pinned-websites'
+import { readPinnedWebsites, updatePinnedWebsite } from './pinned-websites'
 
 const INITIAL_STORE_STATE = {
   settings: useAppStore.getState().settings,
@@ -310,5 +314,120 @@ describe('updatePinnedWebsite for background pinned websites', () => {
     expect(onSetUrl).toHaveBeenCalledWith(page.id, 'https://example.com/app#two')
     expect(lastKnownWebviewUrlRef.current).toBe('https://example.com/app#two')
     expect(websiteBrowserPage(site.id)?.url).toBe('https://example.com/app#two')
+  })
+})
+
+describe('pinned website save, icon, and unpin-hold invariants', () => {
+  const defaults = getDefaultSettings('/test')
+  const siteA: PinnedWebsite = {
+    id: 'site-a',
+    url: 'https://a.example/home',
+    name: 'Site A',
+    icon: 'site',
+    iconUrl: 'https://a.example/icon.png',
+    customIconUrl: 'data:image/png;base64,AA',
+    color: '#8b5cf6',
+    profileId: null,
+    links: 'orca'
+  }
+  const {
+    settings: origSettings,
+    browserTabsByWorktree: origTabs,
+    browserPagesByWorkspace: origPages,
+    browserAudioMutedTabIds: origMuted,
+    browserAudiblePageIds: origAudible,
+    updateSettingsOrThrow: origUpdate,
+    setBrowserTabAudioMuted: origSetMuted
+  } = useAppStore.getState()
+
+  beforeEach(() => {
+    usePendingWebsiteUnpinsStore.setState({ byWebsiteId: {} })
+    useAppStore.setState({
+      settings: { ...defaults, pinnedWebsites: [siteA] },
+      browserTabsByWorktree: {},
+      browserPagesByWorkspace: {},
+      browserAudioMutedTabIds: {},
+      browserAudiblePageIds: {},
+      updateSettingsOrThrow: async (updates) =>
+        useAppStore.setState((s) => ({ settings: { ...(s.settings ?? defaults), ...updates } })),
+      setBrowserTabAudioMuted: (tabId, muted) =>
+        useAppStore.setState((s) => {
+          const { [tabId]: _removed, ...rest } = s.browserAudioMutedTabIds
+          void _removed
+          return { browserAudioMutedTabIds: muted ? { ...rest, [tabId]: true } : rest }
+        })
+    })
+  })
+
+  afterEach(() => {
+    usePendingWebsiteUnpinsStore.setState({ byWebsiteId: {} })
+    useAppStore.setState({
+      settings: origSettings,
+      browserTabsByWorktree: origTabs,
+      browserPagesByWorkspace: origPages,
+      browserAudioMutedTabIds: origMuted,
+      browserAudiblePageIds: origAudible,
+      updateSettingsOrThrow: origUpdate,
+      setBrowserTabAudioMuted: origSetMuted
+    })
+  })
+
+  it('refuses dropped edits without deleting the pin, and refreshes cross-host icons only', async () => {
+    await expect(updatePinnedWebsite('site-a', { url: 'javascript:alert(1)' })).rejects.toThrow()
+    expect(readPinnedWebsites()).toEqual([siteA])
+
+    await updatePinnedWebsite('site-a', { url: 'https://a.example/other' })
+    expect(readPinnedWebsites()[0]?.iconUrl).toBe('https://a.example/icon.png')
+
+    await updatePinnedWebsite('site-a', { icon: 'custom' })
+    await updatePinnedWebsite('site-a', { url: 'https://b.example/page' })
+    expect(readPinnedWebsites()[0]).toMatchObject({
+      url: 'https://b.example/page',
+      icon: 'custom',
+      customIconUrl: siteA.customIconUrl,
+      iconUrl: null
+    })
+
+    await updatePinnedWebsite('site-a', { icon: 'letter', iconUrl: 'https://b.example/icon.png' })
+    await updatePinnedWebsite('site-a', { url: 'https://c.example/page' })
+    expect(readPinnedWebsites()[0]).toMatchObject({ icon: 'letter', iconUrl: null })
+  })
+
+  it('guards pending-unpin browsers against stale tokens, active Undo, and external restore', () => {
+    ensureWebsiteBrowser(siteA)
+    const browserId = websiteBrowserId(siteA.id)
+    const pageId = websiteBrowserPage(siteA.id)?.id ?? ''
+    expect(pageId).not.toBe('')
+    useAppStore.setState({
+      settings: { ...defaults, pinnedWebsites: [] },
+      browserAudioMutedTabIds: { [browserId]: true },
+      browserAudiblePageIds: { [pageId]: true }
+    })
+
+    const hold1 = stagePendingWebsiteUnpin(siteA, true)
+    const hold2 = stagePendingWebsiteUnpin(siteA, false)
+    finalizePendingWebsiteUnpin(siteA.id, hold1.token)
+    expect(websiteBrowserPage(siteA.id)?.id).toBe(pageId)
+
+    expect(setPendingWebsiteUnpinRestoring(siteA.id, hold2.token, true)).toBe(true)
+    finalizePendingWebsiteUnpin(siteA.id, hold2.token)
+    expect(websiteBrowserPage(siteA.id)?.id).toBe(pageId)
+    expect(setPendingWebsiteUnpinRestoring(siteA.id, hold2.token, false)).toBe(true)
+
+    useAppStore.setState({ settings: { ...defaults, pinnedWebsites: [siteA] } })
+    finalizePendingWebsiteUnpin(siteA.id, hold2.token)
+    expect(websiteBrowserPage(siteA.id)?.id).toBe(pageId)
+    expect(useAppStore.getState().browserAudioMutedTabIds[browserId]).toBeUndefined()
+
+    const hold3 = stagePendingWebsiteUnpin(siteA, true)
+    useAppStore.setState({
+      settings: { ...defaults, pinnedWebsites: [] },
+      browserAudioMutedTabIds: { [browserId]: true }
+    })
+    finalizePendingWebsiteUnpin(siteA.id, hold3.token)
+    expect(websiteBrowserPage(siteA.id)).toBeUndefined()
+    expect(useAppStore.getState().browserTabsByWorktree[PINNED_WEBSITES_OWNER_ID]).toEqual([])
+    expect(useAppStore.getState().browserAudioMutedTabIds[browserId]).toBeUndefined()
+    expect(useAppStore.getState().browserAudiblePageIds[pageId]).toBeUndefined()
   })
 })

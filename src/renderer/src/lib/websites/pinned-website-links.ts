@@ -79,7 +79,10 @@ export function openLinkFromPinnedWebsite(page: BrowserPage, link: WebsiteLink):
   const site: PinnedWebsite | undefined = readPinnedWebsites().find(
     ({ id }) => id === websiteIdOfBrowser({ id: page.workspaceId })
   )
-  if (site?.links === 'system') {
+  if (!site) {
+    return null
+  }
+  if (site.links === 'system') {
     return openInDefaultBrowser(link.url)
   }
   const worktreeId = localWorkspaceForLinks()

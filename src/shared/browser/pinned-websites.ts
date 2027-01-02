@@ -60,6 +60,7 @@ export const hasPinnedWebsite = (
 export type PinnedWebsiteAddress =
   | { kind: 'empty' }
   | { kind: 'not-address' }
+  | { kind: 'too-long' }
   | { kind: 'blocked-scheme'; scheme: string }
   | { kind: 'credentials' }
   | { kind: 'insecure'; httpsUrl: string }
@@ -83,7 +84,10 @@ export function parsePinnedWebsiteAddress(raw: string): PinnedWebsiteAddress {
   if (scheme && !hasWebScheme && !isHostAndPort) {
     return { kind: 'blocked-scheme', scheme }
   }
-  if (/\s/.test(text) || text.length > MAX_URL_LENGTH) {
+  if (text.length > MAX_URL_LENGTH) {
+    return /\s/.test(text.slice(0, MAX_URL_LENGTH)) ? { kind: 'not-address' } : { kind: 'too-long' }
+  }
+  if (/\s/.test(text)) {
     return { kind: 'not-address' }
   }
   let url: URL
@@ -104,9 +108,16 @@ export function parsePinnedWebsiteAddress(raw: string): PinnedWebsiteAddress {
   }
   if (url.protocol === 'http:' && !local) {
     url.protocol = 'https:'
+    if (url.href.length > MAX_URL_LENGTH) {
+      return { kind: 'too-long' }
+    }
     return { kind: 'insecure', httpsUrl: url.href }
   }
-  return { kind: 'ok', url: redactKagiSessionToken(url.href), local }
+  const normalized = redactKagiSessionToken(url.href)
+  if (normalized.length > MAX_URL_LENGTH) {
+    return { kind: 'too-long' }
+  }
+  return { kind: 'ok', url: normalized, local }
 }
 
 const withoutWww = (host: string): string => host.replace(/^www\./, '')

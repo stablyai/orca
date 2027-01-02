@@ -22,12 +22,20 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { selectOpenPluginPage } from '@/store/open-plugin-page'
 import {
+  clearPendingWebsiteUnpin,
   closeWebsiteBrowser,
+  finalizePendingWebsiteUnpin,
+  setPendingWebsiteUnpinRestoring,
+  stagePendingWebsiteUnpin,
   websiteBrowserId,
-  websiteBrowserPage
+  websiteBrowserPage,
+  type PendingWebsiteUnpin
 } from '@/store/pinned-website-browsers'
+import { savableWebsiteIcon } from './pinned-website-identity'
+import { openWebsitePage } from './website-page-access'
 
 const NO_WEBSITES: readonly PinnedWebsite[] = []
+const UNPIN_OPEN_PAGE_UNDO_MS = 10_000
 
 export const readPinnedWebsites = (): readonly PinnedWebsite[] =>
   useAppStore.getState().settings?.pinnedWebsites ?? NO_WEBSITES
@@ -36,14 +44,20 @@ let lastChange: Promise<unknown> = Promise.resolve()
 
 /** Every change saves the whole list, so each one waits its turn and starts from the list the last one left. */
 function changePinnedWebsites(
-  change: (sites: readonly PinnedWebsite[]) => readonly PinnedWebsite[]
+  change: (sites: readonly PinnedWebsite[]) => readonly PinnedWebsite[],
+  requireId?: string
 ): Promise<void> {
   const next = lastChange.then(() => {
     const sites = readPinnedWebsites()
     const changed = change(sites)
-    return changed === sites
-      ? undefined
-      : appStoreActions.updateSettingsOrThrow({ pinnedWebsites: normalizePinnedWebsites(changed) })
+    if (changed === sites) {
+      return undefined
+    }
+    const normalized = normalizePinnedWebsites(changed)
+    if (requireId && !normalized.some((site) => site.id === requireId)) {
+      throw new Error('Pinned website could not be saved')
+    }
+    return appStoreActions.updateSettingsOrThrow({ pinnedWebsites: normalized })
   })
   lastChange = next.catch(() => {})
   return next
@@ -86,7 +100,7 @@ function insertPinnedWebsite(site: PinnedWebsite, index = MAX_PINNED_WEBSITES): 
       throw new PinnedWebsiteLimitError()
     }
     return sites.toSpliced(index, 0, site)
-  })
+  }, site.id)
 }
 
 export async function pinWebsite(site: Omit<PinnedWebsite, 'id'>): Promise<PinnedWebsite> {
@@ -136,10 +150,17 @@ export async function updatePinnedWebsite(
       return sites
     }
     const changes = typeof patch === 'function' ? patch(before) : patch
-    return changes
-      ? sites.map((site) => (site.id === websiteId ? { ...site, ...changes } : site))
-      : sites
-  })
+    if (!changes) {
+      return sites
+    }
+    const nextChanges =
+      changes.url !== undefined &&
+      !('iconUrl' in changes) &&
+      pinnedWebsiteHost(changes.url) !== pinnedWebsiteHost(before.url)
+        ? { iconUrl: null, ...changes }
+        : changes
+    return sites.map((site) => (site.id === websiteId ? { ...site, ...nextChanges } : site))
+  }, websiteId)
   const after = readPinnedWebsites().find((site) => site.id === websiteId)
   if (!before || !after) {
     return
@@ -183,6 +204,25 @@ export function savePinnedWebsiteChange(
   void updatePinnedWebsite(websiteId, patch).catch(reportSaveFailure)
 }
 
+/** Updates a pin to the page already open in its browser, adopting the live favicon in one save. */
+export async function pinCurrentWebsitePage(
+  site: PinnedWebsite,
+  currentUrl: string
+): Promise<void> {
+  const page = websiteBrowserPage(site.id)
+  const initialPageUrl = page?.url ?? null
+  const nextIconUrl = await savableWebsiteIcon(page?.faviconUrl ?? null)
+  if (initialPageUrl !== null && websiteBrowserPage(site.id)?.url !== initialPageUrl) {
+    return
+  }
+  savePinnedWebsiteChange(site.id, (current) => ({
+    url: currentUrl,
+    ...(nextIconUrl !== null || pinnedWebsiteHost(currentUrl) !== pinnedWebsiteHost(current.url)
+      ? { iconUrl: nextIconUrl }
+      : {})
+  }))
+}
+
 /** A name and icon that arrived after pinning. They never replace a name or address changed since. */
 export function savePinnedWebsiteIdentity(
   pinned: PinnedWebsite,
@@ -199,24 +239,106 @@ export function savePinnedWebsiteIdentity(
   })
 }
 
+function showUnpinnedOpenPageToast(
+  site: PinnedWebsite,
+  index: number,
+  hold: PendingWebsiteUnpin,
+  wasActive: boolean
+): void {
+  let toastClosed = false
+  const settle = (): void => {
+    toastClosed = true
+    finalizePendingWebsiteUnpin(site.id, hold.token)
+  }
+  const toastId = toast(translate('websites.unpinned', 'Unpinned {{name}}', { name: site.name }), {
+    duration: UNPIN_OPEN_PAGE_UNDO_MS,
+    description: translate(
+      'websites.unpinnedClosing',
+      'Its pinned page closes when this message does.'
+    ),
+    onAutoClose: settle,
+    onDismiss: settle,
+    action: {
+      label: translate('websites.undo', 'Undo'),
+      onClick: (event) => {
+        event.preventDefault()
+        if (!setPendingWebsiteUnpinRestoring(site.id, hold.token, true)) {
+          return
+        }
+        void insertPinnedWebsite(site, index).then(
+          () => {
+            if (hold.mutedForUnpin) {
+              appStoreActions.setBrowserTabAudioMuted(websiteBrowserId(site.id), false)
+            }
+            clearPendingWebsiteUnpin(site.id, hold.token)
+            toast.dismiss(toastId)
+            if (wasActive) {
+              void openWebsitePage(site.id)
+            }
+          },
+          (error) => {
+            reportSaveFailure(error)
+            setPendingWebsiteUnpinRestoring(site.id, hold.token, false)
+            if (toastClosed) {
+              finalizePendingWebsiteUnpin(site.id, hold.token)
+            }
+          }
+        )
+      }
+    }
+  })
+}
+
 /** No confirmation: Undo puts it back in its place, and logins stay in the browser. */
 export async function unpinWebsite(websiteId: string): Promise<void> {
-  const sites = readPinnedWebsites()
-  const index = sites.findIndex((site) => site.id === websiteId)
-  if (index === -1) {
-    return
-  }
-  const site = sites[index]
-  if (selectOpenPluginPage(useAppStore.getState())?.tabKey === websitePageKey(websiteId)) {
+  const closeActivePage = (): boolean => {
+    if (selectOpenPluginPage(useAppStore.getState())?.tabKey !== websitePageKey(websiteId)) {
+      return false
+    }
     appStoreActions.closePluginsPage()
+    return true
   }
+  let wasActive = closeActivePage()
+  const removed: { site?: PinnedWebsite; index: number; hold?: PendingWebsiteUnpin } = { index: -1 }
   try {
-    await changePinnedWebsites((current) => current.filter((other) => other.id !== websiteId))
+    await changePinnedWebsites((current) => {
+      const index = current.findIndex((other) => other.id === websiteId)
+      if (index === -1) {
+        return current
+      }
+      removed.site = current[index]
+      removed.index = index
+      if (websiteBrowserPage(websiteId)) {
+        const browserId = websiteBrowserId(websiteId)
+        const mutedForUnpin = !useAppStore.getState().browserAudioMutedTabIds[browserId]
+        removed.hold = stagePendingWebsiteUnpin(removed.site, mutedForUnpin)
+        if (mutedForUnpin) {
+          appStoreActions.setBrowserTabAudioMuted(browserId, true)
+        }
+      }
+      return current.filter((other) => other.id !== websiteId)
+    })
   } catch (error) {
+    if (removed.hold) {
+      clearPendingWebsiteUnpin(websiteId, removed.hold.token)
+      if (removed.hold.mutedForUnpin) {
+        appStoreActions.setBrowserTabAudioMuted(websiteBrowserId(websiteId), false)
+      }
+    }
     reportSaveFailure(error)
     return
   }
-  closeWebsiteBrowser(websiteId)
+  const { site, index, hold } = removed
+  if (!site) {
+    return
+  }
+  if (closeActivePage()) {
+    wasActive = true
+  }
+  if (hold) {
+    showUnpinnedOpenPageToast(site, index, hold, wasActive)
+    return
+  }
   toast(translate('websites.unpinned', 'Unpinned {{name}}', { name: site.name }), {
     action: {
       label: translate('websites.undo', 'Undo'),

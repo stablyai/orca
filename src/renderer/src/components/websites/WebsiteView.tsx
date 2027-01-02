@@ -33,6 +33,7 @@ import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-worksp
 import { savableWebsiteIcon } from '@/lib/websites/pinned-website-identity'
 import {
   openWebsiteDialog,
+  pinCurrentWebsitePage,
   savePinnedWebsiteChange,
   showPinnedAddress,
   unpinWebsite
@@ -102,9 +103,7 @@ function WebsiteMenuItems({
             {t('websites.backToPinned', 'Back to pinned page')}
           </DropdownMenuItem>
           {pinnedElsewhere ? null : (
-            <DropdownMenuItem
-              onSelect={() => savePinnedWebsiteChange(site.id, { url: current.url })}
-            >
+            <DropdownMenuItem onSelect={() => void pinCurrentWebsitePage(site, current.url)}>
               <Pin className="size-3.5" />
               {t('websites.pinThisInstead', 'Pin this page instead')}
             </DropdownMenuItem>
@@ -144,11 +143,13 @@ function WebsiteMenuItems({
 export default function WebsiteView({
   site,
   browser,
-  active
+  active,
+  suspended = false
 }: {
   site: PinnedWebsite
   browser: BrowserWorkspace
   active: boolean
+  suspended?: boolean
 }): React.JSX.Element {
   const paintable = useBrowserOverlayPaintable(browser, active)
   const attachSlot = useCallback(
@@ -173,32 +174,36 @@ export default function WebsiteView({
 
   // A site that gave no icon when it was pinned (a local server, a page behind a login) shows one once visited.
   const visitedIcon =
-    site.iconUrl === null && pinnedWebsiteHost(browser.url) === pinnedWebsiteHost(site.url)
+    !suspended &&
+    site.iconUrl === null &&
+    pinnedWebsiteHost(browser.url) === pinnedWebsiteHost(site.url)
       ? browser.faviconUrl
       : null
   useEffect(() => {
-    if (!visitedIcon) {
+    if (!visitedIcon || suspended) {
       return
     }
     let stale = false
     void savableWebsiteIcon(visitedIcon).then((iconUrl) => {
       if (iconUrl && !stale) {
-        savePinnedWebsiteChange(site.id, { iconUrl })
+        savePinnedWebsiteChange(site.id, (current) =>
+          current.url === site.url && current.iconUrl === null ? { iconUrl } : null
+        )
       }
     })
     return () => {
       stale = true
     }
-  }, [site.id, visitedIcon])
+  }, [site.id, site.url, visitedIcon, suspended])
 
   const pageId = browser.activePageId ?? browser.id
   const chrome = useMemo(
     () => ({
       leading: <WebsiteTitle site={site} />,
       menuItems: <WebsiteMenuItems site={site} currentUrl={browser.url} />,
-      banner: <WebsiteSignInGuide site={site} browserPageId={pageId} />
+      banner: suspended ? null : <WebsiteSignInGuide site={site} browserPageId={pageId} />
     }),
-    [browser.url, pageId, site]
+    [browser.url, pageId, site, suspended]
   )
   return (
     <main

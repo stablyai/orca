@@ -113,4 +113,23 @@ describe('pinned websites', () => {
       )
     ).toBe(false)
   })
+
+  it('rejects addresses that exceed the limit after normalization, and stays idempotent', () => {
+    const encoded = `https://example.com/${'%E4%B8%80'.repeat(452)}`
+    const ok = parsePinnedWebsiteAddress(`https://example.com/${'一'.repeat(452)}`)
+    expect(ok).toEqual({ kind: 'ok', url: encoded, local: false })
+    expect(parsePinnedWebsiteAddress(encoded)).toEqual(ok)
+    expect(parsePinnedWebsiteAddress(`https://example.com/${'一'.repeat(453)}`)).toEqual({
+      kind: 'too-long'
+    })
+    expect(parsePinnedWebsiteAddress(`example.com/${'a'.repeat(4080)}`)).toEqual({
+      kind: 'too-long'
+    })
+    expect(parsePinnedWebsiteAddress(`http://example.com/${'a'.repeat(4077)}`)).toEqual({
+      kind: 'too-long'
+    })
+    const insecure = `http://example.com/${'a'.repeat(4076)}`
+    expect(parsePinnedWebsiteAddress(insecure).kind).toBe('insecure')
+    expect(parsePinnedWebsiteAddress('word '.repeat(900))).toEqual({ kind: 'not-address' })
+  })
 })
