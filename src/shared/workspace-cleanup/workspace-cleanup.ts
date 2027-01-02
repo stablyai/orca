@@ -97,6 +97,8 @@ export type WorkspaceCleanupCandidate = {
   repoName: string
   connectionId: string | null
   executionHostId?: ExecutionHostId
+  /** The host's name in this window; never sent by a host. */
+  hostLabel?: string
   displayName: string
   branch: string
   path: string
