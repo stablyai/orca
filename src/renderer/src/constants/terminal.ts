@@ -28,6 +28,8 @@ export type FocusTerminalPaneDetail = {
   scrollToBottomIfOutputSinceLastView?: boolean
   /** Collapse another expanded pane first, so the target is not hidden behind it. */
   collapseExpandedPane?: boolean
+  /** Expand the target in place of any other expanded pane. */
+  expandPane?: boolean
 }
 
 export type PasteTerminalTextDetail = {
