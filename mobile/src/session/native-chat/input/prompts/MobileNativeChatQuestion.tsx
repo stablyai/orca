@@ -49,6 +49,7 @@ export function MobileNativeChatQuestion({
       files={files}
       onStepChange={setStep}
       draftKey={question.draftKey}
+      holdKey={key}
     />
   )
 }

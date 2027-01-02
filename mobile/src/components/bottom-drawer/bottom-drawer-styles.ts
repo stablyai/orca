@@ -53,6 +53,13 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors, scheme) => ({
       android: { elevation: 8 }
     })
   },
+  // A chat drawn in a drawer keeps the chat's own canvas and edge-to-edge rows, as desktop's sheet does.
+  drawerChat: {
+    backgroundColor: colors.chatCanvas
+  },
+  bottomExtensionChat: {
+    backgroundColor: colors.chatCanvas
+  },
   // A sheet as tall as the screen stays solid, as iOS's large ones do.
   drawerGlass: glassSurface('sheet', scheme, {}),
   // Shorter than the screen, a sheet floats clear of its edges with every corner round.

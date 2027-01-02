@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { agentSessionPromptQuestions } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { chatApprovalFromJournal } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { approvalDeclineOptionId } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
@@ -105,6 +106,7 @@ export function projectStructuredPermission(
   return {
     ...approval,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },
+    subagentId: agentJournalItemSubagentId(prompt),
     // Each option sends its id, wrapped with the prompt it was picked on.
     options: approval.options.map((option) => ({
       ...option,
@@ -134,6 +136,7 @@ export function projectStructuredQuestion(
   return {
     question: prompt.body.question,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },
+    subagentId: agentJournalItemSubagentId(prompt),
     questions: agentSessionPromptQuestions(prompt.body),
     ...promptDraftKey(sessionKey, prompt)
   }

@@ -21,7 +21,8 @@ export function MobileNativeChatStructuredAsk({
   autoFocus,
   files,
   onStepChange,
-  draftKey
+  draftKey,
+  holdKey
 }: {
   questions: readonly AgentJournalQuestion[]
   /** Receives the whole answer set in the shared answer encoding. */
@@ -34,6 +35,8 @@ export function MobileNativeChatStructuredAsk({
   onStepChange?: (index: number) => void
   /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
+  /** The prompt occurrence, so an answer on its way locks the card wherever it is drawn. */
+  holdKey?: string
 }): React.JSX.Element | null {
   const { drafts, ready } = useMobileStructuredAskDrafts(draftKey, questions)
   if (!ready) {
@@ -61,6 +64,7 @@ export function MobileNativeChatStructuredAsk({
       autoFocus={autoFocus}
       files={files}
       onStepChange={onStepChange}
+      holdKey={holdKey}
     />
   )
 }

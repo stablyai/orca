@@ -45,6 +45,7 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk,
   onCollapsePrompt,
   collapsedPrompt,
+  autoFocus = true,
   permission,
   onRespondPermission,
   question,
@@ -60,7 +61,7 @@ export function MobileNativeChatPromptCard({
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
   askPending?: boolean
-  // The keyboard is up for this card's reply, so it may take the whole conversation area.
+  // Takes its whole slot: the keyboard is up for its reply, or the subagent drawer already caps it.
   answering?: boolean
   askKey?: string | null
   /** Identifies a repeated question without treating a relay replay as a new wait. */
@@ -78,6 +79,8 @@ export function MobileNativeChatPromptCard({
   onCollapseAsk?: () => void
   onCollapsePrompt?: () => void
   collapsedPrompt?: MobileNativeChatCollapsedPrompt | null
+  /** False when the card returns from the drawer, so the keyboard doesn't rise over the chat. */
+  autoFocus?: boolean
   permission?: MobileChatPermission | null
   onRespondPermission?: (send: string, words?: string) => Promise<boolean>
   question?: MobileChatQuestion | null
@@ -123,7 +126,7 @@ export function MobileNativeChatPromptCard({
           return accepted
         }}
         onCollapse={onCollapseAsk}
-        autoFocus={!collapsedPrompt}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
@@ -145,7 +148,7 @@ export function MobileNativeChatPromptCard({
         attachTo={questionAttachTo}
         onCancel={onCancelPrompt}
         onCollapse={onCollapsePrompt}
-        autoFocus={!collapsedPrompt}
+        autoFocus={autoFocus && !collapsedPrompt}
         notice={notice}
       />
     ) : null

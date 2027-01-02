@@ -4,6 +4,7 @@ import { useMobileSessionTerminalRuntime } from '../terminal/session/use-mobile-
 import { useMobileSessionFeedbackCapabilities } from './use-mobile-session-feedback-capabilities'
 import { useMobileSessionNativeChatDictation } from './use-mobile-session-native-chat-dictation'
 import { useMobileSessionItemLink } from './use-mobile-session-item-link'
+import { useMobileSessionSubagentLink } from './use-mobile-session-subagent-link'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useMobileSessionTabGroups } from './use-mobile-session-tab-groups'
 import { useMobileSessionActionGroups } from './use-mobile-session-action-groups'
@@ -57,6 +58,7 @@ export function useMobileSessionController(): MobileSessionGroups {
   const sendLiveTerminalInput = (handle: string, bytes: string) =>
     liveInput.sendLiveTerminalInputRef.current(handle, bytes)
   const itemLink = useMobileSessionItemLink(feedback.showToast)
+  const subagentLink = useMobileSessionSubagentLink(feedback.showToast)
   const { visiblePanes, nativeChat, dictationControls, subscriptions } =
     useMobileSessionNativeChatDictation(
       {
@@ -77,7 +79,8 @@ export function useMobileSessionController(): MobileSessionGroups {
       },
       paneTerminalHandles,
       sendLiveTerminalInput,
-      itemLink
+      itemLink,
+      subagentLink
     )
   const state = {
     route,

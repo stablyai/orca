@@ -85,6 +85,8 @@ export type MountedBottomDrawerProps = {
   dismissible?: boolean
   /** Told of a close `dismissible` held back; a pulled sheet springs back as it is. */
   onDismissBlocked?: () => void
+  /** Consulted by Back before it closes: true means it went somewhere else (up a level) and the sheet stays. */
+  onBack?: () => boolean
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
@@ -94,6 +96,10 @@ export type MountedBottomDrawerProps = {
   fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** With fillAvailable, the share of the screen's height the sheet takes; unset fills to the status bar. */
+  fillRatio?: number
+  /** 'chat' paints the chat canvas edge to edge, for a sheet that shows a transcript. */
+  surface?: 'sheet' | 'chat'
   /** Floats over the sheet's foot and stays put as it slides (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
@@ -113,9 +119,12 @@ export function MountedBottomDrawer({
   interactive = true,
   dismissible = true,
   onDismissBlocked,
+  onBack,
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  fillRatio,
+  surface = 'sheet',
   edgeToEdge = false,
   fullWidth = false,
   footer,
@@ -245,8 +254,14 @@ export function MountedBottomDrawer({
     hideDrawer(motion, onClose)
   }, [dismissible, onDismissBlocked, onClose, dismissal, motion, visible, onLeave])
 
+  const back = (): void => {
+    if (!(visible && dismissible && onBack?.())) {
+      dismiss()
+    }
+  }
+
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
-  const { claimPageBack, goBack } = useDrawerBack(visible && interactive, dismiss)
+  const { claimPageBack, goBack } = useDrawerBack(visible && interactive, back)
 
   const { scrollHandler, scrollGesture, scrollMeasure, handlePanGesture, contentPanGesture } =
     useBottomDrawerDrag({
@@ -304,7 +319,7 @@ export function MountedBottomDrawer({
   const foot = keysInFill > 0 && !footer ? spacing.sm : belowContent
   // Inside the scroller, so its rows run on to the sheet's lower edge; a footer floats there instead.
   const scrolledFoot = contentScrollable && !footer ? foot : 0
-  const contentInset = !edgeToEdge && styles.contentInset
+  const contentInset = !edgeToEdge && surface === 'sheet' && styles.contentInset
   const scrolledInset = [contentInset, { paddingBottom: scrolledFoot }]
   // Page: without enableContextMenu the detectors cancel contextmenu, and Android shows no Copy menu for selected text.
   const content = !contentScrollable ? (
@@ -353,7 +368,11 @@ export function MountedBottomDrawer({
     </>
   )
 
-  const sheetMaxHeight = Math.max(0, stageHeight - insets.top - spacing.lg)
+  const topGap =
+    fillAvailable && fillRatio !== undefined
+      ? Math.max(spacing.lg, stageHeight * (1 - fillRatio) - insets.top)
+      : spacing.lg
+  const sheetMaxHeight = Math.max(0, stageHeight - insets.top - topGap)
   const chrome = belowContent + (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
   // A content-sized sheet rides the keyboard by translation, so its content gives that lift back; fill sheets keep theirs.
   const roomOver = (inset: number) =>
@@ -412,7 +431,8 @@ export function MountedBottomDrawer({
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
-      onAccessibilityEscape={interactive ? dismiss : undefined}
+      // VoiceOver's escape is Back: a sheet with onBack may step up a level before closing.
+      onAccessibilityEscape={interactive ? back : undefined}
     >
       <GestureHandlerRootView {...focus.rootProps} style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
@@ -466,6 +486,7 @@ export function MountedBottomDrawer({
                   styles.drawer,
                   fillAvailable ? styles.drawerFill : styles.drawerGlass,
                   floats && styles.drawerFloating,
+                  surface === 'chat' && styles.drawerChat,
                   {
                     width: '100%',
                     maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
@@ -482,7 +503,14 @@ export function MountedBottomDrawer({
                 }}
               >
                 <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
-                {floats ? null : <View style={styles.bottomExtension} />}
+                {floats ? null : (
+                  <View
+                    style={[
+                      styles.bottomExtension,
+                      surface === 'chat' && styles.bottomExtensionChat
+                    ]}
+                  />
+                )}
               </Animated.View>
             </View>
           </View>

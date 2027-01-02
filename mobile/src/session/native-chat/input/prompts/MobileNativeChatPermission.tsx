@@ -30,6 +30,7 @@ import {
 } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   isApprovalStopOption,
+  permissionSendLock,
   splitTwoButtonApproval,
   type MobileChatPermission,
   type PermissionOption
@@ -80,7 +81,7 @@ function MobileNativeChatPermissionImpl({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // An accepted answer keeps the card locked until the host retires it (the card remounts).
-  const { pending, run } = useMobilePendingControl<string>({ holdAccepted: true })
+  const { pending, run } = useMobilePendingControl<string>(permissionSendLock(permission))
   const submitting = pending !== null
   const wasRead = useReadBeforePress()
   const answersFloor = useAnswersHalfCardFloor()

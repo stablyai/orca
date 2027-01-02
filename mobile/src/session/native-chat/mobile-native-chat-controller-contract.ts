@@ -38,6 +38,10 @@ import type { MobileStructuredBackgroundTasks } from './input/tasks/use-mobile-s
 import type { MobileStructuredInterruptedContinue } from './composer/delivery/use-mobile-structured-interrupted-continue'
 import type { MobileNativeChatPendingMessage } from './transcript/sending/mobile-native-chat-pending-echo'
 import type { useMobileNativeChatSession } from './conversation/use-mobile-native-chat-session'
+import type {
+  NativeChatMessage,
+  NativeChatSubagentEntry
+} from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatSessionOptionPickersProps } from './input/session-options/MobileNativeChatSessionOptionPickers'
 import type { MobileStructuredMcpPanel } from './mcp/use-mobile-structured-mcp-panel'
 import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured-account-usage'
@@ -168,5 +172,13 @@ export type MobileNativeChatController = {
   nativeChatStartFailureId: string | null
   /** Suggested next message for an empty, idle composer; null when unavailable. */
   nativeChatPromptSuggestion: string | null
+  /** The subagent sheet's surface: names, rows, and open/close for this chat. */
+  nativeChatSubagents: {
+    entries: ReadonlyMap<string, NativeChatSubagentEntry>
+    rows: ReadonlyMap<string, readonly NativeChatMessage[]>
+    open: ((agentId: string) => void) | null
+    shownId: string | null
+    close: () => void
+  }
   nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }

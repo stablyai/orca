@@ -30,7 +30,8 @@ import {
   sayNativeChatSubagentGroupWith,
   sayNativeChatSubagentStateHeading
 } from './native-chat-subagent-group-words-text'
-import { nativeChatSubagentSwitcherItems } from './native-chat-subagent-switcher-items'
+import { nativeChatSubagentSwitcherItems } from '#shared/native-chat/transcript/subagents/native-chat-subagent-switcher-items'
+import { nativeChatSubagentChain } from './native-chat-subagent-scope'
 import {
   NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE,
   NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE,
@@ -59,7 +60,13 @@ export function NativeChatSubagentSheetHeader({
   const unnamed = t('components.native-chat.subagents.unnamed', 'Subagent')
   const mainAgent = t('components.native-chat.subagents.mainAgent', 'Main agent')
   const items = useMemo(
-    () => nativeChatSubagentSwitcherItems(entries, subagentRows, unnamed),
+    () =>
+      nativeChatSubagentSwitcherItems(
+        entries,
+        new Set([...entries.keys(), ...subagentRows.keys()]),
+        (id) => nativeChatSubagentChain(id, subagentRows),
+        unnamed
+      ),
     [entries, subagentRows, unnamed]
   )
   const labelOf = (id: string): string => items.find((item) => item.id === id)?.label ?? unnamed

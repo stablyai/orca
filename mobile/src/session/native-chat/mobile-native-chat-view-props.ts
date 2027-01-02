@@ -26,6 +26,7 @@ import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-hos
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
+import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 
 // unreachable: the host is out and nothing can wait for it, so the composer gives way to why.
 export type MobileNativeChatInputLockReason = 'disconnected' | 'unreachable' | 'waiting'
@@ -117,4 +118,9 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     startFailure?: NativeChatMessage | null
     onOpenFile?: (relativePath: string) => void
     keyboardInset?: number
+    /** The sheet's subagent rows and names, from the structured session's journal. */
+    subagentScope?: Pick<
+      MobileNativeChatController,
+      'nativeChatSubagents' | 'nativeChatBackgroundTasks'
+    >
   }

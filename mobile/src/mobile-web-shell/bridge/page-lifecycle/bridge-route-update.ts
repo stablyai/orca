@@ -19,6 +19,7 @@ export const BRIDGE_CLEARABLE_ROUTE_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
+  'subagent',
   'expectedBotRuntimeId',
   'paneIntent',
   BRIDGE_OPEN_ROUTE_PARAM,

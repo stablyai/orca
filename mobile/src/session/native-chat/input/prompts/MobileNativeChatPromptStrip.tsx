@@ -6,6 +6,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatStopButton } from '../MobileNativeChatStopButton'
+import { heldSendControl, holdSend, useHeldSend } from '../../../../components/controls/held-sends'
 
 export type MobileNativeChatCollapsedPrompt = {
   title: string
@@ -14,6 +15,8 @@ export type MobileNativeChatCollapsedPrompt = {
   holdsInput?: true
   /** Stops the turn while the card is folded; the composer's Stop is away with the composer. */
   stop?: () => Promise<boolean>
+  /** The prompt occurrence, so a Stop on its way locks this strip wherever it is drawn. */
+  holdKey?: string
 }
 
 /** A collapsed prompt's one line, above the queue; nothing while no prompt is collapsed. */
@@ -25,12 +28,14 @@ export function MobileNativeChatPromptStrip({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [stopHeld, setStopHeld] = useState(false)
+  const [stopLocal, setStopHeld] = useState(false)
   const stopInFlightRef = useRef(false)
+  const stopElsewhere = useHeldSend(prompt?.holdKey) !== null
   if (!prompt) {
     return null
   }
-  const { stop } = prompt
+  const { stop, holdKey } = prompt
+  const stopHeld = stopLocal || stopElsewhere
   return (
     <View testID="native-chat-prompt-strip" style={styles.strip}>
       <Pressable
@@ -55,17 +60,23 @@ export function MobileNativeChatPromptStrip({
         <MobileNativeChatStopButton
           held={stopHeld}
           onStop={() => {
-            if (stopInFlightRef.current || stopHeld) {
+            if (stopInFlightRef.current || stopHeld || heldSendControl(holdKey) !== null) {
               return
             }
             stopInFlightRef.current = true
             setStopHeld(true)
+            if (holdKey !== undefined) {
+              holdSend(holdKey, 'stop')
+            }
             void (async () => {
               try {
                 await stop()
               } catch {
                 // Stop callers surface their own failure notice; guard against unexpected rejections.
               } finally {
+                if (holdKey !== undefined) {
+                  holdSend(holdKey, null)
+                }
                 stopInFlightRef.current = false
                 setStopHeld(false)
               }

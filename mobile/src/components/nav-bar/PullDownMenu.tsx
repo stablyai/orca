@@ -67,9 +67,11 @@ function freezeMenuGroups(
   groups: PullDownMenuGroups
 ): readonly (readonly ClosedPullDownMenuItem[])[] {
   return groups.map((group) =>
-    group.map(({ onPress: _onPress, renderIcon, ...display }) =>
-      renderIcon ? { ...display, renderedIcon: renderIcon() } : display
-    )
+    group.map(({ onPress: _onPress, renderIcon, renderLeading, ...display }) => {
+      const leading = renderLeading?.()
+      const item = { ...display, renderLeading: () => leading }
+      return renderIcon ? { ...item, renderedIcon: renderIcon() } : item
+    })
   )
 }
 
@@ -378,6 +380,7 @@ function PullDownMenuRow({
               {action.checked ? <Check size={16} color={tint} strokeWidth={2.6} /> : null}
             </View>
           ) : null}
+          {action.renderLeading?.()}
           {columns.icon ? <View style={styles.iconColumn}>{icon}</View> : null}
           <View style={styles.labelBlock}>
             <Text
@@ -456,6 +459,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   labelBlock: {
     flexGrow: 1,
     flexShrink: 1,
+    minWidth: 0,
     gap: 2
   },
   label: {

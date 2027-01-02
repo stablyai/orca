@@ -9,6 +9,8 @@ const SubscribeCapabilities = lazyZodSchema(() =>
     toolOutputAppend: z.literal(1).optional(),
     // This reader shows suggestions on screen; the host pauses generating them while none does.
     promptSuggestions: z.literal(1).optional(),
+    // This reader draws each subagent's own transcript, so it takes every agent's rows.
+    subagentRows: z.literal(1).optional(),
     // This reader takes live text only while it says it is shown: now, then via `agentSession.liveTextShown`.
     liveTextViewer: z
       .object({

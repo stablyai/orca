@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState
@@ -15,6 +16,9 @@ import { useOwnsShellRequest } from './session-shell-request'
 import { BotHomeEntry } from './bot-home-entry'
 
 type Params = Readonly<Record<string, string | string[] | undefined>>
+// Module-wide so a remounted page never reuses a pane-change intent an earlier mount consumed.
+let paneChanges = 0
+
 function routeRequest(param: BridgeClearableRouteParam, value: string, params?: Params) {
   const guarded = param === 'expectedBotRuntimeId' || param === 'paneKey'
   const runtime = guarded && firstParam(params?.expectedBotRuntimeId)
@@ -29,7 +33,8 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
 /** Keep an arrival after its route acknowledgement, until the consumer applies it. With
  *  `intentParam`, each new intent delivers its own `param`, or an empty request when it has none,
  *  ending an earlier one; acknowledgements and echoes carry the same intent and change nothing. A
- *  shell update without an intent counts as new when its `paneParam` request changed. */
+ *  shell update without an intent counts as new when its `paneParam` request changed. `intent`
+ *  and `pane` name the request and pane that delivered the value, or null when none did. */
 export function useSessionRouteRequest(
   param: BridgeClearableRouteParam,
   intentParam?: string,
@@ -50,20 +55,32 @@ export function useSessionRouteRequest(
   const shellIntent = (intentParam && shellParams?.[intentParam]) || null
   // A shell route naming an intent is the latest request: its item, or none, beats the boot URL's.
   const seed = shellParams?.[param] || (shellIntent ? null : urlValue)
+  const urlPane = (paneParam && firstParam(search[paneParam])) || null
+  const intent = useRef(shellIntent || urlIntent)
+  const delivered = useRef((paneParam && shellParams?.[paneParam]) || urlPane)
   const [request, setRequest] = useState(() =>
-    seed ? routeRequest(param, seed, shellParams?.[param] ? shellParams : search) : null
+    seed
+      ? {
+          ...routeRequest(param, seed, shellParams?.[param] ? shellParams : search),
+          intent: intent.current,
+          pane: delivered.current
+        }
+      : null
   )
+  // Read in the URL effect without re-running it on a pane change alone.
+  const latestUrlPane = useRef(urlPane)
+  useLayoutEffect(() => {
+    latestUrlPane.current = urlPane
+  })
   const [completed, complete] = useState<typeof request>(null)
   const applied = useRef(seed)
   const mountUrlValue = useRef(urlValue)
   const mountUrlIntent = useRef(urlIntent)
-  const intent = useRef(shellIntent || urlIntent)
   const pane = useRef((paneParam && shellParams?.[paneParam]) || null)
-  const paneChanges = useRef(0)
   const record = useCallback((next: ReturnType<typeof routeRequest>, fresh = false) => {
     if (fresh || applied.current !== next.value) {
       applied.current = next.value
-      setRequest(next)
+      setRequest({ ...next, intent: intent.current, pane: delivered.current })
     }
   }, [])
   // True when `next` starts a new intent; one that names no value ends the earlier request.
@@ -76,7 +93,7 @@ export function useSessionRouteRequest(
       if (!value) {
         applied.current = null
         // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: a one-shot request handed over by the router URL or the shell bridge, recorded once per intent as its URL param is cleared, like `record`.
-        setRequest(routeRequest(param, ''))
+        setRequest({ ...routeRequest(param, ''), intent: next, pane: delivered.current })
       }
       return true
     },
@@ -93,6 +110,7 @@ export function useSessionRouteRequest(
     const next = fromUrl(urlValue)
     if (fresh || urlValue !== mountUrlValue.current) {
       mountUrlValue.current = urlValue
+      delivered.current = latestUrlPane.current
       record(next, true)
     }
     if (!next.guard) {
@@ -113,9 +131,10 @@ export function useSessionRouteRequest(
       // Without an intent, a changed pane request is new; clearing or repeating it is not.
       const paneChanged = routePane !== null && routePane !== pane.current
       pane.current = routePane
+      delivered.current = routePane
       const fresh = routeIntent
         ? startsIntent(routeIntent, value)
-        : paneChanged && startsIntent(`pane:${(paneChanges.current += 1)}`, value)
+        : paneChanged && startsIntent(`pane:${(paneChanges += 1)}`, value)
       if (value === '') {
         applied.current = null
         return
