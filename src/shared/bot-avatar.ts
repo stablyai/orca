@@ -59,6 +59,7 @@ export function isBotAvatarImage(png: Uint8Array): boolean {
 /** What a pasted or dropped picture may be before it is cropped: SVG is never read. */
 export const BOT_AVATAR_SOURCE_TYPES: ReadonlySet<string> = new Set([
   'image/png',
+  'image/apng',
   'image/jpeg',
   'image/webp',
   'image/gif',

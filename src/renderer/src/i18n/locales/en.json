@@ -32880,6 +32880,8 @@
         "tooBig": "That image is over 10 MB.",
         "type": "Orca can't read that image. Try PNG or JPEG.",
         "tooSmall": "Too small. Use an image at least 128 px.",
+        "animatedTooBig": "That animated image is over the size limit once processed. Try a smaller or shorter animation.",
+        "animatedWebp": "Animated WebP isn't supported yet. Try an animated GIF or APNG.",
         "dropLine": "Drop to use this image",
         "saved": "Picture updated",
         "undo": "Undo",
