@@ -70,6 +70,10 @@ export class SessionDiscoveryStatCache {
     return this.reuse
   }
 
+  isQuietTimestamp(mtimeMs: number): boolean {
+    return mtimeMs < this.quietBeforeMs
+  }
+
   beginPass(quietBeforeMs: number, reuse: boolean): void {
     this.quietBeforeMs = quietBeforeMs
     this.reuse = reuse

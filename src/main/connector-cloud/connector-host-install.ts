@@ -132,6 +132,12 @@ export function installConnectorHost({
       const { newer, overLimits } = splitBotsByOlderBuildSupport(store.getBots())
       return new Set([...newer, ...overLimits].map((bot) => bot.id))
     },
+    comingBotIds: () =>
+      new Set(
+        store.parts.bots
+          .getBotArrivals()
+          .flatMap(({ state, home, move }) => (state === 'arrived' && home ? [move.botId] : []))
+      ),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
