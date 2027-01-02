@@ -20,6 +20,8 @@ export type LaunchEvidence =
       readonly incarnationId: PtyIncarnationId | null
       /** The launch command's own exit status; absent when main can't tell. */
       readonly exitCode?: number
+      /** When that command ended. */
+      readonly exitedAt?: number
     }
   | {
       readonly kind: 'held'
@@ -164,7 +166,7 @@ export function recordLaunchExitCode(
     return
   }
   if (before.kind === 'gone') {
-    pty.launchEvidence = { ...gone, exitCode: before.exitCode }
+    pty.launchEvidence = { ...before }
   } else if (
     // A mark with no command before it is a first prompt's.
     commandStartSeen &&
@@ -172,7 +174,7 @@ export function recordLaunchExitCode(
     exitCode !== null &&
     !isStoppedJobStatus(exitCode)
   ) {
-    pty.launchEvidence = { ...gone, exitCode }
+    pty.launchEvidence = { ...gone, exitCode, exitedAt: Date.now() }
   }
 }
 

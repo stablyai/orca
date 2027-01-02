@@ -1,12 +1,17 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
-import type { AutomationRunAgentEvidence } from './automation-run-agent-evidence'
+import {
+  judgeHeldRunTurn,
+  runAgentTurn,
+  type AutomationRunAgentEvidence
+} from './automation-run-agent-evidence'
 import { createRuntimeAutomationRunTerminalObserver } from './runtime-terminal-run-observer'
 import type { TerminalLimitSwitchOutcome } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { awaitTerminalOutcome } from '../../runtime/terminal/recovery/terminal-outcome-tracking'
 import { registerBoundPty } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import {
   setupLayoutOwnerRuntime,
+  setupTerminals,
   WORKTREE_ID
 } from '../../runtime/terminal/layout/orca-runtime-layout-owner-start-fixture'
 import { readRunAgentShellReturn } from './run-agent-shell-return'
@@ -275,10 +280,12 @@ it.each([
   { exits: [0, 1], reported: false, ends: 'completed' },
   // Ctrl-Z, then a failed command: the agent may come back.
   { exits: [146, 1], reported: false, ends: 'completed' },
-  { exits: [1, 0], reported: false, ends: 'dispatch_failed' }
+  { exits: [1, 0], reported: false, ends: 'dispatch_failed' },
+  // Ended before this run was sent to the reused terminal.
+  { exits: [1], reported: false, sentAt: SENT_AT + 1, ends: 'completed' }
 ])(
-  'judges the exit of the agent, not of a later command: $exits, reported: $reported',
-  async ({ exits, reported, ends }) => {
+  'judges the exit of the agent, not of a later command: $exits, reported: $reported, sent: $sentAt',
+  async ({ exits, reported, sentAt = SENT_AT, ends }) => {
     vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
     onTestFinished(() => {
       vi.useRealTimers()
@@ -345,7 +352,12 @@ it.each([
     const finished: Parameters<typeof makeEvidence>[0] = [
       { state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'The report.' }
     ]
-    const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-a' }
+    const run = {
+      ...makeRun(),
+      dispatchedAt: sentAt,
+      terminalPaneKey: paneKey,
+      terminalPtyId: 'pty-a'
+    }
     let waits = 0
     const observed = await createRuntimeAutomationRunTerminalObserver(
       {
@@ -380,3 +392,231 @@ it.each([
     )
   }
 )
+
+it('ignores an earlier agent crash in a reused terminal and still fails a crash during this run', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: SENT_AT })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  let exitedAt = SENT_AT - 10_000
+  const { runtime } = await setupTerminals(0, {
+    checkHookAgentPresence: async (_paneKey, exitedSince) =>
+      exitedSince === undefined || exitedAt >= exitedSince ? 'exited' : null
+  })
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'zsh',
+    confirmShellForeground: async () => true,
+    supportsForegroundObservation: () => true,
+    inspectProcess: async (ptyId) => ({
+      foregroundProcess: 'zsh',
+      hasChildProcesses: false,
+      foregroundObservation: {
+        ptyId,
+        ptyIncarnationId: 'incarnation-a',
+        authorityGeneration: 'test',
+        observationEpoch: 1,
+        capturedAgeMs: 0,
+        verdict: 'observed',
+        source: 'pty-master',
+        foregroundKind: 'shell',
+        processName: 'zsh',
+        foregroundPgid: 33
+      }
+    })
+  })
+  const leafId = '33333333-3333-4333-8333-333333333333'
+  const paneKey = `tab-a:${leafId}`
+  registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+    tabId: 'tab-a',
+    leafId,
+    incarnationId: 'incarnation-a'
+  })
+  vi.spyOn(runtime.parts.agents, 'readPaneAgentIdentity').mockReturnValue({
+    status: {
+      paneKey,
+      state: 'working',
+      prompt: 'Earlier task',
+      agentType: 'claude',
+      connectionId: null,
+      receivedAt: SENT_AT - 20_000,
+      stateStartedAt: SENT_AT - 20_000
+    },
+    ended: true,
+    resumeKept: true
+  })
+
+  const run = { ...makeRun(), terminalPaneKey: paneKey, terminalPtyId: 'pty-a' }
+  const handle = runtime.parts.records.getTerminalHandleForPaneKey(paneKey)!
+  const finished: Parameters<typeof makeEvidence>[0] = [
+    { state: 'done', stateStartedAt: SENT_AT + 1, lastAssistantMessage: 'Fresh report.' }
+  ]
+  const observe = (rowsForWait: (waits: number) => Parameters<typeof makeEvidence>[0]) => {
+    let waits = 0
+    return createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: runtime.parts.records,
+          input: {
+            waitForTerminal: async () => {
+              waits += 1
+              vi.setSystemTime(Date.now() + 30_000)
+              throw new Error('timeout')
+            }
+          },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      {
+        ...makeEvidence([]),
+        getAgentStatusRowsForPane: () => rowsForWait(waits),
+        readShellReturn: (judged, h) => readRunAgentShellReturn(runtime, judged, h, 'claude', {})
+      }
+    )
+      .observeCompletion(handle, { signal: new AbortController().signal, run })
+      .then((result) => ({ result, waits }))
+  }
+
+  // Earlier crash in a reused terminal must wait for the current run's successor.
+  const reused = await observe((waits) => (waits > 4 ? finished : []))
+  expect(reused.result).toMatchObject({
+    status: 'completed',
+    outputSnapshot: { content: 'Fresh report.' }
+  })
+
+  // Crash during this run still fails after the same two 30 s holds.
+  exitedAt = SENT_AT + 1_000
+  const crashed = await observe(() => [])
+  expect(crashed.result).toMatchObject({
+    status: 'dispatch_failed',
+    errorCode: 'agentNoCompletion'
+  })
+  expect(crashed.waits).toBe(2)
+})
+
+it('recovers a finished turn from an ended agent row without counting placeholders as done', async () => {
+  vi.useFakeTimers({ now: SENT_AT })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  type Rows = Parameters<typeof makeEvidence>[0]
+  const endedFinished: Rows = [
+    {
+      agentType: 'claude',
+      state: 'done',
+      prompt: '',
+      stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      agentEnded: true,
+      mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' },
+      lastAssistantMessage: 'Saved answer.'
+    }
+  ]
+
+  // Finished turn whose agent exited just before Orca quit and restarted settles via tui-idle.
+  const idleObservation = createRuntimeAutomationRunTerminalObserver(
+    {
+      parts: {
+        records: { getTerminalHandleForPaneKey: () => 'term-1' },
+        input: { waitForTerminal: async () => ({ satisfied: true }) },
+        queries: { readTerminal: async () => ({ tail: ['$ '] }) },
+        window: { canOpenRunTerminals: () => true }
+      }
+    },
+    {
+      ...makeEvidence(endedFinished),
+      readShellReturn: async () => 'failed'
+    }
+  ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await idleObservation).toMatchObject({
+    status: 'completed',
+    error: null,
+    outputSnapshot: { content: 'Saved answer.', truncated: true }
+  })
+
+  // Without tui-idle (hidden tab, SSH, or a later shell command), the held turn settles in 30 s.
+  const endedTurnEnded: Rows = [
+    {
+      agentType: 'codex',
+      state: 'done',
+      prompt: '',
+      stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      agentEnded: true,
+      lastAssistantMessage: 'Held answer.'
+    }
+  ]
+  vi.setSystemTime(SENT_AT)
+  const heldObservation = await createRuntimeAutomationRunTerminalObserver(
+    {
+      parts: {
+        records: { getTerminalHandleForPaneKey: () => 'term-1' },
+        input: {
+          waitForTerminal: async () => {
+            vi.setSystemTime(Date.now() + 30_000)
+            throw new Error('timeout')
+          }
+        },
+        queries: { readTerminal: async () => ({ tail: ['later command'] }) },
+        window: { canOpenRunTerminals: () => true }
+      }
+    },
+    {
+      ...makeEvidence(endedTurnEnded),
+      readShellReturn: async () => null
+    }
+  ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+  expect(heldObservation).toMatchObject({
+    status: 'completed',
+    error: null,
+    outputSnapshot: { content: 'Held answer.', truncated: true }
+  })
+
+  // Launch placeholders, unfinished work, and live dismissed rows never count as finished.
+  const nonFinished: Rows = [
+    {
+      agentType: 'claude',
+      state: 'done',
+      prompt: '',
+      stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      agentEnded: true
+    },
+    {
+      agentType: 'claude',
+      state: 'working',
+      prompt: 'Do work',
+      stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      agentEnded: true
+    },
+    {
+      // A restart drops the wake-up this turn still owed, so background work may be unfinished.
+      agentType: 'claude',
+      state: 'working',
+      workingMode: 'monitoring',
+      prompt: 'Do work',
+      stateStartedAt: SENT_AT + 1,
+      mainAgent: { state: 'done', stateStartedAt: SENT_AT + 1, outcome: 'success' },
+      lastAssistantMessage: 'Waiting for the build.',
+      providerSessionOnly: true,
+      agentEnded: true
+    },
+    {
+      agentType: 'claude',
+      state: 'done',
+      prompt: 'Do work',
+      stateStartedAt: SENT_AT + 1,
+      providerSessionOnly: true,
+      lastAssistantMessage: 'Dismissed.'
+    }
+  ]
+  for (const row of nonFinished) {
+    const evidence = makeEvidence([row])
+    expect(runAgentTurn(evidence, makeRun(), SENT_AT)).toBeNull()
+    expect(judgeHeldRunTurn(evidence, makeRun(), SENT_AT, SENT_AT + 60_000, 30_000)).toBeNull()
+  }
+})
