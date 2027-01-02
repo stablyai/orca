@@ -346,6 +346,12 @@ describe('the items of a bot that moves', () => {
     store.ownerComment(uid, `"${path}"`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2000)
     const ask = { context: `Look at "${path}"`, questions: [{ prompt: `"${path}"?`, options: [] }] }
     store.set(uid, { status: 'needs_you', ask }, scout('old-chat'), 2500)
+    // As long as one may be: with the longer path of here the question would lose its buttons.
+    const long = add(store, scout('old-chat'), 'Choose')
+    const label = `"${path}"`.padStart(150, 'x')
+    const questions = [{ prompt: `"${path}"?`, options: [{ label }, { label: 'No' }] }]
+    store.set(long, { status: 'needs_you', ask: { ...ask, questions } }, scout('old-chat'), 2500)
+    store.ownerComment(long, `"${path}"?\nNo`, OWNER, [{ path, name: 'a b.png', bytes: 6 }], 2600)
     expect(store.botCommentUploads('scout', from.root)).toEqual([upload])
     expect(store.botCommentUploads('robin', from.root)).toEqual([])
     const there = computer()
@@ -360,9 +366,16 @@ describe('the items of a bot that moves', () => {
       context: `Look at "${here}"`,
       questions: [{ prompt: `"${here}"?` }]
     })
+    // Its words stay as they were, all of them: an answer that quotes its question is found by that.
+    const chosen = there.store.events(long, 0, 50)
+    expect(chosen.find(({ data }) => data.ask)!.data.ask).toMatchObject({ ...ask, questions })
+    expect(chosen.find(({ data }) => data.images)!.data).toMatchObject({
+      text: `"${path}"?\nNo`,
+      images: [{ path: here }]
+    })
     expect(there.store.movedItemIds('move-1')).toEqual({
       ids: IDS,
-      numbers: { 1: 1 },
+      numbers: { 1: 1, 2: 2 },
       events: expect.any(Number)
     })
     expect(there.store.movedItemIds('move-2')).toBeNull()

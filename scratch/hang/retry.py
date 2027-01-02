@@ -33,13 +33,14 @@ def alive_since(pid, at):
     return ticks is not None and abs(float(read('/proc/uptime').split()[0]) - ticks / os.sysconf('SC_CLK_TCK') - (time.time() - at)) < 3
 
 class Desktop:
-    def __init__(self, case, name, number, pairing, ssh_port=None, pause=None):
+    def __init__(self, case, name, number, pairing, ssh_port=None, pause=None, extra={}, script=('desktop.cjs',)):
         self.case, self.name, self.events = case, name, []
         env = {'PATH': os.environ['PATH'], 'HOME': f'/tmp/desk-{case.user}-{name}', 'PROBE_KEY': KEY, 'ORCA_BACKGROUND_LAUNCH': '1', 'DO_NOT_TRACK': '1',
                'ORCA_TELEMETRY_DISABLED': '1', 'PROBE_SSH_PORT': str(ssh_port or os.environ.get('PROBE_SSH_PORT', '22')), 'PROBE_ENV': f'11111111-2222-4333-8444-{number:012d}'}
         if pause: env['PROBE_PAUSE'] = pause
+        env |= extra
         os.makedirs(env['HOME'], exist_ok=True)
-        self.process = subprocess.Popen([NODE_BIN, DESKTOP, case.user, pairing, str(case.port), str(24000 + number), env['HOME'] + '/data'],
+        self.process = subprocess.Popen([NODE_BIN, os.path.join(os.path.dirname(DRIVER), script[0]), *script[1:], case.user, pairing, str(case.port), str(24000 + number), env['HOME'] + '/data'],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f'{case.dir}/desktop-{name}.err', 'w'), text=True, env=env)
         threading.Thread(target=self.follow, daemon=True).start()
 
@@ -141,8 +142,8 @@ exec /usr/bin/nohup "$@"
         self.desktops.append(d)
         return d
 
-    def connected(self, d):
-        if not wait(lambda: d.up() and any(e['kind'] == 'stream' and e['type'] == 'response' for e in d.events), 60):
+    def connected(self, d, limit=60):
+        if not wait(lambda: d.up() and any(e['kind'] == 'stream' and e['type'] == 'response' for e in d.events), limit):
             raise RuntimeError(f'desktop {d.name} never connected: {d.events[-3:]}')
         self.note('connected', desktop=d.name)
         time.sleep(3)
@@ -554,6 +555,140 @@ def asleep(case, point, cause):
                   goal_log=[l[:300] for l in (read(log) if os.path.exists(log) else '').splitlines() if '[daemon]' in l][-10:])
     guarded(case, body)
 
+CARRIES = {'PROBE_APP_VERSION': os.environ.get('PROBE_V1', ''), 'ORCA_ORCAD_TEMPLATE_PATH': '/rel/template1', 'ORCA_BUN_LINUX_SERVER_URL': 'http://127.0.0.1:8099/bun1.tar.zst', 'ORCA_BUN_LINUX_SERVER_ARM64_URL': 'http://127.0.0.1:8099/bun1.tar.zst'}
+def files(slot):
+    """Every installed file of a server: number on the disk, size and change time. What a running server writes is left out."""
+    out = {}
+    for base, _, names in os.walk(slot):
+        for name in names:
+            path = os.path.join(base, name)
+            inside = os.path.relpath(path, slot)
+            if inside.startswith(('.orcad-', 'orcad.log', '.install-lock')): continue
+            try: s = os.lstat(path)
+            except OSError: continue
+            out[inside] = [s.st_ino, s.st_size, s.st_mtime_ns]
+    return out
+
+def active_server(case):
+    """The server that the record names, if it published and runs."""
+    try:
+        slot = f"{case.home}/.orca-remote/orcad-{json.loads(read(f'{case.home}/.orca-remote/orcad-active.json'))['active']}"
+        pid = int(read(f'{slot}/.orcad-pid'))
+        ready = next(json.loads(l) for l in read(f'{slot}/.orcad-readiness').splitlines() if 'orca_server_ready' in l)
+        return ready if ready['health']['pid'] == pid and started(pid) else None
+    except (OSError, StopIteration, ValueError, KeyError, TypeError):
+        return None
+
+def lose_lock(case, other, limit, drop=False):
+    """Waits until `other` has stopped itself and its start lock has no holder left."""
+    if not wait(lambda: other.last('paused-at') or other.last('one-start'), limit, 0.02) or not other.last('paused-at'):
+        raise RuntimeError(f"the other desktop never came to that point: {other.last('one-start')}")
+    root = f'{case.home}/{FENCE}/.install-lock'
+    token, holder = read(f'{root}/.orca-fence-owner').strip(), int(read(f'{root}/.holder-pid'))
+    case.note('asleep', cause='drop' if drop else 'holder', token=token, holder=holder, holder_alive=bool(started(holder)), marked=read(f'{root}/.holder-flock'),
+              state=read(f'/proc/{other.process.pid}/stat').rpartition(') ')[2][0], running=[s for s in case.servers() if s[3]])
+    case.fence = []
+    helper(case, lambda: follow_fence(case))
+    if not drop:
+        time.sleep(2)
+        os.kill(holder, signal.SIGKILL)
+    if not wait(lambda: not started(holder), 900):
+        raise RuntimeError('the holder never ended')
+    case.note('holder-gone', at=time.time())
+    time.sleep(1)
+
+def bring_up(case, d, limit=300):
+    """The user of the other desktop clicks Connect until the host is back."""
+    end = time.time() + limit
+    while time.time() < end and not (active_server(case) and d.up()):
+        case.note('connect', desktop=d.name)
+        d.tell('connect')
+        wait(lambda: active_server(case) and d.up(), 45)
+    return bool(active_server(case) and d.up())
+
+def last_look(case, d, before, back, soon):
+    later, after = case.terminals('look'), case.processes()
+    answer, typed, up = d.ask(), case.terminals('type'), active_server(case)
+    case.note('back', ok=back, answer=answer)
+    case.note('terminals', soon=soon, later=later, typed=typed)
+    case.note('printed', **{n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')})
+    log = f"{case.home}/.orca-remote/orcad-{json.loads(read(f'{case.home}/.orca-remote/orcad-active.json'))['active']}/orcad.log"
+    case.note('moved', seen=case.seen, daemons_before=before, daemons_after=case.daemons(), programs_before=case.programs, programs_after=after, health=(up or {}).get('health'),
+              goal_log=[l[:300] for l in (read(log) if os.path.exists(log) else '').splitlines() if '[daemon]' in l][-10:])
+
+def reinstalled(case, kind, point):
+    """A stopped server lost its program. One desktop starts to install it again, falls asleep and loses the start lock; another one brings the host up; the first goes on.
+    `repair`: asleep right after it saw the server stopped; the other desktop installs the files itself. `promote`: asleep with everything uploaded; somebody put the program back meanwhile."""
+    def body():
+        case.prepare()
+        program = 'orcad' if kind == 'bun' else 'orcad.js'
+        if kind == 'node':
+            case.note('activate', **case.drive('activate', NODE))
+            case.slot = f'{case.home}/.orca-remote/orcad-{NODE}'
+        case.first_server()
+        before = case.daemons()
+        d = Desktop(case, 'a', next(NEXT) + 500, case.pairing, extra=CARRIES)
+        case.desktops.append(d)
+        case.connected(d, 240)
+        os.kill(case.first, signal.SIGTERM)
+        if not wait(lambda: started(case.first) is None, 40):
+            raise RuntimeError('the first server did not stop')
+        path = f'{case.slot}/{program}'
+        os.rename(path, f'{case.home}/kept')
+        case.note('damaged', program=program, slot=os.listdir(case.slot))
+        case.ticks = -1
+        helper(case, lambda: case.watch('none', 0))
+        number = next(NEXT) + 500
+        other = Desktop(case, 'starter', number, case.pairing, 2223, point, {**CARRIES, 'PROBE_ONE_START': '1', 'PROBE_DATA': case.data})
+        case.procs.append(other.process)
+        lose_lock(case, other, 300)
+        if point == 'promote': os.rename(f'{case.home}/kept', path)
+        back = bring_up(case, d)
+        soon = case.terminals('look') if active_server(case) else {'error': 'no server'}
+        time.sleep(5)
+        was, old, servers, at = files(case.slot), on_host(case), case.servers(), time.time()
+        pid = (active_server(case) or {}).get('health', {}).get('pid')
+        runs = [os.stat(f'/proc/{pid}/exe').st_ino if pid else None, os.readlink(f'/proc/{pid}/exe').replace(case.home, '~') if pid else None]
+        case.note('waking', at=at, back=back, servers=servers, slot=case.slot.replace(case.home, '~'), files=len(was), exe=runs)
+        other.process.send_signal(signal.SIGCONT)
+        wait(lambda: other.last('one-start'), 240)
+        time.sleep(30)
+        now, new = files(case.slot), on_host(case)
+        case.note('woken', at=at, servers=case.servers(), answer=other.last('one-start'), changed=sorted(k for k in {*was, *now} if was.get(k) != now.get(k) and not k.startswith('.stage-'))[:400], stages_left=sorted({k.split('/')[0] for k in now if k.startswith('.stage-')}), state_changed=sorted(k for k in {*old, *new} if old.get(k) != new.get(k)),
+                  exe=os.readlink(f'/proc/{pid}/exe').replace(case.home, '~') if pid and started(pid) else None, install_lock=os.path.exists(f'{case.slot}/.install-lock'), fence=list(case.fence))
+        last_look(case, d, before, back, soon)
+    guarded(case, body)
+
+def updating(case, cause):
+    """An update to the next version falls asleep when the new server runs and only the record is left to write; another desktop takes the lock and finishes; the first goes on."""
+    def body():
+        case.prepare()
+        case.first_server()
+        before = case.daemons()
+        d = case.desktop()
+        case.connected(d)
+        case.ticks = -1
+        helper(case, lambda: case.watch('none', 0))
+        port = 2223 if cause == 'holder' else 2224
+        follow_sshd(case, port)
+        number = next(NEXT) + 500
+        env = {'PROBE_APP_VERSION': os.environ['PROBE_V2'], 'ORCA_ORCAD_TEMPLATE_PATH': '/rel/template2', 'ORCA_BUN_LINUX_SERVER_URL': 'http://127.0.0.1:8099/bun2.tar.zst', 'ORCA_BUN_LINUX_SERVER_ARM64_URL': 'http://127.0.0.1:8099/bun2.tar.zst'}
+        other = Desktop(case, 'starter', number, case.pairing, port, 'publish', env, ('switch.cjs', 'update'))
+        case.procs.append(other.process)
+        lose_lock(case, other, 300, cause == 'drop')
+        back = bring_up(case, d)
+        soon = case.terminals('look') if active_server(case) else {'error': 'no server'}
+        time.sleep(5)
+        was, servers, at = on_host(case), case.servers(), time.time()
+        case.note('waking', at=at, back=back, servers=servers, active=json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active'), sshd=list(case.sshd))
+        other.process.send_signal(signal.SIGCONT)
+        time.sleep(120)
+        now = on_host(case)
+        case.note('woken', at=at, servers=case.servers(), changed=sorted(k for k in {*was, *now} if was.get(k) != now.get(k)), files=len(was), fence=list(case.fence), sshd=list(case.sshd),
+                  active=json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active'))
+        last_look(case, d, before, back, soon)
+    guarded(case, body)
+
 # Past the 20 minutes after which other paths take a lock by its age, and one more try at the slow pace.
 PAUSED_FOR = 1560
 def fenced(case, how):
@@ -764,6 +899,10 @@ def run(row, n):
         fenced(Retry(row, n), part[1])
     elif part[0] == 'sleep':
         asleep(Retry(row, n), part[1], part[2])
+    elif part[0] == 'publish':
+        updating(Retry(row, n), part[1])
+    elif part[0] in ('repair', 'main'):
+        reinstalled(Retry(row, n), part[1], part[2])
     elif part[0] == 'moved':
         moved_record(Retry(row, n))
     elif part[0] == 'pace':

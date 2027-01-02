@@ -85,6 +85,7 @@ export async function installOrcadBundle(
       expectedNodeSha256: options.expectedNodeSha256,
       expectedNodeVersion: options.expectedNodeVersion,
       keepPresentNode: options.keepPresentNode,
+      startFence: options.startFence,
       signal: operationSignal,
       ...(options.recordedNodeRuntimeProbe && !options.expectedNodeSha256
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
@@ -259,6 +260,7 @@ export async function installOrcadBundle(
       owner,
       isStandaloneSlot,
       skipExecutableChmod: options.skipExecutableChmod,
+      startFence: options.startFence,
       onPromotionStart: () => {
         promotionStarted = true
       },

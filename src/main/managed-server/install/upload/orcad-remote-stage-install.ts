@@ -18,6 +18,11 @@ import {
   remoteDirname,
   type RemoteHostPlatform
 } from '../../../ssh/remote-host/ssh-remote-platform'
+import {
+  OrcadFenceLostError,
+  runUnderOrcadFence,
+  type OrcadFence
+} from '../../activation/orcad-activation-fence-scope'
 import type { OrcadHostTransport } from '../orcad-host-transport'
 import {
   executablePermissionsCommand,
@@ -53,12 +58,15 @@ const STAGE_MUTEX_WAIT_MS = 135_000
 async function execWithStealMutexRetry(
   conn: OrcadHostTransport,
   command: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  startFence?: OrcadFence
 ): Promise<string> {
   const deadline = Date.now() + STAGE_MUTEX_WAIT_MS
   while (true) {
     try {
-      return await execCommand(conn, command, { signal, timeoutMs: REMOTE_INSTALL_TIMEOUT_MS })
+      return await runUnderOrcadFence(startFence, command, (line) =>
+        execCommand(conn, line, { signal, timeoutMs: REMOTE_INSTALL_TIMEOUT_MS })
+      )
     } catch (error) {
       if (
         !isSshCommandExitError(error) ||
@@ -102,6 +110,7 @@ type PublishOptions = {
   owner: InstallLockOwnerFile
   isStandaloneSlot: boolean
   skipExecutableChmod?: boolean
+  startFence?: OrcadFence
   onPromotionStart?: () => void
   signal?: AbortSignal
 }
@@ -181,7 +190,7 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
 }
 
 async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
-  const { conn, host, remoteDir, installModel, owner, signal } = options
+  const { conn, host, remoteDir, installModel, owner, signal, startFence } = options
   const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
   const stageDir = joinRemotePath(host, remoteDir, stageName)
   const escapedStage = quotePosixShell(stageDir)
@@ -201,7 +210,8 @@ async function publishStagedRemotePosixInstall(options: PublishOptions): Promise
     const prepared = await execWithStealMutexRetry(
       conn,
       mayReuse ? `${prepare}; ${listNewestOtherSlotStatement(remoteDir)}` : prepare,
-      signal
+      signal,
+      startFence
     )
     stageCreated = true
     const payload = conn.uploadPrivatePayload ? joinRemotePath(host, stageDir, 'payload') : stageDir
@@ -245,11 +255,14 @@ async function publishStagedRemotePosixInstall(options: PublishOptions): Promise
         owner,
         conn.uploadPrivatePayload ? payload : undefined
       ),
-      signal
+      signal,
+      startFence
     )
     promoted = true
   } catch (error) {
     unconfirmed = isUnconfirmedSshCommandTermination(error)
+    // The refusal came before the promotion's first change.
+    promotionStarted &&= !(error instanceof OrcadFenceLostError)
     throw error
   } finally {
     // Only remove stageDir when promotion never started; once promotion begins, stageDir may hold `.prev-*` rollback backups.

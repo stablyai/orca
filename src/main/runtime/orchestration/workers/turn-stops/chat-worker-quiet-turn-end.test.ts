@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
@@ -347,6 +348,44 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
     await worker.advance(180 * MINUTE)
     expect(worker.mail()).toEqual(['Worker has made no progress'])
   }
+})
+
+// A notice here would call a worker stopped whose next turn is already on its way.
+it('reports a finish a command follows at once, unless a background task or queued message brings the next turn', () => {
+  const mailAfterFinish = (backgroundTasks: AgentSessionBackgroundTask[], queued = false) => {
+    const { db, run, deps } = openDispatch()
+    const clock = createClock()
+    const reporter = chatWorkerTurnStopReporter(
+      { ...deps, chatHasQueuedMessages: () => queued },
+      clock.schedule
+    )
+    disposals.push(() => reporter.stop())
+    void reporter.onTurnAttention(
+      {
+        type: 'completion',
+        completion: {
+          scope: {
+            executionHostId: 'local',
+            workspaceId: 'workspace',
+            workspaceKind: 'git-worktree',
+            wslDistro: null
+          },
+          sessionId: SESSION,
+          turnId: 'turn',
+          outcome: 'success',
+          completedAt: clock.now()
+        }
+      },
+      () => ({ status: 'working', commandOnly: true, backgroundTasks })
+    )
+    clock.advanceTo(clock.now() + 2 * SECOND)?.()
+    return db.runDeliveries
+      .getUnreadRunMailbox(run.id, 100, ['escalation'])
+      .map((mail) => mail.subject)
+  }
+  expect(mailAfterFinish([])).toEqual(['Worker stopped without reporting'])
+  expect(mailAfterFinish([{ id: 'task', kind: 'command', stoppable: true }])).toEqual([])
+  expect(mailAfterFinish([], true)).toEqual([])
 })
 
 // #93246: a prompt left out waits unseen, since nothing raises it again.

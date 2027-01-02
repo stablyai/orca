@@ -406,3 +406,19 @@ Points: `lock`, right after it has the lock; `launch`, when it is about to send 
 - `sleep_launch_drop`: reported FAIL in all four cases, by a judge stricter than this rule. The command went into a connection that the host had already closed; its channel ended without one byte of an answer, and the judge took that end for an answer. No server was started and no file changed. A start or stop on a closed connection now counts as done only if the host answered something; the count of servers and the files on the host decide as before.
 - `sleep_wait_holder`: FAIL in all four cases on "refused on the host". Nothing was started, stopped or changed. The pause came after the desktop had started its own 30 s limit for that command, so on going on it gave up by that limit, and the host's refusal was not seen. The desktop now stops one step earlier, when the start command has ended and before the wait command is made, so the command goes out with a fresh limit. The demand stays.
 - These two and `sleep_wait_drop`, whose pause moves too, run again, two cases each per chip.
+
+## A reinstall and an update that lose the start lock; added before their first pilot
+
+Starting a server with damaged files installs them again under the start lock, and that install never looked at the start lock again. Main has this fault. The servers and the desktop are built again from the final code: main 12c764e1ee2e, the fix, and the retry on top. The `main_*` rows run the same scripts with the desktop code of that main, without the fix.
+
+| Row, per chip                 | What happens                                                                                                                                                                                           | Pilot |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- |
+| `main_<bun/node>_repair`      | The stopped server's program is gone. One desktop sees that and stops itself before the first command of the reinstall. Its lock's holder is killed; another desktop takes over, installs and starts the server; the first goes on | 1     |
+| `main_<bun/node>_promote`     | The same, stopped before the command that replaces the files; somebody had put the program back, so the other desktop only starts the server                                                            | 1     |
+| `repair_<bun/node>_<point>`   | Both with the fix                                                                                                                                                                                      | 2     |
+| `publish_drop`, `publish_holder` | An update to the next version stops itself when the new server runs and the active-version record is about to be written; the connection is dropped, or only the holder killed; another desktop finishes  | 2     |
+
+- `main_*` PASS means the fault was shown: installed files of the running server changed (number on the disk, size or time) after the first desktop went on.
+- `repair_*` PASS: no installed file, no lock, record or process file changed, no upload folder and no install lock is left, the host refused a command of the first desktop, and its start ended as "took over", not as a failed start.
+- `publish_*` PASS: no file of the lock, journal, records or server changed. In `publish_holder` the host refused the command.
+- All: the same one server before and after, never two at once, the terminals survive, the other desktop is still served. INVALID: not stopped at that point with the lock held, the lock never changed hands, the other desktop not served, or the ssh log does not fit.

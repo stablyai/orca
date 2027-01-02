@@ -1,5 +1,6 @@
 // One connect, or one click on Update, of one desktop with a given app version. Every step is the product's own.
 // Usage: switch.cjs connect|update-with-copy|update <user> <pairing file> <server port> <local port> <data dir>
+import { logged } from './sent'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setAppEnvironment } from '../../src/shared/app-lifecycle/app-environment'
@@ -50,10 +51,11 @@ const say = (kind: string, more: object = {}): void =>
 const homeless = (text: string): string => text.replaceAll(`/home/${user}`, '~')
 const plain = (text: string): string => homeless(text).slice(0, 600)
 for (const level of ['log', 'info', 'warn', 'error'] as const) {
-  console[level] = (...args: unknown[]) =>
-    say('console', {
-      text: plain(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
-    })
+  console[level] = (...args: unknown[]) => {
+    const text = plain(args.map((a) => (a instanceof Error ? a.message : String(a))).join(' '))
+    say('console', { text })
+    logged(text)
+  }
 }
 const ENV = process.env.PROBE_ENV ?? '11111111-2222-4333-8444-555555555555'
 const appVersion = process.env.PROBE_APP_VERSION ?? ''

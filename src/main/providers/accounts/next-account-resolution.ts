@@ -46,6 +46,7 @@ import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
 } from './automatic-switch-reason'
+import { codexModelRanking, type CodexModelRank } from './codex-model-catalog'
 
 export type AccountCandidateSettings = Partial<
   Pick<
@@ -154,6 +155,14 @@ export type NextHostAccountResolution =
       cooldownRoom?: CooldownRoom
     }
 
+function knownRoomPick(
+  picked: Extract<NextHostAccountResolution, { candidate: AccountCandidate }>,
+  rank: number,
+  unread: ReadonlySet<string>
+) {
+  return rank === 4 && unread.size ? { ...picked, unread } : picked
+}
+
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
@@ -170,6 +179,7 @@ export async function resolveNextHostAccount(input: {
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
   recordsRenewed?: boolean
+  rankModels?: CodexModelRank
   now: number
   assertCurrent?: () => void
 }): Promise<NextHostAccountResolution> {
@@ -208,6 +218,7 @@ export async function resolveNextHostAccount(input: {
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
+    missingModel: false,
     coolingDown: false,
     notSignedIn: false,
     paused: false
@@ -223,12 +234,14 @@ export async function resolveNextHostAccount(input: {
   }
 
   type Login = { home: string; covered: boolean; checkLogin: LoginCheck }
-  // Unknown usage waits until every account known to have room has been tried.
-  const unknown: {
+  const rankModels = input.rankModels ?? codexModelRanking(input)
+  const deferred: {
     key: string
     account: (typeof candidates)[number]
     login: Login
     latest: AccountReading
+    rank: number
+    unknown: boolean
   }[] = []
   const admit = async (
     account: (typeof candidates)[number],
@@ -347,8 +360,20 @@ export async function resolveNextHostAccount(input: {
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
-    if (usage === 'unknown') {
-      unknown.push({ key: candidateKey, account, login, latest })
+    const rank = rankModels ? await rankModels(account.id, usage) : Number(usage === 'unknown')
+    if (rank < 0) {
+      skip(account, 'missingModel')
+      continue
+    }
+    if (rank > 0) {
+      deferred.push({
+        key: candidateKey,
+        account,
+        login,
+        latest,
+        rank,
+        unknown: usage === 'unknown'
+      })
       continue
     }
     const picked = await admit(account, login, latest)
@@ -356,10 +381,14 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
-  for (const [index, { account, login, latest }] of unknown.entries()) {
+  deferred.sort((a, b) => a.rank - b.rank)
+  for (const [index, { account, login, latest, unknown, rank }] of deferred.entries()) {
     input.assertCurrent?.()
     const picked = await admit(account, login, latest)
     if (picked && 'candidate' in picked) {
+      if (!unknown) {
+        return knownRoomPick(picked, rank, unread)
+      }
       if (
         latest?.status === 'ok' &&
         !latest.usageMetadata?.hydrated &&
@@ -367,7 +396,7 @@ export async function resolveNextHostAccount(input: {
       ) {
         return picked
       }
-      unknown.slice(index).forEach(({ key }) => unread.add(key))
+      deferred.slice(index).forEach((entry) => entry.unknown && unread.add(entry.key))
       return { ...picked, unread }
     }
     if (picked) {

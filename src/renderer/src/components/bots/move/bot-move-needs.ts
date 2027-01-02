@@ -1,7 +1,5 @@
 // What a person has to sign in to again once the bot has moved. Every bot on a computer can use its GitHub and
 // Linear, so both computers are asked. Only what is known to lack is named; the rest is said to be unchecked.
-import { connectorHostCall } from '@/lib/bot-connector-host-calls'
-import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { botLarkApps, botPluginAccounts, botTelegramBots, type Bot } from '#shared/bot-types'
@@ -11,7 +9,8 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import {
   BotMoveStepReply,
   type BotMoveStep,
-  type BotMoveTools
+  type BotMoveTools,
+  type MovingChatApp
 } from '#shared/rpc-contract/bot-move-step'
 
 /** The question opens by then, whatever is still missing: one limit for all that is asked. */
@@ -83,9 +82,10 @@ async function needsOfTools(
     // What can't be locked away there stays, and it has to be signed in to again.
     tools: [...(tools?.tools ?? []), ...(there?.keeps === false ? (tools?.saved ?? []) : [])],
     keeps: there?.keeps !== false,
+    off: [...(tools?.off ?? []), ...(there?.off ?? [])],
     composio: composio !== null && composio.key !== 'ok',
     programs: there ? programs.filter((each) => !there.programs.includes(each)) : [],
-    unchecked: !tools || !there || (tools.composio && !composio)
+    unchecked: !tools || tools.unchecked || !there || (tools.composio && !composio)
   }
 }
 
@@ -102,11 +102,14 @@ export async function readBotMoveNeeds(
     orNull(hasLinear(from)),
     orNull(hasLinear(to)),
     orNull(
-      connectorHostCall<'bots.imessage.setup', IMessageCard | null>(
-        bot.hostId,
-        'bots.imessage.setup',
-        { action: 'state' }
-      ).then((result) => result.ok && result.value?.botId === bot.id)
+      // A computer without iMessage answers, too: that it isn't there.
+      callRuntimeRpc(from, 'bots.imessage.setup', { action: 'state' }).then(
+        (result) =>
+          result.ok &&
+          result.value !== null &&
+          'botId' in result.value &&
+          result.value.botId === bot.id
+      )
     ),
     needsOfTools(bot, from, to, orNull),
     orNull(
@@ -115,12 +118,13 @@ export async function readBotMoveNeeds(
   ])
   const noAgent = listing?.unavailable?.reason
   const usesGoogle = botGoogleAccess(bot).kind !== 'off'
+  const comesAlong = (app: MovingChatApp) => own.keeps && !own.off.includes(app)
   const apps = [
     gh && ghThere === false && 'GitHub',
     !own.keeps && usesGoogle && 'Google',
     linear && linearThere === false && 'Linear',
-    !own.keeps && botTelegramBots(bot).length > 0 && 'Telegram',
-    !own.keeps && botLarkApps(bot).length > 0 && 'Lark',
+    !comesAlong('telegram') && botTelegramBots(bot).length > 0 && 'Telegram',
+    !comesAlong('lark') && botLarkApps(bot).length > 0 && 'Lark',
     imessage && 'iMessage',
     ...botPluginAccounts(bot).map(({ appName }) => appName),
     own.composio && 'Composio'

@@ -7040,7 +7040,6 @@
       "deleteFailed": "Something went wrong. Try again.",
       "deleteUnsavedDrafts": "Its folder has unsaved editor changes. Save or close them on {{host}}, then delete again.",
       "deleteTitle": "Delete {{name}}?",
-      "deleteDetail": "Its folder stays at {{path}}, with its soul and memory.",
       "deleteConfirm": "Delete bot",
       "useWorkers": "Use worker agents",
       "trackTasks": "Track tasks and questions",
@@ -7074,7 +7073,6 @@
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests",
       "onlyYou": "Only you",
-      "deleteDetailNoPath": "Its folder stays on {{host}}, with its soul and memory.",
       "model": "Model",
       "effort": "Effort",
       "backToAgent": "Back to Agent and model",
@@ -9796,7 +9794,8 @@
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats.",
-      "copiesLeft": "Some chats may still be in {{agents}}."
+      "copiesLeft": "Some chats may still be in {{agents}}.",
+      "botOnly": "This permanently deletes {{name}}. Its chats and files stay."
     },
     "people": {
       "title": "People",
@@ -10436,7 +10435,8 @@
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
           "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
-          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       },
       "codex": {

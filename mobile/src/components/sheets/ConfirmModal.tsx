@@ -15,6 +15,8 @@ type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
   media?: ReactNode
   title: string
+  /** Between the title and the message, e.g. the computer's pill. */
+  subtitle?: ReactNode
   message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
@@ -50,6 +52,7 @@ export function ConfirmModal({ visible, dismissible, ...content }: Props) {
 export function ConfirmContent({
   media,
   title,
+  subtitle,
   message,
   details,
   detailsId,
@@ -102,6 +105,7 @@ export function ConfirmContent({
         >
           {title}
         </Text>
+        {subtitle ? <View style={[styles.subtitle, styles.text]}>{subtitle}</View> : null}
         {typeof message === 'string' ? (
           message ? (
             <Text style={messageStyle}>{message}</Text>
@@ -209,6 +213,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...type.navTitle,
     color: colors.textPrimary
   },
+  subtitle: { flexDirection: 'row', marginTop: 6, marginBottom: 4 },
   message: {
     ...type.footnote,
     color: colors.textSecondary,
