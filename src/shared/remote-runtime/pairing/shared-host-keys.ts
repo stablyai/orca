@@ -15,6 +15,8 @@ export type SharedHost = {
   name: string
   /** Who shared it, for naming its host as their computer; absent from a test double. */
   ownerName?: string
+  /** What the agent is for, as its owner shared it. */
+  purpose?: string
   /** The host's latest offer: its Relay reach and key, and this device's id there. */
   offer: { relay: PairingRelay; hostPublicKeyB64: string; deviceId: string }
   credential: PairedE2EEDeviceKeyCredential

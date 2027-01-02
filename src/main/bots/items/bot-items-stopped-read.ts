@@ -1,6 +1,7 @@
 // Items In progress or Waiting that nothing in this store moves on, for the line a turn Orca starts
 // carries about one of them (`readStoppedItem`, which also asks after their workers and reminders).
 import type SyncDatabase from '../../sqlite/sync-database'
+import { WAITS_FOR_ITEM_SQL } from './bot-item-waits-for-item'
 import { BOT_ITEM_USAGE_LIMIT_WAIT } from './bot-item-waiting-check-back'
 import { peopleScope, type BotItemListQuery } from './bot-items-list-read'
 import { itemRecordOf } from './bot-items-rows'
@@ -13,6 +14,8 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
   /** Stops to leave out, but for those of the items in `again`. */
   said: readonly number[]
   again: readonly string[]
+  /** Dispatches and automations that look live: items linking one come last. */
+  live: readonly string[]
   now: number
   limit: number
 }
@@ -32,7 +35,8 @@ export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope)
     .map((row) => String(row.chat_id))
 }
 
-/** The longest stopped first, by when work was last put behind them. */
+/** The longest stopped first, by when work was last put behind them. `+ref` looks through an item's own
+ *  links; the index would try every live ref for each item. */
 export function readStoppedItems(
   db: SyncDatabase,
   columns: string,
@@ -43,7 +47,7 @@ export function readStoppedItems(
     .prepare(
       `WITH found AS MATERIALIZED (SELECT items.*, MAX(
            COALESCE((SELECT MAX(added_event) FROM item_links
-             WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')), 0),
+             WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation', 'item')), 0),
            (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind IN ('made', 'reassigned')
              OR (kind = 'status' AND json_extract(data, '$.from') NOT IN ('working', 'waiting')))
              ORDER BY id DESC LIMIT 1)
@@ -52,6 +56,7 @@ export function readStoppedItems(
            AND chat_id IN (SELECT value FROM json_each(?))
            AND (snoozed_until IS NULL OR snoozed_until <= ?)
            AND assignee_kind IS NOT 'owner'
+           AND NOT ${WAITS_FOR_ITEM_SQL}
            AND NOT EXISTS (SELECT 1 FROM bot_pr_watches
              WHERE item_uid = items.uid AND paused_reason IS NULL)
            AND NOT EXISTS (SELECT 1 FROM item_events WHERE id = items.wait_event
@@ -60,7 +65,9 @@ export function readStoppedItems(
        FROM found AS items
        WHERE stop NOT IN (SELECT value FROM json_each(?))
          OR uid IN (SELECT value FROM json_each(?))
-       ORDER BY stop LIMIT ?`
+       ORDER BY EXISTS (SELECT 1 FROM item_links
+           WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')
+             AND +ref IN (SELECT value FROM json_each(?))), stop LIMIT ?`
     )
     .all(
       query.botId,
@@ -69,6 +76,7 @@ export function readStoppedItems(
       query.now,
       JSON.stringify(query.said),
       JSON.stringify(query.again),
+      JSON.stringify(query.live),
       query.limit
     )
     .map((row) => ({ item: itemRecordOf(row), stop: Number(row.stop), at: Number(row.at) }))

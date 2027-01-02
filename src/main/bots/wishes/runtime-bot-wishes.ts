@@ -18,6 +18,7 @@ export function runtimeBotWishes(
     fs: localBotHomeFilesystem,
     memory: records.memory,
     changed,
+    onTeam: (botId) => records.shareRoles.teamOf(botId) !== undefined,
     ownerName: hostOwnerName,
     reaches: async (wish, bot) => {
       const { botChatMailReach } = await import('../../runtime/rpc/methods/bots/chats/chat-reach')

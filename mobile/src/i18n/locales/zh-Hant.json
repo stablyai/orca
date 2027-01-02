@@ -8741,6 +8741,43 @@
         "attention": "在聊天中等你回覆"
       }
     },
+    "wish": {
+      "soul": "靈魂",
+      "memory": "記憶",
+      "listConflict": "{{file}}衝突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要進行這項變更嗎？",
+      "askChange": "要變更這一行嗎？",
+      "askRemember": "要記住這件事嗎？",
+      "askForget": "要忘記這件事嗎？",
+      "askAdd": "要新增這一行嗎？",
+      "askRemove": "要移除這一行嗎？",
+      "somebody": "某人",
+      "approve": "核准",
+      "decline": "拒絕",
+      "wantedBy": "{{name}} 的要求",
+      "there": "這項內容已儲存。",
+      "close": "關閉",
+      "unread": "目前無法讀取 {{file}}。",
+      "both": "兩個都要，由 {{bot}} 合併",
+      "lineGone": "這一行在那之後已變更或移除。",
+      "askGone": "要怎麼處理？",
+      "todayFor": "目前的 {{file}}（已核准 {{name}} 的要求）",
+      "conflict": "{{name}} 的建議與 {{other}} 較新的變更衝突。",
+      "original": "原來的行",
+      "askConflict": "要保留哪一個？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的「{{words}}」會被移除。",
+      "today": "目前這一行",
+      "declines": "{{name}} 的請求會被拒絕。",
+      "working": "{{name}} 正在處理",
+      "saving": "Orca 還無法確認是否已儲存",
+      "about": "{{what}}，由 {{name}} 提出",
+      "before": "變更前：{{text}}",
+      "after": "變更後：{{text}}",
+      "emptyLine": "空白行",
+      "write": "回答 {{name}}"
+    },
     "needs": {
       "permission": "需要權限",
       "waiting": "等待你處理",
@@ -8818,6 +8855,7 @@
       "reachLinear": "以你的身分留言、更新和建立 Linear 議題",
       "reachSlack": "以 {{name}} 的身分在 Slack 中傳送訊息",
       "reachGitHub": "以你的身分在 GitHub 上留言、審查和推送",
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送",
       "reachGoogleEmail": "讀取和傳送你的郵件",
       "reachGoogleCalendar": "使用你的日曆",
       "reachGoogleDrive": "使用你的雲端硬碟檔案",
@@ -9707,7 +9745,7 @@
       "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
       "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
-      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "可能仍有程式開啟著它的某個檔案，因此沒有刪除任何內容。請關閉該程式，然後再試一次。",
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "automations": {
@@ -10039,6 +10077,7 @@
         "ownChats": "你會在 {{owner}} 的電腦上擁有自己的聊天，並使用 {{owner}} 的帳戶。",
         "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳戶。",
         "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "membersSeeOwnChats": "可以變更 {{name}} 的人能看到它的全部聊天，其他人只能看到自己的聊天。",
         "pausesThere": "那台電腦關機時它會暫停。",
         "uses": "使用"
       },
@@ -10242,6 +10281,11 @@
       "ghSignedOut": {
         "line": "{{host}} 上的 gh 未登入。請在該主機上執行 gh auth login。",
         "copy": "複製 {{text}}"
+      },
+      "worksAs": {
+        "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 gh auth login，即可讓它以你的身分工作。",
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。"
       }
     },
     "connect": {

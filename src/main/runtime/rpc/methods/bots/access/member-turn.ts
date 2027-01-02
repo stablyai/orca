@@ -1,66 +1,127 @@
 // The second net under what a bot is told in a team Member's turn (`bot-writer-line.ts`): its own Orca
-// commands that change it are refused, only when it is certain that Members alone wrote the turn.
+// commands that change it are refused, only when it is certain that Members, or people Orca
+// doesn't know, alone wrote the turn.
 // Anything less certain passes, so nobody who may change the bot is ever refused.
 import type { Automation } from '#shared/automations/automation-definition'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import {
+  accountOf,
+  type BotRequestAsker,
+  type BotRequestPerson
+} from '#shared/bots/access/bot-acts-for'
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import {
-  isOfAccount,
+  isTheirs,
   savesWhatMembersMayNot
 } from '../../../../../bots/team-share/teammate-automations'
+import { isWorkOf, workPersonOfSession } from '../../../../../bots/team-share/work-person'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
-import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../../../callers/rpc-caller-identity'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
 import { InvalidArgumentError } from '../../../core'
 import { readBotWriteTurn } from './write-turn'
 
-/** The team Members among these people, by today's roles, with whoever lost the bot meanwhile, and
- *  whether nobody else is. */
-function membersAmong(
+/** `unnamed`: also somebody Orca can't name, who isn't the owner. */
+type Held = { botId: string; people: BotRequestPerson[]; unnamed: boolean }
+
+/** Whoever among these people may use the bot but not change it: its team's Members, by today's roles,
+ *  whoever lost it meanwhile, and on a team anybody Orca knows no account of. `alone`: nobody else is. */
+function heldAmong(
   runtime: OrcaRuntimeService,
   botId: string,
   wrote: readonly BotRequestAsker[]
-): { members: string[]; alone: boolean } {
+): Held & { alone: boolean } {
   const { shareRoles } = runtime.parts.bots.records
-  const ids = [...new Set(wrote.map((asker) => teammateOf(asker)?.accountId))]
-  const members = ids.flatMap((accountId) =>
-    accountId && shareRoles.mayOnlyUse({ botId, accountId }) ? [accountId] : []
-  )
-  return { members, alone: members.length > 0 && members.length === ids.length }
+  const onTeam = shareRoles.teamOf(botId) !== undefined
+  const unnamed = wrote.filter((asker) => onTeam && asker.kind === 'unknown' && asker.notOwner)
+  const people = wrote.filter((asker): asker is BotRequestPerson => {
+    if (asker.kind !== 'person' || asker.role === 'owner') {
+      return false
+    }
+    const accountId = accountOf(asker, true)
+    return accountId ? shareRoles.mayOnlyUse({ botId, accountId }) : onTeam
+  })
+  const held = people.length + unnamed.length
+  return { botId, people, unnamed: unnamed.length > 0, alone: held > 0 && held === wrote.length }
 }
 
-/** The team Members whose alone the chat's newest turn is (`BotActingTurn.wrote`); null when anyone
- *  else has or may have a part in it, and when it can't be read. */
-async function onlyMembersOfTurn(
+/** The people held to a Member's rule whose alone the chat's newest turn is (`BotActingTurn.wrote`); null
+ *  when anyone else has or may have a part in it, and when it can't be read. */
+async function onlyHeldOfTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
   botId: string
-): Promise<{ botId: string; members: string[] } | null> {
+): Promise<Held | null> {
   const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
-  if (!read) {
-    return null
-  }
-  const { members, alone } = membersAmong(runtime, botId, read.turn.wrote ?? [])
-  return alone ? { botId, members } : null
+  const held = heldAmong(runtime, botId, read?.turn.wrote ?? [])
+  return held.alone ? held : null
 }
 
-/** The team Members a caller outside any bot's home works for alone, as whoever's turn started it. */
-async function onlyMembersOfHelper(
+/** Those a caller outside any bot's home works for alone, as whoever's turn started it. */
+async function onlyHeldOfHelper(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined,
   terminal: OrchestrationCompatibilityEvidence | undefined
-): Promise<{ botId: string; members: string[] } | null> {
+): Promise<Held | null> {
   const { helperWorksFor } = await import('../../../../../bots/turns/bot-read-for')
   const helper = await helperWorksFor(runtime, sessionId, terminal).catch(() => undefined)
-  if (!helper?.bot) {
+  const unnamed: BotRequestAsker[] = helper?.notOwner ? [{ kind: 'unknown', notOwner: true }] : []
+  const held = helper?.bot && heldAmong(runtime, helper.bot.id, [...helper.asked, ...unnamed])
+  return held?.alone ? held : null
+}
+
+/** Which chats a team's bot lists for its turn: null for all, when somebody who may see them all is
+ *  known to have written it; else the asking chat, and those of the Members who wrote. A helper outside
+ *  any bot's home (no `botId`) gets a Member's alone only when it is known to work for them alone. */
+export async function chatsOfMembersTurn(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  botId: string | undefined,
+  terminal?: OrchestrationCompatibilityEvidence
+): Promise<((chat: BotChatRow) => boolean) | null> {
+  const { shareRoles } = runtime.parts.bots.records
+  const seesOf = (people: readonly BotRequestPerson[]) => {
+    const accounts = people.flatMap((person) => accountOf(person, true) ?? [])
+    return (chat: BotChatRow) => {
+      const person = chat.homeOf ?? workPersonOfSession(runtime, chat.id)
+      return chat.self || accounts.some((accountId) => isWorkOf(person, { accountId }))
+    }
+  }
+  if (!sessionId || !botId) {
+    const held = await onlyHeldOfHelper(runtime, sessionId, terminal)
+    return held && seesOf(held.people)
+  }
+  if (shareRoles.readable() && !shareRoles.teamOf(botId)) {
     return null
   }
-  const { members, alone } = membersAmong(runtime, helper.bot.id, helper.asked)
-  return alone ? { botId: helper.bot.id, members } : null
+  const read = await readBotWriteTurn(runtime, sessionId, undefined).catch(() => null)
+  const wrote = read?.turn.wrote ?? []
+  const { people } = heldAmong(runtime, botId, wrote)
+  const held = new Set<BotRequestAsker>(people)
+  if (wrote.some((asker) => asker.kind !== 'unknown' && !held.has(asker))) {
+    return null
+  }
+  return seesOf(people)
+}
+
+/** Everyone held to a Member's rule with any part in the chat's newest turn. Throws when it can't be read. */
+async function heldOf(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  botId: string
+): Promise<Held> {
+  const { shareRoles } = runtime.parts.bots.records
+  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
+  const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
+  return heldAmong(runtime, botId, (read && read.turn.wrote) || [])
+}
+
+export const heldInTurn = async (...turn: Parameters<typeof heldOf>): Promise<boolean> => {
+  const { people, unnamed } = await heldOf(...turn)
+  return unnamed || people.length > 0
 }
 
 const SEVERAL_MEMBERS =
@@ -74,11 +135,8 @@ export async function memberInTurn(
   sessionId: string,
   botId: string
 ): Promise<{ accountId: string } | null> {
-  const { shareRoles } = runtime.parts.bots.records
-  const mayHaveTeam = !shareRoles.readable() || shareRoles.teamOf(botId)
-  const read = mayHaveTeam && (await readBotWriteTurn(runtime, sessionId, undefined))
-  const wrote = (read && read.turn.wrote) || []
-  const [accountId, ...others] = membersAmong(runtime, botId, wrote).members
+  const { people } = await heldOf(runtime, sessionId, botId)
+  const [accountId, ...others] = new Set(people.flatMap((person) => accountOf(person, true) ?? []))
   if (others.length > 0) {
     throw new InvalidArgumentError(SEVERAL_MEMBERS)
   }
@@ -128,14 +186,15 @@ export function memberTurnRefuses(
   }
   const written =
     sessionId && callingBot
-      ? onlyMembersOfTurn(runtime, sessionId, callingBot.id)
-      : onlyMembersOfHelper(runtime, sessionId, terminal)
+      ? onlyHeldOfTurn(runtime, sessionId, callingBot.id)
+      : onlyHeldOfHelper(runtime, sessionId, terminal)
   return written
     .then((wrote) => {
       // Who has the bot no more has nothing left that is theirs to do.
-      const lostIt = wrote?.members.some(
-        (accountId) => shareRoles.accessOf({ botId: wrote.botId, accountId }) !== 'member'
-      )
+      const lostIt = wrote?.people.some((person) => {
+        const accountId = accountOf(person, true)
+        return accountId && shareRoles.accessOf({ botId: wrote.botId, accountId }) !== 'member'
+      })
       if (lostIt) {
         return true
       }
@@ -148,6 +207,9 @@ export function memberTurnRefuses(
       }
       if (savedId === undefined) {
         // One made here for this bot is saved as theirs, or not at all (`withCallerHome`).
+        if (wrote.people.length === 0) {
+          return true
+        }
         return write.bot?.botId !== wrote.botId || write.callerSessionId !== sessionId
       }
       const { bot } = runtime.parts.commands.automations.show(savedId)
@@ -157,7 +219,8 @@ export function memberTurnRefuses(
         // Another bot's isn't changed from here, theirs or not: they may have lost that one.
         bot?.botId !== wrote.botId ||
         // One saved for nobody is the owner's, whoever's chat it runs in.
-        wrote.members.some((accountId) => !isOfAccount(bot, accountId))
+        wrote.unnamed ||
+        wrote.people.some((person) => !isTheirs(bot, person, true))
       )
     })
     .catch(() => false)

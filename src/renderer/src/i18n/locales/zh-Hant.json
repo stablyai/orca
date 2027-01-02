@@ -475,7 +475,8 @@
         "failed": "無法儲存新的側邊欄設定。請再試一次。",
         "laterTitle": "隨時可以試用討論串檢視"
       }
-    }
+    },
+    "agentElsewhere": "在 {{workspace}} 中"
   },
   "app": {
     "saving": {
@@ -4140,7 +4141,6 @@
       "cba0fafda5": "目前的頁面保持開啟狀態。重試清單或切換檢視。",
       "1468601e7b": "工作區清單出現錯誤。",
       "bdc71dddc9": "目前的工作區仍保持開啟。請重新載入清單或切換檢視。",
-      "c1cf0b0e4a": "收合窗格",
       "8504ddf267": "應用程式仍在執行。請重試工作區介面，或透過選單回報當機詳情。",
       "df1d56bf87": "工作區介面遇到錯誤。",
       "9e0b441a91": "切換右側邊欄",
@@ -5067,6 +5067,7 @@
           "registerForWindowsShell": "註冊 {{path}} 以從命令提示字元或 PowerShell 使用 Orca。",
           "devLauncherOnly": "開發模式僅使用產生的啟動器進行驗證。",
           "differentLauncher": "{{path}} 指向其他啟動器。",
+          "failedUpdateCopy": "Orca 正從更新失敗後遺留的暫存資料夾執行。請重新安裝 Orca，才能在其他終端機中使用 CLI。",
           "launcherMissing": "此 Orca 版本缺少隨附的 CLI 啟動器。",
           "noWslDistro": "沒有可用的 WSL 發行版。",
           "notOrcaLauncherScript": "{{path}} 已存在，但不是 Orca 啟動器指令碼。",
@@ -7409,7 +7410,6 @@
             "inputClosedRestart": "重新啟動"
           },
           "TerminalPane": {
-            "ac112e9036": "刪除標題",
             "f984ab2a30": "刪除窗格標題：{{value0}}",
             "cc5a2dc706": "編輯窗格標題：{{value0}}",
             "7dbbfcbecc": "窗格標題"
@@ -15432,6 +15432,7 @@
           "pathGroup": "手機存取此電腦的方式",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "手機可透過行動網路或任意 Wi‑Fi 連線。僅 Relay 需要登入。",
+          "signedInDescription": "手機可透過行動網路或任意 Wi‑Fi 連線。",
           "relayUnavailable": "此版本不支援 Orca Relay。請使用區域網路。",
           "signIn": "登入以使用 Relay",
           "signInAgain": "重新登入",
@@ -15473,9 +15474,6 @@
           "howToUseDescription": "點選以複製提示詞，供已安裝 Linear 技能的關聯工作樹使用。",
           "manageConnectionHint": "檢視已連線的 Linear 工作區和 API 金鑰，請前往",
           "manageConnectionLink": "整合"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay 目前處於測試階段。"
         },
         "EditorFontFamilySetting": {
           "description": "適用於編輯器、差異檢視與 Markdown 程式碼。留空以使用終端機字型。",
@@ -19381,7 +19379,7 @@
           "65b3f2e8bc": "正在產生…",
           "27735e5f4e": "配對 QR Code",
           "010dddcf27": "複製配對碼",
-          "4c1df4eba7": "無法掃描？",
+          "pasteOnPhone": "在 Orca Mobile 中點一下「貼上配對碼」。",
           "85067b9e06": "重新整理網路介面",
           "dfd2aa9d5d": "網路",
           "3960f5c339": "第 2 步（共 2 步）",
@@ -19411,13 +19409,12 @@
           "noRelayCode": "沒有可用的配對碼",
           "noPairingCode": "沒有可用的配對碼",
           "qrSignInRequired": "登入以建立 Relay 配對碼",
-          "qrRenderFailed": "無法呈現 QR Code — 複製下面的配對碼",
+          "qrRenderFailed": "無法呈現 QR Code。請改為複製配對碼。",
           "qrGeneratePrompt": "產生配對碼以繼續",
           "pairingCodeReady": "配對碼已準備就緒",
           "pairThisMac": "將此 Mac 配對。",
           "pairThisPc": "與這台電腦配對。",
           "pairThisComputer": "配對這台電腦。",
-          "directAddressDisclosure": "本機連線",
           "directAddressHint": "透過 Wi-Fi 或 Tailscale 選擇更快的近距離連線。外出時仍可使用 Relay。",
           "androidHelp": {
             "guide": "安裝指南"
@@ -25198,6 +25195,8 @@
       "explicitChatWindows": "此代理程式的聊天尚不支援 Windows。請改為在終端機中開啟。",
       "fork": {
         "action": "從此回覆建立分支",
+        "lockedAction": "建立聊天分支",
+        "lockedHint": "或者從最後一則回覆建立分支，然後在新聊天中傳送你的訊息。",
         "pending": "正在從此聊天建立分支…",
         "checking": "正在檢查是否能從此聊天建立分支…",
         "tooltip": "從此回覆建立分支。新聊天將包含此回合結束前的完整回覆。",
@@ -26442,7 +26441,10 @@
       "modeLatestStatus": "最新狀態（建議）",
       "modeFullTranscript": "完整記錄",
       "modeFullCost": "速度較慢，且會使用較多的方案額度或 API 額度。",
-      "startSessionSentence": "開始工作階段"
+      "startSessionSentence": "開始工作階段",
+      "sentShort": "已將上下文傳送給 {{agent}}",
+      "openWorkspaceNamed": "開啟 {{workspace}}",
+      "openWorkspace": "開啟"
     },
     "status": {
       "bar": {
@@ -27792,7 +27794,7 @@
     "dashboard": {
       "agentRow": {
         "close": "關閉",
-        "closeAgent": "關閉 Agent"
+        "closeAgent": "關閉代理程式"
       }
     },
     "paneHeader": {
@@ -28428,6 +28430,11 @@
       "loading": "正在載入子模組變更…",
       "empty": "子模組中沒有變更",
       "loadFailed": "無法載入子模組變更"
+    },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "分離 HEAD 位於 {{head}}"
     },
     "branchPicker": {
       "switch": "切換分支：{{branch}}",
@@ -29294,6 +29301,8 @@
         "ownerSilent": "發起這次登入的裝置已停止回應。",
         "superseded": "此主機上的帳戶變更中斷了登入。請重新開始。",
         "noPrompt": "伺服器的登入命令在一分鐘內沒有顯示登入連結。請更新伺服器上的 Orca，然後再試一次。",
+        "addUnsupported": "此伺服器執行的是舊版 Orca，無法從這裡新增帳戶。請更新該伺服器上的 Orca，或在該伺服器的終端機中執行 `orca account add`。",
+        "reauthUnsupported": "此伺服器執行的是舊版 Orca，無法從這裡重新驗證帳戶。請更新該伺服器上的 Orca，或移除帳戶後再新增一次。",
         "failed": "登入失敗。請再試一次。"
       }
     },
@@ -29823,6 +29832,12 @@
     "attachments": {
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
       "updateRuntimeSafely": "更新遠端執行環境以安全地更改工作區連結"
+    },
+    "githubNumberChoice": {
+      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
+      "more": "另外 {{count}} 個",
+      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
+      "pickFound": "請選擇找到的結果以使用它。"
     },
     "activity": {
       "active": "使用中",
@@ -30389,7 +30404,11 @@
         "hostRestarted": "上傳附件期間主機已重新啟動。",
         "overLimit": "「{{fileName}}」大小為 {{fileSize}}，超過 {{limit}} 的聊天附件大小上限"
       }
-    }
+    },
+    "moveLeft": "將聊天移至左側",
+    "moveRight": "將聊天移至右側",
+    "moveUp": "將聊天移至上方",
+    "moveDown": "將聊天移至下方"
   },
   "quitAndStopAllSessions": {
     "confirm": "停止並結束",
@@ -30425,6 +30444,8 @@
       "tabReopenClosed": "重新開啟已關閉的分頁",
       "tabMoveLeft": "將使用中的分頁左移",
       "tabMoveRight": "將使用中的分頁右移",
+      "tabFocusNextPane": "聚焦下一個窗格（所有類型）",
+      "tabFocusPreviousPane": "聚焦上一個窗格（所有類型）",
       "tabNextSameType": "下一個分頁（同類型）",
       "tabPreviousSameType": "上一個分頁（同類型）",
       "tabNextAllTypes": "下一個分頁（所有類型）",
@@ -30515,7 +30536,9 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "chatMoveEarlier": "將聊天移至上一個窗格之前",
+      "chatMoveLater": "將聊天移至下一個窗格之後"
     },
     "group": {
       "global": "全域",
@@ -30891,6 +30914,7 @@
         "createFailed": "無法在 Linear 建立議題",
         "createdButUnavailable": "議題已建立，但無法擷取",
         "noApiKey": "未儲存 API 金鑰。",
+        "changedWhileTested": "此 Linear 連線在測試期間已變更。",
         "notConnected": "尚未連線至 Linear",
         "projectCreateFailed": "無法在 Linear 建立專案",
         "projectIdRequired": "必須提供專案 ID",
@@ -31259,6 +31283,7 @@
         "hostUpdate": "需要先更新主機",
         "attemptsExhausted": "多次嘗試後仍未完成"
       },
+      "openAtLastTry": "上次嘗試時，以下終端機在專案的資料夾中處於開啟狀態：{{names}}。請關閉仍開啟的終端機，然後再試一次。",
       "finishPending": "先前一次移至 {{distro}} 主機的操作已在主機上完成。Orca 會在重新啟動時於這裡完成它，你也可以按一下「重新檢查」立即完成。",
       "pathConflict": "將專案移至 {{distro}} 主機的操作已暫停：{{path}} 已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
       "pathConflictUnnamed": "將專案移至 {{distro}} 主機的操作已暫停：有一個專案已作為另一個專案存在於該主機上。請移除其中一個，然後選擇「重新檢查」。",
@@ -32104,7 +32129,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
-      "unshared": "此代理程式已不再分享。"
+      "unshared": "此代理程式已不再分享。",
+      "removeEnded": "移除 {{bot}}"
     },
     "whoCanAsk": {
       "searching": "正在搜尋…",
@@ -32357,6 +32383,14 @@
         "title": "要登出 {{workspace}} 嗎？",
         "one": "{{bots}} 目前會在此工作區回覆。重新登入此工作區前，將暫停在這裡回覆。",
         "many": "{{bots}} 目前會在此工作區回覆。重新登入此工作區前，將暫停在這裡回覆。"
+      },
+      "worksAs": {
+        "account": "以 {{name}} 的身分工作，也就是你在這台電腦上登入的 Linear 帳戶。",
+        "accountOnHost": "以 {{name}} 的身分工作，也就是你在 {{host}} 上登入的 Linear 帳戶。",
+        "stopped": "{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 Linear 中工作。",
+        "bot": "以 {{bot}} (via Orca) 的身分工作。",
+        "stoppedConnect": "{{name}} 的登入已失效。重新連線之前，{{bot}} 不會在 Linear 中工作。<action>重新連線</action>",
+        "botSignIn": "以 {{bot}} (via Orca) 的身分工作。<action>登入 Linear</action>，即可讓它以你的身分工作。"
       }
     },
     "github": {
@@ -32482,7 +32516,14 @@
         "line": "{{host}} 上的 gh 未登入。請在該主機上執行 <code>gh auth login</code>。",
         "copy": "複製 {{text}}"
       },
-      "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫"
+      "repositoryCount_one": "{{accounts}} 中有 {{count}} 個存放庫",
+      "worksAs": {
+        "account": "以 @{{name}} 的身分工作，來自 {{host}} 上的 gh。",
+        "app": "以 orca-bots 的身分工作。在 {{host}} 上執行 <code>gh auth login</code>，即可讓它以你的身分工作。",
+        "appNoGh": "以 orca-bots 的身分工作。{{host}} 上需要有 gh 才能建立拉取請求。",
+        "copy": "複製 {{text}}",
+        "thisComputer": "這台電腦"
+      }
     },
     "upcoming": {
       "empty": "在聊天中請 {{name}} 依排程或在事件發生時執行某些工作。",
@@ -33383,6 +33424,7 @@
       "markUnread": "標記為未讀",
       "delete": "刪除 bot",
       "runsOn": "在 {{host}} 上執行",
+      "noLongerShared": "已停止分享",
       "disconnected": "已中斷連線",
       "hostFull": "已達到連線上限",
       "idle": "閒置",
@@ -34258,7 +34300,13 @@
       "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
       "onlyYouApprove": "如果它請求核准，只有你可以核准。",
       "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。",
-      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文"
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
+      "controlBriefOwnName": "對方可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
+      "controlBriefIfAddedOwnName": "你新增的任何人都可以讓 {{name}} 在 {{service}} 中以它自己的名義工作。",
+      "reachOwnName": "以 {{name}} 身分在 {{service}} 工作",
+      "controlBriefAsApp": "對方可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "controlBriefIfAddedAsApp": "你新增的任何人都可以讓 {{name}} 在 GitHub 上以 orca-bots 的身分工作。",
+      "reachGitHubAs": "以 {{account}} 的身分在 GitHub 上留言、審查和推送"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -34293,6 +34341,7 @@
       "reconnecting": "正在重新連線…",
       "credentialsUnreadable": "無法讀取憑證",
       "credentialsUnreadableOwner": "無法讀取 {{host}} 上已儲存的憑證。擁有者必須在該電腦上重新設定。",
+      "ownerConnects": "只有這個 bot 的擁有者可以連線此應用程式。",
       "failedToStart": "啟動失敗"
     },
     "webhooks": {
@@ -35082,6 +35131,7 @@
         "ownChats": "你會在 {{owner}} 的電腦上擁有自己的聊天，並使用 {{owner}} 的帳戶。",
         "ownWorkspace": "你會在 {{owner}} 的電腦上擁有自己的聊天、終端機和瀏覽器分頁，並使用 {{owner}} 的帳戶。",
         "everyoneSeesChats": "所有有權存取的人都能看到 {{name}} 的全部聊天。",
+        "membersSeeOwnChats": "可以變更 {{name}} 的人能看到它的全部聊天，其他人只能看到自己的聊天。",
         "pausesThere": "那台電腦關機時它會暫停。"
       },
       "shareBot": "分享 bot…",
@@ -35330,7 +35380,7 @@
       "deleteWorkerRunning": "它的資料夾中仍有一個不是由它啟動的工作者在執行。請先停止它，再刪除 bot。",
       "deleteSharedWorkspace": "另一個 bot 正在使用這個 bot 的工作區，因此無法刪除。",
       "deleteTrashFailed": "無法將它的檔案移至垃圾桶，因此沒有刪除任何內容。",
-      "deleteRecycleBinFailed": "無法將它的檔案移至資源回收筒，因此沒有刪除任何內容。",
+      "deleteRecycleBinFailed": "可能仍有程式開啟著它的某個檔案，因此沒有刪除任何內容。請關閉該程式，然後再試一次。",
       "deleteUnfinished": "這個 bot 的其中一個聊天無法刪除。請再次刪除 bot 以完成。"
     },
     "google": {
@@ -35649,6 +35699,10 @@
       },
       "teammate": "隊友",
       "everyone": {
+        "offTitle": "要關閉 {{team}} 所有人的存取權限嗎？",
+        "offTitleUnnamed": "要關閉你團隊所有人的存取權限嗎？",
+        "offBody": "他們將失去對 {{agent}} 的存取權限。他們在你電腦上的工作區將會關閉，為他們建立的自動化也會暫停。他們的聊天會保留。你個別新增的人會保留存取權限。",
+        "offConfirm": "關閉",
         "title": "團隊所有人",
         "tooMany": "{{team}} 的人數過多。一個 bot 最多可與 {{max}} 人共用。",
         "paused": "已暫停，因為 Orca 目前無法確認 {{team}} 中有哪些人。",
@@ -35872,7 +35926,8 @@
       "tab": "人員",
       "search": "搜尋人員",
       "youOwner": "你 · 擁有者",
-      "viewTabs": "檢視分頁",
+      "lastChat": "上次聊天：{{when}}",
+      "notOpened": "尚未開啟 {{name}}",
       "removeAccess": "移除存取權限…",
       "noMatch": "沒有符合的人員。",
       "newSinceLooked": "自上次查看後有新動態",
@@ -35881,7 +35936,11 @@
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
       "backTip": "返回（Esc）",
-      "title": "人員"
+      "title": "人員",
+      "workspaceFailed": "無法載入 {{name}} 的工作區。請返回並重新開啟。",
+      "workspaceLoading": "正在載入 {{name}} 的工作區…",
+      "workspaceNoHome": "{{name}} 還沒有主聊天。對方開啟 {{bot}} 後，主聊天就會開始。",
+      "workspaceNoTabs": "{{name}} 沒有已開啟的分頁。"
     },
     "telegram": {
       "setup": {
@@ -35995,11 +36054,9 @@
         "copyAdminLink": "複製管理員核准連結",
         "checkAgain": "重新檢查",
         "useQrInstead": "改用 QR code",
-        "step1Title": "選擇 Feishu 或 Lark",
         "step2Title": "在 {{service}} 中掃描 QR code",
         "manualShort": "手動設定",
         "openInBrowser": "在瀏覽器中開啟",
-        "showQr": "顯示 QR code",
         "tryIt": "在 {{service}} 中試用",
         "tryItDm": "私訊 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任一群組中提及它",
@@ -36037,38 +36094,30 @@
       },
       "manual": {
         "devConsole": "開啟 {{service}} 開發者後台",
-        "step1Tail": "並點選 <strong>Create Custom App</strong>，命名為 <strong>{{name}}</strong>，或使用現有的應用程式。",
-        "step2": "在 <strong>Add Features</strong> 中啟用 <strong>Bot</strong>。在 <strong>Permissions & Scopes</strong> 中批次匯入這份權限 JSON：",
-        "copyPermissions": "複製權限 JSON",
-        "step3": "在 <strong>Credentials & Basic Info</strong> 中，將 <strong>App ID</strong> 與 <strong>App Secret</strong> 貼到下方，然後點選「<strong>連線</strong>」。",
-        "back": "返回",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "貼上 App Secret",
-        "storageNote": "儲存在 {{host}} 上，絕不會傳送至 Orca Cloud。連線後，Orca 會顯示其餘的後台設定步驟。",
         "connect": "連線",
         "copyPairingCode": "複製配對訊息",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "請在 {{service}} 中將此訊息私訊給 {{name}}，讓 Orca 確認你是此應用程式的擁有者。",
         "updateStorageNote": "儲存在 {{host}} 上，絕不會傳送至 Orca Cloud。",
         "saveAndReconnect": "儲存並重新連線",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>，然後將新的 <strong>App Secret</strong> 貼到下方。若要改用其他應用程式，請移除此連接器並重新設定。"
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>，然後將新的 <strong>App Secret</strong> 貼到下方。若要改用其他應用程式，請移除此連接器並重新設定。",
+        "serverLabel": "{{service}} 位址（選填）",
+        "serverHint": "用於自行架設的 {{service}}：填寫其開發者後台位址。使用 {{site}} 請留空。",
+        "serverUnreachable": "{{address}} 上沒有 {{service}} 伺服器回應。請檢查位址和網路。",
+        "serverCertificate": "{{host}} 不信任 {{address}} 的憑證。請在該電腦上安裝公司的憑證，然後再試一次。",
+        "serverNeedsUpdate": "自行架設的 {{service}} 需要較新的 Orca。請在 {{host}} 上更新 Orca。",
+        "serverOf": "{{service}} 位址：{{address}}"
       },
       "manualFinish": {
         "title": "在 {{service}} 中完成設定",
         "connectedLine": "已連線 · 長連線運作中",
-        "step1": "<strong>Events & Callbacks → Event configuration：</strong>將訂閱模式設為 <strong>Receive events through persistent connection</strong>，然後點選 <strong>Verify</strong> 與 <strong>Save</strong>。",
-        "step2": "<strong>Add Events：</strong>新增訊息事件",
-        "copyMessageEvent": "複製 im.message.receive_v1",
-        "step2Hint": "Messenger 分頁 →「Message received」，或搜尋名稱。",
-        "step3": "<strong>Callback configuration：</strong>選擇長連線，點選 <strong>Save</strong>，然後新增",
-        "copyCallbackEvent": "複製 card.action.trigger",
-        "step4": "<strong>Version Management & Release：</strong>建立版本並發布。",
-        "step5": "<strong>在 {{service}} 中私訊 {{name}}</strong> 以進行測試。",
-        "step5Pairing": "<strong>在 {{service}} 中私訊 {{name}}</strong> 並傳送此代碼以驗證並連結你的帳戶。",
         "waiting": "正在等待你的第一則訊息…",
         "openConsole": "開啟 {{service}} 後台",
-        "newCodeSoon": "新的代碼很快就會顯示於此。"
+        "newCodeSoon": "新的代碼很快就會顯示於此。",
+        "socketWaitingLine": "金鑰已通過 · 正在等待與 {{address}} 的長連線"
       },
       "region": {
         "feishu": "Feishu（中國大陸）",
@@ -36142,6 +36191,27 @@
         "planLimitReached": "已達到 {{service}} 方案上限",
         "planLimitDetail": "貴公司的 {{service}} 方案本月已沒有剩餘的應用程式用量。",
         "openAdmin": "開啟 {{service}} 管理後台"
+      },
+      "steps": {
+        "createTitle": "建立應用程式",
+        "openConsole": "開啟後台",
+        "create": "點選<strong>建立企業自建應用</strong>，然後在<strong>新增應用能力</strong>中加入<strong>機器人</strong>。",
+        "permissionsTitle": "新增權限",
+        "copyPermissions": "複製權限",
+        "permissions": "在<strong>權限管理</strong>的<strong>批次匯入/匯出權限</strong>中貼上。",
+        "keysTitle": "貼上金鑰",
+        "keys": "在<strong>憑證與基礎資訊</strong>中複製。僅儲存在{{host}}上。",
+        "eventsTitle": "接收訊息",
+        "copyEvent": "複製事件",
+        "events": "在<strong>事件與回呼</strong>中選擇<strong>使用長連線接收事件</strong>，然後<strong>驗證</strong>並<strong>儲存</strong>。在<strong>新增事件</strong>中搜尋 <strong>{{event}}</strong>。",
+        "callbackTitle": "啟用卡片按鈕",
+        "copyCallback": "複製回呼",
+        "callback": "在<strong>回呼設定</strong>中選擇長連線並<strong>儲存</strong>，然後加入 <strong>{{callback}}</strong>。",
+        "publishTitle": "發布應用程式",
+        "publish": "在<strong>版本管理與發布</strong>中建立版本並發布。",
+        "testTitle": "傳送訊息給 {{name}}",
+        "pairTitle": "在 {{service}} 中將這則訊息傳給 {{name}}",
+        "copyMessage": "複製訊息"
       }
     },
     "toolOauth": {
@@ -36441,7 +36511,8 @@
         "title": "在 Teams 中更新 {{name}}",
         "how": "Teams 仍顯示舊名稱。你的 Teams 管理員可用此檔案更新它。",
         "message": "請在 Teams 系統管理中心更新助理 {{name}}：在「管理應用程式」中開啟它，選擇「上傳檔案」，然後選取附加的檔案。",
-        "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。"
+        "addAgain": "更新後，請將 {{name}} 從每個團隊中移除，再重新新增。否則它可能看不到討論串中較早的訊息。",
+        "files": "若要在私訊中傳送檔案給 {{name}}，請先由管理員在 Teams 中更新它，然後每個人在與它的聊天中按「立即更新」。"
       },
       "unreadable": {
         "team": "{{name}} 無法讀取 {{team}} 中較早的訊息。團隊擁有者可以解決：將 {{name}} 從該團隊移除，再重新新增。",
@@ -36457,7 +36528,8 @@
     "member": {
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
-      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。",
+      "teamOwnerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此你目前無法使用 {{bot}}。"
     },
     "delete": {
       "chats": "這會永久刪除 {{name}} 及其所有聊天。",
@@ -36471,6 +36543,43 @@
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
       "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+    },
+    "wish": {
+      "you": "你",
+      "about": "{{what}}，由 {{name}} 提出",
+      "working": "{{name}} 正在處理",
+      "saving": "Orca 還無法確認是否已儲存",
+      "approvedBy": "已由 {{name}} 核准",
+      "declinedBy": "已由 {{name}} 拒絕",
+      "both": "兩個都要，由 {{bot}} 合併",
+      "unchangedLines": "顯示 {{count}} 行未變更的內容",
+      "soul": "靈魂",
+      "memory": "記憶",
+      "listConflict": "{{file}}衝突：{{title}}",
+      "list": "{{file}}：{{title}}",
+      "askSeveral": "要進行這項變更嗎？",
+      "askChange": "要變更這一行嗎？",
+      "askRemember": "要記住這件事嗎？",
+      "askForget": "要忘記這件事嗎？",
+      "askAdd": "要新增這一行嗎？",
+      "askRemove": "要移除這一行嗎？",
+      "somebody": "某人",
+      "approve": "核准",
+      "decline": "拒絕",
+      "wantedBy": "{{name}} 的要求",
+      "there": "這項內容已儲存。",
+      "close": "關閉",
+      "unread": "目前無法讀取 {{file}}。",
+      "lineGone": "這一行在那之後已變更或移除。",
+      "askGone": "要怎麼處理？",
+      "todayFor": "目前的 {{file}}（已核准 {{name}} 的要求）",
+      "conflict": "{{name}} 的建議與 {{other}} 較新的變更衝突。",
+      "original": "原來的行",
+      "askConflict": "要保留哪一個？",
+      "theirs": "{{name}} 的版本",
+      "wordsGo": "{{name}} 的「{{words}}」會被移除。",
+      "today": "目前這一行",
+      "declines": "{{name}} 的請求會被拒絕。"
     }
   },
   "plugins": {
@@ -36856,6 +36965,15 @@
     "loading": "載入中…",
     "choose": "選擇…",
     "automaticHelp": "更新支援的 CLI。其他請手動更新。",
+    "automaticDefaultHelp": "會更新 Claude Code。再次選取即可加入更多。",
+    "autoHelpLabel": "關於代理程式 CLI 自動更新",
+    "autoHelpTitle": "「自動更新」的適用範圍",
+    "autoHelpScope": "在 macOS 和 Linux 上於工作階段之間執行，包括已配對的伺服器。",
+    "autoHelpDefaultLabel": "預設",
+    "autoHelpDefaultBody": "原生安裝的 Claude Code。",
+    "autoHelpExplicitLabel": "選取「自動更新」後",
+    "autoHelpExplicitBody": "也包含已驗證的 OpenCode 2 安裝、macOS 上的 Claude Code 應用程式套件，以及在配備 Apple 晶片的 Mac 上透過 npm 安裝於 ~/.local 下的 Codex。",
+    "autoHelpManualNote": "其他 CLI、透過套件管理工具進行的其他安裝，以及 Windows 上的安裝需要手動更新。",
     "automaticOnceChosen": "在設定中重新選擇「{{mode}}」即可自動更新：{{clis}}",
     "veto": "{{host}} 無法使用自動更新",
     "saved": "已儲存",
@@ -37892,7 +38010,7 @@
     "messageContact": "傳訊息給 {{name}}",
     "contactAway": "{{name}} 目前無法聊天。",
     "notSaid": "無法連線到 {{name}}，請再試一次。",
-    "keptAsDraft": "未能送出，Orca 已將它保留為草稿。",
+    "keptAsDraft": "未能送出。你的草稿已儲存。",
     "openTerminal": "開啟終端機",
     "openAgent": "開啟 {{agent}}",
     "createWorkspace": "建立工作區",
@@ -38019,9 +38137,7 @@
     "alreadyOpen": "此檔案已在該工作區中開啟。",
     "failed": "無法將分頁移到該工作區。",
     "otherHost": "分頁只能在同一主機上的工作區之間移動。",
-    "menuItem": "移至工作區…",
-    "title": "將分頁移至工作區",
-    "description": "選擇同一主機上的工作區。"
+    "menuItem": "移至工作區"
   },
   "pullRequestSidebar": {
     "changes": "變更",
@@ -38038,6 +38154,16 @@
     "statusRefreshFailed": "無法重新整理狀態",
     "writePermissionDenied": "你沒有權限變更此 {{review}}。",
     "writeUnreachable": "無法連線至 {{host}}。",
-    "writeFailureDetails": "詳細資訊"
+    "writeFailureDetails": "詳細資訊",
+    "branchNotCheckedOut": "此分支未在這裡簽出。",
+    "convertToDraft": "轉為草稿",
+    "fixChecks": "修復檢查",
+    "inMergeQueue": "在合併佇列中",
+    "leaveQueue": "離開佇列",
+    "moreConflictingFiles": "另有 {{count}} 個",
+    "queued": "已加入佇列",
+    "readyForReview": "標記為可供審查",
+    "resolveComments": "解決留言",
+    "resolveConflicts": "解決衝突"
   }
 }

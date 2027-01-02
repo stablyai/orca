@@ -8176,6 +8176,43 @@
         "attention": "Waiting for you in the chat"
       }
     },
+    "wish": {
+      "soul": "Soul",
+      "memory": "Memory",
+      "listConflict": "{{file}} conflict: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Make this change?",
+      "askChange": "Change this line?",
+      "askRemember": "Remember this?",
+      "askForget": "Forget this?",
+      "askAdd": "Add this line?",
+      "askRemove": "Remove this line?",
+      "somebody": "Somebody",
+      "approve": "Approve",
+      "decline": "Decline",
+      "wantedBy": "Wanted by {{name}}",
+      "there": "This is already saved.",
+      "close": "Close",
+      "unread": "{{file}} can’t be read now.",
+      "both": "Both, {{bot}} combines them",
+      "lineGone": "This line has changed or was removed since then.",
+      "askGone": "What should happen?",
+      "todayFor": "{{file}} today, approved for {{name}}",
+      "conflict": "{{name}}’s suggestion conflicts with {{other}}’s newer change.",
+      "original": "Original line",
+      "askConflict": "Which one should stay?",
+      "theirs": "{{name}}’s version",
+      "wordsGo": "{{name}}’s “{{words}}” goes away.",
+      "today": "Today’s line",
+      "declines": "{{name}}’s wish is declined.",
+      "working": "{{name}} is working on it",
+      "saving": "Orca can’t tell yet if this was saved",
+      "about": "{{what}}, asked for by {{name}}",
+      "before": "Before: {{text}}",
+      "after": "After: {{text}}",
+      "emptyLine": "an empty line",
+      "write": "Answer {{name}}"
+    },
     "needs": {
       "permission": "Permission needed",
       "waiting": "Waiting for you",
@@ -8253,6 +8290,7 @@
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
       "reachGoogleEmail": "Read and send your email",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDrive": "Use your Drive files",
@@ -9217,6 +9255,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off.",
         "uses": "Uses"
       },
@@ -9416,6 +9455,11 @@
       "ghSignedOut": {
         "line": "gh is signed out on {{host}}. Run gh auth login there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests."
       }
     },
     "connect": {
@@ -9630,7 +9674,7 @@
       "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
       "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
       "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
-      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteRecycleBinFailed": "A program may still have one of its files open, so nothing was deleted. Close it, then try again.",
       "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "usageLimit": {

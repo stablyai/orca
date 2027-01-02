@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileEdgeFade } from '../list/MobileEdgeFade'
-import { SHEET_BAR } from './sheet-bar-mark'
+import { PagerScrollContext } from './sheet-page-scroll'
 
 const FULL_AFTER_PX = 12
 
@@ -25,6 +25,8 @@ export function SheetBarGround(): ReactNode {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const ref = useRef<HostInstance>(null)
+  const holdTop = useContext(PagerScrollContext)?.holdTop
+  useLayoutEffect(() => holdTop?.(), [holdTop])
   // Before the first paint: a picker opens part-way down its list.
   useLayoutEffect(() => {
     const ground: unknown = ref.current
@@ -32,7 +34,6 @@ export function SheetBarGround(): ReactNode {
     if (!(ground instanceof HTMLElement) || !bar) {
       return undefined
     }
-    ground.setAttribute(`data-${SHEET_BAR}`, '')
     const draw = () => {
       const next = nextTo(bar)
       const under = next ? bar.getBoundingClientRect().bottom - next.getBoundingClientRect().top : 0

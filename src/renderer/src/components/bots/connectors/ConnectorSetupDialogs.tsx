@@ -11,6 +11,9 @@ import { openGitHubInstallPage } from '../github/github-install-page'
 import { refreshGoogle } from '../google/google-connect-client'
 import { startImportedGoogleSetupInChat } from '../google/setup-cards/google-setup-run-store'
 import { botErrorMessage } from '../core/bot-presentation'
+import { LarkIcon } from '@/components/icons/LarkIcon'
+import { useTranslate } from '@/i18n/use-translate'
+import { OwnerConnectsGate } from './OwnerConnectsGate'
 import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from '../discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from '../slack/slack-setup-request'
@@ -50,6 +53,7 @@ export function useConnectorSetup(bot: Bot): {
   start: (connector: BotConnectorId, options?: ConnectorSetupOptions) => void
   dialogs: React.JSX.Element
 } {
+  const t = useTranslate()
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
   const openSlackSetup = useOwnedSlackSetup(bot)
   const openDiscordSetup = useOwnedDiscordSetup(bot)
@@ -140,11 +144,18 @@ export function useConnectorSetup(bot: Bot): {
         />
       ) : null}
       {setupOpen === 'lark' ? (
-        <BotLarkSetupDialog
+        <OwnerConnectsGate
           bot={bot}
-          open
-          onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
-        />
+          connector={{ id: 'lark', Icon: LarkIcon }}
+          service={t('bots.lark.service.combined', 'Feishu / Lark')}
+          onClose={() => setSetupOpen(null)}
+        >
+          <BotLarkSetupDialog
+            bot={bot}
+            open
+            onOpenChange={(next) => setSetupOpen(next ? 'lark' : null)}
+          />
+        </OwnerConnectsGate>
       ) : null}
       {setupOpen === 'google-accounts' ? (
         <GoogleAccountsDialog

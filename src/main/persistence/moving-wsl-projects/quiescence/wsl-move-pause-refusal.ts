@@ -64,6 +64,7 @@ export function wslMoveQuiesceRefusal(
     code: 'wsl_move_pause_failed',
     detail: quiesced.detail ? `${quiesced.reason}: ${quiesced.detail}` : quiesced.reason,
     pauseReason: quiescePauseReason(quiesced),
+    ...(quiesced.liveTerminal ? { liveTerminal: quiesced.liveTerminal } : {}),
     ...(quiesced.missingWorkspaceReason
       ? { missingWorkspaceReason: quiesced.missingWorkspaceReason }
       : {}),

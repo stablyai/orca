@@ -36,6 +36,34 @@ type WorkerSurfaceFactoryArgs = {
   effects: WorkerEffect[]
 }
 
+function recordSurfaceStage(args: WorkerSurfaceFactoryArgs, worktreeId: string): void {
+  args.db.workerStages.recordWorkerStage({
+    dispatchId: args.dispatchId,
+    stage: 'terminal_creating',
+    worktreeId,
+    effects: args.effects
+  })
+}
+
+export async function createWorkerChat(
+  args: WorkerSurfaceFactoryArgs,
+  worktreeId: string,
+  agent: string
+) {
+  recordSurfaceStage(args, worktreeId)
+  const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
+  return createStructuredWorkerSessionForWorktree({
+    runtime: args.runtime,
+    worktreeId,
+    agent,
+    dispatchId: args.dispatchId,
+    parentPermission: args.parentPermission,
+    ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+    effects: args.effects,
+    person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
+  })
+}
+
 /** Create worker-specific background chat/redrive/mailbox or worker-task terminal without moving the sidebar. */
 export function workerSurfaceFactory(
   args: WorkerSurfaceFactoryArgs,
@@ -45,28 +73,9 @@ export function workerSurfaceFactory(
   startupPrompt: string | undefined,
   onStartupPromptCarry: ((carried: boolean) => void) | undefined
 ): AgentLaunchSurfaceFactory {
-  const recordSurfaceStage = (worktreeId: string): void => {
-    args.db.workerStages.recordWorkerStage({
-      dispatchId: args.dispatchId,
-      stage: 'terminal_creating',
-      worktreeId,
-      effects: args.effects
-    })
-  }
   return {
     createStructuredSession: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
-      const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
-      const session = await createStructuredWorkerSessionForWorktree({
-        runtime: args.runtime,
-        worktreeId,
-        agent,
-        dispatchId: args.dispatchId,
-        parentPermission: args.parentPermission,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
-        effects: args.effects,
-        person: workerTabPerson(args.runtime.parts.bots.records.list(), dispatch, worktreeId)
-      })
+      const session = await createWorkerChat(args, worktreeId, agent)
       onStructuredSession(session)
       return {
         sessionId: session.identity.sessionId,
@@ -75,7 +84,7 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
-      recordSurfaceStage(worktreeId)
+      recordSurfaceStage(args, worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       if (args.mode.mode === 'structured') {
         args.launch = await withoutBotLaunchChoicesOffHost({

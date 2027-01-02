@@ -854,13 +854,13 @@ it.each<[string, boolean, boolean, string[]]>([
   let isWanted = true
   const start = notingUsersStart(async (_distro, stillWanted) => {
     if (goesOn) {
-      stillWanted()
+      await stillWanted()
     }
     notingLeftBehind('Ubuntu', ready('Ubuntu'))
     isWanted = wanted
     throw new Error('wsl_move_window_unavailable')
   })
-  await expect(start('Ubuntu', () => isWanted, {}, 'user')).rejects.toThrow()
+  await expect(start('Ubuntu', async () => isWanted, {}, 'user')).rejects.toThrow()
   expect(await wslBridgeHoldReasons()).toEqual(reasons)
 })
 

@@ -18,12 +18,12 @@ import { hasPaletteFilterChoices, type PaletteFilterModel } from './palette-filt
 import {
   addPaletteFilterValues,
   clearPaletteFilterField,
-  EMPTY_PALETTE_FILTER,
+  EMPTY_PALETTE_SELECTION,
   getPaletteFilterSelectionCount,
-  isPaletteFilterActive,
+  isPaletteSelectionActive,
   togglePaletteFilterValue,
   type PaletteFilterField,
-  type PaletteFilterState
+  type PaletteFilterSelection
 } from './palette-filter'
 import { PaletteFilterFieldOptions, type PaletteFilterGroup } from './PaletteFilterFieldOptions'
 
@@ -89,8 +89,8 @@ export default function PaletteFilterMenu({
 }: {
   ref?: React.Ref<PaletteFilterMenuHandle>
   model: PaletteFilterModel
-  filter: PaletteFilterState
-  onFilterChange: (next: PaletteFilterState) => void
+  filter: PaletteFilterSelection
+  onFilterChange: (next: PaletteFilterSelection) => void
   onRequestInputFocus: () => void
   portalContainer: HTMLElement | null
   /** Set while filters don't apply (showing only bots): the trigger keeps its count but never opens. */
@@ -119,18 +119,18 @@ export default function PaletteFilterMenu({
         // "Projects" is the user-facing term for repository-granular choices; see filter.emptySubtitle.
         heading: t('worktreeJumpPalette.filter.projects', 'Projects'),
         options: model.repositories,
-        selected: filter.repoIds
+        selected: filter.projectKeys
       })
     }
     return entries
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [filter.hostIds, filter.repoIds, model.hosts, model.repositories, languageRevision, t])
+  }, [filter.hostIds, filter.projectKeys, model.hosts, model.repositories, languageRevision, t])
 
   const activeGroup =
     activeField == null ? null : (groups.find((group) => group.field === activeField) ?? null)
 
   const selectionCount = getPaletteFilterSelectionCount(filter)
-  const active = isPaletteFilterActive(filter)
+  const active = isPaletteSelectionActive(filter)
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
@@ -289,7 +289,7 @@ export default function PaletteFilterMenu({
             </span>
             <button
               type="button"
-              onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
+              onClick={() => onFilterChange(EMPTY_PALETTE_SELECTION)}
               className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
             >
               <X className="size-3" aria-hidden="true" />

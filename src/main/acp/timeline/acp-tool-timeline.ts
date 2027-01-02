@@ -237,23 +237,32 @@ export class AcpToolTimeline {
     } else {
       this.tools.delete(update.toolCallId)
     }
+    const isUpdate = raw.sessionUpdate === 'tool_call_update'
     // A call this run never saw start (a cut replay; its row is saved): every update keeps that row.
-    if (!previous && 'sessionUpdate' in raw && raw.sessionUpdate === 'tool_call_update') {
+    if (!previous && isUpdate) {
       this.unseen.add(update.toolCallId)
     }
     const unseen = this.unseen.has(update.toolCallId)
     if (state !== 'running') {
       this.unseen.delete(update.toolCallId)
     }
+    const keepsOpenText =
+      isUpdate &&
+      previous !== undefined &&
+      !previous.pending &&
+      !unseen &&
+      !pending &&
+      state === 'running'
     return [
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${update.toolCallId}`,
         body,
         join,
+        ...(keepsOpenText ? { keepsOpenText } : {}),
         ...(unseen ? { keepsSavedCall: true as const } : {})
       },
-      ...toolCompanionEvents(update, body, dialect, join)
+      ...toolCompanionEvents(update, body, dialect, join, keepsOpenText)
     ]
   }
 

@@ -27,6 +27,7 @@ type Props = {
   onCancel: () => void
   onLinked: () => void
   onSubmittingChange?: (submitting: boolean) => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 // Desktop's parser accepts any GitHub/GitLab host (GHES and self-managed included).
@@ -54,7 +55,8 @@ export function MobileLinkPrForm({
   provider = 'github',
   onCancel,
   onLinked,
-  onSubmittingChange
+  onSubmittingChange,
+  onDirtyChange
 }: Props) {
   const isGitLab = provider === 'gitlab'
   const sheetStyles = useThemedStyles(prSheetStylesSheet)
@@ -67,6 +69,11 @@ export function MobileLinkPrForm({
   useLayoutEffect(() => {
     onSubmittingChangeRef.current = onSubmittingChange
   })
+  const dirty = input.trim() !== ''
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const parsed = parseReviewReference(input, provider)
 

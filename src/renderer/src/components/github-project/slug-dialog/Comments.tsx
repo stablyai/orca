@@ -157,8 +157,12 @@ function CommentRow({
           <div className="flex gap-2">
             <Button
               size="sm"
-              disabled={saving}
+              disabled={saving || !draft.trim()}
               onClick={() => {
+                if (draft === comment.body) {
+                  setEditing(false)
+                  return
+                }
                 setSaving(true)
                 void onEdit(draft).then((saved) => {
                   setSaving(false)

@@ -8778,6 +8778,43 @@
         "attention": "Wartet im Chat auf dich"
       }
     },
+    "wish": {
+      "soul": "Seele",
+      "memory": "Gedächtnis",
+      "listConflict": "{{file}}-Konflikt: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "Diese Änderung vornehmen?",
+      "askChange": "Diese Zeile ändern?",
+      "askRemember": "Das merken?",
+      "askForget": "Das vergessen?",
+      "askAdd": "Diese Zeile hinzufügen?",
+      "askRemove": "Diese Zeile entfernen?",
+      "somebody": "jemandem",
+      "approve": "Genehmigen",
+      "decline": "Ablehnen",
+      "wantedBy": "Gewünscht von {{name}}",
+      "there": "Das ist bereits gespeichert.",
+      "close": "Schließen",
+      "unread": "{{file}} kann jetzt nicht gelesen werden.",
+      "both": "Beide, {{bot}} führt sie zusammen",
+      "lineGone": "Diese Zeile wurde seitdem geändert oder entfernt.",
+      "askGone": "Was soll geschehen?",
+      "todayFor": "{{file}} heute, genehmigt für {{name}}",
+      "conflict": "Der Vorschlag von {{name}} steht in Konflikt mit der neueren Änderung von {{other}}.",
+      "original": "Ursprüngliche Zeile",
+      "askConflict": "Welche soll bleiben?",
+      "theirs": "Version von {{name}}",
+      "wordsGo": "„{{words}}“ von {{name}} entfällt.",
+      "today": "Heutige Zeile",
+      "declines": "Der Wunsch von {{name}} wird abgelehnt.",
+      "working": "{{name}} arbeitet daran",
+      "saving": "Orca kann noch nicht erkennen, ob dies gespeichert wurde",
+      "about": "{{what}}, angefragt von {{name}}",
+      "before": "Vorher: {{text}}",
+      "after": "Nachher: {{text}}",
+      "emptyLine": "eine leere Zeile",
+      "write": "{{name}} antworten"
+    },
     "needs": {
       "permission": "Genehmigung erforderlich",
       "waiting": "Wartet auf dich",
@@ -8848,6 +8885,7 @@
       "reachLinear": "Linear-Issues in deinem Namen kommentieren, aktualisieren und erstellen",
       "reachSlack": "Als {{name}} in Slack posten",
       "reachGitHub": "Auf GitHub in deinem Namen kommentieren, Reviews abgeben und pushen",
+      "reachGitHubAs": "Auf GitHub als {{account}} kommentieren, Reviews abgeben und pushen",
       "reachGoogleEmail": "Deine E-Mails lesen und senden",
       "reachGoogleCalendar": "Deinen Kalender verwenden",
       "reachGoogleDrive": "Deine Drive-Dateien verwenden",
@@ -9566,7 +9604,7 @@
       "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
       "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
       "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
-      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Vielleicht hat ein Programm noch eine seiner Dateien geöffnet. Es wurde nichts gelöscht. Schließe es und versuche es dann noch einmal.",
       "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "automations": {
@@ -9841,6 +9879,7 @@
         "ownChats": "Du bekommst eigene Chats auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "ownWorkspace": "Du bekommst eigene Chats, Terminals und Browser-Tabs auf dem Computer von {{owner}} und nutzt die Konten von {{owner}}.",
         "everyoneSeesChats": "Alle mit Zugriff sehen alle Chats von {{name}}.",
+        "membersSeeOwnChats": "Wer {{name}} ändern kann, sieht alle Chats. Alle anderen sehen nur ihre eigenen.",
         "pausesThere": "Er pausiert, solange dieser Computer aus ist.",
         "uses": "Nutzt"
       },
@@ -10317,6 +10356,11 @@
       "ghSignedOut": {
         "line": "gh ist auf {{host}} abgemeldet. Führe dort gh auth login aus.",
         "copy": "{{text}} kopieren"
+      },
+      "worksAs": {
+        "account": "Arbeitet als @{{name}}, über gh auf {{host}}.",
+        "app": "Arbeitet als orca-bots. Führe gh auth login auf {{host}} aus, um als du selbst zu arbeiten.",
+        "appNoGh": "Arbeitet als orca-bots. Um Pull Requests zu öffnen, wird gh auf {{host}} benötigt."
       }
     },
     "connect": {

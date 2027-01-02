@@ -8768,6 +8768,43 @@
         "attention": "チャットであなたの対応を待っています"
       }
     },
+    "wish": {
+      "soul": "ソウル",
+      "memory": "メモリー",
+      "listConflict": "{{file}} の競合: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "この変更を行いますか？",
+      "askChange": "この行を変更しますか？",
+      "askRemember": "これを記憶しますか？",
+      "askForget": "これを忘れますか？",
+      "askAdd": "この行を追加しますか？",
+      "askRemove": "この行を削除しますか？",
+      "somebody": "誰か",
+      "approve": "承認",
+      "decline": "拒否",
+      "wantedBy": "{{name}} の希望",
+      "there": "これはすでに保存済みです。",
+      "close": "閉じる",
+      "unread": "現在 {{file}} を読み取れません。",
+      "both": "両方（{{bot}} が 1 つにまとめます）",
+      "lineGone": "この行はその後変更されたか、削除されました。",
+      "askGone": "どうしますか？",
+      "todayFor": "現在の {{file}}（{{name}} の希望を承認済み）",
+      "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
+      "original": "元の行",
+      "askConflict": "どちらを残しますか？",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
+      "today": "現在の行",
+      "declines": "{{name}} の要望は拒否されます。",
+      "working": "{{name}} が作業中",
+      "saving": "保存されたかどうか、Orca ではまだ確認できません",
+      "about": "{{what}}（{{name}} の依頼）",
+      "before": "変更前: {{text}}",
+      "after": "変更後: {{text}}",
+      "emptyLine": "空行",
+      "write": "{{name}} に回答"
+    },
     "needs": {
       "permission": "承認が必要",
       "waiting": "あなたの操作待ち",
@@ -8838,6 +8875,7 @@
       "reachLinear": "あなたとして Linear の Issue にコメント、更新、作成をする",
       "reachSlack": "Slack で {{name}} として投稿する",
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
@@ -9556,7 +9594,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "automations": {
@@ -9831,6 +9869,7 @@
         "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持ち、{{owner}} さんのアカウントを使います。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "membersSeeOwnChats": "{{name}} を変更できる人はすべてのチャットを見られます。それ以外の人に見えるのは自分のチャットだけです。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。",
         "uses": "使用サービス"
       },
@@ -10307,6 +10346,11 @@
       "ghSignedOut": {
         "line": "{{host}} の gh はサインアウトしています。そこで gh auth login を実行してください。",
         "copy": "{{text}} をコピー"
+      },
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で gh auth login を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。"
       }
     },
     "connect": {

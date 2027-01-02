@@ -16,7 +16,11 @@ import {
   nativeChatPermissionModeLabel
 } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import type { Bot } from '#shared/bot-types'
-import { BOT_ACCESS_COPY, type BotAccessCopyId } from '#shared/bots/access/bot-access-copy'
+import {
+  BOT_ACCESS_COPY,
+  ownNameCopy,
+  type BotAccessCopyId
+} from '#shared/bots/access/bot-access-copy'
 import {
   botAccessReach,
   botAccessSummary,
@@ -65,6 +69,7 @@ export function BotAccessControlLine({
   others,
   brief: briefProp,
   outsiders,
+  ownNameIn,
   className
 }: {
   bot: Bot
@@ -72,6 +77,8 @@ export function BotAccessControlLine({
   brief?: boolean
   /** What everyone else gets, said right after the brief line. */
   outsiders?: string | null
+  /** The service the bot works in under its own name; see BotWhoCanAskService. */
+  ownNameIn?: string
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -80,11 +87,17 @@ export function BotAccessControlLine({
   const brief = briefProp ?? paged
   if (brief) {
     const conditional = others.length === 0
-    if (place.local) {
+    const ownName = ownNameIn
+      ? copy(t, ownNameCopy(ownNameIn)[conditional ? 'ifAdded' : 'brief'], {
+          name: bot.name,
+          service: ownNameIn
+        })
+      : null
+    if (ownName || place.local) {
       return (
         <p className={className}>
           {joinSentences([
-            copy(t, conditional ? 'controlBriefIfAdded' : 'controlBrief'),
+            ownName ?? copy(t, conditional ? 'controlBriefIfAdded' : 'controlBrief'),
             outsiders ?? ''
           ])}
         </p>
@@ -157,7 +170,9 @@ function reachWords(
   t: Translate,
   bot: Bot,
   line: BotReachLine,
-  place: { computer: string }
+  place: { computer: string },
+  ownNameIn?: string,
+  gitHubAs?: string
 ): { title: string; detail?: string; Icon: React.ElementType } {
   switch (line.kind) {
     case 'computer':
@@ -170,7 +185,12 @@ function reachWords(
       return permissionWords(t, bot, line)
     case 'connector':
       return {
-        title: copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
+        title:
+          line.connector === 'github' && gitHubAs
+            ? copy(t, 'reachGitHubAs', { account: gitHubAs })
+            : ownNameIn
+              ? copy(t, 'reachOwnName', { name: bot.name, service: ownNameIn })
+              : copy(t, CONNECTOR_REACH_COPY[line.connector], { name: bot.name }),
         Icon: CONNECTOR_ICON[line.connector]
       }
     case 'google':
@@ -183,11 +203,15 @@ function BotAccessReachList({
   bot,
   connector,
   approvers,
+  ownNameIn,
+  gitHubAs,
   className
 }: {
   bot: Bot
   connector: BotAccessConnector | null
   approvers?: BotAccessApprovers
+  ownNameIn?: string
+  gitHubAs?: string
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -197,7 +221,7 @@ function BotAccessReachList({
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
-        const { title, detail, Icon } = reachWords(t, bot, line, place)
+        const { title, detail, Icon } = reachWords(t, bot, line, place, ownNameIn, gitHubAs)
         return (
           <li
             key={line.kind === 'google' ? `google:${line.area}` : line.kind}
@@ -222,12 +246,16 @@ export function BotAccessDetails({
   bot,
   others,
   connector,
-  approvers
+  approvers,
+  ownNameIn,
+  gitHubAs
 }: {
   bot: Bot
   others: number
   connector: BotAccessConnector
   approvers?: BotAccessApprovers
+  ownNameIn?: string
+  gitHubAs?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)
@@ -249,6 +277,8 @@ export function BotAccessDetails({
             bot={bot}
             connector={connector}
             approvers={approvers}
+            ownNameIn={ownNameIn}
+            gitHubAs={gitHubAs}
             className="space-y-2.5 pt-1.5 text-sm"
           />
         </CollapsibleContent>

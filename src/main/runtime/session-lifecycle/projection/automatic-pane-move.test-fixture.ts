@@ -46,6 +46,7 @@ export function makePty(ptyId: string): RuntimePtyWorktreeRecord {
     tailRedrawCursor: null,
     tailTruncated: false,
     tailLinesTotal: 0,
+    tailCutLineNumbers: [],
     tailPreview: '',
     waitBlockedAt: null
   }

@@ -48,12 +48,13 @@ export async function listComputers(
   return null
 }
 
-/** The computer's own pairing code, asked for as long as `signal` lets it: a computer that is off answers once it is back. */
+/** The computer's own pairing code, asked for as long as `signal` lets it: a computer that is off answers once it is back. With `once`, not again when it let the time run out. */
 export async function askForCode(
   serviceUrl: string,
   account: Tokens,
   computerId: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  once: boolean
 ): Promise<PairingOffer | OpenRefusal> {
   let refusedToken: string | undefined
   while (!signal.aborted) {
@@ -67,11 +68,11 @@ export async function askForCode(
     }
     if (answer === 'renew' && refusedToken === undefined) {
       refusedToken = token.accessToken
-    } else if (answer === 'busy' || answer === 'expired') {
+    } else if (answer === 'busy' || (answer === 'expired' && !once)) {
       refusedToken = undefined
       await pause(answer === 'busy' ? BUSY_PAUSE_MS : 0, signal)
     } else {
-      return answer === 'renew' ? 'failed' : answer
+      return answer === 'renew' || answer === 'expired' ? 'failed' : answer
     }
   }
   return 'cancelled'

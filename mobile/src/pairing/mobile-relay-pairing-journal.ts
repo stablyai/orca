@@ -18,6 +18,7 @@ export const MobileRelayPairingJournalMetadataSchema = z
       .object({
         id: z.string().min(1),
         name: z.string().min(1),
+        lastKnownMachineName: z.string().min(1).optional(),
         endpoint: z.string().min(1),
         publicKeyB64: z.string().min(1),
         lastConnected: z.number().int().nonnegative(),

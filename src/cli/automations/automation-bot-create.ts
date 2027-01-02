@@ -20,8 +20,8 @@ import { botEventTriggerRefusal } from '../../shared/bot-event-sources'
 import type { HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
-  getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getPromptFlag,
   getRequiredStringFlag
@@ -64,10 +64,10 @@ const NOT_WITH_BOT_REFUSALS: Record<string, string> = {
 export function getBotAgentSetupEdit(
   flags: Map<string, string | boolean>
 ): BotAgentSetupEdit | undefined {
-  // An empty --agent must fail: a dropped override silently runs the automation on the bot's own agent.
-  const agent = getPresentStringFlag(flags, 'agent')
-  const model = getOptionalStringFlag(flags, 'model')
-  const effort = getOptionalStringFlag(flags, 'effort')
+  // Blank --agent/--model/--effort must fail instead of falling back to the bot's default.
+  const agent = getPresentNonBlankStringFlag(flags, 'agent')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
   if (agent === undefined && model === undefined && effort === undefined) {
     return undefined
   }

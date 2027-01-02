@@ -112,23 +112,39 @@ export function NeedsYouApprovalContext({
         </Text>
       ) : null}
       {hasMore ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          onPress={() => setExpanded((open) => !open)}
-          hitSlop={8}
-          style={({ pressed }) => [styles.detailsRow, pressed && pressedStyle]}
-        >
-          <Text style={styles.detailsText}>
-            {expanded ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
-          </Text>
-          {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
-          <View style={expanded ? styles.chevronOpen : undefined}>
-            <ChevronDown size={14} color={colors.textSecondary} />
-          </View>
-        </Pressable>
+        <NeedsYouDetailsRow expanded={expanded} onToggle={() => setExpanded((open) => !open)} />
       ) : null}
     </View>
+  )
+}
+
+/** Opens what a card shows the start of, and closes it again. */
+export function NeedsYouDetailsRow({
+  expanded,
+  onToggle
+}: {
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      onPress={onToggle}
+      hitSlop={8}
+      style={({ pressed }) => [styles.detailsRow, pressed && pressedStyle]}
+    >
+      <Text style={styles.detailsText}>
+        {expanded ? t('common.hideDetails', 'Hide details') : t('common.details', 'Details')}
+      </Text>
+      {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+      <View style={expanded ? styles.chevronOpen : undefined}>
+        <ChevronDown size={14} color={colors.textSecondary} />
+      </View>
+    </Pressable>
   )
 }
 

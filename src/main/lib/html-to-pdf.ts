@@ -118,6 +118,10 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         javascript: true
       }
     })
+    // The exported document must not open windows or navigate; loadFile does not fire these events.
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event) => event.preventDefault())
+    win.webContents.on('will-redirect', (event) => event.preventDefault())
 
     let timer: NodeJS.Timeout | undefined
     let removeAbortListener: (() => void) | undefined

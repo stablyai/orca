@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
+import { type BotLinearView, botLinearWorksAs, useBotLinear } from '@/lib/bot-linear-state'
 import { botLinearWorkspaces, botMemberSource, type Bot, type BotLinear } from '#shared/bot-types'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
@@ -18,6 +18,7 @@ import { linearWorkspaceDescription, linearHowToAsk, linearWorkspaceLabel } from
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
+import { LinearWorksAsLine } from './LinearWorksAsLine'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
 
 /** One Linear row's state and its people, for the row and for Who can ask. */
@@ -50,6 +51,7 @@ export function BotLinearCard({
   const { view, face, people } = useLinearCard(bot, linear)
   const mayRemove = useMaySetBotConnection(bot)
   const [setupOpen, setSetupOpen] = useState(false)
+  const worksAs = face.linked ? botLinearWorksAs(view, bot.id, linear.workspaceId) : undefined
   // Another workspace, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
 
@@ -98,6 +100,11 @@ export function BotLinearCard({
           : face.description
       }
       status={face.status}
+      lead={
+        worksAs ? (
+          <LinearWorksAsLine bot={bot} workspaceId={linear.workspaceId} worksAs={worksAs} />
+        ) : null
+      }
       checking={view.status === 'loading'}
       fix={
         face.status?.tone === 'attention' && !bot.shareViewer

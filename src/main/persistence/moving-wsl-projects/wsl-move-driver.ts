@@ -177,7 +177,8 @@ async function runMove(
   if (otherDistro) {
     return otherDistro
   }
-  if (signal.aborted || deps.mayPause?.() === false) {
+  // Asked only while not cancelled, and a cancel during the question still counts.
+  if (signal.aborted || (await deps.mayPause?.()) === false || signal.aborted) {
     return refusal('wsl_move_cancelled')
   }
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
@@ -291,7 +292,7 @@ async function moveQuiesced(
   })
   await sendWslMoveBlobs(host, staged, blobs)
   stopIfCancelled()
-  await saveWindowsBeforeCommit(deps, prepared, migrationId)
+  await saveWindowsBeforeCommit(migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()

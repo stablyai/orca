@@ -81,7 +81,9 @@ export class StructuredAgentSessionClientDelivery {
     readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
   ) {
     this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
-    this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
+    this.savedStatus = new StructuredAgentSessionSavedStatus(deps, (id) =>
+      this.statusFeed.publishPlace(id)
+    )
     this.statusFeed = hostStatus.createStructuredAgentSessionHostStatusFeed({
       onPublished: this.savedStatus.observe,
       sessions,

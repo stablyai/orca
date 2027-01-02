@@ -492,7 +492,8 @@
         "failed": "Could not save the new sidebar. Try again.",
         "laterTitle": "Try Threads view anytime"
       }
-    }
+    },
+    "agentElsewhere": "in {{workspace}}"
   },
   "app": {
     "saving": {
@@ -4157,7 +4158,6 @@
       "cba0fafda5": "The active page remains open. Retry the list or switch views.",
       "1468601e7b": "The workspace list hit an error.",
       "bdc71dddc9": "The active workspace remains open. Retry the list or switch views.",
-      "c1cf0b0e4a": "Collapse pane",
       "8504ddf267": "The app is still running. Retry the shell or use the menu to report the crash details.",
       "df1d56bf87": "The workspace shell hit an error.",
       "9e0b441a91": "Toggle right sidebar",
@@ -5084,6 +5084,7 @@
           "registerForWindowsShell": "Register {{path}} to use Orca from Command Prompt or PowerShell.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
+          "failedUpdateCopy": "Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
           "noWslDistro": "No WSL distribution is available.",
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
@@ -7425,7 +7426,6 @@
             "inputClosedRestart": "Restart"
           },
           "TerminalPane": {
-            "ac112e9036": "Remove title",
             "f984ab2a30": "Remove pane title: {{value0}}",
             "cc5a2dc706": "Edit pane title: {{value0}}",
             "7dbbfcbecc": "Pane title"
@@ -15449,6 +15449,7 @@
           "pathGroup": "How the phone reaches this computer",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "Phone can be on cellular or any Wi‑Fi. Sign-in required for Relay only.",
+          "signedInDescription": "Phone can be on cellular or any Wi‑Fi.",
           "relayUnavailable": "Orca Relay isn’t available in this build. Use LAN.",
           "signIn": "Sign in for Relay",
           "signInAgain": "Sign in again",
@@ -15490,9 +15491,6 @@
           "howToUseDescription": "Click to copy a prompt for a linked worktree with the Linear skill installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",
           "manageConnectionLink": "Integrations"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay is in beta."
         },
         "EditorFontFamilySetting": {
           "description": "Applies to editors, diffs and Markdown code. Leave blank to use the terminal font.",
@@ -19398,7 +19396,7 @@
           "65b3f2e8bc": "Generating…",
           "27735e5f4e": "Pairing QR",
           "010dddcf27": "Copy pairing code",
-          "4c1df4eba7": "Can't scan?",
+          "pasteOnPhone": "In Orca Mobile, tap “Paste code”.",
           "85067b9e06": "Refresh network interfaces",
           "dfd2aa9d5d": "Network",
           "3960f5c339": "Step 2 of 2",
@@ -19428,13 +19426,12 @@
           "noRelayCode": "No pairing code available",
           "noPairingCode": "No pairing code available",
           "qrSignInRequired": "Sign in to create a Relay pairing code",
-          "qrRenderFailed": "QR couldn’t be rendered — copy the code below",
+          "qrRenderFailed": "QR couldn’t be rendered. Copy the pairing code instead.",
           "qrGeneratePrompt": "Generate a pairing code to continue",
           "pairingCodeReady": "Pairing code ready",
           "pairThisMac": "Pair this Mac.",
           "pairThisPc": "Pair this PC.",
           "pairThisComputer": "Pair this computer.",
-          "directAddressDisclosure": "Local connection",
           "directAddressHint": "Choose a faster nearby connection over Wi-Fi or Tailscale. Relay still works when you’re away.",
           "androidHelp": {
             "guide": "Install guide"
@@ -25322,6 +25319,8 @@
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
       "fork": {
         "action": "Fork from this response",
+        "lockedAction": "Fork chat",
+        "lockedHint": "Or fork from the last reply and send your message in the new chat.",
         "pending": "Forking this chat…",
         "checking": "Checking whether this chat can fork…",
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
@@ -29382,6 +29381,8 @@
         "ownerSilent": "The device that started this sign-in stopped answering.",
         "superseded": "An account change on this host stopped the sign-in. Start it again.",
         "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Orca on the server, then try again.",
+        "addUnsupported": "This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.",
+        "reauthUnsupported": "This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.",
         "failed": "Sign-in failed. Try again."
       }
     },
@@ -29866,6 +29867,12 @@
     "attachments": {
       "updateRuntime": "Update the remote runtime to change workspace links",
       "updateRuntimeSafely": "Update the remote runtime to safely change workspace links"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
+      "more": "{{count}} more",
+      "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
+      "pickFound": "Pick the one that was found to use it."
     },
     "activity": {
       "active": "Active",
@@ -30479,6 +30486,7 @@
         "hostUpdate": "the host needs an update first",
         "attemptsExhausted": "it didn't complete after several tries"
       },
+      "openAtLastTry": "At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.",
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
       "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",
@@ -30874,7 +30882,11 @@
         "hostRestarted": "The host restarted during the attachment upload.",
         "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
       }
-    }
+    },
+    "moveLeft": "Move chat left",
+    "moveRight": "Move chat right",
+    "moveUp": "Move chat up",
+    "moveDown": "Move chat down"
   },
   "quitAndStopAllSessions": {
     "confirm": "Stop & Quit",
@@ -30910,6 +30922,8 @@
       "tabReopenClosed": "Reopen closed tab",
       "tabMoveLeft": "Move active tab left",
       "tabMoveRight": "Move active tab right",
+      "tabFocusNextPane": "Focus next pane (all types)",
+      "tabFocusPreviousPane": "Focus previous pane (all types)",
       "tabNextSameType": "Next tab (same type)",
       "tabPreviousSameType": "Previous tab (same type)",
       "tabNextAllTypes": "Next tab (all types)",
@@ -31000,7 +31014,9 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "chatMoveEarlier": "Move chat before previous pane",
+      "chatMoveLater": "Move chat after next pane"
     },
     "group": {
       "global": "Global",
@@ -31397,6 +31413,7 @@
         "commentFailed": "Failed to create comment",
         "projectCreateFailed": "Linear project create failed",
         "noApiKey": "No API key stored.",
+        "changedWhileTested": "This Linear connection changed while it was being tested.",
         "workspaceAuthExpired": "Linear authentication expired for this workspace.",
         "projectNameRequired": "Project name is required",
         "projectIdRequired": "Project ID is required",
@@ -32224,7 +32241,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
-      "unshared": "This agent is no longer shared."
+      "unshared": "This agent is no longer shared.",
+      "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {
       "openIn": "Open in…",
@@ -32263,6 +32281,7 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
+      "noLongerShared": "No longer shared",
       "permissionNeeded": "Permission needed",
       "deleteDescriptionNoPath": "Its folder stays on {{host}}, with its soul and memory."
     },
@@ -32900,6 +32919,14 @@
         "title": "Sign out of {{workspace}}?",
         "one": "{{bots}} answers there now. It stops until you sign in to this workspace again.",
         "many": "{{bots}} answer there now. They stop until you sign in to this workspace again."
+      },
+      "worksAs": {
+        "account": "Works as {{name}}, your Linear sign-in on this computer.",
+        "accountOnHost": "Works as {{name}}, your Linear sign-in on {{host}}.",
+        "stopped": "The sign-in of {{name}} stopped working. {{bot}} does no Linear work until it is connected again.",
+        "bot": "Works as {{bot}} (via Orca).",
+        "stoppedConnect": "The sign-in of {{name}} stopped working. {{bot}} does no Linear work until it is connected again. <action>Connect again</action>",
+        "botSignIn": "Works as {{bot}} (via Orca). <action>Sign in to Linear</action> to work as yourself."
       }
     },
     "github": {
@@ -33025,6 +33052,13 @@
         "status": "gh signed out on {{host}}",
         "line": "gh is signed out on {{host}}. Run <code>gh auth login</code> there.",
         "copy": "Copy {{text}}"
+      },
+      "worksAs": {
+        "account": "Works as @{{name}}, from gh on {{host}}.",
+        "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "copy": "Copy {{text}}",
+        "thisComputer": "this computer"
       }
     },
     "automations": {
@@ -33177,7 +33211,13 @@
       "thisServer": "this server",
       "there": "there",
       "executionComputer": "the computer this agent runs on",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
+      "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
+      "reachOwnName": "Work in {{service}} as {{name}}",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -33212,6 +33252,7 @@
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
       "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
+      "ownerConnects": "Only the owner of this bot can connect this app.",
       "failedToStart": "Failed to start"
     },
     "webhooks": {
@@ -34678,6 +34719,7 @@
         "ownChats": "You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.",
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
+        "membersSeeOwnChats": "People who can change {{name}} see all of its chats. Others see only their own.",
         "pausesThere": "It pauses while that computer is off."
       }
     },
@@ -35673,7 +35715,7 @@
       "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
       "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
       "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
-      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteRecycleBinFailed": "A program may still have one of its files open, so nothing was deleted. Close it, then try again.",
       "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish."
     },
     "templateSkills": {
@@ -35811,6 +35853,10 @@
       },
       "teammate": "Teammate",
       "everyone": {
+        "offTitle": "Turn off access for everyone at {{team}}?",
+        "offTitleUnnamed": "Turn off access for everyone on your team?",
+        "offBody": "They lose access to {{agent}}. Their workspaces on your computer close, and automations made for them are paused. Their chats stay. People you added by hand keep their access.",
+        "offConfirm": "Turn off",
         "title": "Everyone on the team",
         "tooMany": "{{team}} has too many people. A bot can be shared with up to {{max}}.",
         "paused": "Paused, because Orca can’t check who is on {{team}} right now.",
@@ -35837,7 +35883,8 @@
       "tab": "People",
       "search": "Search people",
       "youOwner": "You · owner",
-      "viewTabs": "View tabs",
+      "lastChat": "Last chat {{when}}",
+      "notOpened": "Hasn’t opened {{name}} yet",
       "removeAccess": "Remove access…",
       "noMatch": "No one matches.",
       "newSinceLooked": "New since you looked",
@@ -35846,7 +35893,11 @@
       "viewing": "Viewing {{name}}’s workspace",
       "back": "Back",
       "backTip": "Back (Esc)",
-      "title": "People"
+      "title": "People",
+      "workspaceFailed": "Couldn’t load {{name}}’s workspace. Go back and open it again.",
+      "workspaceLoading": "Loading {{name}}’s workspace…",
+      "workspaceNoHome": "{{name}} has no Home Chat yet. It starts when they open {{bot}}.",
+      "workspaceNoTabs": "{{name}} has no open tabs."
     },
     "offline": "Offline",
     "windowMenu": {
@@ -36117,11 +36168,9 @@
         "copyAdminLink": "Copy admin approval link",
         "checkAgain": "Check again",
         "useQrInstead": "Use QR code instead",
-        "step1Title": "Choose Feishu or Lark",
         "step2Title": "Scan QR code in {{service}}",
         "manualShort": "Set up manually",
         "openInBrowser": "Open in browser",
-        "showQr": "Show QR code",
         "tryIt": "Try it in {{service}}",
         "tryItDm": "Direct message {{name}}",
         "tryItGroup": "or mention in any group {{name}} is in",
@@ -36157,38 +36206,30 @@
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
-        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>, or use an existing app.",
-        "step2": "In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:",
-        "copyPermissions": "Copy permissions JSON",
-        "step3": "In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.",
-        "back": "Back",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "Paste App Secret",
-        "storageNote": "Stored on {{host}}. Never sent to Orca Cloud. After connecting, Orca shows the remaining console steps.",
+        "serverLabel": "{{service}} address (optional)",
+        "serverHint": "For self-hosted {{service}}: its Developer Console address. Leave empty for {{site}}.",
+        "serverUnreachable": "No {{service}} server answered at {{address}}. Check the address and your network.",
         "connect": "Connect",
         "copyPairingCode": "Copy pairing message",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.",
         "updateStorageNote": "Stored on {{host}}. Never sent to Orca Cloud.",
         "saveAndReconnect": "Save & reconnect",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong>, then paste the new <strong>App Secret</strong> below. To use a different app, remove this connector and set it up again.",
+        "serverCertificate": "The certificate of {{address}} isn’t trusted on {{host}}. Install your company’s certificate there, then try again.",
+        "serverNeedsUpdate": "Self-hosted {{service}} needs a newer Orca. Update Orca on {{host}}.",
+        "serverOf": "{{service}} address: {{address}}"
       },
       "manualFinish": {
         "title": "Finish in {{service}}",
         "connectedLine": "Connected · persistent connection is live",
-        "step1": "<strong>Events & Callbacks → Event configuration:</strong> set Subscription mode to <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>.",
-        "step2": "<strong>Add Events:</strong> add the message event",
-        "copyMessageEvent": "Copy im.message.receive_v1",
-        "step2Hint": "Messenger tab → “Message received”, or search the name.",
-        "step3": "<strong>Callback configuration:</strong> choose persistent connection, <strong>Save</strong>, then add",
-        "copyCallbackEvent": "Copy card.action.trigger",
-        "step4": "<strong>Version Management & Release:</strong> create a version and publish.",
-        "step5": "<strong>DM {{name}} in {{service}}</strong> to test.",
-        "step5Pairing": "<strong>DM {{name}} in {{service}}</strong> with this code to verify and link your account.",
         "waiting": "Waiting for your first message…",
         "openConsole": "Open {{service}} Console",
-        "newCodeSoon": "A new code will appear here shortly."
+        "newCodeSoon": "A new code will appear here shortly.",
+        "socketWaitingLine": "Keys accepted · waiting for the live connection to {{address}}"
       },
       "region": {
         "feishu": "Feishu (中国大陆)",
@@ -36262,6 +36303,27 @@
         "planLimitReached": "{{service}} plan limit reached",
         "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
         "openAdmin": "Open {{service}} admin"
+      },
+      "steps": {
+        "createTitle": "Create the app",
+        "openConsole": "Open console",
+        "create": "Choose <strong>Create Custom App</strong>, then add <strong>Bot</strong> under <strong>Add Features</strong>.",
+        "permissionsTitle": "Add the permissions",
+        "copyPermissions": "Copy permissions",
+        "permissions": "In <strong>Permissions & Scopes</strong>, paste into <strong>Batch import/export scopes</strong>.",
+        "keysTitle": "Paste the keys",
+        "keys": "From <strong>Credentials & Basic Info</strong>. They stay on {{host}}.",
+        "eventsTitle": "Let messages in",
+        "copyEvent": "Copy event",
+        "events": "In <strong>Events & Callbacks</strong>, choose <strong>Receive events through persistent connection</strong>, then <strong>Verify</strong> and <strong>Save</strong>. Under <strong>Add Events</strong>, search for <strong>{{event}}</strong>.",
+        "callbackTitle": "Let buttons work",
+        "copyCallback": "Copy callback",
+        "callback": "In <strong>Callback configuration</strong>, choose persistent connection and <strong>Save</strong>. Then add <strong>{{callback}}</strong>.",
+        "publishTitle": "Publish the app",
+        "publish": "In <strong>Version Management & Release</strong>, create a version and publish it.",
+        "testTitle": "Send {{name}} a message",
+        "pairTitle": "Send {{name}} this message in {{service}}",
+        "copyMessage": "Copy message"
       }
     },
     "toolOauth": {
@@ -36553,7 +36615,8 @@
         "title": "Update {{name}} in Teams",
         "how": "Teams still shows the old name. Your Teams admin updates it with this file.",
         "message": "Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.",
-        "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads."
+        "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads.",
+        "files": "To send {{name}} files in a direct message, an admin updates it in Teams first, then each person presses “Update now” in their chat with it."
       },
       "unreadable": {
         "team": "{{name}} can’t read earlier messages in {{team}}. A team owner can fix it: remove {{name}} from the team and add it again.",
@@ -36576,6 +36639,7 @@
     },
     "member": {
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
+      "teamOwnerLeft": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
     },
@@ -36594,6 +36658,7 @@
     },
     "wish": {
       "you": "you",
+      "about": "{{what}}, asked for by {{name}}",
       "working": "{{name}} is working on it",
       "saving": "Orca can’t tell yet if this was saved",
       "approvedBy": "Approved by {{name}}",
@@ -37957,7 +38022,7 @@
     "messageContact": "Message {{name}}",
     "contactAway": "{{name}} can't chat right now.",
     "notSaid": "Couldn't reach {{name}}. Try again.",
-    "keptAsDraft": "This didn't go through, so Orca kept it as a draft.",
+    "keptAsDraft": "This didn't go through. Your draft is saved.",
     "openTerminal": "Open terminal",
     "openAgent": "Open {{agent}}",
     "createWorkspace": "Create workspace",
@@ -38086,9 +38151,7 @@
     "alreadyOpen": "This file is already open in that workspace.",
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
-    "menuItem": "Move to Workspace…",
-    "title": "Move Tab to Workspace",
-    "description": "Choose a workspace on the same host."
+    "menuItem": "Move to Workspace"
   },
   "pullRequestSidebar": {
     "changes": "Changes",
@@ -38105,6 +38168,16 @@
     "statusRefreshFailed": "Couldn't refresh status",
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchNotCheckedOut": "This branch isn't checked out here.",
+    "convertToDraft": "Convert to draft",
+    "fixChecks": "Fix checks",
+    "inMergeQueue": "In merge queue",
+    "leaveQueue": "Leave queue",
+    "moreConflictingFiles": "+{{count}} more",
+    "queued": "Queued",
+    "readyForReview": "Ready for review",
+    "resolveComments": "Resolve comments",
+    "resolveConflicts": "Resolve conflicts"
   }
 }

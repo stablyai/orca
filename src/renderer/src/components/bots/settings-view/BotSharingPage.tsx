@@ -64,8 +64,9 @@ export function BotSharingGroup({
   const t = useTranslate()
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
-  const shares = useTeamSharingOffered() ? bot.shares : undefined
-  const everyone = useBotTeamEveryone(bot, false)?.on === true
+  const offered = useTeamSharingOffered()
+  const shares = offered ? bot.shares : undefined
+  const everyone = useBotTeamEveryone(bot, false)?.on === true && offered
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>

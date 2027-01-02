@@ -6,11 +6,11 @@ import { syncCommandPaletteGutterTarget } from '@/components/ui/command-palette-
 import { useTranslate } from '@/i18n/use-translate'
 import type { PaletteFilterModel } from './palette-filter-options'
 import {
-  EMPTY_PALETTE_FILTER,
-  isPaletteFilterActive,
+  EMPTY_PALETTE_SELECTION,
+  isPaletteSelectionActive,
   togglePaletteFilterValue,
   type PaletteFilterField,
-  type PaletteFilterState
+  type PaletteFilterSelection
 } from './palette-filter'
 
 type Chip = { field: PaletteFilterField; id: string; label: string }
@@ -21,8 +21,8 @@ export default function PaletteFilterChips({
   onFilterChange
 }: {
   model: PaletteFilterModel
-  filter: PaletteFilterState
-  onFilterChange: (next: PaletteFilterState) => void
+  filter: PaletteFilterSelection
+  onFilterChange: (next: PaletteFilterSelection) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const chips = useMemo<Chip[]>(() => {
@@ -36,17 +36,17 @@ export default function PaletteFilterChips({
         id,
         label: hostLabels.get(id) ?? id
       })),
-      ...filter.repoIds.map((id) => ({
+      ...filter.projectKeys.map((id) => ({
         field: 'repository' as const,
         id,
-        label: repositoryLabels.get(id) ?? id
+        label: repositoryLabels.get(id) ?? t('worktreeJumpPalette.filter.projects', 'Projects')
       }))
     ]
-  }, [filter.hostIds, filter.repoIds, model.hosts, model.repositories])
+  }, [filter.hostIds, filter.projectKeys, model.hosts, model.repositories, t])
 
   return (
     // Sidebar-seeded scope is metadata; avoid implying the user chose filters here.
-    <CollapsePresence value={isPaletteFilterActive(filter) ? chips : null} className="shrink-0">
+    <CollapsePresence value={isPaletteSelectionActive(filter) ? chips : null} className="shrink-0">
       {(shownChips) => (
         <div className="pt-2">
           <div
@@ -94,7 +94,7 @@ export default function PaletteFilterChips({
             <button
               type="button"
               onKeyDown={handlePaletteButtonKeyDown}
-              onClick={() => onFilterChange(EMPTY_PALETTE_FILTER)}
+              onClick={() => onFilterChange(EMPTY_PALETTE_SELECTION)}
               className="ml-1 -mr-1.5 shrink-0 rounded-md px-1.5 py-0.5 hover:bg-accent hover:text-foreground"
             >
               {t('worktreeJumpPalette.filter.clearAll', 'Clear all')}

@@ -76,7 +76,7 @@ export function createBotTurnContext(
   recentChats: BotTurnNotes['recentChats'] = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
   turnNote: BotTurnNoteRead = async () => null,
-  currentBot: (botId: string) => BotRulesOwner | null = () => null,
+  currentBot: (botId: string, sessionId: string) => BotRulesOwner | null = () => null,
   turnEndWaitMs?: number,
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
@@ -138,7 +138,7 @@ export function createBotTurnContext(
       resolvedBotTurnRules(
         entry.orcaRules,
         entry.botId,
-        currentBot(entry.botId),
+        currentBot(entry.botId, sessionId),
         currentBotChatApps
       ),
       held,

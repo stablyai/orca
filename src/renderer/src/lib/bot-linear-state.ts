@@ -2,6 +2,7 @@
 // Linear surface for that host (createConnectorHostState).
 import { BOT_LINEAR_OFF, type ConnectorLinearState } from '#shared/connector-bot-linear-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botLinearWorkspaces } from '#shared/bot-types'
 import { botsExpect } from './bot-catalog-snapshot'
@@ -27,6 +28,19 @@ async function askLinear(hostId: ExecutionHostId): Promise<BotLinearView> {
   } catch {
     return { status: 'failed', error: BOT_SLACK_DESKTOP_ERRORS.failed }
   }
+}
+
+/** Whose name the bot works under in that workspace; undefined while its host doesn't say. */
+export function botLinearWorksAs(
+  view: BotLinearView,
+  botId: string,
+  workspaceId: string
+): ConnectorWorksAs | undefined {
+  return view.status === 'ready'
+    ? view.linear.worksAs?.find(
+        (entry) => entry.botId === botId && entry.workspaceId === workspaceId
+      )?.as
+    : undefined
 }
 
 /** Which workspaces are linked, as whom, and installed: what a link or an install changes. */
@@ -55,6 +69,8 @@ const linear = createConnectorHostState<BotLinearView>({
     const linked = new Set(workspaces.map(({ workspaceId }) => workspaceId))
     if (
       workspaces.some(({ installed }) => !installed) ||
+      // The computer's sign-ins change elsewhere, such as in Settings, and show at the next look.
+      view.linear.worksAs?.length ||
       botsExpect(hostId, (bot) =>
         botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
       )

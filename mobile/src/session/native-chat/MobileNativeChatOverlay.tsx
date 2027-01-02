@@ -8,6 +8,7 @@ import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react
 import { StyleSheet, View } from 'react-native'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
+import { useMobileNativeChatStartFailure } from './status/use-mobile-native-chat-start-failure'
 import { useMobileNativeChatDockedTaskList } from './input/tasks/use-mobile-native-chat-docked-task-list'
 import type { MobileNativeChatImageAttachments } from './composer/attachments/use-mobile-native-chat-image-attachments'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
@@ -130,7 +131,7 @@ export function MobileNativeChatOverlayContent({
   )
   const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
   const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
-  const folded = useMobileNativeChatProjection(
+  const projected = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
     [
@@ -140,6 +141,14 @@ export function MobileNativeChatOverlayContent({
       controller.nativeChatItemSource?.sessionId
     ],
     controller.nativeChatShowsCiResultLines
+  )
+  const { rows: folded, startFailure } = useMobileNativeChatStartFailure(
+    projected,
+    session.messages,
+    {
+      structured: controller.nativeChatTurnJournal !== null,
+      failedId: controller.nativeChatStartFailureId
+    }
   )
   const taskList = useMobileNativeChatDockedTaskList(folded, controller.nativeChatTurnJournal)
   const streaming = controller.nativeChatStreamingText ?? null
@@ -375,6 +384,7 @@ export function MobileNativeChatOverlayContent({
                       inputLockReason={inputLockReason}
                       hostOutage={hostOutage}
                       agentInstall={agentInstall}
+                      startFailure={startFailure}
                       sendErrorMessage={
                         continueFailed
                           ? t(

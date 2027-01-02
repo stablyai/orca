@@ -1,5 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
+import { useOpensAgentAt } from '@/lib/bots/use-bot-member-limit'
 import { openOrchestrationWorker } from '@/lib/open-orchestration-worker'
 import { canStopOrchestrationWorker } from '@/lib/stop-orchestration-worker'
 import { sessionWorkerLook } from '@/lib/orchestration-session-worker-status'
@@ -15,6 +16,7 @@ import { WorkerActivityRow } from './WorkerActivityRow'
 export function ChatWorkersActivity(): React.JSX.Element | null {
   const t = useTranslate()
   const { tab, target, workers } = useFocusedChatWorkers(true)
+  const opensAt = useOpensAgentAt(tab?.worktreeId ?? null)
   if (!tab || workers.length === 0) {
     return null
   }
@@ -36,7 +38,8 @@ export function ChatWorkersActivity(): React.JSX.Element | null {
       canStop={canStopOrchestrationWorker(target)}
       target={target}
       onOpen={
-        sessionWorkerNeverStarted(worker)
+        sessionWorkerNeverStarted(worker) ||
+        !opensAt({ worktreeId: worker.worktreeId, sessionId: worker.chatSessionId })
           ? undefined
           : () => openOrchestrationWorker(worker, target)
       }

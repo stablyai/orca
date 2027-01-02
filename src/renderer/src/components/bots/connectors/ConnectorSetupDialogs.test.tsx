@@ -2,10 +2,12 @@
 import { act } from 'react'
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
 // Loaded up front, so the lazy dialog never waits on a slow import.
 import '../google/GoogleHostChoiceDialog'
+import '../plugin-chat/BotPluginSetupDialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
@@ -16,8 +18,11 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { BotWhoCanAskPicker } from '../access/BotWhoCanAskPicker'
+import { BotLarkSetupDialog } from '../lark/BotLarkSetupDialog'
 import { BotSlackCard } from '../slack/BotSlackCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
+import { pluginSetup } from '../plugin-chat/plugin-setup-request'
+import { PluginSetupMount } from '../plugin-chat/PluginSetupMount'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => {
@@ -78,6 +83,113 @@ it('opens the host choice only for the latest Connect Google read', async () => 
   await act(async () => second(noApp))
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+/** The Feishu/Lark setup; its computer leaves each QR code unanswered until `qr` is called. */
+function openLarkSetup() {
+  const sent: { method: string; params: unknown }[] = []
+  const qr: ((reply: unknown) => void)[] = []
+  const call = async ({ method, params }: { method: string; params?: unknown }) => {
+    if (!method.startsWith('bots.lark.')) {
+      throw new Error('test')
+    }
+    sent.push({ method: method.slice('bots.lark.'.length), params })
+    const result =
+      method === 'bots.lark.startQr'
+        ? await new Promise((resolve) => qr.push(resolve))
+        : { ok: false, error: 'network_error' }
+    return { ok: true, result }
+  }
+  vi.stubGlobal('api', { ...window.api, runtime: { ...window.api?.runtime, call } })
+  render(
+    <TooltipProvider>
+      <BotLarkSetupDialog bot={makeBot()} open onOpenChange={() => {}} />
+    </TooltipProvider>,
+    { wrapper: ConfirmationDialogProvider }
+  )
+  const click = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+  return { sent, qr, click }
+}
+
+it('keeps the typed Feishu/Lark keys on the way back, and sends them only to the one picked last', async () => {
+  const { sent, click } = openLarkSetup()
+  const typed = () =>
+    ['App ID', 'App Secret'].map((name) => screen.getByLabelText<HTMLInputElement>(name).value)
+  await click(/^Feishu/)
+  await click('Set up manually')
+  const keys = ['cli_a1b2c3d4e5f60001', 'demo-secret-0001']
+  fireEvent.change(screen.getByLabelText('App ID'), { target: { value: keys[0] } })
+  fireEvent.change(screen.getByLabelText('App Secret'), { target: { value: keys[1] } })
+  await click('Back')
+  await click(/^Lark/)
+  await click('Set up manually')
+  expect(typed()).toEqual(keys)
+  await click('Connect')
+  const logins = sent.filter(({ method }) => method === 'connectManual')
+  expect(logins.map(({ params }) => params)).toEqual([
+    expect.objectContaining({
+      region: 'lark',
+      appId: 'cli_a1b2c3d4e5f60001',
+      appSecret: 'demo-secret-0001'
+    })
+  ])
+})
+
+it('ends a Feishu/Lark QR code that arrives after going back', async () => {
+  const { sent, qr, click } = openLarkSetup()
+  await click(/^Feishu/)
+  await click('Back')
+  const session = { sessionId: 'late', verificationUriComplete: 'https://open.feishu.cn/late' }
+  await act(async () =>
+    qr[0]({
+      ok: true,
+      value: { ...session, region: 'feishu', intervalSec: 5, expiresAt: 4_000_000_000_000 }
+    })
+  )
+  expect(screen.getByRole('button', { name: /^Lark/ })).toBeTruthy()
+  expect(sent).toContainEqual({ method: 'cancelQr', params: { sessionId: 'late' } })
+})
+
+// The setup was open when its bot went on a team: every refused read was asked again, without an end.
+it('stops asking the host once only the owner may connect the app', async () => {
+  const bot = { ...makeBot(), shareViewer: { accountId: 'bo', ownerName: 'Ada', teammates: [] } }
+  const asked: string[] = []
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtime: {
+      call: async ({ method }: { method: string }) => {
+        asked.push(method)
+        return { ok: false, error: { code: 'forbidden', message: 'refused' } }
+      }
+    }
+  })
+  publishBots([bot])
+  render(<PluginSetupMount />, { wrapper: TooltipProvider })
+  const app = { pluginKey: 'samples.acme', app: 'acme', name: 'Acme Chat', fields: [] }
+  const claim = { status: 'pending' as const, accountId: 'acme/7', code: 'pair 482913' }
+  const reads = () => asked.filter((method) => method === 'bots.plugin.claimState').length
+  let setup = 0
+  vi.useFakeTimers()
+  try {
+    act(() => void (setup = pluginSetup.open(bot, { app, accountId: claim.accountId, claim })))
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    expect(screen.getByText(claim.code)).toBeTruthy()
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(reads()).toBe(2)
+    // By hand, without a role: nothing new for them.
+    const byHand = { ...bot.shareViewer, ownerConnects: true as const }
+    act(() => publishBots([{ ...bot, shareViewer: byHand }]))
+    expect(screen.getByText(claim.code)).toBeTruthy()
+    act(() => publishBots([{ ...bot, shareViewer: { ...byHand, role: 'admin' as const } }]))
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(reads()).toBe(2)
+    expect(screen.queryByText(claim.code)).toBeNull()
+    expect(screen.getByText('Only the owner of this bot can connect this app.')).toBeTruthy()
+  } finally {
+    act(() => pluginSetup.close(setup))
+    vi.useRealTimers()
+  }
 })
 
 const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {

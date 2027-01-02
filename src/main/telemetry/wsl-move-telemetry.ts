@@ -103,6 +103,15 @@ export function wslMovePauseReasonProps(
     : {}
 }
 
+/** Which terminal was still open after the pause; nothing for any other reason. */
+function wslMoveLiveTerminalProps(refusal: WslMoveRefusal): Pick<Props, 'live_terminal'> {
+  return refusal.code === 'wsl_move_pause_failed' &&
+    refusal.pauseReason === 'terminals_live' &&
+    refusal.liveTerminal
+    ? { live_terminal: refusal.liveTerminal }
+    : {}
+}
+
 /** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
 export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
   return refusal.code === 'wsl_move_host_unavailable'
@@ -218,6 +227,7 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveLiveTerminalProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
         ...wslMoveChangedPartProps(result),

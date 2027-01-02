@@ -21,6 +21,6 @@ export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
 export type BotDeleted = {
   deleted: boolean
   changed?: BotDeletePlan
-  /** Agents that may still have a copy: it is in use, or couldn't be read or deleted. */
+  /** Only from v1.4.330: agents that may still have a copy. Later hosts say so afterwards (`BotChangeScope`). */
   copiesLeft?: string[]
 }

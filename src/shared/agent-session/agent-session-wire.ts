@@ -366,6 +366,21 @@ export type AgentSessionConversationName = {
   'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused' | 'noPrompt'
 >
 
+/** Where a chat lives (null: not on this computer, or never started) and when its last turn started or
+ *  ended, or its creation before any. A status's `updatedAt` is another clock. */
+export type AgentSessionChatPlace = { workspaceId: string | null; lastUsedAt: number }
+
+/** Where each chat in `conversationNames` lives and when it was last used, for desktop readers. */
+export type AgentSessionChatPlaces = {
+  workspaces: string[]
+  /** Two numbers per note, in order: index into `workspaces` (-1: no place), then `lastUsedAt`.
+   *  Flat because the preload bridge copies every nested array on its own. */
+  positions: number[]
+  /** Which part of a subscription's opening list this is; once the last is in, the list stands for all
+   *  the places there are. Absent on a change sent at any other time, also between two parts. */
+  part?: 'only' | 'first' | 'middle' | 'last'
+}
+
 /** Retain projections after child eviction; idle remains idle. Tabs decide list membership, never this feed. */
 export type AgentSessionStatusEvent =
   | {
@@ -373,11 +388,15 @@ export type AgentSessionStatusEvent =
       sessions: AgentSessionStatusSummary[]
       namingActiveSessionIds?: string[]
       conversationNames?: AgentSessionConversationName[]
+      chatPlaces?: AgentSessionChatPlaces
     }
   | { type: 'status'; session: AgentSessionStatusSummary }
   /** Deleted chats' sessions: readers drop their rows. Older hosts never send it; older readers
    *  ignore the unknown type and keep the rows until they reload. */
-  | { type: 'removed'; sessionIds: string[] }
+  | { type: 'removed'; sessionIds: string[]; deletedSessionIds?: string[] }
+  /** One chat's place after it started or its last turn moved, for desktop readers. It says nothing of
+   *  names or naming. Older hosts never send it; older readers ignore the unknown type. */
+  | ({ type: 'place'; sessionId: string } & AgentSessionChatPlace)
   | { type: 'end' }
 
 // ─── Mutation envelope ──────────────────────────────────────────────────────

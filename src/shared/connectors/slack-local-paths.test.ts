@@ -192,6 +192,35 @@ describe('redactLocalPaths', () => {
   )
 })
 
+describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
+  it.each([
+    [
+      '详情见https://example.com/a，文件在/Users/ada/secret/b.md',
+      '详情见https://example.com/a，文件在b.md'
+    ],
+    ['（https://example.com/a）/home/ada', '（https://example.com/a）~'],
+    [
+      String.raw`「https://example.com/a」はC:\Users\Ada Lovelace\b.md`,
+      '「https://example.com/a」はb.md'
+    ],
+    [
+      '详情见https://example.com/a，日志在/tmp/log.txt，PR是https://github.com/o/r/pull/5',
+      '详情见https://example.com/a，日志在log.txt，PR是https://github.com/o/r/pull/5'
+    ],
+    ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和b.md'],
+    // Read as one path, this would show the second path's account name.
+    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
+  ])('hides a path that follows the punctuation after a URL %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+
+  it('keeps URLs that hold such text, and whole link destinations', () => {
+    const text =
+      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada) https://example.com/a[my docs](         https://example.com/图，一/home/ada)'
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+})
+
 describe('redactLocalPaths with a spaced user-profile name', () => {
   it.each([
     [String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`, 'Saved to secret.txt now'],
@@ -243,6 +272,22 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
       '改了 a.ts、b.ts、c.ts 三个文件'
     ],
     ['代码在 /Users/ada/app，登录/注册没过', '代码在 app，登录/注册没过'],
+    [
+      '代码在 /Users/ada/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html',
+      '代码在 app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html'
+    ],
+    [
+      '/Users/ada/app：修改了src/a.ts、src/b.ts和src/c.ts',
+      'app：修改了src/a.ts、src/b.ts和src/c.ts'
+    ],
+    [
+      '脚本在 /Users/ada/app，先执行../setup.sh，再执行./run.sh',
+      '脚本在 app，先执行../setup.sh，再执行./run.sh'
+    ],
+    [
+      '项目在 /Users/ada/app，打开127.0.0.1:3000/index.html',
+      '项目在 app，打开127.0.0.1:3000/index.html'
+    ],
     ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
     ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看a.ts:12里的登录/注册'],
     [String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`, 'a.md、b.md，登录/注册']
@@ -258,6 +303,8 @@ describe('redactLocalPaths before Chinese and Japanese text', () => {
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
     [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
     ['/Users/ada/报告（终稿）/x.md', 'x.md'],
+    ['见 /Users/ada/客户，机密/计划。旧/x.md，登录/注册没过', '见 x.md，登录/注册没过'],
+    [String.raw`D:\客户、机密\x.md、/tmp/报告：终稿/y.md`, 'x.md、y.md'],
     ['`/Users/ada/v1.0，终稿/x.md`', '`x.md`'],
     ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat x.md`'],
     ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"a.md、x.md"'],

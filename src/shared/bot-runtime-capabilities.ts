@@ -169,6 +169,10 @@ export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v
 // expired at once, so only manual setup is offered there.
 export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
 
+// Host takes `serverAddress` on bots.lark.connectManual; an older host drops it and would send the app
+// secret to the public server, so the field is not offered there.
+export const BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY = 'bots.lark-server-address.v1' as const
+
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
 export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
@@ -257,6 +261,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
   BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
+  BOTS_LARK_SERVER_ADDRESS_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

@@ -40,6 +40,7 @@ import { isAutomationWrite } from '#shared/bots/sharing/member-refused-commands'
 import { savesWhatMembersMayNot, type SavedAutomationFields } from './teammate-automations'
 import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { onlyOwnerConnects } from './bot-share-scoped-view'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
@@ -182,6 +183,10 @@ async function writesHostTabsInOwnHome(
   )
 }
 
+/** Every step of setting up one of these apps. */
+const CONNECTS_CHAT_APP =
+  /^bots\.(telegram\.(startPairing|pollPairing|clearWebhookAndConnect|connectToken|claimState)|lark\.(startQr|pollQr|connectManual|completePairing)|plugin\.(connect|signIn|claimState))$/
+
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
  *  and a shared-agent-only one that names another agent. */
 export function teammateAgentRefusal(
@@ -190,6 +195,12 @@ export function teammateAgentRefusal(
   methodName: string,
   params: unknown
 ): BotShareRefusal | null {
+  if (
+    CONNECTS_CHAT_APP.test(methodName) &&
+    onlyOwnerConnects(context.runtime.parts.bots.records.shareRoles, scope)
+  ) {
+    return 'owner_connects'
+  }
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'
@@ -234,15 +245,6 @@ const MEMBERS_OWN_CHAT: ReadonlySet<string> = new Set([
   'agentSession.queuedMessageDelete'
 ])
 
-/** In a Member's own workspace only, like every write of a tab list. */
-const MEMBERS_OWN_WORKSPACE: ReadonlySet<string> = new Set([
-  'session.tabs.close',
-  'agentSession.reveal',
-  'bots.chat.open',
-  'bots.chat.reset',
-  'bots.session.start'
-])
-
 /** Not for a teammate who only chats, so their `share` refuses them; a Member's are kept to the Home. */
 const MEMBERS_FOLDER_READS: ReadonlySet<string> = new Set([
   'files.listAll',
@@ -275,9 +277,8 @@ function onlyAnAdminMay(
   if (isAutomationWrite(name) && savesWhatMembersMayNot(params as SavedAutomationFields)) {
     return true
   }
-  const elsewhere =
-    scope.viewedBy !== undefined || scope.viewsOwnerList === true || named.person !== undefined
-  if (elsewhere && (MEMBERS_OWN_WORKSPACE.has(name) || writesNamedTabList(name))) {
+  // Somebody else's tabs; in a list of chats or items, `person` only narrows what they may see.
+  if (named.person !== undefined && !name.startsWith('bots.')) {
     return true
   }
   // The talk is theirs to take back or steer, never the files it changed or what it may do unasked.

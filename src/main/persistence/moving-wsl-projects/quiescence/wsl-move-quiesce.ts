@@ -5,6 +5,7 @@ import type {
   WslMoveMissingWorkspaceReason,
   WslMovePauseReason
 } from '#shared/wsl-move/wsl-move-pause-reason'
+import type { WslMoveLiveTerminalKind } from '#shared/wsl-move/wsl-move-live-terminal'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { errorMessage } from '#shared/errors/error-message'
@@ -147,6 +148,7 @@ export type WslMoveQuiesceResult =
       pauseReason?: WslMovePauseReason
       missingWorkspaceReason?: WslMoveMissingWorkspaceReason
       liveSessionIds?: string[]
+      liveTerminal?: WslMoveLiveTerminalKind
       terminalNames?: string[]
       windowTitle?: string
       otherDaemon?: WslMoveOtherDaemon
@@ -275,7 +277,12 @@ async function proveAndRecord(
     const terminalNames = [
       ...new Set(live.flatMap((id) => deps.terminalName?.(decodeSavedLocalPtyId(id)) ?? []))
     ]
-    return refuse({ reason: 'terminals-live', liveSessionIds: [...live], terminalNames })
+    return refuse({
+      reason: 'terminals-live',
+      liveSessionIds: [...live],
+      liveTerminal: 'moved_recorded',
+      terminalNames
+    })
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
@@ -296,6 +303,7 @@ async function proveAndRecord(
     return refuse({
       reason: 'terminals-live',
       liveSessionIds: proof.sessionIds,
+      liveTerminal: proof.liveTerminal,
       terminalNames: proof.terminalNames
     })
   }

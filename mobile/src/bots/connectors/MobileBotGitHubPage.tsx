@@ -11,6 +11,7 @@ import {
   ghSignedOut,
   gitHubLinkedAccounts,
   gitHubUserFor,
+  gitHubWorksAsOf,
   type ConnectorGitHubInstallation,
   type ConnectorGitHubState
 } from '#shared/connector-bot-github-contract'
@@ -38,7 +39,7 @@ import {
 } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage } from './mobile-connector-account-copy'
 import type { PhoneGitHubView } from './use-phone-connector-account'
-import { MobileGhSignedOutLine } from './MobileGhSignedOutLine'
+import { MobileGitHubSignInLine } from './MobileGitHubSignInLine'
 import { GitHubAccountSection, GitHubRepositoriesSection } from './MobileBotGitHubSections'
 import { failToast } from '../../components/feedback/fail-toast'
 
@@ -158,6 +159,7 @@ export function MobileBotGitHubPage(props: {
   const followOn = following !== null && installs === following
   useFollowHost(followOn, github.refresh)
   const accounts = state ? gitHubLinkedAccounts(state) : []
+  const worksAs = gitHubWorksAsOf(state, bot.id)
   const account = state ? gitHubUserFor(state, installation?.installationId) : null
   // A teammate sees the one this org answers as; the rest are the owner's.
   const listed = teammate ? (account ? [account] : []) : accounts
@@ -334,7 +336,9 @@ export function MobileBotGitHubPage(props: {
           { mention: GITHUB_BOT_MENTION, handle: bot.folder }
         )}
       </SettingsNote>
-      {ghSignedOut(state) ? <MobileGhSignedOutLine host={hostName} /> : null}
+      {(worksAs ? ready : ghSignedOut(state)) ? (
+        <MobileGitHubSignInLine worksAs={worksAs} host={hostName} />
+      ) : null}
       {github.view.status === 'failed' ? (
         <SettingsNote error>
           {connectorAccountErrorMessage('github', github.view.error, hostName, t)}

@@ -66,6 +66,8 @@ export type CallOptions = {
   /** A relayed WSL follow-up already waited for the host to wake. */
   wakeBudget?: false
   pairing?: ServerPairing
+  /** Whether a window's own document asked; the core answers a teammate view for nothing else. */
+  fromWindow?: boolean
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
   directSendQueuedAt?: number

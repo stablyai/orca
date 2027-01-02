@@ -894,7 +894,7 @@
       "defaultSurfaceServerDescription": "{{host}} が起動する Agent は、CLI やオーケストレーションワーカーを含め、この既定値を使います。このコンピュータから開く Agent には、このコンピュータの設定を使います。",
       "cliUpdateCheck": {
         "title": "Agent CLI の更新",
-        "description": "セッションの合間に、対応するローカル CLI を更新",
+        "description": "対応する CLI の更新を通知するか自動更新します（macOS、Linux）。その他は手動で更新してください。",
         "keywordCli": "CLI",
         "keywordUpdate": "更新",
         "keywordUpdates": "アップデート",
@@ -2818,7 +2818,6 @@
       "cba0fafda5": "アクティブなページは開いたままになります。リストを再試行するか、ビューを切り替えます。",
       "1468601e7b": "ワークスペースリストでエラーが発生しました。",
       "bdc71dddc9": "アクティブなワークスペースは開いたままになります。リストを再試行するか、ビューを切り替えます。",
-      "c1cf0b0e4a": "ペインを折りたたむ",
       "8504ddf267": "アプリはまだ実行中です。シェルを再試行するか、メニューを使用してクラッシュの詳細を報告します。",
       "df1d56bf87": "ワークスペースシェルでエラーが発生しました。",
       "9e0b441a91": "右サイドバーを切り替えます",
@@ -3745,6 +3744,7 @@
           "registerForWindowsShell": "コマンド プロンプトまたは PowerShell から Orca を使用するには {{path}} を登録してください。",
           "devLauncherOnly": "開発モードでは検証専用の生成されたランチャーを使用します。",
           "differentLauncher": "{{path}} は別のランチャーを指しています。",
+          "failedUpdateCopy": "Orca は、失敗したアップデートで残された一時フォルダーから実行されています。他のターミナルで CLI を使用するには、Orca を再インストールしてください。",
           "launcherMissing": "この Orca ビルドには同梱の CLI ランチャーがありません。",
           "noWslDistro": "利用可能な WSL ディストリビューションがありません。",
           "notOrcaLauncherScript": "{{path}} は存在しますが、Orca のランチャー スクリプトではありません。",
@@ -6071,7 +6071,6 @@
             "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
-            "ac112e9036": "タイトルを削除",
             "f984ab2a30": "ペインのタイトルを削除: {{value0}}",
             "cc5a2dc706": "ペインのタイトルを編集: {{value0}}",
             "7dbbfcbecc": "ペインのタイトル"
@@ -14113,6 +14112,7 @@
           "pathGroup": "スマートフォンがこのコンピュータに到達する方法",
           "anywhereTitle": "Orca Relay",
           "anywhereDescription": "スマートフォンはモバイル回線または任意の Wi‑Fi から接続できます。サインインが必要なのは Relay のみです。",
+          "signedInDescription": "スマートフォンはモバイル回線または任意の Wi‑Fi から接続できます。",
           "relayUnavailable": "このビルドでは Orca Relay を利用できません。LAN をご利用ください。",
           "signInAgain": "再度サインイン",
           "localTitle": "LAN",
@@ -14152,9 +14152,6 @@
           "howToUseDescription": "クリックすると、Linear スキルをインストール済みのリンク済みワークツリー向けのプロンプトをコピーします。",
           "manageConnectionHint": "接続済みの Linear ワークスペースと API キーは次の場所で確認できます：",
           "manageConnectionLink": "連携"
-        },
-        "MobileRelayBetaNotice": {
-          "notice": "Orca Relay はベータ版です。"
         },
         "EditorFontFamilySetting": {
           "description": "エディター、差分、Markdown のコードに適用します。空欄にするとターミナルのフォントを使います。",
@@ -18043,7 +18040,7 @@
           "65b3f2e8bc": "生成中…",
           "27735e5f4e": "ペアリング QR",
           "010dddcf27": "ペアリングコードをコピー",
-          "4c1df4eba7": "スキャンできない場合:",
+          "pasteOnPhone": "Orca Mobile で「コードを貼り付け」をタップしてください。",
           "85067b9e06": "ネットワークインターフェースを更新",
           "dfd2aa9d5d": "ネットワーク",
           "3960f5c339": "ステップ 2/2",
@@ -18070,12 +18067,11 @@
           "d0b52871ce": "スマートフォンはペアリングされています。",
           "051978a785": "スマートフォンはペアリングされています。",
           "pairingQrError": "このペアリングコードを QR コードとして表示できませんでした。代わりに Orca Mobile にコピーしてください。",
-          "directAddressDisclosure": "ローカル接続",
           "directAddressHint": "Wi-Fi や Tailscale 経由の高速なローカル接続を選択できます。外出先でも Relay を引き続き使えます。",
           "noRelayCode": "利用可能なペアリングコードがありません",
           "noPairingCode": "利用可能なペアリングコードがありません",
           "qrSignInRequired": "サインインして Relay ペアリングコードを作成する",
-          "qrRenderFailed": "QR コードを表示できませんでした — 以下のコードをコピーしてください",
+          "qrRenderFailed": "QR コードを表示できませんでした。代わりにペアリングコードをコピーしてください。",
           "qrGeneratePrompt": "続行するにはペアリングコードを生成してください",
           "pairingCodeReady": "ペアリングコードの準備完了",
           "pairThisMac": "この Mac をペアリングします。",
@@ -23927,6 +23923,8 @@
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
       "fork": {
         "action": "この応答から分岐",
+        "lockedAction": "チャットを分岐",
+        "lockedHint": "または、最後の応答から分岐し、新しいチャットでメッセージを送信してください。",
         "pending": "このチャットを分岐中…",
         "checking": "このチャットを分岐できるか確認中…",
         "tooltip": "この応答から分岐します。新しいチャットには、このターンの終わりまでの応答全体が含まれます。",
@@ -25101,7 +25099,10 @@
       "modeLatestStatus": "最新の状況（推奨）",
       "modeFullTranscript": "完全なトランスクリプト",
       "modeFullCost": "時間がかかり、プランや API クレジットを多く消費します。",
-      "startSessionSentence": "セッションを開始"
+      "startSessionSentence": "セッションを開始",
+      "sentShort": "{{agent}} にコンテキストを送信しました",
+      "openWorkspaceNamed": "{{workspace}} を開く",
+      "openWorkspace": "開く"
     },
     "terminalPane": {
       "TerminalContextMenu": {
@@ -27747,7 +27748,8 @@
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
         "laterTitle": "いつでもスレッドビューへ"
       }
-    }
+    },
+    "agentElsewhere": "{{workspace}} 内"
   },
   "editor": {
     "recoveredText": {
@@ -28386,6 +28388,11 @@
       "empty": "サブモジュールに変更はありません",
       "loadFailed": "サブモジュールの変更を読み込めませんでした"
     },
+    "detachedHead": {
+      "sidebarLabel": "分離 HEAD @ {{head}}",
+      "label": "分離 HEAD · {{head}}",
+      "tooltip": "{{head}} にある分離 HEAD"
+    },
     "branchPicker": {
       "switch": "ブランチを切り替え: {{branch}}",
       "search": "ブランチを検索",
@@ -29009,6 +29016,8 @@
         "ownerSilent": "このサインインを開始したデバイスが応答しなくなりました。",
         "superseded": "このホスト上でアカウントが変更されたため、サインインが中止されました。やり直してください。",
         "noPrompt": "サーバーのログインコマンドが1分以内にサインインリンクを表示しませんでした。サーバーの Orca を更新してから、もう一度お試しください。",
+        "addUnsupported": "このサーバーの Orca は古いバージョンのため、ここからアカウントを追加できません。サーバーの Orca を更新するか、サーバーのターミナルで `orca account add` を実行してください。",
+        "reauthUnsupported": "このサーバーの Orca は古いバージョンのため、ここからアカウントを再認証できません。サーバーの Orca を更新するか、アカウントを削除してもう一度追加してください。",
         "failed": "サインインに失敗しました。もう一度お試しください。"
       }
     },
@@ -29803,6 +29812,12 @@
       "updateRuntime": "ワークスペースのリンクを変更するには、リモートランタイムを更新してください",
       "updateRuntimeSafely": "ワークスペースのリンクを安全に変更するには、リモートランタイムを更新してください"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "more": "ほか {{count}} 件",
+      "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
+      "pickFound": "見つかった項目を使うには、それを選んでください。"
+    },
     "activity": {
       "active": "アクティブ",
       "working": "作業中",
@@ -30316,6 +30331,8 @@
       "tabReopenClosed": "閉じたタブを再度開く",
       "tabMoveLeft": "アクティブなタブを左に移動",
       "tabMoveRight": "アクティブなタブを右に移動",
+      "tabFocusNextPane": "次のペインにフォーカス（すべての種類）",
+      "tabFocusPreviousPane": "前のペインにフォーカス（すべての種類）",
       "tabNextSameType": "次のタブ（同じ種類）",
       "tabPreviousSameType": "前のタブ（同じ種類）",
       "tabNextAllTypes": "次のタブ（すべての種類）",
@@ -30406,7 +30423,9 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "chatMoveEarlier": "チャットを前のペインの前に移動",
+      "chatMoveLater": "チャットを次のペインの後ろに移動"
     },
     "group": {
       "global": "グローバル",
@@ -30756,7 +30775,11 @@
         "hostRestarted": "添付ファイルのアップロード中にホストが再起動しました。",
         "overLimit": "「{{fileName}}」は {{fileSize}} で、チャット添付の上限（{{limit}}）を超えています"
       }
-    }
+    },
+    "moveLeft": "チャットを左に移動",
+    "moveRight": "チャットを右に移動",
+    "moveUp": "チャットを上に移動",
+    "moveDown": "チャットを下に移動"
   },
   "runtime": {
     "health": {
@@ -30920,6 +30943,7 @@
         "commentFailed": "コメントを作成できませんでした",
         "projectCreateFailed": "Linear プロジェクトを作成できませんでした",
         "noApiKey": "API キーが保存されていません。",
+        "changedWhileTested": "テスト中にこの Linear 接続が変更されました。",
         "workspaceAuthExpired": "このワークスペースの Linear 認証は期限切れです。",
         "projectNameRequired": "プロジェクト名が必要です",
         "projectIdRequired": "プロジェクト ID が必要です",
@@ -31316,6 +31340,7 @@
         "hostUpdate": "先にホストを更新する必要があります",
         "attemptsExhausted": "何度か試しても完了しませんでした"
       },
+      "openAtLastTry": "前回の試行時、次のターミナルがプロジェクトのフォルダーで開いていました: {{names}}。まだ開いているものがあれば閉じてから、もう一度お試しください。",
       "finishPending": "{{distro}} ホストへの以前の移動はホスト側で完了しています。Orca は再起動時、または「再確認」ですぐに、ここでの処理を完了します。",
       "pathConflict": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: {{path}} はすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
       "pathConflictUnnamed": "{{distro}} ホストへのプロジェクトの移動は一時停止しています: あるプロジェクトがすでに別のプロジェクトとしてホスト上に存在します。いずれかを削除してから「再確認」を選んでください。",
@@ -32508,6 +32533,14 @@
         "title": "{{workspace}} からサインアウトしますか？",
         "one": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。",
         "many": "現在、{{bots}} がそこで応答しています。このワークスペースにもう一度サインインするまで停止します。"
+      },
+      "worksAs": {
+        "account": "このコンピューターの Linear サインインである {{name}} として作業します。",
+        "accountOnHost": "{{host}} の Linear サインインである {{name}} として作業します。",
+        "stopped": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。",
+        "bot": "{{bot}} (via Orca) として作業します。",
+        "stoppedConnect": "{{name}} のサインインが機能しなくなりました。再接続するまで {{bot}} は Linear で作業しません。<action>再接続</action>",
+        "botSignIn": "{{bot}} (via Orca) として作業します。あなたとして作業させるには <action>Linear にサインイン</action> してください。"
       }
     },
     "github": {
@@ -32633,7 +32666,14 @@
         "line": "{{host}} の gh はサインアウトしています。そこで <code>gh auth login</code> を実行してください。",
         "copy": "「{{text}}」をコピー"
       },
-      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ"
+      "repositoryCount_one": "{{accounts}} の {{count}} 個のリポジトリ",
+      "worksAs": {
+        "account": "{{host}} の gh にサインインしている @{{name}} として作業します。",
+        "app": "orca-bots として作業します。あなたとして作業させるには、{{host}} で <code>gh auth login</code> を実行してください。",
+        "appNoGh": "orca-bots として作業します。プルリクエストを作成するには、{{host}} に gh が必要です。",
+        "copy": "「{{text}}」をコピー",
+        "thisComputer": "このコンピュータ"
+      }
     },
     "upcoming": {
       "empty": "チャットで {{name}} に、スケジュールやイベント発生時に何かを実行するよう頼んでください。",
@@ -33639,6 +33679,7 @@
       "markUnread": "未読にする",
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
+      "noLongerShared": "共有は解除されました",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -34541,7 +34582,13 @@
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
       "reachChatApp": "このチャットアプリに {{name}} として投稿",
-      "reachTeams": "{{name}} として Microsoft Teams に投稿"
+      "reachTeams": "{{name}} として Microsoft Teams に投稿",
+      "controlBriefOwnName": "アクセスを許可した人は {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
+      "controlBriefIfAddedOwnName": "追加した人は誰でも {{service}} で {{name}} に、ボット自身の名前で作業させることができます。",
+      "reachOwnName": "{{service}} で {{name}} として作業する",
+      "controlBriefAsApp": "アクセスを許可した人は GitHub で {{name}} に orca-bots として作業させることができます。",
+      "controlBriefIfAddedAsApp": "追加した人は誰でも GitHub で {{name}} に orca-bots として作業させることができます。",
+      "reachGitHubAs": "{{account}} として GitHub でコメント、レビュー、プッシュをする"
     },
     "accessRequest": {
       "toast": "{{person}} が {{name}} へのアクセスをリクエストしました",
@@ -34576,6 +34623,7 @@
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
       "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
+      "ownerConnects": "このアプリを接続できるのはこのボットのオーナーだけです。",
       "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
@@ -35260,6 +35308,7 @@
         "ownChats": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャットを持てます。",
         "ownWorkspace": "{{owner}} さんのアカウントを使って、{{owner}} さんのコンピュータ上に自分専用のチャット、ターミナル、ブラウザタブを持てます。",
         "everyoneSeesChats": "アクセスできる全員が {{name}} のすべてのチャットを見られます。",
+        "membersSeeOwnChats": "{{name}} を変更できる人はすべてのチャットを見られます。それ以外の人に見えるのは自分のチャットだけです。",
         "pausesThere": "そのコンピュータがオフの間は一時停止します。"
       },
       "shareBot": "ボットを共有…",
@@ -35508,7 +35557,7 @@
       "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
       "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
       "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
-      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルのいずれかを別のプログラムがまだ開いている可能性があるため、何も削除されていません。そのプログラムを閉じてから、もう一度お試しください。",
       "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
@@ -35858,6 +35907,10 @@
       },
       "teammate": "チームメイト",
       "everyone": {
+        "offTitle": "{{team}} の全員のアクセス権をオフにしますか？",
+        "offTitleUnnamed": "チーム全員のアクセス権をオフにしますか？",
+        "offBody": "全員が {{agent}} へのアクセス権を失います。このコンピュータ上の各自のワークスペースは閉じられ、各自のために作成したオートメーションは一時停止されます。チャットは残ります。個別に追加した人のアクセス権はそのままです。",
+        "offConfirm": "オフにする",
         "title": "チーム全員",
         "tooMany": "{{team}} は人数が多すぎます。ボットを共有できるのは {{max}} 人までです。",
         "paused": "現在、Orca が {{team}} のメンバーを確認できないため、一時停止中です。",
@@ -36001,7 +36054,8 @@
       "tab": "メンバー",
       "search": "メンバーを検索",
       "youOwner": "自分 · オーナー",
-      "viewTabs": "タブを表示",
+      "lastChat": "最後のチャット: {{when}}",
+      "notOpened": "{{name}} をまだ開いていません",
       "removeAccess": "アクセス権を削除…",
       "noMatch": "一致するメンバーはいません。",
       "newSinceLooked": "前回確認以降の新着",
@@ -36010,7 +36064,11 @@
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
       "backTip": "戻る（Esc）",
-      "title": "メンバー"
+      "title": "メンバー",
+      "workspaceFailed": "{{name}} さんのワークスペースを読み込めませんでした。戻ってもう一度開いてください。",
+      "workspaceLoading": "{{name}} さんのワークスペースを読み込み中…",
+      "workspaceNoHome": "{{name}} さんにはまだホームチャットがありません。本人が {{bot}} を開くと開始されます。",
+      "workspaceNoTabs": "{{name}} さんが開いているタブはありません。"
     },
     "offline": "オフライン",
     "telegram": {
@@ -36125,11 +36183,9 @@
         "copyAdminLink": "管理者承認リンクをコピー",
         "checkAgain": "再確認",
         "useQrInstead": "代わりに QR コードを使用",
-        "step1Title": "Feishu または Lark を選択",
         "step2Title": "{{service}} で QR コードをスキャン",
         "manualShort": "手動で設定",
         "openInBrowser": "ブラウザで開く",
-        "showQr": "QR コードを表示",
         "tryIt": "{{service}} で試す",
         "tryItDm": "{{name}} にダイレクトメッセージ",
         "tryItGroup": "または {{name}} が参加しているグループでメンション",
@@ -36167,38 +36223,30 @@
       },
       "manual": {
         "devConsole": "{{service}} Developer Console を開く",
-        "step1Tail": "<strong>Create Custom App</strong> をクリックして名前を <strong>{{name}}</strong> にするか、既存のアプリを使ってください。",
-        "step2": "<strong>Add Features</strong> で <strong>Bot</strong> を有効にします。<strong>Permissions & Scopes</strong> で次の権限 JSON を一括インポートしてください：",
-        "copyPermissions": "権限 JSON をコピー",
-        "step3": "<strong>Credentials & Basic Info</strong> で <strong>App ID</strong> と <strong>App Secret</strong> を下に貼り付け、<strong>接続</strong> をクリックしてください。",
-        "back": "戻る",
         "appId": "App ID",
         "appSecret": "App Secret",
         "secretPlaceholder": "App Secret を貼り付け",
-        "storageNote": "{{host}} に保存され、Orca Cloud には送信されません。接続後、残りのコンソール手順が表示されます。",
         "connect": "接続",
         "copyPairingCode": "ペアリングメッセージをコピー",
         "appIdPlaceholder": "cli_…",
         "pairingPrompt": "アプリの所有者であることを確認するため、{{service}} で {{name}} にこのメッセージをダイレクトメッセージで送信してください。",
         "updateStorageNote": "{{host}} に保存され、Orca Cloud には送信されません。",
         "saveAndReconnect": "保存して再接続",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> を開き、新しい <strong>App Secret</strong> を下に貼り付けてください。別のアプリを使う場合は、このコネクターを削除してもう一度設定してください。"
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> を開き、新しい <strong>App Secret</strong> を下に貼り付けてください。別のアプリを使う場合は、このコネクターを削除してもう一度設定してください。",
+        "serverLabel": "{{service}} のアドレス（任意）",
+        "serverHint": "セルフホストの {{service}} 用：Developer Console のアドレス。{{site}} を使う場合は空のままにします。",
+        "serverUnreachable": "{{address}} で {{service}} サーバーが応答しませんでした。アドレスとネットワークを確認してください。",
+        "serverCertificate": "{{host}} は {{address}} の証明書を信頼していません。会社の証明書をインストールしてから、もう一度お試しください。",
+        "serverNeedsUpdate": "セルフホストの {{service}} には新しい Orca が必要です。{{host}} の Orca を更新してください。",
+        "serverOf": "{{service}} のアドレス：{{address}}"
       },
       "manualFinish": {
         "title": "{{service}} で完了する",
         "connectedLine": "接続済み · 永続接続が有効です",
-        "step1": "<strong>Events & Callbacks → Event configuration：</strong>Subscription mode を <strong>Receive events through persistent connection</strong> に設定し、<strong>Verify</strong> と <strong>Save</strong> をクリックしてください。",
-        "step2": "<strong>Add Events：</strong>メッセージイベントを追加します",
-        "copyMessageEvent": "im.message.receive_v1 をコピー",
-        "step2Hint": "Messenger タブ →「Message received」を選ぶか、名前で検索してください。",
-        "step3": "<strong>Callback configuration：</strong>永続接続を選択して <strong>Save</strong> し、次を追加してください",
-        "copyCallbackEvent": "card.action.trigger をコピー",
-        "step4": "<strong>Version Management & Release：</strong>バージョンを作成して公開してください。",
-        "step5": "テストのため <strong>{{service}} で {{name}} に DM</strong> を送信してください。",
-        "step5Pairing": "アカウントを確認・連携するため、このコードを添えて <strong>{{service}} で {{name}} に DM</strong> を送信してください。",
         "waiting": "最初のメッセージを待機中…",
         "openConsole": "{{service}} コンソールを開く",
-        "newCodeSoon": "新しいコードがまもなくここに表示されます。"
+        "newCodeSoon": "新しいコードがまもなくここに表示されます。",
+        "socketWaitingLine": "キーを確認しました · {{address}} とのライブ接続を待機中"
       },
       "region": {
         "feishu": "Feishu（中国本土）",
@@ -36272,6 +36320,27 @@
         "planLimitReached": "{{service}} のプラン上限に達しました",
         "planLimitDetail": "会社の {{service}} プランで今月使えるアプリ利用枠が残っていません。",
         "openAdmin": "{{service}} の管理画面を開く"
+      },
+      "steps": {
+        "createTitle": "アプリを作成",
+        "openConsole": "コンソールを開く",
+        "create": "<strong>Create Custom App</strong> を選び、<strong>Add Features</strong> で <strong>Bot</strong> を追加します。",
+        "permissionsTitle": "権限を追加",
+        "copyPermissions": "権限をコピー",
+        "permissions": "<strong>Permissions & Scopes</strong> の <strong>Batch import/export scopes</strong> に貼り付けます。",
+        "keysTitle": "キーを貼り付け",
+        "keys": "<strong>Credentials & Basic Info</strong> にあります。{{host}} だけに保存されます。",
+        "eventsTitle": "メッセージを受信",
+        "copyEvent": "イベントをコピー",
+        "events": "<strong>Events & Callbacks</strong> で <strong>Receive events through persistent connection</strong> を選び、<strong>Verify</strong> と <strong>Save</strong> をクリックします。<strong>Add Events</strong> で <strong>{{event}}</strong> を検索します。",
+        "callbackTitle": "ボタンを有効にする",
+        "copyCallback": "コールバックをコピー",
+        "callback": "<strong>Callback configuration</strong> で永続接続を選んで <strong>Save</strong> をクリックし、<strong>{{callback}}</strong> を追加します。",
+        "publishTitle": "アプリを公開",
+        "publish": "<strong>Version Management & Release</strong> でバージョンを作成して公開します。",
+        "testTitle": "{{name}} にメッセージを送信",
+        "pairTitle": "{{service}} で {{name}} にこのメッセージを送信",
+        "copyMessage": "メッセージをコピー"
       }
     },
     "toolOauth": {
@@ -36282,7 +36351,8 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} のコンピュータはオフラインです",
-      "unshared": "この Agent の共有は解除されました。"
+      "unshared": "この Agent の共有は解除されました。",
+      "removeEnded": "{{bot}} を削除"
     },
     "windowMenu": {
       "busy": "ボットはすでにウィンドウ間で移動中です。",
@@ -36628,7 +36698,8 @@
         "title": "Teams で {{name}} を更新",
         "how": "Teams にはまだ古い名前が表示されています。Teams 管理者がこのファイルで更新します。",
         "message": "Teams 管理センターでアシスタント {{name}} を更新してください。「アプリを管理」で開き、「ファイルのアップロード」を選んで、添付のファイルを指定してください。",
-        "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。"
+        "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。",
+        "files": "ダイレクトメッセージで {{name}} にファイルを送るには、まず管理者が Teams で更新し、その後それぞれの人が自分のチャットで「今すぐ更新」を押します。"
       },
       "unreadable": {
         "team": "{{name}} は {{team}} の以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。",
@@ -36644,7 +36715,8 @@
     "member": {
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
-      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。",
+      "teamOwnerLeft": "{{owner}} さんは {{team}} のメンバーではなくなったため、現在 {{bot}} を使えません。"
     },
     "delete": {
       "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
@@ -36658,6 +36730,43 @@
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
       "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
       "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
+    },
+    "wish": {
+      "you": "あなた",
+      "about": "{{what}}（{{name}} の依頼）",
+      "working": "{{name}} が作業中",
+      "saving": "保存されたかどうか、Orca ではまだ確認できません",
+      "approvedBy": "{{name}} が承認しました",
+      "declinedBy": "{{name}} が拒否しました",
+      "both": "両方（{{bot}} が 1 つにまとめます）",
+      "unchangedLines": "変更のない {{count}} 行を表示",
+      "soul": "ソウル",
+      "memory": "メモリー",
+      "listConflict": "{{file}} の競合: {{title}}",
+      "list": "{{file}}: {{title}}",
+      "askSeveral": "この変更を行いますか？",
+      "askChange": "この行を変更しますか？",
+      "askRemember": "これを記憶しますか？",
+      "askForget": "これを忘れますか？",
+      "askAdd": "この行を追加しますか？",
+      "askRemove": "この行を削除しますか？",
+      "somebody": "誰か",
+      "approve": "承認",
+      "decline": "拒否",
+      "wantedBy": "{{name}} の希望",
+      "there": "これはすでに保存済みです。",
+      "close": "閉じる",
+      "unread": "現在 {{file}} を読み取れません。",
+      "lineGone": "この行はその後変更されたか、削除されました。",
+      "askGone": "どうしますか？",
+      "todayFor": "現在の {{file}}（{{name}} の希望を承認済み）",
+      "conflict": "{{name}} の提案は、{{other}} がその後行った変更と競合しています。",
+      "original": "元の行",
+      "askConflict": "どちらを残しますか？",
+      "theirs": "{{name}} のバージョン",
+      "wordsGo": "{{name}} の「{{words}}」はなくなります。",
+      "today": "現在の行",
+      "declines": "{{name}} の要望は拒否されます。"
     }
   },
   "speechModelUpdate": {
@@ -36827,7 +36936,16 @@
     "unconfirmed": "未確認",
     "loading": "読み込み中…",
     "choose": "選択…",
-    "automaticHelp": "セッションの合間に対応する CLI を更新",
+    "automaticHelp": "対応する CLI を更新します。その他は手動で更新してください。",
+    "automaticDefaultHelp": "Claude Code を更新します。さらに追加するには、もう一度選択してください。",
+    "autoHelpLabel": "Agent CLI の自動更新について",
+    "autoHelpTitle": "「自動更新」の対象",
+    "autoHelpScope": "ペアリング済みのサーバーを含め、macOS と Linux でセッションの合間に実行されます。",
+    "autoHelpDefaultLabel": "デフォルト",
+    "autoHelpDefaultBody": "ネイティブインストールの Claude Code。",
+    "autoHelpExplicitLabel": "「自動更新」を選択した後",
+    "autoHelpExplicitBody": "検証済みの OpenCode 2 のインストール、macOS の Claude Code アプリバンドル、Apple シリコン搭載 Mac で npm を使って ~/.local にインストールした Codex も対象です。",
+    "autoHelpManualNote": "その他の CLI、パッケージマネージャーによるその他のインストール、Windows 上のインストールは手動で更新してください。",
     "automaticOnceChosen": "自動的に更新するには、設定で「{{mode}}」をもう一度選択してください: {{clis}}",
     "veto": "{{host}} では自動更新を利用できません",
     "saved": "保存済み",
@@ -37991,9 +38109,7 @@
     "alreadyOpen": "このファイルはそのワークスペースですでに開いています。",
     "failed": "タブをそのワークスペースに移動できませんでした。",
     "otherHost": "タブを移動できるのは同じホスト上のワークスペース間だけです。",
-    "menuItem": "ワークスペースへ移動…",
-    "title": "タブをワークスペースへ移動",
-    "description": "同じホスト上のワークスペースを選択してください。"
+    "menuItem": "ワークスペースへ移動"
   },
   "pullRequestSidebar": {
     "changes": "変更点",
@@ -38010,6 +38126,16 @@
     "statusRefreshFailed": "ステータスを更新できませんでした",
     "writePermissionDenied": "この {{review}} を変更する権限がありません。",
     "writeUnreachable": "{{host}} に接続できません。",
-    "writeFailureDetails": "詳細"
+    "writeFailureDetails": "詳細",
+    "branchNotCheckedOut": "このブランチはここではチェックアウトされていません。",
+    "convertToDraft": "下書きに変換",
+    "fixChecks": "チェックを修正",
+    "inMergeQueue": "マージキュー内で待機中",
+    "leaveQueue": "キューから外す",
+    "moreConflictingFiles": "ほか {{count}} 件",
+    "queued": "キュー待ち",
+    "readyForReview": "レビュー可能にする",
+    "resolveComments": "コメントを解決",
+    "resolveConflicts": "競合を解決"
   }
 }

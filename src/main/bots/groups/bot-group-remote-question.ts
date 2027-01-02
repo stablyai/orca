@@ -10,14 +10,18 @@ import { replaceImageReferences } from '#shared/native-chat/attachments/native-c
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../../runtime/orchestration/db/generated-id'
+import { knownAttachmentPaths } from './bot-group-attachments'
 import { maskStorePaths } from './bot-group-store-path-mask'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // What a remote group member is asked, fixed when the post is stored.
 
+/** Writes the words of one ask, from the room as it was when the post was stored. */
+export type RemoteAskBody = (ensureHost: () => Promise<unknown>) => Promise<string>
+
 /** A post to a room with remote members: one ask per remote member it reaches, and the words each
- *  is sent with, fixed now as a local member's are. Every such post carries its (maybe empty) asks,
- *  which marks it as posted where those members could be asked. */
+ *  is sent with, from the history read now as a local member's are. Every such post carries its
+ *  (maybe empty) asks, which marks it as posted where those members could be asked. */
 export function remoteAsksFor(
   group: Pick<BotGroup, 'remoteMembers'>,
   audience: readonly string[],
@@ -27,11 +31,11 @@ export function remoteAsksFor(
   groupName: string,
   /** Finds a post older than `history`. */
   postOf: (id: string) => BotGroupMessage | null
-): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
+): { asks: BotGroupRemoteAsk[]; bodies: Map<string, RemoteAskBody> } | null {
   if (!group.remoteMembers?.length) {
     return null
   }
-  const bodies = new Map<string, string>()
+  const bodies = new Map<string, RemoteAskBody>()
   const asks = group.remoteMembers.flatMap((member): BotGroupRemoteAsk[] => {
     if (!audience.includes(botGroupRemoteKey(member))) {
       return []
@@ -45,7 +49,9 @@ export function remoteAsksFor(
       ]
     }
     const visible = remoteVisibleHistory(history, member, postOf)
-    bodies.set(requestId, remoteQuestionBody(groupName, member, post, visible, completed))
+    bodies.set(requestId, (ensureHost) =>
+      remoteQuestionBody(groupName, member, post, visible, completed, ensureHost)
+    )
     return [ask]
   })
   return { asks, bodies }
@@ -54,22 +60,24 @@ export function remoteAsksFor(
 /** What a remote member is sent: the post and the room history since it was last asked, as quoted
  *  data. Posts an older build of Orca made here, which never asked it, are left out, and so are
  *  images and this computer's file paths. */
-function remoteQuestionBody(
+async function remoteQuestionBody(
   groupName: string,
   member: BotGroupRemoteMember,
   post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
   history: readonly BotGroupMessage[],
-  completed: ReadonlyMap<string, string>
-): string {
-  const context = maskLocalReferences(
+  completed: ReadonlyMap<string, string>,
+  ensureHost: () => Promise<unknown>
+): Promise<string> {
+  const context = await maskLocalReferences(
     botGroupContext(
       history.map(({ images: _images, ...message }) => message),
       completed,
       { remoteKey: botGroupRemoteKey(member) }
-    )
+    ),
+    ensureHost
   )
   const images = post.images?.length ?? 0
-  const words = maskLocalReferences(post.text)
+  const words = await maskLocalReferences(post.text, ensureHost)
   const instruction = words
     ? `Original human instruction (room message ${post.id}):\n${words}`
     : `Original human instruction (room message ${post.id}):\n(Attached images only.)`
@@ -102,14 +110,21 @@ export function remoteVisibleHistory(
 }
 
 /** This computer's image and attachment-store paths mean nothing elsewhere and reveal its files. */
-function maskLocalReferences(words: string): string {
+async function maskLocalReferences(
+  words: string,
+  ensureHost: () => Promise<unknown>
+): Promise<string> {
   return maskStorePaths(
     replaceImageReferences(words, () => '[image]'),
-    '[image]'
+    '[image]',
+    await knownAttachmentPaths(words, ensureHost)
   )
 }
 
-export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
-  const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
+export async function remoteQuestionSummary(
+  message: Pick<BotGroupMessage, 'text'>,
+  ensureHost: () => Promise<unknown>
+): Promise<string> {
+  const line = (await maskLocalReferences(message.text, ensureHost)).replace(/\s+/g, ' ').trim()
   return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

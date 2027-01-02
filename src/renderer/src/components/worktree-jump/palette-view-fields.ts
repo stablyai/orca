@@ -52,7 +52,8 @@ export function pickPaletteViewFields({
     selectedItemId: localState.selectedItemId,
     explicitSelectionRef: localState.explicitSelectionRef,
     filterSelection: localState.filterSelection,
-    setFilter: localState.setFilter,
+    setFilter: (next: typeof filter.picker.selection) =>
+      localState.setFilter(filter.picker.change(next)),
     dialogElement: localState.dialogElement,
     listRef: localState.listRef,
     inputRef: localState.inputRef,
@@ -64,7 +65,7 @@ export function pickPaletteViewFields({
     repoByHostIdentity: filter.repoByHostIdentity,
     hostOptions: filter.hostOptions,
     filterModel: filter.filterModel,
-    filter: filter.filter,
+    filter: filter.picker.selection,
     filterActive: filter.filterActive,
     hostFilterActive: filter.hostFilterActive,
     hasQuery: worktrees.hasQuery,

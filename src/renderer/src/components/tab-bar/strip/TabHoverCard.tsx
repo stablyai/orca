@@ -70,6 +70,17 @@ export function TabHoverCard({
       <TooltipTrigger
         asChild
         data-tab-preview-id={id}
+        onPointerOut={(event) => {
+          // Leaving an open child hint for its own tab does not re-enter the tab trigger.
+          if (
+            event.target !== event.currentTarget &&
+            event.target instanceof Element &&
+            event.target.matches('[data-slot="tooltip-trigger"][data-state$="-open"]') &&
+            previewAt(event.relatedTarget) === id
+          ) {
+            select(id)
+          }
+        }}
         onPointerLeave={(event) => {
           const next = event.relatedTarget
           if (!open || event.buttons !== 0) {

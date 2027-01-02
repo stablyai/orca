@@ -86,6 +86,8 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
   }, [visible, hostId, client])
   const ready =
     taskUiReady && Boolean(draft.siteUrl.trim() && draft.email.trim() && draft.apiToken.trim())
+  const dirty =
+    draft.siteUrl.trim() !== '' || draft.email.trim() !== '' || draft.apiToken.trim() !== ''
   const close = () => {
     if (!connecting) {
       jiraAccountBindingRef.current = null
@@ -158,7 +160,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     )
   }
   return (
-    <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
+    <BottomDrawer visible={visible} dismissible={!connecting && !dirty} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
         leading={{
