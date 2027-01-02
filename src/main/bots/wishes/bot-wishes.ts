@@ -41,9 +41,9 @@ export class BotWishes {
     private readonly deps: {
       store: BotWishStore
       bots: () => readonly Bot[]
-      fs: Pick<BotHomeFilesystem, 'readText' | 'fileMissing'>
+      fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
-      soul: Pick<BotSoulRecord, 'replace'>
+      soul: Pick<BotSoulRecord, 'wrote'>
       changed: (botId: string) => void
       onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
@@ -281,8 +281,15 @@ export class BotWishes {
     const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
-        const soulBy = { kind: 'wish', id: wish.id } as const
-        return !!bot && (await this.deps.soul.replace(bot, text.before, text.after, soulBy))
+        if (!bot) {
+          return false
+        }
+        try {
+          return await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after)
+        } finally {
+          // Also after a failure, which can come once the text is in place.
+          this.deps.soul.wrote(bot.id, botHomeFolder(bot), { kind: 'wish' }, text)
+        }
       }
       const author = {
         kind: 'owner',

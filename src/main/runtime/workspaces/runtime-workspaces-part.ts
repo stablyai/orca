@@ -4,6 +4,7 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-i
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { currentRpcCallRecord } from '../rpc/callers/active-call'
 import { botHomeEditorSave } from '../../bots/soul-memory/bot-memory-editor-save'
 import { botsRootFolder, localBotHomeFilesystem } from '../../bots/workspaces/bot-home'
 import { RuntimeRemoteFetchController } from '../repositories/runtime-remote-fetch-controller'
@@ -78,7 +79,8 @@ export class RuntimeWorkspacesPart implements RuntimeWorkspaces {
       botsRoot: botsRootFolder,
       fs: localBotHomeFilesystem,
       record: records.memory,
-      soul: records.soul
+      soul: records.soul,
+      byTeammate: currentRpcCallRecord()?.teammate !== undefined
     })
   }
 

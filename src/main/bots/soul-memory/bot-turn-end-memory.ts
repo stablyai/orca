@@ -13,6 +13,7 @@ import {
   isEmptyBotMemoryChange,
   onlyBotMemoryFactsChanged
 } from '#shared/bot-memory-lines'
+import { endedChatTurnRow } from '../../external-conversations/external-conversation-turn-opener'
 import type { TurnEndedRows } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   type BotMemoryTopics,
@@ -56,7 +57,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
-  soul: Pick<BotSoulRecord, 'version' | 'found' | 'isNew'>
+  soul?: Pick<BotSoulRecord, 'look' | 'wrote'> | undefined
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -194,14 +195,14 @@ export function endBotTurnMemory(
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
         }
-        const soulVersion = soul.version(entry.botId)
-        const soulNow = edited ? await fs.readText(join(entry.folder, 'SOUL.md')) : null
-        if (
-          soulNow !== null &&
-          soul.isNew(entry.botId, soulNow) &&
-          (writtenHomeFileText(ended, entry.folder, 'SOUL.md') || (await alone()))
-        ) {
-          soul.found(entry.botId, soulNow, { kind: 'chat', sessionId }, soulVersion)
+        if (soul && edited) {
+          // Only its edit of the file is proof: another program may have written it meanwhile.
+          if (writtenHomeFileText(ended, entry.folder, 'SOUL.md')) {
+            const turnItemId = (await alone()) ? endedChatTurnRow(items, turnId)?.itemId : undefined
+            soul.wrote(entry.botId, entry.folder, { kind: 'chat', sessionId, turnItemId })
+          } else {
+            soul.look(entry.botId, entry.folder)
+          }
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from

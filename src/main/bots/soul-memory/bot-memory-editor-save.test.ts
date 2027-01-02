@@ -17,7 +17,6 @@ import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botHomeEditorSave } from './bot-memory-editor-save'
 import { NO_BOT_MEMORY_HISTORY } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
-import { BotSoulRecord } from './bot-soul-record'
 
 const { readdir, realpath } = vi.hoisted(() => ({ readdir: vi.fn(), realpath: vi.fn() }))
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -39,7 +38,7 @@ const host = (botsRoot: string) => {
       botsRoot: () => botsRoot,
       fs: localBotHomeFilesystem,
       record: { change, started: () => {} },
-      soul: new BotSoulRecord(localBotHomeFilesystem)
+      soul: { wrote: () => {} }
     }
   }
 }

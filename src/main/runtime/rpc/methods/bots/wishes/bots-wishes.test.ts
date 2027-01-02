@@ -13,7 +13,6 @@ import {
 } from '../../../../../bots/soul-memory/bot-memory-history'
 import { BotShareRoles, TEAM_UNREAD_PAUSE_MS } from '../../../../../bots/team-share/bot-share-roles'
 import { tellBotWish } from '../../../../../bots/wishes/bot-wish-mail'
-import { BotSoulRecord } from '../../../../../bots/soul-memory/bot-soul-record'
 import { BotWishStore, type StoredWish } from '../../../../../bots/wishes/bot-wish-store'
 import { BotWishes } from '../../../../../bots/wishes/bot-wishes'
 import { botHomeFolder, localBotHomeFilesystem } from '../../../../../bots/workspaces/bot-home'
@@ -124,7 +123,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
       }
     },
     memory,
-    soul: new BotSoulRecord(localBotHomeFilesystem),
+    soul: { wrote: () => {} },
     changed: () => {},
     onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',

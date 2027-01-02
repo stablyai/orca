@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
-import { SOUL, bot, edits, said } from './bot-memory-provenance.test-fixture'
-import { BotSoulRecord } from './bot-soul-record'
+import { FOLDER, SOUL, bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { BotSoulRecord, SOUL_SETTLES_MS, type BotSoulAuthor } from './bot-soul-record'
 
 describe('a chat hears of MEMORY.md edited outside it', () => {
   const OLD = '# Memory\n- 2026-11-01 owner fact\n'
@@ -48,59 +48,87 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
     }
   )
 
-  it('tells who changed SOUL.md, and never the bot for what somebody else did', async () => {
-    const { conversation, editorSave, soulChanges, writeSoul } = bot(OLD)
-    const chat = conversation('s1')
-    await chat.started()
-    writeSoul('By the bot.')
-    await chat.ended(said('hi'), edits('By the bot.', SOUL))
-    await chat.started()
-    writeSoul('By its shell.')
-    await chat.ended(said('again'), shellAppend)
-    await chat.started()
-    const saved = await editorSave(SOUL)
-    writeSoul('By the owner.')
-    saved?.('By the owner.')
-    writeSoul('By another program.')
-    // This turn changed nothing itself.
-    await chat.ended(said('what now?'))
-    await chat.started()
-    expect(soulChanges).toEqual([
-      ['Be brief.', 'By the bot.', 'chat'],
-      ['By the bot.', 'By its shell.', 'chat'],
-      ['By its shell.', 'By the owner.', 'editor'],
-      ['By the owner.', 'By another program.', 'outside']
-    ])
+  it('names somebody for a change of SOUL.md only where their one save is all of it', async () => {
+    vi.useFakeTimers()
+    try {
+      const { conversation, editorSave, soulChanges, writeSoul } = bot(OLD)
+      const settle = () => vi.advanceTimersByTimeAsync(SOUL_SETTLES_MS)
+      const chat = conversation('s1')
+      await chat.started()
+      await settle()
+      writeSoul('By the bot.')
+      await chat.ended(said('hi'), edits('By the bot.', SOUL))
+      await settle()
+      await chat.started()
+      writeSoul('By a shell.')
+      await chat.ended(said('again'), shellAppend)
+      await settle()
+      const saved = await editorSave(SOUL)
+      writeSoul('By a person.')
+      // Its turn start is faster than the save's own word.
+      await chat.started()
+      saved?.('By a person.')
+      await settle()
+      expect(soulChanges).toEqual([
+        ['Be brief.', 'By the bot.', 'chat'],
+        ['By the bot.', 'By a shell.', undefined],
+        ['By a shell.', 'By a person.', 'editor']
+      ])
+
+      // A person and the bot in one turn: whose line is whose is not known.
+      const both = await editorSave(SOUL)
+      writeSoul('By a person and the bot.')
+      await chat.ended(said('add yours'), edits('and the bot', SOUL))
+      both?.('By a person')
+      await settle()
+      expect(soulChanges.slice(3)).toEqual([
+        ['By a person.', 'By a person and the bot.', undefined]
+      ])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
-  it('makes no change of SOUL.md out of a read older than a save', async () => {
-    const disk = { text: 'Old.' }
-    let landed = Promise.resolve()
-    const soul = new BotSoulRecord({
-      replaceText: async (_path, _before, after) => {
-        disk.text = after
-        await landed
-        return true
-      }
-    })
-    const changes: [string, string, string][] = []
-    soul.onChanged(({ before, after, by }) => void changes.push([before, after, by.kind]))
-    const outside = { kind: 'outside' } as const
-    const home = { id: 'b', folder: 'scout' }
-    soul.started('b', 'Old.')
-    const before = soul.version('b')
-    const save = Promise.withResolvers<void>()
-    landed = save.promise
-    const saving = soul.replace(home, 'Old.', 'Approved.', { kind: 'wish', id: 'w' })
-    const during = soul.version('b')
-    soul.found('b', disk.text, outside, during)
-    save.resolve()
-    await saving
-    soul.found('b', 'Old.', outside, before)
-    soul.found('b', 'Approved.', outside, during)
-    soul.started('b', 'Old.')
-    soul.found('b', 'Approved.', outside, soul.version('b'))
-    expect(changes).toEqual([['Old.', 'Approved.', 'wish']])
+  it('makes one change of SOUL.md out of one save, and none of a bot no team hears of', async () => {
+    vi.useFakeTimers()
+    try {
+      let text: string | null = 'Old.'
+      let audit: { team: string; by: object } | undefined = { team: 'k1', by: {} }
+      const fs = { readText: vi.fn(async () => text), fileMissing: async () => text === null }
+      const soul = new BotSoulRecord(fs, () => audit)
+      const changes: [string, string, BotSoulAuthor['kind'] | undefined][] = []
+      soul.onChanged = ({ before, after, by }) => void changes.push([before, after, by?.kind])
+      const settle = () => vi.advanceTimersByTimeAsync(SOUL_SETTLES_MS)
+      const wrote = (before: string, after: string, kind: 'editor' | 'wish' = 'editor') =>
+        soul.wrote('b', FOLDER, { kind }, { before, after })
+      soul.look('b', FOLDER)
+      await settle()
+      text = 'Approved.'
+      soul.look('b', FOLDER)
+      wrote('Old.', 'Approved.', 'wish')
+      await settle()
+      // Two saves over the same text, whose words come in the other order.
+      text = 'C.'
+      wrote('Approved.', 'C.')
+      wrote('Approved.', 'B.')
+      await settle()
+      text = null
+      soul.look('b', FOLDER)
+      await settle()
+      expect(changes).toEqual([
+        ['Old.', 'Approved.', 'wish'],
+        ['Approved.', 'C.', 'editor'],
+        ['C.', '', undefined]
+      ])
+      audit = undefined
+      fs.readText.mockClear()
+      text = 'Private.'
+      wrote('', 'Private.')
+      await settle()
+      expect([changes.length, fs.readText.mock.calls]).toEqual([3, []])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('proceeds after a never-settling turn end times out and does not wait again on the next turn', async () => {

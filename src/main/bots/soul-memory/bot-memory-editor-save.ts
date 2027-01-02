@@ -55,25 +55,30 @@ export async function botHomeEditorSave(
   host: {
     bots: () => readonly Pick<Bot, 'id' | 'folder'>[]
     botsRoot: () => string
-    fs: Pick<BotHomeFilesystem, 'readText'>
+    fs: Pick<BotHomeFilesystem, 'readText' | 'fileMissing'>
     record: Pick<BotMemoryRecord, 'change' | 'started'>
-    soul: Pick<BotSoulRecord, 'saved'>
+    soul: Pick<BotSoulRecord, 'wrote'>
+    /** Never the owner's memory change, which only the owner makes. */
+    byTeammate?: boolean
   }
 ): Promise<((saved: string) => void) | null> {
   const isSoul = basename(path) === 'SOUL.md'
-  if (!isSoul && basename(path) !== 'MEMORY.md') {
+  if (!isSoul && (basename(path) !== 'MEMORY.md' || host.byTeammate)) {
     return null
   }
   const { fs, record, soul } = host
   const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
   const bot = await botForHomeFile(path, host.bots(), botsRoot)
-  const replaced = bot ? await fs.readText(path).catch(() => null) : null
+  const read = bot ? await fs.readText(path).catch(() => null) : null
+  // A soul that was deleted comes back as all new; a file that can't be read says nothing.
+  const replaced = isSoul && bot && read === null && (await fs.fileMissing(path)) ? '' : read
   if (!bot || replaced === null) {
     return null
   }
   if (isSoul) {
-    return (saved) => soul.saved(bot.id, replaced, saved, { kind: 'editor' })
+    const folder = botHomeFolder(bot, botsRoot)
+    return (after) => soul.wrote(bot.id, folder, { kind: 'editor' }, { before: replaced, after })
   }
   return (saved) => {
     const order = (saves += 1)
