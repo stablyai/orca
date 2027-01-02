@@ -5,6 +5,7 @@ import {
   findIdleComposerRow
 } from '../../agent-state-rules/agent-state-rules-engine'
 import { hasAntigravityComposerBox } from './antigravity-readiness-screen'
+import { isQoderComposerReady } from './qoder-terminal-readiness'
 import type { RuledScreen } from './screen-input-veto'
 
 /** The live text of a caught-up screen that proves the tail's dialog is gone; null keeps the block (#24187, #55072). */
@@ -25,6 +26,10 @@ export function liveTextClearingBlockedTail(
     evaluateAgentStateRules(agent, { readScreenLines: () => screenLines })?.state === 'idle' ||
     (!alternateScreen &&
       findTerminalWaitBlockedSignal(tailText.toLowerCase())?.alternateScreenOnly === true) ||
+    ((agent === 'qoder' || agent === 'qoder-cn') &&
+      isQoderComposerReady(screenLines) &&
+      findTerminalWaitBlockedSignal(tailText.toLowerCase(), { ignoreChineseTrust: true }) ===
+        null) ||
     ((agent === 'antigravity' || (agent === null && screen.includes('antigravity cli'))) &&
       hasAntigravityComposerBox(screenLines))
   return dialogGone ? liveText : null

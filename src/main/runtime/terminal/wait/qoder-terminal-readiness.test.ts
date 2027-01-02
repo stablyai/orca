@@ -14,7 +14,11 @@ import {
   isKnownReadyPromptBody,
   readBlockedReasonOfTail
 } from './terminal-wait-detection'
-import { computeTerminalTailWaitState } from './terminal-wait-tail-state'
+import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
+import { ptyTuiIdleEvidence } from './tui-idle-evidence-source'
+import { evaluateTuiIdle } from './tui-idle-evidence'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { buildTerminalWaitText, computeTerminalTailWaitState } from './terminal-wait-tail-state'
 import { askingText, wholeWaitText } from './wait-text-questions'
 
 const RULE = '─'.repeat(78)
@@ -135,7 +139,6 @@ describe('isQoderComposerReady', () => {
       '退出'
     ]
     const text = rows.join('\n')
-    expect(rows).toHaveLength(6)
     expect(findTerminalWaitBlockedSignal(text)).toBeNull()
     expect(isQoderComposerReady(rows)).toBe(false)
     expect(
@@ -159,6 +162,7 @@ describe('isQoderComposerReady', () => {
 
 describe("Qoder's Chinese folder-trust detection", () => {
   const menuRows = CHINESE_TRUST_MENU.split('\n')
+  const wrapped = CHINESE_TRUST_MENU.replace('你信任此文件夹', '你信任此\n文件夹').split('\n')
 
   it.each([
     ['prose quote alone', [CHINESE_TRUST_QUOTE], false],
@@ -185,25 +189,53 @@ describe("Qoder's Chinese folder-trust detection", () => {
     }
   })
 
+  const beforeExit = [CHINESE_PLACEHOLDER, ...wrapped.slice(0, -1)]
   it.each([
     ['live menu', menuRows],
-    ['menu plus lone rule', [...menuRows, RULE]],
-    ['menu plus unknown footer', [...menuRows, '请使用方向键']],
-    ['composer followed by newer menu', [...CHINESE_COMPOSER_BOX, ...menuRows]],
-    ['› 3) marker', CHINESE_TRUST_MENU.replace('2.', '› 3)').split('\n')],
-    ['②、 marker', CHINESE_TRUST_MENU.replace('2.', '②、').split('\n')],
-    ['* marker', CHINESE_TRUST_MENU.replace('2.', '*').split('\n')],
-    ['no marker', CHINESE_TRUST_MENU.replace('2. ', '').split('\n')],
-    [
-      'wrapped question stem',
-      CHINESE_TRUST_MENU.replace('你信任此文件夹', '你信任此\n文件夹').split('\n')
-    ],
+    ['wrapped question and lone rule', [...wrapped, RULE]],
+    ['wrapped question and unknown footer', [...wrapped, '请使用方向键']],
+    ['composer followed by newer wrapped menu', [...CHINESE_COMPOSER_BOX, ...wrapped]],
+    ['› 3) marker', [...beforeExit, '› 3) 不信任并退出']],
+    ['②、 marker', [...beforeExit, '②、 不信任并退出']],
+    ['* marker', [...beforeExit, '* 不信任并退出']],
+    ['no marker', [...beforeExit, '不信任并退出']],
     ['wrapped exit label', CHINESE_TRUST_MENU.replace('不信任并退出', '不信任并\n退出').split('\n')]
   ])('blocks and holds launch on %s', (_name, rows) => {
     const text = rows.join('\n')
     expect(readBlockedReasonOfTail(wholeWaitText(() => text))).toBe('agent-trust-workspace')
     expect(detectTerminalWaitBlockedReason(text)).toBe('agent-trust-workspace')
+    expect(isQoderComposerReady(rows)).toBe(false)
     expect(readFreshComposerHold(text, rows)).toBe('dialog')
+  })
+
+  it.each([CHINESE_PLACEHOLDER, 'Type your message or @path/to/file'])(
+    'recognizes framed %s above a long footer',
+    (placeholder) => {
+      const footer = ['Model', 'Context', 'Cost', 'Folder', 'Mode', 'Plan']
+      const rows = [...menuRows, RULE, ` >   ${placeholder}`, RULE, ...footer]
+      expect(isQoderComposerReady(rows)).toBe(true)
+      const reason = (lines: string[]) =>
+        findTerminalWaitBlockedSignal(lines.join('\n'), { wholeText: true })?.reason
+      expect(reason(rows)).toBeUndefined()
+      expect(reason([...menuRows, placeholder, ...footer])).toBe('agent-trust-workspace')
+      expect(reason([...rows, '> draft'])).toBe('agent-trust-workspace')
+      expect(reason([...rows, ...menuRows])).toBe('agent-trust-workspace')
+    }
+  )
+
+  it('tracks a wrapped CRLF menu ending in a padded box edge in either tail index', () => {
+    const text = [...wrapped.slice(0, -1), ' │ 2. 不信任并退出  │  ', 'footer'].join('\r\n')
+    expect(findTerminalWaitBlockedSignal(text)?.index).toBe(0)
+    const { lines } = appendNormalizedToTailBuffer(
+      createTerminalLineRing({ trackSentinels: true }),
+      '',
+      normalizeTerminalChunk(`${text}\r\n`, '').text
+    )
+    for (const source of [lines, text.split('\r\n')]) {
+      expect(computeTerminalTailWaitState(source, '', '').signal?.reason).toBe(
+        'agent-trust-workspace'
+      )
+    }
   })
 
   it('blocks a clipped-heading wrapped positive choice in tail window, tracked ring, and wholeText', () => {
@@ -257,6 +289,64 @@ describe("Qoder's Chinese folder-trust detection", () => {
     ].join('\n')
     expect(detectTerminalWaitBlockedReason(withPermission)).toBe('agent-interactive-prompt')
   })
+})
+
+it('clears only stale Chinese menu blocks after a caught-up Qoder repaint', async () => {
+  const ready = readFileSync(join(__dirname, '../../__fixtures__/qoder-ready.txt'), 'utf8')
+  const menu = `${CHINESE_TRUST_MENU.replaceAll('\n', '\r\n')}\r\n`
+  const english = 'Do you trust this folder?\r\n'
+  for (const [bytes, expected] of [
+    [menu, 'blocked'],
+    [menu.replace('你信任此文件夹', '你信任此\r\n文件夹'), 'blocked'],
+    [english + ready, 'blocked'],
+    [english + menu + ready, 'blocked'],
+    [menu + ready, 'ready-strong'],
+    [`${menu}\x1b[H\x1b[2J${ready}`, 'ready-strong'],
+    [`${menu}\x1b[3A\x1b[J${ready}`, 'ready-strong']
+  ] as const) {
+    const term = new HeadlessEmulator({ cols: 120, rows: 40 })
+    try {
+      await term.write(bytes)
+      const lines = projectTerminalVisibleLines(term).lines
+      const norm = normalizeTerminalChunk(bytes, '')
+      const { lines: ring, partialLine } = appendNormalizedToTailBuffer(
+        createTerminalLineRing({ trackSentinels: true }),
+        '',
+        norm.text,
+        null,
+        norm.hasVerticalControl
+      )
+      const tail = buildTerminalWaitText(ring, partialLine, '')
+      for (const agent of ['qoder', 'qoder-cn'] as const) {
+        const pty = {
+          ptyId: 'pty',
+          launchAgent: agent,
+          lastOutputAt: Date.now() - 5000,
+          lastAgentStatus: null,
+          lastOscTitle: null,
+          lastOscTitleEpochMs: null,
+          tailBuffer: ring,
+          tailPartialLine: partialLine,
+          connected: true
+        } as RuntimePtyWorktreeRecord
+        const input = ptyTuiIdleEvidence(
+          {
+            quiescenceMs: 3000,
+            getAdoptedPtyIdleStatus: () => null,
+            getPaneAgent: () => agent,
+            getFirstPartyAgentStatus: () => null,
+            readScreenLines: () => lines,
+            readCaughtUpRuledScreen: () => ({ lines, alternateScreen: false })
+          },
+          pty,
+          () => tail
+        )
+        expect(evaluateTuiIdle(input).kind, agent).toBe(expected)
+      }
+    } finally {
+      term.dispose()
+    }
+  }
 })
 
 describe('qoder-composer-prompt paste signal', () => {
