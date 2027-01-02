@@ -33,7 +33,7 @@ jobs:
           V=$(jq -r .version lab/disk.json) BUILD=$(jq -r .build lab/disk.json); I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage)
           if [ -n "$BUILD" ]; then gh run download $BUILD -R stablyai/orca -n dev-channel-linux-$ARCH-v$V -D ~/art; find ~/art -name $I -exec mv {} ~/pkg/ \; ; rm -rf ~/art
           else gh release download v$V -R stablyai/orca-hourly -p $I -D ~/pkg; fi; ls -l ~/pkg
-      - run: bash lab/$(jq -r .script lab/disk.json) 2>&1 | tee ~/out/log.txt; ! grep -q '^FAILED' ~/out/log.txt
+      - run: set -o pipefail; bash lab/$(jq -r .script lab/disk.json) 2>&1 | tee ~/out/log.txt; ! grep -q '^FAILED' ~/out/log.txt
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: 'disk-${{ matrix.arch }}', path: ~/out, retention-days: 14 }
