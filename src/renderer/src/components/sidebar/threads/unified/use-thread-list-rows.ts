@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
@@ -20,7 +20,8 @@ import {
 } from '../../workspace-card/review/worktree-card-review-resolution'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
-import { usePinnedThreadKeys } from './pinned-threads'
+import { migratePinnedThreads, usePinnedThreadKeys } from './pinned-threads'
+import type { SidebarThread } from '../thread-record'
 import {
   filterListedThreads,
   splitPinnedThreads,
@@ -34,7 +35,7 @@ import {
   createThreadListRowsBuilder,
   type ThreadListRowsBuilder
 } from './unified-thread-rows'
-import { useUnifiedThreads } from './unified-threads-store'
+import { inWorkspaceOf, useUnifiedThreads } from './unified-threads-store'
 import type { useListedThreads } from './use-listed-threads'
 import { useThreadListLanes } from './use-thread-list-lanes'
 
@@ -84,7 +85,13 @@ export function useThreadListRows(
     }),
     [hasQuery, hostedReviewCache, prCache, t]
   )
-  const refreshRow = livePresent ?? present
+  const refreshRow = useCallback(
+    (row: SidebarThread) => (livePresent ? inWorkspaceOf(livePresent(row), row) : present(row)),
+    [livePresent, present]
+  )
+  useEffect(() => {
+    migratePinnedThreads(active, records)
+  }, [active, pinnedKeys, records])
   const visibleActive = useMemo(() => {
     void liveThreads
     return filtering

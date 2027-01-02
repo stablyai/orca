@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react'
-import type { SidebarThread } from '../thread-record'
+import type { SavedThread, SidebarThread } from '../thread-record'
 import type { ThreadRecords } from './thread-sort'
 
 const STORAGE_KEY = 'orca:unifiedThreads:pinned'
 
-let lastStorageRaw: string | null | undefined
+let cacheLoaded = false
 let cachedKeys: ReadonlySet<string> = new Set()
 const listeners = new Set<() => void>()
 
@@ -33,10 +33,10 @@ function readStorageRaw(): string | null {
 
 function writeStorageKeys(keys: ReadonlySet<string>): void {
   const raw = JSON.stringify([...keys])
+  cacheLoaded = true
   cachedKeys = keys
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, raw)
-    lastStorageRaw = raw
   } catch {
     // Keep the in-memory set when storage is unavailable or full.
   }
@@ -46,10 +46,9 @@ function writeStorageKeys(keys: ReadonlySet<string>): void {
 }
 
 export function getPinnedThreadKeys(): ReadonlySet<string> {
-  const raw = readStorageRaw()
-  if (lastStorageRaw === undefined || raw !== lastStorageRaw) {
-    lastStorageRaw = raw
-    cachedKeys = parsePinnedKeys(raw)
+  if (!cacheLoaded) {
+    cacheLoaded = true
+    cachedKeys = parsePinnedKeys(readStorageRaw())
   }
   return cachedKeys
 }
@@ -77,19 +76,63 @@ export function threadPinKey(thread: SidebarThread, records?: ThreadRecords): st
   return record ? `history:${record.key}` : thread.paneKey
 }
 
+function provisionalTerminalPinKey(record: SavedThread | undefined): string | null {
+  if (!record || record.chat || !record.provider || !record.pane) {
+    return null
+  }
+  return `history:${JSON.stringify([record.host, record.workspace, 'terminal', record.agent, record.pane])}`
+}
+
 export function threadPinMatchKeys(thread: SidebarThread, records?: ThreadRecords): string[] {
+  const record = thread.saved ?? records?.get(thread.paneKey)
   const keys = new Set<string>([threadPinKey(thread, records), thread.paneKey])
+  const provisional = provisionalTerminalPinKey(record)
+  if (provisional) {
+    keys.add(provisional)
+  }
   if (thread.saved?.pane) {
     keys.add(thread.saved.pane)
   }
   if (thread.tabPaneKey) {
     keys.add(thread.tabPaneKey)
   }
-  const record = records?.get(thread.paneKey)
-  if (record?.pane) {
-    keys.add(record.pane)
+  const recorded = records?.get(thread.paneKey)
+  if (recorded?.pane) {
+    keys.add(recorded.pane)
   }
   return [...keys].filter(Boolean)
+}
+
+/** Upgrades provisional pane/history pins once a live pane learns its provider session key. */
+export function migratePinnedThreads(
+  threads: readonly SidebarThread[],
+  records?: ThreadRecords
+): void {
+  const current = getPinnedThreadKeys()
+  if (current.size === 0) {
+    return
+  }
+  let next: Set<string> | null = null
+  for (const thread of threads) {
+    const canonical = threadPinKey(thread, records)
+    if (!canonical || current.has(canonical)) {
+      continue
+    }
+    const aliases = threadPinMatchKeys(thread, records).filter(
+      (key) => key !== canonical && current.has(key)
+    )
+    if (aliases.length === 0) {
+      continue
+    }
+    next ??= new Set(current)
+    for (const alias of aliases) {
+      next.delete(alias)
+    }
+    next.add(canonical)
+  }
+  if (next) {
+    writeStorageKeys(next)
+  }
 }
 
 export function isSidebarThreadPinned(
@@ -123,7 +166,7 @@ function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY || event.key === null) {
-      lastStorageRaw = undefined
+      cacheLoaded = false
       listener()
     }
   }
@@ -139,7 +182,7 @@ export function usePinnedThreadKeys(): ReadonlySet<string> {
 }
 
 export function resetPinnedThreadsCacheForTest(): void {
-  lastStorageRaw = undefined
+  cacheLoaded = false
   cachedKeys = new Set()
   listeners.clear()
 }

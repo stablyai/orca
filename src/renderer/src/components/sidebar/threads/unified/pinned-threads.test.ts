@@ -1,9 +1,10 @@
-import { describe, expect, it, beforeEach } from 'vitest'
+import { describe, expect, it, beforeEach, vi } from 'vitest'
 import type { SidebarThread } from '../thread-record'
 import {
   getPinnedThreadKeys,
   isSidebarThreadPinned,
   isThreadPinned,
+  migratePinnedThreads,
   resetPinnedThreadsCacheForTest,
   togglePinnedThread,
   toggleSidebarThreadPin
@@ -72,5 +73,72 @@ describe('pinned-threads', () => {
     expect(isSidebarThreadPinned(closed, getPinnedThreadKeys())).toBe(true)
     expect(toggleSidebarThreadPin(closed)).toBe(false)
     expect(isSidebarThreadPinned(live, getPinnedThreadKeys(), records)).toBe(false)
+  })
+
+  it('preserves and migrates a provisional terminal pin when provider session id arrives', () => {
+    const provisionalKey = JSON.stringify(['local', 'ws-1', 'terminal', 'claude', 'pane-1'])
+    const providerKey = JSON.stringify(['local', 'ws-1', 'terminal', 'claude', 'sess-42'])
+    const live = { paneKey: 'pane-1' } as SidebarThread
+    const initialRecords = new Map([
+      [
+        'pane-1',
+        {
+          key: provisionalKey,
+          host: 'local',
+          workspace: 'ws-1',
+          agent: 'claude',
+          provider: null,
+          pane: 'pane-1'
+        }
+      ]
+    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    expect(toggleSidebarThreadPin(live, initialRecords)).toBe(true)
+
+    const discoveredRecords = new Map([
+      [
+        'pane-1',
+        {
+          key: providerKey,
+          host: 'local',
+          workspace: 'ws-1',
+          agent: 'claude',
+          provider: 'sess-42',
+          pane: 'pane-1'
+        }
+      ]
+    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    expect(isSidebarThreadPinned(live, getPinnedThreadKeys(), discoveredRecords)).toBe(true)
+
+    migratePinnedThreads([live], discoveredRecords)
+    expect([...getPinnedThreadKeys()]).toEqual([`history:${providerKey}`])
+
+    const restored = {
+      paneKey: 'pane-2',
+      saved: {
+        key: providerKey,
+        host: 'local',
+        workspace: 'ws-1',
+        agent: 'claude',
+        provider: 'sess-42',
+        pane: 'pane-2'
+      }
+    } as SidebarThread
+    expect(isSidebarThreadPinned(restored, getPinnedThreadKeys())).toBe(true)
+  })
+
+  it('caches localStorage reads after initial load', () => {
+    const getItem = vi.fn(() => '["pane-a"]')
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem,
+        setItem: vi.fn(),
+        removeItem: vi.fn()
+      }
+    })
+    resetPinnedThreadsCacheForTest()
+    expect([...getPinnedThreadKeys()]).toEqual(['pane-a'])
+    expect([...getPinnedThreadKeys()]).toEqual(['pane-a'])
+    expect(getItem).toHaveBeenCalledTimes(1)
   })
 })

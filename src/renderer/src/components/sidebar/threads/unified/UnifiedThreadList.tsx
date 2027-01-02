@@ -349,7 +349,7 @@ function Threads({
               row.key,
               row.thread.worktree,
               row.thread.repo,
-              row.archived || row.snoozed
+              row.pinned || row.archived || row.snoozed
             )}
             view={view}
           />
