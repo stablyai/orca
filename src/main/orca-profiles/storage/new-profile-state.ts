@@ -27,6 +27,7 @@ type ProfileCreatorSettings = Pick<
   | 'skillsPageAvailable'
   | 'experimentalUnifiedSidebar'
   | 'unifiedSidebarView'
+  | 'agentDefaultSurface'
 > &
   Pick<PersistedState['ui'], 'groupBy'>
 
@@ -111,7 +112,7 @@ function isMissing(path: string): Promise<boolean> {
   )
 }
 
-/** Existing users keep their pages and sidebar in each profile they create. */
+/** Existing users keep their pages, sidebar and Chat or Terminal default in each profile they create. */
 function inheritCreatorViews<T extends { settings: GlobalSettings }>(
   state: T,
   creator: ProfileCreatorSettings | undefined
@@ -126,7 +127,8 @@ function inheritCreatorViews<T extends { settings: GlobalSettings }>(
       workspaceBoardAvailable: isWorkspaceBoardAvailable(creator),
       skillsPageAvailable: creator.skillsPageAvailable === true,
       experimentalUnifiedSidebar: creator.experimentalUnifiedSidebar,
-      unifiedSidebarView: creator.unifiedSidebarView
+      unifiedSidebarView: creator.unifiedSidebarView,
+      agentDefaultSurface: creator.agentDefaultSurface
     }
   }
 }

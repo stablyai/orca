@@ -11,6 +11,7 @@ import * as gen from './local-worktree-scan-generation'
 import { isLiveWorktreeCatalogRoute } from './repo-worktree-catalog-route'
 import * as v from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { getWorktreeAdminWatchCoverageToken } from '../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 type Flight = {
   promise: Promise<obs.WorktreeCatalogObservation | null>
@@ -134,6 +135,7 @@ function startFlight(
     }
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
+    const watchCoverageToken = getWorktreeAdminWatchCoverageToken(entry.repoId)
     return v
       .runCatalogScanFlight({
         repoPath: repo.path,
@@ -142,6 +144,7 @@ function startFlight(
         probe: probeOverride ?? requirement.verifier?.probe() ?? null,
         witness: plan.captureWitness?.(),
         startedAt,
+        watchCoverageToken,
         generation: gen.getLocalWorktreeScanGeneration(entry.repoId),
         revision: entry.revision,
         normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),

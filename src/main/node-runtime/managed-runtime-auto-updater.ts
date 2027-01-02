@@ -107,7 +107,7 @@ export class ManagedRuntimeAutoUpdater {
           return
         }
       }
-      started = await this.installIfBehind(onSettled)
+      started = await this.installIfBehind(publishedRelease, onSettled)
     } finally {
       this.checking = false
       // A check that installs publishes its operation and the newly known release together.
@@ -126,7 +126,10 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Whether it started an install. */
-  private async installIfBehind(onSettled: AutomaticInstall['onSettled']): Promise<boolean> {
+  private async installIfBehind(
+    publishedRelease: () => Promise<boolean>,
+    onSettled: AutomaticInstall['onSettled']
+  ): Promise<boolean> {
     const { runtime, host, pinned } = this
     const state = await host.status()
     if (
@@ -135,6 +138,8 @@ export class ManagedRuntimeAutoUpdater {
       !state.available ||
       state.version === null ||
       state.installedCurrent ||
+      // Removed while its status was being read.
+      !(await publishedRelease()) ||
       host.busy() ||
       !host.enabled()
     ) {
