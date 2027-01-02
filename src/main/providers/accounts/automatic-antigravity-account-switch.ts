@@ -10,7 +10,17 @@ import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'
 import { findAntigravitySessionTranscript } from '../../antigravity/transcripts/antigravity-transcript-import'
-import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
+import {
+  getAntigravityAccountService,
+  getAntigravityAccountVaultPath
+} from '../../antigravity/accounts/native-account-host'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
+import {
+  resolvePromptFreeLogin,
+  type AntigravityUsageReadDeps
+} from '../../antigravity/accounts/native-account-usage-reading'
+import { reconcilePendingAntigravitySelection } from '../../antigravity/credentials/native-account-selection-commit'
+import { credentialFileExists } from '../../credentials/credential-file-io'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { resolveAntigravityHostHome } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
@@ -45,6 +55,117 @@ import type {
 
 export type { HostAutomaticAccountSwitchRequest }
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
+type AgySwitchCutEntry = ReturnType<typeof quotaCuts.readAgySwitchCuts>['cuts'][number]
+type AgySwitchSnapshot = NonNullable<ReturnType<typeof readAgySwitchBackups>>
+type AgySwitchSnapshotResult =
+  | { status: 'ready'; snapshot: AgySwitchSnapshot }
+  | { status: 'no-source' }
+  | { status: 'reconciled-selection' }
+
+async function filterUnselectedAgyCuts(
+  cuts: AgySwitchCutEntry[],
+  service: AntigravityAccountService
+): Promise<AgySwitchCutEntry[]> {
+  if (!cuts.some((entry) => entry.unselected)) {
+    return cuts
+  }
+  const { selectedAccountId, accountIds } = await service.readSelection()
+  return selectedAccountId !== null || accountIds.length === 0
+    ? cuts.filter((entry) => !entry.unselected)
+    : cuts
+}
+
+async function prepareAgySwitchServiceAndCuts(
+  input: HostAutomaticAccountSwitchRequest,
+  settings: AccountSwitchSettings,
+  now: number,
+  provided?: AntigravityAccountService
+) {
+  let { cuts } = quotaCuts.readAgySwitchCuts(input, settings, now)
+  if (
+    cuts.some((e) => e.unselected) &&
+    !provided &&
+    !(await credentialFileExists(getAntigravityAccountVaultPath()))
+  ) {
+    cuts = cuts.filter((e) => !e.unselected)
+  }
+  if (!cuts.length) {
+    return input.stop?.('source_unknown')
+  }
+  const service = provided ?? (await getAntigravityAccountService({ runtime: 'host' }))
+  cuts = await filterUnselectedAgyCuts(cuts, service)
+  return cuts.length ? { service, cuts } : input.stop?.('source_unknown')
+}
+
+async function readAgySwitchSnapshot(
+  usageDeps: AntigravityUsageReadDeps,
+  paused: ReadonlySet<string>,
+  now: number
+): Promise<AgySwitchSnapshotResult | undefined> {
+  let vault = await usageDeps.store.read()
+  if (vault.selectedAccountId !== null) {
+    const snapshot = readAgySwitchBackups(vault, usageDeps.parseCredential, paused, now)
+    return snapshot ? { status: 'ready', snapshot } : undefined
+  }
+  if (!vault.accounts.length) {
+    return { status: 'no-source' }
+  }
+  const resolved = await resolvePromptFreeLogin(usageDeps, vault, false)
+  let activeId = resolved.verified !== false ? resolved.activeAccountId : null
+  if (vault.pendingAutomaticSelection) {
+    if (resolved.login?.kind !== 'credential' || !usageDeps.withVaultWrite) {
+      return { status: 'no-source' }
+    }
+    const { credential } = resolved.login
+    const next = await usageDeps.withVaultWrite(async () => {
+      const latest = await usageDeps.store.read()
+      if (!latest.pendingAutomaticSelection) {
+        return latest
+      }
+      if (!reconcilePendingAntigravitySelection(latest, credential, usageDeps)) {
+        return null
+      }
+      await usageDeps.store.write(latest)
+      return latest
+    })
+    if (!next) {
+      return { status: 'no-source' }
+    }
+    vault = next
+    if (vault.selectedAccountId !== null) {
+      return { status: 'reconciled-selection' }
+    }
+    const match = usageDeps.resolveLogin(vault.accounts, credential)
+    activeId = match.status === 'match' ? match.account.id : null
+  }
+  const snapshot = activeId
+    ? readAgySwitchBackups(vault, usageDeps.parseCredential, paused, now, activeId)
+    : undefined
+  return snapshot ? { status: 'ready', snapshot } : { status: 'no-source' }
+}
+
+const snapshotStopReason = (
+  result: AgySwitchSnapshotResult | undefined
+): 'could-not-check' | 'person_or_newer_work' | 'source_unknown' =>
+  !result
+    ? 'could-not-check'
+    : result.status === 'reconciled-selection'
+      ? 'person_or_newer_work'
+      : 'source_unknown'
+
+const resolveAgyEntrySource = (
+  entry: AgySwitchCutEntry,
+  selected: string,
+  explicit: boolean,
+  local: boolean
+) =>
+  entry.unselected && explicit
+    ? undefined
+    : entry.trigger.spentHost && !local
+      ? selected
+      : entry.unselected
+        ? selected
+        : entry.source
 
 export async function switchAntigravityAfterLimit(
   input: HostAutomaticAccountSwitchRequest,
@@ -58,19 +179,27 @@ export async function switchAntigravityAfterLimit(
     service?: Awaited<ReturnType<typeof getAntigravityAccountService>>
   }
 ): Promise<AutomaticAccountSwitchResult | undefined> {
-  const { cuts } = quotaCuts.readAgySwitchCuts(input, deps.settings(), deps.now())
-  if (!cuts.length) {
-    return input.stop?.('source_unknown')
+  const prepared = await prepareAgySwitchServiceAndCuts(
+    input,
+    deps.settings(),
+    deps.now(),
+    deps.service
+  )
+  if (!prepared) {
+    return undefined
   }
-  const service = deps.service ?? (await getAntigravityAccountService({ runtime: 'host' }))
+  const { service, cuts } = prepared
   const request = { cuts, isCurrent: input.isCurrent }
   return quotaCuts.withQueuedAgyCuts(service, request, async (waiting) => {
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
     const now = deps.now()
-    const eligibleCuts = quotaCuts
-      .readAgySwitchCuts(input, settings, now)
-      .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId))
+    const eligibleCuts = await filterUnselectedAgyCuts(
+      quotaCuts
+        .readAgySwitchCuts(input, settings, now)
+        .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId)),
+      service
+    )
     if (!eligibleCuts.length) {
       return input.stop?.('person_or_newer_work')
     }
@@ -98,21 +227,18 @@ export async function switchAntigravityAfterLimit(
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
       )
-    const snapshot = await bound(
-      service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-        readAgySwitchBackups(
-          await store.read(),
-          parseCredential,
-          readPausedAccountIds(settings, 'antigravity'),
-          now
-        )
+    const snapshotResult = await bound(
+      service.runPromptFreeUsageOp((usageDeps) =>
+        readAgySwitchSnapshot(usageDeps, readPausedAccountIds(settings, 'antigravity'), now)
       )
     )
-    const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
-    if (!snapshot || !env || !stillValid()) {
-      return run.settle(
-        input.stop?.(!snapshot || !env ? 'could-not-check' : 'person_or_newer_work')
-      )
+    if (snapshotResult?.status !== 'ready') {
+      return run.settle(input.stop?.(snapshotStopReason(snapshotResult)))
+    }
+    const { snapshot } = snapshotResult
+    const env = stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
+    if (!env || !stillValid()) {
+      return run.settle(input.stop?.(!env ? 'could-not-check' : 'person_or_newer_work'))
     }
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const hostHome = antigravityHostAccountHome(homePath)
@@ -142,16 +268,20 @@ export async function switchAntigravityAfterLimit(
         settings = await recordAgySwitchOnlyStops(stops, selected, deadlineAt, service, deps)
       }
     }
+    const allowUnselected = !snapshot.explicitSelection
     const local = run.due.some(
-      ({ source, trigger }) =>
-        source === selected && sameAccountHome(trigger.home, hostHome) && input.isCurrent(trigger)
+      (entry) =>
+        resolveAgyEntrySource(entry, selected, snapshot.explicitSelection, true) === selected &&
+        sameAccountHome(entry.trigger.home, hostHome) &&
+        input.isCurrent(entry.trigger)
     )
     for (const entry of run.due) {
       const entryDeadlineAt = deps.now() + SWITCH_LOCAL_OP_TIMEOUT_MS
       const { trigger, cutId, handle, group } = entry
-      const source = trigger.spentHost && !local ? selected : entry.source
+      const source = resolveAgyEntrySource(entry, selected, snapshot.explicitSelection, local)
       const { cut, home, onward } = trigger
       if (
+        !source ||
         source !== snapshot.selectedAccountId ||
         !sameAccountHome(home, hostHome) ||
         !input.isCurrent(trigger)
@@ -240,7 +370,8 @@ export async function switchAntigravityAfterLimit(
           reasons,
           accountCount: snapshot.accountCount,
           triggerHop: onwardState.hop,
-          candidateAccountId: candidate.accountId
+          candidateAccountId: candidate.accountId,
+          allowUnselected
         }
       )
       const scanned = new Set<quotaCuts.QueuedCuts>()
@@ -257,6 +388,7 @@ export async function switchAntigravityAfterLimit(
         reasons,
         onwardMeta: onward ? onwardState : undefined,
         waiting,
+        allowUnselected,
         homePath,
         entryDeadlineAt,
         current,
@@ -269,8 +401,9 @@ export async function switchAntigravityAfterLimit(
       })
       if (outcome) {
         // Selection already committed, so its normal pane move must still run on a save failure.
-        await saveLateAgyCooldowns(waiting, source, home, deps, scanned).catch((err: unknown) =>
-          console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
+        await saveLateAgyCooldowns(waiting, source, home, deps, scanned, allowUnselected).catch(
+          (err: unknown) =>
+            console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
         )
       }
       return run.end(outcome, entry, reasons)

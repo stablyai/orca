@@ -187,6 +187,33 @@ function matchesGuardedAntigravityHolder(
         saved.contents === current.contents
 }
 
+async function settlePendingAutomaticSelection(
+  vault: AntigravityAccountVault,
+  current: AntigravityNativeCredential | null,
+  deps: Pick<AntigravityUsageReadDeps, 'store' | 'parseCredential' | 'resolveLogin'> & {
+    withVaultWrite: <T>(operation: () => Promise<T>) => Promise<T>
+  }
+): Promise<{ settled: boolean; selectionMoved: boolean }> {
+  if (!vault.pendingAutomaticSelection) {
+    return { settled: true, selectionMoved: false }
+  }
+  if (!current) {
+    return { settled: false, selectionMoved: false }
+  }
+  let selectionMoved = false
+  const settled = await deps.withVaultWrite(async () => {
+    const latest = await deps.store.read()
+    const beforeSelection = latest.selectedAccountId
+    const done = reconcilePendingAntigravitySelection(latest, current, deps)
+    if (done) {
+      selectionMoved = latest.selectedAccountId !== beforeSelection
+      await deps.store.write(latest)
+    }
+    return done
+  })
+  return { settled, selectionMoved }
+}
+
 export function requireVerifiedLogin<T extends AntigravityAccountLogin>(result: T): T {
   if (result.vault.pendingAutomaticSelection) {
     throw new Error('Antigravity account switching could not be verified; refresh before retrying.')
@@ -237,17 +264,14 @@ export async function commitAntigravityAccountSelection(
   let publishing = false
   if (guard) {
     // A crash can leave a half-done automatic selection; the login just read says which account won.
-    const settled =
-      !vault.pendingAutomaticSelection ||
-      (current &&
-        (await deps.withVaultWrite(async () => {
-          const latest = await deps.store.read()
-          const done = reconcilePendingAntigravitySelection(latest, current, deps)
-          await (done && deps.store.write(latest))
-          return done
-        })))
-    const pending = !settled || !current
-    if (!deps.accountSwitchingEnabled() || pending || previousNative === selected.id) {
+    const { settled, selectionMoved } = await settlePendingAutomaticSelection(vault, current, deps)
+    if (
+      !deps.accountSwitchingEnabled() ||
+      !settled ||
+      !current ||
+      selectionMoved ||
+      previousNative === selected.id
+    ) {
       throw new AntigravitySelectionSuperseded()
     }
     if (!deps.stillIdle()) {
@@ -344,14 +368,18 @@ export function reconcilePendingAntigravitySelection(
     pending && current
       ? vault.accounts.filter(
           (a) =>
-            (a.id === pending || a.id === vault.selectedAccountId) &&
+            (a.id === pending ||
+              vault.selectedAccountId === null ||
+              a.id === vault.selectedAccountId) &&
             matchesGuardedAntigravityHolder(a, current, vault.accounts, deps)
         )
       : []
   if (holders.length !== 1) {
     return false
   }
-  vault.selectedAccountId = holders[0].id
+  if (vault.selectedAccountId !== null || holders[0].id === pending) {
+    vault.selectedAccountId = holders[0].id
+  }
   delete vault.pendingAutomaticSelection
   return true
 }
