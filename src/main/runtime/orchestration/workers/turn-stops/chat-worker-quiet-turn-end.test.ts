@@ -97,7 +97,7 @@ function openDispatch(waitingForMail = false) {
   return { db, run, dispatch, deps }
 }
 
-async function startWorker() {
+async function startWorker(botHome = false) {
   const { db, run, dispatch, deps } = openDispatch()
   const clock = createClock()
   // A watch reads the running turn when it starts; only then can it tell how that turn ended.
@@ -130,6 +130,7 @@ async function startWorker() {
         }
       }),
     hostDeps: {
+      isBotHome: () => botHome,
       onSessionStatusChanged: (summary) => {
         if (summary.status === status) {
           return
@@ -600,11 +601,25 @@ it('sends the last message whole when a tool call and a background task follow i
   expect(notice?.body).toContain('alpha beta '.repeat(1_090).trim())
   expect(notice?.body).not.toContain('dcap_')
 
-  // A bot's own quiet marker is not part of its answer.
-  await finishTurn('t2', 'The answer is 4.\n\nNO_REPLY')
-  expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe('The answer is 4.')
-  await finishTurn('t3', 'NO_REPLY')
-  expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe('')
+  // To any agent but a bot, the quiet marker is ordinary words.
+  const aboutMarker = 'Bots now print this line:\n\nNO_REPLY'
+  await finishTurn('t2', aboutMarker)
+  expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe(aboutMarker)
+})
+
+it("leaves a bot's quiet marker out of its last message", async () => {
+  const worker = await startWorker(true)
+  for (const [message, words] of [
+    ['The answer is 4.\n\nNO_REPLY', 'The answer is 4.'],
+    ['NO_REPLY', '']
+  ] as const) {
+    await worker.apply({
+      type: 'item.close',
+      item: `msg_${words.length}`,
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: message }] }
+    })
+    expect(await worker.host.reads.lastAssistantMessage(SESSION)).toBe(words)
+  }
 })
 
 it('still sends the chat notice with the preview when reading the last message fails, and keeps terminal workers as on main', async () => {

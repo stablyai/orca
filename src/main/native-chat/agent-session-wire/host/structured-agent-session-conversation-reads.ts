@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { quietBotResultText } from '#shared/bot-quiet-result'
 import { latestStructuredAgentSessionAssistantMessage } from '#shared/agent-session/requests/structured-agent-session-latest-request'
 import type { StructuredAgentSessionIdleSweep } from '../termination/structured-agent-session-idle-sweep'
@@ -125,9 +126,16 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { reads } = await journalOf(sessionId)
       const { lastAssistantItemId } = await reads.statusState()
       const item = lastAssistantItemId ? await reads.item(lastAssistantItemId) : null
-      return item
-        ? quietBotResultText(latestStructuredAgentSessionAssistantMessage([item]))
-        : undefined
+      if (!item) {
+        return undefined
+      }
+      const text = latestStructuredAgentSessionAssistantMessage([item])
+      const { deps } = context()
+      const workspaceId = deps.store.getConversation(sessionId)?.location.workspaceId
+      const botSession =
+        isBotGroupMemberSession(sessionId) ||
+        (workspaceId !== undefined && deps.isBotHome?.(workspaceId) === true)
+      return botSession ? quietBotResultText(text) : text
     },
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
