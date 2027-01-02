@@ -1,6 +1,11 @@
 import { createContext, useContext } from 'react'
 import type { BotItemQuestionStepsSend } from '../../../../../../shared/bots/items/use-bot-item-question-steps'
 import { botItemAnswerWords } from '../../../../../../shared/bots/items/bot-item-answer-lines'
+import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import {
+  botItemLoneCommentOverLimit,
+  type BotItemHeldAnswersLimit
+} from '#shared/bots/items/bot-item-held-answers'
 import type { botItemWaitingAsk } from '../../../../../../shared/bots/items/bot-item-question-answers'
 
 /** Where the item floats (the Activity popover): called once an answer to its question is sent, so it closes. */
@@ -29,4 +34,24 @@ export function botItemAskedIntent(asked: ReturnType<typeof botItemWaitingAsk>, 
         )
       }
     : undefined
+}
+
+/** A prose-only answer: checked against the comment limit, then sent naming the ask and its intent so
+ *  the host can tie it to the question, refuse a replaced one, and the card can track pending/failure. */
+export function botItemProseAnswerSend(
+  send: BotItemQuestionStepsSend,
+  question: { eventId: string },
+  shape: BotItemQuestionShape,
+  words: string
+): BotItemHeldAnswersLimit | null {
+  const over = botItemLoneCommentOverLimit(words)
+  if (over) {
+    return over
+  }
+  send(words, [], question.eventId, false, undefined, undefined, {
+    askId: question.eventId,
+    shape,
+    answers: []
+  })
+  return null
 }

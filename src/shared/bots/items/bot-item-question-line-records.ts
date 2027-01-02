@@ -6,6 +6,15 @@ import type { BotItemQuestionShape } from './bot-item-ask'
 
 type QuestionLineRecord<T> = T & { question: string }
 
+/** A stable slot for a question with no decision lines, so its answer draft has somewhere to live. */
+export const BOT_ITEM_PROSE_ANSWER_SLOT = 'prose-answer'
+
+export function botItemAnswerDraftShape(shape: BotItemQuestionShape): BotItemQuestionShape {
+  return shape.decisions.length > 0
+    ? shape
+    : { ...shape, decisions: [{ question: BOT_ITEM_PROSE_ANSWER_SLOT, replies: [] }] }
+}
+
 export function botItemQuestionLineRecords<T extends object>({
   format,
   line,

@@ -309,6 +309,12 @@ export function botItemSplitMultiAnswer(
   return { labels, other: words.slice(at) }
 }
 
+/** A line of a multi-question ask with no quick replies answers on the item page; a single question
+ *  keeps its inline Other… field. */
+export function botItemLineNeedsItemPage(shape: BotItemQuestionShape, index: number): boolean {
+  return shape.decisions.length > 1 && shape.decisions[index]?.replies.length === 0
+}
+
 /** A pick-several line's picks sent as one answer, "A, B" (what botItemAnswersText writes for them). */
 function multiPicks(
   shape: BotItemQuestionShape,

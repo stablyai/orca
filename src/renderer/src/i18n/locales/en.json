@@ -26022,7 +26022,12 @@
       "needsYou": {
         "tag": "Needs you",
         "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "count": "Needs you · {{count}}",
+        "sendFailed": "Could not send your answer.",
+        "retry": "Retry",
+        "discard": "Discard",
+        "loadingQuestion": "Loading the rest of the question…",
+        "openToAnswer": "Open the item to answer"
       },
       "botFold": {
         "count": "{{count}} updates",

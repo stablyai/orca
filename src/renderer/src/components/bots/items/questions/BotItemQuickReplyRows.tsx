@@ -22,7 +22,7 @@ import { useBotItemOtherDictation } from './use-bot-item-other-dictation'
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 /** An open question's rows: a tinted block on the body's edges, under the question. */
-const BOT_ITEM_OPEN_QUESTION_BLOCK =
+export const BOT_ITEM_OPEN_QUESTION_BLOCK =
   'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
 /** The open question's words, flush with the body above its rows. */
