@@ -96,6 +96,7 @@ export function createBrowserPasswordFocusTracker(
     const role = input && form ? fieldRoleOf(form, input) : null
     // Saved logins would be the wrong offer on a form that creates an account.
     if (!input || !form || !role || form.parsed.kind === 'signup') {
+      clear()
       return
     }
     if (focused && focused.input !== input) {
@@ -126,8 +127,18 @@ export function createBrowserPasswordFocusTracker(
       }
     },
     onClick(event) {
-      if (event.isTrusted && filled && inputFromEvent(event) === filled) {
+      if (!event.isTrusted) {
+        return
+      }
+      if (filled && inputFromEvent(event) === filled) {
         reportFocus(filled)
+        return
+      }
+      if (!focused) {
+        return
+      }
+      if (focused.focusedAt === Number.NEGATIVE_INFINITY || !focused.input.isConnected) {
+        clear()
       }
     },
     onFocusOut(event) {
