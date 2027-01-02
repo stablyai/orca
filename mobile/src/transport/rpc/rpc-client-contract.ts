@@ -26,6 +26,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   onInbound?: (listener: () => void) => () => void
   // Optional logical authority epoch for scoping cached work across migrateTo; physical clients need no counter.
   getGeneration?: () => number
+  /** Canonical paired-host / execution-host cache scope this client targets. */
+  getHostScope?: () => string | undefined
   // Logical clients name the path they use and the one they are dialing; physical clients have one path.
   getActivePath?: () => MobileConnectionPath
   getPendingPath?: () => MobileConnectionPath | null

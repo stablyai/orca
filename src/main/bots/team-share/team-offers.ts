@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import {
-  isTeamShareId,
+  botShareOwnLevel,
   teamShareIdPrefix,
   type BotTeam,
   type TeamRole
@@ -92,8 +92,7 @@ export function withTeamOffers(
       return { ...bot, shares: [...shares, ...offeredTeamShares(shares, team).offered] }
     }
     const told = shares.filter(
-      (share) =>
-        !isTeamShareId(share.shareId) || (share.kind === 'account' && botShareJoined(share))
+      (share) => !!botShareOwnLevel(share) || (share.kind === 'account' && botShareJoined(share))
     )
     return told.length < shares.length ? { ...bot, shares: told } : bot
   })

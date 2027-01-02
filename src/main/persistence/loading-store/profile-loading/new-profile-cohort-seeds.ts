@@ -94,14 +94,13 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
-  'nativeChatContinueInTerminalButton',
   'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */
 export const ONE_SHOT_MIGRATION_MARKERS = {
-  settings: { terminalMacOptionAsAltMigrated: true },
+  settings: { terminalMacOptionAsAltMigrated: true, paneHeaderOverflowMigrated: true },
   ui: {
     _sortBySmartMigrated: true,
     _agentsReadFilterDefaultedToUnread: true,

@@ -467,7 +467,7 @@
     "codexSubagent": "Subagente",
     "sessionAccount": "Conta",
     "sessionAccountUnknown": "Desconhecida",
-    "antigravityChatToCli": "Bate-papo → CLI",
+    "antigravityChatToCli": "Chat → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
     },
@@ -1209,7 +1209,7 @@
       "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Chat e voz → Interface de chat.",
       "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Chat e voz → Interface de chat.",
       "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Chat e voz → Interface de chat.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "botsTeammate": {
       "activity": "Atividade",
@@ -3272,6 +3272,10 @@
       "approveForMe": "aprovar por mim",
       "agentStatusHooks": {
         "wslDescription": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar interrompe os hooks de status do Orca neste host WSL; as entradas de hooks compartilhadas com a ponte do Windows permanecem."
+      },
+      "codexAppVisibility": {
+        "title": "Ocultar chats do Codex no app do ChatGPT",
+        "description": "Novos chats do Codex não aparecem nas listas de chats dos apps Codex e ChatGPT, como já acontece com os de bots e workers. Requer Codex 0.169 ou posterior."
       },
       "codexHistorySharing": {
         "title": "Compartilhar o histórico do Codex entre contas",
@@ -5451,7 +5455,7 @@
           "localBaseRefRefreshFailedDetailNotFastForward": "A {{value0}} local não existe ou não pode ser atualizada por fast-forward de forma limpa a partir da base remota. Verifique se há commits somente locais antes de atualizá-la manualmente.",
           "localBaseRefRefreshFailedDetailError": "O Git retornou um erro ao atualizar a {{value0}} local. Verifique se há refs bloqueadas ou um estado incomum de worktree no repositório e depois atualize a {{value0}} local manualmente.",
           "localBaseRefNotUpdated": "{{value0}} não atualizada",
-          "localBaseRefNotUpdatedDirty": "Alterações não confirmadas em {{value0}}.",
+          "localBaseRefNotUpdatedDirty": "Alterações não commitadas em {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits apenas locais em {{value0}}.",
           "localBaseRefNotUpdatedError": "Erro do Git.",
           "staleBaseTitle": "Não foi possível buscar {{value0}}",
@@ -5801,7 +5805,7 @@
         "title": "As permissões do macOS podem não alcançar os terminais do Orca",
         "description": "Os terminais do Orca em execução são hospedados por um daemon iniciado por uma instalação anterior do Orca. O macOS pode não aplicar a eles as permissões de Acessibilidade, Automação ou arquivos protegidos do Orca. Reinicie o daemon em Gerenciar Sessões para restaurar o acesso. Isso encerrará todos os terminais do Orca em execução.",
         "openManageSessions": "Abrir Gerenciar Sessões",
-        "dismiss": "Descartar",
+        "dismiss": "Dispensar",
         "folderAccessTitle": "Os terminais não conseguem ler sua {{folder}}",
         "folderAccessDescription": "O macOS está bloqueando o acesso do serviço de terminal do Orca a esta pasta, então os comandos executados nela podem falhar até que isso seja corrigido.",
         "folderAccessFix": "Corrigir"
@@ -6282,7 +6286,7 @@
         "folderWorkspaceRemoved": "O espaço de trabalho de pasta foi removido.",
         "chatStillStarting": "O chat ainda está iniciando. Tente em breve.",
         "chatOpenFailed": "Não foi possível abrir este chat",
-        "chatOpenDismiss": "Descartar",
+        "chatOpenDismiss": "Dispensar",
         "chatOpenRetry": "Tentar novamente",
         "chatOpenShowDetails": "Mostrar detalhes",
         "chatOpenHideDetails": "Ocultar detalhes",
@@ -8970,7 +8974,6 @@
           "c2ee313198": "Use máquinas existentes via SSH para arquivos, terminais, Git e espaços de trabalho.",
           "7686cb5c36": "Conecte este navegador a um servidor Orca salvo.",
           "8acf3f22e0": "Estatísticas do Orca, além de análises de tokens do Claude, Codex, OpenCode e uso da assinatura do Grok.",
-          "a737a4bb22": "Atalhos de teclado para ações comuns.",
           "23bf7a1ad4": "Atalhos",
           "7210ac09c4": "Notificações nativas do desktop para atividade de agente e eventos de terminal.",
           "9907545fa3": "Notificações",
@@ -11685,8 +11688,6 @@
           "80e9b42a86": "Escolher arquivo de configuração"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "diretamente.",
-          "38e86e206a": "Personalize atalhos visualmente ou edite",
           "f0b35b0b2e": "Desativado enquanto um terminal ou TUI tem o foco do teclado.",
           "5c65d5db9d": "Terminal primeiro",
           "dfa8ff612f": "Também é executado enquanto um terminal ou TUI tem o foco do teclado.",
@@ -11695,9 +11696,7 @@
           "25b0004fbf": "Terminal ativo",
           "781cb74d22": "Executado a partir de painéis de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "O atalho não está mais disponível.",
-          "9a3a3ca03d": "Atalhos de Teclado",
           "errors": {
             "disableFailed": "Falha ao desativar atalho.",
             "launchFailed": "Não foi possível abrir esse editor.",
@@ -12312,7 +12311,6 @@
           "d3dba51b15": "Encerrando…"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Filtros de status de atalho",
           "df8466f3fc": "Limpar busca de atalho",
           "f733c4b89f": "Pesquisar comando ou teclas",
@@ -12385,7 +12383,6 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal primeiro",
           "63308571d8": "Orca primeiro",
-          "c43c7ff5f9": "Prioridade dos atalhos",
           "0f55c6f15c": "Escolha quem trata um atalho quando o Orca e o terminal o usam.",
           "7d81bebd89": "Atalhos do terminal"
         },
@@ -15812,7 +15809,7 @@
           "title": "Configurar skill de agente do Linear",
           "remoteCopy": "Isso instala a configuração do host; ambientes de agente remotos podem precisar de configuração separada.",
           "hostCopy": "Instale para transferências de agente do host a partir do trabalho vinculado do Linear.",
-          "dismiss": "Descartar configuração da skill de agente do Linear",
+          "dismiss": "Dispensar configuração da skill de agente do Linear",
           "setup": "Configurar",
           "recheck": "Verificar novamente",
           "successTitle": "O acesso a tickets do Linear está pronto",
@@ -17538,7 +17535,7 @@
           "f338288514": "Carregando conteúdo do conflito...",
           "90d576adb2": "Atualizar",
           "c8ca989aea": "Mostrar árvore de arquivos",
-          "58ad5ad431": "Descartar",
+          "58ad5ad431": "Dispensar",
           "28e7db4a90": "Controle de Código-Fonte",
           "31931dec46": "Este snapshot de revisão não tem mais conflitos não resolvidos ativos.",
           "992145ff5a": "Todos os conflitos resolvidos",
@@ -18277,7 +18274,7 @@
           "dab29e4b54": "{{installed}} instalada(s) · {{updated}} atualizada(s) · {{keptLocal}} mantida(s) local(is)"
         },
         "SkillDelete": {
-          "dismissResults": "Descartar",
+          "dismissResults": "Dispensar",
           "reasonBundled": "Empacotada com o Orca — seria restaurada",
           "reasonPlugin": "Instalada por um plugin — remova o plugin em vez disso",
           "reasonUnowned": "Esta skill está fora das pastas de skills do Orca — exclua-a onde ela está armazenada",
@@ -19092,7 +19089,7 @@
           "c92c9463c6": "Ações da automação"
         },
         "ownerConflict": {
-          "dismiss": "Descartar"
+          "dismiss": "Dispensar"
         },
         "ownerAction": {
           "failed": "Essa ação de automação não foi concluída."
@@ -21074,14 +21071,14 @@
             "endedDetail": "O terminal não está mais em execução.",
             "inputClosedTitle": "O terminal parou de aceitar entrada",
             "inputClosedDetail": "O programa dele ainda pode estar em execução, mas a digitação não chega mais até ele. Reiniciar encerra esse programa e abre um novo terminal aqui.",
-            "dismiss": "Descartar",
+            "dismiss": "Dispensar",
             "close": "Fechar",
             "restart": "Reiniciar",
             "inputClosedRestart": "Reiniciar"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
-            "ae20d0ffc2": "Descartar",
+            "ae20d0ffc2": "Dispensar",
             "38c282a2c4": "O analisador abre diretamente daqui. Você também pode abri-lo depois pela barra de status: Gerenciador de Recursos > Limpeza > Espaço."
           },
           "PinnedTabCloseDialog": {
@@ -21956,7 +21953,7 @@
             "ac39b9366b": "Enviar",
             "366bf5d62c": "Nova Aba",
             "781d6459ad": "Tentar novamente",
-            "2fdca7df09": "Descartar",
+            "2fdca7df09": "Dispensar",
             "0f41bf80c7": "Abrir no navegador padrão",
             "ec75d0c412": "Abrir devtools do navegador",
             "fc9be38f6f": "Anotar elemento da página",
@@ -22283,22 +22280,14 @@
         "expires": "O link expira {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Compartilhar como artefato",
-          "confirmTitle": "Compartilhar como artefato",
-          "confirmDescription": "Isso publica o arquivo atual em um link que qualquer pessoa com a URL pode visualizar.",
-          "accountTitle": "Conta do Orca",
-          "accountDescription": "Entre para criar e gerenciar este link.",
-          "signInAgain": "Entrar novamente",
-          "signIn": "Entrar",
           "publishingOffTitle": "O compartilhamento de artefatos está desativado",
           "publishingOffDescription": "Saiba mais sobre links públicos e ative o compartilhamento em Configurações.",
           "openSettings": "Abrir configurações de Artefatos",
-          "sharing": "Compartilhando…",
-          "sharePublicLink": "Gerar link",
           "shareAnyway": "Compartilhar mesmo assim",
-          "publishedDescription": "Qualquer pessoa com este link pode visualizar o arquivo compartilhado.",
           "checkingLink": "Verificando se já existe um link…",
           "checkFailed": "Não foi possível verificar se já existe um link.",
-          "tryAgain": "Tentar novamente"
+          "tryAgain": "Tentar novamente",
+          "shareAndCopy": "Compartilhar como artefato e copiar link público"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "O compartilhamento de artefatos não está disponível",
@@ -22314,10 +22303,17 @@
           "visualUnreadable": "Não foi possível ler este conteúdo visual para compartilhá-lo."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copiar link",
           "openLink": "Abrir link",
-          "updating": "Atualizando…",
-          "update": "Atualizar conteúdo compartilhado"
+          "copied": "Copiado",
+          "updateAndCopy": "Atualizar e copiar link",
+          "manage": "Gerenciar artefatos",
+          "publishing": "Publicando…",
+          "shared": "Este arquivo está compartilhado",
+          "live": "Seu link está no ar",
+          "updated": "Seu link está atualizado",
+          "copiedDescription": "Copiado. Qualquer pessoa com o link pode ver.",
+          "publicDescription": "Qualquer pessoa com o link pode ver.",
+          "copy": "Copiar"
         },
         "ArtifactDetailDrawer": {
           "description": "Pré-visualize e gerencie este artefato compartilhado."
@@ -22361,6 +22357,16 @@
           "selected_one": "{{count}} selecionado",
           "selected_other": "{{count}} selecionados",
           "selected_many": "{{count}} selecionados"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Ativar compartilhamento e obter link",
+          "getLink": "Obter link",
+          "signInAndGet": "Entrar e obter link",
+          "noticeTitle": "Algumas imagens não serão incluídas",
+          "title": "Compartilhe este arquivo com um link",
+          "description": "Qualquer pessoa com o link pode abri-lo no navegador. Não é preciso ter conta do Orca.",
+          "signInStep": "Entre pelo navegador. Deixe isto aberto para obter seu link.",
+          "turnOnStep": "Ativa o compartilhamento neste dispositivo. Os agentes e a CLI orca também poderão publicar links públicos. Os links ficam públicos até serem excluídos em Artefatos."
         }
       },
       "NewWorkspaceComposerCard": {
@@ -22894,7 +22900,7 @@
             "64fb057667": "Ensina aos agentes os comandos orca emulator para esta worktree."
           },
           "MobileEmulatorTabIntroCallout": {
-            "1924982130": "Descartar",
+            "1924982130": "Dispensar",
             "5789936d9a": "Pré-visualize simuladores iOS enquanto os agentes controlam a tela.",
             "8014b4b80b": "Manter",
             "6e051a40b7": "Ocultar"
@@ -22978,7 +22984,7 @@
           "changeCount_many": "{{count}} alterações"
         },
         "PluginDeclarativePanel": {
-          "dismissLoadError": "Descartar",
+          "dismissLoadError": "Dispensar",
           "invalidTree": "O painel enviou um layout que o Orca não pode mostrar.",
           "loadFailed": "{{value0}} falhou ao carregar.",
           "loadFailedKeptLastGood": "{{value0}} falhou ao carregar. Mostrando a última versão carregada.",
@@ -23052,8 +23058,8 @@
                 "splitBrowser": "navegador dividido",
                 "browserSplit": "divisão do navegador"
               },
-              "newBrowserTabSplitRight": "Nova guia do navegador na divisão direita",
-              "newBrowserTabSplitRightDescription": "Abra uma guia do navegador em uma nova divisão à direita."
+              "newBrowserTabSplitRight": "Nova aba do navegador na divisão direita",
+              "newBrowserTabSplitRightDescription": "Abra uma aba do navegador em uma nova divisão à direita."
             }
           },
           "palette": {
@@ -23099,7 +23105,7 @@
         "48565a32bc": "Tentar Download Novamente",
         "933c6fdf5b": "Ativar e Reiniciar",
         "1339b82cee": "Download HTTP/2 Bloqueado",
-        "a726967bd3": "Descartar",
+        "a726967bd3": "Dispensar",
         "e944c2de43": "Verificação de Atualização Bloqueada",
         "5b309b19f3": "A Atualização Não Foi Instalada",
         "092f09fc14": "O publicador do instalador não corresponde ao Orca, então interrompemos a atualização. Não instale este download; verifique os releases oficiais para uma versão corrigida.",
@@ -23243,7 +23249,7 @@
             "629528690b": "Nova Nota Markdown",
             "3215fc73e9": "Novo Terminal",
             "bbc177f98f": "Ativar",
-            "adc281394d": "Descartar",
+            "adc281394d": "Dispensar",
             "8cf80db43b": "Configure a CLI do Orca e a skill de agente para que os agentes possam se coordenar através do Orca.",
             "2a3c5ddf5e": "Ativar orquestração"
           },
@@ -23629,7 +23635,7 @@
         "0d0ace8861": "Dar estrela no GitHub",
         "ec43b38ba7": "Com estrela no GitHub",
         "157bb5ecbb": "Abrir GitHub",
-        "preflightDismiss": "Descartar",
+        "preflightDismiss": "Dispensar",
         "moveUpWorkspace": "Selecionar espaço de trabalho anterior",
         "moveDownWorkspace": "Selecionar próximo espaço de trabalho",
         "installGit": "Instalar Git",
@@ -23702,7 +23708,7 @@
           "ContextualTourOverlaySurface": {
             "4a9568f773": "Voltar",
             "4f86e2a10b": "Pular tour",
-            "d974f32a83": "Descartar tour",
+            "d974f32a83": "Dispensar tour",
             "complete": "Concluir"
           },
           "ContextualTourProgressDots": {
@@ -23847,7 +23853,7 @@
       },
       "StarNagCard": {
         "30c36231c1": "O Orca é open source. Se ele ajudou hoje, uma estrela no GitHub ajuda outros desenvolvedores a encontrá-lo.",
-        "b5e685e4d9": "Descartar",
+        "b5e685e4d9": "Dispensar",
         "5f6df21046": "Está gostando do Orca?",
         "2d67b6c849": "Dar estrela no GitHub",
         "af3c9bbb37": "Dando estrela…",
@@ -23965,7 +23971,7 @@
       },
       "UnexpectedSignoutCard": {
         "9f2c1a4b7d": "Você foi desconectado",
-        "3e8f5c2a91": "Descartar",
+        "3e8f5c2a91": "Dispensar",
         "7b4d9e1f2a": "Entre novamente como {{value0}} para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "5a1c8d3e6f": "Entre novamente para restaurar o compartilhamento de artefatos, o Orca Relay, e o compartilhamento de skills.",
         "1f6b2c9d4e": "O que você recupera",
@@ -24102,7 +24108,7 @@
           },
           "PendingNativeChatCreation": {
             "sendBlockedFailed": "Tente criar a worktree novamente para poder enviar",
-            "openingChat": "Abrindo bate-papo…"
+            "openingChat": "Abrindo chat…"
           },
           "WorktreeSetupSteps": {
             "prepare": "Preparar espaço de trabalho",
@@ -24781,7 +24787,7 @@
           "windowsTerminal": "Windows Terminal",
           "notifications": "Notificações",
           "integrations": "Integrações",
-          "agentSurface": "Bate-papo ou Terminal"
+          "agentSurface": "Chat ou Terminal"
         },
         "actions": {
           "addFirstProject": "Adicione seu primeiro projeto",
@@ -24858,7 +24864,7 @@
         "terminalTipHow": "Mostrar como iniciar um agente em um terminal",
         "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Checklist de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
-        "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
+        "terminalTipCaption": "Clique em <em>+</em> na barra de abas e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
         "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>.",
         "turnOnChat": "Ativar agora",
         "opensInTerminal": "Abre em um terminal",
@@ -26116,7 +26122,7 @@
         "orcaSessionIdCopied": "ID de sessão do Orca copiado",
         "orcaSessionIdCopyFailed": "Não foi possível copiar o ID de sessão do Orca",
         "orcaSessionIdTooltip": "ID deste chat no Orca, separado do ID de sessão da CLI do agente. Os agentes o usam para se referir uns aos outros pelo Orca.",
-        "noSessionContext": "Nenhum contexto de bate-papo está disponível."
+        "noSessionContext": "Nenhum contexto de chat está disponível."
       },
       "dismissDeliveryNotice": "Dispensar",
       "addSelectionToChat": "Adicionar ao chat",
@@ -26175,7 +26181,7 @@
         "waitsForLimit": "aguarda o limite",
         "pausedStopped": "parado",
         "pausedFailed": "falhou",
-        "editReturned": "Sua edição está na caixa de bate-papo.",
+        "editReturned": "Sua edição está na caixa de chat.",
         "commandsUnsupported": "Comandos não podem ser salvos em uma mensagem na fila.",
         "imageCount": "{{count}} imagens",
         "queuedCount_one": "{{count}} na fila",
@@ -26410,7 +26416,7 @@
         "ompInit": "Gerar AGENTS.md para a base de código atual",
         "opencodeInit": "Criar ou atualizar AGENTS.md",
         "opencodeInitGuided": "Configuração guiada de AGENTS.md",
-        "opencodeReview": "Revisar as alterações [commit|branch|pr]; por padrão, as não confirmadas",
+        "opencodeReview": "Revisar as alterações [commit|branch|pr]; por padrão, as não commitadas",
         "opencodeCompact": "Compactar a sessão"
       },
       "builtinSkillDescriptions": {
@@ -26915,7 +26921,7 @@
         "waitingForApproval": "Aguardando aprovação"
       },
       "editDeliveryNotice": "Editar",
-      "explicitChatWslAddHost": "O bate-papo não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
+      "explicitChatWslAddHost": "O chat não está disponível em uma pasta WSL aberta no Windows. Adicione a distribuição como um host WSL (Adicionar um projeto → Adicionar host remoto → Adicionar distribuição WSL) para conversar lá ou abra o agente em um terminal.",
       "explicitChatWslMoveToHost": "O chat não está disponível em uma pasta WSL aberta pelo Windows. Execute o projeto em um host WSL para conversar lá ou abra o agente em um terminal.",
       "explicitChatWslRunAsHost": "Executar {{distro}} como host",
       "githubPeek": {
@@ -27668,9 +27674,9 @@
           "notGit": "Não é um espaço de trabalho Git. Remova o projeto do Orca.",
           "unreachable": "Não foi possível acessar {{host}}. Reconecte para excluir ou remova do Orca.",
           "mainCheckout": "Não é possível excluir o checkout principal do projeto.",
-          "uncommittedFiles_one": "{{count}} arquivo não confirmado",
-          "uncommittedFiles_other": "{{count}} arquivos não confirmados",
-          "uncommittedFiles_many": "{{count}} arquivos não confirmados",
+          "uncommittedFiles_one": "{{count}} arquivo sem commit",
+          "uncommittedFiles_other": "{{count}} arquivos sem commit",
+          "uncommittedFiles_many": "{{count}} arquivos sem commit",
           "couldntCheck": "Não foi possível verificar alterações",
           "unreachableReconnectOnly": "Não é possível alcançar {{host}}. Reconecte para excluir.",
           "wslNotRunning": "{{distro}} não está em execução, por isso o estado do Git não foi verificado.",
@@ -27738,7 +27744,7 @@
           "unavailableDetails": "Detalhes indisponíveis",
           "none": "Nenhuma alteração não commitada",
           "noUnsaved": "Nenhum arquivo não salvo",
-          "noneLower": "sem alterações não confirmadas",
+          "noneLower": "sem alterações não commitadas",
           "checkingShort": "Verificando…"
         },
         "unsavedEdits": {
@@ -27997,7 +28003,7 @@
         "usageLimitContinueCopy": "Se o horário de redefinição for conhecido, o Orca pede ao agente que retome o trabalho nesse horário com os mesmos modelos, inclusive para os subagentes.",
         "usageLimitContinueSearchLimit": "limite de uso",
         "usageLimitContinueSearchReset": "reiniciar",
-        "usageLimitContinueToggleLabel": "Alternar a continuação dos bate-papos quando um limite de uso for redefinido",
+        "usageLimitContinueToggleLabel": "Alternar a continuação dos chats quando um limite de uso for redefinido",
         "openedPullRequestsSearchPr": "PR",
         "promptSuggestionsTitle": "Prompts sugeridos",
         "promptSuggestionsCopy": "Pressione Tab para aceitar. Cada sugestão conta como uma solicitação extra ao Claude ou Codex.",
@@ -28927,11 +28933,11 @@
         },
         "newTab": {
           "title": "Novos agentes começam aqui",
-          "body": "Clique em + para iniciar um agente, um terminal ou uma guia do navegador."
+          "body": "Clique em + para iniciar um agente, um terminal ou uma aba do navegador."
         },
         "splitChat": {
-          "body": "Pressione {terminal.splitRight} ou clique no botão dividir na parte superior do bate-papo. Cada lado recebe suas próprias guias.",
-          "bodyWithoutShortcut": "Clique no botão dividir na parte superior do bate-papo. Cada lado recebe suas próprias guias."
+          "body": "Pressione {terminal.splitRight} ou clique no botão dividir na parte superior do chat. Cada lado recebe suas próprias abas.",
+          "bodyWithoutShortcut": "Clique no botão dividir na parte superior do chat. Cada lado recebe suas próprias abas."
         },
         "split": {
           "bodyWithoutShortcut": "Clique com o botão direito no painel para opções de divisão."
@@ -29341,7 +29347,7 @@
     "codexSharedSettingsNotice": {
       "title": "O Codex no Orca agora usa ~/.codex",
       "description": "O Codex pode pedir novamente para confiar em pastas ou aprovar comandos. Adicione novamente os servidores MCP que você adicionou apenas no Orca.",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     },
     "codexSharedServerBanner": {
       "title": "Este Codex está compartilhando um servidor com suas outras abas do Codex",
@@ -29488,7 +29494,7 @@
       "title": "Novos terminais são encerrados quando você sai do Orca",
       "body": "O serviço do terminal deste computador não consegue mantê-los em execução. Reinicie-o para corrigir isso. Reiniciar também encerra seus terminais abertos e agentes.",
       "restart": "Reiniciar serviço",
-      "dismiss": "Descartar"
+      "dismiss": "Dispensar"
     }
   },
   "fileExplorer": {
@@ -30152,11 +30158,11 @@
         "allLocalOnly": "{{changes}}, {{files}} e arquivos somente locais serão perdidos",
         "withLocalOnly": "{{what}} e arquivos somente locais serão perdidos",
         "localOnlyOnly": "Arquivos somente locais serão excluídos",
-        "uncommittedShort": "{{count}} não confirmadas",
-        "uncountedShort": "Não confirmadas",
-        "uncommittedPlusShort_one": "{{count}}+ não confirmadas",
-        "uncommittedPlusShort_other": "{{count}}+ não confirmadas",
-        "uncommittedPlusShort_many": "{{count}}+ não confirmadas",
+        "uncommittedShort": "{{count}} sem commit",
+        "uncountedShort": "Sem commit",
+        "uncommittedPlusShort_one": "{{count}}+ sem commit",
+        "uncommittedPlusShort_other": "{{count}}+ sem commit",
+        "uncommittedPlusShort_many": "{{count}}+ sem commit",
         "uncommittedPlusShort": "{{count}}+ sem commit"
       },
       "unsavedSuffix": "(não salvo)",
@@ -30168,7 +30174,7 @@
       "batchTitle": "Excluir {{count}} espaços de trabalho?",
       "allVerb": "Excluir tudo",
       "singleTitle": "Excluir {{name}}?",
-      "forceExplanation": "O Git não pôde excluir porque há alterações não confirmadas.",
+      "forceExplanation": "O Git não pôde excluir porque há alterações não commitadas.",
       "errorDetails": "Detalhes",
       "changesIncomplete": "Não foi possível verificar completamente algumas alterações.",
       "detachingChildren": "Desvinculando os filhos...",
@@ -30190,7 +30196,7 @@
         "orphanDirectory": "A pasta do espaço de trabalho permanece no disco sem registro no Git.",
         "missingRegistration": "A worktree não está mais registrada no Git."
       },
-      "uncountedDirtyDetail": "Alterações não confirmadas (lista de arquivos indisponível)",
+      "uncountedDirtyDetail": "Alterações não commitadas (lista de arquivos indisponível)",
       "grandchildPreservedShort": "Permanecerá aninhado sob o espaço de trabalho pai.",
       "notCheckedShort": "Não verificado",
       "notCheckedCount_one": "{{count}} não verificado",
@@ -31758,7 +31764,7 @@
       "exportIncompletePreview": "Parte do estado salvo destes projetos ainda não pode ser movida:",
       "tooLarge": "Estes projetos têm estado salvo demais para mover de uma vez. Mova menos projetos por vez.",
       "pauseFailed": "O Orca não conseguiu pausar os terminais destes projetos, então nada foi movido. Os terminais pausados reiniciam quando você os abre. Tente novamente.",
-      "terminalsStillOpen": "Nada foi movido porque estes terminais ainda estão abertos nas pastas dos projetos: {{names}}. Feche-os e tente novamente.",
+      "terminalsStillOpen": "Nada foi movido porque estes terminais abertos pertencem aos projetos ou já estiveram nas pastas deles: {{names}}. Conclua ou salve seu trabalho neles, feche-os e tente novamente.",
       "unknownTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os e tente novamente.",
       "unknownTerminals": "Nada foi movido porque o Orca não consegue determinar em que pasta estão alguns terminais abertos. Feche os terminais flutuantes, de configuração e de login e tente novamente.",
       "outsideTerminalsNamed": "Nada foi movido porque o Orca não consegue determinar em que pasta estão estes terminais: {{names}}. Feche-os, ou reinicie o Orca para fechá-los, e tente novamente.",
@@ -31929,7 +31935,7 @@
         "hostUpdate": "o host precisa ser atualizado primeiro",
         "attemptsExhausted": "ela não foi concluída após várias tentativas"
       },
-      "openAtLastTry": "Na última tentativa, estes terminais estavam abertos nas pastas dos projetos: {{names}}. Feche os que ainda estiverem abertos e tente novamente.",
+      "openAtLastTry": "Na última tentativa, estes terminais abertos pertenciam aos projetos ou já tinham estado nas pastas deles: {{names}}. Conclua ou salve seu trabalho nos que ainda estiverem abertos, feche-os e tente novamente.",
       "pausedStep": {
         "exportIncomplete": "Para ver por que os projetos continuam aqui, abra Configurações e escolha “Mover projetos desta distro…” no menu do host {{distro}}.",
         "manifestTooLarge": "Feche as abas de que não precisa ou, para mover menos projetos por vez, escolha “Mover projetos desta distro…” no menu do host {{distro}} em Configurações."
@@ -32360,6 +32366,7 @@
         "autoMergeAlreadyMergeable": "Este pull request já pode ser mergeado. Use Merge em vez de merge automático.",
         "noFailedChecks": "Não há verificações com falha do GitHub Actions para executar novamente.",
         "noRerunnableChecks": "Não foram encontradas verificações para executar novamente.",
+        "checksHeadChanged": "O pull request foi atualizado para um commit mais recente. Revise as verificações mais recentes antes de executar novamente.",
         "stackMergeInvalidResponse": "O GitHub retornou uma resposta inválida ao fazer merge da pilha.",
         "stackMergePending": "O GitHub ainda está fazendo merge desta pilha. Atualize para verificar o status.",
         "rateLimited": "Limite de taxa do GitHub atingido. Tente novamente em alguns minutos.",
@@ -36476,7 +36483,8 @@
         "stillTeam": "{{firstName}} pode receber {{agent}} de novo pela equipe.",
         "title": "Remover o acesso de {{name}}?",
         "body": "{{firstName}} perde o acesso a {{agent}} e seus dispositivos são desconectados dele. O espaço de trabalho dessa pessoa no seu computador é fechado, incluindo seus terminais, e as automações criadas para ela são pausadas. Os chats dela permanecem.",
-        "confirm": "Remover acesso"
+        "confirm": "Remover acesso",
+        "bodyOf": "{{firstName}} perde o acesso a {{agent}} e seus dispositivos são desconectados dele. O espaço de trabalho dessa pessoa no computador de {{owner}} é fechado, incluindo seus terminais, e as automações criadas para ela são pausadas. Os chats dela permanecem."
       },
       "addPlaceholderOrca": "E-mail ou conta do Orca",
       "namesAnd": " e ",
@@ -36491,7 +36499,19 @@
         "titleOne": "Dar acesso a {{name}} no seu computador para {{person}}?",
         "titleMany": "Dar acesso a {{name}} no seu computador para {{count}} pessoas?",
         "confirm": "Dar acesso",
-        "warning": "Elas terão o mesmo acesso que você tem neste computador."
+        "warning": "Elas terão o mesmo acesso que você tem neste computador.",
+        "titleAdmin": "Tornar {{person}} administrador de {{name}}?",
+        "confirmAdmin": "Tornar administrador",
+        "memberFiles": "Pedir a {{name}}, que pode executar comandos e alterar seus arquivos",
+        "memberAccounts": "Receber respostas feitas com suas contas, como GitHub e Google",
+        "memberChats": "Ver apenas as próprias conversas",
+        "memberWarning": "O acesso a {{name}} será como membro. Compartilhe apenas com pessoas a quem você confiaria este computador.",
+        "memberChatsShared": "Ver as próprias conversas e as compartilhadas com a pessoa",
+        "titleOneOf": "Dar acesso a {{name}} para {{person}}?",
+        "titleManyOf": "Dar acesso a {{name}} para {{count}} pessoas?",
+        "memberFilesOf": "Pedir a {{name}}, que pode executar comandos e alterar os arquivos de {{owner}}",
+        "memberAccountsOf": "Receber respostas feitas com as contas de {{owner}}, como GitHub e Google",
+        "memberWarningOf": "O acesso a {{name}} será como membro. Compartilhe apenas com pessoas a quem você confiaria o computador de {{owner}}."
       },
       "teammate": "Colega de equipe",
       "everyone": {
@@ -36505,9 +36525,23 @@
         "unreadable": "O Orca não consegue ler agora quem tem {{agent}} pela equipe.",
         "leftOutOne": "1 pessoa de {{team}} ainda não tem {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
         "leftOutMany": "{{people}} pessoas de {{team}} ainda não têm {{agent}}. Um bot pode ser compartilhado com até {{max}}.",
-        "what": "Os membros de {{team}} podem usar {{agent}}. Os administradores também podem alterá-lo e usar {{host}}."
+        "what": "Os membros de {{team}} podem usar {{agent}}. Os administradores também podem alterá-lo e usar {{host}}.",
+        "titleIn": "Todos em {{team}}",
+        "whoOne": "1 pessoa e quem entrar depois",
+        "whoMany": "{{count}} pessoas e quem entrar depois"
       },
-      "member": "Membro"
+      "member": "Membro",
+      "level": {
+        "memberLine": "Conversas próprias com {{agent}}.",
+        "adminLine": "Altera {{agent}} e vê todas as conversas.",
+        "none": "Sem acesso",
+        "admin": "Administrador",
+        "memberLineShared": "Conversas próprias com {{agent}} e as compartilhadas com a pessoa."
+      },
+      "accessWarningLevels": "{{name}} sempre usa seu plano, seus arquivos e suas contas.",
+      "addedBy": "Adição de {{name}}",
+      "theOwner": "quem é proprietário",
+      "accessWarningOf": "{{name}} sempre usa o plano, os arquivos e as contas de {{owner}}."
     },
     "sharingPage": {
       "teammates": "Colegas",
@@ -37454,8 +37488,8 @@
       "why": "{{name}} está em uma unidade do Windows, mas é executado em {{distro}}. O Orca vai encerrar esse suporte, então execute-o no Windows (recomendado). Os agentes podem precisar que você entre novamente no Windows.",
       "whyMixed": "O Orca já executa o Git para {{name}} no Windows, mas inicia seus agentes e terminais em {{distro}}. O Orca está encerrando o suporte a essa combinação. Execute-os também no Windows (recomendado) ou clone o projeto em {{distro}} para mantê-los lá. Talvez seja preciso entrar novamente nas suas contas de agentes no Windows.",
       "ownTerminal": "Você ainda pode abrir um terminal de {{distro}} por conta própria.",
-      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela. Alterações não confirmadas não são copiadas.",
-      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá. Alterações não confirmadas não são copiadas.",
+      "cloneOffer": "Para continuar trabalhando em {{distro}}, clone o repositório nela. Alterações não commitadas não são copiadas.",
+      "cloneLater": "Para continuar trabalhando em {{distro}}, adicione-a como host WSL nas Configurações e clone o repositório lá. Alterações não commitadas não são copiadas.",
       "review": "Novos terminais e agentes em {{name}} iniciam no Windows. Abas e espaços de trabalho permanecem, mas chats iniciados no WSL não podem ser retomados no Windows.",
       "runOnWindows": "Executar no Windows",
       "clone": "Clonar em {{distro}}",
@@ -38731,7 +38765,7 @@
       "ignoredFiles": "Alguns arquivos ignorados existem apenas nas pastas antigas. Copie os que você precisa.",
       "onlyThere": "Apenas na pasta antiga:",
       "copyOldPath": "Copiar caminho antigo",
-      "dismiss": "Descartar",
+      "dismiss": "Dispensar",
       "moved_one": "Um espaço de trabalho agora está na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_other": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows.",
       "moved_many": "{{count}} espaços de trabalho agora estão na sua unidade do Windows, e este projeto usa o Git para Windows."
@@ -38842,6 +38876,9 @@
     "baseBranchLookupFailedHelp": "Tente novamente ou escolha outra branch inicial em Opções.",
     "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou escolha outra branch inicial em Opções e tente novamente.",
     "moreProjects": "+{{count}} mais",
+    "pinnedProjects": "Fixados",
+    "pinProject": "Fixar projeto",
+    "unpinProject": "Desafixar projeto",
     "projectOrFolder": "Projeto ou pasta",
     "clearProject": "Trabalhar sem projeto",
     "startFrom": "Começar de",
