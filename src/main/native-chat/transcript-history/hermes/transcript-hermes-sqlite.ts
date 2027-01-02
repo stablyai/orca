@@ -2,6 +2,7 @@ import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/nat
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { readHermesConversation } from '../../../ai-vault/scanners/hermes/hermes-state-db-conversations'
+import { looksLikeToolError } from '../../../ai-vault/scanners/hermes/hermes-tool-error'
 import { readHermesSchema } from '../../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import {
   decodedContent,
@@ -108,6 +109,9 @@ function hermesChatMessages(
             {
               type: 'tool-result',
               output,
+              ...(row.tool_error === 1 || (Array.isArray(content) && looksLikeToolError(output))
+                ? { isError: true }
+                : {}),
               ...(row.tool_call_id ? { callId: row.tool_call_id } : {})
             }
           ],

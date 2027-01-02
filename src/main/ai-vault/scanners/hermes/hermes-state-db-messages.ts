@@ -5,6 +5,7 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { asRecord } from '../../parsing/session-record-fields'
 import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 import type { HermesConversation } from './hermes-state-db-conversations'
+import { SQL_TOOL_ERROR } from './hermes-tool-error'
 import type { HermesSchema } from './hermes-state-db-schema'
 
 // Hermes marks JSON-encoded (multimodal) content with this prefix (hermes_state.py _CONTENT_JSON_PREFIX).
@@ -53,6 +54,7 @@ export type MessageRow = {
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
+  tool_error: number
   reasoning: string | null
   timestamp: number
 }
@@ -289,6 +291,7 @@ function bodyColumns(
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
+    tools ? `${SQL_TOOL_ERROR} AS tool_error` : '0 AS tool_error',
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
   ].join(', ')
