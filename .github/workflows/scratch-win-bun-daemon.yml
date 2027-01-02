@@ -28,7 +28,7 @@ jobs:
     timeout-minutes: 200
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     env:
@@ -56,16 +56,83 @@ jobs:
           echo 'SETUP=C:\wd3\new\orca-windows-setup.exe' >> "$GITHUB_ENV"
           cp lab/win/* /c/wd3/tool/
           cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
-      - name: Test
+      - name: Test 1
+        if: always()
         shell: bash
         working-directory: C:\wd3\tool
+        env:
+          MINUTES: '28'
         run: |
-          bad=0
-          for c in ${{ matrix.cases }}; do echo "##### $c"; if [ -f "$c.mjs" ]; then node "$c.mjs" || bad=1; else node win.mjs "$c" || bad=1; fi; done
-          exit $bad
+          rm -rf /c/wd3/out
+          df -h /c | tail -1
+          node win.mjs "${{ matrix.cases }}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.trial && 'trial-' || '' }}${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}
+          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part1
+          path: C:\wd3\out
+          if-no-files-found: ignore
+      - name: Test 2
+        if: always()
+        shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          MINUTES: '28'
+        run: |
+          rm -rf /c/wd3/out
+          df -h /c | tail -1
+          node win.mjs "${{ matrix.cases }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part2
+          path: C:\wd3\out
+          if-no-files-found: ignore
+      - name: Test 3
+        if: always()
+        shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          MINUTES: '28'
+        run: |
+          rm -rf /c/wd3/out
+          df -h /c | tail -1
+          node win.mjs "${{ matrix.cases }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part3
+          path: C:\wd3\out
+          if-no-files-found: ignore
+      - name: Test 4
+        if: always()
+        shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          MINUTES: '28'
+        run: |
+          rm -rf /c/wd3/out
+          df -h /c | tail -1
+          node win.mjs "${{ matrix.cases }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part4
+          path: C:\wd3\out
+          if-no-files-found: ignore
+      - name: Test 5
+        if: always()
+        shell: bash
+        working-directory: C:\wd3\tool
+        env:
+          MINUTES: '28'
+        run: |
+          rm -rf /c/wd3/out
+          df -h /c | tail -1
+          node win.mjs "${{ matrix.cases }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}-part5
           path: C:\wd3\out
           if-no-files-found: ignore

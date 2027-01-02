@@ -2,6 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import * as fs from 'node:fs'
+import * as os from 'node:os'
 import { join, resolve } from 'node:path'
 import * as L from './lib.mjs'
 const { Term, say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUNTIME, procs, ps } = L
@@ -305,7 +306,7 @@ const hunt = async () => {
   for (const n of ['orca-runtime.exe', 'Orca.exe', 'orca-terminal-host.exe']) ps(`$k='HKLM:\\SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\${n}'; New-Item $k -Force | Out-Null; Set-ItemProperty $k DumpFolder '${DUMPS}'; Set-ItemProperty $k DumpType 1 -Type DWord`)
   // Bun ends itself after a crash, so Windows makes no crash event; this records who ended the daemon, with what code, and keeps a dump.
   for (const [n, mode] of [[`orca-runtime-${L.sha(RUNTIME).slice(0, 16)}.exe`, 6], ['Orca.exe', 4]]) ps(`$a='HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'; $i="$a\\Image File Execution Options\\${n}"; New-Item $i -Force | Out-Null; Set-ItemProperty $i GlobalFlag 0x200 -Type DWord; $k="$a\\SilentProcessExit\\${n}"; New-Item $k -Force | Out-Null; Set-ItemProperty $k ReportingMode ${mode} -Type DWord; Set-ItemProperty $k LocalDumpFolder '${DUMPS}'; Set-ItemProperty $k DumpType 2 -Type DWord`)
-  const stop = Date.now() + (TRIAL ? 6 : 145) * 60000
+  const stop = Date.now() + (TRIAL ? 6 : Number(process.env.MINUTES ?? 145)) * 60000
   for (let s = 0; plan ? s < plan.length : Date.now() < stop && s < (TRIAL ? 2 : 1e4); s++) for (const arm of plan ? [plan[s].arm] : rotate(['bun', 'node'], s + ROUND)) {
     const bad = plan?.[s]
     const from = Date.now(), o = new Orca(newProfile(arm, { terminalWindowsShell: 'cmd.exe', terminalGpuAcceleration: 'off', sidebarSectionsIntro: 'dismissed', uiLanguage: 'en' }))
@@ -367,7 +368,7 @@ const hunt = async () => {
       say('PROOF', bad.name, arm, r.good ? 'caught and explained' : 'NOT PROVEN', j(r.proof))
     }
     } catch (e) { r.scriptError = String(e.stack ?? e).slice(0, 1200); r.good = false }
-    clearInterval(watch); keep('hunt', r)
+    clearInterval(watch); { const d = fs.statfsSync('C:\\'); r.machine = { freeGb: Math.round(d.bavail * d.bsize / 1e9), memGb: Math.round(os.freemem() / 1e8) / 10 } } keep('hunt', r)
     say(r.good ? 'ok' : 'NOT GOOD', s, arm, j(r.good ? { opened: r.opened, prompt: r.prompt, readyMs: r.daemon?.readyMs, rate: r.rate, slowest: r.slowest } : r, 6000))
     r.good ? L.tally.good++ : L.tally.bad++
     if (r.good && !bad) for (const f of fs.readdirSync(DUMPS)) fs.rmSync(join(DUMPS, f), { recursive: true, force: true })
