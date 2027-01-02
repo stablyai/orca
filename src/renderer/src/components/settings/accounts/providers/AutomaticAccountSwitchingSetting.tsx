@@ -208,22 +208,15 @@ export function AutomaticAccountSwitchingSetting({
           : t('accounts.automaticSwitch.offForMany', 'Off for {{value0}} providers', {
               value0: off.length
             })
-  const name = (
-    <>
-      <span className="@max-[440px]/providers:hidden">{label}</span>
-      <span className="@min-[440px]/providers:hidden">
-        {t('accounts.directory.autoShort', 'Auto-switch')}
-      </span>
-    </>
-  )
   return (
     <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
           className="py-3"
           label={
-            <span>
-              {name}
+            // The gap is on the words, so a note that wraps under them starts at their edge; narrow rows need its room.
+            <span className={offFor ? '@min-[440px]/providers:mr-2' : undefined}>
+              {label}
               {enabled ? (
                 <span id={descriptionId} hidden>
                   {description}
@@ -232,9 +225,7 @@ export function AutomaticAccountSwitchingSetting({
             </span>
           }
           labelAccessory={
-            offFor ? (
-              <span className="ml-2 text-xs text-muted-foreground">{offFor}</span>
-            ) : undefined
+            offFor ? <span className="text-xs text-muted-foreground">{offFor}</span> : undefined
           }
           description={enabled ? undefined : description}
           describedBy={enabled ? descriptionId : undefined}
