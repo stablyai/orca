@@ -1,4 +1,5 @@
 import { Terminal } from '@xterm/xterm'
+import { SearchAddon } from '@xterm/addon-search'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
@@ -264,6 +265,7 @@ function startPageDocument(
       return term
     },
     createUnicode11Addon: () => new Unicode11Addon(),
+    createSearchAddon: () => new SearchAddon(),
     createWebglAddon: () =>
       createPageWebglAddon((reason) =>
         receive({

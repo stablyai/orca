@@ -4,6 +4,7 @@ import { nativeChatTerminalRunner } from './native-chat/native-chat-terminal-run
 import { useCallback, useMemo, useState } from 'react'
 import { computeActiveTerminalKeyboardLift } from '../terminal/keyboard/terminal-keyboard-avoidance-lift'
 import {
+  paneIndex,
   terminalPaneDirection,
   terminalPaneKeyboardLayout
 } from '../terminal/session/pane-layout/mobile-terminal-pane-layout'
@@ -12,6 +13,7 @@ import { CircleAlert } from 'lucide-react-native'
 import { MobileBrowserTabBody } from '../browser/MobileBrowserTabBody'
 import { TerminalPaneView } from '../terminal/session/pane-layout/TerminalPaneView'
 import { MountedTerminalPanes } from '../terminal/session/pane-layout/mounted-terminal-lru'
+import { MobileTerminalFindBar } from '../terminal/session/find/MobileTerminalFindBar'
 import { MobileNativeChatOverlay } from './native-chat/MobileNativeChatOverlayVisibility'
 import { useMobileAgentInstall } from './native-chat/install/use-mobile-agent-install'
 import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobile-native-chat-host-outage'
@@ -335,11 +337,7 @@ export function MobileSessionActiveContent(props: {
               }
               active={terminal.handle === activeHandle}
               visible={visibleTerminalHandles.includes(terminal.handle)}
-              splitIndex={
-                terminalSplitActive && visibleTerminalHandles.includes(terminal.handle)
-                  ? visibleTerminalHandles.indexOf(terminal.handle)
-                  : undefined
-              }
+              splitIndex={paneIndex(visibleTerminalHandles, terminal.handle, terminalSplitActive)}
               splitDirection={paneDirection}
               splitFrame={paneFrame}
               keyboardInset={keyboardLift}
@@ -392,9 +390,13 @@ export function MobileSessionActiveContent(props: {
               terminalResume={terminalResume}
               connected={controller.connection.connState === 'connected'}
               onRetry={controller.terminalSubscriber.retryTerminal}
+              onFindResults={controller.terminalFind.handleFindResults}
             />
           )}
         </MountedTerminalPanes>
+        {!covered && controller.terminalFind.open && (
+          <MobileTerminalFindBar find={controller.terminalFind} />
+        )}
         {covered ? null : (
           <ChatDockHeightContext value={chatDock}>
             <MobileNativeChatDictationPreviewContext.Provider value={chatDictationPreview}>

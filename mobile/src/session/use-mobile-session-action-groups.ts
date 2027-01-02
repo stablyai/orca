@@ -12,6 +12,7 @@ import { useMobileSessionBulkClose } from './tabs/use-mobile-session-bulk-close'
 import { useMobileSessionPresentation } from './use-mobile-session-presentation'
 import { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import { useMobileSessionBot } from './use-mobile-session-bot'
+import { useMobileTerminalFind } from '../terminal/session/find/use-mobile-terminal-find'
 
 /** What the user can do on the session screen, over its state and tabs. */
 export function useMobileSessionActionGroups(
@@ -115,6 +116,20 @@ export function useMobileSessionActionGroups(
     terminalCreate,
     bulkClose
   })
+  const terminalFind = useMobileTerminalFind({
+    terminalRefs: streams.terminalRefs,
+    activeHandle: tabState.activeHandle,
+    available:
+      !!tabState.activeHandle &&
+      !nativeChat.showNativeChat &&
+      !bulkClose.activeMarkdownTab &&
+      !bulkClose.activeFileTab &&
+      !bulkClose.activeBrowserTab &&
+      !bulkClose.activePendingTerminalTab &&
+      !presentation.showLoadingState &&
+      !presentation.showEmptyState &&
+      !presentation.showOfflineState
+  })
   const panelRoutes = useMobileSessionPanelRouteActions({
     route,
     workspace,
@@ -150,6 +165,7 @@ export function useMobileSessionActionGroups(
     closeActions,
     bulkClose,
     presentation,
+    terminalFind,
     panelRoutes,
     bot
   }

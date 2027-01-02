@@ -33,6 +33,7 @@ import {
 import { cancelSelect } from '../selection/selection-mode'
 import { beginTerminalSurfaceSwap, commitTerminalSurfaceSwap } from './surface-swap'
 import { attachTermObservers } from './term-observers'
+import { attachSearchAddon, rerunTerminalFind } from './terminal-find'
 import { applyTerminalTheme } from './terminal-theme'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
 import {
@@ -68,6 +69,7 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
   term.open(scope.surface!)
   attachWebglAddon(scope, true)
   activateUnicode(scope, term)
+  attachSearchAddon(scope, term)
   return term
 }
 
@@ -283,6 +285,7 @@ export function init(
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
+      rerunTerminalFind(scope)
       notify(scope, { type: 'ready', cols, rows })
       scope.onInitShown?.()
     })

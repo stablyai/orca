@@ -4758,6 +4758,7 @@
       "itemsNeedYou_other": "Einträge, {{count}} brauchen dich",
       "quickCommands": "Schnellbefehle",
       "items": "Einträge",
+      "findInTerminal": "Im Terminal suchen",
       "tabsAndFiles": "Tabs und Dateien",
       "notPaired": "Nicht gekoppelt",
       "limitReached": "Limit erreicht"
@@ -5405,6 +5406,13 @@
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
       "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
+    },
+    "terminalFind": {
+      "placeholder": "Im Terminal suchen",
+      "noResults": "Keine Ergebnisse",
+      "previous": "Vorheriger Treffer",
+      "next": "Nächster Treffer",
+      "close": "Suche schließen"
     },
     "terminalToolbar": {
       "directionPad": "D-Pad",

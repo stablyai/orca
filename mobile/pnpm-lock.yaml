@@ -173,6 +173,7 @@ overrides:
 pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 
 patchedDependencies:
+  '@xterm/addon-search@0.17.0-beta.334': a680341d83b7782db5561faf926a6a643a1c944f085cc27cabc2a8e46ba40590
   '@xterm/addon-webgl@0.20.0-beta.333': faa812df61708f22d551502fb599839db2521c07ab9d7401a554fd6ca2d75383
   '@xterm/xterm@6.1.0-beta.340': d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda
   expo-router@58.1.0: fab44bb6bffb3c44f12f9d19c485cf36c740adffce5d8bcba0f265af042b2f82
@@ -214,6 +215,9 @@ importers:
       '@tiptap/pm':
         specifier: 3.31.3
         version: 3.31.3
+      '@xterm/addon-search':
+        specifier: 0.17.0-beta.334
+        version: 0.17.0-beta.334(patch_hash=a680341d83b7782db5561faf926a6a643a1c944f085cc27cabc2a8e46ba40590)(@xterm/xterm@6.1.0-beta.340(patch_hash=d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda))
       '@xterm/addon-serialize':
         specifier: 0.15.0-beta.334
         version: 0.15.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda))
@@ -3412,6 +3416,15 @@ packages:
   '@xmldom/xmldom@0.9.12':
     resolution: {integrity: sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A==}
     engines: {node: '>=14.6'}
+
+  '@xterm/addon-search@0.17.0-beta.334':
+    resolution: {integrity: sha512-EWfEkYY5Dx7/NxPkjsd/11s81TXgdnPa2fSpDmI9dEzqrk3OTdNqFArmDlunmKs6WSsawwjGpacxfkihDfRvTA==}
+    peerDependencies:
+      '@types/xterm__xterm': '*'
+      '@xterm/xterm': ^6.1.0-beta.340
+    peerDependenciesMeta:
+      '@types/xterm__xterm':
+        optional: true
 
   '@xterm/addon-serialize@0.15.0-beta.334':
     resolution: {integrity: sha512-3h9JG/MS4WljK8dDK7C/sQPDCq4SpYL2qVTYxm20Bd1NwFDFrRrgRVe7NGORrvA2miJh4nDI2gNzN1qXrAj3tw==}
@@ -10808,6 +10821,10 @@ snapshots:
   '@xmldom/xmldom@0.8.15': {}
 
   '@xmldom/xmldom@0.9.12': {}
+
+  '@xterm/addon-search@0.17.0-beta.334(patch_hash=a680341d83b7782db5561faf926a6a643a1c944f085cc27cabc2a8e46ba40590)(@xterm/xterm@6.1.0-beta.340(patch_hash=d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda))':
+    dependencies:
+      '@xterm/xterm': 6.1.0-beta.340(patch_hash=d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda)
 
   '@xterm/addon-serialize@0.15.0-beta.334(@xterm/xterm@6.1.0-beta.340(patch_hash=d1087c907f53a00d14cb107f98d6822da38b90b293e34f0a953e462f3aa2acda))':
     dependencies:

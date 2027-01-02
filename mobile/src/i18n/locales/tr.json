@@ -4676,6 +4676,7 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
+      "findInTerminal": "Terminalde bul",
       "tabsAndFiles": "Sekmeler ve dosyalar",
       "notPaired": "Eşleştirilmedi",
       "limitReached": "Sınıra ulaşıldı"
@@ -5331,6 +5332,13 @@
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
       "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
       "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
+    },
+    "terminalFind": {
+      "placeholder": "Terminalde bul",
+      "noResults": "Sonuç yok",
+      "previous": "Önceki eşleşme",
+      "next": "Sonraki eşleşme",
+      "close": "Aramayı kapat"
     },
     "terminalToolbar": {
       "directionPad": "Yön tuşları",

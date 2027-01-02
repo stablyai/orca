@@ -4882,6 +4882,7 @@
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
       "items": "Éléments",
+      "findInTerminal": "Rechercher dans le terminal",
       "tabsAndFiles": "Onglets et fichiers",
       "notPaired": "Non appairé",
       "limitReached": "Limite atteinte"
@@ -5533,6 +5534,13 @@
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer.",
       "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
+    },
+    "terminalFind": {
+      "placeholder": "Rechercher dans le terminal",
+      "noResults": "Aucun résultat",
+      "previous": "Résultat précédent",
+      "next": "Résultat suivant",
+      "close": "Fermer la recherche"
     },
     "terminalToolbar": {
       "directionPad": "Pavé directionnel",
