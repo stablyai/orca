@@ -19,6 +19,8 @@ type TerminalPaneMenuAgentSessionContext = {
   onAgentSessionContinuationReady: (request: AgentSessionContinuationRequest) => void
 }
 
+let latestForkRequestId = 0
+
 const forkAgentSessionFromMenuPane = async (
   context: TerminalPaneMenuAgentSessionContext,
   pane: ManagedPane | null
@@ -26,9 +28,11 @@ const forkAgentSessionFromMenuPane = async (
   if (!pane) {
     return
   }
+  const requestId = ++latestForkRequestId
   const { tabId, worktreeId, groupId } = context
   const fork = await prepareAgentSessionForkFromPane({ pane, tabId, worktreeId, groupId })
-  if (fork) {
+  const isCurrent = requestId === latestForkRequestId && context.paneCwdRef.current.has(pane.id)
+  if (fork && isCurrent) {
     context.onAgentSessionForkReady(fork)
   }
 }
