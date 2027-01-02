@@ -32,6 +32,8 @@ export type MarkdownInlineContext = {
   onOpenBotSettings?: (topic: BotWorkTopic) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
+  // A sheet can defer the system mail handoff until it closes.
+  onOpenMail?: (url: string) => void
   /** In-page links (`#install`) call this with the id; omit where the text cannot scroll to it. */
   onOpenAnchor?: (anchor: string) => void
   /** Every file link to draw is already in the tree (authored or host-confirmed); draw no others. */
@@ -54,7 +56,13 @@ export function openMarkdownHref(
   href: string,
   ctx: Pick<
     MarkdownInlineContext,
-    'onOpenFile' | 'onOpenItem' | 'onOpenBotSettings' | 'onOpenLink' | 'onOpenAnchor' | 'chatMath'
+    | 'onOpenFile'
+    | 'onOpenItem'
+    | 'onOpenBotSettings'
+    | 'onOpenLink'
+    | 'onOpenMail'
+    | 'onOpenAnchor'
+    | 'chatMath'
   >
 ): void {
   const route = routeMarkdownHref(href, ctx.chatMath)
@@ -66,7 +74,8 @@ export function openMarkdownHref(
     // Mail links skip the screen's choices: the Orca browser can't open them.
     if (/^mailto:/i.test(route.url)) {
       // Use link-opening seam: RN Linking inside shell page resolves without opening anything.
-      openExternalLink(route.url)
+      const openMail = ctx.onOpenMail ?? openExternalLink
+      void openMail(route.url)
     } else {
       ctx.onOpenLink(route.url)
     }

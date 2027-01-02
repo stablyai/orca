@@ -5,6 +5,7 @@ import type { HostInstance } from 'react-native'
 import {
   Columns2,
   Copy,
+  Eye,
   FileText,
   PanelLeftOpen,
   Pencil,
@@ -290,9 +291,17 @@ export function MobileSessionHeaderMoreMenu({
           tab.type === 'markdown' ? controller.documents.markdownDocs.get(tab.id) : undefined
         const path = tab.filePath || tab.relativePath
         return [
-          // Copies what the phone shows, edits included, and leaves the draft in place.
+          // Both actions use the loaded draft, including unsaved edits.
           ...(doc?.status === 'ready'
             ? [
+                {
+                  id: 'markdownPreview',
+                  label: t('files.fileMarkdownPreview.previewMode', 'Preview'),
+                  icon: Eye,
+                  closeBeforePress: true,
+                  onPress: () =>
+                    controller.sheets.setMarkdownPreviewTarget({ scopeKey, tabId: tab.id })
+                },
                 {
                   id: 'copy',
                   label: doc.truncated

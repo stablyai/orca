@@ -36,6 +36,9 @@ type Props = {
   initialLine?: number
   initialAnchor?: string
   onOpenFile?: (pathText: string, anchor?: string) => void
+  /** Drafts have no file existence checks and leave remote images as links. */
+  sessionDraft?: boolean
+  onOpenMail?: (url: string) => void
 }
 
 export function MobileFileMarkdownPreview({
@@ -46,10 +49,12 @@ export function MobileFileMarkdownPreview({
   byteLength,
   initialLine,
   initialAnchor,
+  sessionDraft,
   client,
   connected,
   worktreeId,
-  onOpenFile
+  onOpenFile,
+  onOpenMail
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const insets = useSafeAreaInsets()
@@ -95,6 +100,8 @@ export function MobileFileMarkdownPreview({
         content={drawn}
         textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
         onOpenFile={onOpenFile}
+        onOpenMail={onOpenMail}
+        authoredFileLinksOnly={sessionDraft}
         scrollView={scrollRef}
         initialAnchor={initialAnchor ? pendingAnchor : undefined}
         blockViews={blockViews}
@@ -102,7 +109,11 @@ export function MobileFileMarkdownPreview({
         renderImage={
           worktreeId
             ? (href, alt, width, layout) => {
-                if (!/^https?:\/\//i.test(href)) {
+                const remote = /^https?:\/\//i.test(href)
+                if (remote && sessionDraft) {
+                  return null
+                }
+                if (!remote) {
                   const kind = classifyMobileArtifact(markdownImageLocalPath(href))
                   if (kind !== 'image' && kind !== 'vector') {
                     return null

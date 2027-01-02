@@ -54,6 +54,7 @@ type Props = {
   fontFamily?: string
   // File targets call this with relative/absolute path and optional :line(:col); omit on screens without viewer to leave paths plain.
   onOpenFile?: (pathText: string, anchor?: string) => void
+  onOpenMail?: (url: string) => void
   /** Leaves bare file paths and code spans plain; only links the author wrote call `onOpenFile`. */
   authoredFileLinksOnly?: boolean
   // Enable ::orca-visual directives only in assistant native-chat prose; keep callback identity stable for memoization.
@@ -131,6 +132,7 @@ function MobileMarkdownContent({
   lineSpacing = 1,
   fontFamily,
   onOpenFile,
+  onOpenMail,
   authoredFileLinksOnly = false,
   renderVisual,
   renderImage,
@@ -206,6 +208,7 @@ function MobileMarkdownContent({
     onOpenItem: links?.openItem ?? undefined,
     onOpenBotSettings: links?.openBotSettings ?? undefined,
     onOpenLink,
+    onOpenMail,
     filePathsLinkedInTree: authoredFileLinksOnly || fileLinkExists !== undefined,
     detectedFileExists,
     tone,

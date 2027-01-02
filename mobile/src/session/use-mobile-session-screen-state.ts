@@ -27,7 +27,10 @@ import type {
 import type { MobileDisplayMode } from '../terminal/session/mobile-terminal-model'
 import type { TerminalRecord as Terminal } from '../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
-import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
+import {
+  mobileSessionHeaderMenuScopeKey,
+  type MobileSessionHeaderMenuTarget
+} from './mobile-header-menu-target'
 import { createBotItemsPageSlot } from '../bots/items/bot-items-page-host'
 
 export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'route'>) {
@@ -81,6 +84,16 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
   const [showQuickCommands, setShowQuickCommands] = useState(false)
   const [headerMoreActionsTarget, setHeaderMoreActionsTarget] =
     useState<MobileSessionHeaderMenuTarget | null>(null)
+  const [markdownPreviewTarget, setMarkdownPreviewTarget] =
+    useState<MobileSessionHeaderMenuTarget | null>(null)
+  if (
+    markdownPreviewTarget &&
+    (markdownPreviewTarget.tabId !== activeSessionTabId ||
+      markdownPreviewTarget.scopeKey !==
+        mobileSessionHeaderMenuScopeKey(scope.route.hostId, worktreeId))
+  ) {
+    setMarkdownPreviewTarget(null)
+  }
   const [showTerminalLayout, setShowTerminalLayout] = useState(false)
   const [discardMarkdownTarget, setDiscardMarkdownTarget] = useState<Extract<
     MobileSessionTab,
@@ -218,6 +231,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       setShowQuickCommands,
       headerMoreActionsTarget,
       setHeaderMoreActionsTarget,
+      markdownPreviewTarget,
+      setMarkdownPreviewTarget,
       showTerminalLayout,
       setShowTerminalLayout,
       renameTarget,
