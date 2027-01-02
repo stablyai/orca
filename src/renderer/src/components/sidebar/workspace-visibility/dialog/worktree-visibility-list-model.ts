@@ -13,7 +13,7 @@ import {
 import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
@@ -193,15 +193,21 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+  const words = toSearchWords(query)
+  const isSearching = words.length > 0
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
-    if (
-      searchQuery.lower &&
-      !includesComposedSearchText(foldSearchText(worktree.displayName), searchQuery) &&
-      !includesComposedSearchText(foldSearchText(worktree.path), searchQuery)
-    ) {
-      continue
+    if (isSearching) {
+      const displayName = foldSearchText(worktree.displayName)
+      const path = foldSearchText(worktree.path)
+      if (
+        !words.every(
+          (word) =>
+            includesComposedSearchText(displayName, word) || includesComposedSearchText(path, word)
+        )
+      ) {
+        continue
+      }
     }
     const key = model.sourceKeyOf(worktree)
     const group = bySource.get(key)
@@ -215,7 +221,7 @@ export function buildWorktreeVisibilityListItems({
   for (const source of orderSources(model.sources, frozenOrder)) {
     const group = bySource.get(source.key) ?? []
     // While searching, a source without matches is noise.
-    if (searchQuery.lower && group.length === 0) {
+    if (isSearching && group.length === 0) {
       continue
     }
     items.push({ kind: 'source', key: `source:${source.key}`, source })
