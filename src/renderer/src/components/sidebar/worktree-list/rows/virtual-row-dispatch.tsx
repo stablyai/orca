@@ -9,7 +9,8 @@ import type {
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { PINNED_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { isPinnedWorktreeRow, isWorkspaceItemRow } from '../listing/renderable-rows'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
@@ -35,7 +36,12 @@ import {
   renderPendingCreationVirtualRow
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
-import { LineageGuides } from './lineage-guides'
+import { LineageGuides, ProjectTreeGuide } from './lineage-guides'
+import {
+  getProjectGroupHeaderPaddingLeft,
+  PROJECT_TREE_ICON_CENTER_OFFSET,
+  WORKTREE_CARD_SURFACE_MARGIN
+} from './indentation'
 import { renderProjectWindowMarkerVirtualRow } from './ProjectWindowMarkerRow'
 import { renderWorktreeSectionHeaderRow } from './SectionHeader'
 import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
@@ -149,6 +155,67 @@ function folderLineageToggle(
   return row.lineageGroupKey ? ctx.item.getLineageToggleHandler(row.lineageGroupKey) : undefined
 }
 
+function isProjectTreeWorkspaceRow(row: RenderRow | undefined): boolean {
+  return (
+    row !== undefined &&
+    (row.type === 'item' || row.type === 'folder-workspace') &&
+    !isPinnedWorktreeRow(row)
+  )
+}
+
+function isProjectNoticeRow(row: RenderRow): boolean {
+  return (
+    row.type === 'imported-worktrees-card' ||
+    row.type === 'new-external-worktrees-inbox' ||
+    row.type === 'pending-creation'
+  )
+}
+
+function headerHasExpandedProjectChildren(
+  ctx: WorktreeVirtualRowContext,
+  row: Extract<RenderRow, { type: 'header' }>,
+  index: number
+): boolean {
+  if (
+    ctx.groupBy !== 'repo' ||
+    row.key === PINNED_GROUP_KEY ||
+    ctx.header.collapsedGroups.has(row.collapseKey ?? row.key)
+  ) {
+    return false
+  }
+  for (let nextIndex = index + 1; nextIndex < ctx.renderRows.length; nextIndex += 1) {
+    const nextRow = ctx.renderRows[nextIndex]
+    if (isProjectNoticeRow(nextRow)) {
+      continue
+    }
+    return isProjectTreeWorkspaceRow(nextRow)
+  }
+  return false
+}
+
+function getProjectTreeRowGuide(
+  ctx: WorktreeVirtualRowContext,
+  row: Extract<RenderRow, { type: 'item' | 'folder-workspace' }>,
+  frameRoot: number
+): { x: number; hasNextInProject: boolean } | null {
+  if (ctx.groupBy !== 'repo' || isPinnedWorktreeRow(row)) {
+    return null
+  }
+  const rootFrame = ctx.projection.frames[frameRoot]
+  const hasNextInProject = isProjectTreeWorkspaceRow(ctx.renderRows[rootFrame.end + 1])
+  const rootRow = ctx.renderRows[frameRoot]
+  const ownerRow = rootRow?.type === 'item' || rootRow?.type === 'folder-workspace' ? rootRow : row
+  // Folder-backed project groups emit children one depth deeper than their owning header.
+  const groupDepth =
+    ownerRow.type === 'folder-workspace'
+      ? Math.max(0, ownerRow.groupDepth - 1)
+      : ownerRow.groupDepth
+  return {
+    x: getProjectGroupHeaderPaddingLeft(groupDepth) + PROJECT_TREE_ICON_CENTER_OFFSET,
+    hasNextInProject
+  }
+}
+
 // Header frames retain sticky positioning; each workspace owns its measured slot.
 export function renderWorktreeVirtualRow(
   ctx: WorktreeVirtualRowContext,
@@ -174,6 +241,7 @@ export function renderWorktreeVirtualRow(
           index: vItem.index,
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
+        hasExpandedChildren: headerHasExpandedProjectChildren(ctx, row, vItem.index),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
         measureVirtualRowElement: ctx.measureVirtualRowElement
       },
@@ -239,6 +307,7 @@ export function renderWorktreeVirtualRow(
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
   )
+  const projectTreeGuide = getProjectTreeRowGuide(ctx, row, frame.root)
 
   return (
     <div
@@ -274,9 +343,20 @@ export function renderWorktreeVirtualRow(
     >
       <div
         className="relative"
-        data-worktree-lineage-row={frame.guides ? '' : undefined}
+        data-worktree-lineage-row={frame.guides || projectTreeGuide ? '' : undefined}
         style={{ paddingTop: frame.before, paddingBottom: frame.closing + frame.after }}
       >
+        {projectTreeGuide && (frame.parent === null || projectTreeGuide.hasNextInProject) && (
+          <ProjectTreeGuide
+            x={projectTreeGuide.x}
+            to={frame.left + WORKTREE_CARD_SURFACE_MARGIN}
+            last={!projectTreeGuide.hasNextInProject}
+            drawBranch={frame.parent === null}
+            before={frame.before}
+            height={vItem.size}
+            hidden={sourceHidden || familyHidden}
+          />
+        )}
         {frame.guides && (
           <LineageGuides
             guides={frame.guides}

@@ -96,3 +96,60 @@ export function LineageGuides({
     </div>
   )
 }
+
+/** Project-to-child tree connector drawn in the left gutter under the project badge. */
+export function ProjectTreeGuide({
+  x,
+  to,
+  last,
+  drawBranch,
+  before,
+  height,
+  hidden
+}: {
+  x: number
+  to: number
+  last: boolean
+  drawBranch: boolean
+  before: number
+  height?: number
+  hidden: boolean
+}): React.JSX.Element | null {
+  if (hidden) {
+    return null
+  }
+
+  const titleCenter = `calc(${before}px + ${TITLE_CENTER})`
+  return (
+    <div
+      aria-hidden="true"
+      data-worktree-lineage-guides=""
+      className={
+        height !== undefined
+          ? 'pointer-events-none absolute inset-x-0 top-0 overflow-hidden'
+          : 'pointer-events-none absolute inset-0'
+      }
+      style={height !== undefined ? { height } : undefined}
+    >
+      {!last && (
+        <span
+          data-worktree-lineage-guide="rail"
+          className="absolute top-0 bottom-0 w-px"
+          style={{ left: x }}
+        />
+      )}
+      {drawBranch && (
+        <span
+          data-worktree-lineage-guide="branch"
+          className="absolute rounded-bl-[6px] border-b border-l"
+          style={{
+            left: x,
+            width: Math.max(0, to - x),
+            top: last ? 0 : `calc(${titleCenter} - 6px)`,
+            height: last ? `calc(${titleCenter} + 1px)` : '7px'
+          }}
+        />
+      )}
+    </div>
+  )
+}

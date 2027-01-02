@@ -27,6 +27,9 @@ export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PA
 export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
+// Reserves space under the project badge (center at +8px) so tree lines never cross card borders.
+export const PROJECT_TREE_GUTTER = 26
+export const PROJECT_TREE_ICON_CENTER_OFFSET = 8
 
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))

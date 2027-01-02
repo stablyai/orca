@@ -26,6 +26,7 @@ import { SectionHeaderIcon } from './SectionHeaderIcon'
 import {
   getProjectGroupHeaderPaddingLeft,
   PINNED_SECTION_HEADER_PADDING_LEFT,
+  PROJECT_TREE_ICON_CENTER_OFFSET,
   WORKTREE_SECTION_HEADER_PADDING_LEFT
 } from './indentation'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
@@ -51,6 +52,7 @@ export function renderWorktreeSectionHeaderRow(
     hasStickyHost: boolean
     stickyPush: StickyPushRange | null
     hasHeaderTopSpacing: boolean
+    hasExpandedChildren?: boolean
     collapsibleHeaderKeys: ReadonlySet<string>
     measureVirtualRowElement: (element: HTMLDivElement | null) => void
   },
@@ -249,6 +251,22 @@ export function renderWorktreeSectionHeaderRow(
                   visual={headerVisual}
                 />
               )}
+
+              {!isActiveStickyHeader &&
+              args.hasExpandedChildren &&
+              (isRepoHeader || isProjectGroupHeader) ? (
+                <div aria-hidden="true" data-worktree-lineage-guides="">
+                  <span
+                    data-worktree-lineage-guide="stem"
+                    className="pointer-events-none absolute top-[22px] bottom-0 w-px"
+                    style={{
+                      left:
+                        getProjectGroupHeaderPaddingLeft(row.projectGroupDepth ?? 0) +
+                        PROJECT_TREE_ICON_CENTER_OFFSET
+                    }}
+                  />
+                </div>
+              ) : null}
 
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
