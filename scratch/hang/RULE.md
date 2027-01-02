@@ -433,3 +433,36 @@ The same run, `repair_*` and `publish_*`, read from the raw files: none of the 2
 - `repair_*_promote` (8 FAIL): the host refused the first desktop's promotion, as wanted. But the lab's servers are copied by hand and lacked `.install-complete`, which every install leaves last. So preparing the upload rightly emptied the folder, the other desktop could not start the server, waited five minutes for the sleeping desktop's install lock and then installed the files itself. Those are the changes the judge saw; no server ran at that time. The marker is now there.
 - `publish_*` (8 INVALID): the record named a newer app version than the updating desktop, so the update was refused. It would next have been put off because terminals are open. The record now names the version before, and the user insists on the update.
 - Run 53319043954, the `main_*` rows alone, had the first two faults as well and was replaced by the next run. Nothing from it counts.
+
+## Result of pilot 53319944023 (not counted), `main_*` and `repair_*`, from its raw files
+
+- `main_*`: the fault is there in 8 of 8 cases. The first desktop replaced every installed file under the other desktop's running server; main's first refusal came 3.1 to 9.0 s after it went on, with the files already replaced. No damage was seen: the same server ran on and answered, the terminals survived. Not tested: a start of the server after that, and a replacement cut off halfway.
+- `repair_*`: PASS in 16 of 16. The first command that matters was refused within 0.3 s, no file changed.
+- The fix is in main since ee46896b7a21.
+
+- `publish_*`: judged FAIL in 8 of 8, and they say nothing about the guard, because the scene never came about. The new server already ran and had its port, so the other desktop connected to it straight away and never took the start lock. The script looks for the server the record names, which was still the old one, and so never read the terminals through the server. In the `_holder` cases the first desktop also gave up by SSH's own time limit, as in the `repair` rows before. What the raw files do show: one server ran after the update, every shell and program kept its process, and the longest gap in their output was 0.67 s.
+- So `publish_*` is **not part of the counted run**. It needs another scene, in which a further desktop also updates, and a new pilot. Until then a pause just before an update writes its record is not tested.
+
+# The second counted run: the final code
+
+Written before the run starts. From here on, judge and rule are fixed.
+
+- Product: main ee46896b7a21 and the six commits of the retry on top, `4e8a398dd493`. The six are the same as in the pilots. Main has moved on by 78 commits, in the server's code too, so all eight servers are built again from the commit that is run.
+- All parts of `plan.json`, 82 cases per chip, at most 8 runners.
+
+| Rows                                                                         | Cases per chip |
+| ---------------------------------------------------------------------------- | -------------- |
+| `before_main-early_1`, `before_publish-main_1`, `before_loop-mid_1`          | 2 each         |
+| `before_gaveup_0`                                                            | 5              |
+| `two_gaveup`                                                                 | 2              |
+| `stopped_old-line`, `slow_starved`, `reused`                                 | 3 each         |
+| `late_after`, `late_before`, `moved`, `pace`                                 | 1 each         |
+| `switch_builtin-first`, `switch_system-first`, `owner_bun`, `owner_node`     | 2 each         |
+| `fence_slow`, `fence_journal`, `fence_open`, `fence_aged`                    | 2 each         |
+| `sleep_lock`, `sleep_launch` and `sleep_wait`, each with `_drop` and `_holder` | 4 each         |
+| `repair_bun_repair`, `repair_node_repair`, `repair_bun_promote`, `repair_node_promote` | 2 each |
+| `lost`, `gap`: counted in the first run on older code, again because they guard a working and a stopped server | 5 and 3 |
+
+- Limits and demands as written above for each row. `fence_paused` was replaced by `fence_open` and `fence_aged`. `main_*` is not counted: it shows the old code.
+- Any FAIL or INVALID is reported as it is, even in one case. No row is run again because of its result, only for a script fault that the script itself reports. That takes the place of the earlier line that a row with fewer valid cases is run again in full.
+- The change passes only if every case of every row passes, on both chips.

@@ -265,7 +265,7 @@ const REASSIGN = defineMethod({
         fail('invalid_argument', '--chat goes with a bot target, not owner.')
       }
     } else {
-      const targetBot = botNamed(to, writer.bot, runtime.parts.bots.records.list())
+      const targetBot = botNamed(to, writer.bot, runtime.parts.bots)
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
         fail(
           'invalid_argument',

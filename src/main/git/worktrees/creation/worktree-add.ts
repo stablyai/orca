@@ -127,8 +127,9 @@ async function performAddWorktree(
     getReadyCowTemplate(repoPath, workspaceRoot) !== null &&
     (await supportsGitHookRun(repoPath, options))
 
+  let checkoutHookWarning: string | undefined
   try {
-    await (useCowTemplate
+    checkoutHookWarning = await (useCowTemplate
       ? addWorktreeWithCowTemplate({
           repoPath,
           workspaceRoot,
@@ -169,7 +170,7 @@ async function performAddWorktree(
     if (!noCheckout) {
       await trackReusedBranchRemoteBase(worktreePath, branch, options)
     }
-    return { result: {} }
+    return { result: checkoutHookWarning ? { checkoutHookWarning } : {} }
   }
 
   let upstreamWarning: string | undefined
@@ -195,6 +196,7 @@ async function performAddWorktree(
     result: {
       ...(localBaseRefRefresh ? { localBaseRefRefresh } : {}),
       ...(upstreamWarning ? { upstreamWarning } : {}),
+      ...(checkoutHookWarning ? { checkoutHookWarning } : {}),
       ...(localBaseRefUpdateSuggestion ? { localBaseRefUpdateSuggestion } : {})
     },
     startOid,
