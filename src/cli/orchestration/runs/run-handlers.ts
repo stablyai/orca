@@ -3,10 +3,12 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
 import {
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredNonBlankStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orchestration-run-pagination'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
@@ -104,13 +106,26 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration run-list': async ({ flags, client, json }) => {
+    const coordinatorHandle = getPresentNonBlankStringFlag(flags, 'coordinator')
     const result = await client.call('orchestration.runList', {
+      coordinatorHandle,
       // A 100-Run first page costs an agent thousands of tokens; --full keeps today's page.
       limit:
         getOptionalPositiveIntegerValueFlag(flags, 'limit') ??
         (flags.has('full') ? ORCHESTRATION_RUN_PAGE_LIMIT : RUN_LIST_DEFAULT_LIMIT),
       cursor: getPresentStringFlag(flags, 'cursor')
     })
+    // An older runtime can ignore the filter yet return a matching first page with a global cursor.
+    if (
+      coordinatorHandle !== undefined &&
+      (result.result.coordinatorHandle !== coordinatorHandle ||
+        result.result.runs.some((r) => r.coordinator_handle !== coordinatorHandle))
+    ) {
+      throw new RuntimeClientError(
+        'unsupported_capability',
+        'Update Orca on the selected server to filter Runs by --coordinator.'
+      )
+    }
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (r) => ({

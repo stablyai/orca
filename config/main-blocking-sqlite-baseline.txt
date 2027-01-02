@@ -187,7 +187,7 @@
 7 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
 13 src/main/runtime/orchestration/db/runs/run-coordinator-mail-routing.ts
 6 src/main/runtime/orchestration/db/runs/run-delivery.ts
-29 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
+27 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
 18 src/main/runtime/orchestration/db/schema/adopt-legacy-run.ts
 10 src/main/runtime/orchestration/db/schema/backfill-legacy-question-threads.ts
 15 src/main/runtime/orchestration/db/schema/create-tables.ts
