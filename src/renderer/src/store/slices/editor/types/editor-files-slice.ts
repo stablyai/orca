@@ -158,6 +158,7 @@ export type EditorFilesSlice = {
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null
       focusEditor?: boolean
+      selection?: EditorTabSelection
     }
   ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void

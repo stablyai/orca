@@ -3,8 +3,8 @@ import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-ma
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import type {
-  RuntimeEditorTabReveal,
-  RuntimeFileOpenPosition
+  RuntimeEditorFileOpen,
+  RuntimeEditorTabReveal
 } from '../../../shared/file-access/runtime-editor-file-open'
 import type { JiraQuickFilterState } from '../../../shared/jira/jira-quick-filters'
 import type {
@@ -291,16 +291,7 @@ export type UiCommandEventApi = {
     callback: (request: TerminalPaneMoveToNewTabRequest) => void
   ) => () => void
   replyTerminalPaneMoveToNewTab?: (reply: TerminalPaneMoveToNewTabReply) => void
-  onOpenFileFromMobile: (
-    callback: (data: {
-      worktreeId: string
-      filePath: string
-      relativePath: string
-      runtimeEnvironmentId?: string | null
-      navigation?: RuntimeNavigationTarget
-      position?: RuntimeFileOpenPosition
-    }) => void
-  ) => () => void
+  onOpenFileFromMobile: (callback: (data: RuntimeEditorFileOpen) => void) => () => void
   onRevealEditorTabFromRuntime: (callback: (data: RuntimeEditorTabReveal) => void) => () => void
   onOpenDiffFromMobile: (
     callback: (data: {
