@@ -14,7 +14,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
-import { setupHostId } from '../projects/project-selector'
+import { foldTypedName, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 
@@ -94,7 +94,7 @@ function resolveSingleMemberSelector(
 
   // An explicit member ID is the escape hatch when another repository has the same name.
   const exactMember = explicitId && members.find((member) => member.id === key)
-  const matches = exactMember
+  const directMatches = exactMember
     ? [exactMember]
     : members.filter(
         (member) =>
@@ -102,6 +102,10 @@ function resolveSingleMemberSelector(
           member.repoId === key ||
           (!explicitId && matchesMemberNameOrPath(member, key, setup.path))
       )
+  const matches =
+    directMatches.length > 0 || explicitId
+      ? directMatches
+      : members.filter((member) => foldTypedName(member.displayName) === foldTypedName(key))
   if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',

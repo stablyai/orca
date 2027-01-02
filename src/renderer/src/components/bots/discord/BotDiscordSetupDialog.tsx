@@ -6,7 +6,7 @@ import {
   stopAwaitingDiscord,
   useDiscordAwait,
   type DiscordWait
-} from '@/lib/bot-discord-state'
+} from '@/lib/bots/connectors/bot-discord-state'
 import {
   cancelConnectorConnect,
   useConnectorConnect

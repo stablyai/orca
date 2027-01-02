@@ -7,6 +7,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import { hasExplicitIdleTitle } from './tui-idle-evidence'
 import { readTuiIdleHookTurn, retainedTailIncludes } from './tui-idle-hook-lane'
 import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
+import type { HookRowSelectionOptions } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { AgentPromptLifecycle } from '../input/agent-prompt-lifecycles'
 
@@ -26,7 +27,7 @@ export class TuiIdleHookTurns {
     private readonly hookRows: PtyHookRows
   ) {}
 
-  read(ptyId: string, agent: TuiAgent): TuiIdleHookTurn | null {
+  read(ptyId: string, agent: TuiAgent, options?: HookRowSelectionOptions): TuiIdleHookTurn | null {
     const pty = this.host.getPty(ptyId)
     const join = this.hookRows.read(ptyId)
     if (!pty || !join) {
@@ -35,6 +36,7 @@ export class TuiIdleHookTurns {
     return readTuiIdleHookTurn({
       agent,
       ...join,
+      ...options,
       connectionId: pty.connectionId,
       wslDistro: pty.wslDistro,
       launchToken: pty.launchToken,

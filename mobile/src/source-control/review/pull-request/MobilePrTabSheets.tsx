@@ -32,6 +32,7 @@ import { formatReviewNumber } from './mobile-gitlab-mr-adapter'
 export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
   const t = useMobileTranslation()
   const [linkingRequestId, setLinkingRequestId] = useState<number | null>(null)
+  const [linkingDirty, setLinkingDirty] = useState(false)
   const linkingPr =
     linkingRequestId !== null &&
     tab.sheetRequest?.kind === 'linkPr' &&
@@ -44,7 +45,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
         sheetKey={(request: PrTabSheetRequest) => `${request.kind}\u0000${request.id}`}
         onClose={tab.closeSheet}
         onAfterClose={tab.onSheetAfterClose}
-        dismissible={!tab.creatingPr && !linkingPr}
+        dismissible={!tab.creatingPr && !linkingPr && !linkingDirty}
         dragContentToDismiss={false}
       >
         {(request) => {
@@ -68,6 +69,7 @@ export function MobilePrTabSheets({ tab }: { tab: MobilePrTab }) {
                   worktreeId={tab.worktreeId}
                   provider={tab.provider}
                   onCancel={tab.closeSheet}
+                  onDirtyChange={setLinkingDirty}
                   onSubmittingChange={(submitting) =>
                     setLinkingRequestId((current) =>
                       submitting ? request.id : current === request.id ? null : current
@@ -125,6 +127,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   const settings = data?.pr.mergeMethodSettings ?? null
   const { defaultMethod, methods } = resolveGitHubPRMergeMethods(settings)
   const [method, setMethod] = useState<GitHubPRMergeMethod>(defaultMethod)
+  const [methodChosen, setMethodChosen] = useState(false)
   // Merge the head the sheet opened on; a push read while it is up must not be merged unseen.
   const [reviewedHeadSha] = useState(data?.pr.headSha ?? null)
   const [submitted, setSubmitted] = useState(false)
@@ -177,7 +180,7 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
       }
       tab.closeSheetIf(request)
     }
-    if (await tab.actions.merge(method, reviewedHeadSha, onDone, base)) {
+    if (await tab.actions.merge(method, reviewedHeadSha, onDone, base, methodChosen)) {
       tab.closeSheetIf(request)
     } else {
       setMerging(null)
@@ -214,7 +217,10 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
                 subtitle={copy.subtitle}
                 selected={value === method}
                 accessibilityRole="radio"
-                onPress={() => setMethod(value)}
+                onPress={() => {
+                  setMethod(value)
+                  setMethodChosen(true)
+                }}
                 disabled={busy}
               />
             )

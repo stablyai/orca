@@ -2,6 +2,8 @@
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
+import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
   botShareUnemailed,
@@ -62,8 +64,30 @@ export function teamShareWaitingStatus(
     : t('bots.teamShare.invited', 'Invited')
 }
 
+/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
+export function teamAccessLabel(
+  shareId: string | undefined,
+  everyone: BotTeamEveryoneView | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (!shareId || !everyone?.on) {
+    return ''
+  }
+  const access = teamAccessNow(everyone, shareId)
+  return access === 'member'
+    ? t('bots.teamShare.member', 'Member')
+    : access === 'full'
+      ? t('bots.teamShare.fullAccess', 'Full access')
+      : ''
+}
+
 export function teamSharePersonName(person: TeamSharePerson): string {
   return person.kind === 'invite' ? person.email : person.name
+}
+
+/** A name with the email that tells two people of one name apart, where the line under it is not read. */
+export function nameWithEmail(name: string, email: string): string {
+  return email ? `${name} (${email})` : name
 }
 
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
@@ -104,7 +128,8 @@ export function teamShareSuggestions(
   if (!BotShareEmailSchema.safeParse(email).success) {
     return []
   }
-  return (shares ?? []).some((share) => share.email === email)
+  // Who has it through the team can still be given full access.
+  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }

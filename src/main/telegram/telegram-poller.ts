@@ -17,6 +17,10 @@ const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
 
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
+// A 409 can be our own old request reaching Telegram late; a real second poller keeps causing them.
+const MAX_CONFLICT_RETRIES = 3
+// Polls also succeed between the 409s of two pollers taking turns, so only a quiet time clears the count.
+const CONFLICT_QUIET_MS = 120_000
 
 export type TelegramStateTransition = {
   at: string
@@ -164,6 +168,8 @@ export class TelegramPollerManager {
   private async runLoop(entry: ActivePoller): Promise<void> {
     let attempt = 0
     let consecutiveFailures = 0
+    let conflicts = 0
+    let lastConflictAt = 0
     let hasConnected = false
     let albumWaits: TelegramAlbumWaits = new Map()
     // Telegram repeats these while an open album holds the offset below them.
@@ -255,9 +261,23 @@ export class TelegramPollerManager {
           if (error instanceof TelegramApiError) {
             this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {
+              // The wall clock also runs during sleep; one set back counts as quiet.
+              const now = Date.now()
+              const sinceLast = now - lastConflictAt
+              conflicts = sinceLast >= 0 && sinceLast < CONFLICT_QUIET_MS ? conflicts + 1 : 1
+              lastConflictAt = now
               entry.lastError = 'Another app or computer is polling this Telegram bot.'
-              this.transition(entry, 'conflict', 'http_409')
-              return
+              if (conflicts > MAX_CONFLICT_RETRIES) {
+                console.warn(`[telegram-poller] stopped: 409 again after ${conflicts - 1} retries`)
+                this.transition(entry, 'conflict', 'http_409')
+                return
+              }
+              console.warn(
+                `[telegram-poller] 409, trying again in ${this.maxBackoffMs / 1000}s (${conflicts}/${MAX_CONFLICT_RETRIES})`
+              )
+              this.transition(entry, 'reconnecting', 'http_409')
+              await abortableDelay(this.maxBackoffMs, entry.controller.signal)
+              continue
             }
             if (error.kind === 'unauthorized') {
               entry.lastError = 'Telegram rejected this bot token.'

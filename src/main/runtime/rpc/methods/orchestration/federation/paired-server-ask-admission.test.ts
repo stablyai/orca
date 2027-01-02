@@ -97,6 +97,25 @@ describe('paired-server ask admission and Off races', () => {
     expect(getPairedServerAsk(db, sent.message.id)?.state).toBe('card')
   })
 
+  it("keeps an allowed ask waiting while its server can't be read, then takes it as the owner's", async () => {
+    await listening()
+    const { db, runtime } = rig.computer
+    const { id } = (await ask({ subject: 'Read later' })).message
+    await vi.waitFor(() => expect(getPairedServerAsk(db, id)?.state).toBe('card'))
+    const unreadable = vi
+      .spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer')
+      .mockRejectedValue(new Error('unreadable'))
+    db.db.prepare("UPDATE paired_server_asks SET state = 'admit'").run()
+    await admitPairedServerAsks(runtime)
+    expect(getPairedServerAsk(db, id)?.state).toBe('admit')
+    unreadable.mockRestore()
+    await admitPairedServerAsks(runtime)
+    await vi.waitFor(() => expect(db.botRequests.getBotRequest(id)).toBeDefined())
+    const { askers } = JSON.parse(db.botRequests.getBotRequest(id)!.record)
+    expect(askers).toContainEqual({ kind: 'owner' })
+    expect(JSON.stringify(askers)).not.toContain('person')
+  })
+
   it('delivers each ask once with no double delivery across concurrent Off and On while a pass waits', async () => {
     await listening()
     const first = await ask({ subject: 'First' })

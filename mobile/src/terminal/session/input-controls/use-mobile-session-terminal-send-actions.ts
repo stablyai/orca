@@ -42,7 +42,7 @@ export function useMobileSessionTerminalSendActions(
 ) {
   const { client } = scope.connection
   const { sendTerminalOrderedInput } = scope.terminalWebview
-  const { terminalRefs, ptyModesRef } = scope.streams
+  const { terminalRefs, ptyModesRef, terminalResume } = scope.streams
   const { activeHandle } = scope.tabState
   const { activeSessionTab, activeHandleRef, activeSessionTabTypeRef } = scope.selection
   const { deviceTokenRef, clientRef, connStateRef } = scope.connectionRefs
@@ -57,12 +57,12 @@ export function useMobileSessionTerminalSendActions(
     handleLiveInputSubmit,
     canSend
   } = scope.liveInput
-  const { getSendCompletionGeneration } = scope.nativeChat
+  const { getSendCompletionGeneration, showNativeChat } = scope.nativeChat
   const { showToast, refusesTerminalInput } = scope.feedback
   const { terminalScrollOnUserInput } = scope.hostSettings
   const hostPlatform = useOptionalHostProtocolGates()?.hostPlatform
   const predictiveSeqRef = useRef(0)
-  useNotedTerminalQuestion(activeSessionTab)
+  useNotedTerminalQuestion(activeSessionTab, showNativeChat, terminalResume)
 
   const dismissSoftwareKeyboard = useCallback(() => {
     dismissTerminalKeyboard({
