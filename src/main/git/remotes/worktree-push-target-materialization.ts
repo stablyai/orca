@@ -21,6 +21,7 @@ import {
   buildNarrowForkFetchRefspec,
   forkRemoteTrackingRefExists
 } from '../refs/fork-remotes/fork-remote-refspec'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { findEnclosingGitDir } from '../source-control/resolve-git-dir'
 import { migrateForkRemoteRefspecs } from './worktree-push-target-refspec-migration'
@@ -32,6 +33,7 @@ import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-wor
 const DEFERRED_PUSH_TARGET_FETCH_TIMEOUT_MS = 60_000
 // Coalesce spawn/sync materialization so competing remote adds cannot strand duplicates.
 const worktreePushTargetMaterializeInflight = new Map<string, Promise<GitPushTarget>>()
+const forkBranchFetchInflight = new Map<string, Promise<void>>()
 
 // Linked worktrees share one config file, so its writes take turns. Fetches stay outside: a hung one must not hold up siblings.
 const forkRemoteConfigQueues = new Map<string, Promise<void>>()
@@ -135,7 +137,8 @@ export async function materializeWorktreePushTargetRemote(
       store,
       repoId,
       worktree,
-      queueConfig
+      queueConfig,
+      key
     )
   }
   const promise = prepareWorktreePushTarget(
@@ -170,22 +173,25 @@ async function adoptExistingForkRemoteForBranch(
   store: WorktreePushTargetStore | null | undefined,
   repoId: string | undefined,
   worktree: HostWorktreeTarget | undefined,
-  queueConfig: ForkRemoteConfigQueue
+  queueConfig: ForkRemoteConfigQueue,
+  inflightKey: string
 ): Promise<GitPushTarget> {
   // Config widening imports no refs; fetch missing tracking refs before upstream assignment while repeat calls stay local.
-  if (
-    !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
-  ) {
-    await fetchDespiteSubmoduleFailure(
-      [
-        'fetch',
-        '--no-tags',
-        target.remoteName,
-        buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
-      ],
-      (args) => execGit(args, repoPath)
-    )
-  }
+  await dedupeInFlightRun(forkBranchFetchInflight, inflightKey, async () => {
+    if (
+      !(await forkRemoteTrackingRefExists(execGit, repoPath, target.remoteName, target.branchName))
+    ) {
+      await fetchDespiteSubmoduleFailure(
+        [
+          'fetch',
+          '--no-tags',
+          target.remoteName,
+          buildNarrowForkFetchRefspec(target.remoteName, target.branchName)
+        ],
+        (args) => execGit(args, repoPath)
+      )
+    }
+  })
   const restored = await queueConfig(() =>
     restoreUpstreamAfterMaterialize(execGit, repoPath, target)
   )
