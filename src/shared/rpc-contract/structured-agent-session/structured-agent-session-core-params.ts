@@ -111,6 +111,8 @@ export const SendParams = lazyZodSchema(() =>
       /** Host-held draft while active; gate strict payloads on agent-session.queued-messages.v2.
        * Operation fingerprint only, never body fingerprint. */
       delivery: z.literal('queue-if-active').optional(),
+      /** Written as a waiting card; gate strict payloads on agent-session.send-behind-turn.v1. */
+      writtenBehindTurn: z.literal(true).optional(),
       /** Preserve composer options until dispatch; requires agent-session.send-options.v1. Operation fingerprint only. */
       options: AgentSessionOptions.optional(),
       selection: AgentSessionSelectionSchema.optional(),
@@ -168,6 +170,7 @@ export const CancelParams = lazyZodSchema(() =>
       // Absent: stop whatever the conversation has in flight. Present: only if that turn is current.
       turnId: Identifier('Invalid turn id').optional(),
       scope: z.literal('background-tasks').optional(),
+      commandsOnly: z.literal(true).optional(),
       taskId: Identifier('Invalid task id').optional(),
       prompt: z
         .object({
@@ -179,6 +182,19 @@ export const CancelParams = lazyZodSchema(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (
+        value.commandsOnly &&
+        (value.scope !== 'background-tasks' ||
+          value.turnId !== 'background-tasks' ||
+          value.taskId !== undefined ||
+          value.prompt !== undefined ||
+          value.envelope.expectedRuntimeFence === null)
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Command Stop requires fenced background-task scope without a task or prompt'
+        })
+      }
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })
       }
@@ -257,7 +273,10 @@ export const SetOptionParams = lazyZodSchema(() =>
 export const SetTargetSelectionParams = lazyZodSchema(() =>
   z.strictObject({
     envelope: MutationEnvelope,
-    targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).nullable()
+    targetSelection: PickedAgent.extend({
+      options: AgentSessionOptions.optional(),
+      confirmedHomeSwitch: z.literal(true).optional()
+    }).nullable()
   })
 )
 

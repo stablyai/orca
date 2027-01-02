@@ -10,7 +10,7 @@ import {
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { restoredPaneStartPlan } from './restored-pane-start'
 
-export type SavedPaneOutputHost = {
+type SavedPaneOutputHost = {
   storedPaneBinding(leaf: RuntimeLeafRecord): string | null | undefined
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   getStore(): Pick<RuntimeStore, 'parts'> | null
@@ -42,7 +42,7 @@ export class SavedPaneOutput {
     const scrollback =
       inline ??
       (ref &&
-        (await this.host.getStore()?.parts?.sessions?.readTerminalScrollbackSnapshotAsync?.(ref)))
+        (await this.host.getStore()?.parts.sessions?.readTerminalScrollbackSnapshotAsync?.(ref)))
     return scrollback ? buildRestoredTerminalTailSeed(scrollback) : null
   }
 }

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import { listStaleCodexPanes } from './codex-stale-pane-accounts'
+import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
+import { readCopiedResourceMarker } from './codex-managed-home-resource-copy-marker'
 import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
 import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 
@@ -161,6 +163,37 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+it('keeps the previous instructions and owner until the new home is readable', () => {
+  const previous = join(fakeHomeDir, 'previous')
+  const next = join(fakeHomeDir, 'next')
+  const target = join(runtimeHomePath, 'AGENTS.md')
+  realFs.mkdirSync(previous)
+  realFs.mkdirSync(next)
+  realFs.writeFileSync(join(previous, 'AGENTS.md'), 'original')
+  realFs.writeFileSync(join(next, 'AGENTS.md'), 'replacement')
+  try {
+    vi.stubEnv('ORCA_CODEX_HOME', undefined)
+    vi.stubEnv('CODEX_HOME', previous)
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    vi.stubEnv('CODEX_HOME', next)
+    denials.denyReads(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('original')
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
+      join(previous, 'AGENTS.md')
+    )
+
+    denials.release(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('replacement')
+    expect(readCopiedResourceMarker(runtimeHomePath, 'AGENTS.md')?.sourcePath).toBe(
+      join(next, 'AGENTS.md')
+    )
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
+
 describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {
   const USER_CONFIG = [
     'model = "gpt-5.1-codex-max"',
@@ -266,6 +299,32 @@ describe('STA-4823 — an unreadable pane registry must not erase every attribut
     })
     paneRegistry._internals.resetCache()
   }
+
+  it('keeps both Codex accounts when daemon inventory is unknown', async () => {
+    seedTwoAttributedPanes()
+    const before = realFs.readFileSync(registryPath(), 'utf-8')
+    await paneRegistry.warmCodexPaneAccounts()
+    await paneRegistry.reconcileCodexPaneAccountsWithLivePtys(async () => null)
+    expect(realFs.readFileSync(registryPath(), 'utf-8')).toBe(before)
+  })
+
+  it('keeps a queued account when cleanup removes stale panes before retry', async ({
+    onTestFinished
+  }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    seedTwoAttributedPanes()
+    denials.denyReads(registryPath())
+    paneRegistry.recordCodexPaneAccount('pty-3', { selectionKey: 'host', accountId: 'account-3' })
+    denials.release(registryPath())
+    await paneRegistry.readCodexPaneAccount(PANE)
+
+    await paneRegistry.reconcileCodexPaneAccountsWithLivePtys(async () => ['pty-3'])
+
+    paneRegistry._internals.resetCache()
+    expect(paneRegistry.getCodexPaneAccount('pty-3')?.accountId).toBe('account-3')
+    expect(paneRegistry.getCodexPaneAccount(PANE)).toBeNull()
+  })
 
   it('reports unreadable attribution and preserves records for the queued spawn retry', () => {
     seedTwoAttributedPanes()

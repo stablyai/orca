@@ -1,5 +1,5 @@
 import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-scope'
-import { hashMarkdownContent } from '../../../../src/shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftSnapshot,
   markdownTabDraftKey,
@@ -11,7 +11,7 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 
 type MarkdownSessionTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
-export type OrphanedMarkdownDraftSource = {
+type OrphanedMarkdownDraftSource = {
   readonly tabId: string
   readonly title: string
   readonly relativePath: string
@@ -269,20 +269,25 @@ export function selectFirstOrphanedTab(
   s.tabState.setActiveSessionTabId(first.id)
 }
 
-export function removeOrphanedTabFromScope(s: OrphanedMarkdownDraftsScope, tabId: string): void {
-  if (s.documents.markdownDocsRef.current.has(tabId)) {
-    const nextDocs = new Map(s.documents.markdownDocsRef.current)
-    nextDocs.delete(tabId)
-    s.documents.markdownDocsRef.current = nextDocs
-    s.documents.setMarkdownDocs?.((prev) => {
-      if (!prev.has(tabId)) {
-        return prev
-      }
-      const next = new Map(prev)
-      next.delete(tabId)
-      return next
-    })
+export function removeMarkdownDocFromScope(s: OrphanedMarkdownDraftsScope, tabId: string): void {
+  if (!s.documents.markdownDocsRef.current.has(tabId)) {
+    return
   }
+  const nextDocs = new Map(s.documents.markdownDocsRef.current)
+  nextDocs.delete(tabId)
+  s.documents.markdownDocsRef.current = nextDocs
+  s.documents.setMarkdownDocs?.((prev) => {
+    if (!prev.has(tabId)) {
+      return prev
+    }
+    const next = new Map(prev)
+    next.delete(tabId)
+    return next
+  })
+}
+
+export function removeOrphanedTabFromScope(s: OrphanedMarkdownDraftsScope, tabId: string): void {
+  removeMarkdownDocFromScope(s, tabId)
   const prev = s.tabState.sessionTabsRef.current
   const index = prev.findIndex((t) => t.id === tabId)
   if (index === -1) {

@@ -1,15 +1,15 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { AgentSessionStartFailure } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionProviderHandleKey } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import {
   nothingExchangedOn,
   savedItemRecorded,
@@ -227,7 +227,7 @@ export async function acpListedSessionFolder(
   return null
 }
 
-export function acpSessionNotRestoredItem(lostKey: string): string {
+function acpSessionNotRestoredItem(lostKey: string): string {
   return `session-not-restored:${lostKey}`
 }
 
@@ -295,7 +295,7 @@ export async function resolveAcpLaunchResume(input: {
   }
 }
 
-export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
+function acpIsRestoreFailedReason(reason: string | undefined): boolean {
   return (
     reason === 'restore-failed' ||
     reason === 'restore-failed-catch-up' ||
@@ -303,7 +303,7 @@ export function acpIsRestoreFailedReason(reason: string | undefined): boolean {
   )
 }
 
-export function acpIsBackendReplacementReason(reason: string | undefined): boolean {
+function acpIsBackendReplacementReason(reason: string | undefined): boolean {
   return reason === 'backend-changed' || reason === 'poisoned'
 }
 

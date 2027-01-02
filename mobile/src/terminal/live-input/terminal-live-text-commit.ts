@@ -1,38 +1,34 @@
 import { getTerminalLiveSpecialKeyBytes } from './terminal-live-input'
-import { readUtf8CodePointAt } from '../../../../src/shared/text/utf8-byte-limits'
-import {
-  encodeModifyOtherKeysEnter,
-  TERMINAL_CSI_U_CTRL_ENTER_INPUT,
-  TERMINAL_KITTY_ALT_ENTER_INPUT,
-  TERMINAL_KITTY_SHIFT_ENTER_INPUT
-} from '../../../../src/shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
+import { readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
+import { isEncodedModifiedEnter } from '#shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
 
-export type TerminalLiveSpecialKeyDecision =
+type TerminalLiveSpecialKeyDecision =
   | { readonly kind: 'ignore' }
   | { readonly kind: 'local-edit' }
   | { readonly kind: 'send-now'; readonly bytes: string }
   | { readonly kind: 'commit-held-then-send'; readonly bytes: string }
 
-export type TerminalLiveSpecialKeyDecisionInput = {
+type TerminalLiveSpecialKeyDecisionInput = {
   readonly key: string
   readonly heldText: string
   readonly sentText: string
   readonly caretAtFieldEnd?: boolean
-  readonly fieldHidden?: boolean
+  readonly forwardCaretKeys?: boolean
 }
 
 export type TerminalLiveAccessoryLocalEdit = 'backspace' | 'delete'
 
 export type TerminalLiveInputSelection = { readonly start: number; readonly end: number }
 
-export type TerminalLiveAccessoryBytesDecision =
+type TerminalLiveAccessoryBytesDecision =
   | { readonly kind: 'local-edit'; readonly localEdit: TerminalLiveAccessoryLocalEdit }
   | { readonly kind: 'send-now'; readonly bytes: string }
   | { readonly kind: 'commit-held-then-send'; readonly bytes: string }
 
-export type TerminalLiveAccessoryBytesDecisionInput = {
+type TerminalLiveAccessoryBytesDecisionInput = {
   readonly bytes: string
   readonly localEdit?: TerminalLiveAccessoryLocalEdit
+  readonly forwardDelete?: boolean
   readonly heldText: string
   readonly sentText: string
 }
@@ -47,7 +43,7 @@ export function getTerminalLiveSpecialKeyDecision({
   heldText,
   sentText,
   caretAtFieldEnd = true,
-  fieldHidden = false
+  forwardCaretKeys = false
 }: TerminalLiveSpecialKeyDecisionInput): TerminalLiveSpecialKeyDecision {
   const bytes = getTerminalLiveSpecialKeyBytes(key)
   if (bytes === null) {
@@ -55,21 +51,23 @@ export function getTerminalLiveSpecialKeyDecision({
   }
 
   const hasFieldText = heldText.length > 0 || sentText.length > 0
+  // At the field end, only the terminal can hold text for Delete to remove.
+  const forwardDelete = key === 'Delete' && forwardCaretKeys && caretAtFieldEnd
   // The field edits and moves its own caret and the mirror diff keeps the PTY cursor at its end;
   // raw bytes here would erase twice or move the PTY cursor away from the mirror.
   if (
     hasFieldText &&
-    (FIELD_LOCAL_EDIT_KEYS.has(key) ||
-      (!fieldHidden &&
+    ((FIELD_LOCAL_EDIT_KEYS.has(key) && !forwardDelete) ||
+      (!forwardCaretKeys &&
         (FIELD_LOCAL_CARET_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))))
   ) {
     return { kind: 'local-edit' }
   }
 
-  // Hidden fields have no visible caret: forward cursor keys to the PTY and end the field session.
+  // The PTY cursor leaves the mirrored text here, so end the field session.
   if (
     heldText.length > 0 ||
-    (fieldHidden &&
+    (forwardCaretKeys &&
       hasFieldText &&
       (FIELD_LOCAL_CARET_KEYS.has(key) || FIELD_FORWARD_KEYS.has(key)))
   ) {
@@ -79,26 +77,27 @@ export function getTerminalLiveSpecialKeyDecision({
   return { kind: 'send-now', bytes }
 }
 
-// An ending Return, Shift+Enter, Ctrl+Enter or Alt+Enter gives echoed text to the terminal and resets the field mirror.
+// An ending Return or modified Enter gives echoed text to the terminal and resets the field mirror.
 // Use endsWith because custom keys can contain command plus Return; an internal Return does not end this payload.
-export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
-  return (
-    bytes.endsWith('\r') ||
-    bytes === TERMINAL_KITTY_SHIFT_ENTER_INPUT ||
-    bytes === TERMINAL_KITTY_ALT_ENTER_INPUT ||
-    bytes === TERMINAL_CSI_U_CTRL_ENTER_INPUT ||
-    bytes === encodeModifyOtherKeysEnter(1, 2) ||
-    bytes === encodeModifyOtherKeysEnter(1, 3)
-  )
+export function terminalLiveAccessoryInputEndsLine(
+  bytes: string,
+  options?: { readonly verbatim?: boolean }
+): boolean {
+  return bytes.endsWith('\r') || (!options?.verbatim && isEncodedModifiedEnter(bytes))
 }
 
 export function getTerminalLiveAccessoryBytesDecision({
   bytes,
   localEdit,
+  forwardDelete = false,
   heldText,
   sentText
 }: TerminalLiveAccessoryBytesDecisionInput): TerminalLiveAccessoryBytesDecision {
-  if (localEdit && (heldText.length > 0 || sentText.length > 0)) {
+  if (
+    localEdit &&
+    !(localEdit === 'delete' && forwardDelete) &&
+    (heldText.length > 0 || sentText.length > 0)
+  ) {
     return { kind: 'local-edit', localEdit }
   }
 

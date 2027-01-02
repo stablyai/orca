@@ -1,5 +1,5 @@
-import { deriveActiveSurfaceForWorktree } from '../../../store/slices/tabs/tabs-surface'
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
+import { selectionOfShownTab, windowSelection } from './frame-selection'
 
 type WorktreeRecordsContext = ReturnType<typeof applyWorktreeRecordUpdates>
 
@@ -53,12 +53,7 @@ export function selectionAfterPairedDesktopFrame(
     file: state.activeFileIdByWorktree[worktreeId] ?? null,
     type: state.activeTabTypeByWorktree[worktreeId]
   }
-  const shown = {
-    terminal: state.activeTabId,
-    browser: state.activeBrowserTabId,
-    file: state.activeFileId,
-    type: state.activeTabType
-  }
+  const shown = windowSelection(context)
   const isTakenAway = (id: string | null) =>
     currentBrowserTabs.some((tab) => tab.id === id) &&
     !nextBrowserTabs?.some((tab) => tab.id === id)
@@ -69,23 +64,8 @@ export function selectionAfterPairedDesktopFrame(
   if (!windowLosesTab && !workspaceLosesTab && !followsGroup) {
     return { workspace, shown }
   }
-  const {
-    nextBrowserTabsByWorktree: browserTabsByWorktree,
-    nextGroupsByWorktree: groupsByWorktree,
-    nextUnifiedTabsByWorktree: unifiedTabsByWorktree
-  } = context
-  const surface = deriveActiveSurfaceForWorktree(
-    { ...state, browserTabsByWorktree, groupsByWorktree, unifiedTabsByWorktree },
-    worktreeId,
-    activeGroupId
-  )
-  const browser = surface.activeBrowserTabId
-  const successor = {
-    terminal: surface.activeTabId,
-    browser,
-    file: surface.activeFileId,
-    type: surface.activeTabType
-  }
+  const successor = selectionOfShownTab(context, activeGroupId)
+  const { browser } = successor
   if (followsGroup) {
     return { workspace: successor, shown: isActiveWorktree ? successor : shown }
   }

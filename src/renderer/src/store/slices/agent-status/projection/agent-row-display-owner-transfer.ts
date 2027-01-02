@@ -1,23 +1,23 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
+import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
 import type { AgentChildren, Group, Placement } from './agent-row-display-model'
 import { EMPTY_KEYS, sameKeys } from './agent-row-display-model'
-import { KeyedDeadlines } from '../../../../../../shared/collections/keyed-deadlines'
+import { KeyedDeadlines } from '#shared/collections/keyed-deadlines'
 
 export type DisplayIndexTransferState = {
   ownerKeys: Map<string, readonly string[]>
   placements: Map<string, Placement>
   rootKeys: Map<string, readonly string[]>
   childrenKeys: Map<string, readonly string[]>
-  descendants: Map<string, Map<AgentDotState, number>>
+  descendants: Map<string, Map<AgentListStatus, number>>
   childrenOutput: Map<string, AgentChildren>
-  groups: Map<string, Map<AgentDotState, Group>>
+  groups: Map<string, Map<AgentListStatus, Group>>
   summaries: Map<string, readonly unknown[]>
   children: (key: string) => AgentChildren
 }
 
 export function adjustDisplayGroup(
-  groups: Map<string, Map<AgentDotState, Group>>,
+  groups: Map<string, Map<AgentListStatus, Group>>,
   summaries: Map<string, readonly unknown[]>,
   key: string,
   placement: Placement,
@@ -54,8 +54,8 @@ export function adjustDisplayGroup(
 }
 
 export function adjustDescendantCount(
-  counts: Map<AgentDotState, number>,
-  state: AgentDotState,
+  counts: Map<AgentListStatus, number>,
+  state: AgentListStatus,
   delta: number
 ): void {
   const count = (counts.get(state) ?? 0) + delta
@@ -93,12 +93,40 @@ export function dedupeDisplayRows(
   return rows
 }
 
+/** Takes `rows` away from the owners that show them now. Returns their former ancestors. */
 export function detachStolenDisplayKeys(
   state: DisplayIndexTransferState,
   owner: string,
   rows: readonly DashboardAgentRow[],
   previousChildren: Map<string, AgentChildren>
 ): Set<string> | undefined {
+  const stolenByOwner = findStolenKeys(state, owner, rows)
+  if (!stolenByOwner) {
+    return undefined
+  }
+  const affectedOtherKeys = new Set<string>()
+  const visited = new Set<string>()
+  for (const [otherOwner, stolen] of stolenByOwner) {
+    rememberPreviousChildren(state, stolen, previousChildren, affectedOtherKeys)
+    removeFromParents(state, stolen, visited)
+    promoteLeftBehindChildren(state, otherOwner, stolen)
+    for (const key of stolen) {
+      state.placements.delete(key)
+      state.childrenKeys.delete(key)
+      state.descendants.delete(key)
+      state.childrenOutput.delete(key)
+    }
+    updateRemainingOwnerKeys(state, otherOwner, stolen)
+    state.summaries.delete(otherOwner)
+  }
+  return affectedOtherKeys
+}
+
+function findStolenKeys(
+  state: DisplayIndexTransferState,
+  owner: string,
+  rows: readonly DashboardAgentRow[]
+): Map<string, Set<string>> | undefined {
   let stolenByOwner: Map<string, Set<string>> | undefined
   for (let i = 0; i < rows.length; i += 1) {
     const key = rows[i].paneKey
@@ -114,114 +142,147 @@ export function detachStolenDisplayKeys(
       stolen.add(key)
     }
   }
-  if (!stolenByOwner) {
-    return undefined
+  return stolenByOwner
+}
+
+/** Saves the children shown so far for the stolen rows and the ancestors they leave. */
+function rememberPreviousChildren(
+  state: DisplayIndexTransferState,
+  stolen: ReadonlySet<string>,
+  previousChildren: Map<string, AgentChildren>,
+  affectedOtherKeys: Set<string>
+): void {
+  for (const key of stolen) {
+    if (!previousChildren.has(key)) {
+      previousChildren.set(key, state.children(key))
+    }
+    const placement = state.placements.get(key)!
+    if (placement.parent && !stolen.has(placement.parent)) {
+      for (
+        let ancestor: string | undefined = placement.parent;
+        ancestor && !stolen.has(ancestor) && !affectedOtherKeys.has(ancestor);
+        ancestor = state.placements.get(ancestor)?.parent
+      ) {
+        affectedOtherKeys.add(ancestor)
+        if (!previousChildren.has(ancestor)) {
+          previousChildren.set(ancestor, state.children(ancestor))
+        }
+      }
+    }
   }
-  const affectedOtherKeys = new Set<string>()
-  const visited = new Set<string>()
-  for (const [otherOwner, stolen] of stolenByOwner) {
-    for (const key of stolen) {
-      if (!previousChildren.has(key)) {
-        previousChildren.set(key, state.children(key))
+}
+
+function removeFromParents(
+  state: DisplayIndexTransferState,
+  stolen: ReadonlySet<string>,
+  visited: Set<string>
+): void {
+  const prunedParents = new Set<string>()
+  for (const key of stolen) {
+    const placement = state.placements.get(key)!
+    if (!placement.parent) {
+      adjustDisplayGroup(state.groups, state.summaries, key, placement, -1)
+    } else if (!stolen.has(placement.parent)) {
+      const parent = placement.parent
+      if (!prunedParents.has(parent)) {
+        prunedParents.add(parent)
+        pruneStolenChildren(state, parent, stolen)
       }
-      const placement = state.placements.get(key)!
-      if (placement.parent && !stolen.has(placement.parent)) {
-        for (
-          let ancestor: string | undefined = placement.parent;
-          ancestor && !stolen.has(ancestor) && !affectedOtherKeys.has(ancestor);
-          ancestor = state.placements.get(ancestor)?.parent
-        ) {
-          affectedOtherKeys.add(ancestor)
-          if (!previousChildren.has(ancestor)) {
-            previousChildren.set(ancestor, state.children(ancestor))
-          }
+      subtractFromAncestors(state, key, placement.state, parent, stolen, visited)
+    }
+  }
+}
+
+function pruneStolenChildren(
+  state: DisplayIndexTransferState,
+  parent: string,
+  stolen: ReadonlySet<string>
+): void {
+  const siblings = state.childrenKeys.get(parent)
+  if (siblings) {
+    const nextSiblings = siblings.filter((sibling) => !stolen.has(sibling))
+    if (nextSiblings.length) {
+      state.childrenKeys.set(parent, nextSiblings)
+    } else {
+      state.childrenKeys.delete(parent)
+    }
+  }
+}
+
+/** Ancestors stop counting the row and everything below it. */
+function subtractFromAncestors(
+  state: DisplayIndexTransferState,
+  key: string,
+  rowState: AgentListStatus,
+  parent: string,
+  stolen: ReadonlySet<string>,
+  visited: Set<string>
+): void {
+  const keyDescendants = state.descendants.get(key)
+  visited.clear()
+  for (
+    let ancestor: string | undefined = parent;
+    ancestor && !stolen.has(ancestor) && !visited.has(ancestor);
+    ancestor = state.placements.get(ancestor)?.parent
+  ) {
+    visited.add(ancestor)
+    const counts = state.descendants.get(ancestor)
+    if (counts) {
+      adjustDescendantCount(counts, rowState, -1)
+      if (keyDescendants) {
+        for (const [dotState, count] of keyDescendants) {
+          adjustDescendantCount(counts, dotState, -count)
         }
       }
     }
-    const prunedParents = new Set<string>()
-    for (const key of stolen) {
-      const placement = state.placements.get(key)!
-      if (!placement.parent) {
-        adjustDisplayGroup(state.groups, state.summaries, key, placement, -1)
-      } else if (!stolen.has(placement.parent)) {
-        const parent = placement.parent
-        if (!prunedParents.has(parent)) {
-          prunedParents.add(parent)
-          const siblings = state.childrenKeys.get(parent)
-          if (siblings) {
-            const nextSiblings = siblings.filter((sibling) => !stolen.has(sibling))
-            if (nextSiblings.length) {
-              state.childrenKeys.set(parent, nextSiblings)
-            } else {
-              state.childrenKeys.delete(parent)
-            }
-          }
-        }
-        const keyDescendants = state.descendants.get(key)
-        visited.clear()
-        for (
-          let ancestor: string | undefined = parent;
-          ancestor && !stolen.has(ancestor) && !visited.has(ancestor);
-          ancestor = state.placements.get(ancestor)?.parent
-        ) {
-          visited.add(ancestor)
-          const counts = state.descendants.get(ancestor)
-          if (counts) {
-            adjustDescendantCount(counts, placement.state, -1)
-            if (keyDescendants) {
-              for (const [dotState, count] of keyDescendants) {
-                adjustDescendantCount(counts, dotState, -count)
-              }
-            }
-          }
-          state.childrenOutput.delete(ancestor)
-        }
-      }
+    state.childrenOutput.delete(ancestor)
+  }
+}
+
+/** Children that stay with the other owner become its root rows. */
+function promoteLeftBehindChildren(
+  state: DisplayIndexTransferState,
+  otherOwner: string,
+  stolen: ReadonlySet<string>
+): void {
+  for (const key of stolen) {
+    const children = state.childrenKeys.get(key)
+    if (!children) {
+      continue
     }
-    for (const key of stolen) {
-      const children = state.childrenKeys.get(key)
-      if (!children) {
+    for (const child of children) {
+      if (stolen.has(child)) {
         continue
       }
-      for (const child of children) {
-        if (stolen.has(child)) {
-          continue
-        }
-        const childPlacement = state.placements.get(child)
-        if (
-          childPlacement &&
-          childPlacement.owner === otherOwner &&
-          childPlacement.parent === key
-        ) {
-          const promoted: Placement = { ...childPlacement, parent: undefined }
-          state.placements.set(child, promoted)
-          adjustDisplayGroup(state.groups, state.summaries, child, promoted, 1)
-        }
+      const childPlacement = state.placements.get(child)
+      if (childPlacement && childPlacement.owner === otherOwner && childPlacement.parent === key) {
+        const promoted: Placement = { ...childPlacement, parent: undefined }
+        state.placements.set(child, promoted)
+        adjustDisplayGroup(state.groups, state.summaries, child, promoted, 1)
       }
     }
-    for (const key of stolen) {
-      state.placements.delete(key)
-      state.childrenKeys.delete(key)
-      state.descendants.delete(key)
-      state.childrenOutput.delete(key)
-    }
-    const remainingKeys = (state.ownerKeys.get(otherOwner) ?? EMPTY_KEYS).filter(
-      (key) => !stolen.has(key)
-    )
-    if (remainingKeys.length) {
-      state.ownerKeys.set(otherOwner, remainingKeys)
-      const nextRoots = remainingKeys.filter((key) => !state.placements.get(key)?.parent)
-      const previousOtherRoots = state.rootKeys.get(otherOwner) ?? EMPTY_KEYS
-      state.rootKeys.set(
-        otherOwner,
-        sameKeys(previousOtherRoots, nextRoots) ? previousOtherRoots : nextRoots
-      )
-    } else {
-      state.ownerKeys.delete(otherOwner)
-      state.rootKeys.delete(otherOwner)
-      state.groups.delete(otherOwner)
-    }
-    state.summaries.delete(otherOwner)
   }
-  return affectedOtherKeys
+}
+
+function updateRemainingOwnerKeys(
+  state: DisplayIndexTransferState,
+  otherOwner: string,
+  stolen: ReadonlySet<string>
+): void {
+  const remainingKeys = (state.ownerKeys.get(otherOwner) ?? EMPTY_KEYS).filter(
+    (key) => !stolen.has(key)
+  )
+  if (remainingKeys.length) {
+    state.ownerKeys.set(otherOwner, remainingKeys)
+    const nextRoots = remainingKeys.filter((key) => !state.placements.get(key)?.parent)
+    const previousOtherRoots = state.rootKeys.get(otherOwner) ?? EMPTY_KEYS
+    state.rootKeys.set(
+      otherOwner,
+      sameKeys(previousOtherRoots, nextRoots) ? previousOtherRoots : nextRoots
+    )
+  } else {
+    state.ownerKeys.delete(otherOwner)
+    state.rootKeys.delete(otherOwner)
+    state.groups.delete(otherOwner)
+  }
 }

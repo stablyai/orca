@@ -3,8 +3,8 @@ import {
   readPairedServerSavedPortForwards,
   type PairedSavedPortForward,
   type PairedServerSavedPortForwards
-} from '../../../shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
-import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
+} from '#shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
+import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/runtime-environment-host-key'
 import { configurePairedPortForwards, listPairedPortForwards } from './paired-port-forwards'
 
 export const HOST_KEY = 'server-key-a'

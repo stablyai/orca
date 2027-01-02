@@ -1,23 +1,24 @@
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type {
+  PluginCliUpdateAllResult,
+  PluginCliUpdateOutcome
+} from '#shared/plugins/installation/plugin-cli-replies'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   PLUGIN_APPROVAL_REQUIRED_CODE,
   PLUGIN_INSTALL_FAILED_CODE,
   PLUGIN_NOT_FOUND_CODE,
   PluginApprovalRequiredError,
-  PluginCliError,
-  type PluginApprovalRequest
-} from '../../../shared/plugins/approval/plugin-cli-approval'
+  PluginCliError
+} from '#shared/plugins/approval/plugin-cli-approval'
 import {
   PLUGIN_COMMIT_PATTERN,
   type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { errorMessage } from '#shared/errors/error-message'
 import { verifyHashAddressedPluginContent } from '../artifacts/plugin-content-integrity'
-import { getUserPluginsDir } from '../discovery/plugin-discovery'
+import { getUserPluginsDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
@@ -28,28 +29,18 @@ import {
 import {
   candidateHost,
   settlePluginCliCandidate,
-  type PluginCliInstallDeps,
-  type PluginCliInstallOutcome
+  type PluginCliInstallDeps
 } from './plugin-cli-install'
 import { approvePluginFromCli } from './plugin-cli-approval'
 import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
 
-export type PluginCliUpdateOutcome =
-  | ({ status: 'updated' } & PluginCliInstallOutcome)
-  | {
-      status: 'up-to-date' | 'pinned'
-      pluginKey: string
-      version: string
-      reason: string
-      /** Set when `--approve` enabled the current version. */
-      approval?: string
-    }
+type SettledUpdate = Exclude<PluginCliUpdateOutcome, { status: 'updated' }>
 
 async function updateCandidate(
   deps: PluginCliInstallDeps,
   entry: PluginLockEntry,
   settleDroppedCatalog: boolean,
-  intact: boolean
+  isIntact: () => Promise<boolean>
 ): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
   const host = candidateHost(deps)
   const { source } = entry
@@ -69,6 +60,7 @@ async function updateCandidate(
       }
       // Why: an install from a version tag follows the newest version tag, like a fresh install.
       const followsTags = isValidAppVersion(source.ref)
+      const intact = await isIntact()
       const stopped: { settled: PluginCliSettledCandidate | null } = { settled: null }
       const candidate = await gitInstallCandidate(
         host,
@@ -91,6 +83,16 @@ async function updateCandidate(
       return candidate ?? stopped.settled ?? { status: 'up-to-date', reason: 'Nothing newer.' }
     }
   }
+}
+
+/** Read back: another copy may have loaded since, and the safety list keeps an approved plugin off. */
+function isEnabled(deps: PluginCliInstallDeps, copy: ValidDiscoveredPlugin): boolean {
+  const now = deps.service.findApprovedPlugin(copy.pluginKey)
+  return (
+    now?.rootDir === copy.rootDir &&
+    now.consentFingerprint === copy.consentFingerprint &&
+    now.manifest.version === copy.manifest.version
+  )
 }
 
 function isCandidate(
@@ -120,20 +122,20 @@ export async function updatePluginFromCli(
     )
   }
   // An update that brings the same bytes still replaces an installed folder damaged on disk.
-  const installed = await verifyHashAddressedPluginContent({
-    rootDir: join(
-      getUserPluginsDir(deps.service.options.userDataPath),
-      pluginKey,
-      entry.contentHash
-    ),
-    contentHash: entry.contentHash
-  })
-  const next = await updateCandidate(
-    deps,
-    entry,
-    options.settleDroppedCatalog === true,
-    installed.ok
-  )
+  // Lazy because pinned installs never need the full-tree read.
+  let integrity: ReturnType<typeof verifyHashAddressedPluginContent> | undefined
+  const isIntact = async (): Promise<boolean> => {
+    integrity ??= verifyHashAddressedPluginContent({
+      rootDir: join(
+        getUserPluginsDir(deps.service.options.userDataPath),
+        pluginKey,
+        entry.contentHash
+      ),
+      contentHash: entry.contentHash
+    })
+    return (await integrity).ok
+  }
+  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true, isIntact)
   if (isCandidate(next)) {
     try {
       if (next.pluginKey !== pluginKey) {
@@ -148,7 +150,7 @@ export async function updatePluginFromCli(
           }
         )
       }
-      if (next.contentHash !== entry.contentHash || !installed.ok) {
+      if (next.contentHash !== entry.contentHash || !(await isIntact())) {
         return {
           status: 'updated',
           ...(await settlePluginCliCandidate(deps, next, 'update', approvalFingerprint))
@@ -161,6 +163,7 @@ export async function updatePluginFromCli(
   const settled = isCandidate(next)
     ? { status: 'up-to-date' as const, reason: 'Nothing newer.' }
     : next
+  const copy = deps.service.findValidPlugin(pluginKey)
   // Why: an update that installed but could not keep its approval asks to re-run with --approve.
   const approval =
     approvalFingerprint === undefined
@@ -173,13 +176,21 @@ export async function updatePluginFromCli(
           action: 'update',
           caller: deps.caller
         })
-  return { ...settled, pluginKey, version: entry.version, ...(approval ? { approval } : {}) }
-}
-
-export type PluginCliUpdateAllResult = {
-  updates: PluginCliUpdateOutcome[]
-  approvals: PluginApprovalRequest[]
-  failed: { pluginKey: string; code: string; message: string }[]
+  return {
+    ...settled,
+    pluginKey,
+    version: entry.version,
+    ...(approval ? ({ approval } satisfies AddedReplyField<SettledUpdate, 'approval'>) : {}),
+    ...(approval && copy
+      ? ({
+          approvedCopy: {
+            version: copy.manifest.version,
+            isDev: copy.isDev,
+            enabled: isEnabled(deps, copy)
+          }
+        } satisfies AddedReplyField<SettledUpdate, 'approvedCopy'>)
+      : {})
+  }
 }
 
 /** Updates every install it can; approvals and failures are collected, never fatal to the rest. */
@@ -236,7 +247,9 @@ export function updateAllApprovalError(result: PluginCliUpdateAllResult): Plugin
   return new PluginCliError(PLUGIN_APPROVAL_REQUIRED_CODE, lines.join('\n'), {
     ...result,
     nextSteps: [
-      'Each update below grows access or comes from a different repository. Confirm with your user first.',
+      result.approvals.some((request) => request.update?.growth?.chatApp)
+        ? 'Each update below grows access, comes from a different repository or replaces a plugin that connects a chat app. Confirm with your user first.'
+        : 'Each update below grows access or comes from a different repository. Confirm with your user first.',
       ...result.approvals.map(
         (request) =>
           `To approve ${request.pluginKey}, run: orca plugin update ${request.pluginKey} ${request.approveFlag}`

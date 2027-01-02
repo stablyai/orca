@@ -5,8 +5,8 @@ import {
   SLACK_CARD_LIMITS,
   validateSlackCard,
   type SlackCard
-} from '../../shared/connector-slack-card'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/connectors/connector-slack-card'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { decodeInputText } from '../arguments/flag-or-stdin-payload'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
@@ -74,7 +74,7 @@ function tooLargeCardError(kind: 'input' | 'file', limit: InputLimit): RuntimeCl
   return new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
 }
 
-export async function readBoundedStdin(
+async function readBoundedStdin(
   stream: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin,
   limit: InputLimit = CARD_FILE_LIMIT
 ): Promise<string> {

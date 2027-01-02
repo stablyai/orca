@@ -10,26 +10,26 @@ vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
   return { ...fs, link: vi.fn(fs.link), open: vi.fn(fs.open) }
 })
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: vi.fn(async () => ({}))
 }))
-vi.mock('../../ipc/runtime-environments/requests/runtime-environment-revision-guard', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-revision-guard', () => ({
   runtimeEnvironmentRevisionFailure: () => null
 }))
-vi.mock('../../ipc/runtime-environments/catalog/runtime-environment-registry-root', () => ({
+vi.mock('../../runtime/environments/catalog/runtime-environment-registry-root', () => ({
   getRuntimeEnvironmentRegistryRoot: () => '/registry'
 }))
-vi.mock('../../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: vi.fn(async () => ({ ok: true })),
   subscribeRuntimeEnvironment: vi.fn()
 }))
 
 import { link, open } from 'node:fs/promises'
-import { BROWSER_DOWNLOAD_COPY_FRAME_KIND } from '../../../shared/browser/downloads/browser-download-copy-stream'
+import { BROWSER_DOWNLOAD_COPY_FRAME_KIND } from '#shared/browser/downloads/browser-download-copy-stream'
 import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
-} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+} from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import {
   cancelBrowserServerDownloadCopy,

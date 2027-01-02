@@ -15,8 +15,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createProjectIconRepoLookup } from '#shared/sidebar-list/sections/project-icon-repo'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import {
   buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
   isCheckoutScopedProjectSetup
 } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
@@ -28,7 +32,7 @@ export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
 
 /** One of several same-host checkouts of a project; the sidebar shows each as its own section. */
-export type NewWorkspaceProjectCheckout = {
+type NewWorkspaceProjectCheckout = {
   projectHostSetupId: string
   hostId: ExecutionHostId
   repoId: string
@@ -42,6 +46,8 @@ export type NewWorkspaceProjectOption =
       displayName: string
       badgeColor: string
       repo?: Repo
+      /** The checkout whose icon the sidebar draws for this project; only for display. */
+      iconRepo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
@@ -56,7 +62,7 @@ export type NewWorkspaceProjectOption =
       connectionId: string | null
     }
 
-export const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
+const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
 export function isNewWorkspaceProjectOptionQueryTooLarge(
   query: string,
@@ -154,6 +160,14 @@ export function buildNewWorkspaceProjectOptions(
     setupDirectoriesByProjectId.set(setup.projectId, directories)
   }
 
+  const repoMap = getIndexedRepoMap(eligibleRepos)
+  const getProjectIconRepo = createProjectIconRepoLookup(eligibleRepos, repoMap, groupingIndex)
+  const iconRepoFor = (projectId: string, repo: Repo | undefined): Repo | undefined => {
+    const section = repo && getProjectGroupingForRepo(repo.id, repoMap, groupingIndex)
+    // One repo id on two hosts can name two projects, but the sidebar files it under one.
+    return section?.projectId === projectId ? getProjectIconRepo(section.key) : undefined
+  }
+
   const options = projects
     .filter((project) => (readySetupCountsByProjectId.get(project.id) ?? 0) > 0)
     .map((project) => ({
@@ -163,6 +177,7 @@ export function buildNewWorkspaceProjectOptions(
       displayName: project.displayName,
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
+      iconRepo: iconRepoFor(project.id, representativeRepoByProjectId.get(project.id)),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))
@@ -201,7 +216,9 @@ export function buildNewWorkspaceProjectOptions(
       return directoryDetail ? { ...option, detail: directoryDetail } : option
     }),
     ...checkoutOptions
-  ].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.detail.localeCompare(b.detail))
+  ].sort(
+    (a, b) => compareDisplayName(a.displayName, b.displayName) || a.detail.localeCompare(b.detail)
+  )
 }
 
 // Why: a remote host's checkouts can share a name and path with this Mac's, so name the host.
@@ -321,7 +338,7 @@ export function buildNewWorkspaceCreateTargetOptions({
 
   return [...projectOptions, ...groupOptions].sort(
     (a, b) =>
-      a.displayName.localeCompare(b.displayName) ||
+      compareDisplayName(a.displayName, b.displayName) ||
       a.detail.localeCompare(b.detail) ||
       a.id.localeCompare(b.id)
   )

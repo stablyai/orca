@@ -1,8 +1,8 @@
-import type { PreparedLaunchSshAuthSock } from './orcad-ssh-auth-sock'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { PreparedLaunchSshAuthSock } from './launch/orcad-ssh-auth-sock'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { WslOrcadHostTarget } from '../../wsl/orcad/wsl-orcad-host-target'
 import type { RemoteInstallTransport } from './remote-install-transport'
-import type { OrcadLaunchDetach } from './orcad-remote-launch'
+import type { OrcadLaunchDetach } from './launch/orcad-remote-launch'
 
 /** Host target for in-place local Linux orcad management without SSH or WSL. */
 export type LocalOrcadHostTarget = {
@@ -62,7 +62,7 @@ export type OrcadHostTransport = RemoteInstallTransport & {
 }
 
 /** The slot being launched; entries only its own build understands must check the version. */
-export type OrcadLaunchEnvRequest = { readonly fullVersion: string }
+type OrcadLaunchEnvRequest = { readonly fullVersion: string }
 
 /** `keep-existing` applies the value only when the launching shell has none, so a user's own setting wins. */
 export type OrcadLaunchEnvEntry = readonly [name: string, value: string, mode?: 'keep-existing']

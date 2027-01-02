@@ -1,14 +1,16 @@
 import { readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import {
   DEFAULT_BASE_REF_PROBES,
   readDefaultBaseRefViaExec,
+  readRecordedDefaultBaseRefViaExec,
+  readUnrecordedDefaultBranchViaExec,
   type GitExec
-} from '../../../../shared/git/refs/git-default-base-ref'
+} from '#shared/git/refs/git-default-base-ref'
 import { readEffectiveLocalGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -19,7 +21,7 @@ import {
   isSafeRefName,
   readWorkingTreeComponent
 } from '../../source-control/input-stamps/worktree-diff-stamp'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export type LocalGitExecOptions = {
   wslDistro?: string
@@ -206,16 +208,19 @@ export async function readDefaultBaseRefWithLocalGit(
   }
   const inFlightKey = `${cacheKey}\0${stampBefore}\0${options.admissionTier ?? ''}`
   return defaultBaseRefInFlight.run(inFlightKey, async () => {
-    const value = await readDefaultBaseRefViaExec(defaultBaseRefProbeExec(options))
-    if (value !== null && !value.startsWith('refs/heads/')) {
-      const stampAfter = await readDefaultBaseRefStamp(options)
-      if (stampAfter !== null && stampAfter === stampBefore) {
-        defaultBaseRefCache.set(cacheKey, {
-          value,
-          stamp: stampAfter,
-          expiresAt: Date.now() + DEFAULT_BASE_REF_CACHE_TTL_MS
-        })
-      }
+    const exec = defaultBaseRefProbeExec(options)
+    const value = await readRecordedDefaultBaseRefViaExec(exec)
+    if (value === null) {
+      // The stamp does not cover the refs this one reads, so its answer is not kept.
+      return readUnrecordedDefaultBranchViaExec(exec)
+    }
+    const stampAfter = await readDefaultBaseRefStamp(options)
+    if (stampAfter !== null && stampAfter === stampBefore) {
+      defaultBaseRefCache.set(cacheKey, {
+        value,
+        stamp: stampAfter,
+        expiresAt: Date.now() + DEFAULT_BASE_REF_CACHE_TTL_MS
+      })
     }
     return value
   })

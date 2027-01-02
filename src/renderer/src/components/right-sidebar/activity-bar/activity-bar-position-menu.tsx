@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Power } from 'lucide-react'
 import { toast } from 'sonner'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ActiveRightSidebarTab, ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/context-menu'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { isPluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { moveStripActivity, reorderActivityOrders } from './activity-bar-arrangement'
@@ -42,6 +43,7 @@ export type ActivityBarPositionMenuProps = {
   onChangePosition: (pos: ActivityBarPosition) => void
   pluginKey?: string | null
   itemId?: string | null
+  activeTab: ActiveRightSidebarTab
   items: ActivityBarItem[]
   isBotPage?: boolean
   /** Top layout: moves run only among the tabs in the strip, not those under More. */
@@ -53,6 +55,7 @@ export function ActivityBarPositionMenu({
   onChangePosition,
   pluginKey,
   itemId,
+  activeTab,
   items,
   isBotPage = false,
   stripItemIds
@@ -72,7 +75,6 @@ export function ActivityBarPositionMenu({
   // A tab under More has no strip neighbour to move past, so its Move items are not offered.
   const showMoves = !stripItemIds || index !== -1
   const selected = items.find((item) => item.id === itemId)
-  const activeTab = useAppStoreKey('rightSidebarEffectiveTab')
   const selectTab = appStoreActions.setRightSidebarTab
   const move = (offset: number): void => {
     const neighbour = strip[index + offset]
@@ -97,6 +99,11 @@ export function ActivityBarPositionMenu({
   }
   const [disabling, setDisabling] = useState(false)
   const canHide = Boolean(selected?.pluginKey && !hidden.includes(selected.id))
+  const keptOrder = order.filter(isPluginPageArrangementId)
+  const keptHidden = hidden.filter(isPluginPageArrangementId)
+  // Plugin-page ids share these lists and survive reset, so only right-sidebar entries enable Reset.
+  const canReset =
+    keptOrder.length !== order.length || botOrder.length > 0 || keptHidden.length !== hidden.length
   return (
     <ContextMenuContent data-activity-bar-menu="">
       {selected && (showMoves || canHide) && (
@@ -146,11 +153,17 @@ export function ActivityBarPositionMenu({
           </ContextMenuItem>
         ))}
       <ContextMenuItem
-        disabled={order.length === 0 && botOrder.length === 0 && hidden.length === 0}
+        disabled={!canReset}
         onSelect={() => {
-          setOrder([])
-          setBotOrder([])
-          setHidden([])
+          if (keptOrder.length !== order.length) {
+            setOrder(keptOrder)
+          }
+          if (botOrder.length > 0) {
+            setBotOrder([])
+          }
+          if (keptHidden.length !== hidden.length) {
+            setHidden(keptHidden)
+          }
         }}
       >
         {t('activityBar.reset', 'Reset tab order')}

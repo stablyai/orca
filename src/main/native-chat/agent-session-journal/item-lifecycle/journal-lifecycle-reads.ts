@@ -1,7 +1,7 @@
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** The live epoch with the sends accepted after an offer's cursor, read together. */
 export type JournalRestartProgress = {
@@ -13,12 +13,14 @@ export type JournalOutgrownChildRead = {
   fence: number
   /** The run's first fence when its agent was reattached at `fence`; rows since then are its own. */
   launchFence?: number
+  readSavedRefusals?: boolean
   nextClientMessageId?: string
 }
 
 export type JournalOutgrownChild = {
+  refusedModels?: string[]
   signedOut: boolean
-  usageLimited: boolean
+  limitedTurn?: { turnItemId: string; resetsAt?: number }
   newestTurnCompletedAt: number | undefined
   nextMessage: AgentJournalMessageItem | null
 }

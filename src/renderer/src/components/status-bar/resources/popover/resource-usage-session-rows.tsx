@@ -3,9 +3,9 @@ import { ChevronDown, ChevronRight, Globe, Trash2, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { ORPHAN_WORKTREE_ID } from '../../../../../../shared/terminal/pty/orphan-worktree-id'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
+import type { Worktree } from '#shared/worktree/types'
 import { UNATTRIBUTED_REPO_ID } from '../workspace-attribution/merge-snapshot-and-sessions'
 import type {
   UnifiedSessionRow,
@@ -85,7 +85,7 @@ function currentLabel(session: UnifiedSessionRow): string {
 }
 
 // The row keeps one element type whether or not its label is live, so a sample never remounts it.
-export function SessionRow({
+function SessionRow({
   session,
   worktreeId,
   level,

@@ -2,7 +2,7 @@ import type {
   ScopedExternalAutomationRequest,
   ScopedExternalManagerActionRequest,
   ScopedExternalManagerListRequest
-} from '../../../shared/automations/external/external-automation-scope'
+} from '#shared/automations/external/external-automation-scope'
 import {
   resolveExternalAutomationScope,
   type DesktopSshTargetRegistry,
@@ -18,13 +18,13 @@ import { listLocalManager } from './external-manager-discovery'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { runExternalAutomationAction } from './external-manager-mutations'
 
-export type ScopedExternalAutomationDeps = {
+type ScopedExternalAutomationDeps = {
   registry: DesktopSshTargetRegistry
   scheduler: ExternalAutomationProbeScheduler
   cache: ExternalAutomationManagerCache
 }
 
-export type ScopedExternalAutomations = {
+type ScopedExternalAutomations = {
   listManager: (
     request: ScopedExternalManagerListRequest
   ) => Promise<ExternalAutomationManagerCacheEntry>

@@ -2,14 +2,14 @@
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
 import { replaceInlineLinks } from './markdown-inline-links'
-import { fileLinkFragmentIndex } from '../file-links/file-link-location'
+import { fileLinkFragmentIndex, parseFileLinkLocation } from '../file-links/file-link-location'
 import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
 const MAX_NESTING_PASSES = 4
 const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
-const FILE_SCHEME_RE = /^file:(?:\/\/(?:localhost)?)?/i
+const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
-const FILE_AUTOLINK_RE = /<(file:\/\/[^\s<>]+)>/gi
+const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
@@ -59,17 +59,26 @@ function fileNameFromTarget(target: string): string {
   return (slash !== -1 ? normalized.slice(slash + 1) : normalized) || normalized
 }
 
-function isPathLikeLabel(label: string, target: string): boolean {
+function shortenedPathLabel(label: string, target: string): string | undefined {
   const trimmed = trimOuterBackticks(label.trim()).trim()
-  if (!trimmed) {
-    return true
-  }
-  if (FILE_SCHEME_RE.test(trimmed)) {
-    return true
+  if (!trimmed || FILE_SCHEME_RE.test(trimmed)) {
+    return fileNameFromTarget(target)
   }
   const normalizedLabel = canonicalizeWindowsDrive(normalizePath(trimmed))
+  if (!normalizedLabel.includes('/')) {
+    return undefined
+  }
   const normalizedTarget = canonicalizeWindowsDrive(normalizePath(target))
-  return normalizedLabel.includes('/') && normalizedLabel === normalizedTarget
+  const targetPath = parseFileLinkLocation(normalizedTarget)?.pathText
+  if (normalizedLabel === normalizedTarget || normalizedLabel === targetPath) {
+    return fileNameFromTarget(target)
+  }
+  // Why the label's own text: only its folders may go, never a location or words after it.
+  return /^(?:[a-z]:)?\//.test(normalizedLabel) &&
+    stripQueryAndHash(trimmed) === trimmed &&
+    parseFileLinkLocation(normalizedLabel)?.pathText === targetPath
+    ? fileNameFromTarget(trimmed)
+    : undefined
 }
 
 /** Bare Markdown destinations break on whitespace or unbalanced parens; keep `<...>` when needed. */
@@ -115,9 +124,9 @@ function unwrapOutsideFences(segment: string): string {
           return isImage ? stash(restore(raw)) : raw
         }
         const restoredLabel = restore(label)
-        return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
+        return shortenedPathLabel(restoredLabel, url) ?? label
       },
-      { includeImages: true, allowEmptyLabel: true }
+      { includeImages: true, allowEmptyLabel: true, allowSpacedFileDestinations: true }
     )
     if (next === text) {
       break
@@ -128,9 +137,9 @@ function unwrapOutsideFences(segment: string): string {
   return restore(text)
 }
 
-/** Unwraps non-web Markdown links and `<file://...>` autolinks outside fenced code blocks and code spans. */
+/** Unwraps non-web Markdown links and `<file://...>` / `<sandbox:/...>` autolinks outside fenced code blocks and code spans. */
 export function unwrapLocalLinks(markdown: string): string {
-  if (!markdown.includes('](') && !/file:\/\//i.test(markdown)) {
+  if (!markdown.includes('](') && !/file:\/\/|sandbox:\//i.test(markdown)) {
     return markdown
   }
   const ranges = getMarkdownFenceRanges(markdown)

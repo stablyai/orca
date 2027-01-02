@@ -7,19 +7,19 @@ import {
   assertInventoryAuthority
 } from './runtime-browser-client-page-recovery-authority'
 import { recoverClientPagesWithConcurrency } from './runtime-browser-client-page-recovery-queue'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { admitRuntimeBrowserPageInitialization } from './runtime-browser-page-initialization'
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   type BrowserClientAutomationResult as BrowserClientHostCommandResult
-} from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
 
-import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { isRestoredClientHostedBrowserPlacement } from './client-hosted-browser-page-persistence'
 import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client-page-adoption'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
@@ -67,6 +67,8 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
   }
   authority: RecoveryAuthority
   pages: RuntimeBrowserPageRegistry
+  /** A replayed close still needs its placement to accept the reply. */
+  isClosing: (id: string, generation: number) => boolean
   /** Placements as of the attach inventory. Omitting it recovers against unfenced live state. */
   pagePlacementsAtAttach?: ReadonlyMap<string, RuntimeBrowserClientPage['placement']>
   notifyPageList(page: ClientPageList): void
@@ -102,7 +104,8 @@ export async function recoverUnavailableRuntimeBrowserClientPages(options: {
             page.placement,
             options.lease
           )) &&
-        !isActiveExactPage(page, inventoryByPageId.get(page.browserPageId), options.lease)
+        !isActiveExactPage(page, inventoryByPageId.get(page.browserPageId), options.lease) &&
+        !options.isClosing(page.browserPageId, page.placement.pageHostGeneration)
     )
   if (options.lease.hostCapabilities?.includes(BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY)) {
     batchBrowserPageInitializationNotifications(options.notifyPageList, (notifyPageList) => {

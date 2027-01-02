@@ -2,9 +2,9 @@ import type { AppState } from '@/store/types'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 
 // Why: recently used workspaces keep their watch so switching back needs no re-read.
-export const WARM_RECURSIVE_WATCH_WORKSPACE_COUNT = 3
+const WARM_RECURSIVE_WATCH_WORKSPACE_COUNT = 3
 // Why: deleted/renamed-tab pins sit outside the recency set, so bound them or they grow without limit.
-export const PINNED_RECURSIVE_WATCH_WORKSPACE_COUNT = 3
+const PINNED_RECURSIVE_WATCH_WORKSPACE_COUNT = 3
 
 function mostRecent(
   ids: Iterable<string>,

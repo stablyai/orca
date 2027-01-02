@@ -56,6 +56,9 @@ export type BotChatPerson = { accountId: string; name: string }
 /** Whose work a chat or worker is: one teammate's, else the owner's (whose workspace runs it). */
 export type BotChatWhose = 'owner' | BotChatPerson
 
+/** Whom its person shared a chat with: these people, or whoever has the bot. */
+export type BotChatSharedWith = { everyone?: true; people: BotChatPerson[] }
+
 export type BotChatTreeChat = {
   chatId: string
   title: string
@@ -65,6 +68,9 @@ export type BotChatTreeChat = {
   /** Another person's Home Chat, by their name; the row draws a house. Absent from older hosts. */
   homeOf?: string
   live: 'replying' | 'needs-you' | 'idle'
+  /** With `replying`: its reply has ended and only its own background task runs. Absent from older
+   *  hosts, which leave such a chat at `replying`. */
+  waitsOnBackground?: true
   /** The session running the chat now, when a /clear moved it past `chatId`: its status is keyed
    *  by this id. Absent from older hosts. */
   liveSessionId?: string
@@ -79,7 +85,8 @@ export type BotChatTreeChat = {
    *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
    *  from an older host. */
   tab?: boolean
-  /** A thread the bot started on its own that the owner has not opened yet. */
+  /** A thread the bot started on its own that the owner has not opened yet, or a chat shared with its
+   *  viewer that they have not. */
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
@@ -90,6 +97,8 @@ export type BotChatTreeChat = {
   preview?: string
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
   person?: BotChatPerson
+  /** Absent for a chat shared with nobody, and from an older host. */
+  sharedWith?: BotChatSharedWith
   /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
    *  included. Absent from older hosts and when there is no one else. */
   workPeople?: BotChatWhose[]
@@ -112,6 +121,8 @@ export type BotChatTreeRead = {
   workspaceChatsByHost?: Record<string, string>
   /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
   workspaceTasks?: Record<string, BotWorkspaceTask>
+  /** The host could not open its saved chats, so `chats` holds only what is known without them; absent from older hosts. */
+  chatsUnread?: boolean
 }
 
 export type BotWorkspaceTask = {

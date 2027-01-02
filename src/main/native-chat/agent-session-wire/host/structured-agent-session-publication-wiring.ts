@@ -2,7 +2,7 @@ import { forgetProviderRelayRunVerdict } from '../../../provider-relay/app-provi
 import { takeProviderRelayFrontRefused } from '../../../provider-relay/provider-relay-front-pins'
 import { observeNativeChatPromptSubmissions } from '../../../telemetry/native-chat-prompt-submissions'
 import { observeChatSwitch } from '../../../telemetry/native-chat-switch-outcome'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import { StructuredAgentSessionConversations } from './structured-agent-session-conversations'
 import type { StructuredAgentSessionHostDeps } from './structured-agent-session-host-types'
@@ -46,11 +46,11 @@ export function createStructuredAgentSessionPublicationWiring(input: {
       takeProviderRelayFrontRefused(id)
       input.delivery().closed(id)
     },
-    deliver: (id, journal, { inputChanged, operational }) => {
+    deliver: (id, journal, { inputChanged, operational, asksQueue }) => {
       const client = input.client()
       client.subscribers.deliverFrames(id, journal, undefined, inputChanged)
       if (operational) {
-        client.publishJournal(id, journal, true, inputChanged)
+        client.publishJournal(id, journal, true, asksQueue)
       }
       if (inputChanged) {
         input.delivery().afterCommit(id, journal)

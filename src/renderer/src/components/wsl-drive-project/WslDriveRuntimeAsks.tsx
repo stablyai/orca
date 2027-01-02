@@ -9,18 +9,18 @@ import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type WslDriveRuntimeAskProject
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchAfterAsks,
   type GlobalSwitchPlan
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 import {
   useDriveShares,
   useFocusClock,
   useReleaseAccountHold,
   useWorktreePathsByRepo
 } from './use-wsl-drive-runtime-ask-inputs'
-import { useWslSidebarAskTurn } from '../wsl-move/wsl-sidebar-ask-order'
+import { useWslSidebarAskTurn } from '../wsl-move/sidebar-prompts/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { WslDriveRuntimeProjectAsk } from './WslDriveRuntimeProjectAsk'
 import {
@@ -67,8 +67,8 @@ function GlobalDefaultAsk({
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {t(
-          'wslDriveRuntimeAsk.global.unaffected',
-          'Existing projects keep the runtime they use now. Projects inside WSL (\\\\wsl.localhost) are not affected.'
+          'wslDriveRuntimeAsk.global.existingKeep',
+          'Existing projects keep the runtime they use now.'
         )}
       </p>
       {moved.map(({ projectId, name, from, to }) => (

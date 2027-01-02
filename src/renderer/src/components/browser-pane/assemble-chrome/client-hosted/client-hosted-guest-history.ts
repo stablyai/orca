@@ -1,4 +1,4 @@
-import type { BrowserGuestMetadata } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 
 type GuestReportKind = BrowserGuestMetadata['kind']
 

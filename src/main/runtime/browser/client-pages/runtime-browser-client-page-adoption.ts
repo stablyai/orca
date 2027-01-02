@@ -1,10 +1,10 @@
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type { ClientPageList } from './runtime-browser-client-page'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { admitModernAdoptions } from './runtime-browser-client-page-modern-adoption'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostLease } from '../../browser-host/leases/browser-host-lease-records'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import {
@@ -33,6 +33,7 @@ export type BrowserExecutionHostKeyResolution =
 
 export type RuntimeBrowserClientPageAdoptionOptions = {
   lease: BrowserHostLease
+  isClosing: (id: string, generation: number) => boolean
   authority: AdoptionAuthority
   pages: RuntimeBrowserPageRegistry
   notifyPageList: (page: ClientPageList) => void
@@ -82,7 +83,8 @@ export async function adoptRuntimeBrowserClientPagesFromInventory(
     BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY
   )
   const pending = (page: BrowserClientHostedPageInventory): boolean =>
-    page.state !== 'active' || (!modern && page.currentUrl === undefined)
+    (page.state !== 'active' || (!modern && page.currentUrl === undefined)) &&
+    !options.isClosing(page.browserPageId, page.pageHostGeneration)
   const adoptable = selectAdoptableClientHostedPages({
     inventory: listed,
     browserHostClientId: options.lease.browserHostClientId,

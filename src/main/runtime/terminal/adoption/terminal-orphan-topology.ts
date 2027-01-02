@@ -1,4 +1,5 @@
-import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 
 function collectLayoutGroupIds(node: TabGroupLayoutNode | null | undefined, ids: string[]): void {
   if (!node) {
@@ -10,27 +11,6 @@ function collectLayoutGroupIds(node: TabGroupLayoutNode | null | undefined, ids:
   }
   collectLayoutGroupIds(node.first, ids)
   collectLayoutGroupIds(node.second, ids)
-}
-
-function pruneLayout(
-  node: TabGroupLayoutNode | null | undefined,
-  retainedGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!node) {
-    return null
-  }
-  if (node.type === 'leaf') {
-    return retainedGroupIds.has(node.groupId) ? node : null
-  }
-  const first = pruneLayout(node.first, retainedGroupIds)
-  const second = pruneLayout(node.second, retainedGroupIds)
-  if (!first) {
-    return second
-  }
-  if (!second) {
-    return first
-  }
-  return { ...node, first, second }
 }
 
 function appendMissingGroups(
@@ -93,11 +73,11 @@ export function mergeTerminalOrphanGroupLayout(args: {
   const existingGroupIdSet = new Set(args.existingGroupIds)
   const proposedGroupIdSet = new Set(args.proposedGroupIds)
   let existing = appendMissingGroups(
-    pruneLayout(args.existingLayout, existingGroupIdSet),
+    pruneTabGroupLayout(args.existingLayout, existingGroupIdSet),
     args.existingGroupIds
   )
   const proposed = appendMissingGroups(
-    pruneLayout(args.proposedLayout, proposedGroupIdSet),
+    pruneTabGroupLayout(args.proposedLayout, proposedGroupIdSet),
     args.proposedGroupIds
   )
 
@@ -115,13 +95,13 @@ export function mergeTerminalOrphanGroupLayout(args: {
   if (newGroupIds.size > 0 && sharedGroupIds.length === 1) {
     // One shared group identifies where the recovered subtree belonged without disturbing unrelated host layout.
     const anchorGroupId = sharedGroupIds[0]!
-    const proposalAtAnchor = pruneLayout(proposed, new Set([anchorGroupId, ...newGroupIds]))
+    const proposalAtAnchor = pruneTabGroupLayout(proposed, new Set([anchorGroupId, ...newGroupIds]))
     if (proposalAtAnchor) {
       existing = replaceLeaf(existing, anchorGroupId, proposalAtAnchor)
     }
   } else if (newGroupIds.size > 0) {
     // With no unique anchor, append the intact recovered subtree so ambiguous client metadata cannot rewrite host groups.
-    const newSubtree = pruneLayout(proposed, newGroupIds)
+    const newSubtree = pruneTabGroupLayout(proposed, newGroupIds)
     if (newSubtree) {
       existing = {
         type: 'split',
@@ -134,6 +114,7 @@ export function mergeTerminalOrphanGroupLayout(args: {
   }
 
   return (
-    appendMissingGroups(pruneLayout(existing, mergedGroupIdSet), args.mergedGroupIds) ?? undefined
+    appendMissingGroups(pruneTabGroupLayout(existing, mergedGroupIdSet), args.mergedGroupIds) ??
+    undefined
   )
 }

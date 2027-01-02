@@ -9,7 +9,7 @@ import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { codexPooledRunGate } from '../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { CODEX_SHARED_RELAY_AGENT } from '../codex/app-server/shared-servers/codex-shared-server-relay'
 import {

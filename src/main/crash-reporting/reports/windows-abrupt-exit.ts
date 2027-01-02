@@ -1,10 +1,10 @@
 import { open } from 'node:fs/promises'
-import type { CrashReportRecord } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportRecord } from '#shared/crash-reporting/crash-reporting'
 import {
-  isWindowsRendererKill,
+  isWindowsAbruptExitCandidate,
   MAIN_PROCESS_SURVIVAL_MS
 } from '../process-exits/process-gone-classification'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const TRACE_BYTES = 512 * 1024
 
@@ -39,7 +39,7 @@ export async function findAbruptExitReports(
   const candidates = reports.filter((report) => {
     const { details } = report
     return (
-      isWindowsRendererKill(report.platform, report) &&
+      isWindowsAbruptExitCandidate(report.platform, report) &&
       report.status !== 'sent' &&
       !details.mainProcessSurvived &&
       !details.mainProcessDiedAbruptly &&

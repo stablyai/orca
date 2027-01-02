@@ -117,23 +117,47 @@ export function scaleReviewRefreshInterval(
   return intervalMs * CADENCE_INTERVAL_FACTOR[cadence]
 }
 
+/** GitHub is still computing whether an open PR can merge. */
+export function isMergeabilityPending(pr: {
+  state?: HostedReviewState | null
+  mergeable?: string | null
+  mergeStateStatus?: string | null
+}): boolean {
+  return (
+    pr.state === 'open' &&
+    pr.mergeable === 'UNKNOWN' &&
+    pr.mergeStateStatus !== 'CLEAN' &&
+    pr.mergeStateStatus !== 'BEHIND' &&
+    pr.mergeStateStatus !== 'BLOCKED'
+  )
+}
+
 function defaultReviewRefreshIntervalMs(input: {
   state?: HostedReviewState | null
   checksStatus?: CheckStatus | null
   hasReview?: boolean | null
   selected?: boolean
+  mergeabilityPending?: boolean
+  mergedLongAgo?: boolean
 }): number | null {
   if (input.hasReview === false) {
     return input.selected ? 60_000 : 15 * 60_000
   }
   if (input.state === 'merged') {
     // Neutral means completed checks or no checks in the hosted-review contract.
-    return input.checksStatus == null || input.checksStatus === 'pending' ? 60_000 : null
+    if (input.checksStatus != null && input.checksStatus !== 'pending') {
+      return null
+    }
+    // A check still unfinished long after the merge may never report.
+    return input.mergedLongAgo ? CLOSED_REVIEW_REFRESH_INTERVAL_MS : 60_000
   }
   if (input.state === 'closed') {
     return CLOSED_REVIEW_REFRESH_INTERVAL_MS
   }
-  return input.selected ? 60_000 : 120_000
+  if (!input.selected) {
+    return 120_000
+  }
+  return input.mergeabilityPending ? 30_000 : 60_000
 }
 
 export function reviewRefreshIntervalMs(
@@ -142,6 +166,8 @@ export function reviewRefreshIntervalMs(
     checksStatus?: CheckStatus | null
     hasReview?: boolean | null
     selected?: boolean
+    mergeabilityPending?: boolean
+    mergedLongAgo?: boolean
   },
   cadence: PRAutoRefreshCadence = processCadence
 ): number | null {
@@ -161,5 +187,8 @@ export function reviewForegroundFreshnessMs(
   input: Parameters<typeof reviewRefreshIntervalMs>[0],
   cadence: PRAutoRefreshCadence = processCadence
 ): number {
-  return defaultReviewRefreshIntervalMs(input) ?? settledForegroundAgeMs(cadence)
+  return (
+    defaultReviewRefreshIntervalMs({ ...input, mergeabilityPending: false }) ??
+    settledForegroundAgeMs(cadence)
+  )
 }

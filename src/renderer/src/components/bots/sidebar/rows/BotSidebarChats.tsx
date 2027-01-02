@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -30,6 +31,7 @@ import {
   BotChatMoreButton,
   botChatHasMenu
 } from '../../chat-tree/BotChatRowMenu'
+import { BotChatShareMark } from '../../chat-tree/BotChatShareMark'
 import { openBotSession } from '../../chats/bot-session-open'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
@@ -52,11 +54,12 @@ import { appStoreActions } from '@/store/actions'
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
 
-/** The bot's open chat tabs in the panel's order, each with the workspaces its workers have, nested by
+/** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */
 export function BotSidebarChats({
   bot,
   tree,
+  ownChats,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -72,6 +75,7 @@ export function BotSidebarChats({
 }: {
   bot: Bot
   tree: BotChatTree
+  ownChats?: readonly BotRowLineChat[]
   /** The bot's lines in Smart order, sleeping ones already left out. */
   workspaces: readonly Worktree[]
   /** Every line, sleeping ones too: attention under a hidden line still keeps its chat listed. */
@@ -92,7 +96,7 @@ export function BotSidebarChats({
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats), [chats])
+  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -106,6 +110,7 @@ export function BotSidebarChats({
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
     return buildBotSidebarTree({
       chats,
+      listedChats: listed,
       workspaces,
       workspaceChats,
       workspaceChatsByHost: byHost,
@@ -362,9 +367,9 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -399,6 +404,7 @@ function BotSidebarChat({
             >
               {title}
             </span>
+            <BotChatShareMark bot={bot} chat={chat} />
           </BotRowText>
         </div>
       </BotChatContextMenu>

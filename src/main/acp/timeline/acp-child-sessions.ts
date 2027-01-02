@@ -20,8 +20,9 @@ import type {
   AcpDialectNotification
 } from '../acp-dialects/acp-dialect'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
-import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, readAcpSessionEvent } from '../protocol/acp-session-events'
 import { AcpChildActiveCalls } from './acp-child-active-calls'
+import { parseAcpSubagentUpdate } from './acp-subagent-update'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import { acpNamedTextKey } from './acp-turn-messages'
@@ -30,15 +31,40 @@ const textKey = (item: ProviderTimelineTextItem): string => ('id' in item ? item
 
 const sessionSchema = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 
+function scopeAnnouncedChildUpdate(
+  childId: string,
+  update: SessionNotification['update']
+): SessionNotification['update'] {
+  if (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') {
+    return { ...update, toolCallId: `${childId}:${update.toolCallId}` }
+  }
+  if (
+    (update.sessionUpdate === 'agent_message_chunk' ||
+      update.sessionUpdate === 'agent_thought_chunk') &&
+    update.messageId
+  ) {
+    return { ...update, messageId: `${childId}:${update.messageId}` }
+  }
+  return update
+}
+
 export class AcpChildSessions {
   /** ACP has no message end; a child's text closes at the next message on its channel, or when it ends. */
   private readonly openText = new Map<string, ProviderTimelineTextItem>()
+  /** Each child's latest text item, until a user message or image; a change starts a new anonymous message. */
+  private readonly latestText = new Map<string, string>()
   /** The current run's latest message: its reply if the run completes before more tool work. */
   private readonly replies = new Map<string, { item: string; text: string; final: boolean }>()
   /** Children that have not reported an ending, which a user's Stop also ends. */
   private readonly running = new Set<string>()
   /** The run each live child is executing, so closing its session interrupts it; a rerun gets its own. */
   private readonly executing = new Map<string, symbol>()
+  /** Children announced via standard ACP `subagent_update` (RFD #1992), mapped to their parent child id. */
+  private readonly acpAnnounced = new Map<string, string | undefined>()
+  /** Currently open child tool calls (`childId -> (toolCallId -> toolName)`), so metadata-only hints do not drop input previews. */
+  private readonly openChildTools = new Map<string, Map<string, string>>()
+  /** Matched native `subagent_update` callKey suppressed for an observer-opened call (`childId -> callKey`). */
+  private readonly suppressedNativeToolKeys = new Map<string, string>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -73,6 +99,8 @@ export class AcpChildSessions {
   reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
     const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
     if (this.subagents.isEnded(id)) {
+      this.openChildTools.delete(id)
+      this.suppressedNativeToolKeys.delete(id)
       this.activeCalls.clearChild(id)
     }
     return events
@@ -90,9 +118,13 @@ export class AcpChildSessions {
 
   dispose(): void {
     this.openText.clear()
+    this.latestText.clear()
     this.replies.clear()
     this.running.clear()
     this.executing.clear()
+    this.acpAnnounced.clear()
+    this.openChildTools.clear()
+    this.suppressedNativeToolKeys.clear()
     this.activeCalls.clear()
   }
 
@@ -106,24 +138,126 @@ export class AcpChildSessions {
     turn: string | undefined,
     at: number
   ): ProviderTimelineEvent[] | undefined {
+    const subagentUpdate = parseAcpSubagentUpdate(method, params)
+    if (subagentUpdate) {
+      return this.handleSubagentUpdate(subagentUpdate, loading, turn, at)
+    }
     const session = sessionSchema.safeParse(params)
     if (session.success && session.data.sessionId !== this.rootSessionId) {
-      // A child that notifies on its own session supplies only its outcome.
-      const id = session.data.sessionId
-      const child = acpNotificationEnvelopeSchema.safeParse(params)
-      if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
-        return []
-      }
-      const state = this.dialect.subagentSessionEnd?.(method, params)
-      if (state) {
-        this.activeCalls.clearChild(id)
-      }
-      return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
+      return this.handleChildSessionNotification(
+        method,
+        params,
+        session.data.sessionId,
+        loading,
+        at
+      )
     }
     if (extension?.disposition !== 'map' || !extension.child) {
       return undefined
     }
     return extension.replay || loading ? [] : this.report(extension.child, turn, at)
+  }
+
+  private handleSubagentUpdate(
+    subagentUpdate: NonNullable<ReturnType<typeof parseAcpSubagentUpdate>>,
+    loading: boolean,
+    turn: string | undefined,
+    at: number
+  ): ProviderTimelineEvent[] {
+    if (loading || subagentUpdate.replay) {
+      return []
+    }
+    const { outerSessionId, childSessionId, label, state, error, tool } = subagentUpdate
+    if (childSessionId === this.rootSessionId || childSessionId === outerSessionId) {
+      return []
+    }
+    const parentAgentId =
+      outerSessionId === this.rootSessionId
+        ? undefined
+        : this.subagents.has(outerSessionId)
+          ? outerSessionId
+          : null
+    // Never guess parentage for an unannounced parent session (RFD #1992).
+    if (parentAgentId === null) {
+      return []
+    }
+    this.acpAnnounced.set(childSessionId, parentAgentId)
+    const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
+    if (restarted) {
+      this.openChildTools.delete(childSessionId)
+      this.suppressedNativeToolKeys.delete(childSessionId)
+    }
+    const events = this.report(
+      {
+        rootSessionId: this.rootSessionId,
+        agentId: childSessionId,
+        ...(parentAgentId ? { parentAgentId } : {}),
+        ...(label ? { label } : {}),
+        ...(state ? { state } : {}),
+        ...(restarted ? { started: true as const } : {}),
+        ...(error ? { error } : {})
+      },
+      turn,
+      at
+    )
+    if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
+      if (this.hasOpenChildTool(childSessionId, tool.name)) {
+        // Preserve the observer's richer input preview for this invocation only.
+        this.openChildTools.delete(childSessionId)
+        this.suppressedNativeToolKeys.set(childSessionId, tool.callKey)
+      } else if (this.suppressedNativeToolKeys.get(childSessionId) !== tool.callKey) {
+        this.openChildTools.delete(childSessionId)
+        this.suppressedNativeToolKeys.delete(childSessionId)
+        this.subagents.toolCalled(
+          childSessionId,
+          tool.callKey,
+          { name: tool.name, input: undefined },
+          at
+        )
+      }
+    }
+    return events
+  }
+
+  private handleChildSessionNotification(
+    method: string,
+    params: unknown,
+    id: string,
+    loading: boolean,
+    at: number
+  ): ProviderTimelineEvent[] {
+    const child = acpNotificationEnvelopeSchema.safeParse(params)
+    if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
+      return []
+    }
+    if (this.acpAnnounced.has(id)) {
+      const parsed = readAcpSessionEvent(params)
+      if (parsed?.kind === 'known') {
+        const parentAgentId = this.acpAnnounced.get(id)
+        return this.frame(
+          {
+            ...parsed.notification,
+            sessionId: this.rootSessionId,
+            update: scopeAnnouncedChildUpdate(id, parsed.notification.update)
+          },
+          {
+            agentId: id,
+            producerKind: 'agent',
+            ...(parentAgentId ? { parentAgentId } : {})
+          },
+          at
+        )
+      }
+    }
+    // A child that notifies on its own session supplies only its outcome.
+    const state = this.dialect.subagentSessionEnd?.(method, params)
+    if (state) {
+      this.latestText.delete(id)
+      this.openChildTools.delete(id)
+      this.suppressedNativeToolKeys.delete(id)
+      this.activeCalls.clearChild(id)
+    }
+    return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
   }
 
   private report(
@@ -138,6 +272,8 @@ export class AcpChildSessions {
     const known = subagents.has(child.agentId)
     if (child.started) {
       this.replies.delete(child.agentId)
+      this.openChildTools.delete(child.agentId)
+      this.suppressedNativeToolKeys.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
     const reply =
@@ -146,7 +282,11 @@ export class AcpChildSessions {
         : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
-      child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
+      child.updateOnly ||
+      (known &&
+        child.state === undefined &&
+        child.tokens === undefined &&
+        (child.update !== undefined || child.label === undefined))
         ? []
         : subagents.translate(
             [
@@ -162,7 +302,12 @@ export class AcpChildSessions {
                 ...(child.started ? { restart: true as const } : {}),
                 ...(child.error ? { error: child.error } : {}),
                 ...(reply ? { reply } : {}),
-                ...(child.parentAgentId ? { ownerId: child.parentAgentId } : {})
+                ...(child.parentAgentId ? { ownerId: child.parentAgentId } : {}),
+                ...(child.state === undefined &&
+                !this.running.has(child.agentId) &&
+                subagents.isNonStoppable(child.agentId)
+                  ? { stoppable: false as const }
+                  : {})
               }
             ],
             { thread: rootSessionId, ...(turn === undefined ? {} : { turn }) },
@@ -205,10 +350,50 @@ export class AcpChildSessions {
   }
 
   private settle(id: string): ProviderTimelineEvent[] {
+    this.latestText.delete(id)
     this.running.delete(id)
     this.executing.delete(id)
+    this.openChildTools.delete(id)
+    this.suppressedNativeToolKeys.delete(id)
     this.activeCalls.clearChild(id)
     return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
+  }
+
+  private hasOpenChildTool(childId: string, toolName: string): boolean {
+    const open = this.openChildTools.get(childId)
+    if (!open) {
+      return false
+    }
+    for (const name of open.values()) {
+      if (name === toolName) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private trackOpenChildTool(
+    childId: string,
+    callId: string,
+    toolName: string | undefined,
+    terminal: boolean
+  ): void {
+    const open = this.openChildTools.get(childId)
+    if (terminal) {
+      open?.delete(callId)
+      if (open && open.size === 0) {
+        this.openChildTools.delete(childId)
+      }
+      return
+    }
+    if (!toolName) {
+      return
+    }
+    if (open) {
+      open.set(callId, toolName)
+    } else {
+      this.openChildTools.set(childId, new Map([[callId, toolName]]))
+    }
   }
 
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */
@@ -227,6 +412,10 @@ export class AcpChildSessions {
       update.sessionUpdate === 'agent_thought_chunk'
     ) {
       if (update.content.type !== 'text') {
+        this.latestText.delete(producer.agentId)
+        return []
+      }
+      if (this.dialect.isPlaceholderThought?.(update)) {
         return []
       }
       const channel = update.sessionUpdate === 'agent_thought_chunk' ? 'reasoning' : 'assistant'
@@ -236,12 +425,24 @@ export class AcpChildSessions {
       // OpenCode keeps one fragment per channel open, so only a new message on the same channel ends one.
       const slot = `${producer.agentId}:${channel}`
       const open = this.openText.get(slot)
+      const startsMessage =
+        'stream' in item && this.latestText.get(producer.agentId) !== textKey(item)
       events = [
         ...(open === undefined || textKey(open) === textKey(item) ? [] : this.closeText(slot)),
-        { type: 'text.delta', item, channel, text: update.content.text }
+        {
+          type: 'text.delta',
+          item,
+          channel,
+          text: update.content.text,
+          ...(startsMessage ? { startsMessage } : {})
+        }
       ]
       this.openText.set(slot, item)
+      this.latestText.set(producer.agentId, textKey(item))
       if (channel === 'assistant') {
+        if (startsMessage) {
+          this.replies.delete(producer.agentId)
+        }
         this.recordReply(producer.agentId, textKey(item), update.content.text)
       }
     } else if (
@@ -265,11 +466,20 @@ export class AcpChildSessions {
           ? first.body
           : undefined
       this.activeCalls.observe(producer.agentId, update, toolBody)
+      const toolTerminal =
+        update.status === 'completed' ||
+        update.status === 'failed' ||
+        toolBody?.state === 'completed' ||
+        toolBody?.state === 'failed'
+      this.trackOpenChildTool(producer.agentId, update.toolCallId, toolBody?.name, toolTerminal)
       // Antigravity reports a call once, already completed; it stays the latest until the next.
       if (toolBody && (toolBody.state === 'running' || update.sessionUpdate === 'tool_call')) {
         this.subagents.toolCalled(producer.agentId, update.toolCallId, toolBody, at)
       }
     } else {
+      if (update.sessionUpdate === 'user_message_chunk') {
+        this.latestText.delete(producer.agentId)
+      }
       return []
     }
     return events.map((event) =>

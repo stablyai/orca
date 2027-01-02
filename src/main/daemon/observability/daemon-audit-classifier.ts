@@ -4,13 +4,13 @@ import type {
   DaemonEvidenceSource,
   DaemonAuditFailureTrigger,
   DaemonAuditGoneReason
-} from '../../../shared/terminal/daemon/daemon-audit-eligibility'
+} from '#shared/terminal/daemon/daemon-audit-eligibility'
 import type {
   DaemonEvidenceSources,
   DaemonProcessEvidence,
   ExactDaemonIncarnation
 } from '../endpoint/identity/daemon-incarnation-evidence-types'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type DaemonAuditContext = {
   protocolGeneration: number
@@ -67,14 +67,14 @@ export type DaemonAuditObservation =
       observedAtMs: number
     }
 
-export type DaemonEndpointState = 'missing' | 'named-pipe' | 'non-socket' | 'socket' | 'unknown'
+type DaemonEndpointState = 'missing' | 'named-pipe' | 'non-socket' | 'socket' | 'unknown'
 
-export type DaemonAuditClassifierDependencies = {
+type DaemonAuditClassifierDependencies = {
   probeProcessIdentity?: typeof probeDaemonProcessIdentity
   inspectEndpointState?: (context: DaemonAuditContext) => Promise<DaemonEndpointState>
 }
 
-export type DaemonAuditClassificationOptions = {
+type DaemonAuditClassificationOptions = {
   additionalEvidenceSources?: readonly DaemonEvidenceSource[]
   endpointGoneProof?: 'windows_named_pipe_missing'
   dependencies?: DaemonAuditClassifierDependencies

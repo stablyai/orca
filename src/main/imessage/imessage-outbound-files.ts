@@ -12,12 +12,13 @@ const OUTBOUND_DIR = '.orca-outbound'
 const OWNED_MARKER = '.orca-owned'
 const UUID_DIR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const STALE_MS = 10 * 60_000
-const DELIVERY_SQL = `SELECT m.is_sent, m.is_delivered, m.error, a.transfer_state, a.transfer_name
+const DELIVERY_SQL = `SELECT m.is_sent, m.is_delivered, m.error, a.transfer_state
   FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
-  LEFT JOIN message_attachment_join maj ON maj.message_id = m.ROWID
-  LEFT JOIN attachment a ON a.ROWID = maj.attachment_id
+  JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+  JOIN attachment a ON a.ROWID = maj.attachment_id
   WHERE m.ROWID > ? AND j.chat_id = ? AND m.is_from_me = 1 AND m.cache_has_attachments = 1
-  ORDER BY m.ROWID DESC LIMIT 5`
+    AND a.transfer_name COLLATE BINARY = ?
+  ORDER BY m.ROWID DESC LIMIT 1`
 
 export const safeOutboundFileName = (name: string) =>
   basename(name)
@@ -65,10 +66,7 @@ async function waitForFileDelivery(reader: Reader, afterRowId: number, name: str
     try {
       status = retryRead(() =>
         withMessagesSnapshot(reader.path, ({ db }) => {
-          const row = db
-            .prepare(DELIVERY_SQL)
-            .all(afterRowId, verifyChat(db, reader.target))
-            .find((r) => r.transfer_name === name)
+          const row = db.prepare(DELIVERY_SQL).get(afterRowId, verifyChat(db, reader.target), name)
           return !row
             ? 'pending'
             : Number(row.error) !== 0 || Number(row.transfer_state) === 6

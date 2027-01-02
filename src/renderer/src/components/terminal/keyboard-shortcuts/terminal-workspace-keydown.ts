@@ -1,13 +1,15 @@
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { getAdjacentPaneFocus } from '@/components/tab-group/focus-adjacent-pane'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, PhysicalModifierToken } from '#shared/keybindings/types'
 import { matchesRecentTabSwitcherChord } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { useAppStore } from '../../../store/index'
 import {
   handleEmptyFloatingWorkspacePanelCloseShortcut,
   isFloatingWorkspaceKeyTarget
-} from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import {
@@ -30,7 +32,8 @@ import type { TerminalActivationController } from '../tab-lifecycle/use-terminal
 export function handleTerminalWorkspaceKeyDown(
   event: KeyboardEvent,
   controller: TerminalActivationController,
-  shortcutPlatform: NodeJS.Platform
+  shortcutPlatform: NodeJS.Platform,
+  doubleTapModifier?: PhysicalModifierToken
 ): void {
   const {
     activeWorktreeId,
@@ -48,10 +51,12 @@ export function handleTerminalWorkspaceKeyDown(
   if (event.target instanceof Element && event.target.closest('[data-shortcut-recorder-active]')) {
     return
   }
-  const context = getKeybindingContext(event.target)
+  // Bare modifiers send no terminal bytes, so a double tap matches as an app key even in a terminal.
+  const context = doubleTapModifier ? 'app' : getKeybindingContext(event.target)
+  const shortcutInput = doubleTapModifier ? { doubleTapModifier } : event
   const floatingWorkspaceFocused = isFloatingWorkspaceKeyTarget(event.target)
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
-    keybindingMatchesAction(actionId, event, shortcutPlatform, keybindings, {
+    keybindingMatchesAction(actionId, shortcutInput, shortcutPlatform, keybindings, {
       context,
       terminalShortcutPolicy
     })
@@ -224,6 +229,19 @@ export function handleTerminalWorkspaceKeyDown(
     event.stopImmediatePropagation()
     return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
   }
+  // A focused xterm walks its own shell splits before leaving the group.
+  if (
+    context !== 'terminal' &&
+    !event.isComposing &&
+    handlePaneNavigation(
+      event.target,
+      floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
+      matchShortcut,
+      claimTabSwitch
+    )
+  ) {
+    return
+  }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {
       dispatchWorkspaceTabCommand({
@@ -289,4 +307,25 @@ export function handleTerminalWorkspaceKeyDown(
       floatingPanelOwned: floatingWorkspaceFocused
     })
   }
+}
+
+function handlePaneNavigation(
+  target: EventTarget | null,
+  worktreeId: string,
+  matches: (action: KeybindingActionId) => boolean,
+  claim: () => boolean
+): boolean {
+  const direction = matches('tab.focusNextPane')
+    ? 'next'
+    : matches('tab.focusPreviousPane')
+      ? 'previous'
+      : null
+  if (!direction || isInsideNativeChatCover(target)) {
+    return false
+  }
+  const groupId = useAppStore.getState().activeGroupIdByWorktree[worktreeId]
+  if (groupId && claim()) {
+    getAdjacentPaneFocus(worktreeId, { groupId }, direction, true)?.()
+  }
+  return true
 }

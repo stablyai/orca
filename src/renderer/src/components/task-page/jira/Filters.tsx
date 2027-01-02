@@ -17,7 +17,7 @@ import { LoaderCircle, Plus, Search, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
 import { JiraProjectPicker } from '@/components/task-page/jira/project-selection/jira-project-picker'
-import { matchesJiraProject } from '../../../../../shared/jira/jira-project-reference'
+import { matchesJiraProject } from '#shared/jira/jira-project-reference'
 export function TaskPageJiraFilters({
   groups
 }: {
@@ -84,13 +84,13 @@ export function TaskPageJiraFilters({
   const selectView = (view: typeof activeJiraPreset | 'workspace'): void => {
     setJiraSearchInput('')
     setAppliedJiraSearch('')
+    void clearJiraSavedFilterSelection().catch(() => {})
     if (view === 'workspace') {
       setJiraHasWorkspace(true)
       setTaskResumeState({ jiraQuery: '' })
       return
     }
     setJiraHasWorkspace(false)
-    void clearJiraSavedFilterSelection().catch(() => {})
     setActiveJiraPreset(view)
     setTaskResumeState({ jiraPreset: view, jiraQuery: '' })
     setJiraRefreshNonce((n) => n + 1)
@@ -167,7 +167,11 @@ export function TaskPageJiraFilters({
               label: preset.label,
               disabled: jiraSavedFiltersPending
             })),
-            { value: 'workspace', label: t('jira.workspace.mode', 'Has Workspace') }
+            {
+              value: 'workspace',
+              label: t('jira.workspace.mode', 'Has Workspace'),
+              disabled: jiraSavedFiltersPending
+            }
           ]}
         />
       }
@@ -236,6 +240,9 @@ export function TaskPageJiraFilters({
                     }
                     e.preventDefault()
                     const trimmed = jiraSearchInput.trim()
+                    if (!jiraHasWorkspace && (jiraSavedFiltersLoading || !jiraSavedFiltersReady)) {
+                      void clearJiraSavedFilterSelection().catch(() => {})
+                    }
                     setJiraSearchInput(trimmed)
                     setAppliedJiraSearch(trimmed)
                     setTaskResumeState({

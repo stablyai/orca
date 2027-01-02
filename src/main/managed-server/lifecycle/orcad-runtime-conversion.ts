@@ -1,28 +1,27 @@
 // Resume journaled migrations after lost contact; source rows stay authoritative until proven commit.
 // Retain source rows afterwards for downgrade compatibility.
 import { randomUUID } from 'node:crypto'
-import type { OrcadManagedConversionResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadMigrationSourceCutover } from '../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { recordManagedOrcadMigration } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+import type { OrcadManagedConversionResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { recordManagedOrcadMigration } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   redactRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { environmentMatchesManagedOrcadCutover } from './orcad-managed-migration-status'
 import { requireManagedOrcadInfrastructure } from './orcad-managed-runtime-context'
 import { ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import {
-  commitOrcadMigrationDestination,
-  type OrcadMigrationDestinationCatalog
-} from '../migration/cutover/orcad-migration-cutover-coordinator'
+import { answeringManagedOrcadServer } from './orcad-managed-tunnel-identity'
+import { commitOrcadMigrationDestination } from '../migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../migration/catalog/orcad-migration-destination-catalog'
 import {
   findOrcadMigrationSourceCutoverForTarget,
   removeOrcadMigrationJournalsForDestination
 } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { CensusHostRelayTerminals } from '../../ssh/migration-source/orcad-migration-terminal-gate'
 import { createManagedOrcadEnvironment } from './orcad-runtime-deployment'
 import { createSshRelayMigrationSource } from '../../ssh/migration-source/orcad-migration-ssh-relay-source'
@@ -97,7 +96,6 @@ export async function convertSshTargetToManagedOrcad(
   const marked = await ensureOrcadManagedTunnel(userDataPath, environment.id)
   const { claims, targetStore } = requireManagedOrcadInfrastructure()
   const store = targetStore.getOrcadMigrationSource()
-  const destination = args.destinationFor(marked)
   const serverRepositoriesFor = args.serverRepositoriesFor
   const serverFolderCatalogFor = args.serverFolderCatalogFor
   let linked: Pick<
@@ -106,6 +104,8 @@ export async function convertSshTargetToManagedOrcad(
   > = {}
   const committed = await runTargetLifecycle(fenced.sshTargetId, async () => {
     const journaled = requireJournaledCutover(userDataPath, fenced)
+    const server = await answeringManagedOrcadServer(marked)
+    const destination = args.destinationFor(server)
     const cutover = serverRepositoriesFor
       ? await linkServerHeldRepositories({
           userDataPath,
@@ -113,9 +113,9 @@ export async function convertSshTargetToManagedOrcad(
           claims,
           cutover: journaled,
           destination,
-          serverRepositories: () => serverRepositoriesFor(marked),
+          serverRepositories: () => serverRepositoriesFor(server),
           ...(serverFolderCatalogFor
-            ? { serverFolderCatalog: () => serverFolderCatalogFor(marked) }
+            ? { serverFolderCatalog: () => serverFolderCatalogFor(server) }
             : {}),
           now: args.now
         })

@@ -24,7 +24,7 @@ import { normalizeTerminalTextInput } from './terminal-text-input-normalization'
 import { useTerminalLivePendingInputFlush } from './use-terminal-live-pending-input-flush'
 import type { TerminalLiveInputFailure } from './terminal-live-pending-flush-state'
 import {
-  readLiveInputSelection,
+  isLiveInputCaretAtFieldEnd,
   useTerminalLiveAccessoryInputCommit,
   type TerminalLiveAccessoryInputCommitResult
 } from './use-terminal-live-accessory-input-commit'
@@ -35,6 +35,8 @@ type TerminalLiveInputCommitOptions<TTabType extends string> = {
   readonly activeSessionTabType: TTabType | null | undefined
   readonly activeSessionTabTypeRef: RefObject<TTabType | null>
   readonly framesLivePaste?: (handle: string) => boolean
+  readonly appOwnsCaretKeys?: (handle: string) => boolean
+  readonly encodeSpecialKey: (handle: string, bytes: string) => string
   readonly onSendFailure?: (failure: TerminalLiveInputFailure) => void
   readonly connected: boolean
   readonly fieldHiddenRef?: RefObject<boolean>
@@ -63,6 +65,8 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
   activeSessionTabType,
   activeSessionTabTypeRef,
   framesLivePaste,
+  appOwnsCaretKeys,
+  encodeSpecialKey,
   onSendFailure,
   connected,
   fieldHiddenRef,
@@ -122,6 +126,15 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     }
   }, [connected, clearPendingLiveInputCommit])
 
+  // Refused before the mirror can hold it, or a composition's timer would send it after the reconnect.
+  const refusesInput = useCallback((): boolean => {
+    if (!connected) {
+      clearPendingLiveInputCommit()
+      onSendFailure?.('not-connected')
+    }
+    return !connected
+  }, [clearPendingLiveInputCommit, connected, onSendFailure])
+
   useEffect(() => {
     const pendingHandle = pendingLiveInputHandleRef.current
     if (!pendingHandle) {
@@ -161,12 +174,20 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   // Clicks, Return and held-text controls leave the mirror’s assumed field; start a new editing session.
   const endFieldSessionThenSend = useCallback<TerminalLiveInputSender>(
-    (handle, bytes, origin) => {
+    (handle, bytes, origin, enqueue) => {
+      if (refusesInput()) {
+        return Promise.resolve(false)
+      }
       advanceLiveInputInteractionGeneration()
       recordEndedSession(handle)
-      return endLiveInputSessionThenSend(handle, bytes, origin)
+      return endLiveInputSessionThenSend(handle, bytes, origin, enqueue)
     },
-    [advanceLiveInputInteractionGeneration, endLiveInputSessionThenSend, recordEndedSession]
+    [
+      advanceLiveInputInteractionGeneration,
+      endLiveInputSessionThenSend,
+      recordEndedSession,
+      refusesInput
+    ]
   )
 
   const sendLiveInputClick = useCallback(
@@ -178,6 +199,9 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
     ({ nativeEvent }: TerminalLiveInputChangeEvent) => {
       if (!activeHandle) {
         clearPendingLiveInputCommit()
+        return
+      }
+      if (refusesInput()) {
         return
       }
       // Echo native field text verbatim so iOS keeps dictation/IME alive; normalize only the PTY mirror.
@@ -216,6 +240,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       clearPendingLiveInputCommit,
       fieldHiddenRef,
       liveInputRef,
+      refusesInput,
       updateLiveInputCapture
     ]
   )
@@ -242,32 +267,33 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       if (pendingLiveInputHandleRef.current && !ownsPendingState) {
         clearPendingLiveInputCommit()
       }
-      const fieldText = liveInputTextRef.current
       // Key events precede the caret move, so this is where the key starts from.
-      const selection = readLiveInputSelection(liveInputRef.current, fieldText)
+      const caretAtFieldEnd = isLiveInputCaretAtFieldEnd(liveInputRef, liveInputTextRef)
       const decision = getTerminalLiveSpecialKeyDecision({
         key: event.nativeEvent.key,
         heldText: ownsPendingState ? heldLiveInputTextRef.current : '',
         sentText: ownsPendingState ? sentLiveInputTextRef.current : '',
-        caretAtFieldEnd:
-          !selection ||
-          (selection.start === fieldText.length && selection.end === fieldText.length),
-        // Limit hidden-field cursor forwarding to non-composing Android so iOS stays unchanged.
-        fieldHidden:
-          fieldHiddenRef?.current === true &&
-          isAndroidUserAgent() &&
+        caretAtFieldEnd,
+        // A caret placed inside the field stays local: the terminal cursor is at the end of the text.
+        forwardCaretKeys:
           !event.nativeEvent.isComposing &&
-          liveInputComposingRef.current !== true
+          liveInputComposingRef.current !== true &&
+          ((fieldHiddenRef?.current === true && isAndroidUserAgent()) ||
+            (caretAtFieldEnd &&
+              !event.nativeEvent.metaKey &&
+              appOwnsCaretKeys?.(activeHandle) === true))
       })
       switch (decision.kind) {
         case 'ignore':
         case 'local-edit':
           return
         case 'send-now':
-          void queueLiveInputControl(activeHandle, decision.bytes)
+          if (!refusesInput()) {
+            void queueLiveInputControl(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
+          }
           return
         case 'commit-held-then-send':
-          void endFieldSessionThenSend(activeHandle, decision.bytes)
+          void endFieldSessionThenSend(activeHandle, encodeSpecialKey(activeHandle, decision.bytes))
           return
         default:
           decision satisfies never
@@ -277,16 +303,20 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       activeHandle,
       advanceLiveInputInteractionGeneration,
       clearPendingLiveInputCommit,
+      encodeSpecialKey,
       endFieldSessionThenSend,
       fieldHiddenRef,
+      appOwnsCaretKeys,
       liveInputComposingRef,
       liveInputRef,
-      queueLiveInputControl
+      queueLiveInputControl,
+      refusesInput
     ]
   )
 
   const handleLiveInputAccessoryBytes = useTerminalLiveAccessoryInputCommit({
     activeHandle,
+    appOwnsCaretKeys,
     applyLiveInputMirror,
     clearPendingLiveInputCommit,
     endLiveInputSessionThenSend: endFieldSessionThenSend,

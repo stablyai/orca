@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useMemo, useState } from
 import { useRepoSshGate } from '@/lib/workspace/catalog/use-repo-ssh-gate'
 import { Ellipsis, Plus } from 'lucide-react'
 import { lazyWithLocalRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -40,14 +40,17 @@ const LazyRepoHeaderProjectActionsMenuContent = lazyWithLocalRetry(
 
 export type RepoHeaderProjectActions = {
   getWorktreeVisibilityDefaults: (repo: Repo) => WorktreeVisibilityDefaults | undefined
-  onOpenRepoSettings: (projectId: string, sectionId?: string) => void
+  onOpenRepoSettings: (repo: Repo, sectionId?: string) => void
   onOpenWorktreeVisibility: (repo: Repo) => void
   onCreateGroupFromRepo: (repo: Repo) => void
   onMoveProjectToGroup: (repo: Repo, groupId: string) => void
   onRemoveProjectFromGroup: (repo: Repo) => void
   onRemoveProject: (repo: Repo) => void
   /** `pinHost`: the header's rows all sit on its repo's host; `hostLocalized`: header is scoped under a host section. */
-  onCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
+  onCreateForRepo: (
+    repo: Repo,
+    options: { pinHost: boolean; hostLocalized?: boolean; startsChat?: boolean }
+  ) => void
 }
 
 type RepoHeaderMenuContextValue = {
@@ -60,6 +63,7 @@ const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(n
 
 export function RepoHeaderMenuScope({
   repo,
+  iconRepo,
   hostRepos,
   label,
   projectGroups,
@@ -67,6 +71,7 @@ export function RepoHeaderMenuScope({
   children
 }: {
   repo: Repo | null
+  iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   projectGroups: readonly ProjectGroup[]
@@ -149,6 +154,7 @@ export function RepoHeaderMenuScope({
               <LazyRepoHeaderProjectActionsMenuContent
                 fallback={null}
                 repo={repo}
+                iconRepo={iconRepo}
                 hostRepos={hostRepos}
                 label={label}
                 projectGroups={projectGroups}
@@ -168,12 +174,15 @@ export function RepoHeaderMenuScope({
 // Memoized: the sidebar re-renders every header row when the active workspace changes.
 export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjectActionsMenu({
   repo,
+  iconRepo,
   hostRepos,
   label,
   projectGroups,
   actions
 }: {
   repo: Repo
+  /** The checkout the header's icon comes from; only Change Project Icon opens on it. */
+  iconRepo?: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
@@ -235,6 +244,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
         <LazyRepoHeaderProjectActionsMenuContent
           fallback={null}
           repo={repo}
+          iconRepo={iconRepo}
           hostRepos={hostRepos}
           label={label}
           projectGroups={projectGroups}
@@ -248,18 +258,23 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
 
 export function RepoHeaderRepoButtons({
   repo,
+  iconRepo,
   hostRepos,
   label,
   pinHost,
   hostLocalized,
+  startsChat,
   projectGroups,
   actions
 }: {
   repo: Repo
+  iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
   pinHost: boolean
   hostLocalized: boolean
+  /** The thread list's heading: its plus starts a chat, as the list's own plus does. */
+  startsChat?: boolean
   projectGroups: readonly ProjectGroup[]
   actions: RepoHeaderProjectActions
 }): React.JSX.Element {
@@ -267,6 +282,7 @@ export function RepoHeaderRepoButtons({
     <>
       <RepoHeaderProjectActionsMenu
         repo={repo}
+        iconRepo={iconRepo}
         hostRepos={hostRepos}
         label={label}
         projectGroups={projectGroups}
@@ -278,6 +294,7 @@ export function RepoHeaderRepoButtons({
         label={label}
         pinHost={pinHost}
         hostLocalized={hostLocalized}
+        startsChat={startsChat}
         onCreateForRepo={actions.onCreateForRepo}
       />
     </>
@@ -289,17 +306,19 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
   label,
   pinHost = false,
   hostLocalized = false,
+  startsChat = false,
   onCreateForRepo
 }: {
   repo: Repo
   label: string
   pinHost?: boolean
   hostLocalized?: boolean
+  startsChat?: boolean
   onCreateForRepo: RepoHeaderProjectActions['onCreateForRepo']
 }): React.JSX.Element {
   const t = useTranslate()
   const sshGate = useRepoSshGate(repo)
-  const createState = getRepoHeaderCreateState({ repo, label, sshGate }, t)
+  const createState = getRepoHeaderCreateState({ repo, label, sshGate, startsChat }, t)
   const fallbackLabel = t(
     'auto.components.sidebar.WorktreeList.bb85cd86ba',
     'Create workspace for {{value0}}',
@@ -343,7 +362,7 @@ export const RepoHeaderCreateWorkspaceButton = React.memo(function RepoHeaderCre
             onClick={(event) => {
               event.preventDefault()
               event.stopPropagation()
-              onCreateForRepo(repo, { pinHost, hostLocalized })
+              onCreateForRepo(repo, { pinHost, hostLocalized, startsChat })
             }}
           >
             <Plus className="size-3" />

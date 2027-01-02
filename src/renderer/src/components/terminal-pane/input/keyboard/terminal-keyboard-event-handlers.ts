@@ -3,7 +3,7 @@ import type { KeybindingPlatform } from '../../../../../../shared/keybindings/ty
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import type { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { normalizeSelectedTextForFileSearch } from '@/lib/files/search/file-search-selection'
-import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { handleEmptyFloatingWorkspacePanelCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { useAppStore } from '@/store/index'
 import { hasPendingTerminalImeComposition } from '../ime/terminal-ime-composition-route'
 import {
@@ -170,7 +170,6 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
         return
       }
       runTerminalSearchNavigation(pane, direction, searchState)
-      pane.terminal.focus()
       return
     }
 
@@ -218,7 +217,11 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       getModifierState: (key: string) => e.getModifierState(key)
     }
     const action = resolveShortcutEvent(shortcutEvent)
-    if (!action) {
+    // Orca already acted on a prevented key, so the terminal must not also type or scroll.
+    if (
+      !action ||
+      (e.defaultPrevented && (action.type === 'sendInput' || action.type === 'scrollViewport'))
+    ) {
       return
     }
     // Covering chat owns find and selection; the hidden terminal buffer is not the visible surface.

@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
-import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
-import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import {
   readRuntimeDirectoryPage,
   runtimeDirectoryPagesSupported
@@ -11,7 +11,7 @@ import {
   FILE_READ_DIR_MAX_PAGE_ENTRIES,
   isDirListingTooLargeForRemoteError,
   type DirEntryCursor
-} from '../../../../../../shared/file-listing/file-dir-page'
+} from '#shared/file-listing/file-dir-page'
 import type {
   DirCache,
   FileExplorerDirMore,
@@ -57,6 +57,9 @@ export function fileExplorerEntriesToTreeNodes(
       relativePath: getRelativePathInsideRoot(path, worktreePath) ?? entry.name,
       isDirectory: entry.isDirectory,
       isSymlink: entry.isSymlink,
+      ...(entry.isSymlink && typeof entry.symlinkTargetName === 'string'
+        ? { symlinkTarget: { path: joinPath(dirPath, entry.symlinkTargetName) } }
+        : {}),
       depth: depth + 1,
       operationOwner,
       ...(outsideProject ? { outsideProject: true as const } : {})
@@ -89,14 +92,20 @@ export function keepOpenedDirectoryLinks(
   if (openedLinks.size === 0) {
     return nextChildren
   }
-  return nextChildren.map((child) =>
-    child.isSymlink &&
-    !child.isDirectory &&
-    child.operationOwner !== undefined &&
-    openedLinks.get(child.path) === JSON.stringify(child.operationOwner)
-      ? { ...child, isDirectory: true, isDirectoryFromOpenedLink: true }
-      : child
-  )
+  let changed = false
+  const children = nextChildren.map((child) => {
+    if (
+      !child.isSymlink ||
+      child.isDirectory ||
+      child.operationOwner === undefined ||
+      openedLinks.get(child.path) !== JSON.stringify(child.operationOwner)
+    ) {
+      return child
+    }
+    changed = true
+    return { ...child, isDirectory: true, isDirectoryFromOpenedLink: true }
+  })
+  return changed ? sortDirEntries(children) : nextChildren
 }
 
 export function clearFailedOpenedDirectoryLink(
@@ -116,7 +125,9 @@ export function clearFailedOpenedDirectoryLink(
     changed = true
     return { ...child, isDirectory: false, isDirectoryFromOpenedLink: false }
   })
-  return changed ? { ...cache, [parentPath]: { ...parent, children } } : cache
+  return changed
+    ? { ...cache, [parentPath]: { ...parent, children: sortDirEntries(children) } }
+    : cache
 }
 
 export function markOpenedPathAsDirectory(
@@ -135,7 +146,7 @@ export function markOpenedPathAsDirectory(
       dirChanged = true
       return { ...child, isDirectory: true, isDirectoryFromOpenedLink: child.isSymlink === true }
     })
-    next[dirPath] = dirChanged ? { ...dir, children } : dir
+    next[dirPath] = dirChanged ? { ...dir, children: sortDirEntries(children) } : dir
   }
   return changed ? next : cache
 }

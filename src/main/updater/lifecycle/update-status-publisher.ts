@@ -1,8 +1,8 @@
 import type { BrowserWindow } from 'electron'
-import { statusesEqual } from '../releases/updater-fallback'
-import { isWindowsSignatureCheckUnavailableFailure } from '../../../shared/updater/updater-windows-signature-check'
-import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { isMissingReleaseArtifactFailure, statusesEqual } from '../releases/updater-fallback'
+import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
+import type { UpdateCheckOptions, UpdateStatus } from '#shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
@@ -68,7 +68,7 @@ export class UpdateStatusPublisher {
     const decoratedStatus = this.decorate(status)
 
     if (status.state !== 'checking') {
-      check.attempts.finish()
+      check.stop()
     }
 
     if (
@@ -104,7 +104,11 @@ export class UpdateStatusPublisher {
     this.notifyWindow('updater:status', decoratedStatus)
   }
 
-  sendError(failure: string | UpdaterCodedMessage, userInitiated?: boolean): void {
+  sendError(
+    failure: string | UpdaterCodedMessage,
+    userInitiated?: boolean,
+    sourceError?: unknown
+  ): void {
     const coded = typeof failure === 'string' ? { message: failure } : failure
     const { message } = coded
     if (
@@ -121,11 +125,15 @@ export class UpdateStatusPublisher {
         message: 'Windows update signature check could not run'
       })
     }
+    const failurePhase = this.status.state === 'downloading' ? 'download' : undefined
+    if (failurePhase === 'download' && isMissingReleaseArtifactFailure(message, sourceError)) {
+      this.updater.available.markMissingArtifact()
+    }
     this.send({
       state: 'error',
       ...coded,
       userInitiated,
-      ...(this.status.state === 'downloading' ? { failurePhase: 'download' } : {})
+      ...(failurePhase ? { failurePhase } : {})
     })
   }
 

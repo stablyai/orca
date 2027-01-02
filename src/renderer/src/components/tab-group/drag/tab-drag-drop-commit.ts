@@ -10,7 +10,7 @@ import { resolveTabInsertion } from './tab-insertion'
 import { resolveSourceGroupRestoreOnDrop } from './tab-drag-preview-target'
 import { getDragPointer } from './tab-drag-pointer'
 import {
-  resolveActivePaneColumnSplitTarget,
+  resolveActivePaneColumnDrop,
   type TabGroupPanelGeometrySnapshot
 } from './tab-group-panel-split-target'
 import { isPaneDropData, isTabDragData, type TabDragItemData } from './tab-drag-data'
@@ -24,8 +24,11 @@ import {
   type HeldTabDragEnd
 } from '../../../runtime/workspace-layout/commands/tab-drag-layout-owner-hold'
 import { moveTabToGroup } from '../../tab-bar/pane-actions/tab-move-to-pane-column'
-import { readHomeBotLookup, reconciledTabOrder } from '../../bots/home-chat/bot-home-tab-order'
-import { withBotHomeFirstTabIds } from '../../tab-bar/model/pinned-home-tab'
+import {
+  readHomeBotLookup,
+  reconciledTabOrder
+} from '@/lib/workspace/tabs/order/bot-home-tab-order'
+import { withBotHomeFirstTabIds } from '@/lib/workspace/tabs/order/pinned-home-order'
 import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop
@@ -33,14 +36,14 @@ import {
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
-export type ResolvedTabDragDrop = {
+type ResolvedTabDragDrop = {
   activeData: TabDragItemData
   targetGroupId: string
   drop: TabDrop
 }
 
 /** Resolve the drag-end event into a concrete split, reorder, or cross-group move; null on no-op. */
-export function resolveTabDragDrop({
+function resolveTabDragDrop({
   event,
   worktreeId,
   dragGeometryRef
@@ -57,7 +60,7 @@ export function resolveTabDragDrop({
   }
 
   const state = useAppStore.getState()
-  const paneColumnSplit = resolveActivePaneColumnSplitTarget({
+  const paneColumnDrop = resolveActivePaneColumnDrop({
     event,
     groupsByWorktree: state.groupsByWorktree,
     layoutByWorktree: state.layoutByWorktree,
@@ -65,7 +68,12 @@ export function resolveTabDragDrop({
     getDragPointer,
     geometry: dragGeometryRef.current
   })
-  if (paneColumnSplit) {
+  // Why: an edge the layout already has would otherwise fall through to a pane-body merge.
+  if (paneColumnDrop?.kind === 'no-op') {
+    return null
+  }
+  if (paneColumnDrop) {
+    const paneColumnSplit = paneColumnDrop.target
     const direction: TabSplitDirection = paneColumnSplit.zone
     return {
       activeData,
@@ -227,6 +235,7 @@ export function commitTabDragDrop({
       return
     }
     const moved = dropUnifiedTab(drop.tabId, {
+      worktreeId,
       groupId: drop.groupId,
       splitDirection: drop.direction
     })

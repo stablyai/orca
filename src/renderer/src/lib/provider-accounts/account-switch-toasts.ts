@@ -1,12 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
-import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
-import type { AgentHeldForUnsentTextEvent } from '../../../../shared/agent-accounts/usage-limited-switch'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { joinSentences } from '#shared/text/sentence-joining'
+import { INLINE_ACTION_CLASS_NAMES, TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
+import type { ClaudeHostRunningSessionsMove } from '#shared/agent-accounts/managed-account-types'
+import type { AgentHeldForUnsentTextEvent } from '#shared/agent-accounts/usage-limited-switch'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useAppStore } from '@/store/index'
-import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  getNotificationWorkspaceLabels,
+  workspaceNameOnHost
+} from '@/attention/notification-workspace-labels'
 import type { AccountSwitchCopy } from './account-switch-copy'
 
 /** Asks the server to restart the sessions it left running under Ask; resolves with what it did. */
@@ -233,17 +237,18 @@ export function announceHeldAccountSessions(args: {
       : translate('accounts.claude.switchSessions.restartNowOther', 'Restart {{count}}', {
           count: heldCount
         })
+  const showReview = review && otherNotMoved > 0
   toast.success(title, {
     id: toastId,
     // Keep the action reachable until acted on, dismissed, or replaced by a later switch.
     duration: Number.POSITIVE_INFINITY,
     description,
-    classNames: INLINE_ACTION_CLASS_NAMES,
+    classNames: showReview ? TRAILING_ACTIONS_CLASS_NAMES : INLINE_ACTION_CLASS_NAMES,
     action: {
       label: actionLabel,
       onClick: args.onRestartNow
     },
-    ...(review && otherNotMoved > 0
+    ...(showReview
       ? {
           cancel: {
             label: translate('accounts.claude.switchSessions.review', 'Review'),
@@ -254,22 +259,34 @@ export function announceHeldAccountSessions(args: {
   })
 }
 
-/** An agent stayed on its account because a restart could discard the text in its prompt. */
-export function announceAgentHeldForUnsentText({
-  agent,
-  worktreeId
-}: AgentHeldForUnsentTextEvent): void {
-  const workspace = getNotificationWorkspaceLabels(useAppStore.getState(), worktreeId).worktreeLabel
+export type PairedHostNotice = { hostId: ExecutionHostId; noticeId: string }
+
+/** An agent stayed on its account because a restart could discard the text in its prompt.
+ *  `from`: the paired host that said so; without it, this window's own terminal. */
+export function announceAgentHeldForUnsentText(
+  { agent, worktreeId }: AgentHeldForUnsentTextEvent,
+  from?: PairedHostNotice
+): void {
+  const state = useAppStore.getState()
+  const workspace = from
+    ? workspaceNameOnHost(state, worktreeId, from.hostId)
+    : getNotificationWorkspaceLabels(state, worktreeId).worktreeLabel
   toast.warning(
     translate('accounts.heldForUnsentText.title', "{{agent}} wasn't moved to the new account", {
       agent: tuiAgentDisplayName(agent) ?? agent
     }),
     {
-      description: translate(
-        'accounts.heldForUnsentText.description',
-        'Its prompt in {{workspace}} may have unsent text.',
-        { workspace }
-      )
+      id: from?.noticeId,
+      description: workspace
+        ? translate(
+            'accounts.heldForUnsentText.description',
+            'Its prompt in {{workspace}} may have unsent text.',
+            { workspace }
+          )
+        : translate(
+            'accounts.heldForUnsentText.descriptionUnnamed',
+            'Its prompt may have unsent text.'
+          )
     }
   )
 }

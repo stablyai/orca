@@ -1,6 +1,6 @@
 import type { ClassifiedError } from '../errors/classified-error'
 
-export type EmptyPageOutcome = {
+type EmptyPageOutcome = {
   reason: 'window-unreachable' | 'load-failed' | 'end-of-data'
   /** Count clamp or null; window limits belong in applyWindowPageLimit, never the count slot. */
   clampTotalPagesTo: number | null

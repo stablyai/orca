@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '#shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '#shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 
@@ -24,6 +24,8 @@ export type WorktreeCatalogWitness = {
 
 export type WorktreeCatalogObservation = {
   readonly outcome: WorktreeCatalogOutcome
+  /** Resolved canonical path for `repo.path` when rows lack a direct match (symlink or casing alias). */
+  readonly selectedCheckoutCanonicalPath?: string
   /** Scan start: verification never moves it, so the full-list ceiling cannot slide. */
   readonly startedAt: number
   /** Scan end: freshness windows run from here, so a scan slower than the window still yields usable rows. */

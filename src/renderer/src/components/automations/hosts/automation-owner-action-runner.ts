@@ -4,22 +4,19 @@ import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
 import {
   automationOwnerConflictMessage,
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode,
   type AutomationOwnerConflictCode
-} from '../../../../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationActionAvailability,
@@ -237,7 +234,7 @@ export async function listOwnedAutomationRunsPage(
   availability: AutomationActionAvailability,
   authority: AutomationAuthorityRef,
   automationId: string,
-  options: { limit?: number; cursor?: string }
+  options: { limit?: number; cursor?: string; omitOutput?: boolean }
 ): Promise<AutomationActionResult<AutomationRunsPage>> {
   return await attempt(
     availability,
@@ -257,6 +254,19 @@ export async function createAutomationAtDestination(
       status: 'ok',
       value: await createAutomationForDestination(authority, input, destination)
     }
+  } catch (error) {
+    return classify(error)
+  }
+}
+
+export async function updateAutomationAtDestination(
+  owner: AutomationOwnerRef,
+  id: string,
+  updates: AutomationUpdateInput,
+  destination?: AutomationDestination
+): Promise<AutomationActionOutcome<Automation>> {
+  try {
+    return { status: 'ok', value: await updateAutomationForOwner(owner, id, updates, destination) }
   } catch (error) {
     return classify(error)
   }

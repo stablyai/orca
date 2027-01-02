@@ -1,11 +1,8 @@
 import nacl from 'tweetnacl'
-import type { PairedE2EEPrimitives } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-primitives'
-import { derivePairedE2EEV2KeySchedule } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
-import {
-  decodeBase64Bytes,
-  decodeCanonicalBase64Bytes,
-  encodeBase64Bytes
-} from './base64-byte-codec'
+import type { PairedE2EEPrimitives } from '#shared/remote-runtime/e2ee/paired-e2ee-primitives'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
+import { derivePairedE2EEV2KeySchedule } from '#shared/remote-runtime/e2ee/paired-e2ee-v2-key-schedule'
+import { decodeCanonicalBase64Bytes, encodeBase64Bytes } from './base64-byte-codec'
 import { pairedE2EENativeCodec } from './paired-e2ee-native-codec'
 import * as e2ee from './e2ee'
 

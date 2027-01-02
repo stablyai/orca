@@ -4,7 +4,12 @@ import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-r
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/store/workspaces/floating/floating-workspace-open-intent'
-import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { isUnsavedDraftDialogOpen } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  isModalBackdropShown,
+  isModalShownAboveDefaultLayer
+} from '@/lib/overlay-interaction/visible-overlay'
+import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '@/components/mobile/pairing/unpaired-device-auth-notification'
 import { subscribeToDesktopPairingNotifications } from '@/components/mobile/pairing/desktop-pairing-notification-subscription'
 import { translate } from '@/i18n/i18n'
@@ -16,16 +21,22 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '@/store/plugins/navigation/plugin-preview-request'
-import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-accounts/provider-account-order-window-event'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 
 export function openSettingsFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   useAppStore.getState().openSettingsPage()
 }
 
 export function toggleLeftSidebarFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   runBuiltInOrReplacement('sidebar.left.toggle', () => {
     if (!showWorkspaceListThen(useAppStore)) {
       useAppStore.getState().toggleSidebar()
@@ -36,6 +47,9 @@ export function toggleLeftSidebarFromShortcut(): void {
 export function toggleRightSidebarFromShortcut(options?: {
   preferBrowserAddressBar?: boolean
 }): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   const store = useAppStore.getState()
   if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
     return
@@ -54,12 +68,18 @@ export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean
     }
     return
   }
+  if (isModalShownAboveDefaultLayer() || isUnsavedDraftDialogOpen()) {
+    return
+  }
   store.openModal('worktree-palette', {
     floatingWorkspaceFocused: isFloatingWorkspacePanelFocused()
   })
 }
 
 export function toggleFloatingTerminalFromShortcut(): void {
+  if (isModalBackdropShown()) {
+    return
+  }
   window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
 }
 
@@ -109,6 +129,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onOpenSetupGuide?.(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       useAppStore.getState().openModal('setup-guide', { telemetrySource: 'help_menu' })
     }) ?? (() => {})
   )
@@ -162,6 +185,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
 
   unsubs.push(
     window.api.ui.onOpenFeatureTour(() => {
+      if (isModalShownAboveDefaultLayer()) {
+        return
+      }
       useAppStore.getState().openModal('feature-wall', { source: 'help_menu' })
     })
   )

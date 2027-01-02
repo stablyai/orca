@@ -1,12 +1,23 @@
 // New bot › From a link on the phone: paste a link, read its review, then make your copy. Nothing is
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { Text, View } from 'react-native'
-import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
+import type { BotAgent } from '#shared/bot-types'
+import {
+  botShareReviewPageTitle,
+  type BotShareReviewPage
+} from '#shared/bots/sharing/bot-share-review-pages'
+import { reviewFlagSpots } from '#shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -29,13 +40,10 @@ import {
   type ShareCreateDraft
 } from './MobileBotShareCreate'
 import { reviewPhoneBotShare, type PhoneShareReview } from './bot-share-receive-operations'
-import {
-  MobileBotShareReviewOverview,
-  reviewListTitle,
-  type ReviewPage
-} from './MobileBotShareReview'
+import { MobileBotShareReviewOverview } from './MobileBotShareReview'
 import { MobileBotShareReviewPage } from './MobileBotShareReviewPages'
 import { keptToolTicks } from './bot-share-tool-ticks'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Step =
   | { kind: 'paste' }
@@ -57,6 +65,8 @@ export function MobileBotShareReceiveSheet(props: {
   pickerNote: ReactNode
   /** The computer is reachable and has said which agents it has. */
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onBack: () => void
   onClose: () => void
   onAfterClose?: () => void
@@ -69,7 +79,7 @@ export function MobileBotShareReceiveSheet(props: {
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { client } = props
   const [step, setStep] = useState<Step>({ kind: 'paste' })
-  const [nav, setNav] = useState<ReviewPage[]>([])
+  const [nav, setNav] = useState<BotShareReviewPage[]>([])
   const [permissionsOpen, setPermissionsOpen] = useState(false)
   const [toolIds, setToolIds] = useState<string[]>([])
   // The review the ticks were made on.
@@ -137,15 +147,17 @@ export function MobileBotShareReceiveSheet(props: {
   }, [client])
 
   // Back walks up: a page, then the review, then the paste field, then New bot.
-  const back = permissionsOpen
-    ? () => setPermissionsOpen(false)
-    : nav.length > 0
-      ? () => setNav((current) => current.slice(0, -1))
-      : step.kind === 'create'
-        ? () => setStep({ kind: 'review', review: step.review, updated: false })
-        : step.kind === 'paste'
-          ? null
-          : () => setStep({ kind: 'paste' })
+  const back = props.creating
+    ? () => {}
+    : permissionsOpen
+      ? () => setPermissionsOpen(false)
+      : nav.length > 0
+        ? () => setNav((current) => current.slice(0, -1))
+        : step.kind === 'create'
+          ? () => setStep({ kind: 'review', review: step.review, updated: false })
+          : step.kind === 'paste'
+            ? null
+            : () => setStep({ kind: 'paste' })
   // Only while shown: a picker over it holds Back, and it claims again when it comes back.
   const claim = props.visible ? back : null
   useBottomDrawerModalHostBackClaim(claim)
@@ -186,12 +198,11 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.fromLink', 'From a link')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
-          <View style={styles.loading}>
-            <LoadingSpinner size={20} color={colors.textMuted} />
-          </View>
+          <WaitSpinner color={colors.textMuted} style={styles.loading} />
         </>
       )
       break
@@ -236,7 +247,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.stopped', 'This link no longer works')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <SettingsNote>
@@ -264,6 +276,8 @@ export function MobileBotShareReceiveSheet(props: {
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
+          creating={props.creating}
+          setCreating={props.setCreating}
           onStep={setStep}
           onReviewAgain={reviewAgain}
           onCreated={props.onCreated}
@@ -271,22 +285,24 @@ export function MobileBotShareReceiveSheet(props: {
       )
       break
   }
+  const page = `${step.kind}:${nav.length}:${permissionsOpen}`
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!props.creating && link.trim() === ''}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
-      scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
+      scrollResetKey={page}
     >
-      {body}
+      <Fragment key={page}>{body}</Fragment>
     </BottomDrawer>
   )
 }
 
 function ReviewSteps(props: {
   step: Extract<Step, { kind: 'review' | 'create' }>
-  nav: ReviewPage[]
-  setNav: (update: (current: ReviewPage[]) => ReviewPage[]) => void
+  nav: BotShareReviewPage[]
+  setNav: (update: (current: BotShareReviewPage[]) => BotShareReviewPage[]) => void
   toolIds: string[]
   setToolIds: (ids: string[]) => void
   draft: ShareCreateDraft
@@ -299,6 +315,8 @@ function ReviewSteps(props: {
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
+  creating: boolean
+  setCreating: (creating: boolean) => void
   onStep: (step: Step) => void
   onReviewAgain: (shareId: string) => void
   onCreated: (bot: PhoneBot) => void
@@ -306,11 +324,11 @@ function ReviewSteps(props: {
   const t = useMobileTranslation()
   const { step, nav } = props
   const { review } = step
-  const spots = useMemo(() => reviewFlagSpots(review), [review])
+  const spots = useMemo(() => reviewFlagSpots(review, t), [review, t])
   const ctx = {
     review,
     spots,
-    open: (page: ReviewPage) => props.setNav((current) => [...current, page]),
+    open: (page: BotShareReviewPage) => props.setNav((current) => [...current, page]),
     consent: { toolIds: props.toolIds, setToolIds: props.setToolIds }
   }
   if (step.kind === 'create') {
@@ -329,6 +347,8 @@ function ReviewSteps(props: {
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}
+        creating={props.creating}
+        setCreating={props.setCreating}
         onBack={() => props.onStep({ kind: 'review', review, updated: false })}
         onMoved={(why) =>
           props.onStep(
@@ -345,15 +365,13 @@ function ReviewSteps(props: {
   }
   const page = nav.at(-1)
   if (page) {
-    const title = (entry: ReviewPage) =>
-      entry.kind === 'part' ? entry.title : reviewListTitle(entry.list, t)
     return (
       <>
         <SheetHeader
-          title={title(page)}
+          title={botShareReviewPageTitle(page, t)}
           subtitle={page.kind === 'part' ? page.detail : undefined}
           onBack={{
-            label: nav.length > 1 ? title(nav.at(-2)!) : review.bot.name,
+            label: nav.length > 1 ? botShareReviewPageTitle(nav.at(-2)!, t) : review.bot.name,
             onPress: () => props.setNav((current) => current.slice(0, -1))
           }}
         />
@@ -367,7 +385,8 @@ function ReviewSteps(props: {
         title={t('bots.share.receive.sharedBot', 'Shared bot')}
         onBack={{
           label: t('bots.share.receive.fromLink', 'From a link'),
-          onPress: () => props.onStep({ kind: 'paste' })
+          onPress: () => props.onStep({ kind: 'paste' }),
+          disabled: props.creating
         }}
       />
       <MobileBotShareReviewOverview

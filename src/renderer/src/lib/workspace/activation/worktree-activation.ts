@@ -1,10 +1,13 @@
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStore } from '@/store/index'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -150,6 +153,23 @@ function revealInWorkspaceList(
   }
 }
 
+/** Why: a checkout published mid-create shows its creation progress until that creation hands off. */
+function findCreationCoveringWorktree(
+  state: StoreState,
+  worktreeId: string,
+  opts?: WorktreeActivationOptions
+): string | null {
+  const creationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId)
+  if (!creationId || opts?.worktreeCreationId === creationId) {
+    return null
+  }
+  const { workspaceCreated, chatInputHandedOff } = state.pendingWorktreeCreations[creationId]
+  // A chat may be waiting for Setup, which can need an answer in its terminal.
+  const setupCanBeOpened =
+    workspaceCreated && !chatInputHandedOff && Boolean(state.tabsByWorktree[worktreeId]?.length)
+  return setupCanBeOpened ? null : creationId
+}
+
 function activateAndRevealWorktreeInternal(
   worktreeId: string,
   opts?: WorktreeActivationOptions
@@ -159,10 +179,12 @@ function activateAndRevealWorktreeInternal(
   if (!wt || isWorktreeRetiredByRemoval(wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
-  const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
-  // Why: a checkout published mid-create shows its creation progress until that creation hands off.
-  if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
-    signalWorkspaceActivation()
+  const pendingCreationId = findCreationCoveringWorktree(state, wt.id, opts)
+  if (pendingCreationId) {
+    signalWorkspaceActivation(null)
+    if (!isAutomaticWorkspaceOpen()) {
+      state.leaveStartPage()
+    }
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
@@ -180,7 +202,8 @@ function activateAndRevealWorktreeInternal(
     state.activeRepoId === wt.repoId &&
     state.activeWorktreeId === worktreeId &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state)
 
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
@@ -195,7 +218,7 @@ function activateAndRevealWorktreeInternal(
   if (activated === false) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(worktreeId)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }
@@ -252,7 +275,7 @@ function activateAndRevealWorktreeInternal(
         ? { runtimeEnvironmentId: ownerRuntimeEnvironmentId }
         : {}),
       startup: opts?.startup,
-      agent: opts?.agent
+      agent: isTuiAgent(opts?.agent) ? opts?.agent : null
     })
   recordShownTabFocus(useAppStore.getState(), worktreeId, isPlainAlreadyActiveTerminal)
 

@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { LargeWorkingDots } from '@/components/agent/status/AgentWorkingBraille'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
@@ -17,12 +18,10 @@ import { useWorkspaceSidebarResize } from './chrome/use-workspace-sidebar-resize
 import { LazySetupScriptPromptCard } from './setup-script-prompts/LazySetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import { WorktreeListGate } from './worktree-list/listing/WorktreeListGate'
-import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
-import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
+import WslMovedProjectsSection from '../wsl-move/after-move/WslMovedProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
@@ -31,17 +30,20 @@ import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-si
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-lazy-sections'
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
-import { SidebarActivityBody, ThreadsSection, useActivityFolds } from './sidebar-activity-body'
+import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
+import { ThreadRowsVisible } from './threads/unified/unified-threads-store'
+import { ThreadListSection, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
-import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
+import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
+import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
+import { WslSidebarAskSlot } from '../wsl-move/sidebar-prompts/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { sidebarSectionVisibility } from './sidebar-section-visibility'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { useSidebarSectionLayout } from './use-sidebar-section-layout'
+import { useWorktreeRefreshOnRepoCountChange } from './use-worktree-refresh-on-repo-count-change'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
@@ -51,15 +53,15 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
-import { sidebarSectionOrder } from '../../../../shared/sidebar-section-order'
 
 type SidebarProps = {
   worktreeScrollOffsetRef: React.MutableRefObject<number>
   worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one section of the sidebar.
 function Sidebar({
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef
@@ -71,25 +73,26 @@ function Sidebar({
   const rowsMounted = useAppStoreKey('sidebarOpen')
   const hiddenByRailPage = useAppStore(selectRailPageHidesWorkspaceList)
   useRailPageListFocusRelease(hiddenByRailPage)
-  const { setAgentDashboardDrawerOpen, fetchAllWorktrees } = appStoreActions
-  const repoCount = useAppStoreKey('repos', (s) => s.length)
-  const startupWorktreeRefreshCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const { setAgentDashboardDrawerOpen } = appStoreActions
   const settings = useAppStoreKey('settings')
   const projectScoped = isProjectWindow()
   const projectClaim = useCurrentWindowProjectClaim()
   const secondarySidebar = isSecondarySidebarWindow()
   const tabWindow = isTabWindow()
   const setScoped = projectScoped || secondarySidebar || tabWindow
-  const sidebarBody = useAppStoreKey('sidebarBody', (s) =>
-    setScoped ? 'workspaces' : (s ?? 'workspaces')
-  )
+  const unified = !setScoped && settings?.experimentalUnifiedSidebar === true
+  const body = useAppStoreKey('sidebarBody')
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
   // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   // With the experimental Activity Center and app rail on, Activity is an inbox opened from the rail; it mounts only while open.
-  const activityInbox = useAppStore((s) => !setScoped && selectActivityInboxEnabled(s))
+  const activityInbox = useAppStoreFields(
+    ['settings', 'appRailIntroStage'],
+    (s) => !setScoped && selectActivityInboxEnabled(s)
+  )
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const agentReadFilter = useAppStoreKey('agentsReadFilter')
+  const showingAgents = !setScoped && (!unified || activityInbox) && body === 'agents'
   const agentGroupBy = useAppStoreKey('agentsGroupBy')
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
@@ -98,9 +101,10 @@ function Sidebar({
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
   const [agentBadgeTooltipTarget, setAgentBadgeTooltipTarget] =
     React.useState<HTMLSpanElement | null>(null)
+  // Retain scroll geometry across Agents-list unmounts.
   const agentsScrollTopRef = React.useRef(0)
-  const agentsCollapseState = useActivityFolds()
   const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const [exampleShown, setExampleShown] = useState(false)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
@@ -117,15 +121,7 @@ function Sidebar({
     cancelWorkspaceBoardDragPreview
   } = useWorkspaceBoardPanel()
 
-  const previousRepoCountRef = React.useRef(repoCount)
-  useEffect(() => {
-    const repoCountChanged = previousRepoCountRef.current !== repoCount
-    previousRepoCountRef.current = repoCount
-    // Why: App owns the initial all-host scan; partial startup catalogs must not trigger broad scans or stale-state purges.
-    if (startupWorktreeRefreshCompleted && repoCountChanged && repoCount > 0) {
-      void fetchAllWorktrees()
-    }
-  }, [repoCount, startupWorktreeRefreshCompleted, fetchAllWorktrees])
+  useWorktreeRefreshOnRepoCountChange()
 
   useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {
@@ -133,27 +129,18 @@ function Sidebar({
     }
   }, [agentDashboardDrawerOpen, setAgentDashboardDrawerOpen, showAgentDashboard])
 
-  const { containerRef, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
+  const { containerRef, isResizing, onResizeStart } = useWorkspaceSidebarResize(sidebarOpen)
 
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
-  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
-  const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
-  const sidebarThreadsPosition = useAppStoreKey('sidebarThreadsPosition')
-  const sectionOrder = sidebarSectionOrder({ sidebarProjectsFirst, sidebarThreadsPosition })
-  const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
-  const sectionsVisible = sidebarSectionVisibility(settings, botsEnabled)
-  const mainList = !setScoped && sidebarBody !== 'agents'
-  const botsShown = mainList && sectionsVisible.bots
-  const threadsEnabled = !setScoped && sectionsVisible.threads
-  const threadsShown = mainList && sectionsVisible.threads
-  const projectsHidden = mainList && !sectionsVisible.projects
-  const projectsCollapsed = useAppStoreKey(
-    'collapsedGroups',
-    (groups) => projectsHidden || (botsShown && groups.has(PROJECTS_SECTION_GROUP_KEY))
-  )
-  const botsOnly = projectsHidden && !threadsShown
+  useWorkspaceRevealBodyRedirect(sidebarOpen && showingAgents)
+  const threadListOnly = !setScoped && showsThreadListOnly(settings)
+  const sections = useSidebarSectionLayout({
+    settings,
+    popoutWindow: setScoped,
+    showingAgents
+  })
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -164,13 +151,13 @@ function Sidebar({
   )
 
   const botsSection =
-    botsShown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
+    sections.bots.shown && (sidebarOpen || MainSidebarBotsSection.isLoaded()) ? (
       <SidebarBotsSplit
         key="bots"
-        projectsCollapsed={projectsCollapsed}
-        projectsHidden={projectsHidden}
-        standalone={botsOnly}
-        projectsFirst={sidebarProjectsFirst}
+        projectsCollapsed={sections.projects.collapsed}
+        projectsHidden={sections.projects.hidden}
+        standalone={sections.bots.standalone}
+        projectsFirst={sections.projectsFirst}
       >
         <SidebarLoadingBoundary section="bots">
           <MainSidebarBotsSection.WithFallback
@@ -178,13 +165,13 @@ function Sidebar({
             sidebarOpen={sidebarOpen}
             fallback={<LoadingMarker active={sidebarOpen} />}
             onOpenBot={closeWorkspaceBoard}
-            reorderable={!botsOnly}
-            standalone={botsOnly}
+            reorderable={!sections.bots.standalone}
+            standalone={sections.bots.standalone}
           />
         </SidebarLoadingBoundary>
       </SidebarBotsSplit>
     ) : null
-  const bellBySearch = !setScoped && !sectionsVisible.projects && !activityInbox
+  const bellBySearch = !unified && sections.projects.turnedOff && !activityInbox
   const header = (
     <SidebarHeader
       hideActivityBell={bellBySearch}
@@ -194,90 +181,97 @@ function Sidebar({
       onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
       activityOptionsTarget={setAgentOptionsTarget}
       activityCountTarget={setActivityCountTarget}
-      collapsible={botsShown}
-      reorderable={botsShown || threadsShown}
+      collapsible={sections.bots.shown}
+      reorderable={sections.bots.shown || sections.threads.shown}
       projectsCollapseTarget={setCollapseTarget}
       projectScoped={projectScoped}
     />
   )
+  const projectsVisible = sidebarOpen && !showingAgents && !sections.projects.collapsed
   const projectsSection = (
-    <React.Fragment key="projects">
-      {!projectsHidden && header}
+    <ThreadRowsVisible.Provider key="projects" value={projectsVisible}>
+      {!sections.projects.hidden && header}
       {!isPairedWebClientWindow() && (
         <>
           <SeveredTerminalDaemonBanner />
           <StalledTerminalDaemonBanner />
+          <UnkeptTerminalsBanner />
         </>
       )}
-      {projectScoped ? null : (
-        <ActivityThreadCollapseContext.Provider value={agentsCollapseState}>
-          <SidebarActivityBody
-            inbox={activityInbox}
-            active={sidebarBody === 'agents'}
-            readFilter={agentReadFilter}
-            setReadFilter={appStoreActions.setAgentsReadFilter}
-            groupBy={agentGroupBy}
-            setGroupBy={appStoreActions.setAgentsGroupBy}
-            query={agentQuery}
-            setQuery={setAgentQuery}
-            optionsTarget={agentOptionsTarget}
-            countTarget={activityCountTarget}
-            badgeTarget={agentBadgeTarget}
-            badgeTooltipTarget={agentBadgeTooltipTarget}
-            scrollTopRef={agentsScrollTopRef}
-          />
-        </ActivityThreadCollapseContext.Provider>
+      {projectScoped || (unified && !activityInbox) ? null : (
+        <SidebarActivityBody
+          inbox={activityInbox}
+          active={showingAgents}
+          readFilter={agentReadFilter}
+          setReadFilter={appStoreActions.setAgentsReadFilter}
+          groupBy={agentGroupBy}
+          setGroupBy={appStoreActions.setAgentsGroupBy}
+          query={agentQuery}
+          setQuery={setAgentQuery}
+          optionsTarget={agentOptionsTarget}
+          countTarget={activityCountTarget}
+          badgeTarget={agentBadgeTarget}
+          badgeTooltipTarget={agentBadgeTooltipTarget}
+          scrollTopRef={agentsScrollTopRef}
+        />
       )}
-      {sidebarBody !== 'agents' && (
+      {!showingAgents && (
         <>
-          {projectsCollapsed ? null : (
+          {sections.projects.collapsed ? null : (
             <>
               <LocalGitToolchainScanBanner />
               <WslSidebarAskSlot />
-              <WorktreeCardsIntroNotice />
+              {threadListOnly ? null : <WorktreeCardsIntroNotice />}
             </>
           )}
           <SidebarProjectsListSlot
-            botsShown={botsShown || threadsShown}
-            collapsed={projectsCollapsed}
+            botsShown={sections.bots.shown || sections.threads.shown}
+            collapsed={sections.projects.collapsed}
+            covered={exampleShown}
           >
-            <WorktreeListGate
-              visible={sidebarOpen && !projectsCollapsed}
-              scrollOffsetRef={worktreeScrollOffsetRef}
-              scrollAnchorRef={worktreeScrollAnchorRef}
-              workspaceBoardOpen={workspaceBoardOpen}
-              onWorktreeCardClick={closeWorkspaceBoard}
-              // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
-              {...(workspaceBoardAvailable
-                ? {
-                    onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
-                    onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
-                  }
-                : {})}
-              projectsCollapseTarget={collapseTarget}
-            />
+            {unified ? (
+              <LazySidebarViewExample
+                workspaces={!threadListOnly}
+                onShownChange={setExampleShown}
+              />
+            ) : null}
+            {threadListOnly ? (
+              <ThreadListSection visible={projectsVisible} collapseTarget={collapseTarget} />
+            ) : (
+              <WorktreeListGate
+                visible={projectsVisible}
+                scrollOffsetRef={worktreeScrollOffsetRef}
+                scrollAnchorRef={worktreeScrollAnchorRef}
+                workspaceBoardOpen={workspaceBoardOpen}
+                onWorktreeCardClick={closeWorkspaceBoard}
+                // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
+                {...(workspaceBoardAvailable
+                  ? {
+                      onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
+                      onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
+                    }
+                  : {})}
+                projectsCollapseTarget={collapseTarget}
+              />
+            )}
           </SidebarProjectsListSlot>
-          {projectsCollapsed || projectScoped ? null : <WslMovedProjectsSection />}
-          {projectsCollapsed || projectScoped ? null : <HiddenProjectsSection />}
+          {sections.projects.collapsed || projectScoped ? null : <WslMovedProjectsSection />}
         </>
       )}
-    </React.Fragment>
+    </ThreadRowsVisible.Provider>
   )
-  const sections = {
+  const sectionContent = {
     bots: botsSection,
     projects: projectsSection,
-    threads: threadsEnabled && (
+    threads: sections.threads.enabled && (
       <ThreadsSection
         key="threads"
-        visible={threadsShown && sidebarOpen}
+        visible={sections.threads.shown && sidebarOpen}
         onOpen={closeWorkspaceBoard}
-        standalone={projectsHidden && !botsShown}
-        projectsCollapsed={projectsCollapsed}
-        projectsFirst={
-          sectionOrder.indexOf(projectsCollapsed ? 'bots' : 'projects') <
-          sectionOrder.indexOf('threads')
-        }
+        standalone={sections.threads.standalone}
+        projectsCollapsed={sections.projects.collapsed}
+        projectsFirst={sections.threads.belowOpenSection}
       />
     )
   }
@@ -300,8 +294,8 @@ function Sidebar({
           {...(setScoped ? {} : dropHandlers)}
         >
           {/* Keep one history owner across sidebar toggles, including clients without IndexedDB. */}
-          {(rowsMounted || threadsEnabled) && (
-            <>
+          {(rowsMounted || sections.threads.enabled) && (
+            <LargeWorkingDots.Provider value>
               <SidebarSectionDragArea sidebarStyle={leftSidebarStyle}>
                 <SidebarContentViewport>
                   {secondarySidebar ? (
@@ -338,7 +332,7 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
+                      {!rowsMounted || (activityInbox && showingAgents) ? null : (
                         <SidebarNav
                           searchAccessory={
                             bellBySearch ? (
@@ -352,8 +346,8 @@ function Sidebar({
                           }
                         />
                       )}
-                      {sectionOrder.map((section) =>
-                        rowsMounted || section === 'threads' ? sections[section] : null
+                      {sections.order.map((section) =>
+                        rowsMounted || section === 'threads' ? sectionContent[section] : null
                       )}
                     </>
                   )}
@@ -375,7 +369,7 @@ function Sidebar({
                   />
                 </div>
               )}
-            </>
+            </LargeWorkingDots.Provider>
           )}
 
           {!setScoped && sidebarOpen && affordance.visible ? (
@@ -384,7 +378,12 @@ function Sidebar({
         </div>
 
         {sidebarOpen && (
-          <SidebarResizeSeam drawerCoversSeam={drawerCoversSeam} onResizeStart={onResizeStart} />
+          <SidebarResizeSeam
+            drawerCoversSeam={drawerCoversSeam}
+            containerRef={containerRef}
+            isResizing={isResizing}
+            onResizeStart={onResizeStart}
+          />
         )}
       </div>
 

@@ -4,8 +4,14 @@ import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { getKeybindingContext } from '@/lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
+import { pluginCommandMatchesChord } from '#shared/plugins/contributions/plugin-command-chord-match'
+import {
+  collectActivePluginCommands,
+  usePluginPanelsStore
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { hasDirectZoomInBinding } from '#shared/keybindings/matching'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   computeEditorFontSize,
@@ -26,6 +32,7 @@ import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 
 import { useAppStore } from '@/store/index'
 import { focusedBrowserPageId, resolveZoomTarget } from '@/app-shell/chrome/resolve-zoom-target'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { dispatchBrowserPageZoom } from '@/components/browser-pane/host-guest/viewport/browser-page-zoom'
 import {
   requestFrontDialogViewerZoom,
@@ -41,7 +48,8 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const target = resolveZoomTarget({
         activeView,
         activeTabType,
-        activeElement: document.activeElement
+        activeElement: document.activeElement,
+        startPageShown: selectStartPageShown(store)
       })
       if (target === 'chat' && nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
         void writeNativeChatFontSize(
@@ -142,12 +150,21 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
         settings?.terminalShortcutPolicy
       )
-      const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, {
-        context,
-        terminalShortcutPolicy
-      })
+      const options = { context, terminalShortcutPolicy }
+      const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, options)
       if (!direction) {
         return
+      }
+      if (direction === 'in' && !hasDirectZoomInBinding(event, shortcutPlatform, keybindings)) {
+        // Leave the original chord with the plugin router, as in the main window.
+        const commands = collectActivePluginCommands(usePluginPanelsStore.getState().plugins)
+        if (
+          commands.some((command) =>
+            pluginCommandMatchesChord(command, event, shortcutPlatform, keybindings, options)
+          )
+        ) {
+          return
+        }
       }
       event.preventDefault()
       event.stopImmediatePropagation()

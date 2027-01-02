@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 describe('a chat hears of MEMORY.md edited outside it', () => {

@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** Random target ids change on re-add; workspace re-adoption and retirement namespaces must share endpoint identity rules. */
 export type SshIdentityFields = Pick<SshTarget, 'configHost' | 'host' | 'port' | 'username'>
@@ -59,7 +59,7 @@ function expandSshRouteTokens(
 }
 
 /** OpenSSH expands %h %p %r %n %%; Orca's ssh2 path expands only %h %p %r in a ProxyCommand and nothing in a jump host. */
-export type SshRouteTokenExpander = 'openssh' | 'ssh2'
+type SshRouteTokenExpander = 'openssh' | 'ssh2'
 
 /**
  * Where a target really connects, for import de-duplication: unlike sshEndpointKey it keeps the

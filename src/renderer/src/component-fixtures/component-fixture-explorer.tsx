@@ -1,8 +1,8 @@
 import '../assets/main.css'
 
 import ReactDOM from 'react-dom/client'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { errorMessage } from '#shared/errors/error-message'
 import { applyDocumentTheme } from '../app-shell/appearance/document-theme'
 import { installBodyOverlayAttributes } from '../lib/overlay-interaction/body-overlay-attributes'
 import { useAppStore } from '../store/index'
@@ -15,12 +15,9 @@ import {
 } from './component-fixture-registry'
 import { ComponentFixtureFrame, markComponentFixtureState } from './ComponentFixtureFrame'
 
-type FixtureSummary = { id: string; file: string }
-
 // Driven by config/scripts/component-fixtures/fixture-server.mjs to re-render in a warm page.
 type ComponentFixtureHost = {
   render: (id: string, theme: ComponentFixtureTheme) => Promise<void>
-  list: () => Promise<FixtureSummary[]>
 }
 
 function parseTheme(value: string | null): ComponentFixtureTheme {
@@ -119,11 +116,7 @@ async function renderFixture(id: string, theme: ComponentFixtureTheme): Promise<
   }
 }
 
-async function listFixtures(): Promise<FixtureSummary[]> {
-  return (await listComponentFixtures()).map(({ id, file }) => ({ id, file }))
-}
-
-const host: ComponentFixtureHost = { render: renderFixture, list: listFixtures }
+const host: ComponentFixtureHost = { render: renderFixture }
 Object.assign(window, { __orcaComponentFixtureHost: host })
 
 const requestedId = params.get('id')

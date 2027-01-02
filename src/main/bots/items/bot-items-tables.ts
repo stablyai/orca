@@ -4,10 +4,11 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import type { BotItemLinkInput } from './bot-items-input'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { readBotItemEventsBefore } from './bot-items-view-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 /** The current state and history of one item, as stored, and who may write it. */
@@ -31,9 +32,27 @@ export class BotItemsTables {
     return row ? statusOf(row.status) : null
   }
 
-  byNumber(n: number): BotItemRecord | null {
-    const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`).get(n)
-    return row ? itemRecordOf(row) : null
+  /** The item that number names; said in the chat or item of a bot that moved here (`saidBy`), what it named
+   *  on the computer it was written on (bot-items-move.ts). */
+  byNumber(n: number, saidBy?: string): BotItemRecord | null {
+    const { item: columns } = this.columns
+    const row = this.db
+      .prepare(
+        saidBy === undefined
+          ? `SELECT ${columns} FROM items WHERE number = ?`
+          : `SELECT ${columns}, EXISTS (SELECT 1 FROM sqlite_master WHERE name = 'item_old_numbers') AS moved
+             FROM (SELECT 1) LEFT JOIN items ON number = ?`
+      )
+      .get(n)
+    const item = row?.uid ? itemRecordOf(row) : null
+    if (saidBy === undefined || !row?.moved || item?.ownerBotId === saidBy) {
+      return item
+    }
+    const old = this.db
+      .prepare('SELECT uid FROM item_old_numbers WHERE bot_id = ? AND number = ?')
+      .get(saidBy, n)
+    // Gone from this computer, it is no other item.
+    return old ? this.get(String(old.uid)) : item
   }
 
   /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
@@ -56,8 +75,7 @@ export class BotItemsTables {
 
   /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
   eventsBefore(uid: string, beforeId: number, limit: number): BotItemEventRecord[] {
-    const sql = `SELECT ${this.columns.event} FROM item_events WHERE item_uid = ? AND (? = 0 OR id < ?) ORDER BY id DESC LIMIT ?`
-    return this.db.prepare(sql).all(uid, beforeId, beforeId, limit).map(eventRecordOf).toReversed()
+    return readBotItemEventsBefore(this.db, this.columns.event, uid, beforeId, limit)
   }
 
   requireItem(uid: string): BotItemRecord {
@@ -78,7 +96,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so only they can reopen it: ask them to reopen it from the item's status menu.`
       )
     }
   }
@@ -126,6 +144,9 @@ export function assertBotItemAttach(
   links: readonly BotItemLinkInput[],
   startedBy: (dispatchId: string) => string | null
 ): void {
+  if (links.some((link) => link.kind === 'item' && link.ref === String(item.number))) {
+    throw new BotItemError('invalid_argument', `Item ${item.number} can't wait for itself.`)
+  }
   if (actor.kind === 'bot' && actor.botId !== item.ownerBotId) {
     const other = links.find(
       (link) => link.kind === 'dispatch' && startedBy(link.ref) !== actor.botId

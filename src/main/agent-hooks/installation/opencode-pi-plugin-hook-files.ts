@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown, isFileMissing } from '#shared/errors/errno-code'
 import { randomUUID } from 'node:crypto'
 import {
   chmod,
@@ -14,9 +15,12 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
-import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
-import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  openCodeServerPluginPaths,
+  openCodeTuiPluginDirName
+} from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
+import { errorMessage } from '#shared/errors/error-message'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
@@ -37,43 +41,38 @@ export type { PluginHookAgent }
 
 export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 
-export type PluginHookRemoval = PluginHookFiles & { error: string | null }
+export type PluginHookRemoval = PluginHookFiles & { error: string | null; errorCode?: string }
 
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 export const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-export const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
+const openCodePlugins = {
+  opencode: ORCA_OPENCODE_PLUGIN_FILE,
+  opencode2: 'orca-opencode2-status.js'
+}
+export const OPENCODE_PLUGIN_FILES = Object.values(openCodePlugins)
 export const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE
 ]
 
-async function hasMarker(path: string, marker: string): Promise<boolean> {
-  try {
-    return (await readFile(path, 'utf8')).includes(marker)
-  } catch {
-    return false
-  }
-}
-
-async function withMarker(paths: string[], marker: string): Promise<string[]> {
-  const marked = await Promise.all(paths.map((path) => hasMarker(path, marker)))
-  return paths.filter((_, index) => marked[index])
-}
-
-function openCodeCandidates(configDir: string): string[] {
+function openCodeCandidates(configDir: string, file: string): string[] {
   const pluginsDir = join(configDir, 'plugins')
-  return OPENCODE_PLUGIN_FILES.flatMap((file) => [
-    join(pluginsDir, file),
+  return [
+    ...Object.values(openCodeServerPluginPaths(pluginsDir, file)),
     join(pluginsDir, openCodeTuiPluginDirName(file), 'tui.js')
-  ])
+  ]
 }
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
 export async function findPluginHookFiles(
   locations: PluginHookLocations = {}
 ): Promise<PluginHookFiles[]> {
+  return (await scanPlugins(locations, false)).map(({ agent, paths }) => ({ agent, paths }))
+}
+
+async function scanPlugins(locations: PluginHookLocations, remove: boolean) {
   const home = locations.homeDir ?? homedir()
   const env = locations.env ?? process.env
   const { openCodeConfigDirs, piAgentDirs } = await resolvePluginHookDirectories(
@@ -81,34 +80,59 @@ export async function findPluginHookFiles(
     env,
     locations
   )
-  const entries = await Promise.all([
-    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
-      (paths): PluginHookFiles => ({
-        agent: 'opencode',
-        paths
-      })
-    ),
-    ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
-      agent,
-      paths: await withMarker(
-        extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file))),
-        PI_MARKER
-      )
-    }))
-  ])
-  return entries.filter((entry) => entry.paths.length > 0)
+  const results: PluginHookRemoval[] = []
+  async function scan(agent: PluginHookAgent, paths: string[], marker: string) {
+    if (locations.agents && !locations.agents.includes(agent)) {
+      return
+    }
+    const entry: PluginHookRemoval = { agent, paths: [], error: null }
+    try {
+      for (const path of paths) {
+        const text = await readTextOrNull(path)
+        if (text?.includes(marker)) {
+          if (!remove || (await removeFile(path, marker))) {
+            entry.paths.push(path)
+          }
+        } else if (remove && text === null && basename(path) === 'tui.js') {
+          const link = await lstat(path).catch(missingOnly)
+          if (!link) {
+            await unregisterOpenCodeTuiEntry(path)
+          }
+        }
+      }
+    } catch (error) {
+      if (!remove) {
+        throw error
+      }
+      entry.error = errorMessage(error)
+      entry.errorCode = errnoCodeOrUnknown(error)
+    }
+    if (entry.paths.length || entry.error) {
+      results.push(entry)
+    }
+  }
+  for (const agent of ['opencode', 'opencode2'] as const) {
+    const file = openCodePlugins[agent]
+    const paths = openCodeConfigDirs.flatMap((dir) => openCodeCandidates(dir, file))
+    await scan(agent, paths, OPENCODE_MARKER)
+  }
+  for (const { agent, extensionDirs } of piAgentDirs) {
+    const paths = extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file)))
+    await scan(agent, paths, PI_MARKER)
+  }
+  return results
 }
 
-async function readTextOrNull(path: string): Promise<string | null> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch {
-    return null
+function missingOnly(error: unknown) {
+  if (!isFileMissing(error)) {
+    throw error
   }
+  return null
 }
+const readTextOrNull = (path: string) => readFile(path, 'utf8').catch(missingOnly)
 
 // A complete, fsynced sibling is renamed over the config; writing in place truncates it first.
-async function replaceTuiConfig(configPath: string, contents: string): Promise<void> {
+async function replaceTuiConfig(configPath: string, original: string, contents: string) {
   // A dotfile symlink stays: its file is replaced, as on install.
   const target = (await lstat(configPath)).isSymbolicLink()
     ? await realpath(configPath)
@@ -121,6 +145,9 @@ async function replaceTuiConfig(configPath: string, contents: string): Promise<v
     if (mode !== undefined) {
       // The umask narrows a creation mode.
       await chmod(tmpPath, mode)
+    }
+    if ((await readTextOrNull(configPath)) !== original) {
+      throw new Error('OpenCode config changed during cleanup')
     }
     await renameDurable(tmpPath, target)
   } finally {
@@ -169,7 +196,10 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
     const errors: ParseError[] = []
     const tree = parseTree(text, errors, { allowTrailingComma: true })
     const list = findActiveJsonNode(tree, ['plugin'])
-    if (errors.length || list?.type !== 'array') {
+    if (errors.length) {
+      throw new Error('Invalid OpenCode TUI config')
+    }
+    if (list?.type !== 'array') {
       continue
     }
     const items = list.children ?? []
@@ -188,43 +218,30 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      await replaceTuiConfig(configPath, bom + next)
+      await replaceTuiConfig(configPath, raw, bom + next)
     }
   }
 }
 
-async function removeFile(path: string): Promise<void> {
+async function removeFile(path: string, marker: string) {
   const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
   // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
   if (isTuiEntry) {
     await unregisterOpenCodeTuiEntry(path)
-  }
-  await unlink(path)
-  if (isTuiEntry) {
-    const dir = dirname(path)
-    if ((await readdir(dir)).length === 0) {
-      await rmdir(dir)
+    if (!(await readTextOrNull(path))?.includes(marker)) {
+      return false
     }
   }
+  await unlink(path).catch(missingOnly)
+  const dir = dirname(path)
+  if (dir.endsWith('-tui') && (await readdir(dir).catch(missingOnly))?.length === 0) {
+    await rmdir(dir).catch(missingOnly)
+  }
+  return true
 }
 
 export async function removePluginHookFiles(
-  options: PluginHookLocations & { agents?: readonly string[] } = {}
+  options: PluginHookLocations = {}
 ): Promise<PluginHookRemoval[]> {
-  const allowed = options.agents ? new Set(options.agents) : null
-  const found = (await findPluginHookFiles(options)).filter(
-    (entry) => allowed === null || allowed.has(entry.agent)
-  )
-  return Promise.all(
-    found.map(async (entry) => {
-      try {
-        for (const path of entry.paths) {
-          await removeFile(path)
-        }
-        return { ...entry, error: null }
-      } catch (error) {
-        return { ...entry, error: errorMessage(error) }
-      }
-    })
-  )
+  return scanPlugins(options, true)
 }

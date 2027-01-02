@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react'
 import { Check } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { ReviewerPickerRows } from './use-reviewer-picker-rows'
 
 export type ReviewerPickerListCopy = {
@@ -12,7 +12,7 @@ export type ReviewerPickerListCopy = {
   openDetails: string
 }
 
-export type ReviewerPickerRowState = {
+type ReviewerPickerRowState = {
   suggested: boolean
   selected: boolean
   active: boolean
@@ -125,16 +125,28 @@ export function ReviewerPickerList({
             </>
           ) : null}
           <ReviewerPickerHeading>{copy.everyoneElse}</ReviewerPickerHeading>
+          {error ? (
+            <div
+              className={cn(
+                NOTE_CLASS,
+                'wrap-anywhere',
+                everyoneElseReviewerRows.length > 0 && 'border-b border-border/70',
+                emptyNoteClassName
+              )}
+            >
+              {error}
+            </div>
+          ) : null}
           {everyoneElseReviewerRows.length > 0 ? (
             everyoneElseReviewerRows.map((reviewer, index) =>
               renderReviewer(reviewer, suggestedReviewerRows.length + index, false)
             )
-          ) : (
+          ) : error ? null : (
             <div className={NOTE_CLASS}>{copy.noMatches}</div>
           )}
         </>
       ) : (
-        <div className={cn(NOTE_CLASS, emptyNoteClassName)}>
+        <div className={cn(NOTE_CLASS, 'wrap-anywhere', emptyNoteClassName)}>
           {error ?? (hasReviewerMetadata ? copy.noMatches : copy.openDetails)}
         </div>
       )}

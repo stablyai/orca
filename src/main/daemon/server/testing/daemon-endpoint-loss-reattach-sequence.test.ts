@@ -2,7 +2,8 @@ import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { seedAttachedRuntimeTerminal } from '../../../ipc/pty/runtime/seed-attached-runtime-terminal'
 import { DaemonServer } from '../daemon-server'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
@@ -11,7 +12,7 @@ import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { completePaneAdoption } from '../../../ipc/pty/pane/complete-pane-adoption'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
-import { setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 type ControllableSubprocess = {
   handle: SubprocessHandle
@@ -140,7 +141,7 @@ describe.skipIf(process.platform === 'win32')(
       })
       const deliver = (payload: Parameters<Parameters<typeof adapter.onData>[0]>[0]): void => {
         const rawLength = payload.sequenceChars ?? payload.data.length
-        const seq = runtime.onPtyData(
+        const seq = runtime.parts.ingestion.onPtyData(
           payload.id,
           payload.data,
           ++outputTimestamp,
@@ -152,7 +153,7 @@ describe.skipIf(process.platform === 'win32')(
       if (onLoss) {
         adapter.onWriteUnavailable((payload) => {
           onLoss()
-          runtime.notePtyEndpointLoss(payload.id, payload.lostConnection)
+          runtime.parts.recovery.notePtyEndpointLoss(payload.id, payload.lostConnection)
         })
       }
     }
@@ -178,23 +179,201 @@ describe.skipIf(process.platform === 'win32')(
         respawn: async () => {}
       })
       runtime = new OrcaRuntimeService()
-      runtime.setPtyController({
+      runtime.parts.ptyHost.setPtyController({
         write: (id, data) => adapter.write(id, data),
         kill: () => true,
         getForegroundProcess: (id) => adapter.getForegroundProcess(id),
         getSize: () => ({ cols: 80, rows: 24 }),
         hasPty: (id) => adapter.hasPty(id),
-        serializeProviderBuffer: (id, opts) => adapter.getBufferSnapshot(id, opts)
+        serializeProviderBuffer: (id, opts) => adapter.getBufferSnapshot(id, opts),
+        canProvideAuthoritativeBufferSnapshot: (id) =>
+          adapter.canProvideAuthoritativeBufferSnapshot(id)
       })
     })
 
     afterEach(async () => {
+      vi.restoreAllMocks()
       setPtyHostBindings({})
       clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.onPtyExit(ptyId, 0)
+      await runtime.parts.exits.onPtyExit(ptyId, 0)
       adapter.dispose()
       await server.shutdown()
       rmSync(dir, { recursive: true, force: true })
+    })
+
+    async function restartDuringOutput(
+      reject = false,
+      [initial, before, during] = ['draft\r\n\x1b[3;', '1Hone\x1b[6n', 'two\x1b[6n']
+    ) {
+      const options = {
+        socketPath: getDaemonSocketPath(dir),
+        tokenPath: join(dir, 'daemon.token'),
+        historyPath: join(dir, 'history'),
+        respawn: async () => {}
+      }
+      adapter.dispose()
+      adapter = new DaemonPtyAdapter(options)
+      await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
+      sub.emitOutput(initial)
+      await adapter.disconnectOnly()
+      adapter = new DaemonPtyAdapter(options)
+      runtime.parts.registry.recordPtyWorktree(ptyId, worktreeId, { connected: true })
+      const chunks: PublishedChunk[] = []
+      bindAdapterOutput(chunks)
+      adapter.onBackgroundStreamEvent((event) => {
+        if (event.kind === 'attachScreen') {
+          runtime.parts.screens.headlessRetention.attachScreens.set(event.id, event.screen)
+        }
+      })
+      const client = adapter.getProviderProcessClient()!
+      const request = client.request.bind(client)
+      // Wait on the wire, since delivery to main may wait for the attach answer.
+      const print = async (data: string) => {
+        const arrived = Promise.withResolvers<void>()
+        const off = client.onEvent((event) => {
+          if (typeof event === 'object' && event && 'event' in event && event.event === 'data') {
+            arrived.resolve()
+          }
+        })
+        sub.emitOutput(data)
+        await arrived.promise
+        off()
+      }
+      let beforeReply = true
+      let duringOverlay = false
+      vi.spyOn(client, 'request').mockImplementation(async (...args) => {
+        if (args[0] === 'takePendingOutput' && duringOverlay) {
+          duringOverlay = false
+          await print(during)
+        }
+        const reply = await request(...args)
+        if (args[0] === 'createOrAttach' && beforeReply) {
+          beforeReply = false
+          duringOverlay = true
+          if (before) {
+            await print(before)
+          }
+          if (reject) {
+            throw new Error('attach refused')
+          }
+        }
+        return reply
+      })
+      return chunks
+    }
+
+    function savedLines(): string[] {
+      const pty = runtime.parts.records.ptysById.get(ptyId)!
+      return [...pty.tailBuffer.slice(), pty.tailPartialLine]
+    }
+
+    async function attachMain() {
+      const result = await adapter.attach(ptyId)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        result.providerSequence!,
+        0
+      )
+      seedAttachedRuntimeTerminal(runtime, result, undefined)
+      return result
+    }
+
+    it.each([false, true])(
+      'restores a printing terminal before answering queries (concurrent pane %s)',
+      async (pane) => {
+        await restartDuringOutput()
+        const replies: string[] = []
+        vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+        vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+          replies.push(data)
+          return true
+        })
+        const [, adoption] = await Promise.all([attachMain(), pane && adoptPane(adapter)])
+        if (pane) {
+          expect(adoption).toBeTruthy()
+        }
+        const { screens } = runtime.parts
+        const model = screens.headlessTerminals.get(ptyId)!
+        await model.writeChain
+        expect(
+          model.emulator
+            .getVisibleLines()
+            .slice(0, 3)
+            .map((line) => line.trimEnd())
+        ).toEqual(['draft', '', 'onetwo'])
+        expect(replies).toEqual(['\x1b[3;4R', '\x1b[3;7R'])
+        expect(savedLines()).toEqual(['draft', 'onetwo'])
+        expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+      }
+    )
+
+    it.each([
+      ['arrives late', 'two\r\ngone\r\n\x1b[2J', ['gone'], 'three\r\n'],
+      ['is lost with its stream', 'two\r\n\x1b[3', [], '1mthree\r\n']
+    ])(
+      'keeps output that the restored copy got first and that %s',
+      async (fate, during, onlyLive, next) => {
+        const fullRow = 'X'.repeat(80)
+        await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', during])
+        heldOutput = []
+        const result = await attachMain()
+        expect(result.providerSequence?.snapshotValue).toBeGreaterThan(0)
+        if (fate === 'arrives late') {
+          for (const { release } of heldOutput) {
+            release()
+          }
+          heldOutput = null
+        } else {
+          heldOutput = null
+          const lost = new Promise<number | undefined>((resolve) => {
+            adapter.onWriteUnavailable((payload) => resolve(payload.lostConnection))
+          })
+          destroyActiveDaemonSockets(server, 'stream')
+          runtime.parts.recovery.notePtyEndpointLoss(ptyId, await lost)
+          await attachMain()
+        }
+        sub.emitOutput(next)
+        const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, ...onlyLive, 'three', '']
+        await expect.poll(savedLines).toEqual(lines)
+      }
+    )
+
+    it('resumes a split escape when output starts during the history overlay', async () => {
+      await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', '', 'K\r\x1b[H\x1b[6n'])
+      const replies: string[] = []
+      vi.spyOn(runtime.parts.views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
+      vi.spyOn(runtime.parts.ptyHost.ptyController!, 'write').mockImplementation((_, data) => {
+        replies.push(data)
+        return true
+      })
+      const result = await attachMain()
+      const { screens } = runtime.parts
+      const model = screens.headlessTerminals.get(ptyId)!
+      await model.writeChain
+      expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('Keep draft')
+      expect(replies).toEqual(['\x1b[1;1R'])
+      expect(result.providerSequence).toMatchObject({ value: 15, snapshotValue: 24 })
+      expect(model.outputSequence).toBe(24)
+      expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
+    })
+
+    it('repaints a pane with its saved history when output starts during the attach', async () => {
+      const rows = Array.from({ length: 1500 }, (_, i) => `row-${i}-end\r\n`).join('')
+      await restartDuringOutput(false, [rows, 'live-1\r\n', 'live-2\r\n'])
+      await attachMain()
+      const image = await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(ptyId, {
+        scrollbackRows: 5000
+      })
+      const text = `${image?.scrollbackAnsi ?? ''}${image?.data ?? ''}`
+      expect(text.match(/row-\d+-end/g)).toHaveLength(1500)
+      expect(text).toContain('live-2')
+    })
+
+    it('delivers output once even when the attach rejects', async () => {
+      const chunks = await restartDuringOutput(true)
+      await expect(adapter.attach(ptyId)).rejects.toThrow('attach refused')
+      sub.emitOutput('after')
+      await expect.poll(() => chunks.map((c) => c.data)).toEqual(['1Hone\x1b[6n', 'after'])
     })
 
     it('re-anchors provider offset on completePaneAdoption after consecutive socket drops so post-snapshot output is never dropped', async () => {
@@ -205,17 +384,21 @@ describe.skipIf(process.platform === 'win32')(
       })
 
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
 
       sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
 
       destroyActiveDaemonSockets(server, 'stream')
       await expect.poll(() => writeUnavailableCount).toBe(1)
 
       const detachedText = 'DETACHED_OUTPUT_WHILE_OFF' // 25 chars -> daemon seq 40, main seq 15
       sub.emitOutput(detachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
 
       const adopted = await completePaneAdoption({
         runtime,
@@ -230,16 +413,16 @@ describe.skipIf(process.platform === 'win32')(
       expect(adopted).not.toBeNull()
       expect(adopted!.result.isReattach).toBe(true)
       expect(adopted!.result.snapshot).toContain(detachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
       expect(adopted!.result.snapshotSeq).toBe(15)
 
       receivedChunks.length = 0
       const newChunk1 = 'NEW_PROMPT_12345' // 16 chars
       const newChunk2 = 'AFTER_CROSSING_BOUNDARY' // 23 chars
       sub.emitOutput(newChunk1)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(31)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(31)
       sub.emitOutput(newChunk2)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(54)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(54)
 
       expect(
         filterChunksAfterSnapshotBaseline({ seq: adopted!.result.snapshotSeq }, receivedChunks)
@@ -251,7 +434,7 @@ describe.skipIf(process.platform === 'win32')(
 
       const secondDetachedText = 'SECOND_LOSS_DETACHED' // 20 chars -> daemon seq 99, main seq 54
       sub.emitOutput(secondDetachedText)
-      expect(runtime.getPtyOutputSequence(ptyId)).toBe(54)
+      expect(runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(54)
 
       const secondAdopted = await completePaneAdoption({
         runtime,
@@ -268,7 +451,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const postSecondLoss = 'AFTER_SECOND_RECOVERY' // 21 chars
       sub.emitOutput(postSecondLoss)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(75)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(75)
       expect(
         filterChunksAfterSnapshotBaseline(
           { seq: secondAdopted?.result.snapshotSeq },
@@ -296,9 +479,13 @@ describe.skipIf(process.platform === 'win32')(
         writeUnavailableCount++
       })
       const initial = await adapter.spawn({ sessionId: ptyId, cols: 80, rows: 24 })
-      runtime.synchronizePtyOutputSequenceFromProvider(ptyId, initial.providerSequence!, 0)
+      runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
+        ptyId,
+        initial.providerSequence!,
+        0
+      )
       sub.emitOutput('hello-initial\r\n') // 15 chars
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(15)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(15)
       return () => writeUnavailableCount
     }
 
@@ -347,7 +534,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             receivedChunks.length = 0
             sub.emitOutput(postCapture)
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(2)
             sub.emitOutput(secondDetached)
@@ -367,7 +554,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const afterRecovery = 'AFTER_SECOND_RECOVERY' // 21 chars
       sub.emitOutput(afterRecovery)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(46)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(46)
       expect(
         filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
       ).toBe(afterRecovery)
@@ -384,7 +571,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             // Live bytes on the old stream precede the first drop and land in the snapshot.
             sub.emitOutput('LIVE_BYTES') // main 25
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(25)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(25)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(1)
             sub.emitOutput('DETACHED_BEFORE_SNAPSHOT') // 24 chars -> daemon 49
@@ -392,7 +579,7 @@ describe.skipIf(process.platform === 'win32')(
           async () => {
             receivedChunks.length = 0
             sub.emitOutput(postCapture) // main 35
-            await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(35)
+            await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(35)
             destroyActiveDaemonSockets(server, 'stream')
             await expect.poll(lossCount).toBe(2)
             sub.emitOutput(largeDetached)
@@ -410,7 +597,7 @@ describe.skipIf(process.platform === 'win32')(
       receivedChunks.length = 0
       const afterRecovery = 'AFTER_LARGE_DETACHED' // 20 chars
       sub.emitOutput(afterRecovery)
-      await expect.poll(() => runtime.getPtyOutputSequence(ptyId)).toBe(55)
+      await expect.poll(() => runtime.parts.output.getPtyOutputSequence(ptyId)).toBe(55)
       expect(
         filterChunksAfterSnapshotBaseline({ seq: recovered?.result.snapshotSeq }, receivedChunks)
       ).toBe(afterRecovery)

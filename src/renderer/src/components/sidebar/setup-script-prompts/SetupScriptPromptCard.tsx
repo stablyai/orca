@@ -5,16 +5,14 @@ import { useAppStoreKey, useAppStoreEntry } from '@/store/use-app-store-keys'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
-  buildImportedHookSettings,
   formatCandidateProvenance,
   formatCandidateSource,
   getDetectedSetupPreviewContent,
-  isSetupScriptPromptDismissed,
   isSilentSetupScriptPromptState
 } from '@/runtime/repo-hooks/setup-script-prompt'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { SetupScriptImportCandidate } from '../../../../../shared/workspace-setup/setup-script-imports'
-import { buildSetupScriptPromptActionTelemetry } from '../../../../../shared/workspace-setup/setup-script-telemetry'
+import { buildSetupScriptPromptActionTelemetry } from '#shared/telemetry/setup-script-telemetry'
 import { showSavedInProjectSettingsToast } from './SetupScriptPromptToast'
 import { openSetupScriptSettings } from './open-setup-script-settings'
 import { trackSetupScriptPromptExposure } from './setup-script-prompt-exposure-telemetry'
@@ -28,6 +26,7 @@ import {
 } from './setup-script-prompt-render-state'
 import { useSetupScriptPromptRevalidation } from './useSetupScriptPromptRevalidation'
 import { useSetupScriptPromptInspection } from './useSetupScriptPromptInspection'
+import { useSetupScriptPromptDismissal } from './useSetupScriptPromptDismissal'
 import { invalidateCachedSetupScriptPromptState } from './setup-script-prompt-inspection-cache'
 import { useRenderedSetupScriptPromptState } from './useRenderedSetupScriptPromptState'
 import { translate } from '@/i18n/i18n'
@@ -55,8 +54,6 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
   const settings = useAppStoreKey('settings')
   const { updateRepo, openSettingsPage, openSettingsTarget, setSettingsSearchQuery } =
     appStoreActions
-  const dismissedRepoIds = useAppStoreKey('setupScriptPromptDismissedRepoIds')
-  const dismissSetupScriptPrompt = appStoreActions.dismissSetupScriptPrompt
   const [promptState, setPromptState] = useState<SetupScriptPromptState | null>(null)
   const [setupDraftEdit, setSetupDraftEdit] = useState<SetupScriptDraftEdit | null>(null)
   const [importingRepoHostIdentity, setImportingRepoHostIdentity] = useState<string | null>(null)
@@ -69,9 +66,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     [activeRepoId, activeWorktree, repos, settings]
   )
   const activeRepoHostIdentity = activeRepo ? getRepoHostIdentity(activeRepo) : null
-  const dismissed = activeRepoHostIdentity
-    ? isSetupScriptPromptDismissed(activeRepoHostIdentity, dismissedRepoIds)
-    : false
+  const { dismissed, recipeSourceIdentity } = useSetupScriptPromptDismissal(activeRepo)
   const activeWorktrees = useAppStoreEntry(
     'worktreesByRepo',
     dismissed ? null : (activeRepo?.id ?? null)
@@ -191,9 +186,12 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
           })
         )
       }
-      dismissSetupScriptPrompt(activeRepoHostIdentity)
+      appStoreActions.dismissSetupScriptPrompt(activeRepoHostIdentity)
+      if (recipeSourceIdentity) {
+        appStoreActions.dismissSetupScriptPrompt(recipeSourceIdentity)
+      }
     }
-  }, [activeRepo, activeRepoHostIdentity, dismissSetupScriptPrompt, promptState])
+  }, [activeRepo, activeRepoHostIdentity, promptState, recipeSourceIdentity])
 
   const saveSetupCandidate = useCallback(
     async (input: {
@@ -213,10 +211,10 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
         async () => {
           try {
             const importedRepoId = activeRepo.id
-            const nextSettings = buildImportedHookSettings(activeRepo, candidate, hasSharedHooks)
+            const { setup, archive, devcontainerCommands } = candidate
             const didUpdate = await updateRepo(
               activeRepo.id,
-              { hookSettings: nextSettings },
+              { importedSetup: { setup, archive, devcontainerCommands, hasSharedHooks } },
               { hostId: importedHostId }
             )
             if (!didUpdate) {

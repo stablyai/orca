@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import type { ItemGoneEvent } from '../../shared/window-ownership/window-claim-mutations'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { ItemGoneEvent } from '#shared/window-ownership/window-claim-mutations'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 type OwnershipItemGoneListener = (event: ItemGoneEvent) => void
 
@@ -39,7 +39,7 @@ export function notifyWorkspaceOwnershipGone(
   })
 }
 
-export function notifyBotOwnershipGone(hostId: ExecutionHostId, homeWorkspaceKey: string): void {
+function notifyBotOwnershipGone(hostId: ExecutionHostId, homeWorkspaceKey: string): void {
   notifyOwnershipItemGone({ kind: 'bot', hostId, homeWorkspaceKey })
 }
 

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
@@ -13,13 +14,16 @@ import {
   buildPrFixChecksPrompt,
   buildResolveConflictsPrompt as buildReviewConflictsPrompt
 } from '../review/agent-launch/pr-ai-triage-prompt'
-import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
-import { buildResolveConflictsPrompt } from '../../../../src/shared/source-control/recovery/source-control-conflict-prompts'
-import { resolveGitHubPRMergeMethods } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import type { GitHubPRMergeMethod } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { resolveSourceControlCommitAreaPrimaryActionDecision } from '../../../../src/shared/source-control/decisions/source-control-primary-action-decision'
-import { resolveSourceControlNextStep } from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
-import { splitWorktreeIdForFilesystem } from '../../../../src/shared/worktree/id'
+import {
+  prSidebarResourceKey,
+  type PrSidebarState
+} from '../review/pull-request/mobile-pr-sidebar-state'
+import { buildResolveConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
+import { resolveSourceControlCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
+import { resolveSourceControlNextStep } from '#shared/source-control/decisions/source-control-next-step-decision'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { MOBILE_COMPLETE_MERGE_ACTION_ID } from '../conflicts/mobile-source-control-conflict-actions'
 import {
   buildMobileSourceControlDecisionInputs,
@@ -29,6 +33,7 @@ import {
 import { buildNextStepReviewInput, buildMobileNextStepBar } from './mobile-source-control-next-step'
 import { useMobileSourceControlAgentName } from './use-mobile-source-control-agent-name'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
+import { gitErrorNextStep } from '../changes/git-error-description'
 
 type Params = {
   hostId: string
@@ -41,7 +46,8 @@ type Params = {
   reviewsSupported: boolean
   /** Re-reads the parts of the PR a write changed; a failed read keeps the shown PR. */
   rereadPr: (slices: readonly PrSlice[]) => Promise<void>
-  headSha: string | null
+  /** Kept through status unloads, unlike the status's own branch. */
+  prBranch: string | null
   /** The Changes body shows git workflow failures; elsewhere the bar has to. */
   showWorkflowErrors: boolean
   /** Opens the PR tab's Merge sheet, which picks the method, instead of confirming the default. */
@@ -65,12 +71,13 @@ export function useMobileSourceControlNextStep({
   prState,
   reviewsSupported,
   rereadPr,
-  headSha,
+  prBranch,
   showWorkflowErrors,
   onMerge
 }: Params) {
   const t = useMobileTranslation()
   const { client, connState, status, createPrAction, primaryActionArgs, busyAction } = state
+  const { heldUpstreamStatus } = state
   const readyPr = prState.kind === 'ready' ? prState.data : null
   const provider = readyPr?.provider ?? 'github'
   const prNumber = readyPr?.pr.number ?? 0
@@ -87,7 +94,7 @@ export function useMobileSourceControlNextStep({
     connState,
     worktreeId,
     prNumber,
-    headSha,
+    prHeadSha: readyPr?.pr.headSha,
     prRepo,
     gitlabProject,
     checks: readyPr?.checks,
@@ -102,7 +109,9 @@ export function useMobileSourceControlNextStep({
     workspaceLabel: state.worktreeLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    branch: prBranch,
+    prResource: readyPr ? prSidebarResourceKey(readyPr.pr, provider, gitlabProject) : null
   })
   // The confirm keeps the head it opened on, so a push read while it is up is not merged unseen.
   const [mergeIntent, setMergeIntent] = useState<{
@@ -114,11 +123,11 @@ export function useMobileSourceControlNextStep({
   const pr = useMemo(
     () =>
       readyPr
-        ? {
+        ? projectPRCheckOwner(readyPr.pr, {
             ...readyPr.pr,
             state: actions.resolveState(readyPr.pr.state),
             autoMergeEnabled: actions.resolveAutoMerge(readyPr.pr.autoMergeEnabled ?? false)
-          }
+          })
         : null,
     [actions, readyPr]
   )
@@ -133,7 +142,7 @@ export function useMobileSourceControlNextStep({
     })
     const next = resolveSourceControlNextStep({
       local: resolveSourceControlCommitAreaPrimaryActionDecision(
-        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, review })
+        buildMobileSourceControlDecisionInputs({ ...primaryActionArgs, heldUpstreamStatus, review })
       ),
       conflictOperation: status?.conflictOperation,
       hasUnresolvedConflicts: primaryActionArgs.hasUnresolvedConflicts,
@@ -150,6 +159,7 @@ export function useMobileSourceControlNextStep({
   }, [
     createPrAction.eligible,
     createPrAction.pushFirst,
+    heldUpstreamStatus,
     pr,
     prState.kind,
     primaryActionArgs,
@@ -206,7 +216,12 @@ export function useMobileSourceControlNextStep({
         provider,
         pr,
         prDetails: readyPr?.details ?? null,
-        createBlocked: reviewAbsent && createPrAction.visible && Boolean(createPrAction.hint),
+        checks: readyPr?.checks ?? null,
+        createBlocked:
+          status?.head !== '(initial)' &&
+          reviewAbsent &&
+          createPrAction.visible &&
+          Boolean(createPrAction.hint),
         agentName,
         t,
         busy: {
@@ -280,7 +295,9 @@ export function useMobileSourceControlNextStep({
     ? { ...triage.noticeFor(triageKey), availability: triage.availability }
     : null
   const workflowError = showWorkflowErrors
-    ? (state.actionError ?? state.commitFailureRecovery?.error ?? null)
+    ? state.actionError
+      ? (gitErrorNextStep(state.actionError, t) ?? state.actionError)
+      : (state.commitFailureRecovery?.error ?? null)
     : null
   const notice = actions.blocked ?? actions.error ?? workflowError
 

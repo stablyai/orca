@@ -1,4 +1,4 @@
-import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDesktopOverlay } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { mergeOverlayEntry } from './remote-server-desktop-overlay-mutate'
 import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
 

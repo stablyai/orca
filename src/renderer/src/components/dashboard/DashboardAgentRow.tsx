@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import React, { useState, useCallback } from 'react'
 import { cn } from '@/lib/class-names'
 import {
@@ -8,17 +9,20 @@ import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import {
   AgentStateDot,
-  agentStateLabel,
   agentStateProgressLabel,
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../shared/agent-status/presentation/agent-type-label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DashboardAgentRowMessage } from './rows/DashboardAgentRowMessage'
 import { DashboardAgentRowTrailingControls } from './rows/DashboardAgentRowTrailingControls'
 import { DashboardAgentRowToolStep } from './rows/DashboardAgentRowToolStep'
-import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from './rows/agent-row-title-floor'
+import {
+  AGENT_ROW_TITLE_BESIDE_ELSEWHERE,
+  AGENT_ROW_TITLE_BESIDE_MODEL_CHIP
+} from './rows/agent-row-title-floor'
 import { programStatusAttentionLine } from '../../../../shared/program-status/presentation'
 import {
   agentRowToolInput,
@@ -38,25 +42,36 @@ import { agentToolDisplayName } from '../../../../shared/agent-status/presentati
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationName } from './rows/use-agent-row-conversation-name'
-import { lastEnteredDoneAt } from './rows/agent-finished-timestamp'
-import { agentChildRowMessageLine } from '@/components/agent/status/agent-child-row-text'
-import { agentNoUpdateText } from '@/components/agent/status/agent-no-update-text'
-import { getIntlLocaleForCopy, translate } from '@/i18n/i18n'
+import { agentRowTimeAt, lastEnteredDoneAt } from './rows/agent-finished-timestamp'
+import { agentChildRowMessageLine } from '@/lib/agent-status/presentation/agent-child-row-text'
+import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
+import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import type { RowDismissKind } from '@/components/sidebar/threads/unified/use-row-archive'
+import { AgentElsewhereLabel } from '@/components/sidebar/AgentElsewhereLabel'
+import { rowHasRoomForElsewhere } from '@/components/sidebar/use-agent-elsewhere-label'
 import { useAgentRowMenuTrigger } from '@/components/sidebar/workspace-actions/context-menu/agent-row-menu-target'
 
-function formatTimeAgo(ts: number, now: number, t: Translate = translate): string {
-  if (now - ts < 60_000) {
+// Detached roots can keep the same translator across resource revisions.
+function timeAgoLocale(
+  times: readonly (number | null)[],
+  now: number,
+  _t: Translate,
+  _revision: number
+): string | null {
+  return times.some((at) => at !== null && now - at >= 60_000)
+    ? getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo')
+    : null
+}
+
+function formatTimeAgo(ts: number, now: number, t: Translate, locale: string | null): string {
+  if (locale === null || now - ts < 60_000) {
     return t('auto.components.dashboard.DashboardAgentRow.justNow', 'just now')
   }
   return t('auto.components.dashboard.DashboardAgentRow.timeAgo', '{{duration}} ago', {
-    duration: formatUiShortTimeAgo(
-      ts,
-      getIntlLocaleForCopy('auto.components.dashboard.DashboardAgentRow.timeAgo'),
-      now
-    )
+    duration: formatUiShortTimeAgo(ts, locale, now)
   })
 }
 
@@ -72,7 +87,6 @@ function rowNoUpdateLabel(agent: DashboardAgentRowData, now: number, t: Translat
 function stateDotTooltipLabel(
   agent: DashboardAgentRowData,
   dotState: AgentDotState,
-  now: number,
   t: Translate
 ): string {
   if (dotState === 'interrupted') {
@@ -82,22 +96,22 @@ function stateDotTooltipLabel(
       ? t('auto.components.dashboard.DashboardAgentRowMessage.1ec01cef03', 'Interrupted by user')
       : agentStateLabel(dotState, t)
   }
-  // Report the observed silence; only the user knows whether a long build or download explains it.
-  return dotState === 'unverifiable'
-    ? rowNoUpdateLabel(agent, now, t)
-    : agentStateLabel(dotState, t)
+  return agentStateLabel(dotState, t)
 }
 
 type Props = {
   showModel?: boolean
   agent: DashboardAgentRowData
   onDismiss: (paneKey: string) => void
+  /** The Unified sidebar uses Mark as done for recorded threads. */
+  dismissAs?: RowDismissKind
   /** Navigate to this agent's tab; paneKey lets the caller mark-visit the exact clicked row. */
   onActivate: (tabId: string, paneKey: string) => void
   /** Why: injected from a parent so one shared tick re-renders every row's "Xm ago" (see hooks/use-now.ts), not a per-row interval. */
   now: number
   /** Why: bold prompt rides on the card's unvisited signal (shared with the workspace name), not per-agent state. */
   isUnvisited?: boolean
+  elsewhereLabel?: string | null
   /** Why: inline variant passes 'sm' so the dot isn't mistaken for the adjacent ~12px agent icon. */
   stateDotSize?: 'sm' | 'md'
   /** Why: inline-in-card variant drops the redundant chevron and identity glyph in its tighter layout. */
@@ -123,9 +137,11 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   agent,
   showModel = true,
   onDismiss,
+  dismissAs = 'dismiss',
   onActivate,
   now,
   isUnvisited = false,
+  elsewhereLabel,
   stateDotSize = 'md',
   hideIdentityIcon = false,
   hideExpand = false,
@@ -140,7 +156,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   onSendTargetClick
 }: Props) {
   const t = useTranslate()
-  useUiLanguageRevision()
+  const revision = useUiLanguageRevision()
   const view = useClaudeAgentRowView(agent)
   const highlighted = view ? view.current && view.focused : isFocusedPane
   const hasChildDisclosure =
@@ -164,6 +180,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
   const startedAt = agent.startedAt > 0 ? agent.startedAt : null
   const doneAt = lastEnteredDoneAt(agent)
+  // Why: a row known only by its terminal title has no real clock.
+  const rowAt = startedAt === null && doneAt === null ? null : agentRowTimeAt(agent)
   const conversationName = useAgentRowConversationName(agent)
   const prompt = conversationName ?? getAgentRowPrimaryText(agent.entry)
   // Why: prompt is '' when unknown, so fall back to the state label to keep the row labeled.
@@ -188,7 +206,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   // Why: a child row's message line is the model's, so a child that ended without an outcome says so.
   const lastAssistantMessage = agent.childRow
     ? agentChildRowMessageLine(agent.childRow, t)
-    : (agent.entry.lastAssistantMessage?.trim() ?? '')
+    : agentShownMessage(agent.entry.lastAssistantMessage).trim()
   const isInterrupted = agentVerdictDisplayMark(agent.entry) === 'interrupted'
   const lineage = agent.lineage
   const isLineageChild = lineage?.depth === 1
@@ -208,22 +226,27 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
   // Surface failed main-agent outcomes even while subagents continue running.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
+  const elsewhere = rowHasRoomForElsewhere(dotState, stoppingLabel, presentation)
+    ? elsewhereLabel
+    : null
+  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
     presentation.progress,
-    stateDotTooltipLabel(agent, dotState, now, t)
+    noUpdateLabel ?? stateDotTooltipLabel(agent, dotState, t)
   )
   const dotTooltipLabel =
     isUnvisited && dotState === 'done'
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: dotStatusLabel })
       : dotStatusLabel
-  // Unverifiable rows expose elapsed silence in their timestamp slot; do not hide their only content in a tooltip.
-  const noUpdateLabel = dotState === 'unverifiable' ? rowNoUpdateLabel(agent, now, t) : null
-
-  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t) : null
-  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t) : null
-  const relativeTimestamp = noUpdateLabel ?? doneTimeAgo ?? startedTimeAgo
-  const tsParts: string[] = noUpdateLabel ? [noUpdateLabel] : []
+  const locale = timeAgoLocale([startedAt, doneAt, rowAt], now, t, revision)
+  const startedTimeAgo = startedAt !== null ? formatTimeAgo(startedAt, now, t, locale) : null
+  const doneTimeAgo = doneAt !== null ? formatTimeAgo(doneAt, now, t, locale) : null
+  const relativeTimestamp =
+    noUpdateLabel ?? (rowAt !== null ? formatTimeAgo(rowAt, now, t, locale) : null)
+  // The shown age leads the tooltip when neither line below explains it.
+  const shownApart = relativeTimestamp !== startedTimeAgo && relativeTimestamp !== doneTimeAgo
+  const tsParts: string[] = relativeTimestamp && shownApart ? [relativeTimestamp] : []
   if (startedTimeAgo !== null) {
     tsParts.push(
       t('auto.components.dashboard.DashboardAgentRow.startedAgo', 'started {{time}}', {
@@ -246,7 +269,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
     <span
       className={cn(
         'block min-w-0 flex-1 overflow-hidden text-[11px] leading-snug',
-        showModel && model && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP,
+        elsewhere
+          ? AGENT_ROW_TITLE_BESIDE_ELSEWHERE
+          : showModel && model && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP,
         'transition-[height] duration-200 ease-out [interpolate-size:allow-keywords]',
         expanded ? 'h-auto whitespace-pre-wrap break-words' : 'h-[1lh] truncate',
         isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-muted-foreground',
@@ -354,17 +379,23 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             <AgentTypeIcon agentType={agent.agentType} size={14} />
           </span>
         )}
-        {showModel && model ? (
+        {(showModel && model) || elsewhere ? (
           // Why: title and chip split only what the fixed controls leave, so neither can push out the Send button.
           <span className="flex min-w-0 flex-1 items-center gap-1.5">
             {label}
+            {elsewhere ? <AgentElsewhereLabel label={elsewhere} highlighted={highlighted} /> : null}
             {childCountBadge}
-            <span
-              className="min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70"
-              title={model}
-            >
-              {model}
-            </span>
+            {showModel && model ? (
+              <span
+                className={cn(
+                  'min-w-0 max-w-24 truncate font-mono text-3xs text-muted-foreground/70',
+                  elsewhere && 'shrink-99'
+                )}
+                title={model}
+              >
+                {model}
+              </span>
+            ) : null}
           </span>
         ) : (
           <>
@@ -380,7 +411,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           expanded={expanded}
           hideExpand={hideExpand}
-          hideDismiss={agent.rowSource === 'subagent'}
+          dismissAs={agent.rowSource === 'subagent' ? 'none' : dismissAs}
           sendTargetStatus={sendTargetStatus}
           onDismiss={onDismiss}
           onToggleExpanded={handleToggleExpanded}

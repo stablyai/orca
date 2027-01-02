@@ -10,6 +10,7 @@ import type { MobileNativeChatAnswerSend } from './use-mobile-native-chat-answer
 export function useMobileBridgeChatPromptWrites(args: {
   client: RpcClient | null
   enabled: boolean
+  sendsWhole: boolean
   handleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
   agentRef: MutableRefObject<string | null>
@@ -20,13 +21,14 @@ export function useMobileBridgeChatPromptWrites(args: {
 }): {
   answerAsk: MobileNativeChatAnswerSend['answerAsk']
   cancelAsk: () => Promise<boolean>
-  respondPermission: (send: string, requireStartupDialog?: string) => Promise<boolean>
+  respondPermission: ReturnType<typeof useMobileNativeChatPermissionSend>
   stop: () => Promise<boolean>
 } {
   const { client, enabled, handleRef, deviceTokenRef, streamIdentity, onSendError } = args
   const { answerAsk, cancelPending } = useMobileNativeChatAnswerSend({
     client,
     enabled,
+    sendsWhole: args.sendsWhole,
     handleRef,
     deviceTokenRef,
     agentRef: args.agentRef,
