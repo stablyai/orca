@@ -35,6 +35,8 @@ type InnerRepoReader = {
   reportedRow: string | null
   /** Past the entry limit file saves no longer read it again. */
   didHitLimit: boolean
+  /** The next read follows an edit in this repo or Refresh; others queue after the workspace's status. */
+  isUrgent: boolean
 }
 
 const NO_STATUSES: ReadonlyMap<string, InnerRepoStatus<GitStatusEntry>> = new Map()
@@ -124,6 +126,8 @@ export function useFileExplorerInnerRepoStatus({
       if (!reader || !copy) {
         return
       }
+      const admissionTier = reader.isUrgent ? 'status' : 'background'
+      reader.isUrgent = false
       const result = await getRuntimeGitSubmoduleStatus(
         {
           target: copy.transport,
@@ -133,7 +137,7 @@ export function useFileExplorerInnerRepoStatus({
         },
         path,
         'unstaged',
-        { uncommittedOnly: true }
+        { uncommittedOnly: true, admissionTier, signal }
       )
       // A failed read keeps the last rows.
       if (signal.aborted || !isInnerRepoAnswer(result)) {
@@ -160,7 +164,8 @@ export function useFileExplorerInnerRepoStatus({
           GIT_STATUS_CADENCE
         ),
         reportedRow: null,
-        didHitLimit: false
+        didHitLimit: false,
+        isUrgent: false
       }
       readers.set(path, reader)
       if (reader.reportedRow !== reportedRow && isWindowVisible()) {
@@ -200,13 +205,16 @@ export function useFileExplorerInnerRepoStatus({
     activeRepoSupportsGit: true,
     activeWorktreeId: isReading ? activeWorktreeId : null,
     enabled: isReading,
-    fetchStatus: (changes) =>
-      innerReposHoldingChanges(changes, worktreePath ?? '', readers.keys()).forEach((path) => {
+    fetchStatus: (changes) => {
+      const changed = innerReposHoldingChanges(changes, worktreePath ?? '', readers.keys())
+      for (const path of changed) {
         const reader = readers.get(path)
-        if (!reader?.didHitLimit) {
-          reader?.scheduler.signal()
+        if (reader && !reader.didHitLimit) {
+          reader.isUrgent = reader.isUrgent || changed.length === 1
+          reader.scheduler.signal()
         }
-      }),
+      }
+    },
     gitStatusHugeByWorktree: undefined,
     interactiveConsumerVisible: true,
     isConnectionReady: () => true,
@@ -214,7 +222,11 @@ export function useFileExplorerInnerRepoStatus({
     worktreePath
   })
   const refreshInnerRepos = useCallback(
-    () => readers.forEach(({ scheduler }) => scheduler.refreshNow({ bypassPacing: true })),
+    () =>
+      readers.forEach((reader) => {
+        reader.isUrgent = true
+        reader.scheduler.refreshNow({ bypassPacing: true })
+      }),
     [readers]
   )
 

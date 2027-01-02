@@ -49,9 +49,11 @@ import { useMobileFileExplorerRows } from './mobile-file-explorer-rows'
 import { useFileExplorerRowRenderer } from './mobile-file-explorer-row'
 import { useMobileFileExplorerActions } from './use-mobile-file-explorer-actions'
 import { useMobileFileExplorerPaging } from './use-mobile-file-explorer-paging'
+import { innerRepoOpenKey } from './mobile-inner-repo-status-query'
 import { useMobileFileExplorerDecorations } from './use-mobile-file-explorer-decorations'
 import { useMobileNativeChatFileSearch } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
 import { useRefreshHint } from '../../query/refresh-hint'
+import { noteUserOpen } from '../../query/user-open-intent'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY } from '#shared/file-access/mobile-file-content-search'
 import { navigateToMobileFilePreview } from '../preview/mobile-file-preview-navigation'
@@ -273,14 +275,19 @@ export function MobileFileExplorerPanel(props: {
     symlinkHandlersRef.current = { filtering, onToggleDirectory, previewFile }
   }, [filtering, onToggleDirectory, previewFile])
   const handleToggleDirectory = useCallback<ToggleDirectory>(
-    (relativePath, folderChain) =>
+    (relativePath, folderChain) => {
+      const opened = folderChain ?? [relativePath]
+      if (!expanded.has(opened[0])) {
+        opened.forEach((path) => noteUserOpen(innerRepoOpenKey(worktreeId, path)))
+      }
       toggleDirectoryWithSymlinkRevalidation(
         relativePath,
         expanded,
         symlinkHandlersRef,
         folderChain
-      ),
-    [expanded, toggleDirectoryWithSymlinkRevalidation]
+      )
+    },
+    [expanded, toggleDirectoryWithSymlinkRevalidation, worktreeId]
   )
   const { openRowActions, rootMenuButton, newEntry, overlays } = useMobileFileExplorerActions({
     hostId,

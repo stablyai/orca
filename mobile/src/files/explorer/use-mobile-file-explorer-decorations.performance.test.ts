@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import { createElement, useEffect } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import {
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { createOrcaQueryClient } from '../../query/orca-query-client'
+import { noteUserOpen } from '../../query/user-open-intent'
+import { innerRepoOpenKey } from './mobile-inner-repo-status-query'
 import { useMobileFileExplorerDecorations } from './use-mobile-file-explorer-decorations'
 
 const screenFocus = new Set<(focused: boolean) => void>()
@@ -27,13 +29,17 @@ vi.mock('expo-router', () => ({
       }
     }, [effect])
 }))
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  focusManager.setFocused(undefined)
+  vi.useRealTimers()
+})
 
 async function openFiles(innerRepoCount: number) {
   vi.useFakeTimers()
   const client = createFakeRpcClient()
   const counts = { renders: 0, innerReads: 0, letterSets: 0 }
-  const host = { hostId: 'h', client }
+  const reads: unknown[] = []
+  const host = { hostId: crypto.randomUUID(), client }
   const target = { exec: 'local', worktree: 'repo-1::/w/a' } as const
   const openFolders = Array.from({ length: innerRepoCount }, (_, i) => ({ relativePath: `r${i}` }))
   const project = { firstRepoMoved: false }
@@ -54,10 +60,13 @@ async function openFiles(innerRepoCount: number) {
     return null
   }
   const answers = async () => {
-    for (let round = 0; round < 4; round += 1) {
-      for (const { method, resolve } of client.requests.splice(0)) {
+    for (let round = 0; round < 8; round += 1) {
+      for (const { method, args, resolve } of client.requests.splice(0)) {
         const isInner = method === 'git.submoduleStatus'
-        counts.innerReads += isInner ? 1 : 0
+        if (isInner) {
+          counts.innerReads += 1
+          reads.push(args[1])
+        }
         const entries = isInner
           ? [{ path: 'a.ts', status: 'modified', area: 'unstaged' }]
           : openFolders.map(({ relativePath: path }, i) => ({
@@ -90,11 +99,13 @@ async function openFiles(innerRepoCount: number) {
   }
   return {
     project,
+    reads,
     count,
-    showFolders: async (shown: boolean) => {
+    answers,
+    cover: (covered: boolean) => act(() => screenFocus.forEach((listener) => listener(!covered))),
+    showFolders: (shown: boolean) => {
       shownFolders = shown ? openFolders : []
       act(() => screen?.update(tree()))
-      await answers()
     },
     coverAndBack: async (times: number) => {
       for (let i = 0; i < times; i += 1) {
@@ -158,9 +169,48 @@ it('reads only the inner repo whose row changed', async () => {
 it('reads an inner repo again when its folder is closed and opened again', async () => {
   const files = await openFiles(1)
   const { innerReads } = await files.count(async () => {
-    await files.showFolders(false)
-    await files.showFolders(true)
+    files.showFolders(false)
+    files.showFolders(true)
+    await files.answers()
   })
   files.close()
   expect(innerReads).toBe(1)
+})
+
+type Files = Awaited<ReturnType<typeof openFiles>>
+
+it.each([
+  ['closing the folders', (files: Files, away: boolean) => files.showFolders(!away)],
+  ['covering Files', (files: Files, away: boolean) => files.cover(away)],
+  ['leaving the app', (_: Files, away: boolean) => act(() => focusManager.setFocused(!away))]
+])('sends no waiting read after %s, and all of them on return', async (_, leave) => {
+  const files = await openFiles(10)
+  await files.count(async () => {})
+  files.cover(true)
+  await files.count(async () => {})
+  files.cover(false)
+  leave(files, true)
+  const away = await files.count(files.answers)
+  leave(files, false)
+  const back = await files.count(files.answers)
+  files.close()
+  expect([away.innerReads, back.innerReads]).toEqual([2, 10])
+})
+
+// Ten rereads at the workspace's own priority held its status up (#69567).
+it('asks for background reads, except in a folder just tapped', async () => {
+  const files = await openFiles(2)
+  files.showFolders(false)
+  noteUserOpen(innerRepoOpenKey('repo-1::/w/a', 'r1'))
+  files.showFolders(true)
+  await files.answers()
+  files.close()
+  const tier = (path: string, admissionTier: string) =>
+    expect.objectContaining({ submodulePath: path, admissionTier })
+  expect(files.reads).toEqual([
+    tier('r0', 'background'),
+    tier('r1', 'background'),
+    tier('r0', 'background'),
+    tier('r1', 'status')
+  ])
 })

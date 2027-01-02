@@ -112,14 +112,14 @@ export class RuntimeGitStatusCommands {
     worktreeSelector: string,
     submodulePath: string,
     area: GitStagingArea = 'unstaged',
-    uncommittedOnly = false
+    uncommitted?: Pick<GitProviderStatusOptions, 'admissionTier' | 'signal'>
   ): Promise<GitStatusResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getSubmoduleStatus(
       target.worktree.path,
       submodulePath,
       area,
-      uncommittedOnly
+      uncommitted
     )
   }
 

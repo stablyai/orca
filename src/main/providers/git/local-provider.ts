@@ -90,11 +90,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })
     },
-    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged', uncommittedOnly = false) =>
+    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged', uncommitted) =>
       getSubmoduleStatus(worktreePath, submodulePath, {
-        ...interactive,
-        ...(area === 'staged' ? { staged: true } : {}),
-        uncommittedOnly
+        ...(uncommitted ? { ...uncommitted, ...base, uncommittedOnly: true } : interactive),
+        ...(area === 'staged' ? { staged: true } : {})
       }),
     checkIgnoredPaths: (worktreePath, relativePaths) =>
       checkIgnoredPaths(worktreePath, relativePaths, interactive),

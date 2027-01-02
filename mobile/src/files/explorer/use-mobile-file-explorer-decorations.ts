@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query'
+import { focusManager, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import {
   buildFolderStatusMap,
@@ -13,7 +13,7 @@ import { innerRepoNodeStatus, openInnerRepos } from '#shared/git/status/inner-re
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
-import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey, hostScopeKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
@@ -148,11 +148,11 @@ export function useMobileFileExplorerDecorations(args: {
   // Read a repo again when its own row in the project changes; one that closes is read when it opens again.
   const queryClient = useQueryClient()
   const { exec, worktree } = target
+  const { family } = isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery
   const lastRows = useRef({ worktree, rows: reportedRows })
   useEffect(() => {
     const last = lastRows.current
     lastRows.current = { worktree, rows: reportedRows }
-    const { family } = isLocal ? innerRepoStatusQuery : serverInnerRepoStatusQuery
     for (const [path, row] of last.worktree === worktree ? last.rows : []) {
       const query = queryClient
         .getQueryCache()
@@ -163,7 +163,25 @@ export function useMobileFileExplorerDecorations(args: {
         refetchHostQueryAfterInFlight(queryClient, query)
       }
     }
-  }, [exec, host.hostId, isLocal, queryClient, reportedRows, worktree])
+  }, [exec, family, host.hostId, queryClient, reportedRows, worktree])
+
+  // Closing a folder ends its read; covering Files or leaving the app only hides it.
+  useEffect(() => {
+    const giveUpReads = (isHidden: boolean) =>
+      void queryClient.cancelQueries({
+        queryKey: [...hostScopeKey(host.hostId), family, { exec, worktree }],
+        predicate: (query) => isHidden || !query.isActive()
+      })
+    if (covered) {
+      giveUpReads(false)
+      return
+    }
+    return focusManager.subscribe((isFocused) => {
+      if (!isFocused) {
+        giveUpReads(true)
+      }
+    })
+  }, [covered, exec, family, host.hostId, queryClient, worktree])
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
   const repository = enabled && status?.kind === 'ready' && !status.status.readError

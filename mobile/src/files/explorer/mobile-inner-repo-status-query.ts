@@ -5,8 +5,11 @@ import {
   type InnerRepoStatus,
   type InnerRepoStatuses
 } from '#shared/git/status/inner-repo-status'
-import { defineHostQuery } from '../../query/host-query'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { RuntimeRpcCallQueuePool } from '#shared/remote-runtime/rpc/runtime-rpc-call-queue'
+import { defineHostQuery, type HostQueryRead } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
+import { takeUserOpen, userOpenKey } from '../../query/user-open-intent'
 import { isMobileGitUnavailableReply } from '../../source-control/changes/mobile-git-status'
 import {
   gitStatusHostPayloadSchema,
@@ -29,16 +32,37 @@ const innerRepoStatusRead = bindDeferredRpcOperation(
 /** Null: this computer does not let phones ask. */
 type InnerRepoRead = Pick<MobileGitStatusHostPayload, 'entries' | 'ignoreCase'> & { path: string }
 
+/** The key a tap notes for the folder it opens. */
+export const innerRepoOpenKey = (worktree: string, path: string): string =>
+  userOpenKey('inner-repo', worktree, path)
+
+// Two at a time per computer, folders just tapped first. A read given up while it waits is never sent.
+const reads = new RuntimeRpcCallQueuePool()
+
 async function readInnerRepoStatus(
   client: RpcClient,
-  target: HostQueryTarget,
-  { path }: { path: string }
+  { worktree = '' }: HostQueryTarget,
+  { path }: { path: string },
+  _previous: InnerRepoRead | null | undefined,
+  { hostId, signal }: HostQueryRead
 ): Promise<InnerRepoRead | null> {
-  const reply = await innerRepoStatusRead.request(client, {
-    worktree: `id:${target.worktree ?? ''}`,
+  const admissionTier: GitAdmissionTier = takeUserOpen(innerRepoOpenKey(worktree, path))
+    ? 'status'
+    : 'background'
+  const params = {
+    worktree: `id:${worktree}`,
     submodulePath: path,
-    uncommittedOnly: true
-  })
+    uncommittedOnly: true,
+    admissionTier
+  }
+  const reply = await reads.enqueue(
+    hostId,
+    'git.submoduleStatus',
+    () => innerRepoStatusRead.request(client, params),
+    0,
+    signal,
+    params
+  )
   if (isMobileGitUnavailableReply(reply)) {
     return null
   }

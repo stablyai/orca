@@ -8,6 +8,8 @@ import type * as ResolveOwner from '@/lib/workspace/ownership/resolve-owner'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { notifyUnchangedGitStatus } from '@/store/slices/editor/git/unchanged-git-status-listeners'
 import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/terminal-command-finished-event'
+import { GitAdmissionScheduler } from '#shared/git/admission/git-admission-scheduler'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
 import { innerRepoNodeStatus } from '#shared/git/status/inner-repo-status'
 import { createFileExplorerRowProjection } from './file-explorer-row-projection'
@@ -37,19 +39,34 @@ vi.mock('@/lib/workspace/ownership/resolve-owner', async (original) => {
 
 const initial = useAppStore.getState()
 const initialApi = window.api
+type SubmoduleRead = Parameters<typeof window.api.git.submoduleStatus>[0]
+
 let reads: string[] = []
+let tiers: (GitAdmissionTier | undefined)[] = []
+let running: Set<string | undefined>
+let heldReads: Promise<void> | undefined
 let innerStatus: Pick<GitStatusResult, 'entries' | 'didHitLimit' | 'ignoreCase'>
 
 beforeEach(() => {
   vi.useFakeTimers()
   reads = []
+  tiers = []
+  running = new Set()
+  heldReads = undefined
   innerStatus = { entries: [{ path: 'a.ts', status: 'modified', area: 'unstaged' }] }
-  const submoduleStatus = async ({ submodulePath }: { submodulePath: string }) => {
+  const submoduleStatus = async ({ submodulePath, admissionTier, requestToken }: SubmoduleRead) => {
     reads.push(submodulePath)
+    tiers.push(admissionTier)
+    running.add(requestToken ?? submodulePath)
+    await heldReads
+    running.delete(requestToken ?? submodulePath)
     return innerStatus
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook calls only the read under count.
-  window.api = { git: { submoduleStatus } } as unknown as typeof window.api
+  const cancelStatus = async ({ requestToken }: { requestToken: string }) => {
+    running.delete(requestToken)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hook calls only the read under count and its cancel.
+  window.api = { git: { submoduleStatus, cancelStatus } } as unknown as typeof window.api
 })
 afterEach(() => {
   cleanup()
@@ -71,9 +88,17 @@ function renderInnerRepos(repoCount: number, openCount: number) {
       depth: 0
     }))
   )
-  const input = (open: number, worktreePath: string | null = '/project') => ({
+  const input = ({
+    open = openCount,
+    worktreePath = '/project',
+    activeWorktreeId = 'W1'
+  }: {
+    open?: number
+    worktreePath?: string | null
+    activeWorktreeId?: string
+  } = {}) => ({
     activeRepo: null,
-    activeWorktreeId: 'W1',
+    activeWorktreeId,
     entries: names.map((name): GitStatusEntry => ({
       path: `${name}/`,
       status: 'untracked',
@@ -84,8 +109,13 @@ function renderInnerRepos(repoCount: number, openCount: number) {
     rowProjection,
     worktreePath
   })
-  const hook = renderHook(useFileExplorerInnerRepoStatus, { initialProps: input(openCount) })
-  return { ...hook, show: (open: number, path?: string | null) => hook.rerender(input(open, path)) }
+  const hook = renderHook(useFileExplorerInnerRepoStatus, { initialProps: input() })
+  const update = (change: Parameters<typeof input>[0]) => hook.rerender(input(change))
+  return {
+    ...hook,
+    update,
+    show: (open: number, worktreePath?: string | null) => update({ open, worktreePath })
+  }
 }
 
 const vendorEntries: GitStatusEntry[] = [
@@ -142,6 +172,56 @@ it('reads again only the repo that changed', async () => {
   changeFile('/project/repo-3/a.ts')
   await settle()
   expect(reads).toEqual(['repo-3'])
+})
+
+// Ten rereads at the workspace's own priority held its status up (#69567).
+it.each([undefined, 'Ubuntu'])(
+  'queues broad rereads behind the workspace status (WSL distro: %s)',
+  async (wslDistro) => {
+    const { result } = renderInnerRepos(10, 10)
+    await settle()
+    tiers = []
+    window.dispatchEvent(new Event('focus'))
+    await settle()
+    expect(tiers).toHaveLength(10)
+
+    const scheduler = new GitAdmissionScheduler({ generalCap: 4 })
+    const starts: string[] = []
+    const queue = (name: string, tier?: GitAdmissionTier) =>
+      scheduler.acquire({ args: ['status'], cwd: '/project', wslDistro, tier }).then((grant) => {
+        starts.push(name)
+        return grant
+      })
+    const inner = tiers.map((tier) => queue('inner', tier))
+    const first = await inner[0]
+    const startedBefore = starts.length
+    void queue('workspace', 'status')
+    first.release()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(starts.slice(startedBefore)).toEqual(['workspace'])
+
+    tiers = []
+    changeFile('/project/repo-3/a.ts')
+    await settle()
+    act(() => result.current.refreshInnerRepos())
+    await settle()
+    expect(tiers).toEqual(Array(11).fill('status'))
+  }
+)
+
+it.each([
+  ['closing the folders', { open: 0 }],
+  ['hiding Files', { worktreePath: null }],
+  ['switching the workspace', { activeWorktreeId: 'W2', open: 0 }]
+])('cancels unfinished reads on %s', async (_, change) => {
+  heldReads = new Promise(() => {})
+  const { update } = renderInnerRepos(10, 10)
+  await settle()
+  expect(running.size).toBe(10)
+
+  update(change)
+  await settle()
+  expect(running.size).toBe(0)
 })
 
 it('reads nothing while Files is hidden, and open repos once when it shows again', async () => {

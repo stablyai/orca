@@ -1,5 +1,5 @@
 import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
-import { isTimedPRRead, type RuntimeRpcCallQueuePool } from './runtime-rpc-call-queue'
+import { isQueuedSubscriptionRead, type RuntimeRpcCallQueuePool } from './runtime-rpc-call-queue'
 
 export function enqueueRuntimeSubscription<T>(
   pool: RuntimeRpcCallQueuePool,
@@ -11,7 +11,7 @@ export function enqueueRuntimeSubscription<T>(
   signal?: AbortSignal,
   retainedBytes = 0
 ): Promise<T> {
-  if (!isTimedPRRead(method, params)) {
+  if (!isQueuedSubscriptionRead(method, params)) {
     return pool.enqueue(selector, method, () => open(() => {}), retainedBytes, signal, params)
   }
   const setup = Promise.withResolvers<T>()

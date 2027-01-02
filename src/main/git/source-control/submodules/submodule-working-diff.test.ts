@@ -105,8 +105,12 @@ it('gives a phone only the uncommitted changes, whatever it asks for', async () 
       _worktree: string,
       path: string,
       _area?: string,
-      uncommittedOnly?: boolean
-    ) => getSubmoduleStatus(parent, path, { uncommittedOnly })
+      uncommitted?: object
+    ) =>
+      getSubmoduleStatus(parent, path, {
+        ...uncommitted,
+        uncommittedOnly: uncommitted !== undefined
+      })
   }
   const method = GIT_STATUS_METHODS.find(({ name }) => name === 'git.submoduleStatus')
   const params = { worktree: 'id:w', submodulePath: 'vendor', uncommittedOnly: false }

@@ -25,13 +25,15 @@ export const GIT_STATUS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitSubmoduleStatus,
-    handler: async (params, { runtime, clientCapabilities, clientKind }) => {
+    handler: async (params, { runtime, signal, clientCapabilities, clientKind }) => {
       const status = await runtime.getRuntimeGitSubmoduleStatus(
         params.worktree,
         params.submodulePath,
         params.area,
         // Phones get only the checkout's own changes, whatever they ask for.
         clientKind === 'mobile' || params.uncommittedOnly
+          ? { admissionTier: params.admissionTier, signal }
+          : undefined
       )
       return {
         ...status,

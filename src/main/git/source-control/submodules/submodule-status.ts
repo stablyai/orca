@@ -27,7 +27,7 @@ export async function getSubmoduleStatus(
   if (options.uncommittedOnly) {
     return getStatus(submoduleWorktreePath, {
       ...options,
-      admissionTier: 'status',
+      admissionTier: options.admissionTier ?? 'status',
       includeLineStats: false,
       includeUpstreamStatus: false
     })
