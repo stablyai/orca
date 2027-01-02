@@ -140,7 +140,7 @@ export function useLocalLogTail({
         if (appendedContent && !discardAppends && !session.closed) {
           setFileContents((previous) => {
             const current = previous[session.fileId]
-            if (!current || current.isBinary || current.loadError) {
+            if (current?.contentByteLength === undefined || current.isBinary || current.loadError) {
               return previous
             }
             return {

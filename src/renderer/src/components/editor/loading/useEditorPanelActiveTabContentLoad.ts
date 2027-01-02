@@ -28,6 +28,8 @@ const ACTIVE_TAB_LOAD = { wakeWslDistro: true }
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 
 type UseEditorPanelActiveTabContentLoadParams = {
+  liveTail: boolean
+  hasIncompatibleSnapshot: boolean
   refusalsForgotten: number
   activeFile: OpenFile | null
   selectedConflictReviewFile: OpenFile | null
@@ -45,6 +47,8 @@ type UseEditorPanelActiveTabContentLoadParams = {
 }
 
 export function useEditorPanelActiveTabContentLoad({
+  liveTail,
+  hasIncompatibleSnapshot,
   refusalsForgotten,
   activeFile,
   selectedConflictReviewFile,
@@ -111,19 +115,21 @@ export function useEditorPanelActiveTabContentLoad({
     )
   }
 
-  const wokenTabIdRef = useRef<string | null>(null)
+  const wokenTabRef = useRef<{ id: string | null; liveTail: boolean } | null>(null)
   useEffect(() => {
     if (!isVisible) {
       return
     }
     const tabId = selectedConflictReviewFile?.id ?? activeFile?.id ?? null
+    const previous = wokenTabRef.current
+    const leavingLog = previous?.id === tabId && previous.liveTail && !liveTail
     const shown = [selectedConflictReviewFile, activeFile].filter((file) => file !== null)
     const load =
-      tabId !== wokenTabIdRef.current &&
+      tabId !== previous?.id &&
       shown.some((file) => takeRecentFilePickWake(file.id, file.worktreeId))
         ? ACTIVE_TAB_LOAD
         : undefined
-    wokenTabIdRef.current = tabId
+    wokenTabRef.current = { id: tabId, liveTail }
     const readTab = (tab: OpenFile): void => {
       const shown = fileContents[tab.id]
       if (shown && tab.lastKnownDiskSignature === undefined) {
@@ -185,7 +191,7 @@ export function useEditorPanelActiveTabContentLoad({
       if (fileToLoad.conflict?.kind === 'conflict-placeholder') {
         return
       }
-      if (needsFileRead(fileToLoad.id)) {
+      if (leavingLog || needsFileRead(fileToLoad.id)) {
         readTab(fileToLoad)
       }
       if (isChangesMode && needsDiffRead(fileToLoad.id, fileToLoad.isDirty)) {
@@ -199,6 +205,8 @@ export function useEditorPanelActiveTabContentLoad({
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    liveTail,
+    hasIncompatibleSnapshot,
     activeFile?.id,
     activeFile?.mode,
     activeFile?.isDirty,

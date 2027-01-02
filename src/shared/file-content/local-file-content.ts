@@ -9,6 +9,6 @@ export type LocalFileContent = {
   fileIdentity?: string
   /** Live logs only: the file bytes behind `content`; encoding the text again can give another count. */
   contentByteLength?: number
-  /** Editor baseline of `content`, when the read already hashed it. */
+  /** Baseline of the full file, including any unfinished line omitted from a log snapshot. */
   diskSignature?: string
 }
