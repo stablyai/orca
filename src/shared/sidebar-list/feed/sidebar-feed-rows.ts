@@ -1,6 +1,6 @@
 import { parseExecutionHostId } from '../../execution-host/execution-host'
 import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
-import { mayDrawHostSections } from '../hosts/host-filtering'
+import { getVisibleSidebarHostIds, mayDrawHostSections } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
 import { addHostSectionRows, type HostSectionRow } from '../hosts/host-section-rows'
 import {
@@ -34,16 +34,22 @@ export type SidebarFeedRows = {
   activeRowKeys: ReadonlySet<string>
 }
 
+type SidebarHostSectionView = Pick<
+  SidebarFeedView,
+  | 'workspaceHostScope'
+  | 'visibleWorkspaceHostIds'
+  | 'defaultHostId'
+  | 'localHostLabel'
+  | 'groupProjectsByHost'
+>
+
 /** The planned rows under `collapsedGroups`, wrapped in host sections. */
 export function renderSidebarFeedRows(
   planned: Pick<
     SidebarFeedPlan,
     'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped' | 'projectWindowScope'
   >,
-  view: Pick<
-    SidebarFeedView,
-    'workspaceHostScope' | 'visibleWorkspaceHostIds' | 'defaultHostId' | 'localHostLabel'
-  >,
+  view: SidebarHostSectionView,
   collapsedGroups: ReadonlySet<string>,
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
@@ -61,6 +67,22 @@ export function renderSidebarFeedRows(
   const rows = planned.plan.render(
     planned.hostScoped ? deferHostSectionCollapse(collapsed, sectionsMayDraw) : collapsed
   )
+  return {
+    rows,
+    sectionRows: sectionSidebarFeedRows(planned, view, rows, collapsed, forceCollapseHosts)
+  }
+}
+
+export function sectionSidebarFeedRows(
+  planned: Pick<
+    SidebarFeedPlan,
+    'plan' | 'workspaceHostOrder' | 'orderedHostOptions' | 'hostScoped'
+  >,
+  view: SidebarHostSectionView,
+  rows: SidebarFeedRows['rows'],
+  collapsed: ReadonlySet<string>,
+  forceCollapseHosts = false
+): SidebarFeedRows['sectionRows'] {
   const sectioned = addHostSectionRows({
     rows,
     hostOptions: planned.orderedHostOptions,
@@ -71,20 +93,32 @@ export function renderSidebarFeedRows(
     localHostLabel: view.localHostLabel,
     collapsedHostKeys: collapsed,
     forceCollapseHosts,
-    preferProjectGrouping: true,
+    preferProjectGrouping: !view.groupProjectsByHost,
     getProjectGroupHostIds: planned.plan.getProjectGroupHostIds,
     hostIdOf: planned.plan.occurrencePlan.hostIdOf,
     getProjectIconRepo: planned.plan.getProjectIconRepo
   })
-  const sectionRows = planned.hostScoped
+  const drawsHostSections =
+    view.groupProjectsByHost === true && sectioned.some((row) => row.type === 'host-header')
+  const visibleRows =
+    view.groupProjectsByHost && !drawsHostSections
+      ? sectioned.filter(
+          (row) => row.type !== 'header' || !planned.plan.isEmptyProjectGroupTwin(row)
+        )
+      : sectioned
+  return planned.hostScoped
     ? scopeHostSectionCollapse({
-        rows: sectioned,
+        rows: visibleRows,
         plannedRows: rows,
         collapsedGroups: collapsed,
-        defaultHostId: view.defaultHostId
+        defaultHostId: view.defaultHostId,
+        scopeLaneKeys:
+          !view.groupProjectsByHost ||
+          getVisibleSidebarHostIds(view.visibleWorkspaceHostIds, view.workspaceHostScope) !==
+            null ||
+          drawsHostSections
       })
-    : sectioned
-  return { rows, sectionRows }
+    : visibleRows
 }
 
 /** Build from published host inputs through shared filters/grouping without a clock; transient window overlays/cards stay outside. */

@@ -28724,6 +28724,7 @@
       "resize": "Ajustar el tamaño de las secciones de bots y proyectos"
     },
     "projectsSection": {
+      "groupByHost": "Agrupar por host",
       "collapse": "Contraer {{title}}",
       "expand": "Expandir {{title}}"
     },

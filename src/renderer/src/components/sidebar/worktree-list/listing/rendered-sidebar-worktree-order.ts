@@ -263,7 +263,9 @@ export function computeRenderedSidebarRows(
   const { groupBy, sortBy } = state
   const workspaceStatuses = selectWorkspaceBoardStatuses(state)
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
-  const hostScoped = visibleHostIdSet !== null
+  const groupProjectsByHost =
+    !projectWindowScope && state.groupBy === 'repo' && state.groupProjectsByHost
+  const hostScoped = visibleHostIdSet !== null || groupProjectsByHost
   const plan = planSidebarRows({
     groupBy,
     sortBy,
@@ -335,6 +337,7 @@ export function computeRenderedSidebarRows(
         {
           workspaceHostScope: state.workspaceHostScope,
           visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
+          groupProjectsByHost,
           defaultHostId,
           localHostLabel: getLocalExecutionHostLabel()
         },

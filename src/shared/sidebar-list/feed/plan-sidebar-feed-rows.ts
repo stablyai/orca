@@ -1,5 +1,4 @@
 import {
-  ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
   type ExecutionHostId,
   type ExecutionHostScope
@@ -33,7 +32,11 @@ import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import { getEmptyProjectPlaceholderRepos } from '../catalog/empty-project-placeholder-repos'
-import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
+import {
+  filterReposForVisibleHosts,
+  getVisibleSidebarHostIdSet,
+  usesSidebarHostSections
+} from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
@@ -68,6 +71,7 @@ export type SidebarFeedView = {
   groupBy: WorktreeGroupBy
   sortBy: SortBy
   projectOrderBy: ProjectOrderBy
+  groupProjectsByHost?: boolean
   collapsedGroups: ReadonlySet<string>
   filters: WorkspaceRowFilters
   workspaceHostScope: ExecutionHostScope
@@ -250,9 +254,7 @@ export function planSidebarFeedRows(
         isDefaultBranch,
         hiddenProjects
       })
-  const hostScoped = projectWindowScope
-    ? false
-    : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
+  const hostScoped = !projectWindowScope && usesSidebarHostSections(view)
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,

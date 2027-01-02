@@ -113,6 +113,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const boardStatuses = useWorkspaceBoardStatuses()
   const sortBy = useAppStoreKey('sortBy')
   const projectOrderBy = useAppStoreKey('projectOrderBy')
+  const groupProjectsByHost = useAppStoreKey('groupProjectsByHost')
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
@@ -149,6 +150,7 @@ const WorktreeList = React.memo(function WorktreeList({
     sortBy,
     groupBy,
     projectOrderBy,
+    groupProjectsByHost: !projectWindowScope && groupBy === 'repo' && groupProjectsByHost,
     pinnedDisplayPolicy,
     defaultHostId,
     workspaceStatuses: boardStatuses,

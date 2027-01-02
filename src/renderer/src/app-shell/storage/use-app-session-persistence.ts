@@ -12,7 +12,7 @@ import {
 import { subscribeWorkspaceSessionHostWrites } from '../../lib/workspace/persistence/workspace-session-host-write-subscriber'
 import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
 import { installWindowOwnershipReleaseListener } from '@/app-shell/window-ownership/window-ownership-release-listener'
-import { buildActiveViewUnloadPatch } from '../startup/active-view-persist'
+import { buildUiUnloadPatch } from '../shutdown/shutdown-ui-patch'
 import {
   isIntentionalAppRestartInProgress,
   registerUpdaterBeforeUnloadBypass
@@ -148,7 +148,7 @@ export function useAppSessionPersistence(): void {
         )
         return snapshots
       },
-      buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
+      buildUiPatch: () => buildUiUnloadPatch(useAppStore.getState()),
       // A text the saved session holds survives the fallback, and nothing can save it to its file.
       hasDirtyOpenFiles: () => filesToAskAboutOnClose(useAppStore.getState()).length > 0,
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).

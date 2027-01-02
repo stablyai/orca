@@ -9,12 +9,16 @@ import {
   Server,
   SquareStack
 } from 'lucide-react'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isMainWindow,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -154,6 +158,19 @@ function GroupByOptionItem(): JSX.Element {
     <div className="px-2 pt-0.5 pb-1">
       <SidebarGroupByToggle groupBy={groupBy} setGroupBy={setGroupBy} />
     </div>
+  )
+}
+
+function GroupProjectsByHostOptionItem(): JSX.Element {
+  const t = useTranslate()
+  const groupProjectsByHost = useAppStoreKey('groupProjectsByHost')
+  return (
+    <DropdownMenuCheckboxItem
+      checked={groupProjectsByHost}
+      onCheckedChange={appStoreActions.setGroupProjectsByHost}
+    >
+      {t('sidebar.projectsSection.groupByHost', 'Group by host')}
+    </DropdownMenuCheckboxItem>
   )
 }
 
@@ -396,6 +413,11 @@ export function WorkspaceOptionsMenuItems({
             <SectionHeading section={entry.section} />
           )}
           {optionItems(entry)}
+          {groupBy === 'repo' &&
+            isMainWindow() &&
+            (unifiedView
+              ? unifiedView.workspaces && entry.section === 'arrange'
+              : entry.section === 'group') && <GroupProjectsByHostOptionItem />}
         </Fragment>
       ))}
       {filters || pickers || threadBotFilter ? (

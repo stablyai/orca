@@ -99,6 +99,7 @@
       "resize": "Resize bots and projects"
     },
     "projectsSection": {
+      "groupByHost": "Group by host",
       "collapse": "Collapse {{title}}",
       "expand": "Expand {{title}}"
     },

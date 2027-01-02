@@ -92,6 +92,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
         workspaceHostScope: workspaceHostScopeForVisibleHosts(normalized, get().workspaceHostScope)
       })
     },
+    groupProjectsByHost: false,
+    setGroupProjectsByHost: (value) => set({ groupProjectsByHost: value }),
     workspaceHostOrder: [],
     setWorkspaceHostOrder: (ids) => {
       const workspaceHostOrder = normalizeExecutionHostOrder(ids)

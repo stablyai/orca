@@ -372,6 +372,7 @@ const folderIcon = or(
 )
 
 export const DESKTOP_ONLY_WRITABLE_UI_CHECKS = {
+  groupProjectsByHost: isBool,
   botSidebarFolders: ps(
     obj({
       folders: arr(spec('id:ne name:ne folded:b keys:s[] color:s?', { icon: opt(folderIcon) }))

@@ -111,6 +111,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       projectOrderBy: args.projectOrderBy,
+      groupProjectsByHost: args.groupProjectsByHost,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
       workspaceHostScope: filterState.workspaceHostScope,
@@ -126,6 +127,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       args.projectOrderBy,
+      args.groupProjectsByHost,
       filterState,
       args.workspaceStatuses,
       args.pinnedDisplayPolicy,
@@ -241,8 +243,8 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   )
 
   const effectiveCollapsedGroups = useEffectiveCollapsedGroups({
-    occurrencePlan: planned.plan.occurrencePlan,
-    hostScopedGroups: planned.hostScoped,
+    planned,
+    view,
     collapsedGroups: args.collapsedGroups,
     agentSendTargetWorktreeId: args.agentSendTargetWorktreeId,
     groupBy,

@@ -68,6 +68,12 @@ function getGroupsUnderCollapsedGroup(
   return hidden
 }
 
+export function hasHostScopedGroups(rows: readonly HostSectionRow[]): boolean {
+  return rows.some(
+    (row) => row.type === 'host-header' || (row.type === 'header' && row.collapseKey !== undefined)
+  )
+}
+
 /** A flat list draws no host headers: a header over nested rows from other hosts has its top rows' host. */
 function getTopRowsHostId(
   rows: readonly HostSectionRow[],
@@ -98,6 +104,7 @@ export function scopeHostSectionCollapse(args: {
   plannedRows: readonly Row[]
   collapsedGroups: ReadonlySet<string>
   defaultHostId: ExecutionHostId
+  scopeLaneKeys: boolean
 }): HostSectionRow[] {
   const groupsUnderCollapsedGroup = getGroupsUnderCollapsedGroup(
     args.plannedRows,
@@ -127,6 +134,10 @@ export function scopeHostSectionCollapse(args: {
       collapsedGroupDepth = null
       sectionCollapsed = false
       if (!isHostLaneSectionKey(row.key)) {
+        return [row]
+      }
+      if (!args.scopeLaneKeys) {
+        sectionCollapsed = args.collapsedGroups.has(row.key)
         return [row]
       }
       const hostId =

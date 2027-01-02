@@ -10,6 +10,7 @@ import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-sche
 
 // Desktop-local UI keys deliberately omitted from paired RPC parity, still writable via desktop ui:set.
 type DesktopOnlyWritableUIState =
+  | 'groupProjectsByHost'
   // Desktop-local replay queue: a paired client must not overwrite it.
   | 'pendingRuntimeRepoRemovals'
   // The moved-to-WSL list exists only on the desktop that moved the projects.
