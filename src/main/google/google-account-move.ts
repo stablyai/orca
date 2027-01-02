@@ -17,13 +17,15 @@ import {
   saveGoogleAccount
 } from './google-credential-store'
 
+type Access = Pick<Bot, 'google' | 'googleAccounts'>
+
 /** `names`: those the bot may use there, the one it takes by itself first. */
 export const GoogleAccountsOnMove = lazyZodSchema(() =>
   z.object({ accounts: z.array(GoogleAccountRecordSchema), names: z.array(z.string()) })
 )
 export type GoogleAccountsOnMove = z.infer<typeof GoogleAccountsOnMove>
 
-export async function googleAccountsToMove(bot: Bot): Promise<GoogleAccountsOnMove | undefined> {
+export async function googleAccountsToMove(bot: Access): Promise<GoogleAccountsOnMove | undefined> {
   const access = botGoogleAccess(bot)
   if (access.kind === 'off') {
     return undefined
@@ -43,7 +45,7 @@ export async function googleAccountsToMove(bot: Bot): Promise<GoogleAccountsOnMo
 /** An account that is signed in here already stays as it is, and so does what was chosen for the bot here. */
 export async function keepGoogleAccounts(
   { accounts, names }: GoogleAccountsOnMove,
-  updateBot: (edit: (saved: Bot) => Partial<Bot>) => Promise<unknown>
+  updateBot: (edit: (saved: Access) => Partial<Bot>) => Promise<unknown>
 ): Promise<void> {
   for (const account of accounts) {
     if (!(await hasGoogleAccount(account.email))) {

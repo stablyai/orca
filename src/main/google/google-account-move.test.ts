@@ -43,13 +43,13 @@ it('lets a bot with every account use only those it had, by name', async () => {
   await signIn('ada@gmail.com', 'old')
   await signIn('work@acme.com', 'old')
   await saveGoogleDefaultAccount('work@acme.com')
-  const sent = await googleAccountsToMove({ google: true } as Bot)
+  const sent = await googleAccountsToMove({ google: true })
   on('new')
   await signIn('ada@gmail.com', 'new')
   await signIn('private@gmail.com', 'new')
   const edits: Partial<Bot>[] = []
   await keepGoogleAccounts(sent!, async (edit) => {
-    edits.push(edit({} as Bot), edit({ google: false } as Bot))
+    edits.push(edit({}), edit({ google: false }))
   })
   expect(edits).toEqual([
     { google: true, googleAccounts: ['work@acme.com', 'ada@gmail.com'] },
