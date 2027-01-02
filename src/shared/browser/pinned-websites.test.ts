@@ -12,6 +12,7 @@ const site = (id: string, url: string): PinnedWebsite => ({
   name: id,
   icon: 'site',
   iconUrl: null,
+  customIconUrl: null,
   color: '#8b5cf6',
   profileId: null,
   links: 'orca'

@@ -14,9 +14,13 @@ export type PinnedWebsite = {
   id: string
   url: string
   name: string
-  /** `letter` shows the name's first letter on `color`; `site` does too until the site's icon is known. */
-  icon: 'site' | 'letter'
+  /** The site's own icon, an image the person chose, or the name's first letter on `color`, which also stands in
+   *  for an image that is missing. */
+  icon: 'site' | 'custom' | 'letter'
+  /** The site's own icon. */
   iconUrl: string | null
+  /** A chosen image, always inline. Kept while another icon shows, so it can be picked again. */
+  customIconUrl: string | null
   color: string
   /** Browser profile whose logins it uses; null is the one browser tabs use. */
   profileId: string | null
@@ -126,10 +130,15 @@ const GENERIC_LABEL = /^(?:www|com|co|org|net|ac|gov|edu)$/
 /** A name from the address alone, used until the site says its own. */
 export function pinnedWebsiteNameFromUrl(url: string): string {
   const { hostname, host } = new URL(url)
-  if (isLocalHost(hostname)) {
+  // Only an IP address ends in a digit or a bracket.
+  if (isLocalHost(hostname) || /[\d\]]$/.test(hostname)) {
     return host
   }
-  const label = hostname.split('.').findLast((part) => !GENERIC_LABEL.test(part))
+  // The last label is the registry: linear.app is Linear, not App.
+  const label = hostname
+    .split('.')
+    .slice(0, -1)
+    .findLast((part) => !GENERIC_LABEL.test(part))
   const name = label ?? withoutWww(hostname)
   return (name.charAt(0).toUpperCase() + name.slice(1)).slice(0, MAX_PINNED_WEBSITE_NAME_LENGTH)
 }
@@ -148,6 +157,13 @@ export function pinnedWebsiteIconUrl(iconUrl: unknown): string | null {
   return url && url.length <= MAX_PINNED_WEBSITE_ICON_LENGTH ? url : null
 }
 
+/** The image a website shows, or null for its letter. */
+export function pinnedWebsiteImage(
+  site: Pick<PinnedWebsite, 'icon' | 'iconUrl' | 'customIconUrl'>
+): string | null {
+  return site.icon === 'site' ? site.iconUrl : site.icon === 'custom' ? site.customIconUrl : null
+}
+
 function normalizePinnedWebsite(value: unknown): PinnedWebsite | null {
   if (typeof value !== 'object' || value === null) {
     return null
@@ -158,14 +174,17 @@ function normalizePinnedWebsite(value: unknown): PinnedWebsite | null {
     return null
   }
   const { url } = address
+  const customIcon = pinnedWebsiteIconUrl(site.customIconUrl)
+  const customIconUrl = customIcon?.startsWith('data:') ? customIcon : null
   const name =
     typeof site.name === 'string' ? site.name.trim().slice(0, MAX_PINNED_WEBSITE_NAME_LENGTH) : ''
   return {
     id: site.id,
     url,
     name: name || pinnedWebsiteNameFromUrl(url),
-    icon: site.icon === 'letter' ? 'letter' : 'site',
+    icon: site.icon === 'letter' || (site.icon === 'custom' && customIconUrl) ? site.icon : 'site',
     iconUrl: pinnedWebsiteIconUrl(site.iconUrl),
+    customIconUrl,
     color: normalizeRepoBadgeColor(site.color) ?? pinnedWebsiteColor(url),
     profileId: typeof site.profileId === 'string' && site.profileId ? site.profileId : null,
     links: site.links === 'system' ? 'system' : 'orca',

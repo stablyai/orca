@@ -1,21 +1,21 @@
 import { useState } from 'react'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { cn } from '@/lib/class-names'
-import type { PinnedWebsite } from '#shared/browser/pinned-websites'
+import { pinnedWebsiteImage, type PinnedWebsite } from '#shared/browser/pinned-websites'
 
-/** The site's own icon in full color, else the first letter of its name on a soft tint. */
+/** The site's own icon or a chosen image in full color, else the first letter of its name on a soft tint. */
 export function WebsiteIcon({
   site,
   size,
   className
 }: {
-  site: Pick<PinnedWebsite, 'name' | 'icon' | 'iconUrl' | 'color'>
+  site: Pick<PinnedWebsite, 'name' | 'icon' | 'iconUrl' | 'customIconUrl' | 'color'>
   size: number
   className?: string
 }): React.JSX.Element {
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const style = { width: size, height: size }
-  const src = site.icon === 'site' ? site.iconUrl : null
+  const src = pinnedWebsiteImage(site)
   if (src && src !== failedUrl) {
     return (
       <img

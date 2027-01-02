@@ -38452,6 +38452,9 @@
     "unpinned": "Unpinned {{name}}",
     "undo": "Undo",
     "openedInTab": "Opened {{host}} in a browser tab",
-    "rename": "Rename"
+    "rename": "Rename",
+    "iconUpload": "Upload image…",
+    "iconCustom": "Your image",
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB."
   }
 }

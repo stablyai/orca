@@ -1,14 +1,21 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
+import { ImageUp } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   prepareBrowserHistoryEntries,
   rankBrowserTopSites
 } from '@/lib/browser/history/browser-history-match'
+import {
+  WEBSITE_ICON_FILE_TYPES,
+  readWebsiteIconFile
+} from '@/lib/websites/pinned-website-identity'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parsePinnedWebsiteAddress,
   pinnedWebsiteDisplayUrl,
+  pinnedWebsiteImage,
   pinnedWebsiteNameFromUrl,
   type PinnedWebsite
 } from '#shared/browser/pinned-websites'
@@ -73,41 +80,115 @@ export function HistorySuggestions({
 const swatchClass =
   'flex size-8 items-center justify-center rounded-md outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-pressed:bg-accent aria-pressed:ring-2 aria-pressed:ring-ring aria-pressed:ring-inset'
 
+type IconSite = Pick<PinnedWebsite, 'name' | 'icon' | 'iconUrl' | 'customIconUrl' | 'color'>
+
+function IconSwatch({
+  site,
+  selected,
+  label,
+  onChoose
+}: {
+  site: IconSite
+  selected: boolean
+  label: string
+  onChoose: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className={swatchClass}
+      aria-pressed={selected}
+      aria-label={label}
+      title={label}
+      onClick={onChoose}
+    >
+      <WebsiteIcon site={site} size={20} />
+    </button>
+  )
+}
+
+/** The site's icon, an image of your own, or a letter. An uploaded image stays available next to the others. */
 export function IconChoices({
   site,
   onChoose
 }: {
-  site: Pick<PinnedWebsite, 'name' | 'icon' | 'iconUrl' | 'color'>
-  onChoose: (choice: Pick<PinnedWebsite, 'icon'> & { color?: string }) => void
+  site: IconSite
+  onChoose: (choice: Partial<Pick<PinnedWebsite, 'icon' | 'customIconUrl' | 'color'>>) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const showsSiteIcon = site.icon === 'site' && site.iconUrl !== null
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [failed, setFailed] = useState(false)
+  const showsImage = pinnedWebsiteImage(site) !== null
+  const readFile = async (file: File | undefined): Promise<void> => {
+    if (!file) {
+      return
+    }
+    const customIconUrl = await readWebsiteIconFile(file)
+    setFailed(customIconUrl === null)
+    if (customIconUrl) {
+      onChoose({ icon: 'custom', customIconUrl })
+    }
+  }
   return (
-    <div role="group" aria-label={t('websites.icon', 'Icon')} className="flex flex-wrap gap-0.5">
-      {site.iconUrl ? (
-        <button
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] leading-none font-medium">{t('websites.icon', 'Icon')}</p>
+        <Button
           type="button"
-          className={swatchClass}
-          aria-pressed={showsSiteIcon}
-          aria-label={t('websites.iconFromSite', 'The site’s own icon')}
-          title={t('websites.iconFromSite', 'The site’s own icon')}
-          onClick={() => onChoose({ icon: 'site' })}
+          variant="ghost-muted"
+          size="xs"
+          onClick={() => fileInput.current?.click()}
         >
-          <WebsiteIcon site={{ ...site, icon: 'site' }} size={20} />
-        </button>
+          <ImageUp />
+          {t('websites.iconUpload', 'Upload image…')}
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          hidden
+          accept={WEBSITE_ICON_FILE_TYPES}
+          onChange={(event) => {
+            void readFile(event.target.files?.[0])
+            // The same file can be picked again after a failure.
+            event.target.value = ''
+          }}
+        />
+      </div>
+      <div role="group" aria-label={t('websites.icon', 'Icon')} className="flex flex-wrap gap-0.5">
+        {site.iconUrl ? (
+          <IconSwatch
+            site={{ ...site, icon: 'site' }}
+            selected={showsImage && site.icon === 'site'}
+            label={t('websites.iconFromSite', 'The site’s own icon')}
+            onChoose={() => onChoose({ icon: 'site' })}
+          />
+        ) : null}
+        {site.customIconUrl ? (
+          <IconSwatch
+            site={{ ...site, icon: 'custom' }}
+            selected={showsImage && site.icon === 'custom'}
+            label={t('websites.iconCustom', 'Your image')}
+            onChoose={() => onChoose({ icon: 'custom' })}
+          />
+        ) : null}
+        {AUTO_REPO_COLORS.map((color) => (
+          <IconSwatch
+            key={color}
+            site={{ ...site, icon: 'letter', color }}
+            selected={!showsImage && site.color === color}
+            label={t('websites.iconLetter', 'Letter on {{color}}', { color })}
+            onChoose={() => onChoose({ icon: 'letter', color })}
+          />
+        ))}
+      </div>
+      {failed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {t(
+            'websites.iconFailed',
+            'Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB.'
+          )}
+        </p>
       ) : null}
-      {AUTO_REPO_COLORS.map((color) => (
-        <button
-          key={color}
-          type="button"
-          className={swatchClass}
-          aria-pressed={!showsSiteIcon && site.color === color}
-          aria-label={t('websites.iconLetter', 'Letter on {{color}}', { color })}
-          onClick={() => onChoose({ icon: 'letter', color })}
-        >
-          <WebsiteIcon site={{ ...site, icon: 'letter', color }} size={20} />
-        </button>
-      ))}
     </div>
   )
 }

@@ -29,7 +29,7 @@ const NO_WEBSITES: readonly PinnedWebsite[] = []
 export type WebsiteDraft = Omit<PinnedWebsite, 'id'>
 /** What the person chose; everything left out follows the address. */
 export type WebsiteChoices = Partial<
-  Pick<PinnedWebsite, 'name' | 'icon' | 'color' | 'profileId' | 'links'>
+  Pick<PinnedWebsite, 'name' | 'icon' | 'customIconUrl' | 'color' | 'profileId' | 'links'>
 >
 type LoadedIdentity = PinnedWebsiteIdentity & { url: string }
 
@@ -71,6 +71,7 @@ function buildDraft(
     name: identity?.name ?? pinnedWebsiteNameFromUrl(url),
     icon: 'site',
     iconUrl: null,
+    customIconUrl: null,
     color: pinnedWebsiteColor(url),
     profileId: null,
     links: 'orca'

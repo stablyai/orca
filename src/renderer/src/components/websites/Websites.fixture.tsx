@@ -19,6 +19,7 @@ const site = (id: string, url: string, name: string, extra: Partial<PinnedWebsit
   name,
   icon: 'site' as const,
   iconUrl: null,
+  customIconUrl: null,
   color: '#8b5cf6',
   profileId: null,
   links: 'orca' as const,
@@ -97,6 +98,41 @@ export const pinLocal = pin('localhost:5173')
 export const pinInvalid = pin('linear dot app')
 export const pinInsecure = pin('http://news.example')
 export const pinDuplicate = pin('tracker.example/inbox')
+
+/** Goes through the real file input, so reading and redrawing an SVG is exercised too. */
+function upload(name: string, type: string, text: string): void {
+  const input = document.querySelector<HTMLInputElement>('[data-slot="dialog-content"] [type=file]')
+  const files = new DataTransfer()
+  files.items.add(new File([text], name, { type }))
+  if (input) {
+    input.files = files.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+}
+
+const editWithUpload = (name: string, type: string, text: string) =>
+  defineFixture({
+    width: 620,
+    store,
+    setup: () => openWebsiteDialog({ kind: 'edit', websiteId: 'tracker' }),
+    render: () => (
+      <div className="h-[560px] bg-background">
+        <WebsiteDialog />
+      </div>
+    ),
+    interact: async () => {
+      await pause(400)
+      upload(name, type, text)
+      await pause(400)
+    }
+  })
+
+export const editCustomSvg = editWithUpload(
+  'rocket.svg',
+  'image/svg+xml',
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><script>document.title="ran"</script><circle cx="12" cy="12" r="12" fill="#f59e0b"/><path d="M12 5l5 12H7z" fill="#fff"/></svg>'
+)
+export const editBadImage = editWithUpload('broken.png', 'image/png', 'not an image')
 
 export const edit = defineFixture({
   width: 620,

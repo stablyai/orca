@@ -45,6 +45,24 @@ export async function savableWebsiteIcon(iconUrl: string | null): Promise<string
   }
 }
 
+const MAX_ICON_FILE_BYTES = 10 * 1024 * 1024
+export const WEBSITE_ICON_FILE_TYPES =
+  'image/png,image/jpeg,image/webp,image/gif,image/avif,image/svg+xml,image/x-icon,image/vnd.microsoft.icon'
+
+/** An image file as an icon: redrawn as a small PNG, so nothing in an SVG is kept. Null when it can't be read. */
+export async function readWebsiteIconFile(file: File): Promise<string | null> {
+  if (!file.type.startsWith('image/') || file.size > MAX_ICON_FILE_BYTES) {
+    return null
+  }
+  const dataUrl = await new Promise<string | null>((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null)
+    reader.onerror = () => resolve(null)
+    reader.readAsDataURL(file)
+  })
+  return dataUrl ? savableWebsiteIcon(dataUrl) : null
+}
+
 /** What the site says about itself, through the link preview: no cookies, and never a private address. */
 export async function loadPinnedWebsiteIdentity(url: string): Promise<PinnedWebsiteIdentity> {
   const preview = await callRuntimeRpc(

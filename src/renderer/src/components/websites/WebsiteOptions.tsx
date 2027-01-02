@@ -35,10 +35,7 @@ export function WebsiteOptions({
     profiles?.filter((profile) => !profile.owner && profile.id !== 'default') ?? []
   return (
     <div className="flex flex-col gap-3.5 pt-2.5">
-      <div className="flex flex-col gap-1">
-        <p className="text-[13px] leading-none font-medium">{t('websites.icon', 'Icon')}</p>
-        <IconChoices site={draft} onChoose={choose} />
-      </div>
+      <IconChoices site={draft} onChoose={choose} />
       {ownProfiles.length > 0 || draft.profileId ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={ids.profile} variant="dialog-field">
