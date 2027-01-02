@@ -280,7 +280,11 @@ export type AcpDialect = AcpDialectBase & {
    *  requires the agent to reply to the active prompt before emitting the steered prompt's updates. */
   promptSteers?: true
   /** An advertised /steer command answers independently of the running prompt. */
-  steerCommand?: { receipt: (text: string) => string }
+  steerCommand?: {
+    receipt: (text: string) => string
+    mailReply: (text: string) => 'failed' | 'queued' | undefined
+    preservesMail: (initialized: InitializeResponse) => boolean
+  }
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true

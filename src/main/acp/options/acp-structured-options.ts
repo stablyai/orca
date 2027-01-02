@@ -41,7 +41,8 @@ export class AcpStructuredOptions {
   private models: SessionModelState | null = null
   modes: SessionModeState | null = null
   hasSteerCommand = false
-  steerReceipt?: string
+  steerCommandPreservesMail = false
+  consumeSteerReceipt?: (text: string) => boolean
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
@@ -313,6 +314,7 @@ export class AcpStructuredOptions {
   /** Each process proves its own built-ins; session rows alone cannot. */
   adoptInitialize(initialized: InitializeResponse): void {
     this.forkSupport = acpInitializeForkSupport(initialized)
+    this.steerCommandPreservesMail = this.dialect.steerCommand?.preservesMail(initialized) ?? false
     this.isBuiltin = this.dialect.builtinCommands?.(initialized) ?? (() => false)
     if (this.reportedCommands) {
       this.adoptCommands(this.reportedCommands)

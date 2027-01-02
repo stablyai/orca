@@ -157,14 +157,12 @@ export function routeAcpSessionEvent(
     event.notification.sessionId === session.lane.translator.providerSessionId
   ) {
     const { update } = event.notification
-    const receipt = !reattaching ? session.options.steerReceipt : undefined
     if (
-      receipt &&
+      !reattaching &&
       update.sessionUpdate === 'agent_message_chunk' &&
       update.content.type === 'text' &&
-      (update.content.text === receipt || update.content.text === `${receipt}\n`)
+      session.options.consumeSteerReceipt?.(update.content.text)
     ) {
-      session.options.steerReceipt = undefined
       return false
     }
     if (update.sessionUpdate === 'available_commands_update') {

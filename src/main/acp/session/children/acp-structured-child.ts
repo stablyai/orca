@@ -95,9 +95,15 @@ export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error
   return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
 }
 
-/** A ready child whose agent takes a send now, reading it with the messages already waiting. */
+/** A live command can join the current turn while undeliverable mail waits for the next. */
 export function takesSteer(session: AcpStructuredChild | undefined): boolean {
-  return isAcpReadySession(session) && session.turns.takesPromptSteer
+  return (
+    isAcpReadySession(session) &&
+    (session.turns.takesPromptSteer ||
+      (session.options.hasSteerCommand &&
+        !!session.connection.sideCommand &&
+        session.turns.canSteerPastMail))
+  )
 }
 
 export function acpRunningPermissionMode(

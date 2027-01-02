@@ -28,34 +28,74 @@ export function refuseLiveModelCommand(): never {
   throw new AgentSessionOptionRejectedError('notDelivered', 'optionRejected', undelivered())
 }
 
-export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
+export function canSteerAcpMail(session: AcpStructuredSession): boolean {
+  return (
+    session.turns.steersMail ||
+    (session.options.hasSteerCommand &&
+      session.options.steerCommandPreservesMail &&
+      !!session.connection.sideCommand)
+  )
+}
+
+// A side command must carry the entire prepared notice, including its reply instructions.
+function mailSteerText(prompt: AcpTurnSend['prompt']): string | undefined {
+  const [block] = prompt
+  return prompt.length === 1 && block?.type === 'text' ? block.text : undefined
+}
+
+export function acpSteerCommand(
+  session: AcpStructuredSession,
+  body: AgentJournalMessageItem,
+  mailPrompt?: AcpTurnSend['prompt']
+): AcpTurnSend['steerCommand'] {
   const { options, connection } = session
-  const text =
-    options.hasSteerCommand && session.turns.running ? acpSteerCommandText(body) : undefined
+  if (!options.hasSteerCommand || !session.turns.running) {
+    return undefined
+  }
+  if (mailPrompt && !options.steerCommandPreservesMail) {
+    return undefined
+  }
+  const text = mailPrompt ? mailSteerText(mailPrompt) : acpSteerCommandText(body)
   if (!text) {
     return undefined
   }
-  return () => {
-    if (!options.hasSteerCommand || !connection.sideCommand) {
-      return undefined
+  return async () => {
+    const command = options.dialect.steerCommand
+    if (!command || !options.hasSteerCommand || !connection.sideCommand) {
+      return 'failed'
     }
-    const receipt = options.dialect.steerCommand?.receipt(text)
-    options.steerReceipt = receipt
+    const expected = command.receipt(text)
+    let outcome: 'injected' | 'queued' | 'failed' | undefined
+    const consume = (chunk: string) => {
+      if (chunk === expected || chunk === `${expected}\n`) {
+        outcome = 'injected'
+        return true
+      }
+      if (!mailPrompt || outcome) {
+        return false
+      }
+      outcome = command.mailReply(chunk)
+      return outcome !== undefined
+    }
+    options.consumeSteerReceipt = consume
     const clear = () => {
-      if (options.steerReceipt === receipt) {
-        options.steerReceipt = undefined
+      if (options.consumeSteerReceipt === consume) {
+        options.consumeSteerReceipt = undefined
       }
     }
     try {
-      return connection.sideCommand(`/steer ${text}`, 30_000, clear).finally(clear)
-    } catch (error) {
+      const reply = await connection.sideCommand(`/steer ${text}`, 30_000, clear)
+      if (reply.stopReason !== 'end_turn') {
+        return 'unknown'
+      }
+      return mailPrompt ? (outcome ?? 'unknown') : 'injected'
+    } finally {
       clear()
-      throw error
     }
   }
 }
 
-type Steer = { send: AcpTurnSend; mode: AcpSteerMode }
+type Steer = { send: AcpTurnSend; mode: AcpSteerMode | 'deferredMail' }
 // Real OMP answers _session/steering with promptRequired 2-22 ms before session/prompt settles.
 // Give an ending turn a 1.5 s grace (~70x margin) to finish as success before cancelling a stuck turn.
 export const ACP_PROMPT_REQUIRED_GRACE_MS = 1_500
@@ -91,20 +131,33 @@ export class AcpPendingSteers {
     return this.queue.length > 0 || this.inFlight !== null
   }
 
+  get canSteerPastMail(): boolean {
+    return (
+      !this.inFlight &&
+      this.queue.length > 0 &&
+      this.queue.every((entry) => entry.mode === 'deferredMail') &&
+      !!this.turns.joinableTurn()
+    )
+  }
+
   submit(send: AcpTurnSend, steer: AcpSteerMode): void {
-    // Concurrent-prompt dialects steer via session/prompt without cancelling the active turn.
-    const mode =
-      this.deps.dialect?.promptSteers === true
-        ? 'wait'
-        : this.cancelsToSteer(send, steer)
-          ? 'cancel'
-          : steer
+    const mode = this.pendingMode(send, steer)
     this.queue.push({ send, mode })
     if (mode === 'cancel' && this.turns.busy()) {
       this.turns.cancel()
     } else {
       this.advance()
     }
+  }
+
+  private pendingMode(send: AcpTurnSend, mode: AcpSteerMode): Steer['mode'] {
+    if (this.deps.dialect?.promptSteers) {
+      return 'wait'
+    }
+    if (mode === 'mail' && this.deps.dialect?.steerCommand && !send.steerCommand) {
+      return 'deferredMail'
+    }
+    return this.cancelsToSteer(send, mode) ? 'cancel' : mode
   }
 
   private cancelsToSteer(send: AcpTurnSend, mode: AcpSteerMode): boolean {
@@ -162,6 +215,17 @@ export class AcpPendingSteers {
           steer = this.queue[0]
         } while (steer && this.turns.canPromptSteer?.())
         return
+      }
+      if (next.mode === 'deferredMail') {
+        // A person's steer may already be waiting when a mail command is refused.
+        const index = this.queue.findIndex((entry) => entry.mode !== 'deferredMail')
+        const command = this.queue[index]
+        if (command?.mode !== 'steer' || !command.send.steerCommand || !this.turns.joinableTurn()) {
+          return
+        }
+        this.queue.splice(index, 1)
+        this.queue.unshift(command)
+        continue
       }
       if (next.mode !== 'wait' && this.cancelsToSteer(next.send, next.mode)) {
         next.mode = 'cancel'
@@ -267,15 +331,10 @@ export class AcpPendingSteers {
   ): Promise<void> {
     const stop = this.stopped
     const { clientMessageId } = send
-    let outcome: AcpSteeringOutcome | 'unknown' = 'unknown'
+    let outcome: AcpSteeringOutcome | 'queued' | 'unknown' = 'unknown'
     try {
       if (send.steerCommand) {
-        const command = send.steerCommand()
-        if (!command) {
-          outcome = 'failed'
-        } else if ((await command).stopReason === 'end_turn') {
-          outcome = 'injected'
-        }
+        outcome = await send.steerCommand()
       } else if (this.deps.steering) {
         const { protocol, sessionId } = this.deps.steering
         const reply = await protocol.steer(this.deps.connection, sessionId, send)
@@ -291,6 +350,8 @@ export class AcpPendingSteers {
     this.inFlight = null
     if (outcome === 'injected') {
       this.accept(clientMessageId, turn)
+    } else if (outcome === 'queued') {
+      this.accept(clientMessageId)
     } else if (outcome === 'unknown') {
       // Resending could deliver it twice.
       this.unknown(clientMessageId, 'ACP steering delivery could not be confirmed')
@@ -302,14 +363,21 @@ export class AcpPendingSteers {
         agentSessionFailureFact('cancelled', { neverReachedAgent: true })
       )
     } else {
-      // Keep the same submission ahead of newer steers. Mail and turnEndRequired wait uncancelled; a
-      // refused Steer cancels immediately; promptRequired waits out a short settle grace first.
+      // Deferred command mail keeps its place for the next prompt without cancelling this turn.
       const entry: Steer = {
         send,
-        mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'
+        mode:
+          mode === 'mail' && send.steerCommand
+            ? 'deferredMail'
+            : mode === 'steer' && outcome === 'failed'
+              ? 'cancel'
+              : 'wait'
       }
       this.queue.unshift(entry)
       this.advance()
+      if (entry.mode === 'deferredMail' && this.canSteerPastMail) {
+        this.deps.onQueueBoundary?.()
+      }
       if (
         mode === 'steer' &&
         outcome === 'promptRequired' &&

@@ -15,7 +15,11 @@ import type { AcpStructuredSession } from './acp-structured-session-contract'
 
 import * as msgOptions from '../turns/acp-message-execution-options'
 import * as stop from '../turns/acp-structured-stop'
-import { acpSteerCommand, refuseLiveModelCommand } from '../turns/acp-pending-steers'
+import {
+  acpSteerCommand,
+  canSteerAcpMail,
+  refuseLiveModelCommand
+} from '../turns/acp-pending-steers'
 import { acpSteerMode } from '../turns/acp-steer-mode'
 import { acpDispatchPrompt } from '../turns/acp-prompt-content'
 import * as adapterDeps from './acp-structured-session-adapter-deps'
@@ -140,7 +144,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
-      const steersMail = mail && session.turns.steersMail
+      const steersMail = mail && canSteerAcpMail(session)
       const command =
         liveTurnId !== undefined && fallback.command ? refuseLiveModelCommand : fallback.command
       const prepared = await msgOptions.prepareAcpMessageOptions(
@@ -187,7 +191,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             unwatched: input.unwatched,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
-            steerCommand: acpSteerCommand(session, input.body),
+            steerCommand: acpSteerCommand(session, input.body, mail ? prompt : undefined),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
@@ -313,7 +317,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     // The host keeps later messages until a held steer settles, unless the agent takes them now.
     return childState.isAcpReadySession(session) &&
       (session.turns.takesPromptBetweenRounds ||
-        (session.turns.running && session.turns.steersMail && session.turns.takesSteerNow)) &&
+        (session.turns.running && canSteerAcpMail(session) && session.turns.takesSteerNow)) &&
       !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'

@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -36,6 +37,7 @@ const SESSION = 'native-session'
 const MAIL_TEXT = 'Follow the coordinator instructions.'
 const STEERING = { steering: { supported: true } }
 const CHATS = {
+  hermes: { spec: acpLaunchSpecFor('hermes')!, home: 'HERMES_HOME' },
   omp: { spec: acpLaunchSpecFor('omp')!, home: 'PI_CODING_AGENT_DIR' },
   cursor: { spec: CURSOR_LAUNCH_SPEC, home: 'CURSOR_CONFIG_DIR' },
   dsh: { spec: DSH_LAUNCH_SPEC, home: 'DSH_HOME' }
@@ -53,6 +55,7 @@ async function openChat(
   provider: keyof typeof CHATS = 'omp',
   options: {
     dialect?: AcpDialect
+    agentInfo?: { name: string; version: string }
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
@@ -71,12 +74,32 @@ async function openChat(
         ...(provider === 'omp'
           ? { agentInfo: { name: 'omp', title: 'omp', version: '19.1.0' } }
           : {}),
-        agentCapabilities: { sessionCapabilities: { resume: {} } },
+        ...(options.agentInfo ? { agentInfo: options.agentInfo } : {}),
+        agentCapabilities: {
+          sessionCapabilities: { resume: {} },
+          ...(provider === 'hermes' ? { promptCapabilities: { image: true } } : {})
+        },
         ...(meta === undefined ? {} : { _meta: meta })
       })
     )
     const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
     next.on('session/new', (r) => next.reply(r, { sessionId: SESSION, models }))
+    if (provider === 'hermes') {
+      next.on('session/set_config_option', (request) =>
+        next.reply(request, {
+          configOptions: [
+            {
+              id: 'mode',
+              category: 'mode',
+              name: 'Permission mode',
+              type: 'select',
+              currentValue: 'ask',
+              options: [{ value: 'ask', name: 'Ask' }]
+            }
+          ]
+        })
+      )
+    }
     next.on('session/resume', (r) => next.reply(r, { sessionId: SESSION, models }))
     agentsList.push(next)
     return next
@@ -184,9 +207,12 @@ async function openChat(
       })
     })
   }
-  const mail = async () => {
-    const result = await rig.send(MAIL_TEXT, 'queue-if-active', { internal: true, from: MAIL })
-      .result
+  const mail = async (imagePath?: string) => {
+    const result = await rig.send(MAIL_TEXT, 'queue-if-active', {
+      internal: true,
+      from: MAIL,
+      imagePath
+    }).result
     if (!result.ok || !('queued' in result.value)) {
       throw new Error(`Expected a mail card: ${JSON.stringify(result)}`)
     }
@@ -227,7 +253,128 @@ async function openChat(
   }
 }
 
+async function openHermes(version: string) {
+  const chat = await openChat(undefined, 'hermes', { agentInfo: { name: 'hermes-agent', version } })
+  chat.agent.notify('session/update', {
+    sessionId: SESSION,
+    update: {
+      sessionUpdate: 'available_commands_update',
+      availableCommands: [{ name: 'steer', description: 'Steer the running turn' }]
+    }
+  })
+  await chat.rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+  return chat
+}
+
 describe('ACP orchestration mail steering', () => {
+  it('holds mail for the next prompt when Hermes could drop an unconsumed steer', async () => {
+    const chat = await openHermes('1.0.0')
+    const draft = await chat.mail()
+    expect(await chat.submissions(draft)).toHaveLength(0)
+    await chat.finish()
+    const next = await chat.request(PROMPT, 1)
+    expect(next.params).toMatchObject({ prompt: [{ type: 'text', text: MAIL_TEXT }] })
+    chat.agent.reply(next, { stopReason: 'end_turn' })
+    await chat.endedTurns(2)
+    expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+  })
+
+  it('records Hermes mail once in the running turn even when /steer answers first', async () => {
+    const chat = await openHermes('1.0.1')
+    const draft = await chat.mail()
+    const steer = await chat.request(PROMPT, 1)
+    expect(steer.params).toMatchObject({
+      prompt: [{ type: 'text', text: '/steer Follow the coordinator instructions.' }]
+    })
+    const receipt = '⏩ Steer queued for the active turn: Follow the coordinator instructions.'
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: receipt } }
+    })
+    chat.agent.reply(steer, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([
+        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+      ])
+    })
+    await chat.finish()
+    expect(await chat.endedTurns(1)).toHaveLength(1)
+    expect(chat.methods()).toEqual([PROMPT, PROMPT])
+    const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    expect(
+      history.ok &&
+        history.page.items.filter(
+          ({ body }) => body.kind === 'message' && body.role === 'assistant'
+        )
+    ).toEqual([])
+  })
+
+  it.each(['image', 'text refusal', 'in-flight refusal'] as const)(
+    'delivers deferred Hermes mail once without blocking Send Now (%s)',
+    async (reason) => {
+      const chat = await openHermes('1.0.1')
+      const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGPYIRIBAAKsASUITZvHAAAAAElFTkSuQmCC'
+      const imagePath = reason === 'image' ? join(chat.rig.root, 'notice.png') : undefined
+      if (imagePath) {
+        await writeFile(imagePath, Buffer.from(png, 'base64'))
+      }
+      const draft = await chat.mail(imagePath)
+      const mailCommand = imagePath ? undefined : await chat.request(PROMPT, 1)
+      if (mailCommand && reason === 'text refusal') {
+        chat.agent.notify('session/update', {
+          sessionId: SESSION,
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            content: { type: 'text', text: '⚠️ Steer failed: not admitted' }
+          }
+        })
+        chat.agent.reply(mailCommand, { stopReason: 'end_turn' })
+      }
+      await eventually(async () => {
+        expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'pending' }])
+      })
+      const correction = await chat.rig.send('Check the other file.', 'queue-if-active', {
+        typedBy: { by: 'host' }
+      }).result
+      if (!correction.ok || !('queued' in correction.value)) {
+        throw new Error('Expected a queued correction')
+      }
+      const correctionId = correction.value.queued.messageId
+      expect(await chat.rig.sendNow(correctionId)).toMatchObject({ ok: true })
+      if (mailCommand && reason === 'in-flight refusal') {
+        await eventually(async () => {
+          expect((await chat.rig.handoff(correctionId))?.handedOverAt).toBeDefined()
+        })
+        chat.agent.fail(mailCommand, -32602, 'not admitted')
+      }
+      const index = mailCommand ? 2 : 1
+      const command = await chat.request(PROMPT, index)
+      expect(command.params).toMatchObject({
+        prompt: [{ type: 'text', text: '/steer Check the other file.' }]
+      })
+      chat.agent.reply(command, { stopReason: 'end_turn' })
+      await eventually(async () => {
+        expect(await chat.submissions(correctionId)).toMatchObject([
+          { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+        ])
+      })
+      await chat.finish()
+      const notice = await chat.request(PROMPT, index + 1)
+      expect(notice.params).toMatchObject({
+        prompt: [
+          { type: 'text', text: MAIL_TEXT },
+          ...(imagePath ? [{ type: 'image', mimeType: 'image/png', data: png }] : [])
+        ]
+      })
+      chat.agent.reply(notice, { stopReason: 'end_turn' })
+      await chat.endedTurns(2)
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(chat.methods()).not.toContain(CANCEL)
+    }
+  )
+
   it('settles an injected card once and places its original message in the running turn', async () => {
     const chat = await openChat(STEERING)
     const draft = await chat.mail()

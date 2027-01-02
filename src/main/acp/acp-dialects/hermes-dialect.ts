@@ -1,3 +1,7 @@
+import {
+  hasReachedAppVersion,
+  isPrereleaseAppVersion
+} from '#shared/app-lifecycle/identity/app-version'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
@@ -109,6 +113,21 @@ export const HERMES_ACP_DIALECT: AcpDialect = {
   // Opt into ACP RFD #1992 subagent_update events once Hermes ships them (NousResearch/hermes-agent#137380).
   clientCapabilities: { subagents: {} },
   steerCommand: {
+    mailReply(text) {
+      // Hermes can finish a refused slash command with a normal end_turn.
+      if (text.startsWith('⚠️ Steer failed: ')) {
+        return 'failed'
+      }
+      if (/^No active turn \u2014 queued for the next turn\. \(\d+ queued\)\n?$/u.test(text)) {
+        return 'queued'
+      }
+      return undefined
+    },
+    preservesMail({ agentInfo }) {
+      // Earlier Hermes ACP drops a queued steer when the turn ends without another tool result.
+      const version = agentInfo?.version
+      return !!version && hasReachedAppVersion(version, '1.0.1') && !isPrereleaseAppVersion(version)
+    },
     receipt(text) {
       // Match Python's 80-code-point preview, including astral characters and line breaks.
       let end = text.length
