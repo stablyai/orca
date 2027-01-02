@@ -74,7 +74,8 @@ export function useSettingsNavigationModel(
     model.settingsHostScope.target,
     true,
     model.optInOnlyExperimentRows,
-    sidebarAppearanceInSettings
+    sidebarAppearanceInSettings,
+    model.activeSectionId
   )
   const { installed: orchestrationSkillInstalled, loading: orchestrationSkillLoading } =
     model.orchestrationSkill

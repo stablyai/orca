@@ -14453,6 +14453,8 @@
         "PluginContributionActionPanel": {
           "open": "打开面板",
           "openName": "打开面板：{{value0}}",
+          "openPage": "打开页面",
+          "openPageName": "打开页面：{{value0}}",
           "needsWorkspace": "需要打开工作区"
         },
         "PluginContributionActionLanguage": {
@@ -15596,13 +15598,14 @@
           "typeIconTheme": "文件图标主题",
           "typeSyntax": "语法高亮",
           "typeInstructions": "智能体指令",
-          "typePanel": "侧边栏面板",
+          "typePanel": "面板",
           "typeWorker": "后台代码",
           "adds": "为 Orca 添加",
           "replaces": "替换你为 {{value0}} 设置的快捷键",
           "changeShortcuts": "在“快捷键”中更改",
           "command": "命令",
           "panel": "侧边栏面板",
+          "page": "整页",
           "recipe": "机器配方",
           "access": "可访问",
           "accessLoading": "正在读取插件…",
@@ -21767,6 +21770,7 @@
       "ZoomOverlay": {
         "uiZoom": "界面缩放",
         "editorZoom": "编辑器缩放",
+        "chatZoom": "聊天缩放",
         "terminalZoom": "终端缩放"
       },
       "issueCopy": {
@@ -22323,11 +22327,12 @@
         "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
         "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
         "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+        "startModelProviderMissing": "{{agent}} 找不到此聊天的模型提供商。请将其重新添加到 config.toml，或开始新的聊天。",
         "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
         "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
-        "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
+        "conversationOpenElsewhere": "此聊天已在其他应用、终端或聊天中打开。请先在那里关闭后再重试。",
         "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
         "sessionSignInChanged": "登录设置已更改，因此此聊天将在新的 Antigravity 对话中继续。",
         "sessionModels": "Antigravity 的可用模型与此聊天之前的对话不匹配，因此将在新对话中继续。",
@@ -23729,6 +23734,7 @@
       "botRequest": {
         "notSentTo": "未发送给",
         "asked": "已询问",
+        "answered": "已回答",
         "handedTo": "已交给",
         "paused": "{{bot}} 已暂停",
         "botsOff": "Bots 已关闭",
@@ -23768,7 +23774,7 @@
       "fork": {
         "action": "从此回复创建分支",
         "lockedAction": "创建聊天分支",
-        "lockedHint": "或者从最后一条回复创建分支，然后在新聊天中发送你的消息。",
+        "lockedHint": "此聊天已在其他应用、终端或聊天中打开。请在那里关闭，或创建分支。",
         "pending": "正在为此聊天创建分支…",
         "checking": "正在检查是否可以为此聊天创建分支…",
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
@@ -24453,7 +24459,7 @@
         "notConnected": "未连接",
         "pairedComputer": "已配对的计算机",
         "waitingForYou": "等待你处理",
-        "waitingOn": "正在等待 {{computer}} 上的批准"
+        "waitingForApproval": "正在等待批准"
       },
       "automationSaved": {
         "resultsInRuns": "结果留在每次运行中",
@@ -29146,8 +29152,19 @@
       "switch": "切换",
       "usageOnly": "仅用量",
       "openBrowser": "打开浏览器",
-      "approveAccess": "授权后，Orca 会自动添加此账户。",
-      "googleCode": "输入 Google 提供的代码"
+      "approveAccess": "授权后，Orca 会自动添加此账户。"
+    },
+    "googleSignIn": {
+      "title": "登录 Antigravity",
+      "openDetail": "使用 Google 登录，然后粘贴 Google 提供的授权码",
+      "continue": "使用 Google 继续",
+      "opening": "正在打开 Google…",
+      "pasteTitle": "粘贴授权码",
+      "pasteDetail": "登录后，Google 会显示授权码",
+      "verifyDetail": "Antigravity 正在检查你的授权码",
+      "openAgain": "重新打开 Google",
+      "failedTitle": "登录未完成",
+      "retry": "重试"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -34475,6 +34492,8 @@
       "openFileFailed": "无法打开 {{name}} 的文件夹",
       "accountChecking": "检查中…",
       "noHome": "无法在此打开 {{name}} 的灵魂与记忆。它们保存在其文件夹 {{path}} 中",
+      "noHomeShared": "无法在此打开 {{name}} 的灵魂与记忆。",
+      "notYours": "你无法更改 {{name}} 的设置。",
       "unreadOffline": "{{host}} 恢复连接后即可打开 {{file}}",
       "itemsStale": {
         "days": "{{days}} 天",
@@ -34910,6 +34929,7 @@
         "expired": "代码已过期。",
         "denied": "登录已在 GitHub 上取消。",
         "failed": "无法连接到 GitHub。",
+        "notSaved": "Orca 无法保存账户。",
         "open": "打开 GitHub",
         "newCode": "获取新代码",
         "copyCode": "复制代码",
@@ -36670,7 +36690,8 @@
       "everyone": "所有拥有 {{name}} 的人",
       "note": "他们可以阅读全部内容并在其中发言。",
       "share": "共享聊天",
-      "failed": "无法更改此聊天的共享对象"
+      "failed": "无法更改此聊天的共享对象",
+      "ended": "“{{title}}”已不再与你共享。"
     }
   },
   "speechModelUpdate": {
@@ -37236,6 +37257,12 @@
       "workerOwed": "仍有编排在等待此聊天",
       "home": "托管智能体的主聊天无法删除"
     }
+  },
+  "pluginPages": {
+    "toolbar": "插件页面",
+    "more": "更多插件页面",
+    "moveOutOfMore": "移出“更多”",
+    "description": "{{name}} 插件页面"
   },
   "activityBar": {
     "moveUp": "上移",
