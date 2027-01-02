@@ -16,6 +16,7 @@ export type LinearGraphQLIssueFilter = {
   priority?: { in?: number[] }
   assignee?: { null?: boolean; id?: { eq?: string } }
   labels?: { some?: { id?: { in?: string[] } } }
+  project?: { id?: { in?: string[] } }
 }
 
 const ACTIVE_STATE_FILTER: LinearGraphQLIssueFilter = {
@@ -63,6 +64,10 @@ function attributeFacetFilter(
     next.labels = { some: { id: { in: attributeFilter.labelIds } } }
   }
 
+  if (attributeFilter.projectIds?.length) {
+    next.project = { id: { in: attributeFilter.projectIds } }
+  }
+
   return Object.keys(next).length > 0 ? next : undefined
 }
 
@@ -94,6 +99,9 @@ function mergeIssueFilters(
     }
     if (part.labels) {
       merged.labels = part.labels
+    }
+    if (part.project) {
+      merged.project = part.project
     }
   }
   return merged

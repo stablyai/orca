@@ -243,6 +243,8 @@ export function MultiSelectList({
   renderOption,
   allowCustomValue,
   stripLeadingAt,
+  optionsMatchQuery = false,
+  onQueryChange,
   onChange
 }: {
   options: PickerOption[]
@@ -254,13 +256,17 @@ export function MultiSelectList({
   renderOption?: (opt: PickerOption) => React.ReactNode
   allowCustomValue?: boolean
   stripLeadingAt?: boolean
+  /** The options already answer the typed query; do not match them by name again. */
+  optionsMatchQuery?: boolean
+  onQueryChange?: (query: string) => void
   onChange: (next: string[], selection?: { value: string; selected: boolean }) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const filtered = useMemo(
-    () => filterPullRequestPickerOptions(options, query, stripLeadingAt),
-    [options, query, stripLeadingAt]
+    () =>
+      optionsMatchQuery ? options : filterPullRequestPickerOptions(options, query, stripLeadingAt),
+    [options, optionsMatchQuery, query, stripLeadingAt]
   )
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const queryState = getPullRequestPickerQueryState(query, stripLeadingAt)
@@ -284,7 +290,10 @@ export function MultiSelectList({
       <CommandInput
         placeholder={searchPlaceholder}
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(next) => {
+          setQuery(next)
+          onQueryChange?.(next)
+        }}
         className="text-xs"
       />
       <CommandList>

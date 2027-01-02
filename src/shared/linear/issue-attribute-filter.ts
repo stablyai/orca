@@ -5,6 +5,7 @@ import { isPlainRecord } from '../validation/plain-record'
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH = 256
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS = 100
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS = 100
+export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS = 100
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PRIORITIES = 5
 export const LINEAR_ISSUE_LIST_MAX_TEAM_IDS = 100
 
@@ -15,9 +16,17 @@ export type LinearIssueAttributeFilter = {
   priorities: number[]
   assignee: LinearIssueAttributeAssignee | null
   labelIds: string[]
+  /** Left out when empty: older hosts reject the key. */
+  projectIds?: string[]
 }
 
-const ATTRIBUTE_FILTER_KEYS = new Set(['stateIds', 'priorities', 'assignee', 'labelIds'])
+const ATTRIBUTE_FILTER_KEYS = new Set([
+  'stateIds',
+  'priorities',
+  'assignee',
+  'labelIds',
+  'projectIds'
+])
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
@@ -80,11 +89,13 @@ export function emptyLinearIssueAttributeFilter(): LinearIssueAttributeFilter {
 export function canonicalizeLinearIssueAttributeFilter(
   filter: LinearIssueAttributeFilter
 ): LinearIssueAttributeFilter {
+  const projectIds = canonicalizeIds(filter.projectIds ?? [])
   return {
     stateIds: canonicalizeIds(filter.stateIds),
     priorities: canonicalizePriorities(filter.priorities),
     assignee: canonicalizeAssignee(filter.assignee),
-    labelIds: canonicalizeIds(filter.labelIds)
+    labelIds: canonicalizeIds(filter.labelIds),
+    ...(projectIds.length > 0 ? { projectIds } : {})
   }
 }
 
@@ -105,7 +116,14 @@ export function boundLinearIssueAttributeFilter(
         : filter.assignee,
     labelIds: filter.labelIds
       .filter(withinLength)
-      .slice(0, LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS)
+      .slice(0, LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS),
+    ...(filter.projectIds
+      ? {
+          projectIds: filter.projectIds
+            .filter(withinLength)
+            .slice(0, LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS)
+        }
+      : {})
   }
 }
 
@@ -120,7 +138,8 @@ export function isEmptyLinearIssueAttributeFilter(
     canonical.stateIds.length === 0 &&
     canonical.priorities.length === 0 &&
     canonical.assignee === null &&
-    canonical.labelIds.length === 0
+    canonical.labelIds.length === 0 &&
+    !canonical.projectIds
   )
 }
 
@@ -135,7 +154,8 @@ export function linearIssueAttributeFilterSignature(
     stateIds: canonical.stateIds,
     priorities: canonical.priorities,
     assignee: canonical.assignee,
-    labelIds: canonical.labelIds
+    labelIds: canonical.labelIds,
+    projectIds: canonical.projectIds
   })
 }
 
@@ -239,7 +259,20 @@ export function parseLinearIssueAttributeFilter(value: unknown): LinearIssueAttr
     ),
     priorities: assertPriorities(value.priorities),
     assignee: assertAssignee(value.assignee),
-    labelIds: assertIdArray(value.labelIds, 'labelIds', LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS)
+    labelIds: assertIdArray(
+      value.labelIds,
+      'labelIds',
+      LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS
+    ),
+    ...(value.projectIds === undefined
+      ? {}
+      : {
+          projectIds: assertIdArray(
+            value.projectIds,
+            'projectIds',
+            LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PROJECT_IDS
+          )
+        })
   }
   return canonicalizeLinearIssueAttributeFilter(parsed)
 }

@@ -18,7 +18,10 @@ import {
   canonicalizeLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter
 } from '../../../../shared/linear/issue-attribute-filter'
-import { LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY } from '../../../../shared/work-items/task-source-runtime-capabilities'
+import {
+  LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
+  LINEAR_ISSUE_PROJECT_FILTER_RUNTIME_CAPABILITY
+} from '../../../../shared/work-items/task-source-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 
 // Stores swallow ordinary read failures; rethrow typed mixed-version refusal so UI offers upgrade instead of falsely empty filtered results.
@@ -203,7 +206,9 @@ export async function linearListIssues(
     canonicalAttributeFilter &&
     !(await runtimeEnvironmentSupportsCapability(
       target.environmentId,
-      LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
+      canonicalAttributeFilter.projectIds
+        ? LINEAR_ISSUE_PROJECT_FILTER_RUNTIME_CAPABILITY
+        : LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
       30_000
     ))
   ) {

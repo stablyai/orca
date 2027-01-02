@@ -17,6 +17,7 @@ import {
   buildLinearIssueListRequestSignature
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 import { linearIssueAttributeFilterSignature } from '../../../../../../shared/linear/issue-attribute-filter'
+import { isLinearIssueAttributeFilterUnsupportedError } from '@/runtime/linear/runtime-linear-client'
 import {
   taskPageLinearIssuesHaveMore,
   taskPageLinearReadError,
@@ -195,9 +196,19 @@ export function useTaskPageLinearListEffects(
             return
           }
           const result = view.data
-          const issues = result ? (Array.isArray(result) ? result : result.items) : null
+          // The host refused this filter, so rows read without it must go.
+          const filterRefused =
+            view.kind === 'error' && isLinearIssueAttributeFilterUnsupportedError(view.error)
+          const issues = filterRefused
+            ? []
+            : result
+              ? Array.isArray(result)
+                ? result
+                : result.items
+              : null
           const failure = taskPageLinearReadError(view, selectedLinearWorkspaceId)
-          const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
+          const retainRows =
+            !filterRefused && shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
             ...(issues
               ? {
@@ -208,9 +219,11 @@ export function useTaskPageLinearListEffects(
                       : issues
                 }
               : {}),
-            ...(result && (!retainRows || failure.partial)
-              ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
-              : {}),
+            ...(filterRefused
+              ? { hasMore: false }
+              : result && (!retainRows || failure.partial)
+                ? { hasMore: taskPageLinearIssuesHaveMore(result, effectiveLinearIssueLimit) }
+                : {}),
             ...failure,
             loading: view.kind === 'loading' && (retainRows || forceRefresh || result === null)
           })

@@ -91,10 +91,5 @@ export function shouldClearTeamDerivedFacets(options: {
 export function teamDerivedFacetsForPrimaryTeamChange(
   current: LinearIssueAttributeFilter
 ): LinearIssueAttributeFilter {
-  return {
-    stateIds: [],
-    priorities: current.priorities,
-    assignee: null,
-    labelIds: []
-  }
+  return { ...current, stateIds: [], assignee: null, labelIds: [] }
 }
