@@ -1,5 +1,15 @@
 import { useState, type ReactNode, type TouchEvent } from 'react'
-import { Bell, BellOff, Check, Clock, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import {
+  Bell,
+  BellOff,
+  Check,
+  Clock,
+  Pin,
+  PinOff,
+  Undo2,
+  SquareArrowOutUpRight,
+  Trash2
+} from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -15,6 +25,7 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import { isThreadPinned, togglePinnedThread } from './pinned-threads'
 import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { readTerminalBell } from './read-terminal-bell'
 import { captureThreadMenuTarget } from './thread-menu-target'
@@ -114,6 +125,14 @@ export function UnifiedThreadMenu({
             })}
           </ContextMenuItem>
         ))}
+        {!archived && !thread.saved ? (
+          <ContextMenuItem onSelect={select(() => togglePinnedThread(thread.paneKey))}>
+            {isThreadPinned(thread.paneKey) ? <PinOff /> : <Pin />}
+            {isThreadPinned(thread.paneKey)
+              ? t('threads.unpin', 'Unpin thread')
+              : t('threads.pin', 'Pin thread')}
+          </ContextMenuItem>
+        ) : null}
         {markable ? (
           <ContextMenuItem
             onSelect={select(() =>

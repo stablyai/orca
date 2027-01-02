@@ -37828,6 +37828,16 @@
     "port": "Enter a port from 1 to 65535."
   },
   "threads": {
+    "pinned": "Pinned",
+    "pin": "Pin thread",
+    "unpin": "Unpin thread",
+    "filterPlaceholder": "Filter threads…",
+    "unreadFilter": "Unread",
+    "noMatches": "No matching threads.",
+    "clearFilters": "Clear filters",
+    "workerWaiting": "Worker waiting · {{name}}",
+    "workersWaiting_one": "{{count}} worker waiting",
+    "workersWaiting_other": "{{count}} workers waiting",
     "untitled": "New thread",
     "error": "Could not start thread",
     "reopenError": "Could not reopen thread",

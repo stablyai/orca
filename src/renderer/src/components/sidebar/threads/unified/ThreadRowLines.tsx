@@ -35,7 +35,8 @@ export function ThreadRowLines({
   above,
   below,
   marks,
-  corner
+  corner,
+  extra
 }: {
   title: ReactNode
   titleClassName?: string
@@ -45,6 +46,8 @@ export function ThreadRowLines({
   below?: ReactNode
   marks: ReactNode
   corner: ReactNode
+  /** Optional interactive status pill rendered below the meta line (e.g. waiting subagents). */
+  extra?: ReactNode
 }): React.JSX.Element {
   const marksBesideTitle = !!above && !below
   return (
@@ -89,6 +92,7 @@ export function ThreadRowLines({
           {marks}
         </div>
       )}
+      {extra ? <div className="mt-1 flex items-center">{extra}</div> : null}
     </>
   )
 }

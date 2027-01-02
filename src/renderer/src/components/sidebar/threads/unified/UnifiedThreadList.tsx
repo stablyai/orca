@@ -24,11 +24,6 @@ import {
   type AppStateView
 } from '@/store/retained-views/app-state-view'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
-import {
-  getWorktreeExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '#shared/execution-host/execution-host'
-import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import {
@@ -55,12 +50,15 @@ import type { Worktree } from '#shared/worktree/types'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type { ThreadWslMark } from './ThreadWslMarks'
 import { useStoppedWslRepos } from './use-stopped-wsl-repos'
+import { ThreadListFilterBar, ThreadListNoMatchesLine } from './ThreadListFilterBar'
 import { UnifiedThreadGroupHeader } from './UnifiedThreadGroupHeader'
 import { UnifiedThreadRow } from './UnifiedThreadRow'
 import {
+  THREAD_LIST_HEADING_HEIGHT_PX,
   ThreadListEmptyLine,
   ThreadListMoreLine,
-  ThreadListWorkspaceRow
+  ThreadListWorkspaceRow,
+  threadListRowHeightEstimate
 } from './UnifiedThreadListLines'
 import {
   isUnderAnotherCopy,
@@ -70,7 +68,7 @@ import {
   type ThreadListRow
 } from './unified-thread-rows'
 import { useUnifiedThreadActions, type UnifiedThreadActions } from './unified-threads-store'
-import { threadTitleWraps, useListedThreads } from './use-listed-threads'
+import { useListedThreads } from './use-listed-threads'
 import { useThreadListCollapse } from './use-thread-list-collapse'
 import { useThreadListReveal } from './use-thread-list-reveal'
 import { useThreadListRows } from './use-thread-list-rows'
@@ -78,14 +76,6 @@ import { useThreadFocus, useThreadListShortcuts } from './use-thread-list-shortc
 import { useThreadsViewTelemetry } from './use-threads-view-telemetry'
 import { useVisibleThreadReviews } from './use-visible-thread-reviews'
 
-const HEADING_HEIGHT_PX = 30
-const LINE_HEIGHT_PX = {
-  gap: 8,
-  more: 28,
-  pending: 38,
-  header: HEADING_HEIGHT_PX,
-  workspace: HEADING_HEIGHT_PX
-}
 const SCROLLER_CLASS_NAME =
   'worktree-sidebar-scrollbar min-h-0 overflow-x-hidden overflow-y-auto pl-1'
 const rowKey = (row: ThreadListRow) => row.key
@@ -147,23 +137,6 @@ const DrawnRows = memo(
   (previous, next) => next.view !== null && previous.view === next.view
 )
 
-const rowHeightEstimate =
-  ({ projectName, workspaceName, threadGroupBy }: UnifiedSidebarView) =>
-  (row: ThreadListRow): number => {
-    if (row.kind !== 'thread') {
-      return LINE_HEIGHT_PX[row.kind]
-    }
-    const { worktree, repo } = row.thread
-    const above = projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed)
-    const below =
-      (workspaceName && !isThreadHomeWorktree(worktree)) ||
-      getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID
-    // With no place under the title, the marks move up beside it.
-    const marksBesideTitle = above && !below
-    const height = marksBesideTitle ? 64 : above ? 84 : 60
-    return height + (threadTitleWraps(row.thread, above && !marksBesideTitle) ? 20 : 0)
-  }
-
 // oxlint-disable-next-line max-lines-per-function -- one virtualized list whose rows, reveal and shortcuts share an order.
 function Threads({
   visible,
@@ -180,15 +153,21 @@ function Threads({
   const profile = useAppStoreKey('activeOrcaProfileId')
   useLayoutEffect(() => () => finishCustomSnooze(null), [profile])
   const byProject = view.threadGroupBy === 'repo'
-  const estimateRowHeightPx = useMemo(() => rowHeightEstimate(view), [view])
+  const estimateRowHeightPx = useMemo(() => threadListRowHeightEstimate(view), [view])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [filterQuery, setFilterQuery] = useState('')
+  const [unreadOnly, setUnreadOnly] = useState(false)
   useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
   const list = useListedThreads(view.threadGroupBy, view.projectName)
   const { repos, projectGroups, repoMap, repoOf, namesHomeHosts, currentWorkspace, offlinePlaces } =
     list
-  const { rows, build, folded, frontKey, toggleMore } = useThreadListRows(list, view)
+  const { rows, build, folded, frontKey, toggleMore, unreadCount, filtering } = useThreadListRows(
+    list,
+    view,
+    { query: filterQuery, unreadOnly }
+  )
   const { listed, sections } = useMemo(() => {
     const { listed, snoozed, done } = splitSectionRows(rows)
     const section = ([heading, ...threads]: ThreadListRow[], all: ThreadListRow[]) =>
@@ -415,7 +394,7 @@ function Threads({
       scrollElement={scrollElement}
       estimateRowHeightPx={estimateRowHeightPx}
       stickyRowKeys={headings}
-      stickyRowHeightPx={HEADING_HEIGHT_PX}
+      stickyRowHeightPx={THREAD_LIST_HEADING_HEIGHT_PX}
       renderRow={renderRow}
     />
   )
@@ -473,6 +452,13 @@ function Threads({
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
       <DrawnRows view={rowsView}>
+        <ThreadListFilterBar
+          query={filterQuery}
+          onQueryChange={setFilterQuery}
+          unreadOnly={unreadOnly}
+          onToggleUnread={() => setUnreadOnly((current) => !current)}
+          unreadCount={unreadCount}
+        />
         <ThreadListProjectDrag
           rows={listed}
           scroller={scroller}
@@ -496,7 +482,18 @@ function Threads({
               groupBy={view.threadGroupBy}
               frontKey={frontKey}
             >
-              {rows.length === 0 ? <ThreadListEmptyLine /> : null}
+              {rows.length === 0 ? (
+                filtering ? (
+                  <ThreadListNoMatchesLine
+                    onClear={() => {
+                      setFilterQuery('')
+                      setUnreadOnly(false)
+                    }}
+                  />
+                ) : (
+                  <ThreadListEmptyLine />
+                )
+              ) : null}
               {renderRows(listed, scroller)}
             </ThreadListMotion>
           </div>

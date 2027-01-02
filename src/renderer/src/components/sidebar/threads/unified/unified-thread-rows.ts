@@ -1,3 +1,4 @@
+import { Pin } from 'lucide-react'
 import { groupedBy } from '#shared/collections/grouped-by'
 import type { PendingCreationRef } from '#shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
@@ -13,6 +14,7 @@ import type {
 import type { ThreadListLanes } from './use-thread-list-lanes'
 import { sortThreads, threadDoneAt, type ThreadRecords } from './thread-sort'
 import { threadMark, worstThreadMark, type ThreadMark } from './thread-mark'
+import { splitPinnedThreads } from './thread-list-filter'
 
 export type ThreadListHeader = ThreadListHeading & {
   kind: 'header'
@@ -50,6 +52,7 @@ export function createThreadListRowsBuilder(
 }
 
 // Opens on request, unlike a project, so its stored key means open.
+export const PINNED_GROUP_KEY = 'threads:pinned'
 export const ARCHIVED_GROUP_KEY = 'threads:archived'
 export const SNOOZED_GROUP_KEY = 'threads:snoozed'
 /** The headings that stand apart from the list. */
@@ -128,6 +131,9 @@ export function buildThreadListRows(
     records: ThreadRecords
     archivedLabel: string
     snoozedLabel: string
+    pinnedKeys?: ReadonlySet<string>
+    pinnedLabel?: string
+    hideWorkspaces?: boolean
     groupBy: UnifiedSidebarView['threadGroupBy']
     /** Set while the threads sit under a status or pull request lane. */
     lanes: ThreadListLanes | null
@@ -169,6 +175,9 @@ export function buildThreadListRows(
     }
   }
   const addWorkspaces = (workspaces: readonly Worktree[], heading?: ThreadListHeading): void => {
+    if (args.hideWorkspaces) {
+      return
+    }
     for (const worktree of workspaces) {
       if (
         args.shownWorkspaces.has(worktree) ||
@@ -215,16 +224,32 @@ export function buildThreadListRows(
     return true
   }
 
-  const threads = args.threads
+  const { pinned, rest: threads } = splitPinnedThreads(args.threads, args.pinnedKeys)
   if (!args.arranged) {
     addPending(args.pending)
+  }
+  if (pinned.length > 0 && args.pinnedLabel) {
+    const folded = args.folded.has(PINNED_GROUP_KEY)
+    addHeader({
+      key: PINNED_GROUP_KEY,
+      label: args.pinnedLabel,
+      depth: 0,
+      folded,
+      count: pinned.length,
+      visual: { icon: Pin, tone: 'text-muted-foreground' },
+      mark: folded ? worstThreadMark(pinned.map(current), wakes) : undefined
+    })
+    if (!folded) {
+      addThreads(pinned.map(current))
+    }
   }
   if (lanes) {
     const threadsByLane = groupedBy(threads, (thread) =>
       lanes.keyOf(thread.worktree, current(thread))
     )
-    const workspacesByLane = groupedBy([...args.shownWorkspaces], (worktree) =>
-      lanes.keyOf(worktree)
+    const workspacesByLane = groupedBy(
+      args.hideWorkspaces ? [] : [...args.shownWorkspaces],
+      (worktree) => lanes.keyOf(worktree)
     )
     for (const heading of lanes.headings) {
       const own = threadsByLane.get(heading.key) ?? []
@@ -238,9 +263,14 @@ export function buildThreadListRows(
     addWorkspaces(args.workspaces)
   } else {
     const { noProject, walk } = args.arranged
-    addCappedThreads(noProject.threads, NO_PROJECT_MORE_KEY)
+    const pinnedSet = new Set(pinned.map((thread) => thread.paneKey))
+    const keepUnpinned = (list: readonly SidebarThread[]) =>
+      pinnedSet.size === 0 ? list : list.filter((thread) => !pinnedSet.has(thread.paneKey))
+    addCappedThreads(keepUnpinned(noProject.threads), NO_PROJECT_MORE_KEY)
     addWorkspaces(noProject.workspaces)
-    walk(addGroup)
+    walk((heading, content, under) =>
+      addGroup(heading, { ...content, threads: keepUnpinned(content.threads) }, keepUnpinned(under))
+    )
   }
   /** Whether its threads show. */
   const addSection = (key: string, label: string, { length: count }: { length: number }) => {

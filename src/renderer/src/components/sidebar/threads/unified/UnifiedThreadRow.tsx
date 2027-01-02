@@ -1,12 +1,14 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useState } from 'react'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
+import { usePinnedThreadKeys } from './pinned-threads'
 import { RowHoverControls } from './RowHoverControls'
 import { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadRunning } from './use-thread-running'
@@ -77,6 +79,8 @@ export function UnifiedThreadRow({
   wslMark?: ThreadWslMark | null
   view: UnifiedSidebarView
 }): React.JSX.Element {
+  const t = useTranslate()
+  const pinnedKeys = usePinnedThreadKeys()
   const [contextOpen, setContextOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const menuOpen = contextOpen || snoozeOpen
@@ -136,6 +140,29 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
+  const isPinned = pinnedKeys.has(paneKey)
+  const waitingWorkers = !archived && !snoozed ? (thread.waitingWorkers ?? []) : []
+  const waitingPill =
+    waitingWorkers.length > 0 ? (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          actions.open(waitingWorkers[0])
+        }}
+        className="inline-flex h-4.5 max-w-full items-center gap-1 rounded-full bg-amber-500/15 px-1.5 text-[11px] leading-none font-medium text-amber-700 hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring dark:text-amber-300"
+      >
+        <span className="truncate">
+          {waitingWorkers.length === 1
+            ? t('threads.workerWaiting', 'Worker waiting · {{name}}', {
+                name: waitingWorkers[0].paneTitle || waitingWorkers[0].tab.title
+              })
+            : t('threads.workersWaiting', '{{count}} workers waiting', {
+                count: waitingWorkers.length
+              })}
+        </span>
+      </button>
+    ) : undefined
   const row = (
     <div
       className={cn(
@@ -162,6 +189,7 @@ export function UnifiedThreadRow({
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
           marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
+          extra={waitingPill}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {hasMenu && !closing ? (
@@ -172,6 +200,7 @@ export function UnifiedThreadRow({
                     archived={archived}
                     snoozed={snoozed}
                     snoozable={snoozable}
+                    pinned={isPinned}
                     running={busy}
                     woke={mark === 'woke'}
                     actions={actions}

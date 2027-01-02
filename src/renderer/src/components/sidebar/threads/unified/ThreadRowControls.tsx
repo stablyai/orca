@@ -1,17 +1,19 @@
-import { AlarmClockOff } from 'lucide-react'
+import { AlarmClockOff, Pin, PinOff } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { SnoozeMenuButton } from '../snooze/SnoozeMenuButton'
 import type { SidebarThread } from '../thread-record'
+import { togglePinnedThread } from './pinned-threads'
 import { DoneButton, RowActionButton } from './RowDoneButton'
 import type { UnifiedThreadActions } from './unified-threads-store'
 
-/** The buttons a listed thread shows on hover: Wake for a snoozed one, else Snooze and Done. */
+/** The buttons a listed thread shows on hover: Wake for a snoozed one, else Pin, Snooze and Done. */
 export function ThreadRowControls({
   thread,
   title,
   archived,
   snoozed,
   snoozable,
+  pinned = false,
   running,
   woke,
   actions,
@@ -23,6 +25,7 @@ export function ThreadRowControls({
   archived: boolean
   snoozed: boolean
   snoozable: boolean
+  pinned?: boolean
   running: boolean
   woke: boolean
   actions: UnifiedThreadActions
@@ -43,6 +46,14 @@ export function ThreadRowControls({
   }
   return (
     <>
+      {!archived ? (
+        <RowActionButton
+          label={pinned ? t('threads.unpin', 'Unpin thread') : t('threads.pin', 'Pin thread')}
+          onAct={() => togglePinnedThread(paneKey)}
+        >
+          {pinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
+        </RowActionButton>
+      ) : null}
       {snoozable && !archived ? (
         <SnoozeMenuButton
           paneKey={paneKey}

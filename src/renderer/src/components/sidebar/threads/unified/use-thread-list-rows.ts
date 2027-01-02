@@ -13,6 +13,8 @@ import {
 } from '../../worktree-list/listing/pending-worktree-creation-keys'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
+import { usePinnedThreadKeys } from './pinned-threads'
+import { filterListedThreads } from './thread-list-filter'
 import { arrangeThreadListProjects } from './thread-list-projects'
 import { createThreadOrder, threadSortTime } from './thread-sort'
 import {
@@ -26,14 +28,31 @@ import { useThreadListLanes } from './use-thread-list-lanes'
 /** The thread list's rows, and `build` for the same rows under other folds. */
 export function useThreadListRows(
   list: ReturnType<typeof useListedThreads>,
-  view: UnifiedSidebarView
+  view: UnifiedSidebarView,
+  filter?: { query: string; unreadOnly: boolean }
 ) {
   const t = useTranslate()
+  const pinnedKeys = usePinnedThreadKeys()
   const { active, snoozed, archived, workspaces, shownWorkspaces, repoMap, present } = list
   const { offlineCopies } = list
   const { hostIds, projectFilter, records, folded, repos, projectGroups, emptyRepoIds } = list
   const { threadGroupBy } = view
-  const lanes = useThreadListLanes(threadGroupBy, repoMap, active, shownWorkspaces)
+  const query = filter?.query ?? ''
+  const unreadOnly = filter?.unreadOnly ?? false
+  const filtering = query.trim() !== '' || unreadOnly
+  const visibleActive = useMemo(
+    () => (filtering ? filterListedThreads(active, query, unreadOnly) : active),
+    [active, filtering, query, unreadOnly]
+  )
+  const visibleSnoozed = useMemo(
+    () => (filtering ? { ...snoozed, length: 0, visible: [], rows: () => [] } : snoozed),
+    [filtering, snoozed]
+  )
+  const visibleArchived = useMemo(
+    () => (filtering ? filterListedThreads(archived, query, unreadOnly) : archived),
+    [archived, filtering, query, unreadOnly]
+  )
+  const lanes = useThreadListLanes(threadGroupBy, repoMap, visibleActive, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
     setOpened((keys) => {
@@ -62,10 +81,13 @@ export function useThreadListRows(
   )
   const [order] = useState(createThreadOrder)
   const ordered = useMemo(
-    () => order(active, threadSortTime(threadGroupBy, records, present)),
-    [order, active, threadGroupBy, records, present]
+    () => order(visibleActive, threadSortTime(threadGroupBy, records, present)),
+    [order, visibleActive, threadGroupBy, records, present]
   )
-  const live = useMemo(() => new Map(active.map((row) => [row.paneKey, row])), [active])
+  const live = useMemo(
+    () => new Map(visibleActive.map((row) => [row.paneKey, row])),
+    [visibleActive]
+  )
   const frontKey = useFrontThreadKey(true, (tabId) =>
     [`launch-${tabId}`, plainTerminalKey(tabId)].find((key) => live.has(key))
   )
@@ -120,11 +142,14 @@ export function useThreadListRows(
             live,
             present,
             arranged,
-            snoozed,
-            archived,
+            snoozed: visibleSnoozed,
+            archived: visibleArchived,
             records,
             workspaces,
-            pending,
+            pending: filtering ? [] : pending,
+            pinnedKeys,
+            pinnedLabel: t('threads.pinned', 'Pinned'),
+            hideWorkspaces: filtering,
             // The lanes have a Done of their own.
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
@@ -134,7 +159,7 @@ export function useThreadListRows(
             lanes,
             folded: folds,
             opened,
-            uncapped: options?.uncapped,
+            uncapped: filtering || options?.uncapped,
             frontKey,
             shownWorkspaces,
             offlineCopies
@@ -147,11 +172,13 @@ export function useThreadListRows(
       live,
       present,
       arranged,
-      snoozed,
-      archived,
+      visibleSnoozed,
+      visibleArchived,
       records,
       workspaces,
+      filtering,
       pending,
+      pinnedKeys,
       t,
       threadGroupBy,
       lanes,
@@ -162,6 +189,10 @@ export function useThreadListRows(
       offlineCopies
     ]
   )
+  const unreadCount = useMemo(
+    () => active.reduce((count, row) => count + (row.unread ? 1 : 0), 0),
+    [active]
+  )
   const rows = useMemo(() => build(folded), [build, folded])
-  return { rows, build, folded, frontKey, toggleMore }
+  return { rows, build, folded, frontKey, toggleMore, pinnedKeys, unreadCount, filtering }
 }

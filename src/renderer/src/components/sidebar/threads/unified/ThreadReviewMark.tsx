@@ -28,10 +28,15 @@ export function ThreadReviewMark({
       aria-hidden
       data-review-worktree={worktree.id}
       // Kept without a review, for its first load; it must not leave a gap.
-      className="flex h-5 shrink-0 items-center empty:-ml-1.5 text-muted-foreground"
+      className="flex h-5 shrink-0 items-center gap-1 empty:-ml-1.5 text-muted-foreground"
       title={prDisplay ? getReviewStatusLabel(prDisplay, t) : undefined}
     >
-      {prDisplay ? <ReviewIcon review={prDisplay} className="size-3.5" aria-hidden /> : null}
+      {prDisplay ? (
+        <>
+          <ReviewIcon review={prDisplay} className="size-3.5" aria-hidden />
+          <span className="text-[11px] leading-none tabular-nums">#{prDisplay.number}</span>
+        </>
+      ) : null}
     </span>
   )
 }
