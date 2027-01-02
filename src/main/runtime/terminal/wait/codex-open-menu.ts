@@ -7,9 +7,9 @@ const CODEX_MENU_KEY_ROW_RE =
 // Copying and selecting by keyboard, known by their first keys: narrow screens cut off the Esc.
 const CODEX_KEYBOARD_SELECTION_RE = /^\s*(?:\u2191\/\u2193\/j\/k select|arrows|v mark)\b/i
 
-// Transcript browsing, activity focus and mention popups: typed text still reaches the composer above these rows.
+// Transcript browsing, activity focus and mention popups: typed text still reaches the composer above these rows. A mode can follow on the right.
 const CODEX_LIVE_COMPOSER_KEY_ROW_RE =
-  /^\s*Browsing(?: transcript)? \u00b7|\benter (?:expand|collapse) \u00b7 esc back\s*$|\benter(?:\/tab)? insert \u00b7 esc close\b|\benter to insert or esc to close\b/i
+  /^\s*Browsing(?: transcript)? \u00b7|\benter (?:expand|collapse) \u00b7 esc back(?:\s{2,}.*|\s*)$|\benter(?:\/tab)? insert \u00b7 esc close\b|\benter to insert or esc to close\b/i
 
 // The full-screen transcript has the same browsing row but no composer.
 const CODEX_TRANSCRIPT_HEADER = '/ T R A N S C R I P T'
