@@ -5,6 +5,7 @@ import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import React, { useCallback, useEffect } from 'react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { PaneRestoreButton } from '@/components/pane-header/PaneRestoreButton'
 import { stripLeadingAgentTitleDecoration } from '../../../../../shared/agent-status/title/agent-title-decoration'
@@ -68,6 +69,7 @@ export default function SortableTab({
   onCloseToLeft,
   onCloseSplitPane,
   onDeleteThread,
+  tabRef,
   onSetCustomTitle,
   onSetTabColor,
   onTogglePin,
@@ -182,6 +184,7 @@ export default function SortableTab({
     agent: tabAgent,
     leadingIcon
   })
+  const composedTabRef = useComposedRefs(setNodeRef, tabRef)
 
   // Why: webview clicks miss the renderer pointerdown Radix uses for outside-click, so dismiss on blur too.
   useEffect(() => {
@@ -217,7 +220,7 @@ export default function SortableTab({
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
     <div
-      ref={setNodeRef}
+      ref={composedTabRef}
       data-testid="sortable-tab"
       data-tab-id={tab.id}
       data-tab-title={tabTitle}

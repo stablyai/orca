@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { Button } from '@/components/ui/button'
@@ -20,11 +20,14 @@ import { botGroupDeleteThreadErrorMessage } from '../core/bot-presentation'
 export function BotGroupThreadDeleteDialog({
   group,
   threadId,
-  onClose
+  onClose,
+  returnFocusRef
 }: {
   group: BotGroup
   threadId: string
   onClose: () => void
+  /** Stable control to focus when this triggerless dialog closes, if still mounted. */
+  returnFocusRef?: RefObject<HTMLElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const [deleting, setDeleting] = useState(false)
@@ -48,7 +51,18 @@ export function BotGroupThreadDeleteDialog({
 
   return (
     <Dialog open onOpenChange={(open) => !open && !deleting && onClose()}>
-      <DialogContent size="confirm" busy={deleting} initialFocus="cancel">
+      <DialogContent
+        size="confirm"
+        busy={deleting}
+        initialFocus="cancel"
+        onCloseAutoFocus={(event) => {
+          const target = returnFocusRef?.current
+          if (target?.isConnected) {
+            event.preventDefault()
+            target.focus({ preventScroll: true })
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>
             {t('bots.groups.deleteThreadTitle', 'Delete {{name}}?', { name: title })}

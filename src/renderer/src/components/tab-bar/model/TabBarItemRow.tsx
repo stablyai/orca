@@ -1,4 +1,4 @@
-import { memo, Suspense, useState } from 'react'
+import { memo, Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
@@ -110,6 +110,7 @@ function TabBarItemRow({
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   const [deletingThreadId, setDeletingThreadId] = useState<string | null>(null)
+  const threadTabRef = useRef<HTMLDivElement | null>(null)
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
@@ -357,6 +358,7 @@ function TabBarItemRow({
           onToggleExpand={() => {}}
           canSplitTerminal={false}
           onDeleteThread={deleteThreadId ? () => setDeletingThreadId(deleteThreadId) : undefined}
+          tabRef={deleteThreadId ? threadTabRef : undefined}
           // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
           onSetCustomTitle={(_tabId, name) => {
             renameBotGroupRoom(
@@ -378,6 +380,7 @@ function TabBarItemRow({
             <LazyBotGroupThreadDeleteDialog
               group={room.group}
               threadId={deletingThreadId}
+              returnFocusRef={threadTabRef}
               onClose={() => setDeletingThreadId(null)}
             />
           </Suspense>

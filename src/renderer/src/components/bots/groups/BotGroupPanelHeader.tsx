@@ -1,6 +1,6 @@
 // The top of a group's Items tab, in a bot header's shape: the group's own picture (its sidebar row's
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -241,6 +241,7 @@ export function BotGroupPanelHeader({
   const working = membersWorking + uncounted.working
   const [managing, setManaging] = useState(false)
   const [deletingThreadId, setDeletingThreadId] = useState<string | null>(null)
+  const chatsTriggerRef = useRef<HTMLButtonElement | null>(null)
   const deleteGroup = useBotGroupDelete()
   const names = members.slice(0, NAMED).map((bot) => bot.name)
   const membersLabel =
@@ -341,6 +342,7 @@ export function BotGroupPanelHeader({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
+                ref={chatsTriggerRef}
                 variant="ghost"
                 size="inline"
                 aria-label={`${group.name} · ${chatsLabel}`}
@@ -435,6 +437,7 @@ export function BotGroupPanelHeader({
           <LazyBotGroupThreadDeleteDialog
             group={group}
             threadId={deletingThreadId}
+            returnFocusRef={chatsTriggerRef}
             onClose={() => setDeletingThreadId(null)}
           />
         </Suspense>

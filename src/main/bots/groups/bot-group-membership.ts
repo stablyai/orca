@@ -278,16 +278,33 @@ export function deleteBotGroupThread(
           held.delete(sessionId)
         }
       }
+      // Post-commit cleanup is best-effort so transient failures cannot reject a committed delete or skip later steps.
       if (deletedRemoteAskIds.length > 0 && groups.db) {
-        groups.db.botGroups.retireDeletedBotGroupThreadMail(
-          groups.db,
-          previous.id,
-          deletedRemoteAskIds
-        )
+        try {
+          groups.db.botGroups.retireDeletedBotGroupThreadMail(
+            groups.db,
+            previous.id,
+            deletedRemoteAskIds
+          )
+        } catch (error) {
+          console.warn('[bot-groups] retiring deleted thread mail failed', error)
+        }
       }
-      publishMembershipRevocation(sessionIds.map((sessionId) => ({ botId: '', sessionId })))
-      groups.changed(previous.id)
-      await closeGroupRoomTabs(groups, previous, input.threadId)
+      try {
+        publishMembershipRevocation(sessionIds.map((sessionId) => ({ botId: '', sessionId })))
+      } catch (error) {
+        console.warn('[bot-groups] publishing deleted thread membership revocation failed', error)
+      }
+      try {
+        groups.changed(previous.id)
+      } catch (error) {
+        console.warn('[bot-groups] notifying deleted thread change failed', error)
+      }
+      try {
+        await closeGroupRoomTabs(groups, previous, input.threadId)
+      } catch (error) {
+        console.warn('[bot-groups] closing deleted thread tabs failed', error)
+      }
       return next
     } finally {
       endDeletion()
