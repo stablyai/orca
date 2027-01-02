@@ -75,6 +75,7 @@
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
+1 src/main/backend/backend-wsl-move-ipc-registration.ts # one-shot move registration in the backend utility, as in main. Startup removes orphan scrollback asynchronously, each move disposes its own spool at the end
 1 src/main/backend/backend-wsl-startup.ts # one-shot backend core startup: main's WSL steps (UNC conversion, move recovery), run here when main skips its foundation
 12 src/main/backend/core-runtime-activation.ts # +1 one-shot: registerRuntimeMetadataCleanup, which only runs its delete at the end of shutdown
 2 src/main/backend/core-runtime.ts
@@ -524,7 +525,7 @@
 10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
 30 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change); rmSync became removeTreeKeepingLinkTargetsSync
 1 src/main/host/electron-speech-services.ts
-10 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
+9 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
 1 src/main/ipc/accounts/grok-accounts.ts
@@ -857,7 +858,7 @@
 5 src/main/persistence/profile-state/legacy-json/profile-state-json-acceptance.ts
 8 src/main/persistence/profile-state/legacy-json/profile-state-recovery.ts
 5 src/main/persistence/profile-state/legacy-json/profile-state-versioned-export.ts
-18 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts
+24 src/main/persistence/profile-state/offline-access/profile-state-offline-settings.ts # one-shot read-only updater settings fallback (verifyIntegrity: false) when a user checks for updates before backend settings arrive
 16 src/main/persistence/profile-state/profile-state-sqlite-authority.ts
 2 src/main/persistence/profile-state/profile-state-worker-authority.ts
 5 src/main/persistence/profile-state/recovery/profile-state-database-quarantine.ts
@@ -1492,7 +1493,7 @@
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
 4 src/main/startup/backend-connection-lifecycle.ts # moved unchanged from main-process-ready-backend.ts (12 -> 8): backend exit profile check before restart and desktop-core-owner ready/unavailable lifecycle hooks
 1 src/main/startup/backend-native-ipc.ts # Registers the same deferred diagnostic preview as normal mode. No file access at registration.
-1 src/main/startup/backend-updates.ts # Same one-shot deferred updater startup milestone as normal desktop, writes stderr only with startup diagnostics enabled.
+2 src/main/startup/backend-updates.ts # Same one-shot deferred updater startup milestone as normal desktop + lazy one-shot pre-snapshot offline updater settings read on manual Check for Updates.
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 7 src/main/startup/desktop-start-shared.ts # One-shot profile, deferred secret report, Windows install repair and AppImage preparation shared by both desktop startup paths.

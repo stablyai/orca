@@ -68,6 +68,15 @@ export function claimBotToolSignIn(key: BotToolOAuthKey): BotToolSignInFlow {
   return flow
 }
 
+/** Ends every open sign-in of a bot that moved away, also one whose code is being exchanged. */
+export function endBotToolSignIns(folder: string): void {
+  for (const [id, { controller }] of flows) {
+    if (id.startsWith(`${resolve(folder)}\0`)) {
+      controller.abort(new BotToolSignInError('cancelled'))
+    }
+  }
+}
+
 const FLOW_ERRORS = {
   timeout: 'expired',
   cancelled: 'cancelled',

@@ -22,6 +22,7 @@ import { BotLookAroundStore, lookAroundFileIo } from '../look-around/bot-look-ar
 import { botMemoryHistoryFiles, createBotMemoryHistory } from '../soul-memory/bot-memory-history'
 import { BotSalvageStore, salvageFileIo } from '../soul-memory/bot-memory-salvage-store'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import { filesHere } from './bot-moved-files'
 import type { Bot } from '#shared/bot-types'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import { webhookRuleId } from '#shared/connector-webhook-contract'
@@ -151,6 +152,7 @@ function twoComputers() {
         bots: () => (name === 'old' ? [scout] : []),
         changed: () => {}
       }),
+      sharedHooks: async () => new Set<string>(),
       webhooks: new WebhookHostService(webhookDeps)
     })
     const stores = {
@@ -239,7 +241,8 @@ it('brings the settings, with its chats and events as they are called here', asy
     ],
     itemsSeen: 1,
     itemsCleared: 0,
-    itemsSeenBy: { gus: 1 },
+    // Of an item that another bot has now: kept as it is, it would hide what comes next here.
+    itemsSeenBy: { gus: 99 },
     itemActivityMarks: { [uid]: { seen: 1 } }
   }
   const file = join(root, 'records.json')
@@ -405,9 +408,13 @@ it.each([
   // An hour that this night leaves out.
   ['at UTC', 'America/New_York', 2, 0, [2, 14, 2], [2, 14, 1], [2, 14, 7]],
   // And one that is there twice.
-  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]]
+  ['at UTC', 'America/New_York', 6, 0, [10, 7, 6], [10, 7, 5], [10, 7, 11]],
+  // One that the night over there left out, so it ran an hour later.
+  ['four hours behind', 'UTC', 2, 4 * 60, [2, 14, 7], [2, 14, 1], [2, 14, 2]],
+  // Here that day begins at 1 AM: the run stays on it.
+  ['at UTC', 'America/Havana', 0.5, 0, [2, 14, 0, 30], [2, 13, 22], [2, 14, 5, 30]]
 ] as const)(
-  'runs a daily automation that day where the old computer was %s and this one is in %s, at %i:00',
+  'runs a daily automation that day where the old computer was %s and this one is in %s, at hour %d',
   (_where, zone, hour, minutes, saved, at, due) => {
     vi.stubEnv('TZ', zone)
     onTestFinished(() => void vi.unstubAllEnvs())
@@ -420,7 +427,7 @@ it.each([
       projectId: '',
       workspaceMode: 'existing',
       timezone: 'UTC',
-      rrule: `FREQ=DAILY;BYHOUR=${hour};BYMINUTE=0`,
+      rrule: `FREQ=DAILY;BYHOUR=${Math.floor(hour)};BYMINUTE=${(hour % 1) * 60}`,
       dtstart: Date.UTC(2026, 0, 1)
     })
     const nextRunAt = Date.UTC(2027, ...saved)
@@ -434,6 +441,38 @@ it.each([
     expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, ...due))
   }
 )
+
+// Five hours behind, the first run was over there; here it would come again. The last one is not over yet.
+it.each([
+  ['0 9,15 * * 1', 20, 14.5, 15],
+  ['0 1,22 * * 1', 27, 14.5, 22],
+  ['0 9,15 * * 1', 14, 8.5, 9]
+])('keeps the same run of a day that has two: %s, saved for hour %d', (rrule, saved, at, due) => {
+  vi.stubEnv('TZ', 'UTC')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  const { store } = twoComputers().old.stores
+  const made = store.createAutomation({
+    name: 'Each Monday',
+    prompt: 'Look',
+    agentId: 'claude',
+    bot: { botId: 'scout', runsIn: 'new', resultsTo: 'none' },
+    projectId: '',
+    workspaceMode: 'existing',
+    timezone: 'UTC',
+    rrule,
+    dtstart: Date.UTC(2026, 0, 1)
+  })
+  const mondays = { ...made, nextRunAt: Date.UTC(2027, 0, 4, saved) }
+  const { automations } = reseedOffZoneNextRuns(
+    [mondays],
+    'desktop',
+    Date.UTC(2027, 0, 4, 0, at * 60),
+    {
+      [mondays.id]: 5 * 60
+    }
+  )
+  expect(automations[0]!.nextRunAt).toBe(Date.UTC(2027, 0, 4, due))
+})
 
 // Else what it found comes again, an Undo is gone, its team loses it, or an accepted call never runs.
 it('brings what lies in files of its own, and runs the calls its webhooks took', async () => {
@@ -491,7 +530,8 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   const theirs = { ...call('theirs'), hookId: robins.hookId, automationId: 'robins' }
   here.stores.webhooks.putMoved(
     { hooks: [robins], calls: [{ ...theirs, state: 'received', updatedAt: 1 }] },
-    root
+    root,
+    'earlier'
   )
   here.coming.add('scout')
   const { live } = await writeMovedRecords(
@@ -526,6 +566,10 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   expect(await salvaged.get('scout')).toEqual(sent.files.salvage)
   expect(Object.keys(sent.files.salvage.sources)).toHaveLength(1)
   expect(here.stores.shareRoles.teamOf('scout')).toEqual(team)
+  // It comes back without a team, and this file still has the one of its last stay.
+  const alone = { ...sent.files, team: undefined, webhooks: undefined }
+  await filesHere(here.stores, 'scout', alone, root, 'later')
+  expect(here.stores.shareRoles.teamOf('scout')).toBeUndefined()
   const taken = ledgerOf(here)
   expect(taken.hooks()).toMatchObject([{ hookId, botId: 'scout' }])
   expect(taken.call(callId)?.file).toBe(join(root, 'webhook-calls', `${callId}.untrusted.json`))
@@ -555,14 +599,26 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
   const without = { ...here.stores, webhooks: null }
   const decided = writeMovedRecords(without, move, file, {}, here.home.id, here.uploads)
   await expect(decided).rejects.toThrow('invalid')
-  here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root)
+  here.stores.webhooks.putMoved({ hooks: [robins], calls: [] }, root, 'earlier')
   await refused({ hooks: [{ ...robins, botId: 'scout' }], calls: [] })
+  // The same move writes them again: a call that came here in between was confirmed, and stays.
+  const late = { ...hook, hookId: 'wh_eeeeeeeeeeeeeeee', botId: 'scout' }
+  const callsAfter = (name: string, moveId: string) => {
+    const taken = { ...call(name), hookId: late.hookId, state: 'received' as const, updatedAt: 1 }
+    here.stores.webhooks.putMoved({ hooks: [late], calls: [taken] }, root, moveId)
+    return ledgerOf(here)
+      .calls()
+      .filter((each) => each.hookId === late.hookId)
+  }
+  expect(callsAfter('first', 'one')).toHaveLength(1)
+  expect(callsAfter('second', 'one')).toHaveLength(2)
+  expect(callsAfter('third', 'two')).toHaveLength(1)
   here.signedIn.as = null
   await refused(its)
   here.coming.add('scout')
   await here.stores.webhooks.start()
   here.coming.clear()
-  expect(() => here.stores.webhooks.putMoved(its, root)).toThrow('unreadable')
+  expect(() => here.stores.webhooks.putMoved(its, root, 'earlier')).toThrow('unreadable')
   // A call for its automation that came by another bot's hook, and hasn't run.
   const shared = { ...call('shared'), hookId: 'wh_bbbbbbbbbbbbbbbb', automationId: 'routed' }
   old.stores.webhooks.putMoved(
@@ -580,7 +636,8 @@ it('brings what lies in files of its own, and runs the calls its webhooks took',
         }
       ]
     },
-    root
+    root,
+    'earlier'
   )
   expect(old.stores.webhooks.moving('scout', new Set(['routed']))).toBe('waits')
   expect(old.stores.webhooks.moving('scout', new Set(['auto']))).toMatchObject({ calls: [{}, {}] })
@@ -623,7 +680,8 @@ it.each([
       hooks: [{ hookId, automationId: 'auto', botId: 'scout', epoch: 1, state: 'live' }],
       calls: []
     },
-    root
+    root,
+    'earlier'
   )
   const read = (stores: typeof old.stores) => readMovingRecords(stores, bot, root, [], old.uploads)
   const file = join(root, 'records.json')

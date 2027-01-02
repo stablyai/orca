@@ -19,6 +19,7 @@ export type UpdaterSettingsSource = {
   getUpdateDelayDays?: () => number
   getAutomaticUpdateMode?: () => AutomaticUpdateMode
   getAutomaticUpdates?: () => boolean
+  areAutomaticUpdatesKnown?: () => boolean
   installMode?: UpdateInstallMode
 }
 
@@ -69,6 +70,10 @@ export class UpdaterSettings {
     return isTeamUpdatesDisabled(this.teamPolicy(), app.getVersion())
   }
 
+  areAutomaticUpdatesKnown(): boolean {
+    return this.source.areAutomaticUpdatesKnown?.() ?? true
+  }
+
   areBackgroundChecksEnabled(): boolean {
     return this.effectiveMode() !== 'off'
   }
@@ -98,7 +103,7 @@ export class UpdaterSettings {
   private effectiveMode(): AutomaticUpdateMode {
     const team = this.teamPolicy()
     const currentVersion = app.getVersion()
-    if (isTeamUpdatesDisabled(team, currentVersion)) {
+    if (isTeamUpdatesDisabled(team, currentVersion) || !this.areAutomaticUpdatesKnown()) {
       return 'off'
     }
     const localMode =

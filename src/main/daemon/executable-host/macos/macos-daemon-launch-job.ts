@@ -27,6 +27,7 @@ export type MacDaemonLaunchOptions = Omit<
 > & {
   runtimeDir: string
   recovery?: MacRecoveryApproval
+  onProgress?: (stage: string) => void
   macLaunchdLabelSuffix?: string
   stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'

@@ -1,9 +1,10 @@
 // A moving bot's items as rows: read on the old computer, written in one transaction on the new one. Uids
 // stay. Numbers and event ids are counted per computer: an item has the number it had here before, else
 // keeps its own where that is above all here, else gets the next. Every event id goes up by one fixed
-// amount. What people and agents wrote stays as it is: item_old_numbers says what its numbers named
-// (BotItemsTables.byNumber).
-import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+// amount. A link to an item gets that item's number here, and is dropped where that item stayed. What people
+// and agents wrote stays as it is: item_old_numbers says what its numbers named (BotItemsTables.byNumber).
+import { BOT_ITEM_LIMITS, botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import { BOT_ITEM_ASK_LIMITS } from '#shared/bots/items/bot-item-ask'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { reconcileSlackIntents } from './bot-item-slack-intents'
@@ -36,6 +37,15 @@ const TABLES: Record<Table, { of: string; json: string[]; events: string[] }> = 
 const NAMES = Object.keys(TABLES) as Table[]
 /** What names a chat or the computer, as a column and in the JSON; no other text is ever changed for one. */
 const IDS = 'chat_id root_chat_id chatId rootChatId hostId sessionId askedInConversation'.split(' ')
+/** What a comment says and where its pictures lie, and what a question says: the most that is read of each. */
+const SAID: Readonly<Record<string, number>> = {
+  text: Infinity,
+  path: Infinity,
+  context: BOT_ITEM_LIMITS.text,
+  prompt: BOT_ITEM_ASK_LIMITS.prompt,
+  label: BOT_ITEM_ASK_LIMITS.label,
+  detail: BOT_ITEM_ASK_LIMITS.detail
+}
 /** Numbers in the JSON that name an event; `ask` is a card's question. */
 const JSON_EVENTS = ['ownerEventId', 'scannedEventId', 'ask']
 
@@ -150,13 +160,16 @@ export function writeMovedItems(
   const eventHere = (id: number) => (id > 0 ? id + events : id)
   const names = new Map(Object.entries(uploads?.from.names ?? {}))
   const files = uploads && { ...uploads.from, names, ids: movedUploadIds(moveId, names.keys()) }
+  /** An item that stayed has no number here, and its old one is another item's. */
+  const itemHere = (ref: string) => (Object.hasOwn(numbers, ref) ? String(numbers[ref]) : null)
   const textHere = (key: string, text: string) => {
     if (IDS.includes(key)) {
       return Object.hasOwn(ids, text) ? ids[text]! : text
     }
-    // A comment's words and its pictures, and what a question says around itself.
-    if (files && ['text', 'path', 'context'].includes(key)) {
-      return moveText(text, files, uploads.to, key === 'path')
+    if (files && Object.hasOwn(SAID, key)) {
+      const here = moveText(text, files, uploads.to, key === 'path')
+      // With a longer folder name here: better an old path than a question without its answers.
+      return here.length > SAID[key]! ? text : here
     }
     const event = key === 'answers' ? parseBotItemEventId(text) : null
     return event === null ? text : botItemEventId(eventHere(event))
@@ -167,6 +180,13 @@ export function writeMovedItems(
     }
     if (typeof value === 'number') {
       return JSON_EVENTS.includes(key) ? eventHere(value) : value
+    }
+    if (Array.isArray(value) && key === 'links') {
+      return value.flatMap((link) => {
+        const ref = /^item:(.+)$/.exec(String(link))?.[1]
+        const here = ref === undefined ? null : itemHere(ref)
+        return ref === undefined ? [inJson(link, key)] : here === null ? [] : [`item:${here}`]
+      })
     }
     if (Array.isArray(value)) {
       return value.map((each) => inJson(each, key))
@@ -188,7 +208,13 @@ export function writeMovedItems(
       : textHere(column, value)
   }
   for (const table of NAMES) {
-    for (const row of rows[table]) {
+    for (const sentRow of rows[table]) {
+      const isOfItem = table === 'item_links' && sentRow.kind === 'item'
+      const ref = isOfItem ? itemHere(String(sentRow.ref)) : sentRow.ref
+      if (isOfItem && ref === null) {
+        continue
+      }
+      const row = isOfItem ? { ...sentRow, ref: ref! } : sentRow
       const columns = Object.keys(row)
       // A file linked by its full path and by its place in the home is one link now.
       const twice = table === 'item_links' ? ' ON CONFLICT DO NOTHING' : ''
