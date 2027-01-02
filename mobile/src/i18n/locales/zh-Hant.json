@@ -1030,7 +1030,11 @@
       "switchAccount": "切換帳戶",
       "accounts": "帳戶",
       "accountUnavailable": "此聊天無法移到其他帳戶。請改為交接給其他代理程式。",
-      "metaReset": "已重設",
+      "sessionHasReset": "{{agent}} 的工作階段上限已重設",
+      "weeklyHasReset": "{{agent}} 的每週上限已重設",
+      "weeklyModelHasReset": "{{agent}} 的模型每週上限已重設",
+      "creditsHasReset": "{{agent}} 的額外用量上限已重設",
+      "limitHasReset": "{{agent}} 的上限已重設",
       "metaResets": "{{time}} 重設",
       "metaLimitedAccount": "{{account}} · {{time}}",
       "autoContinue": "自動繼續",
@@ -1220,7 +1224,9 @@
     },
     "selectionQuote": {
       "action": "引用",
-      "hint": "將所選文字作為引用加入訊息"
+      "hint": "將所選文字作為引用加入訊息",
+      "reply": "回覆",
+      "replyHint": "在訊息中引用所選文字並開啟鍵盤"
     },
     "botCards": {
       "step": {
@@ -5081,7 +5087,7 @@
       "historyUnusable": "無法載入此聊天。",
       "hostReconciling": "Orca 重啟後仍在檢查此聊天。",
       "messageNotSaved": "無法儲存你的訊息。",
-      "messageTooLarge": "已超過每則訊息 256 KB 的上限。",
+      "messageTooLarge": "訊息過長。",
       "messagesUnsettled": "你之前傳送的一則訊息尚未確認。",
       "notAvailable": "此聊天中無法使用此功能。",
       "notDoneAnswer": "你的回答未傳送。",
@@ -5116,7 +5122,7 @@
       "savedByNewerOrca": "這些聊天由更新版本的 Orca 儲存。",
       "sendOutcomeLost": "Orca 無法確認你的訊息已送達代理程式。請檢視聊天，如有需要請重新傳送。",
       "settleEarlierMessage": "請等待之前的訊息送達，或重試該訊息。",
-      "shortenMessage": "請縮短或分割內容後再重新傳送。",
+      "shortenMessage": "請縮短或分割。",
       "shrinkQueue": "請刪除一則排隊的訊息，或等待其送達，然後重試。",
       "startNewChat": "請開始新的聊天以繼續。",
       "terminalAgentHoldsChat": "此聊天仍在終端機代理程式中開啟。",
@@ -7050,6 +7056,10 @@
       "discardChangesMessage": "對此自動化所做的未儲存編輯將會遺失。",
       "discard": "捨棄",
       "keepEditing": "繼續編輯",
+      "replaceUnsavedEditsTitle": "取代未儲存的編輯？",
+      "replaceUnsavedEditsMessage": "「{{name}}」已建立，且有其他未儲存的編輯。開啟新的草稿將會取代衝突的編輯。",
+      "replaceEdits": "取代編輯",
+      "openExistingEdits": "開啟現有編輯",
       "on": "開啟",
       "repeats": "重複",
       "moreActions": "更多操作",
@@ -10483,6 +10493,7 @@
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",
+      "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
     "newAgentChatUnavailable": "無法使用",

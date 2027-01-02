@@ -863,6 +863,10 @@
       "agentStatusHooks": {
         "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
       },
+      "codexAppVisibility": {
+        "title": "Ocultar los chats de Codex en la app de ChatGPT",
+        "description": "Los nuevos chats de Codex no aparecen en las listas de chats de las apps de Codex y ChatGPT, como ya ocurre con los de bots y workers. Requiere Codex 0.169 o posterior."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -24127,7 +24131,11 @@
         "titleLimitHit": "Límite de la cuenta alcanzado",
         "titleModelLimitHit": "Límite de {{model}} alcanzado",
         "titleUnnamedModelLimitHit": "Límite del modelo alcanzado",
-        "titleIsBack": "{{agent}} vuelve a estar disponible",
+        "titleSessionReset": "{{agent}}: límite de sesión restablecido",
+        "titleWeeklyReset": "{{agent}}: límite semanal restablecido",
+        "titleWeeklyModelReset": "{{agent}}: límite semanal del modelo restablecido",
+        "titleCreditsReset": "{{agent}}: límite de uso adicional restablecido",
+        "titleLimitReset": "{{agent}}: límite restablecido",
         "backAt": "Disponible a las {{time}}",
         "backOn": "Disponible: {{time}}",
         "autoAt": "Auto a las {{time}}",
@@ -25581,7 +25589,11 @@
         "bareGitHubReferencesCopy": "Abre los issues y pull requests del proyecto. owner/repo#123 y las URL completas siempre siguen enlazados.",
         "bareGitHubReferencesSearchNumber": "número de issue",
         "bareGitHubReferencesSearchAutolink": "enlace automático",
-        "bareGitHubReferencesSearchPreview": "vista previa"
+        "bareGitHubReferencesSearchPreview": "vista previa",
+        "promptHistoryTitle": "Historial de prompts",
+        "promptHistoryCopy": "Guarda en este dispositivo tus últimos 50 prompts de chats nuevos. Al desactivarlo, se eliminan.",
+        "promptHistorySearchRecent": "prompts recientes",
+        "promptHistorySearchPrivacy": "privacidad"
       },
       "TerminalInteraction": {
         "animateSplits": "Animar las divisiones de terminal",
@@ -37661,6 +37673,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Paquetes de idioma oficiales",
     "orcaOfficial": "Oficial de Orca",
     "search": "Buscar idiomas",
     "searchPlaceholder": "Buscar idiomas",
@@ -38949,7 +38962,23 @@
       "notSent": "Orca en {{host}} está actualizado, pero tu tarea no se envió. Revisa las opciones debajo de la tarea y luego envíala."
     },
     "alwaysStartNew": "¿Empezar siempre en un nuevo espacio de trabajo?",
-    "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?"
+    "alwaysStartLast": "¿Empezar siempre en el último espacio de trabajo?",
+    "promptHistory": {
+      "clear": "Borrar historial de prompts",
+      "turnOff": "Desactivar historial de prompts",
+      "label": "Prompts recientes",
+      "search": "Buscar prompts recientes",
+      "noMatches": "No hay prompts que coincidan",
+      "copy": "Copiar prompt",
+      "remove": "Quitar del historial",
+      "cleared": "Historial de prompts borrado",
+      "undo": "Deshacer",
+      "turnedOff": "El historial de prompts está desactivado",
+      "turnedOffDetail": "Se eliminaron los prompts guardados. Vuelve a activarlo en Ajustes > Chat y voz > Interfaz de chat.",
+      "options": "Opciones del historial de prompts",
+      "changeFailed": "No se pudo cambiar el historial de prompts",
+      "removed": "Prompt quitado del historial"
+    }
   },
   "tabMove": {
     "busy": "Esta pestaña aún se está iniciando. Inténtalo de nuevo en un momento.",
