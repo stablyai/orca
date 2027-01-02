@@ -48,7 +48,7 @@ import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { handoffMailbox } from '../../../../orchestration/dock/worker-dock-delegations'
 import { statusNoteInstead } from './bot-status-note'
-import { assertOwnGroupSeat, groupRequestChat } from './bot-group-request-chat'
+import { assertOwnGroupSeat, groupRequestChat, isOwnOwnerChat } from './bot-group-request-chat'
 import type { SendBotRequestArgs, SendParamsInput } from './bot-request-send-args'
 
 export type BotSendReceipt = OrchestrationSendResult | OrchestrationUnsentResult
@@ -155,6 +155,7 @@ async function admitBotRequestMail(
     }
     return { bot, purpose: params.type }
   }
+  const ownChat = isOwnOwnerChat(args)
   const namesOtherChat = toOtherChat(receiving, acting.sessionId)
   const { bot: target, purpose } = check(namesOtherChat)
   // Lets the asking worker's turn stop wait for the bot's answer.
@@ -164,8 +165,7 @@ async function admitBotRequestMail(
       : undefined
   const room = await loadGroupMember(runtime, acting.sessionId)
   const groupScope = room && (await room.groups.peerScope(room.sessionId, target.id, acting.turn))
-  const landsIn = groupRequestChat(groupScope, args, target.name)
-  // In a group the request lands in the target's chat in the room: the sending chat when it names itself.
+  const landsIn = groupRequestChat(groupScope, args, ownChat)
   const landsInOtherChat = groupScope ? landsIn !== acting.sessionId : namesOtherChat
   if (groupScope) {
     check(landsInOtherChat)
@@ -177,13 +177,14 @@ async function admitBotRequestMail(
   const record: BotRequestRecord = {
     ...(groupScope
       ? {
-          group: {
+          [ownChat ? 'askedInRoom' : 'group']: {
             id: groupScope.group.id,
             rootRequestId: groupScope.rootRequestId,
             rootSequence: groupScope.rootSequence,
             sourceSessionId: groupScope.source.sessionId,
             targetSessionId: groupScope.target.sessionId
-          }
+          },
+          ...(ownChat ? { cardless: true as const } : {})
         }
       : {}),
     ...(item ? { item: item.uid } : {}),
@@ -276,6 +277,12 @@ async function admitBotRequestMail(
     // The bot may have been paused or removed while the Chat was found.
     check(landsInOtherChat)
     room?.groups.assertPeerScope(groupScope)
+    if (ownChat && !isOwnOwnerChat(args)) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'That is no longer your own owner chat. Nothing was sent.'
+      )
+    }
     const mail = {
       id: messageId,
       from: args.from,
@@ -327,7 +334,7 @@ async function admitBotRequestMail(
       release: () => db.botRequests.releaseBotRequest(messageId)
     })
   }
-  if (groupScope) {
+  if (groupScope && !ownChat) {
     const { sessionId } = groupScope.target
     const { sent, receipt } = admit(sessionAddress(sessionId))
     // Read only after the receiver is woken, so never for a caller that wakes it later; an unreadable
@@ -349,8 +356,8 @@ async function admitBotRequestMail(
       args.homeOnceClosed === true &&
       receiving.chat !== null &&
       botChatMailReachNow(runtime, target, receiving.chat).kind === 'closed'
-    if (!closedToHome) {
-      return admit(args.to, false, held).receipt
+    if (ownChat || !closedToHome) {
+      return admit(ownChat && landsIn ? sessionAddress(landsIn) : args.to, false, held).receipt
     }
   }
   // Held through the store, so a new Chat can't retire it before mailing; a teammate's goes to their Home.

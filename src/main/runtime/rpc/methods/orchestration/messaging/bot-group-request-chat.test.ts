@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
+import { botRequestRecord } from './bot-request-record'
 import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
 import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
+  caller,
   DOCS_CHAT,
   RANGER_CHAT,
   RANGER_THREAD,
@@ -83,7 +85,7 @@ describe('mail to a room member from outside the room', () => {
     mail = setupBotMail(harness)
     sessionsOf.ranger = [...fixtureSessions.ranger, RANGER_A1]
     seats[RANGER_A1] = 'ranger'
-    peerScope.mockClear()
+    peerScope.mockReset()
   })
   afterEach(() => {
     Object.assign(sessionsOf, fixtureSessions)
@@ -106,7 +108,7 @@ describe('mail to a room member from outside the room', () => {
     expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
-  it("is refused from a teammate's chat of the same shared bot", async () => {
+  const shareRanger = () => {
     mail.bots[0]!.shares = [
       {
         kind: 'account',
@@ -118,6 +120,8 @@ describe('mail to a room member from outside the room', () => {
         acceptedAt: 2
       }
     ]
+  }
+  const giveThreadToTeammate = () =>
     mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
       actsFor: [
         {
@@ -130,7 +134,172 @@ describe('mail to a room member from outside the room', () => {
         }
       ]
     })
+
+  it("is refused from a teammate's chat of the same shared bot", async () => {
+    shareRanger()
+    giveThreadToTeammate()
     await expect(toSeat(RANGER_THREAD)).rejects.toThrow(/own chats with its owner/)
+    expect(requests()).toEqual([])
+  })
+
+  const fromSeat = (chat: string, type = 'question', to = 'bot:Ranger') =>
+    mail.sent(RANGER_A1, { type, body: 'Check this', to, chat })
+  const ownScope = () => {
+    const member = { botId: 'ranger', sessionId: RANGER_A1 }
+    return {
+      group: { id: 'group-1' },
+      source: member,
+      target: member,
+      rootRequestId: 'root',
+      rootSequence: 1,
+      operationId: 'op-1',
+      originalHumanInstruction: 'Original room instruction'
+    }
+  }
+  it('refuses a direct Home address without --chat, storing nothing', async () => {
+    peerScope.mockResolvedValue(ownScope())
+    journals[RANGER_A1] = [message('ask')]
+    await expect(
+      mail.send(RANGER_A1, { to: `orca_session_id:${RANGER_CHAT}`, type: 'question' })
+    ).rejects.toThrow(/own bot's chats with its owner/)
+    expect(requests()).toEqual([])
+    expect(mail.db.db.prepare('SELECT id FROM messages').all()).toEqual([])
+  })
+
+  it.each(['send', 'reply'])(
+    'refuses a Slack member chat on %s even without a linked account',
+    async (action) => {
+      peerScope.mockResolvedValue(ownScope())
+      journals[RANGER_A1] = [message('ask')]
+      mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
+        actsFor: [
+          { kind: 'person', source: 'slack', userId: 'U_MEMBER', workspaceId: 'T1', role: 'member' }
+        ]
+      })
+      if (action === 'send') {
+        await expect(fromSeat(RANGER_THREAD)).rejects.toThrow(/own bot's chats with its owner/)
+        expect(requests()).toEqual([])
+        return
+      }
+      const { message: sent } = await fromSeat(RANGER_CHAT)
+      await expect(
+        mail.reply(RANGER_THREAD, { id: sent.id, body: 'Not mine' })
+      ).rejects.toMatchObject({
+        code: 'bot_reply_not_yours'
+      })
+      expect(mail.db.db.prepare('SELECT id FROM messages WHERE reply_to = ?').all(sent.id)).toEqual(
+        []
+      )
+      const answer = await mail.reply(RANGER_CHAT, { id: sent.id, body: 'Ready' })
+      expect(answer).toMatchObject({ message: { to_handle: `orca_session_id:${RANGER_A1}` } })
+    }
+  )
+
+  it.each(['question', 'handoff'])(
+    'sends a %s to the named owner chat, not the seat',
+    async (type) => {
+      peerScope.mockResolvedValueOnce(ownScope())
+      journals[RANGER_A1] = [message('ask')]
+      const { message: sent } = await fromSeat(RANGER_CHAT, type)
+      expect(mail.db.inbox.getMessageById(sent.id)?.to_handle).toBe(
+        `orca_session_id:${RANGER_CHAT}`
+      )
+      expect(botRequestRecord(mail.db, sent.id)).toMatchObject({
+        fromBotId: 'ranger',
+        toBotId: 'ranger',
+        purpose: type,
+        cardless: true,
+        askedInRoom: {
+          id: 'group-1',
+          rootRequestId: 'root',
+          rootSequence: 1,
+          sourceSessionId: RANGER_A1,
+          targetSessionId: RANGER_A1
+        }
+      })
+      journals[RANGER_CHAT] = [
+        message('home-turn', {
+          from: {
+            sessionId: RANGER_A1,
+            orchestration: { message: 'mail-notice', messages: [{ messageId: sent.id }] }
+          }
+        })
+      ]
+      const child = await mail.sent(RANGER_CHAT, {
+        to: 'bot:Docs',
+        type: 'question',
+        body: 'Can you check?'
+      })
+      expect(botRequestRecord(mail.db, child.message.id)).toMatchObject({
+        answersRequest: sent.id,
+        toBotId: 'docs'
+      })
+      await mail.reply(DOCS_CHAT, { id: child.message.id, body: 'Checked' })
+      const answer = await mail.reply(RANGER_CHAT, { id: sent.id, body: 'Ready' })
+      expect(answer).toMatchObject({ message: { to_handle: `orca_session_id:${RANGER_A1}` } })
+      expect(mail.db.inbox.getMessageById(sent.id)?.read).toBe(1)
+    }
+  )
+
+  it('only owner chats can reply to a request from a room seat', async () => {
+    shareRanger()
+    giveThreadToTeammate()
+    peerScope.mockResolvedValueOnce(ownScope())
+    journals[RANGER_A1] = [message('ask')]
+    const { message: sent } = await fromSeat(RANGER_CHAT)
+    const seat = `orca_session_id:${RANGER_A1}`
+
+    await expect(
+      mail.reply(RANGER_THREAD, { id: sent.id, body: 'Not mine' })
+    ).rejects.toMatchObject({
+      code: 'bot_reply_not_yours'
+    })
+    expect(mail.db.db.prepare('SELECT id FROM messages WHERE reply_to = ?').all(sent.id)).toEqual(
+      []
+    )
+    const arrived = vi.mocked(mail.runtime.parts.mail.notifyMessageArrived)
+    expect(arrived.mock.calls.some(([to]) => to === seat)).toBe(false)
+
+    const answer = await mail.reply(RANGER_CHAT, { id: sent.id, body: 'Ready' })
+    expect(answer).toMatchObject({ message: { to_handle: seat } })
+  })
+
+  it('refuses a teammate chat and rechecks ownership after the room turn is read', async () => {
+    shareRanger()
+    peerScope
+      .mockImplementationOnce(() => {
+        giveThreadToTeammate()
+        return ownScope()
+      })
+      .mockResolvedValueOnce(ownScope())
+    await expect(fromSeat(RANGER_THREAD)).rejects.toThrow(/no longer your own owner chat/)
+    expect(requests()).toEqual([])
+    await expect(fromSeat(RANGER_THREAD)).rejects.toThrow(/own bot's chats with its owner/)
+    expect(requests()).toEqual([])
+  })
+
+  it('leaves no mail for a new chat, another seat, a peer’s Home or a paired sender', async () => {
+    const other = 'bot-group-member-ranger-b1'
+    sessionsOf.ranger!.push(other)
+    peerScope.mockResolvedValue(ownScope())
+    await expect(fromSeat('new')).rejects.toThrow(/--chat new/)
+    await expect(fromSeat(other)).rejects.toThrow(/own bot's chats with its owner/)
+    await expect(fromSeat(DOCS_CHAT, 'question', 'bot:Docs')).rejects.toThrow(
+      /own bot's chats with its owner/
+    )
+    await expect(
+      harness.call(
+        'orchestration.send',
+        {
+          from: `orca_session_id:${RANGER_A1}`,
+          to: 'bot:Ranger',
+          chat: RANGER_CHAT,
+          subject: 'Check this',
+          type: 'question'
+        },
+        { runtime: mail.runtime, orchestrationCaller: caller(RANGER_A1), pairedDeviceId: 'paired' }
+      )
+    ).rejects.toThrow()
     expect(requests()).toEqual([])
   })
 

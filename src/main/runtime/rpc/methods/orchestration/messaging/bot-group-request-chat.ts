@@ -1,22 +1,64 @@
-// A group member's request lands in the target's chat in the sender's group, never another chat.
+// A group member can reach its own owner chats, but another bot only in the same room.
 import type { GroupPeerScope } from '../../../../../bots/groups/bot-group-peer-requests'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { loadedBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
-import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
-import { toOtherChat } from './bot-chat-self-mail'
+import {
+  botHomeOfChat,
+  readBotConversationActsFor
+} from '../../../../../bots/access/bot-conversation-acts-for'
+import { actsForOwner } from '#shared/bots/access/bot-acts-for'
 import type { ReceivingBot } from './bot-recipient'
+import type { SendBotRequestArgs } from './bot-request-send-args'
+import { isStructuredWorkerSession } from '../../../../orchestration/addressing/orchestration-party'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { toOtherChat } from './bot-chat-self-mail'
 
-/** The chat a request lands in: the chat it names (null: none), or for a group member the target's
- *  chat in its group. Refuses `--chat new` there, and a chat the sender named (by `--chat` or address)
- *  other than that one. A chat picked for the sender (`--item`'s, a maker comment's) still goes to
- *  the group. */
+/** Only a seat itself may explicitly name another of its bot's chats with its owner. */
+export function isOwnOwnerChat(args: SendBotRequestArgs): boolean {
+  const { runtime, db, acting, receiving, params } = args
+  const { chat } = receiving
+  if (
+    !chat ||
+    !params.chat ||
+    args.chatPicked ||
+    isBotGroupMemberSession(chat) ||
+    !isBotGroupMemberSession(acting.sessionId) ||
+    acting.bot?.id !== receiving.bot.id ||
+    acting.worker ||
+    args.pairedDevice ||
+    args.pairedSender ||
+    (params.type !== 'question' && params.type !== 'handoff')
+  ) {
+    return false
+  }
+  const bot = botOfSession(runtime.parts.bots.records, chat)
+  return bot?.id === acting.bot.id && isOwnerChat(runtime, db, bot, chat)
+}
+
+export function isOwnerChat(
+  runtime: OrcaRuntimeService,
+  db: SendBotRequestArgs['db'],
+  bot: ReceivingBot['bot'],
+  chat: NonNullable<ReceivingBot['chat']>
+): boolean {
+  const root = canonicalOrcaSessionId(chat)
+  if (isBotGroupMemberSession(root) || isStructuredWorkerSession(chat, db)) {
+    return false
+  }
+  const recorded = readBotConversationActsFor(runtime, root, db)
+  return (
+    (!recorded || actsForOwner(recorded.actsFor)) && botHomeOfChat(runtime, bot, chat) === 'owner'
+  )
+}
+
+/** A chat picked for the sender (an item's or a maker comment's) still goes to the group. */
 export function groupRequestChat(
-  groupScope: Pick<GroupPeerScope, 'target'> | null,
-  { receiving, chatPicked }: { receiving: ReceivingBot; chatPicked?: boolean },
-  targetName: string
+  groupScope: Pick<GroupPeerScope, 'source' | 'target'> | null,
+  { receiving, chatPicked }: SendBotRequestArgs,
+  ownChat: boolean
 ): string | null {
   if (!groupScope) {
     return receiving.chat
@@ -27,11 +69,17 @@ export function groupRequestChat(
       "A group's bots answer in the group's own chats, so send it again without --chat new."
     )
   }
-  // The named chat is one of the target's, so any chat but its group member session is outside.
+  if (
+    ownChat &&
+    groupScope.source.sessionId === groupScope.target.sessionId &&
+    groupScope.source.botId === receiving.bot.id
+  ) {
+    return receiving.chat
+  }
   if (receiving.chat && !chatPicked && toOtherChat(receiving, groupScope.target.sessionId)) {
     throw new OrchestrationError(
       'invalid_argument',
-      `That chat is ${targetName}'s outside this room, and from here only ${targetName}'s chat in this room can be reached. Nothing was sent.`
+      "From this room you can reach its members' seats, or ask or hand off to your own bot's chats with its owner. Nothing was sent."
     )
   }
   return groupScope.target.sessionId

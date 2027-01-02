@@ -15,6 +15,8 @@ import {
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
+import { isOwnerChat } from './bot-group-request-chat'
+import { parseBotRequestRecord } from './bot-request-record'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { assertDispatchMailboxDeliverable, resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
@@ -84,10 +86,15 @@ function refusedReplyFollowUp(
   const senderSession = parseOrcaSessionAddress(original.from_handle)
   const senderBot = senderSession ? botOfSession(runtime.parts.bots.records, senderSession) : null
   if (request) {
-    const replierBot = replier.sessionId
-      ? botOfSession(runtime.parts.bots.records, replier.sessionId)
-      : null
-    if (replierBot?.id === request.to_bot_id) {
+    const { sessionId } = replier
+    const replierBot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
+    if (
+      replierBot?.id === request.to_bot_id &&
+      (!parseBotRequestRecord(request)?.askedInRoom ||
+        (sessionId &&
+          isOrcaSessionId(sessionId) &&
+          isOwnerChat(runtime, db, replierBot, sessionId)))
+    ) {
       return null
     }
   } else if (senderBot) {

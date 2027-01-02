@@ -11,6 +11,7 @@ import {
 import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { readMessageSenderDispatch } from '../../runtime/orchestration/db/messages/message-sender-dispatch'
+import { parsePayload } from '../../runtime/orchestration/workers/turn-stops/chat-worker-usage-limit-stall-report'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
@@ -104,10 +105,14 @@ function operationRoot(
       }
 }
 
-function requestScope(request: { record: string }): BotGroupPeerScope | null {
+function requestScope(request: { record: string }, noticeOnly = false): BotGroupPeerScope | null {
   const parsed: unknown = JSON.parse(request.record)
+  if (typeof parsed !== 'object' || !parsed) {
+    return null
+  }
+  const group = !noticeOnly && 'group' in parsed ? parsed.group : null
   const scope = BotGroupPeerScopeSchema.safeParse(
-    typeof parsed === 'object' && parsed !== null && 'group' in parsed ? parsed.group : null
+    group ?? ('askedInRoom' in parsed ? parsed.askedInRoom : null)
   )
   return scope.success ? scope.data : null
 }
@@ -141,20 +146,37 @@ export function mailRoot(
   }
   const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const direct = db.botRequests.getBotRequest(mail.id)
+  // Only a scoped reply can override the thread's opener.
+  const repliedTo =
+    !direct && mail.reply_to && mail.reply_to !== mail.thread_id
+      ? db.botRequests.getBotRequest(mail.reply_to)
+      : undefined
+  const replyScope = repliedTo && requestScope(repliedTo)
   const request =
-    direct ?? (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
+    direct ??
+    (!replyScope && mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
+  const scope = replyScope ?? (request && requestScope(request))
+  if (scope) {
+    const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
+    return operationId ? { ...scope, operationId } : scope
+  }
   if (request) {
-    const scope = requestScope(request)
-    if (scope) {
-      const operationId = groups.store.peerMailOperation(mail.id) ?? peerAskTurn(groups, mail)
-      return operationId ? { ...scope, operationId } : scope
-    }
     // Only the bot's own other chats send it unscoped requests; a reply on that thread must too.
     const fromOwnChat =
       request.from_bot_id === member.botId &&
       request.to_bot_id === member.botId &&
       (direct !== undefined || sentByOwnOtherChat(groups, member, mail.from_handle))
     return fromOwnChat ? ownRequest(groups, groupId, member, mail.id, 'chat') : null
+  }
+  // Pending notices have no thread or reply id. The ownership page omits their payload.
+  if (!mail.thread_id && !mail.reply_to) {
+    const about = parsePayload(db.inbox.getMessageById(mail.id)?.payload ?? null)?.aboutRequest
+    const asked = typeof about === 'string' ? db.botRequests.getBotRequest(about) : undefined
+    const notice = asked && requestScope(asked, true)
+    if (typeof about === 'string' && notice?.sourceSessionId === member.sessionId) {
+      const operationId = groups.store.peerMailOperation(about)
+      return operationId ? { ...notice, operationId } : notice
+    }
   }
   const peerOperationId = peerAskTurn(groups, mail)
   if (peerOperationId) {
