@@ -3,6 +3,7 @@ import { keptRunningProviderRelayPid } from '../../../../provider-relay/provider
 import { sharesToolProcess } from '../../../../agent-acp/acp-launch-registry'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { SETTLED_DISPATCH_STATES } from '../../db/lifecycle-transition'
 import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
@@ -55,12 +56,22 @@ export function refuseChatOnComputersGitHub(sessionId: string, dispatchId: strin
 /** Whether the agent of a chat that starts now is such a worker's, whose task is still open; after that
  *  the chat is its person's. */
 export function chatStartsWithoutGitHub(db: OrchestrationDb, sessionId: string): boolean {
+  const dispatch = newestTaskOf(db, sessionId)
+  return (
+    dispatch !== undefined && dispatchWithoutGitHub(db, dispatch.id) && dispatchReadsMail(dispatch)
+  )
+}
+
+/** Whether the chat had a task and its newest one has ended. By its final status alone: a bot that can't
+ *  be found, as while bots are off, says nothing about it, and a worker asked to stop may still run. */
+export function chatTaskHasEnded(db: OrchestrationDb, sessionId: string): boolean {
+  const dispatch = newestTaskOf(db, sessionId)
+  return dispatch !== undefined && SETTLED_DISPATCH_STATES.has(dispatch.status)
+}
+
+function newestTaskOf(db: OrchestrationDb, sessionId: string) {
   const id = isOrcaSessionId(sessionId)
     ? db.dispatchBriefs.workerChatDispatch(canonicalOrcaSessionId(sessionId))
     : null
-  const dispatch = id ? db.dispatches.getDispatchContextById(id) : undefined
-  if (dispatch === undefined || !dispatchWithoutGitHub(db, id)) {
-    return false
-  }
-  return dispatchReadsMail(dispatch)
+  return id ? db.dispatches.getDispatchContextById(id) : undefined
 }

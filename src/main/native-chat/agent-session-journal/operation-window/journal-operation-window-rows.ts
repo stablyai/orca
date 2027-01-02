@@ -105,8 +105,12 @@ export function readOperationWindowItems(
   const windowParams = submissionItemIds
     ? [...range, JSON.stringify(submissionItemIds), ...range]
     : range
-  // One ordered set of row ids keeps the earlier evidence under the same reply byte limit.
-  const byRowId = submissionItemIds !== undefined || earlier !== undefined
+  // Reusing ordered row ids keeps earlier evidence in budget and skips rescanning filtered rows.
+  const byRowId =
+    submissionItemIds !== undefined ||
+    earlier !== undefined ||
+    anchors.turnShape === true ||
+    anchors.withoutReasoning === true
   const candidateRows = !earlier
     ? windowRows
     : `FROM (
@@ -153,6 +157,9 @@ export function readOperationWindowItems(
         THEN ${JOURNAL_STORED_JSON_BYTES_SQL} END AS restored
       ${candidateRows} ${byRowId ? WINDOW_ORDER : ''}`)
     .all(...candidateParams)
+  if (sizedRows.length === 0) {
+    return []
+  }
   const sizes = sizedRows.map((row) => {
     const restored = row.restored === null ? 0 : Number(row.restored)
     return {

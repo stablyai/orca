@@ -13,6 +13,8 @@ import { describe, expect, it } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import './agents/powershell-agent-wrappers'
 import { getPowerShellOmpShellWrapper } from '../../../main/pty/shell-startup/omp-shell-wrapper'
+import { planHermesStartupQuery } from '../../agent-launch/startup/hermes-startup-query'
+import { escapeWindowsPowerShellPrompt } from '../../agent-launch/startup/windows-powershell-prompt-quotes'
 import { getPowerShellCodexShellLaunchPreflight } from './agents/codex-shell-function'
 import {
   getPowerShellEscapeNativeArgsFunction,
@@ -201,7 +203,13 @@ describe.each(POWERSHELLS)(
               'https://example.com/?a=1&b=2'
             ],
             ['a^b', 'foo|bar', 'a<b', 'a>b', '(foo)', 'Read,Edit', 'a;b', 'key=value'],
-            ['a "b" & c', 'foo&bar\\', 'arg with spaces & ampersand']
+            ['a "b" & c', 'foo&bar\\', 'arg with spaces & ampersand'],
+            ['100% done', '%CMDCMDLINE:~0,1%&echo X', 'say "hi & echo X" now']
+          ]
+          const cmdBackslashOperatorCases = [
+            ['open "C:\\dir\\" & echo X'],
+            ['C:\\%USERNAME% is & echo X'],
+            ['a\\" b & echo X']
           ]
           const native = `& ${quotePowerShellLiteral(process.execPath)} ${quotePowerShellLiteral(scriptPath)}`
           const lines = [
@@ -211,7 +219,10 @@ describe.each(POWERSHELLS)(
             `function runExe { $a = @(__OrcaEscapeNativeArgs 'node.exe' $args); ${native} @a; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }`,
             `function runCmd { $a = @(__OrcaEscapeNativeArgs $shim $args); & $shim @a; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }`,
             ...emptyArgCases.map((args) => `runExe ${args.map(quotePowerShellLiteral).join(' ')}`),
-            ...cmdArgCases.map((args) => `runCmd ${args.map(quotePowerShellLiteral).join(' ')}`)
+            ...cmdArgCases.map((args) => `runCmd ${args.map(quotePowerShellLiteral).join(' ')}`),
+            ...cmdBackslashOperatorCases.map(
+              (args) => `runCmd ${args.map(quotePowerShellLiteral).join(' ')}`
+            )
           ]
           const result = await runProcess({
             program: powershell,
@@ -223,7 +234,10 @@ describe.each(POWERSHELLS)(
             .trim()
             .split(/\r?\n/)
             .map((line) => JSON.parse(line))
-          expect(recorded).toEqual([...emptyArgCases, ...cmdArgCases])
+          const expectedBackslash = cmdBackslashOperatorCases.map((args) =>
+            powershell === 'pwsh.exe' ? args.map((arg) => ` ${arg} `) : args
+          )
+          expect(recorded).toEqual([...emptyArgCases, ...cmdArgCases, ...expectedBackslash])
         } finally {
           await rm(root, { recursive: true, force: true })
         }
@@ -284,5 +298,108 @@ it.skipIf(!isWindows)(
     } finally {
       await rm(root, { recursive: true, force: true })
     }
+  }
+)
+
+describe.each(POWERSHELLS)(
+  'Windows .cmd agent prompt quoting under $name',
+  ({ powershell, prelude, available }) => {
+    it.skipIf(!available)(
+      'delivers prompts with quotes, operators, and percent signs to .cmd shims without executing cmd operators',
+      async () => {
+        const root = await mkdtemp(join(tmpdir(), 'orca-ps-cmd-shim-prompt-'))
+        try {
+          const capturePath = join(root, 'argv.jsonl')
+          const markerPath = join(root, 'injected.txt')
+          const scriptPath = join(root, 'capture.js')
+          await writeFile(
+            scriptPath,
+            `require('node:fs').appendFileSync(${JSON.stringify(capturePath)}, JSON.stringify(process.argv.slice(2)) + '\\n')`
+          )
+          const shimBody = [
+            '@IF EXIST "%~dp0\\node.exe" (',
+            `  "${process.execPath}" "${scriptPath}" %*`,
+            ') ELSE (',
+            `  "${process.execPath}" "${scriptPath}" %*`,
+            ')',
+            ''
+          ].join('\r\n')
+          await writeFile(join(root, 'gemini.cmd'), shimBody)
+          await writeFile(join(root, 'hermes.cmd'), shimBody)
+
+          const prompts = [
+            `say "hi & echo PWNED > ${markerPath}" now`,
+            `https://example.com/?a=1&echo+PWNED>${markerPath}`,
+            `%CMDCMDLINE:~0,1%&echo PWNED > ${markerPath}`,
+            '100% done',
+            `open "C:\\dir\\" & echo PWNED > ${markerPath}`,
+            `C:\\%USERNAME% is & echo PWNED > ${markerPath}`,
+            `a\\" b & echo PWNED > ${markerPath}`,
+            `"&echo PWNED>${markerPath}&rem \\"\u0085`
+          ]
+          const shellName = powershell === 'pwsh.exe' ? 'pwsh.exe' : 'powershell.exe'
+          const lines = [
+            prelude,
+            'Set-StrictMode -Version Latest',
+            `$env:PATH = ${quotePowerShellLiteral(`${root};`)} + $env:PATH`,
+            ...prompts.map((prompt) => {
+              const raw = `gemini --prompt-interactive ${quotePowerShellLiteral(prompt)}`
+              return escapeWindowsPowerShellPrompt(
+                raw,
+                'gemini',
+                ['claude', 'codex', 'omp'],
+                shellName
+              )
+            })
+          ]
+          const result = await runProcess({
+            program: powershell,
+            args: ['-NoProfile', '-NonInteractive', '-Command', lines.join('\n')],
+            cwd: root
+          })
+          expect(result.code, JSON.stringify(result)).toBe(0)
+
+          if (powershell === 'powershell.exe') {
+            for (const prompt of prompts) {
+              const plan = planHermesStartupQuery({
+                baseCommand: 'hermes.cmd',
+                prompt,
+                platform: 'win32',
+                shell: 'powershell'
+              })
+              expect(plan).not.toBeNull()
+              const hermesResult = await runProcess({
+                program: 'powershell.exe',
+                args: ['-NoProfile', '-NonInteractive', '-Command', plan!.command],
+                cwd: root,
+                env: {
+                  ...process.env,
+                  PATH: `${root};${process.env.PATH ?? ''}`,
+                  ...plan!.env
+                }
+              })
+              expect(hermesResult.code, JSON.stringify(hermesResult)).toBe(0)
+            }
+          }
+
+          const recorded: string[][] = (await readFile(capturePath, 'utf8'))
+            .trim()
+            .split(/\r?\n/)
+            .map((line) => JSON.parse(line))
+          const expectedGemini = prompts.map((prompt) => [
+            '--prompt-interactive',
+            powershell === 'pwsh.exe' && /\\["%]/.test(prompt) ? ` ${prompt} ` : prompt
+          ])
+          const expectedHermes =
+            powershell === 'powershell.exe'
+              ? prompts.map((prompt) => ['chat', `--query=${prompt}`, '--tui'])
+              : []
+          expect(recorded).toEqual([...expectedGemini, ...expectedHermes])
+          await expect(readFile(markerPath, 'utf8')).rejects.toThrow()
+        } finally {
+          await rm(root, { recursive: true, force: true })
+        }
+      }
+    )
   }
 )

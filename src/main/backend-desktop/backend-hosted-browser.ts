@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   HOSTED_BROWSER,
+  type HostedBridgeEvent,
   type HostedCall,
   type HostedEvent,
   type HostedServer
@@ -10,18 +11,53 @@ import type { BackendSupervisor } from './backend-supervisor'
 import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type {
+  RemoteRuntimeTransportSubscription,
+  RemoteRuntimeTransportSubscriptionCallbacks
+} from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PairedRuntimeTunnelSubscribe } from '../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import type { BrowserClientNetworkRoute } from '../browser/network/client-routes/browser-client-network-route-registry'
 import type { BrowserClientNetworkRouteAddress } from '../browser/network/client-routes/browser-client-network-route-address'
 
-type Backend = Pick<
+import type { RpcResponse } from '../runtime/rpc/core'
+import type { HostedAutomation } from '../backend/backend-browser-commands'
+import { browserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-rpc'
+
+const automationGuards = new Map<string, () => void>()
+
+export function checkHostedAutomation(id: string) {
+  const guard = automationGuards.get(id)
+  if (!guard) {
+    throw disconnected()
+  }
+  guard()
+}
+
+export function hostedAutomation(backend: Pick<Backend, 'callRuntimeControl'>) {
+  return browserClientPageAutomationRpc(
+    async ({ id, method, params }, { caller, signal, beforeInvoke }) => {
+      automationGuards.set(id, beforeInvoke)
+      try {
+        const call: HostedAutomation = { op: 'automation', id, method, args: params, caller }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The backend returns its dispatcher's response on the private control port.
+        return (await backend.callRuntimeControl(HOSTED_BROWSER, call, signal)) as RpcResponse
+      } finally {
+        automationGuards.delete(id)
+      }
+    }
+  )
+}
+
+export type HostedBrowserBackend = Pick<
   BackendSupervisor,
   'callRuntimeControl' | 'onConnectionStateChanged' | 'getConnectionState'
 >
+type Backend = HostedBrowserBackend
 type WithoutId<T> = T extends unknown ? Omit<T, 'id'> : never
 type Receiver = (event: HostedEvent) => unknown
 const receivers = new Map<string, Receiver>()
+let bridgeEventListener: ((event: HostedBridgeEvent) => boolean) | undefined
 const servers = new Map<string, string | undefined>()
 let booting: string[] = []
 let flushing: { backend: Backend; off: () => void } | undefined
@@ -78,7 +114,10 @@ function syncBootingFlush(backend: Backend) {
 
 export function hostedBrowserEvent(params: unknown): unknown {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private backend control port, one UUID per handle.
-  const event = params as HostedEvent
+  const event = params as HostedEvent | HostedBridgeEvent
+  if (!('id' in event)) {
+    return bridgeEventListener?.(event) ?? false
+  }
   return receivers.get(event.id)?.(event) ?? false
 }
 
@@ -86,7 +125,7 @@ function disconnected() {
   return new RemoteRuntimeClientError('remote_runtime_unavailable', 'Browser host disconnected')
 }
 
-function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
+export function openHostedHandle(backend: Backend, receive: Receiver, lost: () => void) {
   const id = randomUUID()
   receivers.set(id, receive)
   const live = () => receivers.has(id)
@@ -163,17 +202,29 @@ export function createHostedBrowserAdapters(backend: Backend) {
       page?: string,
       held?: boolean,
       refresh?: () => void
-    ) => hostedBrowserChange(backend, environmentId, page, held, refresh)
+    ) => hostedBrowserChange(backend, environmentId, page, held, refresh),
+    hostedBridge: async () => {
+      const { createHostedBridge } = await import('./backend-hosted-bridge')
+      return createHostedBridge(backend, hostedSubscription(backend), (listener) => {
+        bridgeEventListener = listener
+      })
+    }
   }
 }
 
-function hostedLease(
+export type HostedSubscription = RemoteRuntimeTransportSubscription & { activate(): void }
+
+function hostedSubscription(
   backend: Backend,
-  { environmentId, pairingRevision }: HostedServer,
   pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
 ) {
-  const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
-    const [, params, timeoutMs, callbacks, options] = args
+  return async (
+    request:
+      | WithoutId<Extract<HostedCall, { op: 'lease' }>>
+      | WithoutId<Extract<HostedCall, { op: 'bridge' }>>,
+    callbacks: RemoteRuntimeTransportSubscriptionCallbacks,
+    signal?: AbortSignal
+  ): Promise<HostedSubscription> => {
     // The first event can beat the open reply. Deliver it only after the lease installs sendRequest.
     const ready = Promise.withResolvers<void>()
     const handle = openHostedHandle(
@@ -199,18 +250,7 @@ function hostedLease(
       void handle.close().catch(() => {})
     }
     try {
-      const result = await handle.call<string | { code: string; message: string }>(
-        {
-          op: 'lease',
-          heldPages: pages?.hostedPageIds() ?? [],
-          environmentId,
-          pairingRevision,
-          params,
-          timeoutMs,
-          clientCapabilities: options.clientCapabilities
-        },
-        options.signal
-      )
+      const result = await handle.call<string | { code: string; message: string }>(request, signal)
       if (typeof result !== 'string') {
         throw new RemoteRuntimeClientError(result.code, result.message)
       }
@@ -248,6 +288,30 @@ function hostedLease(
       close()
       throw error
     }
+  }
+}
+
+function hostedLease(
+  backend: Backend,
+  { environmentId, pairingRevision }: HostedServer,
+  pages?: { hostedPageIds(): string[]; hostsPage(id: string): boolean }
+) {
+  const open = hostedSubscription(backend, pages)
+  const subscribe: PairedRuntimeTunnelSubscribe = async (...args) => {
+    const [, params, timeoutMs, callbacks, options] = args
+    return open(
+      {
+        op: 'lease',
+        heldPages: pages?.hostedPageIds() ?? [],
+        environmentId,
+        pairingRevision,
+        params,
+        timeoutMs,
+        clientCapabilities: options.clientCapabilities
+      },
+      callbacks,
+      options.signal
+    )
   }
 
   return subscribe

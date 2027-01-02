@@ -1,4 +1,4 @@
-import { isStartPageHandingOver } from './start-page-state'
+import { isStartPageHandingOver, shownStartPage } from './start-page-state'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
@@ -10,6 +10,7 @@ import {
   getTaskSourceCacheScope,
   type TaskSourceContext
 } from '#shared/work-items/task-source-context'
+import * as Websites from '#shared/browser/pinned-websites'
 import { isPluginContentSwitchedOff } from '#shared/plugins/plugin-system-settings'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
@@ -77,10 +78,10 @@ type WorktreeNavHistoryAutomationsPageEntry = {
   kind: 'automations-page'
   location: AutomationsPageLocation
 }
-/** An open plugin page; names are kept because the plugin may be gone when the entry is replayed. */
+/** An open plugin page or pinned website; names are kept because the plugin may be gone when the entry is replayed. */
 export type WorktreeNavHistoryPluginPageEntry = {
   kind: 'plugin-page'
-  tabKey: `plugin:${string}`
+  tabKey: `plugin:${string}` | Websites.WebsitePageKey
   title: string
   pluginName: string
 }
@@ -213,6 +214,9 @@ export function isLiveEntry(
     )
   }
   if (typeof entry === 'object' && entry.kind === 'plugin-page') {
+    if (Websites.isWebsitePageKey(entry.tabKey)) {
+      return Websites.hasPinnedWebsite(state.settings, entry.tabKey)
+    }
     // The loaded list decides: a plugin a team requires runs even while it is in `disabledPlugins`.
     return state.livePluginPages
       ? state.settings?.pluginSystemEnabled !== false &&
@@ -414,6 +418,41 @@ export function historyIndexAfterLeavingStartPage(
     }
   }
   return cursor
+}
+
+/** Nearest live history entry matching what `'terminal'` shows (a shown start page, else the active workspace). */
+export function findLiveTerminalHistoryIndex(
+  state: AppState,
+  cursor = state.worktreeNavHistoryIndex
+): number | null {
+  const { worktreeNavHistory: history } = state
+  const shown =
+    state.settings?.experimentalUnifiedSidebar === true
+      ? shownStartPage(state.startPages)
+      : undefined
+  if (history.length === 0 || (!shown && state.activeWorktreeId === null)) {
+    return null
+  }
+  const matches = (entry: WorktreeNavHistoryEntry): boolean =>
+    (shown
+      ? typeof entry === 'object' && entry.kind === 'start-page' && entry.id === shown.id
+      : workspaceHistoryEntryMatches(
+          state,
+          entry,
+          state.activeWorktreeId,
+          state.activeWorkspaceExecutionHostId
+        )) && isLiveEntry(entry, state)
+  const origin = Math.min(Math.max(cursor, 0), history.length - 1)
+  const maxDistance = Math.max(origin, history.length - 1 - origin)
+  for (let d = 0; d <= maxDistance; d++) {
+    if (origin >= d && matches(history[origin - d])) {
+      return origin - d
+    }
+    if (d > 0 && origin + d < history.length && matches(history[origin + d])) {
+      return origin + d
+    }
+  }
+  return null
 }
 
 /** Index to park on after closing `view`'s page: the nearest live prior entry, or the current index when there is none. */

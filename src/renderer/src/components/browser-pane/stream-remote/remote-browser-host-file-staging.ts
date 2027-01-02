@@ -47,9 +47,13 @@ export async function stageRemoteBrowserFilesOnHost(
       { runtimeEnvironmentId: environmentId, worktreeId, worktreePath },
       paths,
       undefined,
-      { keepNames: true }
+      { keepNames: true, skipNestedSymlinks: true }
     )
-    reportTerminalDropUploadSkipsAndFailures(skipped, failed)
+    const nestedSkippedSymlinks = staged.reduce(
+      (total, item) => total + (item.skippedSymlinkCount ?? 0),
+      0
+    )
+    reportTerminalDropUploadSkipsAndFailures(skipped, failed, nestedSkippedSymlinks)
     return staged.map(({ hostPath }) => hostPath)
   } catch (error) {
     toast.error(terminalFileDropErrorMessage(error, 'upload'))

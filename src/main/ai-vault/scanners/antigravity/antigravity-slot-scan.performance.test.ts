@@ -1,9 +1,10 @@
-// Perf contract for STA-28387 (regression introduced in #68826) and #102291:
+// Perf contract for STA-28387 (regression introduced in #68826), #102291, and STA-44064:
 // Scanning isolated Antigravity slots under `<userData>/agy-sessions` and standalone brain roots
 // must reuse verified layout/stat caches without serial walks, redundant summary SQLite queries,
-// or per-conversation lstat probes on dev=0 (WSL 9P) standalone roots.
+// or per-conversation lstat probes on dev=0 (WSL 9P) standalone roots, while restatting only slots
+// whose journal activity is newer than the quiet cutoff.
 
-import { mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -118,6 +119,7 @@ import {
   makeRecord,
   seedJournalDb
 } from '../orca-journal/session-scanner-orca-journal-seed.test-fixture'
+import type { PreparedOrcaJournalDiscovery } from '../orca-journal/session-scanner-orca-journal-sources'
 
 // Fixed quiet timestamps far in the past so directory/DB mtime granularity guards pass without wall-clock calls.
 const BASE_TIME = 1_750_000_000_000
@@ -534,6 +536,117 @@ describe('isolated Antigravity slot scan perf contract (STA-28387)', () => {
     expect(counts.transcriptStats).toBeGreaterThanOrEqual(1)
     expect(afterAppend?.files.find((file) => file.path === fullPath)?.sizeBytes).toBe(
       Buffer.byteLength(appended)
+    )
+  })
+
+  it('restats a quiet slot when its journal row is active, skipping quiet siblings', async () => {
+    const slotUserData = join(root, 'ud-journal-active')
+    const slotsRoot = join(slotUserData, 'agy-sessions')
+    const quietDate = new Date(BASE_TIME)
+    const quietChatId = '832199e5-dead-4eef-b003-000000000000'
+    const activeChatId = '832199e5-dead-4eef-b003-000000000001'
+
+    const seedSingleFullSlot = async (
+      chatId: string,
+      convId: string
+    ): Promise<{ fullPath: string; logsDir: string }> => {
+      const slotBrain = join(antigravitySessionSlotDir(slotUserData, chatId), 'brain')
+      const convDir = join(slotBrain, convId)
+      const systemDir = join(convDir, '.system_generated')
+      const logsDir = join(systemDir, 'logs')
+      const fullPath = join(logsDir, 'transcript_full.jsonl')
+      await writeJsonlFile(fullPath, [
+        {
+          source: 'USER_EXPLICIT',
+          type: 'USER_INPUT',
+          created_at: quietDate.toISOString(),
+          content: `<USER_REQUEST>quiet ${convId}</USER_REQUEST>`
+        }
+      ])
+      for (const target of [fullPath, logsDir, systemDir, convDir, slotBrain]) {
+        await utimes(target, quietDate, quietDate)
+      }
+      return { fullPath, logsDir }
+    }
+
+    const quietSlot = await seedSingleFullSlot(quietChatId, 'slot-quiet-conv')
+    const activeSlot = await seedSingleFullSlot(activeChatId, 'slot-active-conv')
+    const committed = new Map<
+      string,
+      { mtimeMs: number; sizeBytes: number; identity: { dev: number; ino: number } }
+    >()
+    for (const fullPath of [quietSlot.fullPath, activeSlot.fullPath]) {
+      const info = await stat(fullPath)
+      committed.set(fullPath, {
+        mtimeMs: info.mtimeMs,
+        sizeBytes: info.size,
+        identity: { dev: info.dev, ino: info.ino }
+      })
+    }
+    const statCache = new SessionDiscoveryStatCache((path) => committed.get(path))
+    const runDiscover = (activeMtimeMs: number) =>
+      Promise.all(
+        antigravityDiscoveries(
+          {
+            antigravityAppHome: root,
+            antigravityBrainDir: join(root, 'absent-brain'),
+            antigravitySessionSlotsDirs: [slotsRoot],
+            includeAntigravityIdeSessions: false,
+            statCache
+          },
+          [],
+          50,
+          [],
+          Promise.resolve<PreparedOrcaJournalDiscovery>({
+            status: 'ready',
+            dbPath: join(root, 'journal.db'),
+            rootDir: root,
+            dbIssues: [],
+            rows: [
+              {
+                sessionId: quietChatId,
+                nativeId: 'slot-quiet-conv',
+                agent: 'antigravity',
+                cwd: null,
+                mtimeMs: BASE_TIME,
+                lastSequence: 1
+              },
+              {
+                sessionId: activeChatId,
+                nativeId: 'slot-active-conv',
+                agent: 'antigravity',
+                cwd: null,
+                mtimeMs: activeMtimeMs,
+                lastSequence: 2
+              }
+            ]
+          })
+        )
+      )
+
+    statCache.beginPass(QUIET_CUTOFF_TIME, false)
+    await runDiscover(BASE_TIME)
+    statCache.endPass()
+
+    const appendedLine = '{"type":"MODEL","content":"resumed-slot-needle"}\n'
+    const expectedBytes =
+      committed.get(activeSlot.fullPath)!.sizeBytes + Buffer.byteLength(appendedLine)
+    await appendFile(activeSlot.fullPath, appendedLine)
+    await utimes(activeSlot.logsDir, quietDate, quietDate)
+
+    resetCounts(slotsRoot, slotsRoot)
+    statCache.beginPass(QUIET_CUTOFF_TIME, true)
+    await runDiscover(BASE_TIME)
+    statCache.endPass()
+    expect(counts.transcriptStats).toBe(0)
+
+    resetCounts(slotsRoot, slotsRoot)
+    statCache.beginPass(QUIET_CUTOFF_TIME, true)
+    const [, slotDiscovery] = await runDiscover(QUIET_CUTOFF_TIME + 1_000)
+    statCache.endPass()
+    expect(counts.transcriptStats).toBe(1)
+    expect(slotDiscovery?.files.find((file) => file.path === activeSlot.fullPath)?.sizeBytes).toBe(
+      expectedBytes
     )
   })
 

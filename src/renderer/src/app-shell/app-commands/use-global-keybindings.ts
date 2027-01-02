@@ -58,14 +58,20 @@ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
 const MODAL_EXCLUSIVE_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set<KeybindingActionId>([
   'floatingWorkspace.maximize',
+  'sidebar.left.toggle',
+  'sidebar.right.toggle',
+  'sidebar.sleepingWorkspaces.toggle',
   'sidebar.explorer.toggle',
   'sidebar.search.toggle',
   'sidebar.sourceControl.toggle',
   'sidebar.checks.toggle',
   'sidebar.ports.toggle',
+  'sourceControl.sendReviewNotes',
   'tab.rename',
   'workspace.rename',
   'workspace.openBoard',
+  'worktree.history.back',
+  'worktree.history.forward',
   'view.tasks'
 ])
 

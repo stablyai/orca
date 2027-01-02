@@ -57,6 +57,41 @@ export type Mp4Segment = {
   audioEnd: number
 }
 
+/** Timescale and duration, at the same places in `mvhd` and `mdhd`; null when cut off or unusable. */
+function readTimeHeader(
+  bytes: Uint8Array,
+  view: DataView,
+  header: Mp4BoxSlice
+): { timescale: number; duration: number } | null {
+  const isLong = bytes[header.dataStart] === 1
+  if (header.end - header.dataStart < (isLong ? 32 : 24)) {
+    return null
+  }
+  const timescale = view.getUint32(header.dataStart + (isLong ? 20 : 12), false)
+  const duration = isLong
+    ? readU64Safe(view, header.dataStart + 24)
+    : view.getUint32(header.dataStart + 16, false)
+  return timescale && duration !== null ? { timescale, duration } : null
+}
+
+function readTrackHeader(
+  bytes: Uint8Array,
+  view: DataView,
+  tkhd: Mp4BoxSlice
+): Pick<Mp4Track, 'id' | 'matrix' | 'widthFixed' | 'heightFixed'> | null {
+  const isLong = bytes[tkhd.dataStart] === 1
+  if (tkhd.end - tkhd.dataStart < (isLong ? 96 : 84)) {
+    return null
+  }
+  const matrixStart = tkhd.dataStart + (isLong ? 52 : 40)
+  return {
+    id: view.getUint32(tkhd.dataStart + (isLong ? 20 : 12), false),
+    matrix: bytes.slice(matrixStart, matrixStart + 36),
+    widthFixed: view.getUint32(matrixStart + 36, false),
+    heightFixed: view.getUint32(matrixStart + 40, false)
+  }
+}
+
 function parseTrack(
   bytes: Uint8Array,
   trak: Mp4BoxSlice,
@@ -81,31 +116,17 @@ function parseTrack(
   if (!tkhd || !mdhd || !stbl) {
     return null
   }
-  const tkhdVer = bytes[tkhd.dataStart]!
-  if (tkhd.end - tkhd.dataStart < (tkhdVer === 1 ? 96 : 84)) {
+  const header = readTrackHeader(bytes, view, tkhd)
+  if (!header) {
     return null
   }
-  const trackId = view.getUint32(tkhd.dataStart + (tkhdVer === 1 ? 20 : 12), false)
-  const matrixStart = tkhd.dataStart + (tkhdVer === 1 ? 52 : 40)
-  const matrix = bytes.slice(matrixStart, matrixStart + 36)
-  const widthFixed = view.getUint32(matrixStart + 36, false)
-  const heightFixed = view.getUint32(matrixStart + 40, false)
-
-  const mdhdVer = bytes[mdhd.dataStart]!
-  if (mdhd.end - mdhd.dataStart < (mdhdVer === 1 ? 32 : 24)) {
+  const time = readTimeHeader(bytes, view, mdhd)
+  if (!time) {
     return null
   }
-  const timescale = view.getUint32(mdhd.dataStart + (mdhdVer === 1 ? 20 : 12), false)
-  const duration =
-    mdhdVer === 1
-      ? readU64Safe(view, mdhd.dataStart + 24)
-      : view.getUint32(mdhd.dataStart + 16, false)
-  const edit =
-    timescale && duration !== null
-      ? parseEditList(bytes, trak, movieTimescale, timescale, duration, kind)
-      : null
+  const edit = parseEditList(bytes, trak, movieTimescale, time.timescale, time.duration, kind)
   const stsd = findBox(bytes, stbl.dataStart, stbl.end, 'stsd')
-  if (!timescale || duration === null || !edit || !stsd || stsd.end - stsd.dataStart < 16) {
+  if (!edit || !stsd || stsd.end - stsd.dataStart < 16) {
     return null
   }
   const entry0 =
@@ -122,14 +143,13 @@ function parseTrack(
     return null
   }
   return {
-    id: trackId || (kind === 'video' ? 1 : 2),
+    id: header.id || (kind === 'video' ? 1 : 2),
     kind,
-    timescale,
-    duration,
+    ...time,
     codec: parsedEntry.codec,
-    matrix,
-    widthFixed,
-    heightFixed,
+    matrix: header.matrix,
+    widthFixed: header.widthFixed,
+    heightFixed: header.heightFixed,
     sampleEntry: parsedEntry.sampleEntry,
     ...table,
     ...edit
@@ -151,19 +171,15 @@ export function parseMp4Movie(moovBytes: Uint8Array, fileSize: number): Mp4Movie
     return null
   }
   const mvhd = children.find((b) => b.type === 'mvhd')
-  const mvhdVer = mvhd && mvhd.end - mvhd.dataStart >= 1 ? moovBytes[mvhd.dataStart]! : -1
-  if (!mvhd || mvhd.end - mvhd.dataStart < (mvhdVer === 1 ? 32 : 24)) {
+  if (!mvhd) {
     return null
   }
   const view = new DataView(moovBytes.buffer, moovBytes.byteOffset, moovBytes.byteLength)
-  const timescale = view.getUint32(mvhd.dataStart + (mvhdVer === 1 ? 20 : 12), false)
-  const duration =
-    mvhdVer === 1
-      ? readU64Safe(view, mvhd.dataStart + 24)
-      : view.getUint32(mvhd.dataStart + 16, false)
-  if (!timescale || duration === null || duration <= 0) {
+  const time = readTimeHeader(moovBytes, view, mvhd)
+  if (!time || time.duration <= 0) {
     return null
   }
+  const { timescale, duration } = time
   let video: Mp4Track | null = null
   let audio: Mp4Track | null = null
   for (const child of children) {
