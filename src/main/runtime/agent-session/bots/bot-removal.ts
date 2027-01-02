@@ -71,6 +71,11 @@ export async function forgetDeletedBot(
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 
+/** Of a bot that gets a new owner: who set them up is the owner there. */
+export async function forgetLocalChatApps(hosts: BotMessagingHosts, botId: string): Promise<void> {
+  await Promise.all([forgetOnTelegram(hosts, botId), forgetOnLark(hosts, botId)])
+}
+
 /** Also while Feishu/Lark is off: nothing starts it again for a bot that is gone. */
 function forgetOnLark({ larkHost, larkHostLifecycle }: BotMessagingHosts, botId: string) {
   return larkHost

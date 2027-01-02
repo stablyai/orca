@@ -44,6 +44,10 @@ export type BotOldOwner = {
   orgId: string
   /** Names this one hand-over, so asking again gets the same answer. */
   moveId: string
+  /** When they said so: what was connected on this computer until then is the old owner's. */
+  at: number
+  /** That is closed. */
+  closed?: true
   /** The cloud has given it to the account signed in here; what Orca holds for its old owner is still open. */
   taken?: true
 }

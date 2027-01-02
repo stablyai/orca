@@ -94,8 +94,10 @@ export type BotControllerDependencies = {
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
   connectorCloud?: () => (Parameters<typeof stepBotMove>[0] & Partial<TakeOverCloud>) | null
-  /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
-  closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Closes what this computer's Orca holds for the old owner of its bots: theirs alone, and for all its
+   *  bots together. Both are safe to repeat. */
+  closeForOldOwner?: (old: BotOldOwner) => Promise<void>
+  closeBotForOldOwner?: (botId: string, old: BotOldOwner, account: string) => Promise<void>
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
   endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** The bot stays: its chats can be used here again. */

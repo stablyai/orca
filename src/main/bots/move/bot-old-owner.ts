@@ -57,6 +57,7 @@ export function botOldOwners(
 ) {
   const lanes = new Map<string, Promise<void>>()
   let round = 0
+  let closing: Promise<void> | undefined
   const store = () => requireBotStore(deps().getStore())
   const rowOf = (botId: string) => store().parts.bots.getBotOfferRow('botOldOwner', botId)
 
@@ -70,11 +71,28 @@ export function botOldOwners(
     deps().releaseHeldMail?.(botId)
   }
 
+  /** What the computer as a whole had of them, once somebody else is signed in, whatever the cloud then says:
+   *  a bot made here meanwhile could use it. */
+  const closeHost = (old: BotOldOwner) =>
+    (closing ??= (async () => {
+      await deps().closeForOldOwner?.(old)
+      await queue(async (saved) => {
+        for (const [id, row] of saved.parts.bots.getBotOldOwners()) {
+          if (row.accountId === old.accountId) {
+            saved.parts.bots.saveBotOfferRow('botOldOwner', id, { ...row, closed: true })
+          }
+        }
+        await persistBotStore(saved)
+      })
+    })().finally(() => {
+      closing = undefined
+    }))
+
   const keepTaken = (botId: string, row: BotOldOwner, account: string, mark?: string) =>
     queue(async (saved) => {
       const { bots } = saved.parts
       const bot = saved.getBots().find(({ id }) => id === botId)
-      bots.saveBotOfferRow('botOldOwner', botId, { ...row, taken: true })
+      bots.saveBotOfferRow('botOldOwner', botId, { ...row, closed: true, taken: true })
       if (mark) {
         bots.saveBotOfferRow('botMark', botId, { account, mark })
       }
@@ -86,7 +104,7 @@ export function botOldOwners(
 
   /** Whether it has to be tried again. */
   const step = async (botId: string): Promise<boolean> => {
-    const row = rowOf(botId)
+    let row = rowOf(botId)
     if (!row) {
       return false
     }
@@ -105,6 +123,10 @@ export function botOldOwners(
         // Asked again as somebody signs in.
         return false
       }
+      if (!row.closed) {
+        await closeHost(row)
+        row = rowOf(botId) ?? row
+      }
       const { call, signedInAccount, withConnection } = cloud
       const answer = await askForBot(
         {
@@ -120,7 +142,11 @@ export function botOldOwners(
       }
       await keepTaken(botId, row, account, answer.mark)
     }
-    await deps().closeOldOwner?.(botId, row)
+    const account = deps().connectorCloud?.()?.signedInAccount()
+    if (!account || account === row.accountId) {
+      return false
+    }
+    await deps().closeBotForOldOwner?.(botId, row, account)
     await end(botId)
     return false
   }
@@ -146,12 +172,17 @@ export function botOldOwners(
     /** Before the new owner is signed in: every bot here rests as its old owner's. */
     begin: (old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId'>): Promise<void> =>
       queue(async (saved) => {
+        const at = Date.now()
         for (const { id } of saved.getBots()) {
           const row = rowOf(id)
           // One asked for before goes on under its id: the cloud may have given it already.
           const same = row?.accountId === old.accountId && row.orgId === old.orgId
           if (!row?.taken && !same) {
-            saved.parts.bots.saveBotOfferRow('botOldOwner', id, { ...old, moveId: randomUUID() })
+            saved.parts.bots.saveBotOfferRow('botOldOwner', id, {
+              ...old,
+              at,
+              moveId: randomUUID()
+            })
           }
         }
         await persistBotStore(saved)

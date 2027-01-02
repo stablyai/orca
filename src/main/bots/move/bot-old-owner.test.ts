@@ -52,7 +52,10 @@ function start() {
     signedInAccount: () => cloud.account,
     withConnection: async (run: () => Promise<unknown>) => await run()
   } as unknown as TakeOverCloud
-  const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeOldOwner']>>(
+  const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeBotForOldOwner']>>(
+    async () => {}
+  )
+  const closeHost = vi.fn<NonNullable<BotControllerDependencies['closeForOldOwner']>>(
     async () => {}
   )
   const deps: BotControllerDependencies = {
@@ -67,7 +70,8 @@ function start() {
     filesystem: { ...localBotHomeFilesystem },
     accountUserId: () => cloud.account,
     connectorCloud: () => reached,
-    closeOldOwner
+    closeForOldOwner: closeHost,
+    closeBotForOldOwner: closeOldOwner
   }
   const bots = new BotController(deps)
   // Asking again waits until the test says so.
@@ -77,7 +81,7 @@ function start() {
     (work) => work(store),
     () => new Promise((done) => again.push(done))
   )
-  return { store, bots, owners, cloud, again, closeOldOwner }
+  return { store, bots, owners, cloud, again, closeHost, closeOldOwner }
 }
 
 async function office() {
@@ -150,6 +154,20 @@ describe('a bot that gets a new owner on the same computer', () => {
     owners.settle()
     await vi.waitFor(() => expect(rests()).toBe(false))
     expect([holder(), cloud.asked.length, closeOldOwner.mock.calls.length]).toEqual(['maya', 1, 0])
+  })
+
+  it('closes what the computer had of them before it asks for a bot, and once', async () => {
+    const { id, cloud, owners, again, closeHost, rests } = await office()
+    cloud.account = 'lea'
+    closeHost.mockRejectedValueOnce(new Error('keychain locked'))
+    owners.settle()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect([cloud.asked, rests(), owners.of(id)?.closed]).toEqual([[], true, undefined])
+    again.shift()!()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
+    again.shift()!()
+    await vi.waitFor(() => expect(cloud.asked).toHaveLength(2))
+    expect([closeHost.mock.calls.length, owners.of(id)?.closed]).toEqual([2, true])
   })
 
   it('takes no answer for another account than the one that asked', async () => {

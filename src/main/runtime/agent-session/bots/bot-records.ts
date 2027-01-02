@@ -59,6 +59,15 @@ export function createBotRecords(
         .then(({ releaseHeldBotMail }) => releaseHeldBotMail(host.service, { id }))
         .catch((error: unknown) => console.warn('[bots] could not resume a bot that stays', error)),
     connectorCloud: () => host.service.parts.bots.getConnectorCloud(),
+    closeForOldOwner: async (old) => {
+      const { closeForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      await closeForOldOwner(host.service, old)
+    },
+    closeBotForOldOwner: async (botId, ...owners) => {
+      await parts.forgetLogins(botId)
+      const { closeBotForOldOwner } = await import('../../../bots/move/bot-old-owner-close')
+      await closeBotForOldOwner(host.service, botId, ...owners)
+    },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')
       await openMovedCards(host.service.parts.bots.botItems, botId)
