@@ -6,6 +6,9 @@ const CHROME_SHAPED_TOP_LEVEL_ONLY_DOMAINS = [
   'chat.line.biz',
   'coupang.com',
   'danawa.com',
+  'eventim.de',
+  'eventim.nl',
+  'eventim.pl',
   'ssg.com',
   'xfinity.com'
 ]
