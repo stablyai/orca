@@ -23,7 +23,11 @@ import {
 
 import { refreshAgentCommandSearchPath } from './agent-detection-shell-path'
 import { isCliSelectionStale } from '../command-path/command-path-resolver'
-import { findRunnableLocalCommand, isCommandAvailable } from './preflight-command-exec'
+import {
+  findRunnableLocalCommand,
+  isCommandAvailable,
+  readWslCommandVersion
+} from './preflight-command-exec'
 import {
   _resetHostedCliOnlyCache,
   readNativeAbsentHostedClisFromDefaultDistro,
@@ -47,6 +51,7 @@ import type {
   ProviderCliStatus,
   RefreshAgentsResult
 } from '#shared/rpc-contract/preflight/preflight-rpc-results'
+import { parseGitVersion } from '#shared/git/compatibility/git-version'
 
 const LOCAL_UNREADY_PREFLIGHT_TTL_MS = 30_000
 let cachedLocal: LocalPreflightCache | null = null
@@ -83,6 +88,7 @@ type CommandRuntime = {
   installed: boolean
   wslTarget?: WslPreflightTarget
   binary?: string
+  versionOutput?: string
   absent?: boolean
 }
 
@@ -92,6 +98,17 @@ async function detectCommandRuntime(
 ): Promise<CommandRuntime> {
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
+    if (command === 'git') {
+      const probe = await readWslCommandVersion(command, wslTarget)
+      return probe.installed
+        ? {
+            installed: true,
+            wslTarget,
+            ...(probe.binary ? { binary: probe.binary } : {}),
+            ...(probe.versionOutput ? { versionOutput: probe.versionOutput } : {})
+          }
+        : { installed: false }
+    }
     return (await isCommandAvailable(command, wslTarget))
       ? { installed: true, wslTarget }
       : { installed: false }
@@ -99,8 +116,18 @@ async function detectCommandRuntime(
   // Pin auth to the copy that passed --version, so PATH cannot select the dead shim again.
   const probe = await findRunnableLocalCommand(command, { terminationBarrier: command !== 'git' })
   return probe.status === 'available'
-    ? { installed: true, binary: probe.binary }
+    ? { installed: true, binary: probe.binary, versionOutput: probe.versionOutput }
     : { installed: false, absent: probe.status === 'absent' }
+}
+
+async function readGitStatus(context?: PreflightRuntimeContext): Promise<PreflightStatus['git']> {
+  const git = await detectCommandRuntime('git', context)
+  const version = parseGitVersion(git.versionOutput)
+  return {
+    installed: git.installed,
+    ...(version ? { version: version.version } : {}),
+    ...(git.binary ? { path: git.binary } : {})
+  }
 }
 
 /** Refresh login-shell PATH so newly installed CLIs appear without restarting Orca. */
@@ -284,7 +311,7 @@ async function executePreflightCheck(
 
   // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
-    previousLocalStatus?.git ?? detectCommandRuntime('git', context),
+    previousLocalStatus?.git ?? readGitStatus(context),
     readProviderCliStatus(
       'gh',
       (probe) =>
@@ -303,7 +330,7 @@ async function executePreflightCheck(
   ])
 
   const status = {
-    git: { installed: git.installed },
+    git,
     gh: gh.status,
     glab: glab.status,
     bitbucket,

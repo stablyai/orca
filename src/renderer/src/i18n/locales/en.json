@@ -5841,6 +5841,10 @@
         "preflightDismiss": "Dismiss",
         "moveUpWorkspace": "Move up workspace",
         "moveDownWorkspace": "Move down workspace",
+        "gitVersionTooOld": "Git {{version}} is older than the supported version {{minimum}}",
+        "gitVersionTooOldAtPath": "Orca found it at {{path}}. Update Git so Git projects, source control, and workspace management keep working.",
+        "gitVersionTooOldNoPath": "Update Git so Git projects, source control, and workspace management keep working.",
+        "updateGit": "Update Git",
         "installGit": "Install Git",
         "installGitHubCli": "Install GitHub CLI",
         "learnMore": "Learn more"

@@ -2,6 +2,11 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '#shared/repository/repo-types'
+import {
+  isSupportedGitVersion,
+  MINIMUM_SUPPORTED_GIT_VERSION,
+  parseGitVersion
+} from '#shared/git/compatibility/git-version'
 
 export type PreflightIssue = {
   id: string
@@ -14,7 +19,7 @@ export type PreflightIssue = {
 }
 
 type LandingPreflightStatus = {
-  git: { installed: boolean }
+  git: { installed: boolean; version?: string; path?: string }
   gh: { installed: boolean; authenticated: boolean }
 }
 
@@ -45,6 +50,32 @@ export function getLandingPreflightIssues(
       fixLabel: t('auto.components.Landing.installGit', 'Install Git'),
       fixUrl: 'https://git-scm.com/downloads'
     })
+  } else {
+    const gitVersion = parseGitVersion(status.git.version)
+    if (gitVersion && !isSupportedGitVersion(gitVersion)) {
+      const values = { minimum: MINIMUM_SUPPORTED_GIT_VERSION }
+      issues.push({
+        id: 'git-version',
+        title: t(
+          'auto.components.Landing.gitVersionTooOld',
+          'Git {{version}} is older than the supported version {{minimum}}',
+          { ...values, version: gitVersion.version }
+        ),
+        description: status.git.path
+          ? t(
+              'auto.components.Landing.gitVersionTooOldAtPath',
+              'Orca found it at {{path}}. Update Git so Git projects, source control, and workspace management keep working.',
+              { ...values, path: status.git.path }
+            )
+          : t(
+              'auto.components.Landing.gitVersionTooOldNoPath',
+              'Update Git so Git projects, source control, and workspace management keep working.',
+              values
+            ),
+        fixLabel: t('auto.components.Landing.updateGit', 'Update Git'),
+        fixUrl: 'https://git-scm.com/downloads'
+      })
+    }
   }
 
   // Only nudge GitHub CLI setup when a GitHub-backed project can use it.
