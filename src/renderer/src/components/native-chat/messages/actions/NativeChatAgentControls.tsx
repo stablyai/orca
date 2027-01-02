@@ -11,11 +11,14 @@ import { withoutNativeChatVisualDirectiveLines } from '../../../../../../shared/
 
 // Row actions sit a step paler than faint text (about 3:1), so they read as chrome under the reply.
 const ROW_ACTION_TONE = 'text-chat-hint'
+const metadataVisibility =
+  'transition-opacity can-hover:opacity-0 group-hover:opacity-100 [.group:has(:focus-visible)_&]:opacity-100'
 
 export function NativeChatAgentControls({
   markdown,
   messageId,
   timestamp,
+  replyAgent,
   onScrollToTop,
   action,
   className
@@ -24,6 +27,7 @@ export function NativeChatAgentControls({
   /** Offers Reply when set; image-only responses have nothing to quote. */
   messageId?: string
   timestamp: number | null
+  replyAgent?: string
   onScrollToTop: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
@@ -77,10 +81,17 @@ export function NativeChatAgentControls({
           {scrollToTopLabel}
         </TooltipContent>
       </Tooltip>
-      <NativeChatMessageTimestamp
-        timestamp={timestamp}
-        className="transition-opacity can-hover:opacity-0 group-hover:opacity-100 [.group:has(:focus-visible)_&]:opacity-100"
-      />
+      <NativeChatMessageTimestamp timestamp={timestamp} className={metadataVisibility} />
+      {replyAgent && (
+        <span
+          className={cn(
+            'ml-1 min-w-0 truncate text-xs text-chat-foreground-faint',
+            metadataVisibility
+          )}
+        >
+          {replyAgent}
+        </span>
+      )}
     </div>
   )
 }
