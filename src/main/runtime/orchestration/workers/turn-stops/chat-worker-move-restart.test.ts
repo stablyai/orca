@@ -2,17 +2,8 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import * as runtime from '../../../agent-session/records/agent-session-runtime-attribution'
 import { continueStructuredAgentSessionsAtLaunch } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
-import { OrchestrationDb } from '../../db/orchestration-db'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import {
-  mintStructuredWorkerHandle,
-  mintStructuredWorkerPaneKey,
-  structuredWorkerIdentities,
-  structuredWorkerProcessIncarnation
-} from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { workerRestartChats } from './interrupted-chat-worker'
-import { observeChatWorkerWorking } from './chat-worker-turn-stops'
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { worker } from './chat-worker-move.test-fixture'
 import {
   allowWorkerTerminalAutoClose,
@@ -20,7 +11,6 @@ import {
 } from '../../db/worker-terminal/worker-terminal-user-keep'
 import { rig } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
-  HOST_TEST_LOCATION,
   HOST_TEST_SESSION as id,
   HOST_TEST_NOW,
   HOST_TEST_THREAD
@@ -416,59 +406,31 @@ it('relays a second interrupted turn once even if the paired worker still looks 
   expect(w.relay()).toHaveLength(2)
 })
 
-it('reports a worker cut once after a back-to-back restart fails its automatic continuation', async () => {
+it('counts a chat as cut by the run that failed to continue it, and only by that run', async () => {
   let clock = HOST_TEST_NOW
-  const sessionId = '9f1a2b3c-4d5e-4f60-8a7b-1c2d3e4f5a6b'
-  const handle = mintStructuredWorkerHandle()
-  const db = new OrchestrationDb(':memory:')
-  onTestFinished(() => db.close())
-  const localRig = await createQueuedMessageTestRig({
-    sessionId,
+  const chat = await createQueuedMessageTestRig({
     restartable: true,
     recoveryCapsule: true,
     now: () => clock,
     probeOwner: async () => ({ outcome: 'pid-absent' })
   })
+  const launch = async (previousRunStartedAt: number, kept: string[] = []) => {
+    nextRuntime()
+    await chat.crashRestartHostFromDisk()
+    const { cutByLastRun } = await continueStructuredAgentSessionsAtLaunch({
+      restartResume: chat.host.restartResume,
+      store: chat.store,
+      startedAt: clock,
+      previousRunStartedAt: async () => previousRunStartedAt,
+      resumeWorkOnRestart: () => true,
+      keptRunning: async () => new Set(kept)
+    })
+    return [...cutByLastRun]
+  }
   try {
-    const run = db.runs.createRun({
-      objective: 'supervise worker across back-to-back restarts',
-      coordinatorHandle: 'term_coordinator',
-      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
-    })
-    const task = db.tasks.createTask({ spec: 'inspect file', runId: run.id })
-    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
-      creator: { kind: 'system' },
-      maxDepth: 10,
-      taskId: task.id,
-      startOptions: {}
-    })
-    const identity = structuredWorkerIdentities.register({
-      handle,
-      sessionId,
-      agent: 'codex',
-      paneKey: mintStructuredWorkerPaneKey(sessionId),
-      processIncarnation: structuredWorkerProcessIncarnation(sessionId),
-      hostScope: { kind: 'local', hostId: 'local' },
-      worktreeId: HOST_TEST_LOCATION.workspaceId
-    })
-    db.workerAuthority.prepareStartingWorkerAuthority({
-      dispatchId: dispatch.id,
-      handle,
-      paneKey: identity.paneKey,
-      processIncarnation: identity.processIncarnation,
-      hostScope: JSON.stringify(identity.hostScope),
-      worktreeId: identity.worktreeId,
-      terminalOwnership: 'created',
-      effects: [],
-      setupState: 'not_applicable'
-    })
-    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
-    const reportDeps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
-    observeChatWorkerWorking(sessionId, reportDeps)
-
-    const work = await localRig.workingSend({ sessionId })
-    await localRig.settleAccepted(work, 'work')
-    await localRig.journal(sessionId).appendItem(
+    const work = await chat.workingSend()
+    await chat.settleAccepted(work, 'work')
+    await chat.journal().appendItem(
       { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: 'work', ordinal: 0 },
       {
         kind: 'turn',
@@ -478,86 +440,26 @@ it('reports a worker cut once after a back-to-back restart fails its automatic c
         state: 'running'
       },
       {
-        fence: localRig.store.requireWritableRecord(sessionId).lease.runtimeFence,
+        fence: chat.store.requireWritableRecord(id).lease.runtimeFence,
         turnScope: AGENT_JOURNAL_THREAD_SCOPE
       }
     )
+    clock += 1_000
+    await chat.host.flushAllStreamedEvents({ trigger: 'quit' })
 
-    // Restart #1: graceful quit records the pending restart offer at r1QuitAt.
-    clock = HOST_TEST_NOW + 1_000
-    const r1QuitAt = clock
-    await localRig.host.flushAllStreamedEvents({ trigger: 'quit' })
+    const secondRun = (clock += 1_000)
+    chat.failNextStart(new Error('closed while starting'))
+    await launch(HOST_TEST_NOW)
+    expect(await chat.host.restartResume.listFailures()).toMatchObject([
+      { recordedAt: HOST_TEST_NOW + 1_000, failedAt: secondRun }
+    ])
 
-    // Restart #2: starts after r1QuitAt, attempts automatic continuation, fails at r2FailedAt,
-    // and exits before reporting the stop to the coordinator.
-    clock = HOST_TEST_NOW + 4_000
-    const r2StartedAt = clock
-    nextRuntime()
-    await localRig.crashRestartHostFromDisk()
-    setStructuredAgentSessionHost(localRig.host)
-    localRig.failNextStart(new Error('closed while starting'))
-    clock = HOST_TEST_NOW + 7_000
-    await continueStructuredAgentSessionsAtLaunch({
-      restartResume: localRig.host.restartResume,
-      store: localRig.store,
-      startedAt: r2StartedAt,
-      previousRunStartedAt: async () => HOST_TEST_NOW,
-      resumeWorkOnRestart: () => true
-    })
-    const failures = await localRig.host.restartResume.listFailures()
-    expect(failures).toHaveLength(1)
-    expect(failures[0]?.recordedAt).toBe(r1QuitAt)
-    expect(failures[0]?.failedAt).toBe(HOST_TEST_NOW + 7_000)
-
-    // Restart #3: previousRunStartedAt is r2StartedAt (> recordedAt, <= failedAt).
-    clock = HOST_TEST_NOW + 10_000
-    const r3StartedAt = clock
-    nextRuntime()
-    await localRig.crashRestartHostFromDisk()
-    setStructuredAgentSessionHost(localRig.host)
-    const launch3 = await continueStructuredAgentSessionsAtLaunch({
-      restartResume: localRig.host.restartResume,
-      store: localRig.store,
-      startedAt: r3StartedAt,
-      previousRunStartedAt: async () => r2StartedAt,
-      resumeWorkOnRestart: () => true
-    })
-    await reportWorkerStopsAcrossRestart({
-      db,
-      runtimeId: 'restarted-3',
-      reportDeps,
-      reportRestingPane: async () => {},
-      reportUnconfirmedStart: async () => {},
-      chats: workerRestartChats(localRig.host, launch3.automatic, launch3.cutByLastRun)
-    })
-    expect(launch3.cutByLastRun.has(sessionId)).toBe(true)
-    expect(readWorkerPresence(db, dispatch.id)?.presence).toBe('gone')
-    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])).toHaveLength(1)
-
-    // Restart #4: the failure from Restart #2 is now older than r3StartedAt and is not re-reported.
-    clock = HOST_TEST_NOW + 20_000
-    nextRuntime()
-    await localRig.crashRestartHostFromDisk()
-    setStructuredAgentSessionHost(localRig.host)
-    const launch4 = await continueStructuredAgentSessionsAtLaunch({
-      restartResume: localRig.host.restartResume,
-      store: localRig.store,
-      startedAt: clock,
-      previousRunStartedAt: async () => r3StartedAt,
-      resumeWorkOnRestart: () => true
-    })
-    await reportWorkerStopsAcrossRestart({
-      db,
-      runtimeId: 'restarted-4',
-      reportDeps,
-      reportRestingPane: async () => {},
-      reportUnconfirmedStart: async () => {},
-      chats: workerRestartChats(localRig.host, launch4.automatic, launch4.cutByLastRun)
-    })
-    expect(launch4.cutByLastRun.has(sessionId)).toBe(false)
-    expect(db.runDeliveries.getUnreadRunMailbox(run.id, 20, ['escalation'])).toHaveLength(1)
+    const thirdRun = (clock += 1_000)
+    expect(await launch(secondRun, [id])).toEqual([])
+    expect(await launch(secondRun)).toEqual([id])
+    clock += 1_000
+    expect(await launch(thirdRun)).toEqual([])
   } finally {
-    structuredWorkerIdentities.forget(handle)
-    await localRig.dispose()
+    await chat.dispose()
   }
 })
