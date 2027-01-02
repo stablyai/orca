@@ -174,7 +174,8 @@ export async function deliverHostMcpServersBesideConfig(
   return deliverHostMcpServers(basis.record.sessionId, agent, offered, async () => {
     const config = await agentOwnMcpConfig(agent, launch.env, launch.cwd)
     return {
-      own: [...(launch.also ?? []), ...config.names],
+      // Antigravity gets session servers under suffixed names, so its switched-off entry can't block one.
+      own: [...(launch.also ?? []), ...(launch.directBridged ? config.enabledNames : config.names)],
       bridged: launch.directBridged ? [] : config.bridged,
       ...(launch.directBridged
         ? { excluded: [...config.disabledBridged, ...config.restrictedBridged] }
