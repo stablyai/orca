@@ -12,7 +12,13 @@ import {
   setSshConnectionManagerResolver,
   setSshTargetRegistryStore
 } from '../../src/main/ssh/targets/ssh-target-registry'
-import { setConnectionManager } from '../../src/main/ssh/application/ssh-application-context'
+import {
+  setConnectionManager,
+  setPortForwardManager
+} from '../../src/main/ssh/application/ssh-application-context'
+import { SshPortForwardManager } from '../../src/main/ssh/port-forwarding/ssh-port-forward'
+import { Ssh2PortForwardProvider } from '../../src/main/ssh/port-forwarding/ssh2-port-forward-provider'
+import { ensureOrcadManagedTunnel } from '../../src/main/managed-server/lifecycle/orcad-managed-tunnel'
 import { useInlineEnvironmentStoreForCli } from '../../src/shared/remote-runtime/host-store/runtime-environment-store-execution'
 import { addManagedOrcadEnvironment } from '../../src/shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
 import {
@@ -134,6 +140,7 @@ async function main(): Promise<void> {
   })
   setSshTargetRegistryStore(new SshConnectionStore(registry as never))
   setConnectionManager(manager)
+  setPortForwardManager(new SshPortForwardManager({}, [new Ssh2PortForwardProvider()]))
   setSshConnectionManagerResolver(() => manager)
   setSharedControlSshTunnelPreparation((id) => reopenSshTunnelBeforeControlDial(data, id))
   installManagedOrcadStartStatus()
@@ -183,8 +190,16 @@ async function main(): Promise<void> {
     if (line === 'quit') {
       break
     }
-    // A request as a click makes it. Nothing else here ever asks for the server.
     const at = Date.now() / 1000
+    // What the Connect button runs, once (ssh-host-server-on-connect-wiring.ts). Nothing else here starts a server.
+    if (line === 'connect') {
+      say('connect')
+      void ensureOrcadManagedTunnel(data, ENV).then(
+        () => say('connect-done', { began: at, ok: true }),
+        (error) => say('connect-done', { began: at, ok: false, code: plain(String(error)) })
+      )
+      continue
+    }
     say('request')
     void callRuntimeEnvironment(data, ENV, 'repo.list', {}, 15_000).then(
       (r) => say('answer', { began: at, ok: r.ok, code: r.ok ? undefined : r.error.code }),

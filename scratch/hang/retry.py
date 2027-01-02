@@ -139,6 +139,7 @@ exec /usr/bin/nohup "$@"
         if not wait(lambda: d.up() and any(e['kind'] == 'stream' and e['type'] == 'response' for e in d.events), 60):
             raise RuntimeError(f'desktop {d.name} never connected: {d.events[-3:]}')
         self.note('connected', desktop=d.name)
+        time.sleep(3)
 
     def stop_first(self):
         os.kill(self.first, signal.SIGTERM)
@@ -146,6 +147,17 @@ exec /usr/bin/nohup "$@"
             raise RuntimeError('the first server did not stop')
         open(f'{self.home}/fake/second', 'w').close()
         self.note('stopped', daemons=self.daemons())
+
+    def connect(self, d):
+        """The user clicks Connect until a server starts: for 20 s after the last answer a click starts none, and it can join a redial under way."""
+        wait(lambda: not d.up(), 20)
+        for _ in range(6):
+            number = len(self.servers())
+            self.note('connect', desktop=d.name)
+            d.tell('connect')
+            if wait(lambda: len(self.servers()) > number, 8, 0.005):
+                return
+        raise RuntimeError('Connect started no server')
 
     def second_server(self, limit=60):
         if not wait(lambda: len(self.servers()) > 1, limit, 0.05):
@@ -277,8 +289,8 @@ def helper(case, job):
     t = threading.Thread(target=run); t.start(); case.extra.append(t)
 
 def hung(case, when, how, misses, names=('a',)):
-    """`before`: the desktops had been connected, and one request made the host start the server that then hung.
-    `new`: nobody had been connected; the desktop comes up against the server that hangs. Only one request is ever made."""
+    """`before`: the desktops had been connected, and one click on Connect started the server that then hung.
+    `new`: nobody had been connected; the desktop comes up against the server that hangs. Nobody asks after that."""
     limit = 480 + 75 * misses + (60 if len(names) > 1 else 0)
     def body():
         case.prepare()
@@ -290,9 +302,7 @@ def hung(case, when, how, misses, names=('a',)):
         case.stop_first()
         case.install_hang(how)
         if when == 'before':
-            wait(lambda: not any(d.up() for d in case.desktops), 20)
-            case.note('request', desktop='a', at=time.time())
-            case.desktops[0].tell('request')
+            case.connect(case.desktops[0])
         else:
             for name in names:
                 case.desktop(name)
@@ -338,9 +348,7 @@ def stopped(case, how):
             case.stop_first()
         if how == 'hung-killed':
             case.install_hang('loop-mid')
-            wait(lambda: not d.up(), 20)
-            case.note('request', desktop='a', at=time.time())
-            d.tell('request')
+            case.connect(d)
             case.second_server()
             # In the middle of the check that would find it hung.
             if not wait(lambda: any(e['kind'] == 'exec' and e['what'] == 'check' and time.time() - e['t'] > 20 and not any(x['kind'] == 'exec-done' and x.get('began') == e['t'] for x in d.events) for e in d.events), 400):
@@ -374,12 +382,13 @@ def lost(case):
             time.sleep(1)
         same = started(case.pid) == case.ticks
         sh(f'iptables -D {rule}')
+        held = round(time.time() - at, 1)
         back = wait(d.up, 330)
-        case.note('kept', held=round(time.time() - at, 1), began=at, same=same and started(case.pid) == case.ticks, back=back, servers=len(case.servers()), answer=d.ask())
+        case.note('kept', held=held, began=at, same=same and started(case.pid) == case.ticks, back=back, servers=len(case.servers()), answer=d.ask())
     guarded(case, body)
 
 def slow(case, how):
-    """The same one request, but the server that it starts works, only slowly."""
+    """The same one Connect, but the server that it starts works, only slowly."""
     def body():
         case.prepare()
         group = f'/sys/fs/cgroup/probe-{case.user}'
@@ -399,9 +408,7 @@ def slow(case, how):
         else:
             lift = lambda: open(f'{group}/cpu.max', 'w').write('max 1000000')
             sh(f'rm -f {case.data}/orcad.lock')
-        wait(lambda: not d.up(), 20)
-        case.note('request', desktop='a', at=time.time())
-        d.tell('request')
+        case.connect(d)
         if how == 'starved':
             if not wait(lambda: len(case.servers()) > 1, 60, 0.005):
                 raise RuntimeError('no second server was started')

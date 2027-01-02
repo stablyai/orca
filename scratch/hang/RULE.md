@@ -184,3 +184,54 @@ hang: FAILED on arm64 (3 of 152 single checks missed; x64 152/152). Code kept, b
 
 - The misses: `fs-btrfs-3` check 1 and `hang-loop-early-5` (published) check 2, where the recorder saw a thread in state R; `hang-publish-main-5` (patched) check 2, where the same cause is inferred, not recorded.
 - Each of the three servers was found by its other check. A recovery after a miss in a full handover has not been seen.
+
+# The desktop's own retry
+
+Written during pilot runs, which are not counted, and before the counted run. Judged by `judge_retry.py` from the raw files.
+
+## Subject
+
+- Product: `fix(ssh): replace a hung server start after the desktop lost its connection`, on top of pull request 103260. The check itself is unchanged.
+- Servers: v1.4.329 with `self-exit.patch` (built in run 53254612494) and its published Node server, on fresh x64 and arm64 machines.
+- Desktop: `desktop.ts`, the product's own SSH connection, tunnel, environment store, status owner and control connection with one open stream. No window, and no browser connection.
+
+## Forced miss
+
+A thread loaded into the real server sleeps like its idle threads. At the second look of a check it really runs for 0.75 s. Product and check are not touched. A forced miss counts only with this proof from the raw files: the check said OTHER, it ended inside that run, the recorder saw that thread in state R and no other thread in R or D, and the server used under 100 ticks of CPU. Without the proof the case is INVALID.
+
+## Time limit, from the code's schedule
+
+Counted from the start of the server that hangs until the desktop is verified and connected.
+
+- 180 s minimum age, up to 60 s to the next retry, 125 s check, up to 25 s to stop, 35 s for the lock, the rest for proofs and the Node start: **480 s**.
+- **75 s more for each miss**: one look, the wait of up to 60 s and its overhead. So 555 s and 630 s.
+- A second desktop gets 60 s more for its own redial.
+- A miss that nobody forced also adds 75 s. It is listed as such.
+
+## Rows, per chip
+
+| Row                                                     | What happens                                                                               | Cases                                              |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `before_<hang>_0`                                       | Connected before, server stopped, one Connect starts a server that hangs, then nobody asks | 5 each of `main-early`, `publish-main`, `loop-mid` |
+| `before_<hang>_1`                                       | The same with the first check missed                                                       | 5 each                                             |
+| `new_<hang>_1`                                          | The desktop was never connected, first check missed                                        | 5 each                                             |
+| `before_loop-mid_2`, `new_loop-mid_2`                   | Two misses in a row                                                                        | 5 each                                             |
+| `two_<hang>`                                            | Two desktops, both connected before                                                        | 2 each                                             |
+| `stopped_hand`, `stopped_button`, `stopped_hung-killed` | Server ended by signal, by the product's own stop, or killed during the check              | 3 each                                             |
+| `lost`                                                  | Healthy server whose port refuses this desktop for 8 minutes                               | 5                                                  |
+| `slow_lease`, `slow_starved`                            | A start that works but takes over 7 minutes                                                | 3 each                                             |
+
+## Pass
+
+- Recovery rows: every desktop is back within the limit with nobody asking, and its signed-in request is answered. The check named the hung server and nothing was stopped before that. One desktop made the stop. One Node server is left, at most one Node start was repeated, and no two servers ever ran at once. The terminals survive, by the same list as above. Status never `blocked`. One SSH connection per desktop for the whole case.
+- Stopped rows: no start for 10 minutes, while at least 8 retries of the new path ran.
+- `lost`: the same process all the time, connected again once the port is open, at least 6 retries ran.
+- Slow rows: the same process publishes after the slowness is lifted and the desktop connects. No check called it hung.
+
+One FAIL fails the change. INVALID is neither; a row with fewer valid cases than planned is run again in full on fresh servers and both results are reported. A lost terminal, a stopped working server, a start of a stopped server or two servers at once counts as FAIL even in a case that is otherwise INVALID.
+
+## Known limits, not tested as recoveries
+
+- A server that ended itself leaves no process, so a desktop that had been connected does not start it again by itself.
+- If SSH drops or the app quits between the stop and the Node start, or both Node starts fail, the server stays stopped until somebody connects.
+- A host reached only through the system's `ssh` program is not covered.

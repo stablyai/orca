@@ -12,7 +12,7 @@ def checks(desktop):
 def tries(desktop, begin, end):
     """Retries of the new path: the record read without the steps a redial does before it."""
     told = [e for e in desktop if e['kind'] == 'exec' and begin <= e['t'] <= end]
-    return sum("orcad-active.json'" in (e.get('head') or '') and 'ldd' not in (before.get('head') or '') and 'orcad-active.json' not in (before.get('head') or '')
+    return sum("orcad-active.json'" in (e.get('head') or '') and not ('ldd' in (before.get('head') or '') and e['t'] - before['t'] < 1)
                for before, e in zip([{}] + told, told))
 
 def spoiled(spin, check, raw):
@@ -37,7 +37,7 @@ def judge(directory):
     demands = {'one SSH connection per desktop': all(n == 1 for n in facts['ssh connections'].values()),
                'never blocked': not any(e['kind'] == 'status' and e['verification'] == 'blocked' for d in desks.values() for e in d)}
     up = one(events, 'moved')
-    asked = [e['t'] for d in desks.values() for e in d if e['kind'] == 'request']
+    asked = [e['t'] for d in desks.values() for e in d if e['kind'] in ('request', 'connect')]
     if kind.split('_')[0] in ('before', 'new', 'two'):
         if not up:
             return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
@@ -59,7 +59,7 @@ def judge(directory):
         bun, node = [s for s in servers if s[0] == 'bun'], [s for s in servers if s[0] == 'node']
         takers = [e for d in desks.values() for e in d if e['kind'] == 'console' and 'hung in its start; running the Node server' in e['text']]
         facts |= {'node starts': len(node), 'stops told by the new path': len(takers)}
-        before_back = [t for t in asked if t < max(back['at'].values(), default=1e12)]
+        before_back = [t for t in asked if second['began'] + 0.01 < t < max(back['at'].values(), default=1e12)]
         held = terminals(up, events, up['health'] or {})
         facts['terminals'] = {k: v for k, v in held.items() if v is not True}
         answers = one(events, 'answers')
@@ -69,7 +69,7 @@ def judge(directory):
                     'nothing stopped before that': gone is not None and any(c['said'].startswith(hung) and c['to'] <= gone + 0.6 for c in every),
                     'only the first and the hung Bun server': len(bun) == 2, 'one Node server at the end': len(node) >= 1 and [s[1] for s in node if s[3]] == [(up['health'] or {}).get('pid')],
                     'at most one repeated Node start': len(node) <= 2, 'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']),
-                    'nobody asked': len(before_back) == (1 if when == 'before' else 0), 'signed in': all(a and a['ok'] for a in answers['answers'].values()) and all(answers['up'].values()),
+                    'nobody asked': not before_back, 'signed in': all(a and a['ok'] for a in answers['answers'].values()) and all(answers['up'].values()),
                     'terminals survive': not any(v is False for v in held.values())}
         if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
     elif kind.startswith('stopped'):
