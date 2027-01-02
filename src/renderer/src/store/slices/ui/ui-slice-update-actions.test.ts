@@ -174,3 +174,38 @@ it('still dismisses a real available offer and scopes it to the closed offer ver
   expect(setUi).toHaveBeenCalledWith({ dismissedUpdateVersion: '1.6.0' })
   expect(dismissNudge).not.toHaveBeenCalled()
 })
+
+it('does not dismiss an unseen offer that arrives while a checking notice closes', () => {
+  const { store, dismissAvailableUpdate, setUi } = createUpdateStore()
+  const { setUpdateStatus, dismissUpdate } = store.getState()
+
+  const checking: UpdateStatus = { state: 'checking', userInitiated: true }
+  const offer: UpdateStatus = { state: 'available', version: '1.7.0', changelog: null }
+  setUpdateStatus(checking)
+  setUpdateStatus(offer)
+  dismissUpdate(undefined, checking)
+
+  expect(store.getState().updateStatus).toBe(offer)
+  expect(store.getState().dismissedUpdateVersion).toBeNull()
+  expect(setUi).not.toHaveBeenCalled()
+  expect(dismissAvailableUpdate).not.toHaveBeenCalled()
+})
+
+it('keeps the saved dismissal when a check fails while its notice closes', () => {
+  const { store, dismissAvailableUpdate, setUi } = createUpdateStore()
+  const { setUpdateStatus, dismissUpdate } = store.getState()
+
+  dismissUpdate('1.5.0')
+  vi.clearAllMocks()
+
+  const checking: UpdateStatus = { state: 'checking', userInitiated: true }
+  const failed: UpdateStatus = { state: 'error', message: 'Network timeout', userInitiated: true }
+  setUpdateStatus(checking)
+  setUpdateStatus(failed)
+  dismissUpdate(undefined, checking)
+
+  expect(store.getState().updateStatus).toBe(failed)
+  expect(store.getState().dismissedUpdateVersion).toBe('1.5.0')
+  expect(setUi).not.toHaveBeenCalled()
+  expect(dismissAvailableUpdate).not.toHaveBeenCalled()
+})
