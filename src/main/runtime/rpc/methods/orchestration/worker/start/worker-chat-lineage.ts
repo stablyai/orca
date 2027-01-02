@@ -8,6 +8,7 @@ import {
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import { resolveDispatchCreator } from '../../runs/dispatch-creator'
+import { cloudWorkerMode } from './cloud/cloud-worker-start'
 import {
   decideWorkerStartMode,
   readWorkerStartModeSettings
@@ -49,6 +50,7 @@ export function decideStartMode(
   },
   db: OrchestrationDb,
   params: Parameters<typeof decideWorkerStartMode>[0]['params'] & {
+    cloud?: string
     from?: string
     retryOf?: string
     chatLineage?: true
@@ -59,7 +61,8 @@ export function decideStartMode(
 ): { mode: ReturnType<typeof decideWorkerStartMode>; chatLineage: boolean } {
   const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
   const settings = readWorkerStartModeSettings(runtime.parts.host)
-  return { mode: decideWorkerStartMode({ params, settings, chatLineage }), chatLineage }
+  const mode = cloudWorkerMode(params) ?? decideWorkerStartMode({ params, settings, chatLineage })
+  return { mode, chatLineage }
 }
 
 /** A configured alias resolves to its agent after the start's mode was decided: a lineage start

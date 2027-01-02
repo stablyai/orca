@@ -10696,7 +10696,11 @@
           "coordinatorApprovalsDescriptionOnHost": "コーディネーターは {{host}} のワーカーからの要求を、理由を添えて承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",
           "coordinatorApprovalsKeywordApprove": "承認",
           "coordinatorApprovalsKeywordPermission": "許可",
-          "8a94078d05": "Agent オーケストレーション"
+          "8a94078d05": "Agent オーケストレーション",
+          "cloudWorkersTitle": "Agent によるクラウドワーカーの起動を許可",
+          "cloudWorkersDescription": "Claude と Codex のチャットは、時間のかかるタスクや負荷の高いタスクをプロバイダーのクラウドに送れます。同時に実行できるのはチャットごとに 2 つまでです。プランの利用上限を消費します。また、Claude のクラウドは自動でブランチをプッシュし、プルリクエストを作成することがあります。チャットごとの切り替えは「ローカル/クラウド」メニューにあります。",
+          "cloudWorkersKeywordCloud": "クラウド",
+          "cloudWorkersKeywordDelegate": "委任"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Agent がコンテキストを引き継ぎ、Orca を通じて作業を調整できるようにします。",
@@ -22339,6 +22343,7 @@
         "agentCommandNotRunnable": "設定 → Agent にある {{agent}} の「コマンド」は、Orca が見つけられるプログラムで始める必要があります。変数、パイプなどのシェル構文には対応していません。変数には「環境」設定を使用してください。コマンドを変更するかリセットしてください。",
         "agentCommandFailed": "設定 → Agent にある {{agent}} の「コマンド」で {{agent}} を起動できませんでした: {{detail}}。コマンドを変更するかリセットしてください。",
         "runtimeNotInstalled": "{{agent}} はこのチャットを実行しているコンピュータにインストールされていません。最新バージョンの Orca でチャットからインストールしてください。",
+        "cloudChatBlocked": "クラウドチャットは承認を求めずに実行されますが、チームがこれを無効にしています。このチャットを続けるには「ローカル」を選択してください。",
         "fullAccessAsRoot": "{{agent}} は root として実行されている間はフルアクセスを使用しません。このチャットを実行しているコンピュータの [設定 → Agent] で {{agent}} に別の権限を選択してから、新規チャットを開始してください。",
         "botToolsNeedStatusHooks": "{{agent}} のボットには Agent 状態フックが必要です。ボットのツールはこれによってボットとして動作します。[設定 → Agent] で {{agent}} のフックをオンにしてから、新規チャットを開始してください。",
         "botToolsGatewayOutdated": "{{agent}} のゲートウェイがまだ古い Orca プラグインで動作しているため、このボットのツールはボットとして動作できません。`hermes gateway stop` を実行してから、新規チャットを開始してください。",
@@ -22950,7 +22955,8 @@
         },
         "empty": {
           "title": "{{value0}} とチャットを開始する",
-          "subtitle": "{{value0}} にコードの検査、出力の説明、または変更を依頼してください。"
+          "subtitle": "{{value0}} にコードの検査、出力の説明、または変更を依頼してください。",
+          "readOnlySubtitle": "{{value0}} にコードの検査または出力の説明を依頼してください。"
         }
       },
       "stop": "Agent を停止",
@@ -23338,7 +23344,8 @@
           "reopened": "再開",
           "followedUp": "フォローアップ",
           "handedOff": "引き継ぎ",
-          "task": "タスク"
+          "task": "タスク",
+          "startedInCloud": "{{cloud}} で開始"
         },
         "unnamedRecipient": "Agent",
         "recipientName": "{{name}}",
@@ -23825,6 +23832,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca はワーカーの停止を確認できませんでした。",
+        "stillRunningInCloud": "タスクは {{cloud}} でまだ実行中の可能性があります。Orca からは停止できません。",
+        "openCloudSession": "セッションを開く",
         "stopHelperUnconfirmed": "Orca は {{agent}} のヘルパーの停止を確認できませんでした。"
       },
       "connectorAsker": {
@@ -24820,6 +24829,20 @@
         "phaseTitle": "フェーズ {{index}}",
         "phasePosition": "フェーズ {{position}}/{{phases}}",
         "notListed": "他 {{count}} 件は一覧にありません"
+      },
+      "runLocation": {
+        "title": "このチャットの実行場所",
+        "local": "ローカル",
+        "cloud": "クラウド",
+        "localDescription": "このワークスペースのファイルで作業します",
+        "cloudPushesDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。確認なしでブランチをプッシュし、プルリクエストを作成することがあります。",
+        "cloudChangesStayDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。ファイルの変更はクラウドに残り、ここには反映されません。",
+        "moveFailed": "チャットの実行場所を変更できませんでした。もう一度お試しください。"
+      },
+      "cloudWorkers": {
+        "updateFailed": "このチャットのクラウドワーカーの設定を変更できませんでした。もう一度お試しください。",
+        "title": "クラウドワーカー",
+        "description": "この Agent は、時間のかかるタスクや負荷の高いタスクを {{agent}} のクラウドに送り、ここでの作業を続けられます。"
       },
       "movedProjectChat": {
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",

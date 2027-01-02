@@ -136,6 +136,7 @@ const REASON_WORDS = {
     runtimeNotInstalled: { fact: 'runtimeNotInstalled', action: 'actFirst' },
     autoPermissionUnavailable: { fact: 'autoPermissionUnavailable', action: 'actFirst' },
     fullAccessAsRoot: { fact: 'fullAccessAsRoot', action: 'actFirst' },
+    cloudChatBlocked: { fact: 'cloudChatBlocked', action: 'actFirst' },
     botToolsNeedStatusHooks: { fact: 'botToolsNeedStatusHooks', action: 'actFirst' },
     botToolsGatewayOutdated: { fact: 'botToolsGatewayOutdated', action: 'actFirst' },
     launchPreparationFailed: { fact: 'launchPreparationFailed', action: 'retry' },

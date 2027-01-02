@@ -1,3 +1,4 @@
+import type { AgentSessionPersonChoices } from './lifecycle/records/agent-session-person-choices'
 import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
@@ -230,7 +231,7 @@ export type AgentSessionAwaitedApproval = {
 }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
-export type AgentSessionStatusSummary = {
+export type AgentSessionStatusSummary = AgentSessionPersonChoices & {
   usageLimitContinue?: AgentSessionUsageLimitContinue
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
@@ -294,9 +295,6 @@ export type AgentSessionStatusSummary = {
   /** The question `awaitsAnswer` waits on, so a client that has not loaded its row can still show
    *  it and Skip it. Older hosts omit it. */
   awaitsQuestion?: AgentSessionAwaitedQuestion
-  /** The newest async question row the person skipped: clients hide it and every earlier question.
-   *  Older hosts omit it, and their clients hide a skipped card on that screen only. */
-  asyncQuestionsSkippedThrough?: string
   /** The first prompt waiting on the person, when it is an approval; set only while `status` is
    *  'attention'. Older hosts omit it. */
   awaitsApproval?: AgentSessionAwaitedApproval

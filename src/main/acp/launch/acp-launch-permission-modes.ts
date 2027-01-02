@@ -1,3 +1,4 @@
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { hasReachedAppVersion, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type {
   AgentChatPermissionChoice,
@@ -127,8 +128,9 @@ export function resolveAcpPermissionModeSpec(
   ) {
     return spec
   }
-  if (allowUserOverrides && permissionMode === 'auto' && isTuiAgent(spec.agent)) {
-    throw AgentCliInstallationError.tooOld(spec.agent, {
+  const localAgent = launchSettingsAgent(spec.agent)
+  if (allowUserOverrides && permissionMode === 'auto' && isTuiAgent(localAgent)) {
+    throw AgentCliInstallationError.tooOld(localAgent, {
       version: launchedVersion,
       minimumVersion
     })
@@ -160,8 +162,9 @@ function reconcileAcpHandshakePermissionMode(input: {
     if (hasReachedAppVersion(knownVersion, minimumVersion)) {
       return input.spec
     }
-    if (!input.kept && input.wanted === 'auto' && isTuiAgent(input.spec.agent)) {
-      throw AgentCliInstallationError.tooOld(input.spec.agent, {
+    const localAgent = launchSettingsAgent(input.spec.agent)
+    if (!input.kept && input.wanted === 'auto' && isTuiAgent(localAgent)) {
+      throw AgentCliInstallationError.tooOld(localAgent, {
         version: knownVersion,
         minimumVersion
       })

@@ -5,6 +5,7 @@ import {
   type WorkerLineage
 } from '../../db/dispatch-context/worker-follow-up-lineage'
 import { selectWorkerFollowUpPlan } from '../../db/dispatch-context/worker-follow-up-plan'
+import { isCloudWorkerDispatch } from '../cloud/cloud-worker'
 import { hasLifecycleAuthority } from '../lifecycle/lifecycle-reconciliation'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
@@ -55,6 +56,10 @@ export function reportFollowUpAction(
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || isActive(dispatch)) {
     return undefined
+  }
+  // A finished cloud worker takes no more work (chooseWorkerFollowUpPlacement refuses it).
+  if (isCloudWorkerDispatch(db, dispatchId)) {
+    return { kind: 'worker_start' }
   }
   const finishedElsewhere = (id: string): ReportFollowUpAction => {
     const federated = db.federatedDispatches.getFederatedDispatch(id)

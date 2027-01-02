@@ -11,6 +11,7 @@ import {
 } from '../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 
 const WorkerStopReceipt = z.object({
   state: z.string().nullish(),
@@ -21,7 +22,8 @@ const WorkerStopReceipt = z.object({
   helperStopError: z.string().nullish(),
   helperWarning: z.string().nullish(),
   // The shared contract: an outcome it doesn't know fails the parse, and so reads as unconfirmed.
-  helpers: z.array(HelperStopOutcome).nullish()
+  helpers: z.array(HelperStopOutcome).nullish(),
+  stillRunning: z.object({ where: z.string(), url: z.string().nullable() }).nullish()
 })
 
 /** Why: the Workers island deliberately doesn't offer Stop for a paired server's chat yet; that is a
@@ -56,7 +58,33 @@ export async function stopOrchestrationWorker(
     notStopped(unconfirmed.reason, helperTitle(name))
   } else if (unconfirmed) {
     notStopped(unconfirmed.reason)
+  } else {
+    sayStillRunning(response)
   }
+}
+
+/** A cloud that can't be told to stop: only its own page can, so the notice opens that. */
+function sayStillRunning(response: unknown): void {
+  const left = WorkerStopReceipt.safeParse(response).data?.stillRunning
+  if (!left) {
+    return
+  }
+  const { where, url } = left
+  toast.warning(
+    translate(
+      'components.native-chat.workers.stillRunningInCloud',
+      'The task may still be running in {{cloud}}. Orca can’t stop it there.',
+      { cloud: where }
+    ),
+    url
+      ? {
+          action: {
+            label: translate('components.native-chat.workers.openCloudSession', 'Open session'),
+            onClick: () => void openSystemHttpLink(url)
+          }
+        }
+      : undefined
+  )
 }
 
 /** What leaves the stop unproven: the worker not settled, or a helper under it whose stop isn't done

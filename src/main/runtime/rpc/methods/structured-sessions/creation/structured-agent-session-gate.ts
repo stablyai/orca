@@ -9,7 +9,8 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { RpcContext } from '../../../core'
-import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
+import { isAgentRpcCaller, rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { structuredAgentSessionHostRefusal } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
   createSupportFollowsHostSetting,
@@ -37,6 +38,16 @@ export function requireStructuredAgentAudience(ctx: RpcContext, agent: string): 
     throw agentSessionRefusalError('structured_agent_session_unsupported', {
       reason: 'clientCapabilityMissing'
     })
+  }
+}
+
+/** An agent's orca CLI starts cloud work only through `worker-start --cloud`, where the person's
+ *  switch and the limit apply; opening or moving a chat there would go around both. */
+export function refuseAgentCloudChat(ctx: RpcContext, agent: string): void {
+  if (isCloudChatAgent(agent) && isAgentRpcCaller(ctx.caller)) {
+    throw new Error(
+      'Only a person can start a cloud chat, in Orca. An agent can use `orchestration worker-start --cloud` where cloud workers are on.'
+    )
   }
 }
 

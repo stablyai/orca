@@ -234,6 +234,8 @@ const HOST_OWNED_SETTINGS = {
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
+  // The host starts the workers, with the CLIs signed in there.
+  orchestrationCloudWorkersEnabled: hostSwitch(false),
   serverAutomaticUpdates: hostSwitch(true),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
@@ -296,7 +298,9 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationCoordinatorApprovalsEnabled',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
-  'customCliAgents'
+  'customCliAgents',
+  // Lets an agent send work and spend plan limits outside this machine, so only a person turns it on.
+  'orchestrationCloudWorkersEnabled'
 ]
 
 /** `host` for every setting declared above. Host settings still on their own transports (agent launch,

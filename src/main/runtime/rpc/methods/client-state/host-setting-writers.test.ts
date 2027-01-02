@@ -47,7 +47,8 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   customAcpAgents: undefined,
-  customCliAgents: undefined
+  customCliAgents: undefined,
+  orchestrationCloudWorkersEnabled: false
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -74,7 +75,8 @@ const after = {
       args: [],
       env: { CLI_TOKEN: 'secret-cli' }
     }
-  ]
+  ],
+  orchestrationCloudWorkersEnabled: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]

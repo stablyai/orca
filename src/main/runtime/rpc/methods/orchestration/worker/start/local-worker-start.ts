@@ -16,6 +16,8 @@ import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
+import { cloudWorkerAgent, refuseCloudWorkerOnPersonsGitHub } from './cloud/cloud-worker-start'
+import { prepareCloudWorker } from './cloud/cloud-worker-source'
 import type { LocalWorkerStartRequest } from './worker-start-input'
 import {
   persistGatedSetupSpawnFailure,
@@ -123,8 +125,15 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedLaunch
   })
   let { mode } = preflight
-  const { warning: retryLaunchWarning } = preflight
-  const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent)
+  const cloud = await prepareCloudWorker(runtime, {
+    agent: cloudWorkerAgent(params),
+    why: params.cloud,
+    mode,
+    worktreeId: resolvedWorktree?.id,
+    caller: callerSession
+  })
+  const retryLaunchWarning = joinWorkerStartWarnings(preflight.warning, cloud?.warning)
+  const isAway = await admitAwayFromComputersGitHub(args, mode.mode, workerAgent, Boolean(cloud))
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
@@ -142,6 +151,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedWorktreeId: resolvedWorktree?.id,
     repoSelector: creationTarget?.repoSelector,
     agent: workerAgent,
+    cloud: cloud?.worker,
     launchReceipt: launch.receipt,
     isAway
   })
@@ -181,7 +191,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       taskId: task.id,
       workerAddress: terminalHandle,
       task: task.spec,
-      agent: workerAgent ?? null,
+      agent: cloud?.worker.agent ?? workerAgent ?? null,
+      ...(cloud ? { cloud: { why: cloud.worker.why } } : {}),
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
@@ -332,15 +343,19 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
 async function admitAwayFromComputersGitHub(
   { runtime, params, callerSession, followUp }: LocalWorkerStartRequest,
   mode: 'structured' | 'terminal',
-  agent: string | undefined
+  agent: string | undefined,
+  inCloud: boolean
 ): Promise<boolean> {
   const continuesItsChat = followUp?.assertReusable !== undefined
-  if (!continuesItsChat && !params.terminal && keepsGitHubApart(mode, agent)) {
+  if (!inCloud && !continuesItsChat && !params.terminal && keepsGitHubApart(mode, agent)) {
     return false
   }
   const isAway = await startsAwayFromComputersGitHub(runtime, params.from, {
     orchestrationCaller: callerSession
   })
+  if (isAway && inCloud) {
+    refuseCloudWorkerOnPersonsGitHub()
+  }
   if (isAway && !continuesItsChat) {
     throw cannotKeepGitHubApart(agent, params.terminal)
   }

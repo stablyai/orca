@@ -58,6 +58,7 @@ const TYPED_START_REFUSALS = [
   'runtimeNotInstalled',
   'autoPermissionUnavailable',
   'fullAccessAsRoot',
+  'cloudChatBlocked',
   'botToolsNeedStatusHooks',
   'botToolsGatewayOutdated',
   'launchPreparationFailed',

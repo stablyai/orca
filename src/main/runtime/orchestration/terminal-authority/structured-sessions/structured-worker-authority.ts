@@ -32,6 +32,7 @@ import {
   type StructuredWorkerAuthority,
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   structuredWorkerIdentities,
@@ -243,7 +244,7 @@ export function structuredWorkerAgent(identity: StructuredWorkerIdentity): strin
   }
   const running = structuredWorkerSession(identity)
   const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
-  return provider ?? 'claude'
+  return provider ? launchSettingsAgent(provider) : 'claude'
 }
 
 export type StructuredWorkerObservation = {

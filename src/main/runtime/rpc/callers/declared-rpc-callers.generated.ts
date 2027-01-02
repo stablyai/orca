@@ -272,6 +272,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.rewindCheckpoint': CALLERS_9,
   'agentSession.send': CALLERS_10,
   'agentSession.sendRecorded': CALLERS_10,
+  'agentSession.setCloudWorkers': CALLERS_0,
   'agentSession.setOption': CALLERS_10,
   'agentSession.setTargetSelection': CALLERS_10,
   'agentSession.signInEnv': CALLERS_11,

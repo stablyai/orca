@@ -90,6 +90,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       comment: getOptionalStringFlag(flags, 'comment'),
       setup: getPresentNonBlankStringFlag(flags, 'setup'),
       agent: getPresentNonBlankStringFlag(flags, 'agent'),
+      cloud: getPresentNonBlankStringFlag(flags, 'cloud'),
       model,
       effort,
       terminal,

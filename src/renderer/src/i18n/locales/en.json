@@ -12074,7 +12074,11 @@
           "coordinatorApprovalsKeywordApprove": "approve",
           "coordinatorApprovalsKeywordPermission": "permission",
           "7bc082f4de": "Copy install command",
-          "8a94078d05": "Agent orchestration"
+          "8a94078d05": "Agent orchestration",
+          "cloudWorkersTitle": "Let agents start cloud workers",
+          "cloudWorkersDescription": "Claude and Codex chats can send long or heavy tasks to their provider's cloud, two at a time per chat. This uses your plan's limits, and Claude's cloud can push a branch and open a pull request by itself. Each chat has its own switch in its Local/Cloud menu.",
+          "cloudWorkersKeywordCloud": "cloud",
+          "cloudWorkersKeywordDelegate": "delegate"
         },
         "OrchestrationSetupCard": {
           "e7d2a5146c": "Enables agents to hand off context and coordinate work through Orca.",
@@ -23711,6 +23715,7 @@
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
         "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
+        "cloudChatBlocked": "Cloud chats run without asking for approval, and your team turned that off. Choose Local to continue this chat.",
         "fullAccessAsRoot": "{{agent}} won't use Full access while it runs as root. Choose another permission for {{agent}} in Settings → Agents for the computer running this chat, then start a new chat.",
         "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
         "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
@@ -24451,7 +24456,8 @@
         },
         "empty": {
           "title": "Start a chat with {{value0}}",
-          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change."
+          "subtitle": "Ask {{value0}} to inspect code, explain output, or make a change.",
+          "readOnlySubtitle": "Ask {{value0}} to inspect code or explain output."
         }
       },
       "stop": "Stop the agent",
@@ -24738,7 +24744,8 @@
           "reopened": "Reopened",
           "followedUp": "Follow-up",
           "handedOff": "Handed off",
-          "task": "Task"
+          "task": "Task",
+          "startedInCloud": "Started in {{cloud}}"
         },
         "unnamedRecipient": "an agent",
         "recipientName": "{{name}}",
@@ -25185,6 +25192,8 @@
       },
       "workers": {
         "stopUnconfirmed": "Orca couldn’t confirm the worker stopped.",
+        "stillRunningInCloud": "The task may still be running in {{cloud}}. Orca can’t stop it there.",
+        "openCloudSession": "Open session",
         "stopHelperUnconfirmed": "Orca couldn’t confirm a helper of {{agent}} stopped."
       },
       "connectorAsker": {
@@ -26182,6 +26191,20 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "runLocation": {
+        "title": "Where this chat runs",
+        "local": "Local",
+        "cloud": "Cloud",
+        "localDescription": "Works on the files in this workspace",
+        "cloudPushesDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can push a branch and open a pull request without asking.",
+        "cloudChangesStayDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. File changes it makes stay there.",
+        "moveFailed": "Couldn't change where this chat runs. Try again."
+      },
+      "cloudWorkers": {
+        "updateFailed": "Couldn't change cloud workers for this chat. Try again.",
+        "title": "Cloud workers",
+        "description": "This agent can send long or heavy tasks to {{agent}}'s cloud and keep working here."
       },
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",

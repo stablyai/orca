@@ -24,11 +24,8 @@ import {
 import { AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   useHarnessSwitchAvailability,
-  type NativeChatHarnessSwitchUnavailable,
-  type NativeChatHarnessSwitchUnavailableReason
+  type NativeChatHarnessSwitchUnavailable
 } from './use-harness-switch-availability'
-
-export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
@@ -69,6 +66,7 @@ export type NativeChatHarnessSwitchControl = {
   worktreeId?: string
   /** Execution target owning this chat; used for remote detection when no worktreeId exists. */
   target?: RuntimeClientTarget
+  sessionId?: string
   /** Supplied entries for fixtures/tests; production loads lazily on popover open. */
   entries?: AgentPickerEntry[]
   /** Picks the composer's agent; every later send targets it until the next pick. */
@@ -86,6 +84,8 @@ export type NativeChatHarnessSwitchControl = {
   targetModelLabel?: string
   /** Why another agent can't be picked here; absent when it can. */
   unavailable?: NativeChatHarnessSwitchUnavailable
+  /** Set in a bot's own chats, which need the tools and memory on the bot's host. */
+  localOnly?: true
   /** Suppress pre-work switch banners/tooltips when no turn has started yet. */
   hidePendingSwitchNotice?: boolean
 }
@@ -470,14 +470,14 @@ export function useNativeChatHarnessSwitch(args: {
   const queuedSwitchAgent = queuedCards ? (queuedAgentSwitch(queuedCards)?.agent ?? null) : null
 
   return useMemo(() => {
+    const chat = { target, sessionId, ...(worktreeId ? { worktreeId } : {}) }
     if (unavailable) {
       return {
         activeAgent,
         pendingSwitch: null,
         selectedAgent: activeAgent,
         switching: false,
-        target,
-        ...(worktreeId ? { worktreeId } : {}),
+        ...chat,
         unavailable,
         switchTo,
         ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
@@ -499,8 +499,7 @@ export function useNativeChatHarnessSwitch(args: {
       selectedAgent: current?.agent ?? activeAgent,
       clearingPick: Boolean(clearingPick),
       switching: false,
-      target,
-      ...(worktreeId ? { worktreeId } : {}),
+      ...chat,
       switchTo,
       ...(sendReleased
         ? {
@@ -528,6 +527,7 @@ export function useNativeChatHarnessSwitch(args: {
     current,
     queuedSwitchAgent,
     target,
+    sessionId,
     worktreeId,
     switchTo,
     transportEnabled,

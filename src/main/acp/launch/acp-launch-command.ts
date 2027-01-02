@@ -1,6 +1,7 @@
 // Which program an ACP chat runs: its Command setting, Orca's managed release, PATH, or a host backend.
 
 import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import {
   resolveCliCommandAsync,
   resolveExecutableCommandAsync
@@ -92,6 +93,7 @@ export async function resolveAcpLaunchCommand(
     operation?: StructuredAgentResolutionOperation
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  const agent = launchSettingsAgent(spec.agent)
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
@@ -104,7 +106,7 @@ export async function resolveAcpLaunchCommand(
     withCommandSettingArgs(
       spec,
       await resolveStructuredAgentCommandAsync(
-        spec.agent,
+        agent,
         settings,
         { pathEnv: searchPath, homePath, ...(installDirAllowed ? { installDirAllowed } : {}) },
         stock
@@ -143,7 +145,7 @@ export async function resolveAcpLaunchCommand(
     return found
   }
   const { managedRuntime } = spec
-  const explicit = isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent)
+  const explicit = isTuiAgent(agent) && hasExplicitTuiLaunchCommand(settings, agent)
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
     if (spec.refusedVersionIsAnotherProgram && !explicit) {
@@ -297,10 +299,11 @@ export async function acpHostBackendInput(
   let resolvedCommand = command
   let prefixArgs: string[] = []
   let commandResolutionError: Error | undefined
+  const localAgent = launchSettingsAgent(backend.spec.agent)
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    isTuiAgent(backend.spec.agent) &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    isTuiAgent(localAgent) &&
+    hasExplicitTuiLaunchCommand(settings, localAgent)
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommand(backend.spec, env, {

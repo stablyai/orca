@@ -4,6 +4,7 @@ import { isBotWishMail } from '#shared/bots/wishes/bot-wish-mail-id'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
+import { isCloudWorkerDispatch } from '../../workers/cloud/cloud-worker'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
@@ -62,6 +63,7 @@ export function structuredMailMessage(input: {
   if (input.allowWhole !== false) {
     const formatting = {
       cliCommand: input.cliCommand,
+      toCloudWorker: isCloudWorkerDispatch(input.db, input.dispatchId),
       followUp: input.followUp,
       senderRecords: input.db,
       inChat: true as const

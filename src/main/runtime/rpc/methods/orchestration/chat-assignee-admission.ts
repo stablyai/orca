@@ -9,6 +9,7 @@ import type { ChatHostRuntime } from '../../../session-tabs/chat/structured-chat
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { agentTriggeredStartRefusal } from '../../../agent-session/records/agent-triggered-start-refusal'
+import { isCloudChatAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
@@ -86,6 +87,14 @@ export async function admitChatAssignee(
     throw new OrchestrationError(
       CODES.notLive,
       `Agent session ${sessionId} cannot take a task here: ${observed.reason} ${NO_EFFECTS}`,
+      { effectsApplied: false }
+    )
+  }
+  if (isCloudChatAgent(observed.session.provider)) {
+    // It has no Orca commands to report with, and only `--cloud` starts pass the person's switch.
+    throw new OrchestrationError(
+      'cloud_chat_not_a_worker',
+      `${formatOrcaSessionAddress(sessionId)} runs in the cloud, so it can't take a task from Orca. Start a cloud worker with worker-start --cloud "<why>" instead. ${NO_EFFECTS}`,
       { effectsApplied: false }
     )
   }

@@ -18,6 +18,7 @@ import type * as Wire from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { agentHostName } from '#shared/agent-launch/catalog/agent-host-name'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { launchSettingsAgent } from '#shared/agent-launch/cloud/cloud-chat-agent'
 import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
@@ -199,7 +200,7 @@ export function structuredAgentSessionFailureWordsContext(
     ...(record
       ? {
           agentName: agentHostName(record.provider),
-          ...(isTuiAgent(record.provider) ? {} : { customAgent: true })
+          ...(isTuiAgent(launchSettingsAgent(record.provider)) ? {} : { customAgent: true })
         }
       : {}),
     ...(command ? { command } : {})

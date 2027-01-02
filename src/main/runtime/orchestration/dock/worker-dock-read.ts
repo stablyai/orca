@@ -1,4 +1,5 @@
 export { workerDockSession } from './worker-dock-source'
+import { readCloudWorker } from '../workers/cloud/cloud-worker'
 import { workerDockSession, workerDockSourceSessions } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
 export { readWorkerDockResult } from './worker-dock-result'
@@ -231,7 +232,10 @@ function readWorkerDockOnce(
       }
       const paired = row.paired === 1
       const launch = paired ? {} : launchOptions(row.start_options)
-      const agent = paired ? row.pairedAgent : workerStartOptionsAgentValue(launch)
+      const agent = paired
+        ? row.pairedAgent
+        : (readCloudWorker(String(row.start_options))?.agent ??
+          workerStartOptionsAgentValue(launch))
       const active = paired || row.state === 'starting' || row.state === 'ready'
       const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
       const paneKey = live?.paneKey

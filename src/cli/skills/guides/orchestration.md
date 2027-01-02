@@ -227,3 +227,4 @@ List names with `ORCA skills get orchestration --references`.
 | How a worker ends: settled, ended, destroyed                              | `worker-teardown`      |
 | Several independent workers at once                                       | `parallel-start`       |
 | Custom argv or terminal layout                                            | `low-level-topology`   |
+| The message carries Orca's note that cloud workers are on                 | `cloud-workers`        |

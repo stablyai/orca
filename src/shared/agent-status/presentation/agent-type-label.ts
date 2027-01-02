@@ -1,4 +1,5 @@
 import type { AgentType } from '../contracts/agent-status-types'
+import { CLOUD_CHAT_AGENTS, cloudChatProvider } from '../../agent-launch/cloud/cloud-chat-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import { resolveCustomAgentLabel } from './custom-agent-label-registry'
 
@@ -7,7 +8,8 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   ...TUI_AGENT_DISPLAY_NAMES,
   qodercli: 'Qoder CLI',
   qoderclicn: 'Qoder CLI China',
-  dsb: 'DeepSeek Build'
+  dsb: 'DeepSeek Build',
+  ...Object.fromEntries(CLOUD_CHAT_AGENTS.map((agent) => [agent, cloudChatProvider(agent).label]))
 }
 
 const SLUG_AGENT_PATTERN = /^[a-z][a-z0-9_-]*$/

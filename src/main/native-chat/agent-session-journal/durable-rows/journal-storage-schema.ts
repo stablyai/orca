@@ -194,7 +194,8 @@ export const storedItemBody = lazyZodSchema(() => {
     agentStartBody.extend({
       worker: storedMessageSender.nullable().optional(),
       agent: text,
-      followUp: z.object({ of: z.string(), reopened: z.boolean() }).optional()
+      followUp: z.object({ of: z.string(), reopened: z.boolean() }).optional(),
+      cloud: z.object({ why: z.string() }).optional()
     }),
     agentHandoffBody.extend({ agent: storedMessageSender.nullable().optional() }),
     toolCallBody,

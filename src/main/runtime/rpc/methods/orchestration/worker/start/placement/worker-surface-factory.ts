@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { cloudWorkerOf } from '../../../../../../orchestration/workers/cloud/cloud-worker'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { AgentLaunchModeReceipt } from '#shared/agent-launch/contracts/agent-launch-intent'
 import { worksAwayFromComputersGitHub } from '../../../../../../../bots/github/worker-without-github'
@@ -58,6 +59,7 @@ export async function createWorkerChat(
     runtime: args.runtime,
     worktreeId,
     agent,
+    cloudAgent: cloudWorkerOf(args.db, args.dispatchId)?.agent,
     dispatchId: args.dispatchId,
     parentPermission: args.parentPermission,
     ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
@@ -86,6 +88,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (cloudWorkerOf(args.db, args.dispatchId)) {
+        throw new Error("This cloud worker's chat could not be created here.")
+      }
       if (await worksAwayFromComputersGitHub(args.runtime.parts, args.db, args.dispatchId)) {
         throw cannotKeepGitHubApart(agent)
       }
