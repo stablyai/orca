@@ -9816,7 +9816,9 @@
       "none": "Henüz sohbet yok",
       "noneBody": "{{bot}} ile yaptığınız sohbetler burada görünür.",
       "refreshFailed": "Sohbetler yenilenemedi",
-      "lastRead": "Son yüklenen sohbetler gösteriliyor."
+      "lastRead": "Son yüklenen sohbetler gösteriliyor.",
+      "needsYouCount_one": "{{count}} sizi bekliyor",
+      "needsYouCount_other": "{{count}} sizi bekliyor"
     },
     "panel": {
       "backTo": "{{name}} ekranına dön",

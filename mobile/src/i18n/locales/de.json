@@ -9503,7 +9503,9 @@
       "none": "Noch keine Chats",
       "noneBody": "Hier erscheinen deine Unterhaltungen mit {{bot}}.",
       "refreshFailed": "Chats konnten nicht aktualisiert werden",
-      "lastRead": "Die zuletzt verfügbaren Chats werden angezeigt."
+      "lastRead": "Die zuletzt verfügbaren Chats werden angezeigt.",
+      "needsYouCount_one": "{{count}} braucht dich",
+      "needsYouCount_other": "{{count}} brauchen dich"
     },
     "panel": {
       "needYou_one": "{{count}} braucht dich",

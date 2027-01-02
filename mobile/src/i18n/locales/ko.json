@@ -10078,7 +10078,8 @@
       "none": "아직 채팅이 없습니다",
       "noneBody": "{{bot}} 봇과의 대화가 여기에 표시됩니다.",
       "refreshFailed": "채팅을 새로고침하지 못했습니다",
-      "lastRead": "마지막으로 불러온 채팅을 표시합니다."
+      "lastRead": "마지막으로 불러온 채팅을 표시합니다.",
+      "needsYouCount_other": "확인 필요 {{count}}개"
     },
     "panel": {
       "needYou_one": "확인 필요 {{count}}개",

@@ -24778,7 +24778,10 @@
         "workflowsRegion": "Flujos de trabajo",
         "tasksRegion": "Tareas en segundo plano",
         "doneCount": "Completados: {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agentes"
+        "workflowAgentCount": "{{done}}/{{total}} agentes",
+        "needsYouCount_many": "{{count}} te necesitan",
+        "needsYouCount_one": "{{count}} te necesita",
+        "needsYouCount_other": "{{count}} te necesitan"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",
@@ -34801,7 +34804,10 @@
         "everyone": "Todos"
       },
       "kindConnector": "Chat de {{source}}",
-      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores."
+      "emptyHint": "Aquí verás los chats nuevos, las ejecuciones de automatizaciones y sus trabajadores.",
+      "needsYouCount_many": "{{count}} te necesitan",
+      "needsYouCount_one": "{{count}} te necesita",
+      "needsYouCount_other": "{{count}} te necesitan"
     },
     "needs": {
       "access": "{{person}} pidió acceso",

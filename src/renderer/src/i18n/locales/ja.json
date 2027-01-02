@@ -24183,7 +24183,8 @@
         "workflowsRegion": "ワークフロー",
         "tasksRegion": "バックグラウンドタスク",
         "doneCount": "{{count}} 件完了",
-        "workflowAgentCount": "Agent {{done}}/{{total}}"
+        "workflowAgentCount": "Agent {{done}}/{{total}}",
+        "needsYouCount_other": "要対応 {{count}} 件"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
@@ -27695,7 +27696,8 @@
       "aggregateNeedsYou": "{{count}} 件の要対応",
       "aggregateFailed": "{{count}} 件失敗",
       "aggregateWorking": "{{count}} 件作業中",
-      "aggregateDone": "{{count}} 件完了"
+      "aggregateDone": "{{count}} 件完了",
+      "aggregateNeedsYou_other": "{{count}} 件の要対応"
     },
     "windowMenu": {
       "openInNewWindow": "新規ウィンドウで開く",
@@ -34185,7 +34187,8 @@
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
-      "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
+      "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。",
+      "needsYouCount_other": "対応待ち {{count}} 件"
     },
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",

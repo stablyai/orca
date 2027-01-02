@@ -10307,7 +10307,8 @@
       "none": "还没有聊天",
       "noneBody": "你与 {{bot}} 的对话会显示在这里。",
       "refreshFailed": "无法刷新聊天",
-      "lastRead": "当前显示上次加载的聊天。"
+      "lastRead": "当前显示上次加载的聊天。",
+      "needsYouCount_other": "{{count}} 项需要你"
     },
     "row": {
       "replyingIn": "正在 {{place}} 中回复",

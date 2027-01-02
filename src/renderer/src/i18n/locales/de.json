@@ -398,7 +398,9 @@
       "aggregateNeedsYou": "Braucht dich: {{count}}",
       "aggregateFailed": "{{count}} fehlgeschlagen",
       "aggregateWorking": "{{count}} in Arbeit",
-      "aggregateDone": "{{count}} erledigt"
+      "aggregateDone": "{{count}} erledigt",
+      "aggregateNeedsYou_one": "{{count}} braucht dich",
+      "aggregateNeedsYou_other": "{{count}} brauchen dich"
     },
     "windowMenu": {
       "openInNewWindow": "In neuem Fenster öffnen",
@@ -25776,7 +25778,9 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Hintergrundaufgaben",
         "doneCount": "{{count}} fertig",
-        "workflowAgentCount": "{{done}}/{{total}} Agenten"
+        "workflowAgentCount": "{{done}}/{{total}} Agenten",
+        "needsYouCount_one": "{{count}} braucht dich",
+        "needsYouCount_other": "{{count}} brauchen dich"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",
@@ -33888,7 +33892,9 @@
         "everyone": "Alle"
       },
       "kindConnector": "{{source}}-Chat",
-      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier."
+      "emptyHint": "Neue Chats, Automatisierungsläufe und ihre Worker erscheinen hier.",
+      "needsYouCount_one": "{{count}} braucht dich",
+      "needsYouCount_other": "{{count}} brauchen dich"
     },
     "needs": {
       "access": "{{person}} hat um Zugriff gebeten",

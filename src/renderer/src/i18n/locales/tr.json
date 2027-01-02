@@ -398,7 +398,9 @@
       "aggregateNeedsYou": "{{count}} sizi bekliyor",
       "aggregateFailed": "{{count}} hata verdi",
       "aggregateWorking": "{{count}} çalışıyor",
-      "aggregateDone": "{{count}} tamamlandı"
+      "aggregateDone": "{{count}} tamamlandı",
+      "aggregateNeedsYou_one": "{{count}} sizi bekliyor",
+      "aggregateNeedsYou_other": "{{count}} sizi bekliyor"
     },
     "windowMenu": {
       "openInNewWindow": "Yeni Pencerede Aç",
@@ -25801,7 +25803,9 @@
         "workflowsRegion": "İş akışları",
         "tasksRegion": "Arka plan görevleri",
         "doneCount": "{{count}} tamamlandı",
-        "workflowAgentCount": "{{done}}/{{total}} ajan"
+        "workflowAgentCount": "{{done}}/{{total}} ajan",
+        "needsYouCount_one": "{{count}} sizi bekliyor",
+        "needsYouCount_other": "{{count}} sizi bekliyor"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -33330,7 +33334,9 @@
         "everyone": "Herkes"
       },
       "kindConnector": "{{source}} sohbeti",
-      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür."
+      "emptyHint": "Yeni sohbetler, otomasyon çalıştırmaları ve bunların çalışanları burada görünür.",
+      "needsYouCount_one": "{{count}} sizi bekliyor",
+      "needsYouCount_other": "{{count}} sizi bekliyor"
     },
     "needs": {
       "chat": "{{name}} ile sohbetiniz",

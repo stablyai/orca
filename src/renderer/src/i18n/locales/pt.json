@@ -27170,7 +27170,10 @@
         "workflowsRegion": "Fluxos de trabalho",
         "tasksRegion": "Tarefas em segundo plano",
         "doneCount": "Concluídos: {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agentes"
+        "workflowAgentCount": "{{done}}/{{total}} agentes",
+        "needsYouCount_many": "{{count}} precisam de você",
+        "needsYouCount_one": "{{count}} precisa de você",
+        "needsYouCount_other": "{{count}} precisam de você"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",
@@ -34457,7 +34460,10 @@
         "everyone": "Todos"
       },
       "kindConnector": "Chat do {{source}}",
-      "emptyHint": "Novos chats, execuções de automações e seus workers aparecerão aqui."
+      "emptyHint": "Novos chats, execuções de automações e seus workers aparecerão aqui.",
+      "needsYouCount_many": "{{count}} precisam de você",
+      "needsYouCount_one": "{{count}} precisa de você",
+      "needsYouCount_other": "{{count}} precisam de você"
     },
     "needs": {
       "chat": "Seu chat com {{name}}",

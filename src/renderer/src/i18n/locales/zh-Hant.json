@@ -392,7 +392,8 @@
       "aggregateNeedsYou": "{{count}} 個需要你",
       "aggregateFailed": "{{count}} 個失敗",
       "aggregateWorking": "{{count}} 個執行中",
-      "aggregateDone": "{{count}} 個已完成"
+      "aggregateDone": "{{count}} 個已完成",
+      "aggregateNeedsYou_other": "{{count}} 個需要你"
     },
     "windowMenu": {
       "openInNewWindow": "在新視窗中開啟",
@@ -25773,7 +25774,8 @@
         "workflowsRegion": "工作流程",
         "tasksRegion": "背景任務",
         "doneCount": "{{count}} 個已完成",
-        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式",
+        "needsYouCount_other": "{{count}} 個需要你"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",
@@ -33931,7 +33933,8 @@
       "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
-      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。"
+      "emptyHint": "新的聊天、自動化執行及其工作者會顯示在這裡。",
+      "needsYouCount_other": "{{count}} 個需要你"
     },
     "needs": {
       "access": "{{person}} 申請了存取權限",

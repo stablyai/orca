@@ -9493,7 +9493,8 @@
       "none": "チャットはまだありません",
       "noneBody": "{{bot}} との会話がここに表示されます。",
       "refreshFailed": "チャットを更新できませんでした",
-      "lastRead": "最後に取得したチャットを表示しています。"
+      "lastRead": "最後に取得したチャットを表示しています。",
+      "needsYouCount_other": "{{count}} 件が対応待ち"
     },
     "panel": {
       "needYou_other": "{{count}} 件が対応待ち",

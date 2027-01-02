@@ -23989,7 +23989,8 @@
         "workflowsRegion": "工作流",
         "tasksRegion": "后台任务",
         "doneCount": "{{count}} 个已完成",
-        "workflowAgentCount": "{{done}}/{{total}} 个智能体"
+        "workflowAgentCount": "{{done}}/{{total}} 个智能体",
+        "needsYouCount_other": "{{count}} 个需要你"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",
@@ -27713,7 +27714,8 @@
       "aggregateNeedsYou": "{{count}} 项需要你",
       "aggregateFailed": "{{count}} 项失败",
       "aggregateWorking": "{{count}} 项工作中",
-      "aggregateDone": "{{count}} 项已完成"
+      "aggregateDone": "{{count}} 项已完成",
+      "aggregateNeedsYou_other": "{{count}} 项需要你"
     },
     "windowMenu": {
       "openInNewWindow": "在新窗口中打开",
@@ -33341,7 +33343,8 @@
         "everyone": "所有人"
       },
       "kindConnector": "{{source}} 聊天",
-      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。"
+      "emptyHint": "新聊天、自动化运行及其工作者会显示在这里。",
+      "needsYouCount_other": "{{count}} 项需要你"
     },
     "items": {
       "view": {

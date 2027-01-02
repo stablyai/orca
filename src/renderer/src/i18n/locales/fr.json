@@ -25562,7 +25562,10 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Tâches en arrière-plan",
         "doneCount": "Terminés : {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agents"
+        "workflowAgentCount": "{{done}}/{{total}} agents",
+        "needsYouCount_many": "{{count}} ont besoin de vous",
+        "needsYouCount_one": "{{count}} a besoin de vous",
+        "needsYouCount_other": "{{count}} ont besoin de vous"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",
@@ -28424,7 +28427,10 @@
       "aggregateNeedsYou": "{{count}} à traiter",
       "aggregateFailed": "{{count}} en échec",
       "aggregateWorking": "{{count}} en cours",
-      "aggregateDone": "Terminés : {{count}}"
+      "aggregateDone": "Terminés : {{count}}",
+      "aggregateNeedsYou_many": "{{count}} ont besoin de vous",
+      "aggregateNeedsYou_one": "{{count}} a besoin de vous",
+      "aggregateNeedsYou_other": "{{count}} ont besoin de vous"
     },
     "windowMenu": {
       "openInNewWindow": "Ouvrir dans une nouvelle fenêtre",
@@ -34514,7 +34520,10 @@
         "everyone": "Tout le monde"
       },
       "kindConnector": "Chat {{source}}",
-      "emptyHint": "Les nouveaux chats, les exécutions d’automatisations et leurs workers apparaîtront ici."
+      "emptyHint": "Les nouveaux chats, les exécutions d’automatisations et leurs workers apparaîtront ici.",
+      "needsYouCount_many": "{{count}} ont besoin de vous",
+      "needsYouCount_one": "{{count}} a besoin de vous",
+      "needsYouCount_other": "{{count}} ont besoin de vous"
     },
     "needs": {
       "access": "{{person}} a demandé l’accès",

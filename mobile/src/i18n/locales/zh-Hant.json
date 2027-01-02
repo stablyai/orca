@@ -9645,7 +9645,8 @@
       "none": "還沒有聊天",
       "noneBody": "你與 {{bot}} 的對話會顯示在這裡。",
       "refreshFailed": "無法更新聊天",
-      "lastRead": "目前顯示上次載入的聊天。"
+      "lastRead": "目前顯示上次載入的聊天。",
+      "needsYouCount_other": "{{count}} 個需要你"
     },
     "panel": {
       "needYou_other": "{{count}} 個需要你",
