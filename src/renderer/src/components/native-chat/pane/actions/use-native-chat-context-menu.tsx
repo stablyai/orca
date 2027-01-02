@@ -1,3 +1,4 @@
+import type { PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import {
   useCallback,
   useRef,
@@ -55,6 +56,7 @@ import {
 } from './NativeChatContextMenuItems'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
+import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 import { useNativeChatStandaloneMenu } from './use-native-chat-standalone-menu'
 import { useNativeChatShownChat } from '../ownership/use-native-chat-shown-chat'
@@ -98,15 +100,12 @@ type NativeChatContextMenuTargetArgs = {
   onFind?: (returnFocusTo: Element | null) => void
 }
 
-export type NativeChatContextMenuActions = {
+export type NativeChatContextMenuActions = PaneEndActions & {
   onPaste: () => void
   onSplitRight: () => void
   onSplitDown: () => void
   canEqualizePaneSizes: boolean
   onEqualizePaneSizes: () => void
-  canExpandPane: boolean
-  isPaneExpanded: boolean
-  onToggleExpand: () => void
   /** A bridged chat's hand-off; a structured chat supplies `handOff` instead. */
   onHandOff?: () => void
   onCopyAgentSessionContext: () => void
@@ -114,8 +113,6 @@ export type NativeChatContextMenuActions = {
   onCopyPaneId: () => void
   canCopyAgentSessionId: boolean
   onCopyAgentSessionId: () => void
-  canClosePane: boolean
-  onClosePane: () => void
 }
 
 export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuActions, 'onPaste'> = {
@@ -123,16 +120,11 @@ export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuAction
   onSplitDown: () => {},
   canEqualizePaneSizes: false,
   onEqualizePaneSizes: () => {},
-  canExpandPane: false,
-  isPaneExpanded: false,
-  onToggleExpand: () => {},
   onCopyAgentSessionContext: () => {},
   onCopyTerminalId: () => {},
   onCopyPaneId: () => {},
   canCopyAgentSessionId: false,
-  onCopyAgentSessionId: () => {},
-  canClosePane: false,
-  onClosePane: () => {}
+  onCopyAgentSessionId: () => {}
 }
 
 export function useNativeChatContextMenu({
@@ -239,6 +231,9 @@ export function useNativeChatContextMenu({
     setState((prev) => ({ ...prev, open }))
   }, [])
 
+  // The message box refuses focus while this menu is open.
+  const closeBeforeFocus = () => flushSync(() => setState((prev) => ({ ...prev, open: false })))
+
   const standaloneMenu = useNativeChatStandaloneMenu({
     pane: showTerminalPaneActions ? undefined : chatPane,
     source: showTerminalPaneActions ? undefined : chatSession,
@@ -288,8 +283,12 @@ export function useNativeChatContextMenu({
           <NativeChatContextMenuTargetItems
             target={target}
             onQuote={(text) => {
-              flushSync(() => setState((prev) => ({ ...prev, open: false })))
+              closeBeforeFocus()
               composerRef.current?.appendText(formatNativeChatQuote(text))
+            }}
+            onReply={(replyTo) => {
+              closeBeforeFocus()
+              startNativeChatReply(replyTo.from, replyTo.source)
             }}
             rewind={rewind}
           />

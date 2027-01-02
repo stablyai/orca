@@ -1,3 +1,4 @@
+import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type { RpcContext } from '../../../core'
 import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -58,7 +59,7 @@ export function requireRuntimePairing(
   return ctx.authenticatedCallerFingerprint
 }
 
-// Where each pairing's next page starts, per database, when more conversations are pending than a page holds.
+// Where each pairing's next page starts, per database, when a page hits its item or byte limit.
 const pullRotations = new WeakMap<object, Map<string, number>>()
 
 /** Every conversation with pending items gets an equal share of the page, so an item the paired Orca
@@ -75,12 +76,27 @@ function pendingReplies(
   const share = Math.max(1, Math.floor(PULL_PAGE_SIZE / pending.length))
   const pullRotation = pullRotations.get(db.db) ?? new Map<string, number>()
   pullRotations.set(db.db, pullRotation)
-  const start = pending.length > PULL_PAGE_SIZE ? (pullRotation.get(peerFingerprint) ?? 0) : 0
-  pullRotation.set(peerFingerprint, (start + PULL_PAGE_SIZE) % Math.max(1, pending.length))
-  return [...pending.slice(start), ...pending.slice(0, start)]
+  const start = (pullRotation.get(peerFingerprint) ?? 0) % Math.max(1, pending.length)
+  pullRotation.set(
+    peerFingerprint,
+    pending.length > PULL_PAGE_SIZE ? (start + PULL_PAGE_SIZE) % pending.length : 0
+  )
+  const rows = [...pending.slice(start), ...pending.slice(0, start)]
     .slice(0, PULL_PAGE_SIZE)
     .flatMap((id) => db.relayAcks.listPendingFederationRelay(id, relayDirectionOf(db, id), share))
     .slice(0, PULL_PAGE_SIZE)
+  // A prefix, so no acknowledgment jumps a deferred item; 1 MiB stays free for reports and the envelope.
+  let remaining = REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES - 1024 * 1024
+  for (const [index, row] of rows.entries()) {
+    remaining -= Buffer.byteLength(JSON.stringify(row.payload))
+    if (remaining < 0 && index > 0) {
+      // Past the last conversation sent, so one the paired Orca cannot import never fills every page.
+      const lastSent = pending.indexOf(rows[index - 1].dispatch_id)
+      pullRotation.set(peerFingerprint, (lastSent + 1) % pending.length)
+      return rows.slice(0, index)
+    }
+  }
+  return rows
 }
 
 /** A conversation this Orca opened with a paired computer carries asks to it; any other, replies home. */

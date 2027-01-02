@@ -34,7 +34,7 @@ function optionalString(value: unknown): string | null {
   return typeof value === 'string' ? value : null
 }
 
-export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnapshot | null {
+function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnapshot | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(stdout)

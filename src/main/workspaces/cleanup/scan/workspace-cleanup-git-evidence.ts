@@ -197,7 +197,7 @@ async function readLocalGitEvidence(
     )
   if (worktree.prunable === true && !isFolderRepo(repo)) {
     const missing = await read(
-      () => isMissingPrunableWorktreeRegistration(worktree, localGitOptions),
+      () => isMissingPrunableWorktreeRegistration(worktree, repo.path, localGitOptions),
       'Timed out checking missing worktree path.'
     )
     if (!missing) {

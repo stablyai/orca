@@ -135,7 +135,7 @@ export function StartPageSourceMenu({
       card.onSmartGitHubItemSelect(item, switchedTarget)
     },
     onGitLabItemSelect: (item) => {
-      onPick(`#${item.number}`)
+      onPick(`${item.type === 'mr' ? 'MR !' : '#'}${item.number}`)
       card.onSmartGitLabItemSelect(item)
     },
     onBranchSelect: (refName, localBranchName) => {

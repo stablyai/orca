@@ -5,7 +5,7 @@ import {
   type PluginDeclaredSettingsSnapshot
 } from '#shared/plugins/contributions/plugin-settings-values'
 import { getPluginsDataDir, type ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
-import { PluginKvStore } from './plugin-storage-store'
+import { PluginKvStore, UNREADABLE_STORE_ERROR } from './plugin-storage-store'
 
 type SettingsHost = {
   findValidPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -52,7 +52,17 @@ export function writePluginDeclaredSetting(
   }
   const settings = store(host, pluginKey)
   if (value === null) {
-    settings.delete(key)
+    try {
+      settings.delete(key)
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error && error.message === UNREADABLE_STORE_ERROR
+            ? error.message
+            : 'plugin setting could not be reset'
+      }
+    }
   } else {
     const issue = pluginSettingValueIssue(setting, value)
     if (issue) {

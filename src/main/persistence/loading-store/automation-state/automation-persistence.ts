@@ -23,7 +23,6 @@ import type {
   AutomationUpdatePreconditions
 } from '#shared/automations/ownership/automation-owner-precondition'
 import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
-import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   normalizeAutomationRunWorkspaceDisplayName,
@@ -36,6 +35,7 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
+import { putMovedAutomations as putMovedAutomationsOperation } from '../../scheduling-automations/automation-moved-with-bot'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
@@ -188,6 +188,10 @@ export class AutomationPersistence {
     deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
   }
 
+  putMovedAutomations(...args: ArgsAfterOperations<typeof putMovedAutomationsOperation>): void {
+    putMovedAutomationsOperation(this.getAutomationDefinitionOperations(), ...args)
+  }
+
   createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {
     return createAutomationRunOperation(this.getAutomationRunOperations(), ...args)
   }
@@ -198,8 +202,10 @@ export class AutomationPersistence {
     return recordRepeatedAutomationSkipOperation(this.getAutomationRunOperations(), ...args)
   }
 
-  foldAutomationEvent(automationId: string, event: AutomationRunEvent): AutomationRun | null {
-    return foldAutomationEventOperation(this.getAutomationRunOperations(), automationId, event)
+  foldAutomationEvent(
+    ...args: ArgsAfterOperations<typeof foldAutomationEventOperation>
+  ): AutomationRun | null {
+    return foldAutomationEventOperation(this.getAutomationRunOperations(), ...args)
   }
 
   updateAutomationRun(result: AutomationDispatchResult): AutomationRun {

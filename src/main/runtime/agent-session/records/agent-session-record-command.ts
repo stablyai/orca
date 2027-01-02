@@ -18,6 +18,7 @@ import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/r
 import {
   deathEvidenceEndsRun,
   withEndedPooledRunPart,
+  withRelayedRunIdleStopped,
   withoutRelayedRunRuntime,
   withRelayedRunRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
@@ -87,6 +88,8 @@ export type AgentSessionRecordCommand =
       name: string | null
       expected?: string | null
       contextId: string | null
+      allowUserSource?: boolean
+      expectedUserNameVersion?: number
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
@@ -131,6 +134,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'run-idle-stopped'; instance: string; relayId: string }
   | { kind: 'gone-run-settled'; fence: number }
   | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
@@ -175,7 +179,9 @@ export function applyAgentSessionRecordCommand(
     }
     case 'name-if-current':
       if (
-        record.conversationNameSource === 'user' ||
+        (command.allowUserSource
+          ? record.conversationNameSource !== 'user'
+          : record.conversationNameSource === 'user') ||
         (command.expected !== undefined &&
           (record.conversationName ?? null) !== command.expected) ||
         (record.providerContextBoundary?.operationId ?? null) !== command.contextId
@@ -288,6 +294,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'run-idle-stopped':
+      next = withRelayedRunIdleStopped(record, command.instance, command.relayId)
       break
     case 'gone-run-settled':
       // The run's own death evidence already ends recovery; a live owner is a later run's.

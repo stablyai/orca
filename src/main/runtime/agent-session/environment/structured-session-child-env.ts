@@ -23,7 +23,10 @@ import { withCliRuntimeOnPathAsync } from '../../../../shared/shell/command-reso
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { inheritsAgyDefault } from '../../../antigravity/credentials/native-credential-slot'
 import { envValue } from '../../../antigravity/chat/antigravity-chat-credential'
-import { isValidEnvironmentVariableName } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  isValidEnvironmentVariableName,
+  readEnvironmentVariable
+} from '../../../../shared/shell/launch/environment-overlay'
 import { withSelectedCodexHomeForOtherAgent } from './structured-chat-codex-home-env'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { AGENT_HOOK_RUNTIME_ENV_KEYS } from '../../../pty/host-env/spawn-env-keys'
@@ -230,6 +233,7 @@ export async function sealStructuredLaunchChildAsync(input: {
   sessionId: string
   spawnToken: string
   env: Record<string, string>
+  envDefaults?: Readonly<Record<string, string>>
   inheritedEnvToDelete: readonly string[]
   explicitLaunchEnv: Readonly<Record<string, string>>
   sessionEnv: Readonly<Record<string, string>> | null
@@ -240,9 +244,12 @@ export async function sealStructuredLaunchChildAsync(input: {
   // Enforce scrubbed keys and Windows case precedence when project env merges after part().
   const { sessionEnv, env, inheritedEnvToDelete: deleted, explicitLaunchEnv: explicit } = input
   const merged = mergeSessionEnvironment(sessionEnv, env, deleted, process.platform, explicit)
+  const unsetDefaults = Object.entries(input.envDefaults ?? {}).filter(
+    ([name]) => readEnvironmentVariable(merged.env, name) === undefined
+  )
   const withCodexHome = await withSelectedCodexHomeForOtherAgent({
     agent: input.agent,
-    env: merged.env,
+    env: { ...merged.env, ...Object.fromEntries(unsetDefaults) },
     envBeforeSessionMerge: input.env,
     inheritedEnvToDelete: merged.inheritedEnvToDelete,
     explicitLaunchEnv: input.explicitLaunchEnv,

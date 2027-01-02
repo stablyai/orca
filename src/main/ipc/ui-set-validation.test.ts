@@ -27,10 +27,12 @@ const mockState: {
   senderWindow: { windowKey: string; kind: 'main' | 'workspace'; webContentsId: number } | null
   wslHeld: boolean
   rebuildAppMenuCalls: number
+  openWindows: unknown[]
 } = {
   senderWindow: null,
   wslHeld: false,
-  rebuildAppMenuCalls: 0
+  rebuildAppMenuCalls: 0,
+  openWindows: []
 }
 
 vi.mock('electron', () => ({
@@ -51,7 +53,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../window/app-window-registry', () => ({
   windowOfSender: () => mockState.senderWindow,
-  fullAppWindows: () => [],
+  fullAppWindows: () => mockState.openWindows,
   senderIs: () => false
 }))
 vi.mock('../window/app-window-routing', () => ({
@@ -146,6 +148,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     mockState.senderWindow = null
     mockState.wslHeld = false
     mockState.rebuildAppMenuCalls = 0
+    mockState.openWindows = []
   })
 
   afterEach(async () => {
@@ -266,6 +269,51 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     )
   })
 
+  it('never resends shared UI to other windows for a plugin page change, now or on a later per-window write', async () => {
+    const send = vi.fn()
+    mockState.openWindows = [
+      {
+        windowKey: 'win-2',
+        kind: 'workspace',
+        window: { isDestroyed: () => false, webContents: { send } }
+      }
+    ]
+    registerUIHandlers(createStore(), { windowUIStore: createWindowUiStore() })
+    const setUI = ipcHandlers.get('ui:set')!
+    const pageId = 'page:plugin:sample.inbox/main'
+
+    await setUI(fakeEvent, { activityBarHidden: [pageId] })
+    await setUI(fakeEvent, { sidebarWidth: 333 })
+    expect(send).not.toHaveBeenCalled()
+
+    await setUI(fakeEvent, { activityBarHidden: [pageId, 'plugin:sample.inbox/side'] })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps saved plugin page ids when another window writes lists from before the page change', async () => {
+    const store = createStore()
+    registerUIHandlers(store, { windowUIStore: createWindowUiStore() })
+    const setUI = ipcHandlers.get('ui:set')!
+    const [inbox, board] = ['page:plugin:sample.inbox/main', 'page:plugin:sample.board/main']
+    await setUI(fakeEvent, { activityBarOrder: [board, inbox], activityBarHidden: [inbox] })
+
+    // The main window is closed, so nothing repairs the lists after this write.
+    mockState.senderWindow = { windowKey: 'win-2', kind: 'workspace', webContentsId: 99 }
+    await setUI(fakeEvent, {
+      activityBarOrder: ['search', 'explorer', inbox],
+      activityBarHidden: ['search']
+    })
+    const kept = {
+      activityBarOrder: ['search', 'explorer', board, inbox],
+      activityBarHidden: ['search', inbox]
+    }
+    expect(store.getRawUI()).toMatchObject(kept)
+
+    // The backend answers every window through this one handler.
+    await applyMainWindowUIUpdate(store, { activityBarHidden: ['ports'] }, true)
+    expect(store.getRawUI()).toMatchObject({ ...kept, activityBarHidden: ['ports', inbox] })
+  })
+
   it('accepts valid clears, desktop-only fields, signed zoom, negative bounds, echoes of opaque future keys, and WSL hold', async () => {
     seedProfileUi({
       botSidebarView: {
@@ -311,6 +359,18 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: verifying retired key tolerance.
       { groupByHost: true, sidebarWidth: 340 } as Partial<PersistedUIState>
     )
+    const botFolders = {
+      folders: [
+        { id: 'f1', name: 'Work', folded: true, keys: ['bot-1'], color: '#ff0000' },
+        {
+          id: 'f2',
+          name: 'Home',
+          folded: false,
+          keys: [],
+          icon: { type: 'emoji' as const, emoji: '🏠' }
+        }
+      ]
+    }
     await applyMainWindowUIUpdate(store, {
       uiZoomLevel: -1.5,
       editorFontZoomLevel: -2,
@@ -321,6 +381,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       browserDefaultSearchEngine: null,
       usageMachine: 'runtime:env-1',
       wslMovedSectionCollapsed: true,
+      botSidebarFolders: botFolders,
       hiddenWslMovedProjectKeys: ['wsl:ubuntu:/repo'],
       rightSidebarTab: 'plugin:acme.demo/panel',
       taskResumeState: {
@@ -370,6 +431,8 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       windowBounds: { x: -1920, y: -120, width: 1440, height: 900 },
       usageMachine: null,
       wslMovedSectionCollapsed: true,
+      // Paired phones read the folders from here.
+      botSidebarFolders: botFolders,
       hiddenWslMovedProjectKeys: ['wsl:ubuntu:/repo'],
       rightSidebarTab: 'plugin:acme.demo/panel'
     })

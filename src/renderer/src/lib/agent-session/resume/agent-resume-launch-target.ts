@@ -25,7 +25,7 @@ export type AgentResumeLaunchTarget = {
   shell: AgentStartupShell | undefined
 }
 
-export type AgentResumeLaunchTargetArgs = {
+type AgentResumeLaunchTargetArgs = {
   projectRuntime: ProjectExecutionRuntimeResolution | undefined
   /** SSH connection owning the workspace, if any. */
   connectionId: string | null | undefined

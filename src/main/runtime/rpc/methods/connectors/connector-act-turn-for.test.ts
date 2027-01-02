@@ -48,7 +48,7 @@ vi.mock('../../../../bots/chats/bot-session-tabs', () => ({
   })
 }))
 // The chat's journal as Orca stored it; whom the turn acts for is read from it by the real reader.
-vi.mock('../../../../bots/chats/bot-chat-session', () => ({
+vi.mock('../../../../bots/hosts/bot-structured-host', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({
       operationWindow: async () => {
@@ -171,6 +171,8 @@ function runningTurn(
 }
 
 function context(callerSessionId?: string) {
+  const accessOf = ({ accountId }: { accountId: string }) =>
+    accountId === ROWAN.userId ? 'full' : 'member'
   const actsForDb = {
     botConversationActsFor: {
       listBotConversationActsFor: (roots: readonly string[]) =>
@@ -191,6 +193,7 @@ function context(callerSessionId?: string) {
     runtime: {
       parts: {
         bots: {
+          botSessions: { writerLines: { membersAtStart: () => new Set() } },
           lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
           getConnectorCloud: () => ({
             cloudFeatures: () => new Set(['actions']),
@@ -201,11 +204,7 @@ function context(callerSessionId?: string) {
           }),
           records: {
             enabled: () => true,
-            shareRoles: {
-              teamOf: () => undefined,
-              accessOf: ({ accountId }: { accountId: string }) =>
-                accountId === ROWAN.userId ? 'full' : 'member'
-            }
+            shareRoles: { hasMembers: () => false, mayHaveMembers: () => false, accessOf }
           }
         },
         orchestration: {
@@ -701,9 +700,8 @@ describe('whom a turn is for, in its reads and its posts', () => {
     const inLark = { opens: askedIn('lark', { userId: 'ou_1', role: 'member' }) }
     const person = { kind: 'person', source: 'lark', userId: 'ou_1', role: 'member' }
     expect(await whom([OWNER], inLark)).toMatchObject({ ...person, workspaceId: 'cli_1' })
-    for (const asks of [[OWNER], [ROWAN]]) {
-      expect(await whom([OWNER], { opens: requestMail, asks })).toEqual({ kind: 'owner' })
-    }
+    expect(await whom([OWNER], { opens: requestMail, asks: [OWNER] })).toEqual({ kind: 'owner' })
+    expect(await whom([OWNER], { opens: requestMail, asks: [ROWAN] })).toEqual({ kind: 'owner' })
     expect(await whom([DANA], { opens: requestMail, asks: [OWNER] })).toEqual(DANA)
     const notOwner = { kind: 'unknown', notOwner: true }
     expect(await whom([DANA], { opens: requestMail, asks: [SOL] })).toEqual(notOwner)

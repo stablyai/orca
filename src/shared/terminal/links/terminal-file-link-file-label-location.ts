@@ -7,6 +7,10 @@ const PUPPET_LOCATION_SUFFIX_REGEX = /, line: (\d+)(?:, column: (\d+))?\)/y
 // Tcl appends `(file "path" line 12)` to a failing command; only that label names the script.
 const TCL_FILE_PREFIX = '(file "'
 const TCL_LINE_SUFFIX_REGEX = /" line (\d+)\)/y
+// Robot Framework prints `Error in file 'path' on line 12: message`.
+// Why its whole wording: `'a.json' on line 12 of b.ts` names a line of b.ts.
+const ROBOT_FILE_PREFIX = "Error in file '"
+const ROBOT_LINE_SUFFIX_REGEX = /' on line (\d+):/y
 // gdb breakpoints and BSD/MSVC assert print `file a.c, line 12.`
 const FILE_PREFIX = 'file '
 const FILE_LINE_SUFFIX_REGEX = /, line (\d+)(?!\w)/y
@@ -44,6 +48,7 @@ export function withFileLabelLocation(
     PUPPET_LOCATION_SUFFIX_REGEX
   )
   resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
+  resolved = withLocationInFileLabel(resolved, lineText, ROBOT_FILE_PREFIX, ROBOT_LINE_SUFFIX_REGEX)
   if (PAREN_FILE_PATH_REGEX.test(link.pathText)) {
     resolved = withLocationInFileLabel(
       resolved,

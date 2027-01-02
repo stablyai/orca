@@ -177,10 +177,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     repoMap,
     hostLabelById
   })
-  const rowKeys = React.useMemo(
-    () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
-    [orderedItems]
-  )
+  const rowKeys = React.useMemo(() => orderedItems.map((item) => item.id), [orderedItems])
   const selection = useAutomationListSelection(orderedItems, listRef, props.isActionEnabled)
   const visibleItems = React.useMemo(
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
@@ -365,6 +362,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
               <AutomationListFilterPills
                 filter={shownFilter}
                 onChange={onListFilterChange}
+                hostEntries={hostFilterMenu.hosts}
                 hostLabel={hostFilterMenu.selectedLabel}
                 onClearHost={() => {
                   onListFilterChange({ ...listFilter, hostStableKeys: [] })

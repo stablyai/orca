@@ -20,6 +20,7 @@ import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { deleteAgentCopies, isCopyAgent } from './agent-chat-copies'
 import type { DeletedChatConversation } from './deleted-chats'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
@@ -29,6 +30,7 @@ import {
   historyOwnershipKeys,
   ownershipKey
 } from '../agent-session-wire/host/structured-provider-session-ownership'
+import { dropOffers } from '../../bots/connectors/bot-offered-files'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -238,6 +240,9 @@ function settleDeletedChat(
   records: readonly AgentSessionRecord[]
 ): void {
   runtime.parts.threads.dropDeletedChats()
+  void dropOffers((offer) => records.some(({ sessionId }) => sessionId === offer.sessionId)).catch(
+    () => undefined
+  )
   for (const record of records) {
     runtime.parts.events.mobileNotifications.reconcileStructuredQuestionAttention(
       record.location,
@@ -345,18 +350,23 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
-/** The agents that list a conversation of these chats in a history of their own. */
-export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
-  const providers = chats.flatMap(({ records }) =>
+const conversationsOf = ({ host, chats }: BotChats) =>
+  chats.flatMap(({ records }) =>
     records.flatMap(({ sessionId }) => {
       const chat = host.deps.store.getConversation(sessionId)
-      return chat ? chatConversations(chat).map(({ provider }) => provider) : []
+      return chat ? chatConversations(chat) : []
     })
   )
-  return [...new Set(providers)]
-    .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
+
+/** The agents that list a conversation of these chats in a history of their own, which stays. */
+export const agentsKeepingCopies = (chats: BotChats): string[] =>
+  [...new Set(conversationsOf(chats).map(({ provider }) => provider))]
+    .filter(
+      (agent) =>
+        !isCopyAgent(agent) &&
+        structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length
+    )
     .sort()
-}
 
 /** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
 export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> {
@@ -377,6 +387,37 @@ export async function deleteBotChats(
     settleDeletedChat(runtime, chat.records)
     retireDeletedChat(runtime, host, chat.records)
   }
+}
+
+/** Deletes the copies a removed bot's chats left in Claude Code and Codex, and says which agents may keep
+ *  some. Tried once, as the bot goes: later somebody may have gone on in one, so with `keep` all stay. */
+export async function deleteBotCopies(
+  runtime: OrcaRuntimeService,
+  store: ChatHost['deps']['store'],
+  botId: string,
+  chatIds: readonly string[],
+  keep: boolean
+): Promise<void> {
+  const chats = store.deletedChats.of(chatIds)
+  const copies = chats.flatMap(({ conversations }) =>
+    conversations.flatMap(({ provider, providerSessionId: id }) =>
+      isCopyAgent(provider) ? { agent: provider, id } : []
+    )
+  )
+  let left: string[] = [...new Set(copies.map(({ agent }) => agent))].sort()
+  try {
+    if (!keep && copies.length > 0) {
+      // A bot can be gone from memory only, its removal not saved: it is back at the next start, so its copies stay.
+      await runtime.parts.host
+        .requireStore()
+        .flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      const leaving = new Set(chats.flatMap((chat) => chat.sessionIds))
+      left = await deleteAgentCopies(runtime, store, leaving, copies)
+    }
+  } catch (error) {
+    console.warn('[chat-delete] could not delete the copies of chats', error)
+  }
+  runtime.parts.bots.notifyCopiesLeft(botId, left)
 }
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */

@@ -121,7 +121,6 @@ export async function reopenThread(
         (scope?.type === 'folder' && !folder) ||
         !workspace ||
         workspace.isArchived ||
-        workspace.botOwner ||
         workspace.orchestrationProvenance
       ) {
         throw new Error(

@@ -21,6 +21,7 @@ import {
   getLocalGitOptionsForRegisteredWorktree,
   getLocalRepoForRegisteredWorktree
 } from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { listOtherProjectsInsideWorktree } from '../../../workspaces/removal/other-project-inside-worktree'
 import { getInteractiveSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
@@ -119,7 +120,16 @@ export function registerFilesystemGitIndexHandlers(
         args.worktreePath,
         worktreePath
       )
-      await discardChanges(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+      await discardChanges(
+        worktreePath,
+        filePath,
+        { ...gitOptions, admissionTier: 'interactive' },
+        await listOtherProjectsInsideWorktree(
+          store,
+          getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)?.id,
+          worktreePath
+        )
+      )
     }
   )
 
@@ -158,10 +168,16 @@ export function registerFilesystemGitIndexHandlers(
           discardedStaged: true
         }
       }
-      const { refused } = await bulkDiscardChanges(worktreePath, validatedPaths, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      const { refused } = await bulkDiscardChanges(
+        worktreePath,
+        validatedPaths,
+        { ...gitOptions, admissionTier: 'interactive' },
+        await listOtherProjectsInsideWorktree(
+          store,
+          getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)?.id,
+          worktreePath
+        )
+      )
       return {
         refused: refused.map(({ path, reason }) => ({
           path: requestedPaths[validatedPaths.indexOf(path)],

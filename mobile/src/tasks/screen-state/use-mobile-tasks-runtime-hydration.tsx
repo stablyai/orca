@@ -19,6 +19,7 @@ import {
 } from './task-queries'
 import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
@@ -282,7 +283,11 @@ export function useMobileTasksRuntimeHydration(
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
-            if (connection.connected) {
+            // A refused login leaves the form open, so a token being typed to replace it stays.
+            if (
+              connection.connected &&
+              !isJiraAccessRefused(connection.sites, connection.selection)
+            ) {
               setShowJiraConnect(false)
             }
             // Unchanged keeps its identity, so the list read it feeds is not restarted.

@@ -293,7 +293,7 @@ async function dropMissingWindowsCertFile(env: NodeJS.ProcessEnv): Promise<void>
   }
 }
 
-export type ResolveLoginShellEnvironmentOptions = {
+type ResolveLoginShellEnvironmentOptions = {
   /** Reads the last capture or process fallback without starting or awaiting shell work. */
   cachedOnly?: boolean
   /** Only a run that started at or after this time answers, running or finished; one is started if none has. */
