@@ -29,7 +29,11 @@ import {
 } from '../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { readFederatedWorkerArchiveOnly } from '../../../../orchestration/legacy-remote-home/federated-worker-read'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
-import { WORKER_SETTLED_STATE_SET } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import {
+  SETTLED_DISPATCH_CONTEXT_STATUSES,
+  WORKER_SETTLED_STATE_SET
+} from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { isWorkerOutputReference } from '../../../../orchestration/workers/archives/worker-output-archive'
 import { failedWorkerStartHasOutput } from '../../../../orchestration/workers/turn-stops/failed-worker-start-report'
 import type {
   DispatchContextRow,
@@ -230,9 +234,12 @@ export async function readBotWorkerArchive(
       return mapWorkerReadToBotArchiveResult(attempt, result, { fromCursor })
     }
 
+    const isSettled = worker
+      ? WORKER_SETTLED_STATE_SET.has(worker.state)
+      : SETTLED_DISPATCH_CONTEXT_STATUSES.has(dispatch.status)
     if (!resource && priorResource) {
       const archive = db.terminalArchives.getWorkerTerminalArchive(params.dispatchId)
-      if (!archive) {
+      if (!archive || isWorkerOutputReference(archive)) {
         return unavailable(params.dispatchId, 'no_archive', attempt)
       }
       const result = await readArchivedWorkerOutput({
@@ -245,7 +252,7 @@ export async function readBotWorkerArchive(
       return mapWorkerReadToBotArchiveResult(attempt, result, { fromCursor })
     }
 
-    if (resource && WORKER_SETTLED_STATE_SET.has(attempt.workerState)) {
+    if (resource && isSettled) {
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatchId)
       if (
         (!observation.exact && observation.status === 'missing') ||
@@ -261,7 +268,7 @@ export async function readBotWorkerArchive(
         : unavailable(params.dispatchId, 'identity_changed', attempt)
     }
 
-    return WORKER_SETTLED_STATE_SET.has(attempt.workerState)
+    return isSettled
       ? unavailable(params.dispatchId, 'no_archive', attempt)
       : unavailable(params.dispatchId, 'still_active', attempt)
   } catch (error) {

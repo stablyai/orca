@@ -23,7 +23,11 @@ import {
 } from '../../rpc/methods/orchestration/worker/output/worker-archive-read'
 import { assertArchiveSessionsNotDeleted } from '../../rpc/methods/orchestration/worker/output/worker-archive-deletion'
 import { orchestrationReader } from '../db/reader-worker/orchestration-reader-client'
-import { WORKER_SETTLED_STATE_SET } from '../terminal-authority/release/worker-terminal-ownership'
+import {
+  SETTLED_DISPATCH_CONTEXT_STATUSES,
+  WORKER_SETTLED_STATE_SET
+} from '../terminal-authority/release/worker-terminal-ownership'
+import { isWorkerOutputReference } from '../workers/archives/worker-output-archive'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { inspectWorkerTerminal } from '../../rpc/methods/orchestration/worker/observation/worker-observation'
 import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
@@ -283,6 +287,9 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
       const { resource } = snapshot
       const workerState = snapshot.worker?.state ?? 'unsupervised'
+      const isSettled = snapshot.worker
+        ? WORKER_SETTLED_STATE_SET.has(workerState)
+        : SETTLED_DISPATCH_CONTEXT_STATUSES.has(snapshot.dispatch.status)
       const readCommon = {
         dispatchId: params.dispatchId,
         workerState,
@@ -295,8 +302,8 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       let output = null
       let settledTerminalLive = false
       if (snapshot.isPriorOwner) {
-        // Prior-owner reads use only this dispatch's frozen archive, never the follow-up's live state or resume_session.
-        if (resource && snapshot.archive) {
+        // Prior-owner reads use only this dispatch's frozen archive, never v3 live references or the follow-up's session.
+        if (resource && snapshot.archive && !isWorkerOutputReference(snapshot.archive)) {
           output = await readArchivedWorkerOutput({
             db,
             resource,
@@ -317,21 +324,26 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
           ...readCommon,
           liveness: resource.release_state === 'released' ? 'exited' : 'unverifiable'
         })
-      } else if (resource && WORKER_SETTLED_STATE_SET.has(workerState)) {
+      } else if (resource && isSettled) {
         if (runtime.parts.records.getLiveTerminalPaneKey(resource.terminal_handle) === null) {
           output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
         } else {
           const observation = await inspectWorkerTerminal(runtime, db, params.dispatchId)
-          settledTerminalLive = observation.exact && observation.status !== 'exited'
+          if (
+            (!observation.exact && observation.status === 'missing') ||
+            (observation.exact && observation.status === 'exited')
+          ) {
+            output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
+          } else {
+            settledTerminalLive = observation.exact
+          }
         }
       }
       if (!output || output.archived !== true) {
         const releasingOrReleased =
           resource !== null && ['releasing', 'unknown', 'released'].includes(resource.release_state)
         const active =
-          !snapshot.isPriorOwner &&
-          !releasingOrReleased &&
-          (!WORKER_SETTLED_STATE_SET.has(workerState) || settledTerminalLive)
+          !snapshot.isPriorOwner && !releasingOrReleased && (!isSettled || settledTerminalLive)
         throw archiveUnavailableError(params.dispatchId, active)
       }
       return {

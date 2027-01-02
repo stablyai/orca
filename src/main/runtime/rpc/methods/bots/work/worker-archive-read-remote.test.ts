@@ -98,8 +98,8 @@ function seedDispatch(
     title: string
     worktreeId: string
     workerState: 'succeeded' | 'ready'
-    releaseState?: 'released' | 'not_requested'
-    archive?: { kind: 'transcript_pin'; content: string }
+    releaseState?: 'released' | 'retained' | 'not_requested'
+    archive?: { kind: 'transcript_pin' | 'structured_journal'; content: string }
   }
 ) {
   const { db } = f
@@ -617,5 +617,225 @@ describe('bots.workerArchiveRead remote and federation (#88729)', () => {
     await expect(
       readArchive!.handler({ dispatchId: 'disp-tombstone-err' }, ctx)
     ).rejects.toMatchObject({ code: 'archive_unavailable' })
+  })
+
+  it('refuses prior-owner v3 mutable references, reads exited retained-pane archives, and uses dispatch status without a worker row', async () => {
+    const f = setup()
+    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
+    const bot = makeBot('bot-a', 'folder-a')
+    const host = makeHost({
+      fixture: f,
+      bots: [bot],
+      sessionRecords: makeSessionRecords([
+        { sessionId: 'sess-a', workspaceId: folderWorkspaceKey('folder-a') }
+      ])
+    })
+    const readArchive = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
+      (method) => method.name === 'orchestration.federationReadArchive'
+    )
+    expect(readArchive).toBeDefined()
+    const ctx =
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only runtime and authenticatedCallerFingerprint.
+      { runtime: f.runtime, authenticatedCallerFingerprint: 'fp-owner-ok' } as never
+
+    // 1. Prior owner with v3 mutable reference must refuse without reading follow-up's session (5121853588).
+    const v3Ref = JSON.stringify({
+      version: 3,
+      kind: 'structured_journal',
+      agent: 'claude',
+      sessionId: 'sess-followup-secret',
+      processIncarnation: 'structured:sess-followup-secret'
+    })
+    seedDispatch(f, {
+      dispatchId: 'disp-prior-v3',
+      creatorSessionId: 'sess-a',
+      taskId: 'task-prior-v3',
+      title: 'Prior owner v3 ref',
+      worktreeId: 'repo::/wt/prior-v3',
+      workerState: 'succeeded',
+      releaseState: 'retained',
+      archive: { kind: 'structured_journal', content: v3Ref }
+    })
+    f.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+            SET owner_dispatch_id = 'disp-followup-v3',
+                prior_owner_dispatch_ids = '["disp-prior-v3"]'
+          WHERE owner_dispatch_id = 'disp-prior-v3'`
+      )
+      .run()
+    const historySpy = vi.fn(async () => ({
+      ok: true,
+      page: {
+        items: [
+          {
+            itemId: 'b-msg',
+            revision: 1,
+            sequence: 0,
+            observedAt: 1,
+            body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'LEAK_B' }] }
+          }
+        ],
+        hasOlder: false
+      }
+    }))
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checks deletion guard and would expose LEAK_B if v3 reference is followed.
+      {
+        deps: {
+          store: {
+            deletedChats: { hasSession: () => false },
+            getConversation: () => ({ sessionId: 'sess-followup-secret' })
+          }
+        },
+        history: historySpy
+      } as never
+    )
+    const localPrior = await readBotWorkerArchive(
+      f.runtime,
+      { botId: 'bot-a', dispatchId: 'disp-prior-v3' },
+      { host }
+    )
+    expect(localPrior).toMatchObject({ status: 'unavailable', reason: 'no_archive' })
+    expect(historySpy).not.toHaveBeenCalled()
+
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
+         VALUES ('conv-v3', 'peer', 'fp-owner-ok')`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
+         VALUES ('run_disp-prior-v3', 'conv-v3', 'fp-owner-ok', 'home-run-v3', 'Home Orca')`
+      )
+      .run()
+    const fedPriorErr = await readArchive!
+      .handler({ dispatchId: 'disp-prior-v3' }, ctx)
+      .catch((error: unknown) => error)
+    expect(
+      fedPriorErr instanceof Error
+        ? classifyBotWorkerArchiveError('archive_unavailable', fedPriorErr.message)
+        : null
+    ).toBe('no_archive')
+    expect(historySpy).not.toHaveBeenCalled()
+
+    // 2. Settled federated worker retaining its pane while exited serves its frozen archive (5121853584).
+    seedDispatch(f, {
+      dispatchId: 'disp-fed-exited-pane',
+      creatorSessionId: 'sess-a',
+      taskId: 'task-fed-exited-pane',
+      title: 'Exited with retained pane',
+      worktreeId: 'repo::/wt/exited-pane',
+      workerState: 'succeeded',
+      releaseState: 'not_requested',
+      archive: {
+        kind: 'transcript_pin',
+        content: JSON.stringify({
+          version: 2,
+          agent: 'claude',
+          processIncarnation: 'inc-exited',
+          messages: [
+            {
+              id: 'ex-1',
+              role: 'assistant',
+              source: 'transcript',
+              timestamp: null,
+              blocks: [{ type: 'text', text: 'retained after exit' }]
+            }
+          ],
+          limited: false,
+          warnings: []
+        })
+      }
+    })
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
+         VALUES ('conv-exited', 'peer', 'fp-owner-ok')`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
+         VALUES ('run_disp-fed-exited-pane', 'conv-exited', 'fp-owner-ok', 'home-run-exited', 'Home Orca')`
+      )
+      .run()
+    vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(
+      'pane_disp-fed-exited-pane'
+    )
+    vi.spyOn(f.runtime.parts.queries, 'showTerminal').mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: observation only checks terminal presence on exited verdict.
+      { connected: true, orphaned: false } as never
+    )
+    vi.spyOn(f.runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(
+      'pane_disp-fed-exited-pane'
+    )
+    const exitedRow = f.db.workerTerminals.getWorkerTerminalResourceByOwner('disp-fed-exited-pane')!
+    f.db.db
+      .prepare(
+        `UPDATE dispatch_contexts SET assignee_handle = ?, assignee_pane_key = ?, process_incarnation = ? WHERE id = ?`
+      )
+      .run(
+        exitedRow.terminal_handle,
+        exitedRow.pane_key,
+        exitedRow.process_incarnation,
+        'disp-fed-exited-pane'
+      )
+    vi.spyOn(f.runtime.parts.records, 'getTerminalProcessIncarnation').mockReturnValue(
+      exitedRow.process_incarnation
+    )
+    vi.spyOn(f.runtime.parts.registry, 'getTerminalLivenessVerdict').mockReturnValue({
+      status: 'exited'
+    })
+    const exitedResult = await readArchive!.handler({ dispatchId: 'disp-fed-exited-pane' }, ctx)
+    expect(exitedResult).toMatchObject({
+      dispatchId: 'disp-fed-exited-pane',
+      output: { archived: true, source: 'transcript' }
+    })
+
+    // 3. Context-only dispatches (no worker_dispatches row) use dispatch.status (5121853593).
+    f.db.db
+      .prepare(`INSERT OR IGNORE INTO runs (id, objective) VALUES ('run_ctx_only', 'Ctx')`)
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO tasks (id, run_id, task_title, display_name, spec, status, created_at)
+         VALUES ('task_ctx_done', 'run_ctx_only', 'Ctx done', 'Ctx done', 'spec', 'completed', datetime('now'))`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, creator_orca_session_id, assignee_handle, status, created_at)
+         VALUES ('disp-ctx-done', 'run_ctx_only', 'task_ctx_done', 'sess-a', 'term_ctx', 'completed', datetime('now'))`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
+         VALUES ('conv-ctx', 'peer', 'fp-owner-ok')`
+      )
+      .run()
+    f.db.db
+      .prepare(
+        `INSERT INTO peer_runs (run_id, conversation_id, peer_fingerprint, home_run_id, home_label)
+         VALUES ('run_ctx_only', 'conv-ctx', 'fp-owner-ok', 'home-run-ctx', 'Home Orca')`
+      )
+      .run()
+    const localCtxDone = await readBotWorkerArchive(
+      f.runtime,
+      { botId: 'bot-a', dispatchId: 'disp-ctx-done' },
+      { host }
+    )
+    expect(localCtxDone).toMatchObject({ status: 'unavailable', reason: 'no_archive' })
+    const fedCtxDoneErr = await readArchive!
+      .handler({ dispatchId: 'disp-ctx-done' }, ctx)
+      .catch((error: unknown) => error)
+    expect(
+      fedCtxDoneErr instanceof Error
+        ? classifyBotWorkerArchiveError('archive_unavailable', fedCtxDoneErr.message)
+        : null
+    ).toBe('no_archive')
   })
 })
