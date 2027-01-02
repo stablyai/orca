@@ -10,6 +10,7 @@ import {
   TUI_AGENT_DISPLAY_NAMES
 } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
+import { getRevealInFileManagerLabel } from '@/lib/files/os-open/reveal-in-file-manager'
 import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
 import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
@@ -134,6 +135,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.fileExplorerCopyPath', 'Copy file path'),
   'fileExplorer.copyRelativePath': () =>
     translate('keybindings.title.fileExplorerCopyRelativePath', 'Copy relative file path'),
+  'fileExplorer.revealInFileManager': () => getRevealInFileManagerLabel(),
   'fileExplorer.delete': () => translate('keybindings.title.fileExplorerDelete', 'Delete file'),
   'fileExplorer.toggleDotfiles': () =>
     translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),

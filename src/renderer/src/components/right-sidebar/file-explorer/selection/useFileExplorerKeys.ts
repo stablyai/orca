@@ -6,12 +6,17 @@ import type React from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import { isDoubleTapBinding } from '#shared/keybindings/normalization'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import { useMovedSelectionIndex } from './use-moved-selection-index'
 import { formatFileExplorerPathsForClipboard } from './file-explorer-selection'
+import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   applyFileExplorerNavigation,
@@ -51,6 +56,56 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
     (target instanceof Element &&
       target.closest('[data-ignore-file-explorer-keys="true"]') !== null)
   )
+}
+
+const REVEAL_ACTION = 'fileExplorer.revealInFileManager'
+
+function createRevealShortcut(keybindings: KeybindingOverrides) {
+  const reader = keybindings[REVEAL_ACTION]?.some(isDoubleTapBinding)
+    ? createKeyboardDoubleTapReader()
+    : null
+  if (reader) {
+    addAppKeyListener('keyup', reader.readKeyUp)
+    // A tap before focus left the row must not combine with one after it returns.
+    window.addEventListener('blur', reader.reset, true)
+  }
+  return {
+    matches(event: KeyboardEvent, platform: NodeJS.Platform) {
+      const detected = reader?.readKeyDown(event)
+      return keybindingMatchesAction(
+        REVEAL_ACTION,
+        detected ? { doubleTapModifier: detected.modifier } : event,
+        platform,
+        keybindings
+      )
+    },
+    dispose() {
+      if (reader) {
+        removeAppKeyListener('keyup', reader.readKeyUp)
+        window.removeEventListener('blur', reader.reset, true)
+      }
+    }
+  }
+}
+
+function revealSelection(
+  e: KeyboardEvent,
+  target: TreeNode | null,
+  owner: LocalPathOpenOwner
+): void {
+  if (
+    !target ||
+    e.defaultPrevented ||
+    e.isComposing ||
+    hasVisibleOverlay({ ignoreDismissed: true })
+  ) {
+    return
+  }
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  if (!e.repeat) {
+    void revealInFileManager(target.path, owner)
+  }
 }
 
 /** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
@@ -158,6 +213,7 @@ export function useFileExplorerKeys(opts: {
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
 
+    const revealShortcut = createRevealShortcut(keybindings)
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
         return
@@ -200,6 +256,7 @@ export function useFileExplorerKeys(opts: {
       if (!focusInExplorer()) {
         return
       }
+      const wantsReveal = revealShortcut.matches(e, platform)
       if (
         tryHandleFileExplorerDotfilesShortcut({
           event: e,
@@ -253,6 +310,20 @@ export function useFileExplorerKeys(opts: {
         (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
+      if (!inToolbar && wantsReveal) {
+        // Focus can stay on a deselected row. Hiding dotfiles can also hide the active
+        // selection while leaving other selected rows visible.
+        const selected = selectedPathsRef.current
+        const target =
+          node && selected.has(node.path)
+            ? node
+            : (selectedNodeRef.current ??
+              rowProjectionRef.current.getRowsByPaths(selected)[0] ??
+              node)
+        revealSelection(e, target, pathOwnerRef.current)
+        return
+      }
+
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
         activateNodeRef.current(node)
@@ -324,6 +395,7 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => {
+      revealShortcut.dispose()
       rowFocus.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }

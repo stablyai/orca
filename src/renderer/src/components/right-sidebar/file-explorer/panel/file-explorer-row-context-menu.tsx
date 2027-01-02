@@ -143,6 +143,7 @@ function FileExplorerRowActions({
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const copyPathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyRelativePath')
+  const revealShortcutLabel = useOptionalShortcutLabel('fileExplorer.revealInFileManager')
   const findInFolderShortcutLabel = useOptionalShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
@@ -321,6 +322,9 @@ function FileExplorerRowActions({
         <ExternalLink />
         {getRevealInFileManagerLabel(t)}
         {revealBlocked ? <LocalOnlyMenuHint /> : null}
+        {!revealBlocked && revealShortcutLabel ? (
+          <ContextMenuShortcut>{revealShortcutLabel}</ContextMenuShortcut>
+        ) : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem {...writes} onSelect={() => onStartRename(node)}>
