@@ -40,7 +40,12 @@ it('saves a release rule only for accounts that let the app read code, unknown c
     settingsUrl: `https://github.com/organizations/${accountLogin}/settings/installations/${installationId}`
   })
   const all = [at('42', 'acme', 'read'), at('43', 'initech')]
-  const save = (place: string | null, removed: string[] = [], saved = false, known = all) => {
+  const save = (
+    place: string | null,
+    removed: string[] = [],
+    savedPlace: string | null = null,
+    known = all
+  ) => {
     const rule: AutomationEventTrigger = {
       id: 't1',
       source: 'github',
@@ -48,7 +53,12 @@ it('saves a release rule only for accounts that let the app read code, unknown c
       ...(place ? { in: [place] } : {})
     }
     const bot = { github: { removedInstallationIds: removed } }
-    return assertCodeAccess(async () => known, bot, [rule], saved ? [rule] : [])
+    return assertCodeAccess(
+      async () => known,
+      bot,
+      [rule],
+      savedPlace ? [{ ...rule, in: [savedPlace] }] : []
+    )
   }
   await save('github:42:500')
   await save('Acme/web')
@@ -60,7 +70,8 @@ it('saves a release rule only for accounts that let the app read code, unknown c
   // Everywhere the bot is: one account without the right is enough, unless the bot was taken off it.
   await expect(save(null)).rejects.toThrow(/initech/)
   await save(null, ['43'])
-  await expect(save(null, [], false, [])).rejects.toThrow(/Nothing was saved/)
-  // One saved before can still be paused or renamed.
-  await save('github:43:501', [], true)
+  await expect(save(null, [], null, [])).rejects.toThrow(/Nothing was saved/)
+  // One saved before can still be paused or renamed, but not moved to another account.
+  await save('github:43:501', [], 'github:43:501')
+  await expect(save('github:43:501', [], 'github:42:500')).rejects.toThrow(/initech/)
 })

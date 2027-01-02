@@ -6,7 +6,7 @@ import type { Bot } from '#shared/bot-types'
 
 /**
  * Refuses a new rule that would never start because an account it listens in hasn't let the app read
- * code; one nobody can say of counts as not approved. One already saved stays.
+ * code; one nobody can say of counts as not approved. One saved for the same event and places stays.
  */
 export async function assertCodeAccess(
   latest: () => Promise<readonly ConnectorGitHubInstallation[]>,
@@ -14,8 +14,10 @@ export async function assertCodeAccess(
   on: readonly AutomationEventTrigger[] | undefined,
   saved: readonly AutomationEventTrigger[] = []
 ): Promise<void> {
-  const kept = new Set(saved.map((rule) => rule.id))
-  const rules = (on ?? []).filter((rule) => needsReleases(rule) && !kept.has(rule.id))
+  const listensTo = (rule: AutomationEventTrigger) =>
+    JSON.stringify([rule.id, rule.event, 'in' in rule ? rule.in : null])
+  const kept = new Set(saved.map(listensTo))
+  const rules = (on ?? []).filter((rule) => needsReleases(rule) && !kept.has(listensTo(rule)))
   if (rules.length === 0) {
     return
   }
