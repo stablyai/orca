@@ -1,0 +1,229 @@
+// LAB ONLY. One start of the app, without its window: node session.mjs USERDATA VERSION make|open
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { createOutOfProcessLauncher } from '@W/src/main/daemon/launch/daemon-out-of-process-launcher'
+import { getDaemonRuntimeDir } from '@W/src/main/daemon/launch/daemon-launch-paths'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath,
+  getDaemonTokenPath
+} from '@W/src/main/daemon/launch/daemon-spawner'
+import { DaemonClient } from '@W/src/main/daemon/transport/client/daemon-client'
+import { setAppEnvironment } from '@W/src/shared/app-lifecycle/app-environment'
+import { resolveDetachedRustPtyHostEndpoint } from '@W/src/main/pty/rust-pty-host/rust-pty-host-endpoint'
+const [userData, version, mode] = process.argv.slice(2),
+  T0 = Date.now(),
+  sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+  WIN = process.platform === 'win32'
+mkdirSync(userData, { recursive: true })
+Object.assign(process, { type: 'browser', resourcesPath: join(import.meta.dirname, 'none') })
+setAppEnvironment({
+  getPath: (n: string) => (n === 'userData' ? userData : homedir()),
+  getVersion: () => version,
+  isPackaged: () => false,
+  getAppPath: () => join(import.meta.dirname, 'app')
+} as never)
+const dir = getDaemonRuntimeDir(),
+  ep = {
+    socketPath: getDaemonSocketPath(dir),
+    tokenPath: getDaemonTokenPath(dir),
+    pidPath: getDaemonPidPath(dir)
+  }
+mkdirSync(dir, { recursive: true })
+writeFileSync(join(dir, 'lab-app'), String(process.pid))
+const said: string[] = []
+console.warn = (...a) => void said.push(`${Date.now() - T0} ${a.join(' ').slice(0, 220)}`)
+console.log = console.warn
+console.error = console.warn
+const launch = createOutOfProcessLauncher(dir),
+  why = (e: unknown) => String((e as Error).message ?? e).slice(0, 110)
+const go = async () => {
+  const t = Date.now()
+  try {
+    const h = await launch(ep)
+    return { ms: Date.now() - t, pid: h.observedIdentity?.pid, inherited: h.inheritedSessions }
+  } catch (e) {
+    return { ms: Date.now() - t, error: why(e) }
+  }
+}
+const env = WIN
+  ? { ...process.env, PROMPT: '$G' }
+  : { PATH: '/usr/bin:/bin', HOME: userData, TERM: 'xterm-256color', PS1: 'HO> ' }
+type Made = { pid?: number; isNew?: boolean }
+const create = (c: DaemonClient, id: string) =>
+  c.request<Made>(
+    'createOrAttach',
+    {
+      sessionId: id,
+      cols: 80,
+      rows: 24,
+      cwd: userData,
+      env,
+      shellOverride: WIN ? 'cmd.exe' : '/bin/sh'
+    },
+    15000
+  )
+const connect = async () => {
+  const c = new DaemonClient(ep)
+  await c.ensureConnectedWithin(1500)
+  return c
+}
+const type = (c: DaemonClient, id: string, data: string) =>
+  c.request('write', { sessionId: id, data: `${data}\r` }, 2000)
+const lines = (f: string) => {
+  try {
+    return readFileSync(f, 'utf8')
+      .split('\n')
+      .filter((l) => l.trim()).length
+  } catch {
+    return 0
+  }
+}
+/** True only when one input runs exactly once. */
+const answers = async (c: DaemonClient, id: string) => {
+  const f = join(userData, `said-${id}-${Math.random().toString(36).slice(2)}`)
+  await type(c, id, `echo yes>>"${f}"`)
+  for (let i = 0; i < 100 && !lines(f); i++) {
+    await sleep(50)
+  }
+  await sleep(100)
+  return lines(f) === 1 ? true : `ran ${lines(f)} times`
+}
+const list = async (c: DaemonClient) =>
+  (
+    await c.request<{ sessions: { sessionId: string; isAlive?: boolean }[] }>(
+      'listSessions',
+      undefined,
+      3000
+    )
+  ).sessions
+    .filter((s) => s.isAlive !== false)
+    .map((s) => s.sessionId)
+const out: Record<string, unknown> = { mode, version }
+if (mode === 'make') {
+  out.launch = await go()
+  const c = await connect(),
+    pids: Record<string, unknown> = {}
+  for (const id of ['a', 'b', 'c', 'd', 'e']) {
+    pids[id] = (await create(c, id)).pid
+  }
+  for (const id of Object.keys(pids)) {
+    for (let i = 0; (await answers(c, id)) !== true; i++) {
+      if (i > 3) {
+        throw new Error(`no answer ${id}`)
+      }
+    }
+  }
+  // a numbers its lines; d ends by itself with the step at which the new daemon stops.
+  const go_ = join(dir, 'lab-go')
+  await type(
+    c,
+    'd',
+    WIN
+      ? `for /L %i in (1,0,2) do @(if exist "${go_}" exit 7) & ping -n 1 127.0.0.1 >nul`
+      : `while [ ! -f "${go_}" ]; do sleep 0.01; done; exit 7`
+  )
+  await type(
+    c,
+    'a',
+    WIN
+      ? 'for /L %i in (1,1,99999) do @(echo N %i . & ping -n 1 127.0.0.1 >nul)'
+      : 'i=0; while :; do i=$((i+1)); echo N $i .; sleep 0.02; done'
+  )
+  await sleep(700)
+  out.pids = pids
+  out.hostPid = JSON.parse(
+    readFileSync(resolveDetachedRustPtyHostEndpoint(dir).pidPath, 'utf8')
+  ).pid
+} else {
+  const hit = join(dir, 'lab-go'),
+    window: Record<string, unknown> = {}
+  let over = !existsSync(join(dir, 'lab-do')) && mode !== 'again'
+  // Another client of the user's, in the moment between the claim and its end: a new size for b, a close for e.
+  const meanwhile = (async () => {
+    while (!existsSync(hit) && !over) {
+      await sleep(3)
+    }
+    if (over) {
+      return
+    }
+    const t = Date.now()
+    for (const [what, payload] of [
+      ['resize', { sessionId: 'b', cols: 101, rows: 33 }],
+      ['kill', { sessionId: 'e' }]
+    ] as const) {
+      for (let i = 0; ; i++) {
+        try {
+          const c = await connect()
+          await c.request(what, payload, 3000)
+          c.disconnect()
+          window[what] = { at: Date.now() - t, tries: i + 1 }
+          break
+        } catch (e) {
+          if (Date.now() - t > 20000) {
+            window[what] = { error: why(e) }
+            break
+          }
+          await sleep(25)
+        }
+      }
+    }
+  })()
+  out.launch = await go()
+  const opened = Date.now()
+  // What the open app meets from now on, until the old terminals and a new one answer.
+  const seen: unknown[] = []
+  let n = 0
+  while (Date.now() - opened < 25000) {
+    const r: Record<string, unknown> = { at: Date.now() - opened }
+    try {
+      const c = await connect()
+      r.pid = c.getDaemonIdentity()?.pid
+      r.alive = await list(c)
+      for (const id of ['b', 'c']) {
+        r[id] = (r.alive as string[]).includes(id) ? await answers(c, id).catch(why) : 'gone'
+      }
+      r.fresh = await create(c, `new${version}${n++}`).then(
+        (x) => (x.pid && x.isNew !== false ? 'yes' : JSON.stringify(x).slice(0, 80)),
+        why
+      )
+      c.disconnect()
+    } catch (e) {
+      r.error = why(e)
+      r.relaunch = await go()
+    }
+    seen.push(r)
+    if (r.b === true && r.c === true && r.fresh === 'yes') {
+      break
+    }
+    await sleep(500)
+  }
+  over = true
+  await meanwhile
+  out.window = window
+  out.seen = seen
+  try {
+    await sleep(400)
+    const c = await connect(),
+      f = join(userData, 'size')
+    out.alive = await list(c)
+    await type(c, 'b', WIN ? `mode con >"${f}"` : `stty size >"${f}"`)
+    await sleep(600)
+    out.size = existsSync(f) ? readFileSync(f, 'utf8').match(/\d+/g)?.slice(0, 2).map(Number) : null
+    const t = JSON.stringify(await c.request('getSnapshot', { sessionId: 'a' }, 5000)),
+      all = [...t.matchAll(/N (\d+) \./g)].map((m) => Number(m[1]))
+    out.lines = {
+      first: all[0],
+      last: all.at(-1),
+      missing: all.slice(1).reduce((s, v, i) => s + Math.max(0, v - all[i] - 1), 0),
+      repeated: all.length - new Set(all).size
+    }
+    c.disconnect()
+  } catch (e) {
+    out.failed = why(e)
+  }
+}
+out.said = said.slice(0, 12)
+process.stdout.write(`${JSON.stringify(out)}\n`)
+process.exit(0)

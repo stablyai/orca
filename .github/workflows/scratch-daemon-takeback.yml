@@ -1,0 +1,70 @@
+name: scratch daemon takeback
+on:
+  push:
+    branches: [nwparker/scratch-daemon-takeback]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-daemon-takeback-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      setups: ${{ steps.p.outputs.setups }}
+      pairs: ${{ steps.p.outputs.pairs }}
+      deaths: ${{ steps.p.outputs.deaths }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+      - id: p
+        run: for k in setups pairs deaths; do echo "$k=$(jq -c .$k lab/tb/run.json)" >> "$GITHUB_OUTPUT"; done
+  run:
+    needs: plan
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.setups) }}
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - if: matrix.defender
+        shell: powershell
+        run: ./lab/tb/defender.ps1 -Mode ${{ matrix.defender }}
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - shell: bash
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          git cat-file -e "c011c3e0b345^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin c011c3e0b34559b12bb29747b7b70b337bc1743e
+          bash lab/tb/build.sh c011c3e0b34559b12bb29747b7b70b337bc1743e "$(pwd)/out/tb"
+          ls -l native/orca-terminal-host/.build/*
+      - name: Takeovers
+        shell: bash
+        env:
+          PAIRS: ${{ needs.plan.outputs.pairs }}
+          DEATHS: ${{ needs.plan.outputs.deaths }}
+        run: |
+          HOST=$(ls -d "$(pwd)"/native/orca-terminal-host/.build/*/orca-terminal-host* | head -1)
+          if [ "$RUNNER_OS" = Windows ]; then HOST=$(cygpath -w "$HOST"); fi
+          node lab/tb/counted.mjs out/tb "$HOST" "out/rows/${{ matrix.name }}" > /dev/null
+          node lab/tb/judge.mjs "out/rows/${{ matrix.name }}/rows.json"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: out/rows
+          if-no-files-found: ignore

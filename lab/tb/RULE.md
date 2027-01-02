@@ -1,0 +1,28 @@
+# Takeback: the rule, fixed before the first counted run
+
+Setups: Linux x64, Linux arm64, macOS arm64, Windows x64 with Defender on and with it off. Each on its own GitHub runner.
+One run: a daemon with five shells. `a` prints numbered lines; `b` is resized and `e` is closed by a second client, and `d` ends by itself, all from the moment the new daemon stops at its step. The app is only its daemon launcher, without a window. Daemons run on Node.
+
+Counted: 20 runs of the fix for each of
+
+- `before` the claim, `claimed`, `adopted`, `resumed`: the new daemon is killed there
+- `throws`: it stays alive and its import fails after the claim
+- `app`: daemon and app die together, and the app starts again at once
+- `hold-die`: it stands still for 3 s after the claim, then dies
+- `hold-go`: it stands still for 3 s after the claim, then goes on
+
+Each run passes when
+
+1. `a`, `b`, `c` live: at the end of the first start, 75 s after the stop, and after the next start of the app
+2. at the first look after the start, `b` and `c` run one input exactly once and a new terminal opens
+3. lines start at 1, none repeated, none missing. Exception: after `resumed`, lines the new daemon had already taken may be missing; the number is reported
+4. `d` is gone and not listed
+5. except in `hold-go`: `b` has the new size, `e` is gone and not listed
+6. the old daemon serves and the owner record is unchanged; in `hold-go` the new one serves and the old one is gone; in `app` either may serve
+7. the next start takes over from the old daemon (not asked in `hold-go` and `app`)
+
+Controls on main, 3 each: `claimed`, `throws` (old terminals must not answer, or the run shows nothing), `hold-go`.
+
+Whole takeovers: 50 on main and 50 on the fix, in turn, alone on the machine. All five shells live, no line missing or repeated. Time from the fence to "output resumed" and to "moved in": the upper end of the 95 % range of the difference (fix minus main) is at most 10 % of main's median, or 5 ms if that is more.
+
+A broken run is a failure, not left out. No limit is loosened afterwards. If a setup fails, all of it is run again after the cause is fixed.

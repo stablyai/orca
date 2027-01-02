@@ -1,0 +1,11 @@
+{
+  "pairs": 2,
+  "deaths": 1,
+  "setups": [
+    { "name": "linux-x64", "os": "ubuntu-24.04" },
+    { "name": "linux-arm64", "os": "ubuntu-24.04-arm" },
+    { "name": "mac-arm64", "os": "macos-15" },
+    { "name": "win-off", "os": "windows-2025", "defender": "off" },
+    { "name": "win-on", "os": "windows-2025", "defender": "on" }
+  ]
+}
