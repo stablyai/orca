@@ -1,0 +1,446 @@
+"""The desktop's own retry against a server that hangs in its start: python3 retry.py <row+row+...> <rounds> <first round>.
+Row names are listed in ROWS. Prints no verdicts; judge_retry.py reads the raw files."""
+import itertools, struct, threading, traceback
+from lab import *
+
+DESKTOP = os.path.join(os.path.dirname(DRIVER), 'desktop.cjs')
+SPIN = os.environ.get('PROBE_SPIN_LIB', '/opt/probe/spin.so')
+FILES = {'main-early': 'orca-profile-index.json', 'loop-mid': 'profiles/local-default/orca-worktree-removals.json'}
+# The check looks every 5 s from its first line on. The thread runs across the second look and ends well before 1 s of CPU.
+SPIN_AT, SPIN_MS = 4.85, 750
+WATCH_STOPPED, WATCH_LOST, SLOW_FOR = 630, 480, 430
+NEXT = itertools.count(1)
+
+def wait(until, limit, step=0.25):
+    end = time.time() + limit
+    while time.time() < end:
+        if until():
+            return True
+        time.sleep(step)
+    return bool(until())
+
+def started(pid):
+    """Start time in ticks of a process that still lives, else None."""
+    try:
+        now = read(f'/proc/{pid}/stat').rpartition(') ')[2].split()
+        return None if now[0] in 'ZX' else int(now[19])
+    except OSError:
+        return None
+
+class Desktop:
+    def __init__(self, case, name, number, pairing):
+        self.case, self.name, self.events = case, name, []
+        env = {'PATH': os.environ['PATH'], 'HOME': f'/tmp/desk-{case.user}-{name}', 'PROBE_KEY': KEY, 'ORCA_BACKGROUND_LAUNCH': '1', 'DO_NOT_TRACK': '1',
+               'ORCA_TELEMETRY_DISABLED': '1', 'PROBE_SSH_PORT': os.environ.get('PROBE_SSH_PORT', '22'), 'PROBE_ENV': f'11111111-2222-4333-8444-{number:012d}'}
+        os.makedirs(env['HOME'], exist_ok=True)
+        self.process = subprocess.Popen([NODE_BIN, DESKTOP, case.user, pairing, str(case.port), str(24000 + number), env['HOME'] + '/data'],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=open(f'{case.dir}/desktop-{name}.err', 'w'), text=True, env=env)
+        threading.Thread(target=self.follow, daemon=True).start()
+
+    def follow(self):
+        with open(f'{self.case.dir}/desktop-{self.name}.jsonl', 'w', buffering=1) as f:
+            for line in self.process.stdout:
+                f.write(line)
+                try: self.events.append(json.loads(line))
+                except ValueError: pass
+
+    def tell(self, word):
+        self.process.stdin.write(word + '\n'); self.process.stdin.flush()
+
+    def last(self, kind):
+        return next((e for e in reversed(self.events) if e['kind'] == kind), None)
+
+    def up(self):
+        s = self.last('status')
+        return bool(s and s['verification'] == 'verified' and s['transport'] == 'ready')
+
+    def ask(self):
+        at = time.time()
+        self.tell('request')
+        wait(lambda: (self.last('answer') or {}).get('began', 0) >= at - 0.01, 40)
+        return self.last('answer')
+
+class Retry(Case):
+    def __init__(self, row, round_, desktops=1):
+        super().__init__(f'{row}-{round_}', kind=row)
+        self.number = next(NEXT)
+        self.port, self.data, self.desktops = 21000 + self.number, f'{self.home}/.orca', []
+        self.launches, self.over = f'{self.home}/fake/launches.log', threading.Event()
+        self.seen, self.extra, self.spun = [], [], []
+
+    def prepare(self):
+        self.install()
+        sh(f'install -d -o {self.user} {self.home}/fake')
+        self.word = f'/run/spin-{self.user}'
+        with open(self.word, 'wb') as f:
+            f.write(b'\0' * 4096)
+        os.chown(self.word, self.own.pw_uid, self.own.pw_gid)
+        # Writes down every server start of every desktop: the PID stays the same through each exec.
+        with open(f'{self.home}/fake/nohup', 'w') as f:
+            f.write(f'''#!/bin/sh
+case "$1" in *{BUN}*) what=bun;; *) what=node;; esac
+echo "$what $$ $(date +%s.%N)" >> ~/fake/launches.log
+[ $what = node ] || [ ! -e ~/fake/second ] && exec /usr/bin/nohup "$@"
+set -- env LD_PRELOAD={SPIN} PROBE_SPIN={self.word} "$@"
+[ -e ~/fake/block ] && exec /usr/bin/nohup "$@" > /run/probe-{self.user}
+exec /usr/bin/nohup "$@"
+''')
+        with open(f'{self.home}/.bashrc', 'w') as f:
+            f.write(f'{QUIET}export PATH={self.home}/fake:$PATH\n')
+        sh(f'chmod 755 {self.home}/fake/nohup; chown {self.user}: {self.home}/.bashrc')
+        self.note('pair', **self.drive('pair'))
+
+    def drive(self, *args, **env):
+        return super().drive(*args, PROBE_SERVER_PORT=str(self.port), **env)
+
+    def servers(self):
+        """Every server any desktop started, with the living ones marked."""
+        try: rows = [l.split() for l in read(self.launches).splitlines()]
+        except OSError: rows = []
+        return [(what, int(pid), float(at), started(pid) is not None) for what, pid, at in rows]
+
+    def daemons(self):
+        return [int(l.split()[0]) for l in sh(f'ps -u {self.user} -o pid=,args=').splitlines() if 'daemon-entry' in l]
+
+    def first_server(self, terminals=True):
+        wake = self.drive('wake', '1')['wakes'][0]
+        self.note('first', outcome=wake['outcome'], error=wake.get('error'))
+        self.first = self.pid = int(read(f'{self.slot}/.orcad-pid'))
+        self.pairing = f'/tmp/pairing-{self.user}'
+        with open(self.pairing, 'w') as f:
+            f.write(next(json.loads(l)['pairing']['url'] for l in read(f'{self.slot}/.orcad-readiness').splitlines() if 'orca_server_ready' in l))
+        self.note('signed-in-first', **self.drive('signin', self.pairing))
+        self.opened = None
+        if terminals:
+            sh('cp %s/terminals.py /tmp/terminals-%s.py; chmod 755 /tmp/terminals-%s.py' % (HERE, self.user, self.user))
+            self.opened = self.terminals('open')
+            self.programs = self.processes()
+            self.note('terminal', **self.opened)
+
+    def terminals(self, what):
+        out = sh(f'runuser -u {self.user} -- env HOME={self.home} python3 /tmp/terminals-{self.user}.py {self.data} {what} 2>&1', check=False)
+        return json.loads(out.split('TERMINALS ', 1)[1]) if 'TERMINALS ' in out else {'error': out[-900:]}
+
+    def processes(self):
+        found = {}
+        for line in sh(f'ps -u {self.user} -o pid=,args=').splitlines():
+            pid, args = line.strip().split(None, 1)
+            name = next((n for n in ('count.py fast', 'count.py slow', 'screen.py') if n in args), None) or next((f'shell {k}' for k, v in self.opened['shells'].items() if str(v) == pid), None)
+            if name:
+                found[name] = [int(pid), int(read(f'/proc/{pid}/stat').rpartition(') ')[2].split()[19])]
+        return found
+
+    def desktop(self, name='a'):
+        d = Desktop(self, name, next(NEXT) + 500, self.pairing)
+        self.desktops.append(d)
+        return d
+
+    def connected(self, d):
+        if not wait(lambda: d.up() and any(e['kind'] == 'stream' and e['type'] == 'response' for e in d.events), 60):
+            raise RuntimeError(f'desktop {d.name} never connected: {d.events[-3:]}')
+        self.note('connected', desktop=d.name)
+
+    def stop_first(self):
+        os.kill(self.first, signal.SIGTERM)
+        if not wait(lambda: started(self.first) is None, 40):
+            raise RuntimeError('the first server did not stop')
+        open(f'{self.home}/fake/second', 'w').close()
+        self.note('stopped', daemons=self.daemons())
+
+    def second_server(self, limit=60):
+        if not wait(lambda: len(self.servers()) > 1, limit, 0.05):
+            raise RuntimeError('no second server was started')
+        what, self.pid, self.began, _ = self.servers()[1]
+        self.ticks = started(self.pid)
+        # The log line is written before the last exec; the recorder names the processes by their command.
+        time.sleep(1)
+        self.recorder = subprocess.Popen([sys.executable, f'{HERE}/recorder.py', str(self.pid), '100000', f'{self.dir}/raw.jsonl'])
+        self.procs.append(self.recorder)
+        self.note('second', what=what, pid=self.pid, began=self.began)
+
+    def install_hang(self, how):
+        if how == 'publish-main':
+            full_pipe(f'/run/probe-{self.user}', self.own)
+            open(f'{self.home}/fake/block', 'w').close()
+            return
+        path = f'{self.data}/{FILES[how]}'
+        if os.path.exists(path):
+            os.rename(path, path + '.kept')
+        silent_fifo(self, FILES[how])
+
+    def watch(self, how, misses):
+        """Until `over`: who runs; gives the blocked file back once the hung server is gone; makes the wanted looks miss."""
+        late = f'{self.data}/{FILES[how]}' if how in FILES else None
+        last, looked, blocked = None, 0, False
+        while not self.over.is_set():
+            bun = started(self.pid) == self.ticks
+            if not bun and late and os.path.islink(late):
+                os.unlink(late)
+                if os.path.exists(late + '.kept'):
+                    os.rename(late + '.kept', late)
+            if time.time() - looked > 0.5:
+                looked = time.time()
+                alive = [(w, p) for w, p, _, up in self.servers() if up]
+                try: lock = json.loads(read(f'{self.data}/orcad.lock')).get('pid')
+                except (OSError, ValueError): lock = None
+                now = (alive[-1][1] if alive else None, bool(alive), lock, self.daemons(), alive)
+                if now != last:
+                    self.seen.append([round(time.time(), 2), *now]); last = now
+                if how == 'publish-main' and not blocked and bun and time.time() - self.began > 25:
+                    blocked = True
+                    block_main_thread(self)
+            time.sleep(0.05)
+
+    def spoil(self, misses):
+        """Lets one thread of the real server really run at one look of the check, `misses` checks in a row."""
+        done = set()
+        hertz = os.sysconf('SC_CLK_TCK')
+        while not self.over.is_set() and len(self.spun) < misses:
+            now = float(read('/proc/uptime').split()[0])
+            for name in os.listdir('/proc'):
+                if not name.isdigit() or name in done:
+                    continue
+                try:
+                    if os.stat(f'/proc/{name}').st_uid != self.own.pw_uid or '/node\0' not in (line := read(f'/proc/{name}/cmdline')) or 'HUNG ' not in line or line.startswith(('sh\0', '/bin/sh\0')):
+                        continue
+                except OSError:
+                    continue
+                begun = started(name)
+                if begun is None or now - begun / hertz < SPIN_AT:
+                    continue
+                done.add(name)
+                with open(self.word, 'r+b') as f:
+                    turn = len(self.spun) + 1
+                    f.seek(4); f.write(SPIN_MS.to_bytes(4, 'little')); f.seek(0); f.write(turn.to_bytes(4, 'little')); f.flush()
+                # The thread sleeps in a shared futex; a signal-free wake needs the same call.
+                wake(self.word)
+                at = time.time()
+                time.sleep(SPIN_MS / 1000 + 0.15)
+                raw = read_bytes(self.word)
+                turn, ms, pid, tid, spun, ended = struct.unpack('IIiidd', raw[:32])
+                self.spun.append({'check_pid': int(name), 'at': at, 'pid': pid, 'tid': tid, 'began': spun, 'ended': ended, 'ms': ms})
+                self.note('spun', **self.spun[-1])
+                break
+            time.sleep(0.05)
+
+    def node(self):
+        """The Node server that published, if it is there."""
+        try:
+            at = f'{self.home}/.orca-remote/orcad-{NODE}'
+            pid = int(read(f'{at}/.orcad-pid'))
+            ready = next(json.loads(l) for l in read(f'{at}/.orcad-readiness').splitlines() if 'orca_server_ready' in l)
+            return ready if ready['health']['pid'] == pid and started(pid) else None
+        except (OSError, StopIteration, ValueError, KeyError):
+            return None
+
+    def stop(self):
+        self.over.set()
+        for t in self.extra:
+            t.join()
+        for d in self.desktops:
+            try: d.tell('quit')
+            except OSError: pass
+        time.sleep(1)
+        for d in self.desktops:
+            d.process.kill()
+        self.note('servers', all=self.servers(), seen=self.seen)
+        sh(f'iptables -S OUTPUT | grep -- "--uid-owner {self.own.pw_uid} " | sed "s/^-A/iptables -D/" | sh', check=False)
+        super().stop()
+
+def read_bytes(path):
+    with open(path, 'rb') as f:
+        return f.read()
+
+def wake(path):
+    import ctypes, mmap, platform
+    libc = ctypes.CDLL(None, use_errno=True)
+    with open(path, 'r+b') as f:
+        m = mmap.mmap(f.fileno(), 4096)
+        word = ctypes.c_uint32.from_buffer(m)
+        libc.syscall(ctypes.c_long({'x86_64': 202, 'aarch64': 98}[platform.machine()]), ctypes.byref(word), 1, 1 << 30, None, None, 0)
+        del word
+        m.close()
+
+def guarded(case, body):
+    try:
+        body()
+    except Exception as error:
+        case.note('fault', error=repr(error)[:500], where=traceback.format_exc()[-700:])
+    finally:
+        try: case.stop()
+        except Exception as error: case.note('fault', error='stop: ' + repr(error)[:300])
+
+def helper(case, job):
+    def run():
+        try: job()
+        except Exception as error: case.note('fault', error='helper: ' + repr(error)[:300], where=traceback.format_exc()[-500:])
+    t = threading.Thread(target=run); t.start(); case.extra.append(t)
+
+def hung(case, when, how, misses, names=('a',)):
+    """`before`: the desktops had been connected, and one request made the host start the server that then hung.
+    `new`: nobody had been connected; the desktop comes up against the server that hangs. Only one request is ever made."""
+    limit = 480 + 75 * misses + (60 if len(names) > 1 else 0)
+    def body():
+        case.prepare()
+        case.first_server()
+        before = case.daemons()
+        if when == 'before':
+            for name in names:
+                case.connected(case.desktop(name))
+        case.stop_first()
+        case.install_hang(how)
+        if when == 'before':
+            wait(lambda: not any(d.up() for d in case.desktops), 20)
+            case.note('request', desktop='a', at=time.time())
+            case.desktops[0].tell('request')
+        else:
+            for name in names:
+                case.desktop(name)
+        case.second_server()
+        helper(case, lambda: case.watch(how, misses))
+        if misses:
+            helper(case, lambda: case.spoil(misses))
+        up_at = {}
+        def all_up():
+            if case.node():
+                up_at.setdefault('node', time.time())
+                for d in case.desktops:
+                    if d.up():
+                        up_at.setdefault(d.name, next(e['t'] for e in reversed(d.events) if e['kind'] == 'status'))
+            return len(up_at) == len(names) + 1
+        # The last 1000 lines of the fast printer must still reach back before a handover.
+        wait(lambda: all_up() or ('node' in up_at and time.time() - up_at['node'] > 8), limit + 60)
+        soon = case.terminals('look') if 'node' in up_at else {'error': 'no Node server'}
+        ok = wait(all_up, max(1, case.began + limit + 60 - time.time()))
+        case.note('recovered', all=ok, limit=limit, began=case.began, at=up_at)
+        time.sleep(60)
+        later, after = case.terminals('look'), case.processes()
+        answers = {d.name: d.ask() for d in case.desktops}
+        typed, node = case.terminals('type'), case.node()
+        case.note('answers', answers=answers, up={d.name: d.up() for d in case.desktops})
+        case.note('terminals', soon=soon, later=later, typed=typed)
+        case.note('printed', **{n: read(f'{case.home}/{n}.log').splitlines() for n in ('fast', 'slow', 'screen')})
+        case.note('moved', how=how, when=when, misses=misses, limit=limit, seen=case.seen, daemons_before=before, daemons_after=case.daemons(), programs_before=case.programs, programs_after=after,
+                  health=(node or {}).get('health'), goal_log=[l[:300] for l in read(f'{case.home}/.orca-remote/orcad-{NODE}/orcad.log').splitlines() if '[daemon]' in l][-10:])
+    guarded(case, body)
+
+def stopped(case, how):
+    """A server that is not running must stay so for ten minutes, with the desktop that used it still open."""
+    def body():
+        case.prepare()
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        if how == 'button':
+            case.note('decommission', **case.drive('decommission'))
+            open(f'{case.home}/fake/second', 'w').close()
+        else:
+            case.stop_first()
+        if how == 'hung-killed':
+            case.install_hang('loop-mid')
+            wait(lambda: not d.up(), 20)
+            case.note('request', desktop='a', at=time.time())
+            d.tell('request')
+            case.second_server()
+            # In the middle of the check that would find it hung.
+            if not wait(lambda: any(e['kind'] == 'exec' and e['what'] == 'check' and time.time() - e['t'] > 20 and not any(x['kind'] == 'exec-done' and x.get('began') == e['t'] for x in d.events) for e in d.events), 400):
+                raise RuntimeError('no check was seen')
+            os.kill(case.pid, signal.SIGKILL)
+        if not wait(lambda: not any(s[3] for s in case.servers()), 40):
+            raise RuntimeError('still running')
+        number, at = len(case.servers()), time.time()
+        case.note('down', servers=number, desktop_up=d.up())
+        while time.time() - at < WATCH_STOPPED and not any(s[3] for s in case.servers()):
+            time.sleep(1)
+        case.note('still-down', watched=round(time.time() - at, 1), began=at, servers=len(case.servers()), started_since=len(case.servers()) - number, alive=[s[:2] for s in case.servers() if s[3]])
+    guarded(case, body)
+
+def lost(case):
+    """A healthy server that one desktop cannot reach: every connection to its port is refused on the way."""
+    def body():
+        case.prepare()
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        case.ticks = started(case.pid)
+        case.recorder = subprocess.Popen([sys.executable, f'{HERE}/recorder.py', str(case.pid), '100000', f'{case.dir}/raw.jsonl'])
+        case.procs.append(case.recorder)
+        rule = f'OUTPUT -o lo -p tcp --dport {case.port} -m owner --uid-owner {case.own.pw_uid} -j REJECT --reject-with tcp-reset'
+        sh(f'iptables -I {rule}')
+        if not wait(lambda: not d.up(), 150):
+            raise RuntimeError('the desktop kept its connection')
+        at = time.time()
+        while time.time() - at < WATCH_LOST and started(case.pid) == case.ticks:
+            time.sleep(1)
+        same = started(case.pid) == case.ticks
+        sh(f'iptables -D {rule}')
+        back = wait(d.up, 330)
+        case.note('kept', held=round(time.time() - at, 1), began=at, same=same and started(case.pid) == case.ticks, back=back, servers=len(case.servers()), answer=d.ask())
+    guarded(case, body)
+
+def slow(case, how):
+    """The same one request, but the server that it starts works, only slowly."""
+    def body():
+        case.prepare()
+        group = f'/sys/fs/cgroup/probe-{case.user}'
+        if how == 'starved':
+            case.mount = f'{case.home}/.orca'
+            sh(f'install -d -m 700 {case.mount} && mount -t tmpfs -o size=256m,mode=700 tmpfs {case.mount} && chown {case.user}: {case.mount}')
+            sh(f'echo +cpu > /sys/fs/cgroup/cgroup.subtree_control || true; mkdir -p {group} && echo "1000 1000000" > {group}/cpu.max')
+        case.first_server(terminals=False)
+        d = case.desktop()
+        case.connected(d)
+        case.stop_first()
+        if how == 'lease':
+            sh('echo 100000 > /proc/sys/fs/lease-break-time')
+            holder = subprocess.Popen([sys.executable, f'{HERE}/hold_lease.py', f'{case.data}/orca-profile-index.json', '100000'])
+            time.sleep(1)
+            lift = holder.kill
+        else:
+            lift = lambda: open(f'{group}/cpu.max', 'w').write('max 1000000')
+            sh(f'rm -f {case.data}/orcad.lock')
+        wait(lambda: not d.up(), 20)
+        case.note('request', desktop='a', at=time.time())
+        d.tell('request')
+        if how == 'starved':
+            if not wait(lambda: len(case.servers()) > 1, 60, 0.005):
+                raise RuntimeError('no second server was started')
+            case.pid = case.servers()[1][1]
+            wait(lambda: os.path.exists(f'{case.data}/orcad.lock') or not case.alive(), 30, 0.002)
+            for pid, _ in case.family():
+                open(f'{group}/cgroup.procs', 'w').write(str(pid))
+            case.note('starved', published=case.published())
+        case.second_server()
+        ended = wait(lambda: case.published() or started(case.pid) != case.ticks, max(1, case.began + SLOW_FOR - time.time()))
+        slow_for, alive = round(time.time() - case.began, 1), started(case.pid) == case.ticks
+        early = case.published()
+        lift()
+        done = wait(lambda: case.published() and d.up(), 330)
+        case.note('slow', how=how, slow_for=slow_for, alive=alive, ended_early=ended, published_early=early, published=case.published(), same=started(case.pid) == case.ticks, up=done, servers=len(case.servers()), answer=d.ask())
+    guarded(case, body)
+
+KINDS = ('main-early', 'publish-main', 'loop-mid')
+def run(row, n):
+    part = row.split('_')
+    if part[0] in ('before', 'new'):
+        hung(Retry(row, n), part[0], part[1], int(part[2]))
+    elif part[0] == 'two':
+        hung(Retry(row, n), 'before', part[1], 0, ('a', 'b'))
+    elif part[0] == 'stopped':
+        stopped(Retry(row, n), part[1])
+    elif part[0] == 'lost':
+        lost(Retry(row, n))
+    elif part[0] == 'slow':
+        slow(Retry(row, n), part[1])
+    else:
+        raise SystemExit(f'unknown row {row}')
+
+# Rows side by side, round after round; starts are spread so that no two cases are set up at the same moment.
+for n in range(int(sys.argv[3]), int(sys.argv[3]) + int(sys.argv[2])):
+    threads = []
+    for row in sys.argv[1].split('+'):
+        threads.append(threading.Thread(target=run, args=(row, n)))
+        threads[-1].start()
+        time.sleep(8)
+    for t in threads:
+        t.join()

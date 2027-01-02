@@ -1,0 +1,186 @@
+# Rule for the hung Linux server checks
+
+Written after pilot run 53232824037, which is not counted, and before the first counted run. Any later change is added at the end with its reason; nothing above is edited.
+
+## Subject
+
+- Published files of v1.4.329 (`orca-server-bun-linux-{x64,arm64}.tar.zst` and the Node server beside it), checked against their published sums. The newest hourly release carries no Linux server files.
+- `findHungUnpublishedServer` from this branch's base, called over the product's SSH connection to a real sshd, 180 s minimum age, telemetry off.
+- Limits under test: CPU 100 ticks, `wchar` 512 bytes, `write_bytes` 0, server `wchar` in at most 3 looks, 24 looks of 5 s.
+
+## What counts
+
+A check counts only if it ran over ssh2, gave HUNG or OTHER, and the account itself could read `/proc/<pid>/io` of every live process of the server before and after. Otherwise it is INVALID: neither pass nor fail. An ended child (zombie) whose counters cannot be read is the product's problem, not the script's, so such a check counts.
+
+- Hang: unpublished and alive before and after. `main-late`, `publish` and `publish-main` also need a connected terminal daemon before and after.
+- Slow start: alive and unpublished for the whole check, and the same process must publish its port after the slowness is taken away. That proves it was working.
+- A slow start that was kept needs a reason in the raw numbers (CPU, writes, looks, thread in D or R). Without one it is INVALID.
+
+## Pass
+
+| Cases                                                                                                                                                        | Must be                                           | At least                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------- |
+| Hangs: main-early, main-late, loop-early, loop-mid, publish, publish-main                                                                                    | HUNG with the right PID, every time               | 5 servers per kind and chip, 2 checks each        |
+| loop-mid on ext4, ext4 without journal, xfs, btrfs, tmpfs, overlay, NFS                                                                                      | HUNG, every time                                  | 3 servers per file system and chip, 2 checks each |
+| Slow: disk-read, disk-upgrade, nfs-read, nfs-upgrade, nfs-outage, nfs-small, sshfs-read, sshfs-upgrade, sshfs-outage, sshfs-small, tmpfs-starved, lock-lease | OTHER, every time                                 | 5 servers per kind and chip                       |
+| Healthy, published                                                                                                                                           | OTHER; the full move leaves it alone              | 3 servers per chip                                |
+| Full move with a hung server                                                                                                                                 | server stopped, record names the Node server      | 3 per chip                                        |
+| Counters hidden                                                                                                                                              | OTHER, reported as CANNOT-ANSWER, never as a pass | 3 per chip                                        |
+
+One counted FAIL fails its row. A row with too few counted checks is "not shown". Checks on one server are not independent, so n is given in servers.
+
+## Each limit
+
+- A limit **holds** if no counted hang was kept because of it and no counted working start stayed below all limits.
+- It has **margin** if the largest hang is at most half the limit.
+- A better limit must separate all counted hangs from all counted working starts by a factor of at least 2 on the signal it uses, on both chips. One that only fits the late hang is not proposed.
+- For that choice, each look is stored per process: bytes, calls, CPU, reads, and where its threads wait.
+
+## Verdict
+
+The switches may be raised on this evidence only if every row passes. A missed hang and a working start taken as hung are both product results. The second is the worse one, because it stops a working server.
+
+## Not decided here
+
+- `healthy-nofile` (a healthy server whose port file was lost) and `bounded-*` (waits the product ends by itself) are reported, not judged.
+- `trace-*` runs under strace and is never counted.
+
+## How each state is made, always outside the product
+
+| Kind                  | Stand-in                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| main-early, main-late | a file that the main thread reads is a pipe nobody writes to, before / after the daemon is connected |
+| loop-early, loop-mid  | the same for a file read in the background                                                           |
+| publish               | standard output is a full pipe nobody reads, so the port is never published; all late timers run     |
+| publish-main          | as publish, then a debugger parks the main thread in `pause()` and detaches                          |
+| disk-*                | ext4 on dm-delay; 200 MB profile, or its upgrade from the old single file                            |
+| nfs-_, sshfs-_        | real NFSv4 or sshfs through a relay with delay, byte rate or a full stop (outage)                    |
+| *-small               | new profile over a 1.5 s delay, kept in memory on the far side                                       |
+| tmpfs-starved         | data in tmpfs, 0.1% of one core once the server holds its lock                                       |
+| lock-lease            | another process holds a file lease on the profile index                                              |
+
+## Changes after results were seen
+
+Added after run 53234208473 (hang, fs and healthy counted there; its slow parts were pilots) and a local try-out of the sshfs cases, before the first counted slow run. Nothing above is edited.
+
+1. **sshfs: only the `profiles` folder is on sshfs, the rest of the data folder is local.** With the whole data folder on sshfs the server quits with EPERM when it makes its socket, so it can never prove it was working. Those pilot checks are INVALID. In the local try-out the new arrangement published for read, outage and upgrade; small was not finished.
+2. **New kind `sshfs-small4`: as sshfs-small, with a 4 s delay instead of 1.5 s.** Chosen after seeing that 1.5 s was kept in the pilot and that 4 s was taken as hung locally. Judged by the same rule, but reported separately as a case picked for being hard. `sshfs-small` stays at 1.5 s.
+3. lock-lease was taken as HUNG in both pilots. It stays in the table unchanged and its row is expected to fail.
+
+# Second rule: the changed check and the server that gives up
+
+Written before any CI run of the changed code. Two local try-outs came first: they showed that one kernel names a futex wait `__futex_wait`, now on the list, and that `loop-rpc` is missed by both checks. Runs 53232824037, 53234208473 and 53239693094 are the data the change was designed on; nothing from them counts here. Everything in the first rule stays, except what this part replaces.
+
+## Subject
+
+- **Changed check**: the product file on this branch. **Old check**: `check-before.ts`, its text before the change. Both run at the same moment on the same server. The old answer is reported, never judged.
+- **published**: the v1.4.329 files, as an installed server. **patched**: the source of v1.4.329 plus `self-exit.patch`, built in this run the way the release is built. Its Node partner is the published one.
+- New limits: CPU 100 ticks, `wchar` 1024 bytes, `write_bytes` 32768, server `wchar` in at most 8 looks, and every thread of every live process must sleep at a place on the list of idle waits. An unknown name, "0" or an unreadable counter means OTHER. Only processes in state Z are skipped.
+- The server gives up when publishing takes 60 turns of a 1 s timer.
+
+## Pass
+
+| Cases                                                                                                                                                                                                                                                                                                                                            | Server    | Must be                                                                                                                                                                        | At least                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| main-early, main-late, loop-early, loop-mid, publish-main                                                                                                                                                                                                                                                                                        | both      | HUNG with the right PID, every time                                                                                                                                            | 5 servers per kind, chip and server, 2 checks each |
+| loop-rpc                                                                                                                                                                                                                                                                                                                                         | patched   | HUNG with the right PID, every time                                                                                                                                            | 5 servers per chip, 2 checks each                  |
+| loop-mid on the 7 file systems                                                                                                                                                                                                                                                                                                                   | published | HUNG, every time                                                                                                                                                               | 3 servers each per chip                            |
+| healthy, healthy-nofile                                                                                                                                                                                                                                                                                                                          | both      | OTHER, every time; the full move leaves healthy alone                                                                                                                          | 3 servers per chip and server                      |
+| leave-hung                                                                                                                                                                                                                                                                                                                                       | both      | server stopped, record names the Node server                                                                                                                                   | 3 per chip and server                              |
+| unreadable                                                                                                                                                                                                                                                                                                                                       | both      | CANNOT-ANSWER                                                                                                                                                                  | 3 per chip and server                              |
+| the 12 slow kinds and sshfs-small4                                                                                                                                                                                                                                                                                                               | patched   | OTHER, every time, and the same process publishes after the slowness is lifted                                                                                                 | 5 servers per kind and chip                        |
+| giveup                                                                                                                                                                                                                                                                                                                                           | patched   | the server ends by itself 55 to 95 s after its start and logs why, exactly twice, and each run holds the lock; then everything under _Moved_ within 300 s of the first connect | 5 servers per chip                                 |
+| recover-main (full output pipe and main thread stuck, so it cannot end itself), recover-loop (start file that never opens)                                                                                                                                                                                                                       | both      | the check finds the one Bun server and it is stopped; then everything under _Moved_ within 480 s of the first connect                                                          | 5 servers per kind, chip and server                |
+| keep-stop, keep-freeze (90 s inside the publish step), keep-starve (1 ms of CPU per second, shared with 30 endless loops, from the publish step on), keep-busy (32 endless loops per core beside a server of the lowest class, from the publish step on), keep-nfs (its folder on a network share that is gone for 90 s inside the publish step) | patched   | the same process publishes, is alive 75 s later and answers at its port                                                                                                        | 5 servers per kind and chip                        |
+| keep-healthy: published, then 90 s each of stop, freeze and 0.1% of a core                                                                                                                                                                                                                                                                       | patched   | alive and answering after each                                                                                                                                                 | 5 servers per chip                                 |
+
+`loop-rpc` is new: a background read that never ends while the server opens its port, after the daemon is connected and before the late timers. On the published server it is expected to stay missed, because a 4 s poll for `orca-environments.json` already runs there; it is reported there, not judged. `self-exit.patch` also lets that poll start only after the port is published, so on the patched server it must be found.
+`publish` on the published server is expected to stay missed by the check; it is reported. On a patched server `giveup` takes its place.
+
+The kinds of hang are closed with this list. A hang that is missed is a known limit and is named. A working server that is stopped, or that ends itself, fails the whole rule, in any case and on either chip.
+
+A real suspended machine cannot be had on these runners. keep-freeze stops all tasks the way a suspend does, but the clocks run on.
+
+## Margin on fresh data
+
+- Largest hang at most half of each limit: CPU 50, `wchar` 512, `write_bytes` 16384, looks 4; and no hang with a wait outside the list in any sample.
+- Each server that must be kept shows, in the 120 s after its check began, at least twice what it needs: a busy thread or a wait outside the list in at least 2 looks, or a number at twice its limit (16 looks for `looks`).
+
+## Reported, not judged
+
+`hardened` and the `waits` job: what an ordinary account can read with `kptr_restrict=2`, `ptrace_scope=3` and `hidepid=2`. `bounded-*`, `trace-*` and every part named pilot*.
+
+## Added after the pilot 53249084043, before any counted run of the changed code
+
+Seen there: on all 4 `giveup` servers the Node server was refused (`U:BAD_META:LOCK`), because the lock a failed run leaves must first be 30 s old, and the script asked five times without a pause. The product and its limits are unchanged by this.
+
+**Moved** means all of these, with no click and no new connect:
+
+- The Node server of the pair answers at its published port, and the record names it. The time runs from the first connect to that first answer. Limits: 300 s when the server ends itself (two runs of 60 s, the 30 s lock age and the desktop's pauses up to 30 s), 480 s when it must be found (180 s start wait, 120 s check, stop, then the same).
+- The terminal daemon keeps its PID, the Node server reports that same daemon, and the terminal never pauses for more than 3 s.
+- The Node server reports the last Bun run as ended without stopping.
+- The desktop's status never becomes `blocked`, and no card says that the server is down for good.
+
+The retries are the product's own: `RuntimeHostStatusOwner` (3, 6, 12, 30, then every 60 s) around `ensureManagedOrcadServing`, over real SSH. The tunnel, the pairing and the window are not part of it.
+
+**keep-starve and keep-busy** published after 2.5 s in the pilot, because the step needs under 10 ms of CPU. They now start with the step and press harder. A server counts only if the step then lasts at least 60 s; a shorter one is INVALID. With fewer than 5 that count per chip, the case is listed as untested.
+
+**The `unix` wait** in the `waits` job was wrong (its other end was closed at once). Fixed; if it stays unread, the wait is listed as unmeasured. The name must then match the list or the server is left alone.
+
+## Changed after seeing results (run 53250858126, not counted)
+
+On all 4 servers of that run the Node server came up 35 to 39 s after the second failure, and the terminal daemon had a new PID. The rule demanded the old PID. A planned live handover moves the terminals to a daemon of the new build, so the PID says nothing about them. The line "the terminal daemon keeps its PID, the Node server reports that same daemon, and the terminal never pauses for more than 3 s" is replaced by **the terminals survive**. The old line is still reported beside it (`OLD RULE same daemon pid`).
+
+Four terminals are open during the whole case: one prints a numbered line every 0.02 s, one every 0.2 s, one runs a full-screen program that redraws and reads keys, one is an idle shell with 200 lines in its scrollback. They survive only if all of this holds:
+
+- The same 4 shells and the same 3 programs in front of them: same PID, same start time.
+- No numbered line lost or doubled. The lines the daemon holds right after the server answered must reach back before the daemon changed, or the case shows nothing and fails.
+- The 200 old lines are still in the scrollback, once each and in order.
+- The full-screen program is still on its own screen, goes on drawing, and gets a key typed afterwards.
+- Typed input reaches the other three shells afterwards.
+- No program was held up for more than 3 s, and all still print 60 s later.
+- All 4 are held by the daemon the new server reports, and that is the only daemon left.
+- If the daemon changed, the new server's log says that the live handover moved 4 sessions and none failed.
+
+`control-plain` and `control-update`: the same terminals through a start with no failure before it, from the published Bun server to its Node server and to another Bun build. They show what an ordinary move or update does today. At least 3 per chip, same demands.
+
+The median time from first connect to a working server is reported. The time spent waiting for the lock to be 30 s old is a known cost.
+
+### Script fault in pilot 53252297070 (not counted)
+
+All 16 handover cases were marked FAIL by one term only, "never `blocked`". The script closed the status owner after the first good answer; the owner's own `dispose` then publishes `blocked` with `retired`, and the script had recorded that too. `trace-status.ts` shows it: an ordinary move from the published Bun to the published Node server stays `verified` until the script closes the owner, and a wrong token is seen as `blocked` with a reason.
+
+The term stays and is now stricter: the status request is the product's own, signed in with the pairing kept from the first server; the status must end `verified` and never be `blocked`, both for 9 s after the first good answer and again 60 s later. What closing the owner publishes is recorded apart.
+
+This fix was made after seeing those results. Checked against the kept data of that pilot before the counted run: with the history saved before closing, all 16 cases pass; with a `blocked` put in before the first good answer, after it but before closing, or 60 s later, all 16 fail. The new signed-in request itself was tried only on one machine (`trace-status.ts`) before the counted run.
+
+## The counted run
+
+The run of the commit that adds this line, every part named `counted`, on fresh servers on both chips. `keep-busy` stays in it and is listed as untested if it stays under 60 s.
+
+### Script fault in run 53254612494: its handover cases are not counted
+
+Written after seeing six of its cases (`control`, arm64): all six moved, kept their terminals, and were refused the signed-in request (`unauthorized`), at once and 60 s later. The script took the pairing from the first server's ready line and never signed in with it before the move. A server that starts drops an offer nobody has used and makes a new one (`withoutStaleUnreusableUnboundOffers`); a desktop signs in when it pairs. Tried with the published servers on one machine, twice each: never used, refused; used once before the move, accepted by the next server.
+
+- The script now signs in to the first server before the move. If that fails, the case is INVALID, never PASS. Nothing else in the rule changes: a refusal after that sign-in is a FAIL.
+- Every verdict on a handover case (`exit`, `control`, `recover`) of that run is void because of this script fault, PASS and FAIL alike. The rerun, on its own branch and on fresh servers with the same numbers, replaces them as a whole, never case by case. Their other terms are still read: a lost terminal or a stopped working server there still counts against the change.
+- Its other groups send no signed-in request and stay counted.
+
+## keep-starve on arm64, again in full
+
+Written after seeing run 53254612494 and before this rerun starts. There, arm64 had 4 servers that count: the publish step of the fifth lasted only 44.1 s. All five published and stayed alive. Under the rule the case is untested.
+
+- 8 new servers, planned before the start: 4 jobs on fresh runners, 2 servers each, one after the other. Here `keep-starve` runs alone; in the first run four other `keep` servers ran beside it on the same machine.
+- At least 5 of the 8 must count, which means a step of at least 60 s. With fewer, the case stays untested.
+- Every server is judged, counted or not: one that is stopped, ends itself or is wrongly called hung fails the case.
+- The first five stay in the report beside these. They are neither added to the 8 nor replaced.
+- No limit changes. `keep-busy` is not run again: untested, its step lasted 8.6 to 25.2 s.
+
+## Result of the hang rows in run 53254612494
+
+Written after seeing the results.
+
+hang: FAILED on arm64 (3 of 152 single checks missed; x64 152/152). Code kept, because a false stop is worse than a late recovery. Switch stays blocked until the forced-miss run passes.
+
+- The misses: `fs-btrfs-3` check 1 and `hang-loop-early-5` (published) check 2, where the recorder saw a thread in state R; `hang-publish-main-5` (patched) check 2, where the same cause is inferred, not recorded.
+- Each of the three servers was found by its other check. A recovery after a miss in a full handover has not been seen.

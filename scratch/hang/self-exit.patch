@@ -1,0 +1,198 @@
+diff --git a/src/main/backend/core-runtime-activation.ts b/src/main/backend/core-runtime-activation.ts
+index 8c923bc192ba..61bd711f8c13 100644
+--- a/src/main/backend/core-runtime-activation.ts
++++ b/src/main/backend/core-runtime-activation.ts
+@@ -16,6 +16,7 @@ import {
+ } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+ import {
+   startOrcadAgentSessionRecordStoreOpen,
++  stopFailedOrcadStart,
+   stopOrcadStructuredAgentSessions
+ } from '../orcad/host-lifecycle/orcad-lifecycle'
+ import type { BackendServiceCleanup } from './service-composition'
+@@ -53,6 +54,7 @@ import {
+   sweepOrcadWorktreeTrash
+ } from '../orcad/host-runtime/orcad-runtime-attachments'
+ import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
++import { publishWithinDeadline } from '../orcad/serve-startup/orcad-publish-deadline'
+ 
+ export async function activateBackendRuntime(
+   host: BackendCoreHost,
+@@ -342,7 +344,8 @@ export async function activateBackendRuntime(
+     store: profileStore,
+     userDataPath: runtimeUserDataPath,
+     registerCleanup,
+-    attachAccounts: () => accountLaunch?.attachToRuntime(runtime)
++    attachAccounts: () => accountLaunch?.attachToRuntime(runtime),
++    serving: chatJournal.maintenanceAfter
+   })
+   // Restore prior desktop-pushed account selection before automations or CLI launches.
+   const { restoreOrcadHostAccountLaunchEnv } =
+@@ -491,14 +494,12 @@ export async function activateBackendRuntime(
+     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+   }
+ 
+-  const readiness = await buildOrcadServeReadiness({
+-    options: host.options,
+-    host: runtime.parts.host,
+-    rpc,
+-    collectHealth
+-  })
+-
+-  await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
++  const { options } = host
++  const readiness = await publishWithinDeadline(
++    () => buildOrcadServeReadiness({ options, host: runtime.parts.host, rpc, collectHealth }),
++    (built) => new ServeReadinessPublisher().publish(built, servePublishMode(options)),
++    stopFailedOrcadStart
++  )
+   if (host.startedByOrcaServe) {
+     await markProfileServedByOrcaServe(runtimeUserDataPath)
+   }
+diff --git a/src/main/orcad/host-lifecycle/orcad-lifecycle.ts b/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+index 5a742283cfb6..0d40390c4cbc 100644
+--- a/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
++++ b/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+@@ -22,7 +22,7 @@ import {
+ import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+ import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+ import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
+-import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
++import { ORCAD_EXIT_FAILED, resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
+ import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
+ import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
+ import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+@@ -62,6 +62,11 @@ export type OrcadShutdownTrigger = (
+ 
+ let installedShutdown: OrcadShutdownTrigger | null = null
+ 
++/** A failed start cleans up by itself; this bounds that, so a stuck cleanup cannot keep the process. */
++export function stopFailedOrcadStart(): void {
++  installedShutdown?.('a start that could not publish', undefined, ORCAD_EXIT_FAILED)
++}
++
+ /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
+ export function installOrcadShutdownSignals(
+   stop: () => Promise<void>,
+diff --git a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+index 86bf285d7096..017400b3a178 100644
+--- a/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
++++ b/src/main/orcad/host-runtime/orcad-runtime-attachments.ts
+@@ -33,6 +33,8 @@ export async function attachOrcadRuntimeServices(args: {
+   registerCleanup: (cleanup: BackendServiceCleanup) => void
+   openBrowser?: OpenAccountBrowser
+   attachAccounts: () => void
++  /** Settles once the server published its port. */
++  serving: Promise<void>
+ }): ReturnType<typeof installOrcadRelayAndAccount> {
+   const { runtime, store, userDataPath, registerCleanup } = args
+   // Open existing assignments before attaching the status store can restart a limited worker.
+@@ -89,7 +91,7 @@ export async function attachOrcadRuntimeServices(args: {
+   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
+   const { watchRemovedRuntimeEnvironmentTransports } =
+     await import('../../runtime/environments/catalog/runtime-environment-removed-transports')
+-  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
++  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath, args.serving))
+   return services
+ }
+ 
+diff --git a/src/main/orcad/serve-startup/orcad-publish-deadline.ts b/src/main/orcad/serve-startup/orcad-publish-deadline.ts
+new file mode 100644
+index 000000000000..0686ece87d13
+--- /dev/null
++++ b/src/main/orcad/serve-startup/orcad-publish-deadline.ts
+@@ -0,0 +1,41 @@
++import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
++
++const TICK_MS = 1_000
++/** The only wait in this step that is not a plain file write is the terminal self-test, which gives up after 3 s. */
++const PUBLISH_TICKS = 60
++
++/**
++ * Nobody can reach a managed server that never publishes its port, so it must not stay. Counts turns of a live
++ * event loop, not time: a slow disk, a paused process or a sleeping host blocks the loop and uses up nothing.
++ */
++export async function publishWithinDeadline<T>(
++  build: () => Promise<T>,
++  publish: (built: T) => Promise<void>,
++  onExpired: () => void,
++  env: NodeJS.ProcessEnv = process.env
++): Promise<T> {
++  const buildAndPublish = async (): Promise<T> => {
++    const built = await build()
++    await publish(built)
++    return built
++  }
++  // Elsewhere standard output may be a pipe that its reader rightly leaves full.
++  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
++    return buildAndPublish()
++  }
++  const expired = Promise.withResolvers<never>()
++  let ticks = 0
++  const timer = setInterval(() => {
++    ticks += 1
++    if (ticks === PUBLISH_TICKS) {
++      clearInterval(timer)
++      expired.reject(new Error(`The server did not publish its port within ${PUBLISH_TICKS} s`))
++      onExpired()
++    }
++  }, TICK_MS)
++  try {
++    return await Promise.race([buildAndPublish(), expired.promise])
++  } finally {
++    clearInterval(timer)
++  }
++}
+diff --git a/src/main/runtime/environments/catalog/runtime-environment-preference.ts b/src/main/runtime/environments/catalog/runtime-environment-preference.ts
+index 9d313e00effb..cf2ab7767aa9 100644
+--- a/src/main/runtime/environments/catalog/runtime-environment-preference.ts
++++ b/src/main/runtime/environments/catalog/runtime-environment-preference.ts
+@@ -84,7 +84,8 @@ export function watchRuntimeEnvironmentRegistry(
+   userDataPath: string,
+   onChanged: () => void,
+   owner: string,
+-  options?: { deferInitialBind?: boolean }
++  /** `sweepAfter`: a starting server must look idle when it hangs, so its sweep waits until it serves. */
++  options?: { deferInitialBind?: boolean; sweepAfter?: Promise<void> }
+ ): () => void {
+   const storePath = getEnvironmentStorePath(userDataPath)
+   const key = `${options?.deferInitialBind ? 'deferred' : 'immediate'}:${storePath}`
+@@ -120,7 +121,11 @@ export function watchRuntimeEnvironmentRegistry(
+       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
+       options
+     )
+-    scheduleSweep()
++    if (options?.sweepAfter) {
++      void options.sweepAfter.then(() => listeners.size > 0 && scheduleSweep())
++    } else {
++      scheduleSweep()
++    }
+     shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
+     sharedRegistryWatches.set(key, shared)
+   }
+diff --git a/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts b/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
+index 45b6d80024da..d8784b8ff3e7 100644
+--- a/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
++++ b/src/main/runtime/environments/catalog/runtime-environment-removed-transports.ts
+@@ -133,7 +133,10 @@ export function createRemovedRuntimeEnvironmentReconciler(
+ }
+ 
+ /** Headless hosts register no Settings handlers, so this watch is how they hear a removal. */
+-export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string): () => void {
++export function watchRemovedRuntimeEnvironmentTransports(
++  userDataPath: string,
++  sweepAfter: Promise<void>
++): () => void {
+   let connections: typeof TransportRetirement | undefined
+   const reconciler = createRemovedRuntimeEnvironmentReconciler({
+     // Loaded only once the registry changes or a transport publishes, never at startup.
+@@ -147,7 +150,8 @@ export function watchRemovedRuntimeEnvironmentTransports(userDataPath: string):
+   const stopWatch = watchRuntimeEnvironmentRegistry(
+     userDataPath,
+     reconciler.request,
+-    'Removed server'
++    'Removed server',
++    { sweepAfter }
+   )
+   return () => {
+     reconciler.stop()

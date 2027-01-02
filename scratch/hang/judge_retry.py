@@ -1,0 +1,115 @@
+"""Applies the part "The desktop's own retry" of RULE.md to the raw files. Usage: judge_retry.py <dir> [--json]"""
+import glob, json, os, re, sys
+from judge import rows, terminals
+
+def one(events, kind):
+    return next((e for e in events if e['kind'] == kind), None)
+
+def checks(desktop):
+    """Every run of the check that took more than its first look, with what it said."""
+    return [{'from': e['began'], 'to': e['t'], 'said': e['said']} for e in desktop if e['kind'] == 'exec-done' and e['what'] == 'check' and e['t'] - e['began'] > 4]
+
+def tries(desktop, begin, end):
+    """Retries of the new path: the record read without the steps a redial does before it."""
+    told = [e for e in desktop if e['kind'] == 'exec' and begin <= e['t'] <= end]
+    return sum("orcad-active.json'" in (e.get('head') or '') and 'ldd' not in (before.get('head') or '') and 'orcad-active.json' not in (before.get('head') or '')
+               for before, e in zip([{}] + told, told))
+
+def spoiled(spin, check, raw):
+    """Did this check end because of that one thread? Everything else in the server must have been quiet."""
+    near = [h for r in raw if 'hits' in r and check['from'] <= r['t'] <= check['to'] + 0.3 for h in r['hits']]
+    near += [[p['pid'], tid, state] for r in raw if 'p' in r and check['from'] <= r['t'] <= check['to'] + 0.3 for p in r['p'] for tid, state, _ in p['busy']]
+    cpu = [sum(p['cpu'] for p in r['p']) for r in raw if 'p' in r and check['from'] - 1.5 <= r['t'] <= check['to'] + 0.1]
+    return {'said OTHER': check['said'] == 'OTHER', 'ended inside the spin': spin['began'] < check['to'] < spin['ended'] + 0.6,
+            'the thread was seen running': any(t == spin['tid'] and s == 'R' for _, t, s in near), 'no other thread was': all(t == spin['tid'] for _, t, _ in near),
+            'under 100 ticks of CPU': bool(cpu) and cpu[-1] - cpu[0] < 100}
+
+def judge(directory):
+    name = os.path.basename(directory)
+    events, raw = rows(f'{directory}/events.jsonl'), rows(f'{directory}/raw.jsonl')
+    desks = {os.path.basename(p)[8:-6]: rows(p) for p in sorted(glob.glob(f'{directory}/desktop-*.jsonl'))}
+    kind = name.rsplit('-', 1)[0]
+    bad = ['fault: ' + e['error'][:200] for e in events if e['kind'] == 'fault'] + [f"desktop fault: {e['text'][:200]}" for d in desks.values() for e in d if e['kind'] == 'fault']
+    used = one(events, 'signed-in-first')
+    if not used or used.get('ok') is not True: bad.append('never signed in to the first server')
+    servers = (one(events, 'servers') or {}).get('all', [])
+    facts = {'ssh connections': {k: sum(e['kind'] == 'ssh-connect' for e in d) for k, d in desks.items()}, 'unhandled': [e['text'][:160] for d in desks.values() for e in d if e['kind'] == 'unhandled']}
+    demands = {'one SSH connection per desktop': all(n == 1 for n in facts['ssh connections'].values()),
+               'never blocked': not any(e['kind'] == 'status' and e['verification'] == 'blocked' for d in desks.values() for e in d)}
+    up = one(events, 'moved')
+    asked = [e['t'] for d in desks.values() for e in d if e['kind'] == 'request']
+    if kind.split('_')[0] in ('before', 'new', 'two'):
+        if not up:
+            return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+        when, misses, back, second = up['when'], up['misses'], one(events, 'recovered'), one(events, 'second')
+        spins = [e for e in events if e['kind'] == 'spun']
+        every = sorted((c for d in desks.values() for c in checks(d)), key=lambda c: c['from'])
+        facts['checks'] = [[round(c['from'] - second['began'], 1), round(c['to'] - c['from'], 1), c['said']] for c in every]
+        facts['time'] = {k: round(t - back['began'], 1) for k, t in back['at'].items()}
+        if second['what'] != 'bun': bad.append('the second server was no Bun server')
+        if len(spins) != misses or len(every) < misses: bad.append(f'{len(spins)} spoiled looks, {misses} wanted')
+        facts['misses'] = [spoiled(s, c, raw) for s, c in zip(spins, every)]
+        if any(not all(f.values()) for f in facts['misses']): bad.append('a miss without its proof')
+        rest = every[misses:]
+        natural = [c for c in rest[:next((i for i, c in enumerate(rest) if c['said'].startswith('HUNG')), len(rest))]]
+        facts['misses nobody made'] = len(natural)
+        limit = up['limit'] + 75 * len(natural)
+        facts['limit'] = limit
+        hung = f"HUNG {second['pid']} "
+        bun, node = [s for s in servers if s[0] == 'bun'], [s for s in servers if s[0] == 'node']
+        takers = [e for d in desks.values() for e in d if e['kind'] == 'console' and 'hung in its start; running the Node server' in e['text']]
+        facts |= {'node starts': len(node), 'stops told by the new path': len(takers)}
+        before_back = [t for t in asked if t < max(back['at'].values(), default=1e12)]
+        held = terminals(up, events, up['health'] or {})
+        facts['terminals'] = {k: v for k, v in held.items() if v is not True}
+        answers = one(events, 'answers')
+        gone = next((s[0] for s in up['seen'] if s[2] is False or s[1] != second['pid']), None) if up['seen'] else None
+        demands |= {'every desktop back in time': back['all'] and set(back['at']) == {'node', *desks} and all(t <= limit for t in facts['time'].values()),
+                    'found hung by the check': any(c['said'].startswith(hung) for c in every), 'no other process called hung': all(c['said'] == 'OTHER' or c['said'].startswith(hung) for c in every),
+                    'nothing stopped before that': gone is not None and any(c['said'].startswith(hung) and c['to'] <= gone + 0.6 for c in every),
+                    'only the first and the hung Bun server': len(bun) == 2, 'one Node server at the end': len(node) >= 1 and [s[1] for s in node if s[3]] == [(up['health'] or {}).get('pid')],
+                    'at most one repeated Node start': len(node) <= 2, 'never two servers at once': all(len(s[5]) <= 1 for s in up['seen']),
+                    'nobody asked': len(before_back) == (1 if when == 'before' else 0), 'signed in': all(a and a['ok'] for a in answers['answers'].values()) and all(answers['up'].values()),
+                    'terminals survive': not any(v is False for v in held.values())}
+        if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
+    elif kind.startswith('stopped'):
+        down = one(events, 'still-down')
+        if not down or down['watched'] < 600 and not down['started_since']:
+            return name, 'INVALID', {**facts, 'bad': bad + ['not watched for ten minutes']}
+        d = desks['a']
+        told = [e for e in d if e['kind'] == 'exec' and e['t'] >= down['began']]
+        facts |= {'watched': down['watched'], 'tries': tries(d, down['began'], down['began'] + 600), 'commands per minute': [sum(down['began'] + 60 * m <= e['t'] < down['began'] + 60 * (m + 1) for e in told) for m in range(10)]}
+        if facts['tries'] < 8: bad.append('the new path hardly ran')
+        if any(t >= down['began'] for t in asked): bad.append('somebody asked')
+        demands |= {'no start': down['started_since'] == 0 and not down['alive'] and not any(e['what'] == 'start' for e in told)}
+    elif kind == 'lost':
+        kept = one(events, 'kept')
+        if not kept:
+            return name, 'INVALID', {**facts, 'bad': bad}
+        facts |= {'held': kept['held'], 'tries': tries(desks['a'], kept['began'], kept['began'] + kept['held']), 'checks': checks(desks['a'])}
+        if kept['held'] < 470 and kept['same']: bad.append('too short')
+        if facts['tries'] < 6: bad.append('the new path hardly ran')
+        demands |= {'same server all the time': kept['same'] and kept['servers'] == 1, 'connected again': kept['back'] and bool(kept['answer'] and kept['answer']['ok'])}
+    elif kind.startswith('slow'):
+        slow = one(events, 'slow')
+        if not slow:
+            return name, 'INVALID', {**facts, 'bad': bad}
+        every = checks(desks['a'])
+        facts |= {'slow for': slow['slow_for'], 'checks': [[round(c['to'] - c['from'], 1), c['said']] for c in every], 'answers': [e['said'] for e in desks['a'] if e['kind'] == 'exec-done' and e['what'] == 'check']}
+        if slow['same'] and slow['slow_for'] < 420: bad.append('not slow for long enough')
+        if not facts['answers']: bad.append('never checked')
+        demands |= {'same server, now published': slow['same'] and slow['alive'] and slow['published'], 'only two starts': slow['servers'] == 2, 'never called hung': not any(a.startswith('HUNG') for a in facts['answers']),
+                    'connected again': slow['up'] and bool(slow['answer'] and slow['answer']['ok'])}
+    lost = [k for k, v in demands.items() if not v]
+    # These count against the change even when the case itself went wrong.
+    worst = {'no other process called hung', 'nothing stopped before that', 'never two servers at once', 'one stop, by one desktop', 'terminals survive', 'no start',
+             'same server all the time', 'same server, now published', 'never called hung'}
+    return name, 'FAIL' if lost and not bad or worst & set(lost) else 'INVALID' if bad else 'PASS', {**facts, 'not met': lost, 'bad': bad}
+
+if __name__ == '__main__':
+    everything = [judge(d) for d in sorted(glob.glob(sys.argv[1] + '/*')) if os.path.isdir(d)]
+    if '--json' in sys.argv:
+        print(json.dumps(everything))
+        raise SystemExit
+    for name, verdict, facts in everything:
+        print(f'{verdict:8} {name:28} {json.dumps(facts)}')

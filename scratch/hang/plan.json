@@ -1,0 +1,30 @@
+[
+  {
+    "arch": "x64",
+    "part": "pilot-a",
+    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_0+new_loop-mid_2+two_loop-mid",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-b",
+    "rows": "stopped_hand+stopped_button+stopped_hung-killed+lost+slow_lease+slow_starved",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-a",
+    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_0+new_loop-mid_2+two_loop-mid",
+    "rounds": 1,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-b",
+    "rows": "stopped_hand+stopped_button+stopped_hung-killed+lost+slow_lease+slow_starved",
+    "rounds": 1,
+    "first": 1
+  }
+]
