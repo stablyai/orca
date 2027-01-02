@@ -3,7 +3,6 @@ import { CircleX } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useAppStore } from '@/store'
-import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
@@ -18,6 +17,10 @@ import {
 import { openBotAutomation } from '../automations/bot-automation-open'
 import { botMemberReason, botOpensAgentAt } from '@/lib/workspace/ownership/bot-member-limit'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
+import {
+  resolveBotChatTreeWorkerExecutionHostId,
+  selectOrchestrationWorkerWorkspaceBranch
+} from '../work/orchestration-worker-workspace-label'
 import { WorkerActivityRow } from '../work/WorkerActivityRow'
 import { useBotUsageLimitStopIndex } from '../core/use-bot-usage-limit-stops'
 import { UsageLimitStopMark, usageLimitStopMeta } from '../core/BotUsageLimitMark'
@@ -180,8 +183,11 @@ export function BotChatTreeWorkerRow({
   const parsedHost = parseExecutionHostId(worker.hostId)
   const hostId = parsedHost?.kind === 'runtime' ? parsedHost.id : undefined
   const host = useBotHostLabel(hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const workspaceExecutionHostId = resolveBotChatTreeWorkerExecutionHostId(worker, bot.hostId)
   const worktreeBranch = useAppStore((state) =>
-    worker.worktreeId ? (findWorktreeById(state, worker.worktreeId)?.branch ?? null) : null
+    worker.worktreeId
+      ? selectOrchestrationWorkerWorkspaceBranch(state, worker.worktreeId, workspaceExecutionHostId)
+      : null
   )
   // The chat, a note or host comes first, so it survives truncation.
   const line2 = [
@@ -214,6 +220,7 @@ export function BotChatTreeWorkerRow({
       chat={chat}
       coordinator={bot.name}
       workspaceId={worktreeId ?? null}
+      workspaceExecutionHostId={workspaceExecutionHostId}
       worker={null}
       canStop={running && Boolean(dispatchId) && !botMemberReason(bot)}
       target={botTarget(bot)}

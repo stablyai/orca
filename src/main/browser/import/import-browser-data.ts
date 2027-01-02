@@ -117,7 +117,7 @@ async function importFolderData(
 async function resolveImportBrowser(
   request: BrowserDataImportRequest,
   run: InstalledImportRun | undefined,
-  runCookies: boolean
+  runCookies: boolean | undefined
 ) {
   const pinned = run?.browser
   if (!pinned) {
@@ -133,64 +133,34 @@ async function resolveImportBrowser(
   return pinned
 }
 
+type BrowserDataImportDeps = {
+  renderer: Electron.WebContents
+  isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+  run?: InstalledImportRun
+  signal?: AbortSignal
+}
+
+/** What a request asks for, once the team's policy has removed what it forbids. */
+type AllowedImport = {
+  request: BrowserDataImportRequest
+  runPasswords: boolean | undefined
+  runCookies: boolean | undefined
+  history: boolean | undefined
+  extensions: boolean | undefined
+  extensionOptions: ExtensionsImportOptions
+  /** Holds the blocked categories' results from the start; the others are added as they finish. */
+  categories: BrowserDataImportCategoryResults
+}
+
+type InstalledBrowser = NonNullable<Awaited<ReturnType<typeof resolveImportBrowser>>>
+
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
-  deps: {
-    renderer: Electron.WebContents
-    isRegisteredSshTarget: (targetId: string) => Promise<boolean>
-    run?: InstalledImportRun
-    signal?: AbortSignal
-  }
+  deps: BrowserDataImportDeps
 ): Promise<BrowserDataImportResult> {
-  const { passwords, cookies, history, extensions } = request.categories
-  const extensionOptions = {
-    renderer: deps.renderer,
-    signal: deps.signal,
-    runId: request.runId,
-    extensionIds: request.extensionIds
-  }
-  if (!passwords && !cookies && !history && !extensions) {
-    return { ok: false, reason: 'Select at least one data category to import.' }
-  }
-  if (request.browserProfile && !isSafeBrowserProfileDirectory(request.browserProfile)) {
-    return { ok: false, reason: 'Invalid browser profile name.' }
-  }
-  if (!browserSessionRegistry.getProfile(request.profileId)) {
-    return { ok: false, reason: 'Session profile not found.' }
-  }
-  if (deps.signal?.aborted) {
-    return { ok: false, reason: 'Import was canceled.' }
-  }
-
-  if (isInvalidFolderRequest(request)) {
-    return { ok: false, reason: 'Invalid browser folder import.' }
-  }
-
-  const categories: BrowserDataImportCategoryResults = {}
-  const passwordsBlocked = passwords && isTeamBrowserPasswordImportBlocked()
-  const cookiesBlocked = cookies && isTeamBrowserCookieImportBlocked()
-  if (passwordsBlocked) {
-    categories.passwords = blockedPasswordsCategoryResult()
-  }
-  if (cookiesBlocked) {
-    categories.cookies = blockedCookiesCategoryResult()
-  }
-
-  const runPasswords = passwords && !passwordsBlocked
-  const runCookies = cookies && !cookiesBlocked
-  if (!runPasswords && !runCookies && !history && !extensions) {
-    const browserLabel =
-      request.browserFamily !== 'manual' &&
-      Object.hasOwn(BROWSER_FAMILY_LABELS, request.browserFamily)
-        ? BROWSER_FAMILY_LABELS[request.browserFamily]
-        : request.browserFamily
-    return {
-      ok: true,
-      browserFamily: request.browserFamily,
-      browserLabel,
-      ...(request.browserProfile ? { profileLabel: request.browserProfile } : {}),
-      categories
-    }
+  const plan = admitImport(request, deps)
+  if ('ok' in plan) {
+    return plan
   }
 
   const flightKey = `${request.profileId}:${request.sshTargetId ?? 'local'}`
@@ -205,10 +175,10 @@ export async function importBrowserDataFromBrowser(
       return await importSelectedFile(deps.renderer, request, deps.signal)
     }
     if (request.browserFamily === 'folder') {
-      return await importFolderData(request, extensionOptions)
+      return await importFolderData(request, plan.extensionOptions)
     }
 
-    let browser = await resolveImportBrowser(request, deps.run, runCookies)
+    let browser = await resolveImportBrowser(request, deps.run, plan.runCookies)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
@@ -239,80 +209,150 @@ export async function importBrowserDataFromBrowser(
     const profileLabel =
       browser.profiles.find((entry) => entry.directory === browser.selectedProfile)?.name ??
       browser.selectedProfile
-
-    // Share one OS keychain lookup across passwords and cookies so macOS only prompts once.
-    let sharedKeyPromise: Promise<EncryptionKeyResult | null> | null = null
-    const getSharedKey =
-      browser.keychainService && browser.keychainAccount
-        ? (): Promise<EncryptionKeyResult | null> => {
-            sharedKeyPromise ??= import('../cookies/sources/browser-cookie-key').then(
-              ({ getEncryptionKey }) =>
-                getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser)
-            )
-            return sharedKeyPromise
-          }
-        : undefined
-
-    const passwordsAndCookies = (async () => {
-      if (runPasswords) {
-        categories.passwords = await runIsolated(
-          () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
-          (error) => ({
-            status: 'error',
-            imported: 0,
-            duplicates: 0,
-            conflicts: 0,
-            invalid: 0,
-            undecryptable: 0,
-            error
-          })
-        )
-      }
-      if (runCookies) {
-        categories.cookies = await runIsolated(
-          () =>
-            importCookiesCategory(
-              browser,
-              request.profileId,
-              request.sshTargetId,
-              deps.isRegisteredSshTarget,
-              getSharedKey,
-              deps.signal,
-              request.sites
-            ),
-          (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
-        )
-      }
-    })()
-
-    const historyTask = history
-      ? runIsolated(
-          () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
-          (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
-        ).then((result) => {
-          categories.history = result
-        })
-      : Promise.resolve()
-
-    const extensionsTask = extensions
-      ? importExtensionsCategory(browser, request.profileId, {
-          ...extensionOptions,
-          waitBeforePrompt: passwordsAndCookies
-        }).then((result) => {
-          categories.extensions = result
-        })
-      : Promise.resolve()
-
-    await Promise.all([passwordsAndCookies, historyTask, extensionsTask])
-
+    await Promise.all(startCategoryImports(plan, browser, deps))
     return {
       ok: true,
       browserFamily: browser.family,
       browserLabel: browser.label,
       profileLabel,
-      categories
+      categories: plan.categories
     }
   } finally {
     inFlightImports.delete(flightKey)
   }
+}
+
+/** The allowed import, or the answer when it is refused or the team's policy leaves nothing to do. */
+function admitImport(
+  request: BrowserDataImportRequest,
+  deps: BrowserDataImportDeps
+): AllowedImport | BrowserDataImportResult {
+  const { passwords, cookies, history, extensions } = request.categories
+  const extensionOptions = {
+    renderer: deps.renderer,
+    signal: deps.signal,
+    runId: request.runId,
+    extensionIds: request.extensionIds
+  }
+  if (!passwords && !cookies && !history && !extensions) {
+    return { ok: false, reason: 'Select at least one data category to import.' }
+  }
+  if (request.browserProfile && !isSafeBrowserProfileDirectory(request.browserProfile)) {
+    return { ok: false, reason: 'Invalid browser profile name.' }
+  }
+  if (!browserSessionRegistry.getProfile(request.profileId)) {
+    return { ok: false, reason: 'Session profile not found.' }
+  }
+  if (deps.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
+  if (isInvalidFolderRequest(request)) {
+    return { ok: false, reason: 'Invalid browser folder import.' }
+  }
+
+  const categories: BrowserDataImportCategoryResults = {}
+  const passwordsBlocked = passwords && isTeamBrowserPasswordImportBlocked()
+  const cookiesBlocked = cookies && isTeamBrowserCookieImportBlocked()
+  if (passwordsBlocked) {
+    categories.passwords = blockedPasswordsCategoryResult()
+  }
+  if (cookiesBlocked) {
+    categories.cookies = blockedCookiesCategoryResult()
+  }
+  const runPasswords = passwords && !passwordsBlocked
+  const runCookies = cookies && !cookiesBlocked
+  if (!runPasswords && !runCookies && !history && !extensions) {
+    return {
+      ok: true,
+      browserFamily: request.browserFamily,
+      browserLabel: requestedBrowserLabel(request),
+      ...(request.browserProfile ? { profileLabel: request.browserProfile } : {}),
+      categories
+    }
+  }
+  return { request, runPasswords, runCookies, history, extensions, extensionOptions, categories }
+}
+
+function requestedBrowserLabel(request: BrowserDataImportRequest): string {
+  return request.browserFamily !== 'manual' &&
+    Object.hasOwn(BROWSER_FAMILY_LABELS, request.browserFamily)
+    ? BROWSER_FAMILY_LABELS[request.browserFamily]
+    : request.browserFamily
+}
+
+/** Passwords and cookies run in turn, history and extensions beside them. */
+function startCategoryImports(
+  plan: AllowedImport,
+  browser: InstalledBrowser,
+  deps: BrowserDataImportDeps
+): Promise<void>[] {
+  const { request, categories } = plan
+  const passwordsAndCookies = importPasswordsThenCookies(plan, browser, deps)
+  const historyTask = plan.history
+    ? runIsolated(
+        () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
+        (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
+      ).then((result) => {
+        categories.history = result
+      })
+    : Promise.resolve()
+  const extensionsTask = plan.extensions
+    ? importExtensionsCategory(browser, request.profileId, {
+        ...plan.extensionOptions,
+        waitBeforePrompt: passwordsAndCookies
+      }).then((result) => {
+        categories.extensions = result
+      })
+    : Promise.resolve()
+  return [passwordsAndCookies, historyTask, extensionsTask]
+}
+
+async function importPasswordsThenCookies(
+  { request, runPasswords, runCookies, categories }: AllowedImport,
+  browser: InstalledBrowser,
+  deps: BrowserDataImportDeps
+): Promise<void> {
+  const getSharedKey = sharedKeyLookup(browser)
+  if (runPasswords) {
+    categories.passwords = await runIsolated(
+      () => importPasswordsCategory(browser, request.profileId, getSharedKey, deps.signal),
+      (error) => ({
+        status: 'error',
+        imported: 0,
+        duplicates: 0,
+        conflicts: 0,
+        invalid: 0,
+        undecryptable: 0,
+        error
+      })
+    )
+  }
+  if (runCookies) {
+    categories.cookies = await runIsolated(
+      () =>
+        importCookiesCategory(
+          browser,
+          request.profileId,
+          request.sshTargetId,
+          deps.isRegisteredSshTarget,
+          getSharedKey,
+          deps.signal,
+          request.sites
+        ),
+      (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
+    )
+  }
+}
+
+/** One OS keychain lookup for passwords and cookies, so macOS only prompts once. */
+function sharedKeyLookup(
+  browser: InstalledBrowser
+): (() => Promise<EncryptionKeyResult | null>) | undefined {
+  let lookup: Promise<EncryptionKeyResult | null> | null = null
+  return browser.keychainService && browser.keychainAccount
+    ? () =>
+        (lookup ??= import('../cookies/sources/browser-cookie-key').then(({ getEncryptionKey }) =>
+          getEncryptionKey(browser.keychainService!, browser.keychainAccount!, browser)
+        ))
+    : undefined
 }

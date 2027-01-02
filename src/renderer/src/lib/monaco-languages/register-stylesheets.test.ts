@@ -65,6 +65,7 @@ color: red;
       '@media (min-width:\n40em) {',
       // A Less string can go on below.
       ...(id === 'less' ? [] : ['content:\n"abc;']),
+      ...(id === 'scss' ? ['@error "Unknown size: #{$size}";', '@error "Unknown size'] : []),
       'src:\nurl(https://example.com/a.woff2);'
     ].filter((before) => nextDeclaration(before) !== 'attribute.name')
   ).toEqual([])

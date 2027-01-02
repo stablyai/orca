@@ -10,8 +10,10 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
+import { liveInputNotDelivered } from '../../providers/structured-agent-session-dispatch-input'
 import { publishedQueue } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
@@ -77,6 +79,51 @@ it('never steers a pick into the running turn; it switches once the turn ends', 
   await current.settleAccepted(running, 'running')
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+})
+
+it('returns only the unwritten retry while the next message goes through', async () => {
+  const current = await createQueuedMessageTestRig()
+  rig = current
+  const warm = await current.workingSend()
+  await eventually(async () => expect((await current.submission(warm))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(warm, 'warm')
+  const release = Promise.withResolvers<void>()
+  const retry = Promise.withResolvers<void>()
+  current.dispatch
+    .mockResolvedValueOnce(liveInputNotDelivered())
+    .mockImplementationOnce(async () => {
+      retry.resolve()
+      await release.promise
+      return liveInputNotDelivered()
+    })
+  const { id, result } = current.send('send this once')
+  await result
+  await eventually(async () => expect(await card(current, id)).toMatchObject({ state: 'returned' }))
+  const original = await card(current, id)
+  const retryId = hostTestOperationId()
+  const press = current.sendNow(id, retryId)
+  await retry.promise
+  const later = current.send('next', 'queue-if-active')
+  await later.result
+  release.resolve()
+  await press
+  await eventually(async () =>
+    expect((await current.submission(retryId))?.dispatchState).toBe('rejected')
+  )
+  expect(await card(current, id)).toMatchObject({
+    state: 'returned',
+    position: original!.position,
+    body: original!.body
+  })
+  await eventually(async () =>
+    expect((await current.handoff(later.id))?.handedOverAt).toBeDefined()
+  )
+  expect(await current.queuePause()).toBeNull()
+  await current.settleAccepted(await current.handoffId(later.id), 'later')
+  await current.sendNow(id)
+  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(await current.handoffId(id), 'retry')
+  expect(await current.drafts()).toEqual([])
 })
 
 async function refusedCard(
@@ -244,4 +291,42 @@ it("sends limit-held mail once on the staged agent, never past an open task or t
     options: { model: 'gpt-6.2-sol' }
   })
   expect(await card(current, messageId)).toMatchObject({ state: 'dispatched' })
+})
+
+it('retries a refused model after ingress vetoes eviction without holding other sends', async () => {
+  const { current } = await refusedCard()
+  const { runtimeState, sessions } = current.host.collaboratorsForTests()
+  const sink = runtimeState.currentEventSink(SESSION)!
+  const old = sessions.get(SESSION)!.child!
+  const ingress = Promise.withResolvers<{ ok: true }>()
+  const reached = Promise.withResolvers<'waiting' | 'dispatched'>()
+  const state = sink.state
+  let pending = true
+  vi.spyOn(sink, 'state').mockImplementation(() => ({
+    ...state(),
+    queuedWorkOperations: pending ? 1 : 0
+  }))
+  vi.spyOn(sink, 'landed').mockImplementation(() => {
+    reached.resolve('waiting')
+    return ingress.promise
+  })
+  const dispatched = Promise.withResolvers<number>()
+  current.dispatch.mockImplementationOnce(async () => {
+    reached.resolve('dispatched')
+    dispatched.resolve(sessions.get(SESSION)!.child!.fence)
+    return { state: 'admitted' }
+  })
+  try {
+    await current.host.restartResume.continueAfterClaudeUpdate(
+      SESSION,
+      Promise.resolve({ ok: true, version: '2.1.280' })
+    )
+    expect(await reached.promise).toBe('waiting')
+    expect((await current.send('Another question', 'queue-if-active').result).ok).toBe(true)
+    expect(current.dispatch.mock.calls).toHaveLength(2)
+  } finally {
+    pending = false
+    ingress.resolve({ ok: true })
+  }
+  expect(await dispatched.promise).toBeGreaterThan(old.fence)
 })

@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import { agentChildWorkLiveness } from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
@@ -102,7 +103,12 @@ export function chatWorkerTurnStopReporter(
     event: AgentSessionTurnCompletionEvent,
     readStatus: (
       sessionId: string
-    ) => Pick<AgentSessionStatusSummary, 'status' | 'lastAssistantMessage'> | undefined
+    ) =>
+      | Pick<
+          AgentSessionStatusSummary,
+          'status' | 'commandOnly' | 'lastAssistantMessage' | 'children' | 'backgroundTasks'
+        >
+      | undefined
   ): void | Promise<ApprovalCoordinator | null> => {
     try {
       if (lifetime.signal.aborted) {
@@ -179,11 +185,16 @@ export function chatWorkerTurnStopReporter(
           }
           const current = deps.getDb()
           const status = readStatus(stop.sessionId)
+          // A command is no turn, but background tasks or a queued message beside it bring the next one.
+          const onlyCommand =
+            status?.commandOnly === true &&
+            agentChildWorkLiveness(status.children ?? status.backgroundTasks) === null &&
+            deps.chatHasQueuedMessages?.(stop.sessionId) !== true
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
             latestEdges.get(stop.sessionId) !== edge ||
             !current ||
-            status?.status === 'working' ||
+            (status?.status === 'working' && !onlyCommand) ||
             // A turn its own background tasks hold open is a wait, which those waits record.
             (stop.reason === 'finished' && deps.chatWaitsOnBackground?.(stop.sessionId) === true)
           ) {

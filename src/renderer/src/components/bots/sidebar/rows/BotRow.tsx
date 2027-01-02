@@ -18,6 +18,7 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -37,6 +38,7 @@ import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
 import { BotUpNextCount } from '../../automations/BotUpNextCount'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
@@ -122,11 +124,11 @@ export function BotRow({
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
-  // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
+  const access = useBotAccess(bot)
   const sharedHost = useSharedBotHostOf(bot.hostId)
-  const shared = sharedHost !== null
+  const others = othersBotText(t, bot)
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -169,7 +171,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         dimmed={bot.paused || offline}
-        actionsDisabled={offline || shared}
+        actionsDisabled={offline || access === 'use'}
         dragHandle={dragHandle}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
@@ -197,9 +199,9 @@ export function BotRow({
           ) : null
         }
         line={
-          sharedHost?.ended ? (
+          sharedHost?.ended || others ? (
             <span className="min-w-0 truncate text-xs leading-4 text-muted-foreground">
-              {t('bots.row.noLongerShared', 'No longer shared')}
+              {others ?? t('bots.row.noLongerShared', 'No longer shared')}
             </span>
           ) : (
               isMarker
@@ -247,20 +249,22 @@ export function BotRow({
           />
         }
         menuItems={
-          shared ? null : (
+          access === 'use' ? null : (
             <BotRowMenuItems
               bot={bot}
               home={home}
               offline={offline}
-              onShare={sharingOffered ? () => setSharing('people') : undefined}
+              onShare={
+                access === 'owner' && sharingOffered ? () => setSharing('people') : undefined
+              }
             />
           )
         }
         menuFooter={
-          shared ? (
-            <SharedBotRowMenuFooter bot={bot} />
-          ) : (
+          access === 'owner' ? (
             <BotRowMenuFooter bot={bot} offline={offline} />
+          ) : (
+            <SharedBotRowMenuFooter bot={bot} />
           )
         }
         selection={selection}
@@ -289,6 +293,9 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+  if (isOthersBot(bot)) {
+    return false
+  }
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)

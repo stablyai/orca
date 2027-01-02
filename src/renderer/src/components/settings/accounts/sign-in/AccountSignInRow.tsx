@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import type { ReactNode } from 'react'
 import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
 import {
   connectorBrowserChoices,
@@ -11,44 +10,27 @@ import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/Connect
 import { copySignInLink } from './copy-sign-in-link'
 import { AccountRowActionButton } from '../provider-account-list'
 
-function Step({ children }: { children: ReactNode }) {
-  return (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-border text-xs text-muted-foreground">
-      {children}
-    </span>
-  )
-}
-
 export function AccountSignInRow({
   title,
   service,
   url,
   onCancel,
-  onLinkUsed,
-  codeForm,
-  renewal = false,
-  verifying = false,
-  cancelDisabled = false
+  renewal = false
 }: {
   title: string
-  /** Who the browser signs in to: Claude, Codex or Google. */
+  /** Who the browser signs in to: Claude or Codex. */
   service: string
   url: string | null
   onCancel: () => void
-  onLinkUsed?: () => void
-  codeForm?: ReactNode
   renewal?: boolean
-  verifying?: boolean
-  cancelDisabled?: boolean
 }) {
   const t = useTranslate()
   // The sentence needs more room beside the button than a bare title does.
-  const wideText = !codeForm && !renewal
+  const wideText = !renewal
   const open = (destination: ConnectorBrowser) => {
     if (!url) {
       return
     }
-    onLinkUsed?.()
     void openConnectorPageIn(destination, null, url, new AbortController().signal, {
       keepView: true
     })
@@ -56,11 +38,11 @@ export function AccountSignInRow({
   return (
     <div
       data-account-sign-in=""
-      className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5"
+      className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3.5 py-3"
     >
       <div
         className={cn(
-          'relative grid items-center gap-x-3 gap-y-2',
+          'relative grid items-center gap-x-3 gap-y-2.5',
           wideText
             ? '@min-[36rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[36rem]/sign-in:pr-9'
             : '@min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9'
@@ -73,7 +55,7 @@ export function AccountSignInRow({
           )}
         >
           <div className={cn('flex items-center gap-2 text-sm font-medium', renewal && 'min-h-8')}>
-            {codeForm ? <Step>1</Step> : !renewal && <UserRoundPlus className="size-4 shrink-0" />}
+            {!renewal && <UserRoundPlus className="size-4 shrink-0" />}
             {title}
           </div>
           {wideText && (
@@ -90,10 +72,7 @@ export function AccountSignInRow({
             bot={null}
             service={service}
             label={t('accounts.directory.openBrowser', 'Open browser')}
-            choices={connectorBrowserChoices(codeForm ? 'paste' : 'loopback', {
-              hostId: 'local',
-              googleBacked: Boolean(codeForm)
-            })}
+            choices={connectorBrowserChoices('loopback', { hostId: 'local' })}
             size="sm"
             variant="default"
             disabled={!url}
@@ -103,44 +82,23 @@ export function AccountSignInRow({
                 void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
               }
             }}
-            copyLinkDetail={
-              codeForm
-                ? undefined
-                : t('accounts.directory.copyLinkDetail', 'Open it in another browser.')
-            }
-            focusAfterChoice={onLinkUsed}
+            copyLinkDetail={t('accounts.directory.copyLinkDetail', 'Open it in another browser.')}
           />
         </div>
         <AccountRowActionButton
           className={cn(
-            'absolute -right-1 size-8',
-            codeForm
-              ? '-top-1 @min-[26rem]/sign-in:top-0'
-              : wideText
-                ? 'top-0 @min-[36rem]/sign-in:top-1/2 @min-[36rem]/sign-in:-translate-y-1/2'
-                : 'top-0 @min-[26rem]/sign-in:top-1/2 @min-[26rem]/sign-in:-translate-y-1/2'
+            'absolute -right-1 top-0 size-8',
+            wideText
+              ? '@min-[36rem]/sign-in:top-1/2 @min-[36rem]/sign-in:-translate-y-1/2'
+              : '@min-[26rem]/sign-in:top-1/2 @min-[26rem]/sign-in:-translate-y-1/2'
           )}
           icon={<X className="size-4" />}
           label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
-          disabled={cancelDisabled}
           onClick={onCancel}
         />
-        {codeForm && (
-          <>
-            <div className="flex items-center gap-2 text-sm font-medium">
-              <Step>2</Step>
-              {t('accounts.directory.googleCode', 'Enter the code from Google')}
-            </div>
-            {codeForm}
-          </>
-        )}
       </div>
       <span role="status" className="sr-only">
-        {verifying
-          ? t('accounts.antigravity.chatVerifying', 'Finishing sign-in…')
-          : !url
-            ? t('accounts.antigravity.chatStarting', 'Starting sign-in…')
-            : null}
+        {url ? null : t('accounts.antigravity.chatStarting', 'Starting sign-in…')}
       </span>
     </div>
   )

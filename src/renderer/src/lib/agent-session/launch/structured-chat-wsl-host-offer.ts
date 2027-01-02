@@ -20,11 +20,11 @@ import {
   toastWslHostSetupFailure
 } from '@/runtime/hosts/wsl/wsl-host-setup-failure-actions'
 import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
-import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
+import { openWslMoveDialogFor } from '@/components/wsl-move/start-move/wsl-move-entry'
 import {
   findWslHostForDistro,
   wslMoveProjectOfWorkspace
-} from '@/components/wsl-move/wsl-move-scope-rows'
+} from '@/components/wsl-move/start-move/wsl-move-scope-rows'
 import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
@@ -42,7 +42,6 @@ export type WslHostChatOffer = {
 
 type WslHostChatAction = {
   label: string
-  primary: true
   disabled: boolean
   onClick: () => void
 }
@@ -134,7 +133,6 @@ export function wslHostChatOfferAction(
         : t('components.native-chat.explicitChatWslRunAsHost', 'Run {{distro}} as a host', {
             distro: offer.distro
           }),
-    primary: true,
     disabled: settingUpNow,
     onClick: () => void runWslHostChatOffer(offer.hostReady, offer.distro, only)
   }

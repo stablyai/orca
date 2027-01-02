@@ -43,11 +43,23 @@ function namingStatesMatchLive(): boolean {
   return true
 }
 
+let unstampedCheck: { chats: readonly Tab[]; found: boolean } | undefined
+
+/** A chat names its own host unless it predates that stamp; only then can the workspace rows matter. */
+function hasUnstampedChat(chats: readonly Tab[]): boolean {
+  if (unstampedCheck?.chats !== chats) {
+    unstampedCheck = { chats, found: chats.some((tab) => !tab.executionHostId) }
+  }
+  return unstampedCheck.found
+}
+
 export function getStructuredChatTabNames(): StructuredChatTabNames {
   const state = useAppStore.getState()
   // The chat list keeps its identity across terminal title and focus writes, so those skip the rescan.
   const chats = getStructuredAgentSessionTabs(state.unifiedTabsByWorktree)
-  const nextInputs = [chats, ...structuredAgentSessionOwnerInputs(state)]
+  const nextInputs = hasUnstampedChat(chats)
+    ? [chats, ...structuredAgentSessionOwnerInputs(state)]
+    : [chats]
   if (shallow(inputs, nextInputs) && namingStatesMatchLive()) {
     return snapshot
   }
@@ -92,8 +104,15 @@ function observe(): () => void {
       listeners.forEach((listener) => listener())
     }
   }
+  let reconciled: StructuredChatTabNames | undefined
   const reconcile = () => {
-    const owners = new Set([...getStructuredChatTabNames().values()].map((value) => value.owner))
+    const names = getStructuredChatTabNames()
+    if (names === reconciled) {
+      notice()
+      return
+    }
+    reconciled = names
+    const owners = new Set([...names.values()].map((value) => value.owner))
     for (const [owner, stop] of feeds) {
       if (!owners.has(owner)) {
         stop()

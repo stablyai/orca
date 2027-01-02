@@ -25,7 +25,7 @@ import {
   type BotAccessApproval,
   type BotAccessGrant
 } from '#shared/bots/access/bot-access-grant'
-import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { gitHubReachCopy, BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
 import {
   botAccessConfirm,
   type BotAccessConfirmRow,
@@ -41,7 +41,7 @@ export type BotAccessConfirm = BotAccessGrant & {
     connector: BotAccessConnector
     workspaceId?: string
     ownNameIn?: string
-    gitHubAs?: string
+    gitHubAs?: string | null
   }
 }
 
@@ -67,7 +67,7 @@ function useAccessConfirm(grant: BotAccessConfirm): ReturnType<typeof botAccessC
   return botAccessConfirm({
     // No longer listed: its settings can't be read, so it may never ask and Google may reach anything.
     permission: listed ? permission : { mode: null, fellBackFrom: null },
-    connector: grant.details.connector,
+    connector: grant.details.gitHubAs === null ? null : grant.details.connector,
     // Unknown counts: until the status loads, Google may reach anything.
     google: !listed || google.length > 0 || googleUnknown
   })
@@ -114,7 +114,9 @@ function connectorRow(
 ): { text: string; Icon: React.ElementType } {
   const ownName =
     connector === 'github' && gitHubAs
-      ? t('bots.access.reachGitHubAs', BOT_ACCESS_COPY.reachGitHubAs, { account: gitHubAs })
+      ? gitHubReachCopy(gitHubAs) === 'reachGitHubAsBots'
+        ? t('bots.access.reachGitHubAsBots', BOT_ACCESS_COPY.reachGitHubAsBots)
+        : t('bots.access.reachGitHubAs', BOT_ACCESS_COPY.reachGitHubAs, { account: gitHubAs })
       : ownNameIn
         ? t('bots.access.reachOwnName', BOT_ACCESS_COPY.reachOwnName, { name, service: ownNameIn })
         : undefined

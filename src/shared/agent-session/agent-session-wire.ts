@@ -284,6 +284,8 @@ export type AgentSessionStatusSummary = {
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
+  /** Why the agent is retrying its model provider, while it does. Older hosts omit it. */
+  retrying?: NonNullable<AgentSessionTurnActivity['retry']>['kind']
   /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
   replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person
@@ -320,6 +322,8 @@ export type AgentSessionStatusSummary = {
   forkedFrom?: AgentSessionForkNaming | null
   /** Where this chat went on another computer. */
   movedTo?: AgentSessionMovedTo
+  /** Instead of `movedTo`, for a reader that isn't told where. */
+  moveState?: AgentSessionMovedTo['state']
   /** The chat on another computer this one continues. */
   movedFrom?: string
   /** The host's record shows no name, turn, clear or rewind. Older hosts omit it, so its absence
@@ -363,7 +367,13 @@ export type AgentSessionConversationName = {
   agent?: AgentSessionStatusSummary['agent']
 } & Pick<
   AgentSessionStatusSummary,
-  'conversationNameSource' | 'forkedFrom' | 'movedTo' | 'movedFrom' | 'unused' | 'noPrompt'
+  | 'conversationNameSource'
+  | 'forkedFrom'
+  | 'movedTo'
+  | 'moveState'
+  | 'movedFrom'
+  | 'unused'
+  | 'noPrompt'
 >
 
 /** Where a chat lives (null: not on this computer, or never started) and when its last turn started or

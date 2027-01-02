@@ -1,5 +1,6 @@
 import { previewError, type MobileFilePreviewResult } from './preview/mobile-file-preview-response'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { focusManager } from '@tanstack/react-query'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { translate } from '../i18n/mobile-i18n'
@@ -94,6 +95,8 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       : null
   )
   const showsKeptRef = useRef(keptPreview !== null)
+  // The pending read repeats one this screen already holds, so its failure leaves the file shown.
+  const rereadRef = useRef(false)
   const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(
     () =>
       keptPreview?.preview ??
@@ -206,11 +209,14 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       setPreview(previewError(loadRoute.ok ? '' : loadRoute.message))
       return
     }
-    const preserveDirtyDraft =
+    const savedAtStart = savedContentRef.current
+    // Words typed or saved during the read are newer than its answer.
+    const keepsDraft = () =>
       draftSourceKeyRef.current === previewSourceKey &&
-      draftContentRef.current !== savedContentRef.current
+      (draftContentRef.current !== savedContentRef.current ||
+        savedContentRef.current !== savedAtStart)
     if (!client || connState !== 'connected') {
-      if (preserveDirtyDraft) {
+      if (keepsDraft()) {
         setSaveError(translate('common.waitingForHost', 'Waiting for your computer…'))
         return
       }
@@ -224,7 +230,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       })
       return
     }
-    if (!preserveDirtyDraft && !showsKeptRef.current) {
+    if (!keepsDraft() && !showsKeptRef.current) {
       setPreview({
         status: 'loading',
         message: translate('files.filePreviewScreen.loading', 'Loading preview...')
@@ -247,13 +253,15 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       if (!isCurrent()) {
         return
       }
+      const failedReread = rereadRef.current && result.status === 'error'
+      rereadRef.current = false
       showsKeptRef.current = false
-      if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
+      if (shouldKeepDirtyDraftOnPreviewLoadResult(keepsDraft(), result)) {
         setSaveError(result.message)
         return
       }
       // A refreshed preview can become truncated or binary while this editor owns a dirty draft.
-      if (preserveDirtyDraft) {
+      if (keepsDraft() || failedReread) {
         return
       }
       const loadedContent =
@@ -276,15 +284,19 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       if (showsKeptRef.current && client.getState() !== 'connected') {
         return
       }
+      const reread = rereadRef.current
+      rereadRef.current = false
       showsKeptRef.current = false
       const message = err instanceof Error ? err.message : null
-      if (preserveDirtyDraft) {
+      if (keepsDraft()) {
         setSaveError(
           message ?? translate('files.filePreviewScreen.loadFailed', 'Unable to load preview')
         )
         return
       }
-      setPreview(previewError(message ?? ''))
+      if (!reread) {
+        setPreview(previewError(message ?? ''))
+      }
     }
   }, [
     acceptLoaded,
@@ -298,8 +310,19 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   ])
 
   useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef, showsKeptRef)
+  // The file may have changed while the app was away.
+  const readAgain = useEffectEvent(() => {
+    const held = loadedPreview.status === 'ready' || loadedPreview.status === 'empty'
+    if (held && !isArtifact && draftContentRef.current === savedContentRef.current) {
+      // A return during the first read of a kept file does not make that read a repeat.
+      rereadRef.current ||= !showsKeptRef.current
+      showsKeptRef.current = true
+      void loadPreview()
+    }
+  })
+  useEffect(() => focusManager.subscribe((focused) => void (focused && readAgain())), [])
   useEffect(() => {
-    if (!isArtifact && !showsKeptRef.current) {
+    if (!isArtifact && (!showsKeptRef.current || rereadRef.current)) {
       keepFilePreview(routeKey, loadedPreview)
     }
   }, [isArtifact, loadedPreview, routeKey])

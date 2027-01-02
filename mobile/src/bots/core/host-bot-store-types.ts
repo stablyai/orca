@@ -22,6 +22,8 @@ export type HostBotsEntry = {
   threadReplies: boolean
   /** Whether its Orca account has Microsoft Teams; left out while that isn't known. */
   teams?: boolean
+  /** The folders here of the bots that another computer has now. */
+  movedHomes?: readonly string[]
   /** Each bot's work that is someone else's, as the list read it, which its panel's count leaves out. */
   othersWork?: Readonly<Record<string, BotOthersWork>>
 }
