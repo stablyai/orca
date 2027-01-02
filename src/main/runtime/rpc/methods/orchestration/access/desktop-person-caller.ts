@@ -1,7 +1,7 @@
 import type { RpcContext } from '../../../core'
 import { isPersonCaller } from './worker-approval-access'
 
-export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
+const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
   ctx.callerScope?.kind === 'runtime-paired' &&
   !ctx.callerScope.browser &&
   ctx.caller?.kind === 'paired-device' &&
