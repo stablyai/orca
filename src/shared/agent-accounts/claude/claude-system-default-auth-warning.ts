@@ -5,6 +5,22 @@ import { readingNeedsSignIn } from '../../agent-usage/rate-limits/usage-sign-out
 /** The error of a read that found no Claude login. */
 export const CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE = 'No subscription plan — API key billing'
 
+/** Starts the error of a read that found a saved account's login copied into the Claude CLI. */
+export const CLAUDE_COPIED_LOGIN_USAGE_PREFIX = 'Claude CLI login credentials match'
+
+/** Whether this reading shows that nobody is signed in to the host's Claude CLI. In WSL a missing login can
+ *  also mean an API key, and a copied login still works. */
+export function claudeCliReadingIsSignedOut(
+  reading: ProviderRateLimits,
+  runtime: 'host' | 'wsl'
+): boolean {
+  return (
+    runtime === 'host' &&
+    readingNeedsSignIn(reading) &&
+    !reading.error?.startsWith(CLAUDE_COPIED_LOGIN_USAGE_PREFIX)
+  )
+}
+
 /** Resolve whether the shown Claude System default slot has a proven unusable login. */
 function getClaudeSystemDefaultAuthWarning(args: {
   runtime: 'host' | 'wsl'
