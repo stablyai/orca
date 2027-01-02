@@ -329,6 +329,14 @@ describe('what a team’s audit log is told of its bots', () => {
     // Of two workspaces one goes, and somebody of the other.
     const two = { ...connected, slackApps: [slack, { appId: 'A2', teamId: 'T2' }] }
     as(undefined, () => host.edited(two, { ...two, slackApps: [slack], members: [] }))
+    const orgs = { ...bot, github: {}, members: [{ ...member, source: 'github' as const }] }
+    as(undefined, () =>
+      host.edited(orgs, { ...orgs, github: { removedInstallationIds: ['T2'] }, members: [] })
+    )
+    // Somebody of the one that goes, goes with it.
+    as(undefined, () =>
+      host.edited(orgs, { ...orgs, github: { removedInstallationIds: ['T1'] }, members: [] })
+    )
     // What Orca keeps for itself is no setting.
     as(undefined, () => host.edited(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
     // Nor is a change that did not reach the disk one.
@@ -344,7 +352,10 @@ describe('what a team’s audit log is told of its bots', () => {
       { action: 'settings_changed', settings: ['who_can_ask'] },
       { action: 'app_removed', actor: OWNER, app: 'slack' },
       { action: 'app_removed', actor: OWNER, app: 'slack' },
-      { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] }
+      { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] },
+      { action: 'app_removed', actor: OWNER, app: 'github' },
+      { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] },
+      { action: 'app_removed', actor: OWNER, app: 'github' }
     ])
   })
 
