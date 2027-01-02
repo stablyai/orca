@@ -22592,6 +22592,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "Henüz Git uzak deposu olan proje yok",
+        "noRemoteProjectsDescription": "Görevlerini burada görmek için GitHub veya GitLab’dan klonlanmış bir proje ekleyin.",
         "noProjectSourcesTitle": "Proje kaynağı seçilmedi",
         "noProjectSourcesDescription": "Orca'nın görevleri hangi sunucudan/hesaptan alacağını bilmesi için en az bir proje kaynağı seçin.",
         "noMatchingGitHubWorkTitle": "Eşleşen GitHub işi yok",

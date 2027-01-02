@@ -281,10 +281,15 @@ export default function TaskProjectSourceCombobox({
           <CommandList>
             {filteredGroups.length === 0 ? (
               <div className="px-3 py-6 text-center text-xs text-muted-foreground">
-                {t(
-                  'auto.components.task.project.source.combobox.noMatches',
-                  'No projects match your search.'
-                )}
+                {query.trim()
+                  ? t(
+                      'auto.components.task.project.source.combobox.noMatches',
+                      'No projects match your search.'
+                    )
+                  : t(
+                      'auto.components.taskPageEmptyState.noRemoteProjectsTitle',
+                      'No projects with a Git remote yet'
+                    )}
               </div>
             ) : null}
             {filteredGroups.map((group) => {

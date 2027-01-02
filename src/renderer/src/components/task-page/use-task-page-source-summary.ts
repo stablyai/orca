@@ -35,7 +35,7 @@ export function useTaskPageSourceSummary(
     preflightStatusCurrent,
     preflightDescribesDesktop
   } = groups.providerStatus
-  const { selectedRepos } = groups.repoScope
+  const { eligibleRepos, selectedRepos } = groups.repoScope
   const { sourceOptions } = groups.listOptions
   const { taskSource } = groups.sourceState
   const {
@@ -160,11 +160,12 @@ export function useTaskPageSourceSummary(
       getRepoBackedTaskEmptyState(
         {
           provider: 'github',
+          availableRepoCount: eligibleRepos.length,
           selectedRepoCount: selectedRepos.length
         },
         t
       ),
-    [selectedRepos.length, t]
+    [eligibleRepos.length, selectedRepos.length, t]
   )
   return { taskSourceAvailabilityNoticeByProvider, taskSourceAvailabilityNotice, githubEmptyState }
 }

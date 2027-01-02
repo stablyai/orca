@@ -22366,6 +22366,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "Aucun projet avec un dépôt distant Git pour le moment",
+        "noRemoteProjectsDescription": "Ajoutez un projet cloné depuis GitHub ou GitLab pour voir ses tâches ici.",
         "noProjectSourcesTitle": "Aucune source de projet sélectionnée",
         "noProjectSourcesDescription": "Sélectionnez au moins une source de projet pour qu'Orca sache sur quel hôte/compte récupérer les tâches.",
         "noMatchingGitHubWorkTitle": "Aucun travail GitHub correspondant",

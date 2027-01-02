@@ -22592,6 +22592,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "Noch keine Projekte mit einem Git-Remote",
+        "noRemoteProjectsDescription": "Ein von GitHub oder GitLab geklontes Projekt hinzufügen, um dessen Aufgaben hier zu sehen.",
         "noProjectSourcesTitle": "Keine Projektquellen ausgewählt",
         "noProjectSourcesDescription": "Mindestens eine Projektquelle auswählen, damit Orca weiß, von welchem Host/Konto Aufgaben abgerufen werden sollen.",
         "noMatchingGitHubWorkTitle": "Keine passenden GitHub-Aufgaben",

@@ -21249,6 +21249,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "Git リモートのあるプロジェクトはまだありません",
+        "noRemoteProjectsDescription": "GitHub または GitLab からクローンしたプロジェクトを追加すると、そのタスクがここに表示されます。",
         "noProjectSourcesTitle": "プロジェクトのソースが選択されていません",
         "noProjectSourcesDescription": "タスクの取得元となるホストとアカウントを Orca が判断できるように、プロジェクトのソースを 1 つ以上選択してください。",
         "noMatchingGitHubWorkTitle": "一致する GitHub の作業はありません",

@@ -21,7 +21,7 @@ export function useTaskPageProviderState(
 ) {
   const t = useTranslate()
   const { settings, pageData } = groups.taskPage
-  const { primaryRepo, selectedRepos } = groups.repoScope
+  const { eligibleRepos, primaryRepo, selectedRepos } = groups.repoScope
   const { visibleTaskProviders } = groups.listOptions
   const { preferredTaskSource, taskSource, setTaskSource } = groups.sourceState
   const taskSourceManuallyChangedRef = useRef(false)
@@ -106,12 +106,13 @@ export function useTaskPageProviderState(
       getRepoBackedTaskEmptyState(
         {
           provider: 'gitlab',
+          availableRepoCount: eligibleRepos.length,
           selectedRepoCount: selectedRepos.length,
           gitlabView
         },
         t
       ),
-    [gitlabView, selectedRepos.length, t]
+    [eligibleRepos.length, gitlabView, selectedRepos.length, t]
   )
   const gitlabFilterIsValid =
     gitlabView === 'issues'

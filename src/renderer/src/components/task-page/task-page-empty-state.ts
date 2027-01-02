@@ -11,11 +11,24 @@ type RepoBackedTaskEmptyState = {
 export function getRepoBackedTaskEmptyState(
   args: {
     provider: RepoBackedTaskEmptyStateProvider
+    availableRepoCount: number
     selectedRepoCount: number
     gitlabView?: 'issues' | 'mrs' | 'todos'
   },
   t: Translate = translate
 ): RepoBackedTaskEmptyState {
+  if (args.availableRepoCount === 0) {
+    return {
+      title: t(
+        'auto.components.taskPageEmptyState.noRemoteProjectsTitle',
+        'No projects with a Git remote yet'
+      ),
+      description: t(
+        'auto.components.taskPageEmptyState.noRemoteProjectsDescription',
+        'Add a project cloned from GitHub or GitLab to see its tasks here.'
+      )
+    }
+  }
   if (args.selectedRepoCount === 0) {
     return {
       title: t(

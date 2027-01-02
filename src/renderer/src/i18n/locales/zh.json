@@ -21252,6 +21252,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "还没有带 Git 远程仓库的项目",
+        "noRemoteProjectsDescription": "添加一个从 GitHub 或 GitLab 克隆的项目，就能在这里看到它的任务",
         "noProjectSourcesTitle": "未选择项目来源",
         "noProjectSourcesDescription": "请至少选择一个项目来源，让 Orca 知道要从哪个主机/账户获取任务",
         "noMatchingGitHubWorkTitle": "没有匹配的 GitHub 工作项",

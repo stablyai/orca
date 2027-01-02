@@ -22589,6 +22589,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "還沒有具有 Git 遠端存放庫的專案",
+        "noRemoteProjectsDescription": "新增一個從 GitHub 或 GitLab 複製的專案，就能在這裡看到它的任務。",
         "noProjectSourcesTitle": "未選擇專案來源",
         "noProjectSourcesDescription": "請至少選擇一個專案來源，讓 Orca 知道要從哪個主機/帳戶取得任務。",
         "noMatchingGitHubWorkTitle": "沒有符合的 GitHub 工作",

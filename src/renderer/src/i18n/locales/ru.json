@@ -23354,6 +23354,8 @@
         }
       },
       "taskPageEmptyState": {
+        "noRemoteProjectsTitle": "Пока нет проектов с удалённым Git-репозиторием",
+        "noRemoteProjectsDescription": "Добавьте проект, клонированный с GitHub или GitLab, чтобы видеть его задачи здесь.",
         "noProjectSourcesTitle": "Источники проектов не выбраны",
         "noProjectSourcesDescription": "Выберите хотя бы один источник проекта, чтобы Orca знала, с какого сервера и какой учётной записи загружать задачи.",
         "noMatchingGitHubWorkTitle": "Нет подходящих задач GitHub",
