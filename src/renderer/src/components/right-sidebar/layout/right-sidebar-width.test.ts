@@ -150,11 +150,11 @@ describe('deferPanelWidthsWhileInFlight', () => {
   it('holds back only the widths while a width write is in flight, keeping unrelated fields', () => {
     const mixed = {
       rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 500 },
-      uiZoomLevel: 1
+      sidebarOpen: true
     }
     const deferred = deferPanelWidthsWhileInFlight(mixed, { rightSidebarWidthByPanel: 1 }, true)
     expect(deferred.deferred).toBe(true)
-    expect(deferred.changed).toEqual({ uiZoomLevel: 1 })
+    expect(deferred.changed).toEqual({ sidebarOpen: true })
     expect(mixed.rightSidebarWidthByPanel).toEqual({ explorer: 300, 'bot-activity': 500 })
 
     const widthsOnly = deferPanelWidthsWhileInFlight(
@@ -164,7 +164,7 @@ describe('deferPanelWidthsWhileInFlight', () => {
     )
     expect(widthsOnly).toEqual({ changed: {}, deferred: true })
 
-    const otherField = { uiZoomLevel: 1 }
+    const otherField = { sidebarOpen: true }
     const untouched = deferPanelWidthsWhileInFlight(
       otherField,
       { rightSidebarWidthByPanel: 1 },
