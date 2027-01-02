@@ -14,7 +14,7 @@ export async function ownerServers(
 ): Promise<{ inherited: BotInheritedTool[]; taken: ReadonlySet<string> }> {
   if (hasBotToolsCli(cli)) {
     if (cli.agent === 'claude') {
-      return await readClaudeOwnerTools(cli.accountHome, cli.folder)
+      return await readClaudeOwnerTools(cli.accountHome, cli.folder, cli.env)
     }
     if (!cli.accountHome) {
       return { inherited: [], taken: new Set() }

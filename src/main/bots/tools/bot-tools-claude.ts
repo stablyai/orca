@@ -15,6 +15,11 @@ import {
 import { rawOrcaBridgeEntry } from '#shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
+import { reportedClaudeAiConnectors } from '../../claude/structured/lifecycle/claude-ai-connector-reports'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
@@ -68,19 +73,41 @@ function claudeProjectEntries(
   return matches
 }
 
-/** The owner's enabled servers/plugins, plus every server name Claude reserves in `folder`. */
+/** The connectors this account once loaded; none when its login or settings may keep them out. */
+function savedClaudeAiConnectors(
+  config: Record<string, unknown>,
+  settings: readonly Record<string, unknown>[],
+  env: Readonly<Record<string, string>>
+): ReadonlySet<string> {
+  const mayBeOff =
+    [env, ...settings.map((file) => record(file.env))].some(
+      (vars) =>
+        CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, vars[name])) ||
+        /^(0|false|no|off)$/i.test(String(vars.ENABLE_CLAUDEAI_MCP_SERVERS ?? '').trim())
+    ) ||
+    settings.some(
+      (file) =>
+        file.disableClaudeAiConnectors === true || file.allowedMcpServers || file.apiKeyHelper
+    )
+  return mayBeOff ? new Set() : nameSet(config.claudeAiMcpEverConnected)
+}
+
+/** The owner's enabled servers/plugins/connectors, plus every server name Claude reserves in `folder`. */
 export async function readClaudeOwnerTools(
   configDir: string | null,
-  folder?: string
+  folder: string,
+  env: Readonly<Record<string, string>>
 ): Promise<{ inherited: BotInheritedTool[]; taken: ReadonlySet<string> }> {
-  const [config, settings] = await Promise.all([
+  const [config, settings, ...folderSettings] = await Promise.all([
     claudeAccountConfigFile(configDir).then(readJson),
-    readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
+    readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json')),
+    readJson(join(folder, '.claude', 'settings.json')),
+    readJson(join(folder, '.claude', 'settings.local.json'))
   ])
   // Claude only switches servers off via projects[<cwd>].disabledMcpServers (not per-entry flags),
   // and that list disables by name — including dynamic launch-supplied servers of the same name.
   const disabledNames = new Set<string>()
-  const projectBlocks = folder ? claudeProjectEntries(config, folder) : []
+  const projectBlocks = claudeProjectEntries(config, folder)
   for (const project of projectBlocks) {
     for (const name of nameSet(project.disabledMcpServers)) {
       disabledNames.add(name)
@@ -102,11 +129,17 @@ export async function readClaudeOwnerTools(
   const servers = [...effective].flatMap(([name, state]) =>
     state.disabled || state.orcaOwned ? [] : [{ name }]
   )
+  const loaded =
+    reportedClaudeAiConnectors(configDir, folder) ??
+    savedClaudeAiConnectors(config, [settings, ...folderSettings], env)
+  const connectors = [...loaded].flatMap((name) =>
+    disabledNames.has(name) || effective.has(name) ? [] : [{ name }]
+  )
   const taken = new Set<string>([...effective.keys(), ...disabledNames])
   const plugins = Object.entries(record(settings.enabledPlugins)).flatMap(([key, on]) =>
     on === true ? [{ name: key.split('@')[0] ?? key, plugin: true as const }] : []
   )
-  return { inherited: [...servers, ...plugins], taken }
+  return { inherited: [...servers, ...connectors, ...plugins], taken }
 }
 
 /**
