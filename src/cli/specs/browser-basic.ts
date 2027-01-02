@@ -71,8 +71,11 @@ export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget(
     path: ['browser', 'type'],
     retiredPaths: [['type']],
     summary: 'Type text at the current browser focus',
-    usage: 'orca browser type --input <text> [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'input', 'worktree']
+    usage: 'orca browser type (--input <text> | --input-stdin) [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'input', 'input-stdin', 'worktree'],
+    notes: [
+      'Use --input-stdin to keep text out of the command line. It drops one trailing newline and rejects empty input.'
+    ]
   },
   {
     path: ['browser', 'select'],

@@ -40,6 +40,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'include-remote',
   'include-visual-layouts',
   'index-status',
+  'input-stdin',
   'interactive',
   'interrupt',
   'join',

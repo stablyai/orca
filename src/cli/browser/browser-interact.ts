@@ -90,7 +90,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => `Filled ${v.filled}`)
   },
   type: async ({ flags, client, cwd, json }) => {
-    const input = getRequiredStringFlag(flags, 'input')
+    const input = await getFlagOrStdinPayload(flags, 'input', { trimTrailingNewline: true })
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.type', { input, ...target })
     printBrowserResult(result, json, () => 'Typed input')
@@ -207,7 +207,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, (v) => String(readElementState(v, what)))
   },
   inserttext: async ({ flags, client, cwd, json }) => {
-    const text = getRequiredStringFlag(flags, 'text')
+    const text = await getFlagOrStdinPayload(flags, 'text', { trimTrailingNewline: true })
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.keyboardInsertText', { text, ...target })
     printBrowserResult(result, json, () => 'Text inserted')

@@ -5,7 +5,7 @@ import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
 /** Reads `--<name>`, or stdin for `--<name>-stdin` so secrets stay out of argv and shell history. */
 export async function getFlagOrStdinPayload(
   flags: Map<string, string | boolean>,
-  name: 'text' | 'value',
+  name: 'input' | 'text' | 'value',
   {
     allowEmptyStdin = false,
     trimTrailingNewline = false

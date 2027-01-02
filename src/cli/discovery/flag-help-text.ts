@@ -149,6 +149,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   url: '--url <url>            URL to navigate to',
   value: '--value <text>         Value to fill or select',
   input: '--input <text>         Text to type at current focus',
+  'input-stdin': '--input-stdin          Read the text to type from stdin',
   expression: '--expression <js>     JavaScript expression to evaluate',
   amount: '--amount <pixels>      Scroll distance in pixels',
   index: '--index <n>            Tab index to switch to',
