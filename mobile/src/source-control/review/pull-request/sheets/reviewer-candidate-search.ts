@@ -16,11 +16,8 @@ export function filterReviewerCandidates(
   return users
     .filter((user) => user.login.toLowerCase() !== authorLogin)
     .filter((user) => {
-      const login = foldSearchText(user.login)
-      const name = foldSearchText(user.name ?? '')
-      return words.every(
-        (word) => includesComposedSearchText(login, word) || includesComposedSearchText(name, word)
-      )
+      const text = foldSearchText(`${user.login}\n${user.name ?? ''}`)
+      return words.every((word) => includesComposedSearchText(text, word))
     })
     .slice(0, 20)
 }
