@@ -38,6 +38,9 @@ export const JIRA_LIST_COLUMNS: readonly JiraListColumn[] = [
   { id: 'updated', widths: [80, 96, 128], defaultVisible: true }
 ]
 
+/** Set by the first resize, which saves every visible column; empty means the responsive defaults. */
+export type JiraListColumnWidths = Partial<Record<JiraListColumnId, number>>
+
 // Device-local, like Linear display preferences, rather than synced through ui.set.
 const STORAGE_KEY = 'orca.jira.list-columns.v1'
 
@@ -113,13 +116,19 @@ export function visibleJiraListColumns(ids: ReadonlySet<JiraListColumnId>): Jira
 
 export function jiraListGridTemplate(
   columns: readonly JiraListColumn[],
-  tier: 0 | 1 | 2 = 1
+  tier: 0 | 1 | 2 = 1,
+  saved: JiraListColumnWidths = {}
 ): string {
   return [
     ...columns
       .filter((column) => column.widths[tier] > 0)
-      .map((column) => (column.id === 'title' ? 'minmax(180px,1fr)' : `${column.widths[tier]}px`)),
-    '104px'
+      .map((column) =>
+        column.id === 'title' && saved.title === undefined
+          ? 'minmax(180px,1fr)'
+          : `${saved[column.id] ?? column.widths[tier]}px`
+      ),
+    // A fixed title leaves the spare room to the actions, which stay at the right edge.
+    saved.title === undefined ? '104px' : 'minmax(104px,1fr)'
   ].join(' ')
 }
 
@@ -130,6 +139,7 @@ type JiraGridStyle = CSSProperties & {
   '--jira-min-md': string
   '--jira-min-lg': string
   '--jira-min-xl': string
+  '--jira-list-min'?: string
 }
 
 function jiraListMinimumWidth(columns: readonly JiraListColumn[], tier: 0 | 1 | 2): string {
@@ -138,14 +148,19 @@ function jiraListMinimumWidth(columns: readonly JiraListColumn[], tier: 0 | 1 | 
   return `${tracks + shown.length * 12 + 24}px`
 }
 
-export function jiraListGridStyle(columns: readonly JiraListColumn[]): JiraGridStyle {
+export function jiraListGridStyle(
+  columns: readonly JiraListColumn[],
+  saved: JiraListColumnWidths = {}
+): JiraGridStyle {
+  const resized = saved.title !== undefined
   return {
-    '--jira-cols-md': jiraListGridTemplate(columns, 0),
-    '--jira-cols-lg': jiraListGridTemplate(columns, 1),
-    '--jira-cols-xl': jiraListGridTemplate(columns, 2),
-    '--jira-min-md': jiraListMinimumWidth(columns, 0),
-    '--jira-min-lg': jiraListMinimumWidth(columns, 1),
-    '--jira-min-xl': jiraListMinimumWidth(columns, 2)
+    '--jira-cols-md': jiraListGridTemplate(columns, 0, saved),
+    '--jira-cols-lg': jiraListGridTemplate(columns, 1, saved),
+    '--jira-cols-xl': jiraListGridTemplate(columns, 2, saved),
+    '--jira-min-md': resized ? 'max-content' : jiraListMinimumWidth(columns, 0),
+    '--jira-min-lg': resized ? 'max-content' : jiraListMinimumWidth(columns, 1),
+    '--jira-min-xl': resized ? 'max-content' : jiraListMinimumWidth(columns, 2),
+    ...(resized ? { '--jira-list-min': 'max-content' } : {})
   }
 }
 

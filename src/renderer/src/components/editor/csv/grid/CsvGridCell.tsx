@@ -4,7 +4,11 @@ import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
-import { CsvColumnResizeHandle } from './columns/CsvColumnResizeHandle'
+import { ColumnResizeHandle } from '@/components/ui/column-resize-handle'
+import {
+  CSV_MAX_COLUMN_WIDTH,
+  CSV_MIN_COLUMN_WIDTH
+} from '@/lib/editor/csv/csv-column-width-limits'
 import { CsvCellValue } from './CsvCellValue'
 import { csvCellIsSelected, type CsvCellSelection } from './csv-cell-selection'
 import type { CsvGridInteraction } from './csv-grid-interaction'
@@ -153,11 +157,13 @@ const CsvGridCell = memo(function CsvGridCell({
         </div>
       )}
       {header && setColumnWidth ? (
-        <CsvColumnResizeHandle
-          index={column}
+        <ColumnResizeHandle
+          column={column + 1}
           width={headerWidth}
-          onResize={setColumnWidth}
-          onReset={setColumnWidth}
+          minWidth={CSV_MIN_COLUMN_WIDTH}
+          maxWidth={CSV_MAX_COLUMN_WIDTH}
+          onResize={(width) => setColumnWidth(column, width)}
+          onReset={() => setColumnWidth(column)}
         />
       ) : null}
     </div>

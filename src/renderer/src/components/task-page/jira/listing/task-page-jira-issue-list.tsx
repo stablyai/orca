@@ -13,7 +13,12 @@ import { cn } from '@/lib/class-names'
 import { JiraIssueRowCopyMenu } from './JiraIssueRowCopyMenu'
 import { JiraLinkedWorkspaceAction } from './JiraLinkedWorkspaceAction'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { jiraListColumnVisibility, type JiraListColumn } from './jira-list-columns'
+import {
+  jiraListColumnVisibility,
+  type JiraListColumn,
+  type JiraListColumnId
+} from './jira-list-columns'
+import { JiraColumnFitProbe } from './jira-column-fit-probe'
 import { JiraIssueCell, JiraPriorityText, unassignedLabel } from './task-page-jira-issue-cells'
 import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -33,6 +38,8 @@ type TaskPageJiraIssueListProps = {
   onOpenIssue: (issue: JiraIssue) => void
   onStartWorkspace: (issue: JiraIssue) => void
   selectedIssue: JiraIssue | null
+  fitColumn?: JiraListColumnId
+  onFitMeasured?: (width: number) => void
   showSiteContext: boolean
   statusDirection?: 'asc' | 'desc'
   statusOrder: JiraProjectStatusOrder | null
@@ -291,6 +298,8 @@ export function TaskPageJiraIssueList({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
+  fitColumn,
+  onFitMeasured,
   getStatusTone,
   issues,
   onOpenIssue,
@@ -308,7 +317,7 @@ export function TaskPageJiraIssueList({
   )
 
   return (
-    <div className="divide-y divide-border/50">
+    <div className="divide-y divide-border/50 @3xl:min-w-(--jira-list-min)">
       {sections.map((section) => {
         const open = !collapsedGroups.has(section.key)
         return (
@@ -364,6 +373,28 @@ export function TaskPageJiraIssueList({
           </Collapsible>
         )
       })}
+      {fitColumn && onFitMeasured ? (
+        <JiraColumnFitProbe column={fitColumn} onMeasure={onFitMeasured}>
+          {issues.map((issue) => (
+            <JiraIssueRow
+              key={`${issue.siteId ?? 'site'}:${issue.id || issue.key}`}
+              columns={columns.filter((column) => column.id === fitColumn)}
+              getStatusTone={getStatusTone}
+              // The initial takes the same space as the picture, without requesting it.
+              issue={
+                issue.assignee
+                  ? { ...issue, assignee: { ...issue.assignee, avatarUrl: undefined } }
+                  : issue
+              }
+              onOpenIssue={onOpenIssue}
+              onStartWorkspace={onStartWorkspace}
+              selected={false}
+              showSiteContext={showSiteContext}
+              hasReachableBot={false}
+            />
+          ))}
+        </JiraColumnFitProbe>
+      ) : null}
     </div>
   )
 }
