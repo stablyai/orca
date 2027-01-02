@@ -9,7 +9,7 @@ import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
@@ -127,10 +127,12 @@ export function createActivityThreadSearchMatcher(
   if (isActivitySearchQueryTooLarge(searchQuery)) {
     return () => false
   }
-  const trimmedQuery = searchQuery.trim()
-  if (!trimmedQuery) {
+  const words = toSearchWords(searchQuery)
+  if (words.length === 0) {
     return () => true
   }
-  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
-  return (thread) => includesComposedSearchText(threadSearchText(thread), composedQuery)
+  return (thread) => {
+    const searchText = threadSearchText(thread)
+    return words.every((word) => includesComposedSearchText(searchText, word))
+  }
 }

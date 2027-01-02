@@ -648,6 +648,23 @@ describe('terminal path helpers', () => {
     expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
   })
 
+  it('leaves the trailing prose mark of a file URI inside an OSC 8 link to the hyperlink target', async () => {
+    const terminal = new Terminal({ cols: 40, rows: 2, allowProposedApi: true })
+    await new Promise<void>((resolve) =>
+      terminal.write(
+        '\x1b]8;;file:///other/target.md\x07file:///demo/report.md。\x1b]8;;\x07',
+        resolve
+      )
+    )
+    const readings = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x: 23, y: 1 },
+      terminal.cols
+    )
+    terminal.dispose()
+    expect(readings).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+  })
+
   it.each([
     [['see src/components/Butt', `${' '.repeat(11)}on.tsx:2`, '     3  src/a.ts:4'], 2],
     [['→src/components/Butt', `${' '.repeat(11)}on.tsx:1`, '23', '4 errors'], 123],
