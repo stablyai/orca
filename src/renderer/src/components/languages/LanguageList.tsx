@@ -105,23 +105,24 @@ function OfficialGroup(props: LanguageListProps): React.JSX.Element {
     <section aria-labelledby={headingId} className="group/community">
       <div className="flex items-center justify-between gap-2 pr-1">
         <h3 id={headingId} className={groupLabel}>
-          <span className="plugin-security-chrome inline-flex items-center gap-1.5 rounded-sm bg-dialog-surface px-1.5 py-0.5 text-muted-foreground">
+          <span className="plugin-security-chrome -ml-1.5 inline-flex items-center gap-1.5 rounded-sm bg-dialog-surface px-1.5 py-0.5 text-muted-foreground">
             <BadgeCheck className="size-3.5" aria-hidden="true" />
             {pluginOfficialPacksLabel(t)}
           </span>
         </h3>
         {showRefresh && (
-          <Button
-            size="icon-xs"
-            variant="muted-field-icon"
-            className="opacity-0 group-hover/community:opacity-100 group-focus-within/community:opacity-100"
-            aria-label={refreshLabel}
-            title={refreshLabel}
-            disabled={props.refreshing || props.busy}
-            onClick={props.onRefresh}
-          >
-            {props.refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
-          </Button>
+          <span className="opacity-0 transition-opacity group-hover/community:opacity-100 group-focus-within/community:opacity-100">
+            <Button
+              size="icon-xs"
+              variant="muted-field-icon"
+              aria-label={refreshLabel}
+              title={refreshLabel}
+              disabled={props.refreshing || props.busy}
+              onClick={props.onRefresh}
+            >
+              {props.refreshing ? <LoadingSpinner className="size-3" /> : <RotateCw />}
+            </Button>
+          </span>
         )}
       </div>
       <ul className="flex flex-col">
