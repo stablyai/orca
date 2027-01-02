@@ -1,8 +1,10 @@
-import { expect, test } from '@playwright/test'
+// Changing what this test expects requires owner approval.
+import { expect, test, type Page } from '@playwright/test'
 import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../src/shared/native-chat/native-chat-types'
+import type * as TurnScroll from '@/components/native-chat/viewport/scroll/NativeChatTurnScroll.fixture'
 
 // PR #71605: the page fell up to 33 px each time text or a call took the live line's place.
 // Allowed to move down, so left out: the fold and Stop at a turn's end, a silent reply (33 px), a
@@ -93,13 +95,12 @@ async function playTurn(steps: Step[]): Promise<{
   const startScrollTop = scroller.scrollTop
   const drops: string[] = []
   let before: Map<string, number> | null = null
-  let tops: Map<string, number> | null = null
-  let ticks = 0
   let comparedFrames = 0
   let emptySamples = 0
   let unsharedTransitions = 0
   let upwardPx = 0
   let step = ''
+  const watchFrames: typeof TurnScroll.watchFrames = Reflect.get(window, 'watchFrames')
   // Reads in the render step, after the page's own size observers and right before the paint. Read
   // later, a commit not painted yet looks like a jump. Sizes those observers change deliver again.
   const read = () => {
@@ -115,60 +116,44 @@ async function playTurn(steps: Step[]): Promise<{
         next.set(key, top)
       }
     }
-    tops = next
+    return next
   }
-  const observer = new ResizeObserver(read)
-  const probe = document.body.appendChild(document.createElement('div'))
-  observer.observe(probe)
-  observer.observe(document.querySelector('[data-native-chat-window]')!)
-  observer.observe(document.querySelector('[data-native-chat-transcript-column]')!)
-  let recording = true
-  const frame = () => {
-    // The last read of the frame before is what that frame painted.
-    if (tops !== null) {
-      if (tops.size === 0) {
-        emptySamples += 1
-      }
-      if (before !== null) {
-        let shared = 0
-        let fell = 0
-        let rose = 0
-        for (const [key, top] of tops) {
-          const previous = before.get(key)
-          if (previous === undefined) {
-            continue
-          }
-          shared += 1
-          const delta = top - previous
-          if (delta > fell) {
-            fell = delta
-          }
-          if (-delta > rose) {
-            rose = -delta
-          }
+  const stop = watchFrames(read, (tops) => {
+    if (tops.size === 0) {
+      emptySamples += 1
+    }
+    if (before !== null) {
+      let shared = 0
+      let fell = 0
+      let rose = 0
+      for (const [key, top] of tops) {
+        const previous = before.get(key)
+        if (previous === undefined) {
+          continue
         }
-        if (shared === 0) {
-          unsharedTransitions += 1
-        } else {
-          comparedFrames += 1
-          if (fell > 0.6) {
-            drops.push(`${fell.toFixed(1)} px at ${step}`)
-          }
-          if (rose > 0.6) {
-            upwardPx += rose
-          }
+        shared += 1
+        const delta = top - previous
+        if (delta > fell) {
+          fell = delta
+        }
+        if (-delta > rose) {
+          rose = -delta
         }
       }
-      before = tops
-      tops = null
+      if (shared === 0) {
+        unsharedTransitions += 1
+      } else {
+        comparedFrames += 1
+        if (fell > 0.6) {
+          drops.push(`${fell.toFixed(1)} px at ${step}`)
+        }
+        if (rose > 0.6) {
+          upwardPx += rose
+        }
+      }
     }
-    ticks += 1
-    probe.style.height = `${1 + (ticks % 2)}px`
-    if (recording) {
-      requestAnimationFrame(frame)
-    }
-  }
-  frame()
+    before = tops
+  })
   for (const [index, played] of steps.entries()) {
     const id = `step-${index}`
     step = `${id} ${played.play}`
@@ -197,9 +182,7 @@ async function playTurn(steps: Step[]): Promise<{
     // Long enough for the text to finish appearing and Thinking to stand below it.
     await wait(800)
   }
-  recording = false
-  observer.disconnect()
-  probe.remove()
+  stop()
   return {
     comparedFrames,
     emptySamples,
@@ -230,6 +213,118 @@ for (const width of [320, 560]) {
     expect(drops).toEqual([])
   })
 }
+
+/** Plays one history and returns every frame it painted. */
+async function playHistory(
+  page: Page,
+  name: string,
+  {
+    fixture = 'turn',
+    reducedMotion = 'reduce'
+  }: { fixture?: string; reducedMotion?: 'reduce' | 'no-preference' } = {}
+): Promise<TurnScroll.HistoryFrame[]> {
+  await page.emulateMedia({ reducedMotion })
+  await page.exposeFunction('wheelUp', () => page.mouse.wheel(0, -600))
+  const id = encodeURIComponent(`native-chat/viewport/scroll/NativeChatTurnScroll:${fixture}`)
+  await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+  await page.waitForFunction(() => Reflect.has(window, 'playHistory'))
+  await page.locator('[data-native-chat-scroll]').hover()
+  const { frames, neverCame } = await page.evaluate(
+    (play) => Reflect.get(window, 'playHistory')(play),
+    name
+  )
+  // Soft, so the frames still show what a fault did before the play stopped.
+  expect.soft(neverCame).toBeNull()
+  return frames
+}
+
+/** The values a play went through, each once per change. */
+const changes = <T>(values: T[]): T[] =>
+  values.filter((value, at) => at === 0 || value !== values[at - 1])
+
+test('a short page stays at the top while its history fills in', async ({ page }) => {
+  const frames = await playHistory(page, 'shortPage')
+  // #103322: a page already on its way pushed the selected line down.
+  const selecting = frames.filter(({ phase }) => phase.startsWith('selected'))
+  expect(selecting[0].selected?.text).toBe('answer')
+  const moved = selecting.filter(
+    ({ selected, rows }) =>
+      selected?.text !== 'answer' ||
+      selected.top !== selecting[0].selected?.top ||
+      Object.keys(rows).join() !== 'm100'
+  )
+  expect(moved).toEqual([])
+  // #103268: rows stood at the end of the pane until more loaded.
+  const offTop = frames.filter(
+    ({ scrollTop, columnTop, rows }) =>
+      scrollTop !== 0 || columnTop !== 40 || Math.abs(Math.min(...Object.values(rows)) - 40) > 1
+  )
+  expect(offTop).toEqual([])
+  // #102047: a short page kept asking. One canceled and four shown pages, then a button.
+  const filled = frames.filter(({ phase }) => phase === 'filled')
+  expect(filled.filter(({ requests, manual }) => requests !== 5 || !manual)).toEqual([])
+  // #97193: scrolling up at the top did nothing.
+  expect(Object.keys(frames.at(-1)!.rows)).toEqual(['m95', 'm96', 'm97', 'm98', 'm99', 'm100'])
+  expect(frames.at(-1)!.offersOlder).toBe(false)
+})
+
+test('a slow open says so once, fills the pane and lands in one step', async ({ page }) => {
+  const frames = await playHistory(page, 'slowOpen', { reducedMotion: 'no-preference' })
+  // #93959: nothing said the newest messages were still loading.
+  expect.soft(changes(frames.map(({ latest }) => latest))).toEqual([false, true, false])
+  const waiting = frames.filter(({ phase }) => phase !== 'landed')
+  expect.soft(changes(waiting.map(({ latest }) => latest))).toEqual([false, true])
+  // #97901: a second loading text flashed above it.
+  expect(frames.filter(({ latest, older }) => latest && older)).toEqual([])
+  // #97901: the cached page stayed mostly blank. Once filled, only the end room and live line are bare.
+  const blank = frames.filter(
+    ({ phase, rows, barePx }, at) =>
+      barePx > 90 &&
+      (phase !== 'cached' || Object.keys(rows).length === 0 || at === frames.length - 1)
+  )
+  expect(blank).toEqual([])
+  // #93959: the landed message glided in from below the end.
+  const landed = frames.filter(({ phase }) => phase === 'landed')
+  expect(landed.filter(({ toEnd }) => toEnd > 1)).toEqual([])
+  const full = frames.filter(({ phase }) => phase !== 'cached')
+  const [from, to, ...later] = changes(full.map(({ rows }) => rows.m101))
+  expect(to).toBeLessThan(from)
+  expect(later).toEqual([])
+})
+
+test('the rows being read stay put when older ones land above', async ({ page }) => {
+  const frames = await playHistory(page, 'reading')
+  // #89331: the page jumped by part of a row.
+  const held = frames.filter(({ phase }) => phase === 'held' || phase === 'prepended')
+  const { rows, scrollTop } = held[0]
+  const moved = held.filter(
+    (frame) => !['m200', 'm201'].every((key) => Math.abs(frame.rows[key] - rows[key]) <= 1)
+  )
+  expect(moved).toEqual([])
+  expect(held.at(-1)!.scrollTop).toBeGreaterThan(scrollTop)
+})
+
+test("a bot chat's folded updates keep their counts through a gap", async ({ page }) => {
+  const frames = await playHistory(page, 'gap', { fixture: 'botTurn' })
+  // #98585: pages that landed around a painted fold were counted into it.
+  const expected: Record<string, unknown> = {
+    nine: { i101: 9 },
+    prepended: { i62: 39, i101: 9 },
+    reconnected: { i62: 39, i101: 9 },
+    recovered: { i62: 39, i101: 9, i110: 4 }
+  }
+  const counted = frames.filter(({ phase }) => phase in expected)
+  expect(
+    counted.filter(({ phase, folds }) => JSON.stringify(folds) !== JSON.stringify(expected[phase]))
+  ).toEqual([])
+  expect(changes(counted.map(({ phase }) => phase))).toEqual(Object.keys(expected))
+  // #98585: a painted start left the page once another of the same work landed.
+  const visit = frames.filter(({ phase }) => phase.startsWith('visit'))
+  expect(changes(visit.map(({ tasks }) => tasks.join()))).toEqual([
+    'Task number 202',
+    'Task number 202,Task number 203'
+  ])
+})
 
 type Wait = { scrollUp: number } | { chipRoom: string } | { endsAfterMs: number }
 
