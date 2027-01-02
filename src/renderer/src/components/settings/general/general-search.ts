@@ -122,6 +122,25 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getGeneralOsFilesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry | null =>
+  isWebClientLocation()
+    ? null
+    : {
+        title: translate('settings.general.osFiles.title', 'Open external files in a right split'),
+        description: translate(
+          'settings.general.osFiles.description',
+          'Open Markdown, CSV and TSV files from your file manager in the active local workspace. When off or without a local workspace, use the floating workspace.'
+        ),
+        keywords: searchKeywords([
+          [
+            'auto.components.settings.general.search.2a254b725e',
+            'tab',
+            { aliases: ['Finder', 'Explorer', 'Open With'] }
+          ]
+        ])
+      }
+)
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -141,7 +160,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  ...[getGeneralOsFilesSearchEntry()].filter((item) => item !== null)
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

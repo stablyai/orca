@@ -2448,6 +2448,10 @@
           "readValueFailed": "Orca could not read the Windows user PATH registry value."
         }
       },
+      "osFiles": {
+        "title": "Open external files in a right split",
+        "description": "Open Markdown, CSV and TSV files from your file manager in the active local workspace. When off or without a local workspace, use the floating workspace."
+      },
       "previewTabs": {
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."

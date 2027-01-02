@@ -1387,6 +1387,10 @@
           "readValueFailed": "Orca 无法读取 Windows 用户 PATH 注册表值。"
         }
       },
+      "osFiles": {
+        "title": "在右侧分栏打开外部文件",
+        "description": "从文件管理器打开 Markdown、CSV 和 TSV 文件时，在当前本地工作区中显示。关闭此选项或没有本地工作区时，在浮动工作区中打开。"
+      },
       "previewTabs": {
         "title": "预览标签页",
         "description": "单击时复用预览标签页，直到你编辑或固定它。"

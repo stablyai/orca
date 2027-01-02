@@ -20,6 +20,7 @@ import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
+  getGeneralOsFilesSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
@@ -192,6 +193,7 @@ function GeneralRootSettings({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
+  const osFiles = getGeneralOsFilesSearchEntry()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
@@ -313,6 +315,18 @@ function GeneralRootSettings({
               }
             />
           </SearchableSetting>
+          {osFiles ? (
+            <SearchableSetting {...osFiles}>
+              <SettingsSwitchRow
+                label={osFiles.title}
+                description={osFiles.description}
+                checked={settings.editorOpenOsFilesToSide}
+                onChange={() =>
+                  updateSettings({ editorOpenOsFilesToSide: !settings.editorOpenOsFilesToSide })
+                }
+              />
+            </SearchableSetting>
+          ) : null}
         </SettingsGroup>
       ) : null}
       {showNavigation || matchesSettingsSearch(query, autoSaveEntries) ? (
