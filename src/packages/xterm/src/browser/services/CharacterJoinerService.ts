@@ -8,7 +8,7 @@ import { ICharacterJoiner } from '../Types';
 import { AttributeData } from '../../common/buffer/AttributeData';
 import { WHITESPACE_CELL_CHAR, Content } from '../../common/buffer/Constants';
 import { CellData } from '../../common/buffer/CellData';
-import { IBufferService } from '../../common/services/Services';
+import { IBufferService, IDecorationService } from '../../common/services/Services';
 import { ICharacterJoinerService } from './Services';
 
 export class JoinedCellData extends AttributeData implements ICellData {
@@ -64,7 +64,8 @@ export class CharacterJoinerService implements ICharacterJoinerService {
   private _workCell: CellData = new CellData();
 
   constructor(
-    @IBufferService private _bufferService: IBufferService
+    @IBufferService private _bufferService: IBufferService,
+    @IDecorationService private readonly _decorationService: IDecorationService
   ) { }
 
   public register(handler: (text: string) => [number, number][]): number {
@@ -161,6 +162,24 @@ export class CharacterJoinerService implements ICharacterJoinerService {
       }
     }
 
+    // Both renderers paint a joined run with its first cell's colors.
+    const decorations = ranges.length && this._decorationService.getDecorationsOnLine(row);
+    if (decorations && decorations.length) {
+      const boundaries = new Set<number>();
+      for (const { options } of decorations) {
+        const start = options.x ?? 0;
+        boundaries.add(start);
+        boundaries.add(start + (options.width ?? 1));
+      }
+      return ranges.filter(([start, end]) => {
+        for (let x = start + 1; x < end; x++) {
+          if (boundaries.has(x)) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
     return ranges;
   }
 

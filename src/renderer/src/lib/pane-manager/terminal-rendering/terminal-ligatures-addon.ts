@@ -1,6 +1,8 @@
 // Orca's addon-ligatures manifest points at lib/addon-ligatures.js: upstream's .mjs entry imports node:diagnostics_channel.
 import { LigaturesAddon } from '@xterm/addon-ligatures'
 import type { Terminal } from '@xterm/xterm'
+import { usesMonaspaceTextureHealing } from '#shared/terminal/appearance/terminal-ligatures'
+import { extraLigaturesFor } from '@/lib/pane-manager/terminal-rendering/terminal-extra-ligatures'
 
 type LigatureRange = [number, number]
 type CharacterJoiner = (text: string) => LigatureRange[]
@@ -63,16 +65,92 @@ class LigatureRangeCache {
   }
 }
 
+// Monaspace borrows space between neighboring wide and narrow glyphs, including word boundaries.
+const WIDE_GLYPHS = '%&@MTWmw'
+const SPACE_DONORS = "17EFILS_fijltv !'(),./:;[\\]`{|}"
+
+function isHealingPair(left: string, right: string): boolean {
+  return (
+    (WIDE_GLYPHS.includes(left) && SPACE_DONORS.includes(right)) ||
+    (SPACE_DONORS.includes(left) && WIDE_GLYPHS.includes(right)) ||
+    (right === '_' && '7FPTVY'.includes(left)) ||
+    (left === '_' && '4TVY'.includes(right))
+  )
+}
+
+function joinContextualRanges(
+  text: string,
+  operators: LigatureRange[],
+  extra: string[],
+  healTexture: boolean
+): LigatureRange[] {
+  const ranges: LigatureRange[] = []
+  let start = 0
+  for (const operator of operators) {
+    joinGap(text, start, operator[0], extra, healTexture, ranges)
+    ranges.push(operator)
+    start = operator[1]
+  }
+  joinGap(text, start, text.length, extra, healTexture, ranges)
+  return ranges
+}
+
+function joinGap(
+  text: string,
+  start: number,
+  end: number,
+  extra: string[],
+  healTexture: boolean,
+  ranges: LigatureRange[]
+): void {
+  if (extra.length) {
+    for (let i = start; i + 1 < end; i++) {
+      const match = extra.find((part) => i + part.length <= end && text.startsWith(part, i))
+      if (!match) {
+        continue
+      }
+      if (healTexture) {
+        joinHealingPairs(text, start, i, ranges)
+      }
+      start = i + match.length
+      ranges.push([i, start])
+      i = start - 1
+    }
+  }
+  if (healTexture) {
+    joinHealingPairs(text, start, end, ranges)
+  }
+}
+
+function joinHealingPairs(text: string, start: number, end: number, ranges: LigatureRange[]): void {
+  for (let i = start; i + 1 < end; i++) {
+    if (!isHealingPair(text[i], text[i + 1])) {
+      continue
+    }
+    // Bound atlas entries and the span disabled when the cursor intersects a join.
+    const first = i++
+    while (i + 1 < end && i - first < 4 && isHealingPair(text[i], text[i + 1])) {
+      i++
+    }
+    ranges.push([first, i + 1])
+  }
+}
+
 function createCachedCharacterJoiner(
   terminal: Terminal,
   joiner: CharacterJoiner,
   cache: LigatureRangeCache
 ): CharacterJoiner {
+  const preference = extraLigaturesFor(terminal)
+  let extra = preference.sequences
   let cachedFontFamily = terminal.options.fontFamily
+  let healTexture = usesMonaspaceTextureHealing(cachedFontFamily)
   return (text) => {
     const fontFamily = terminal.options.fontFamily
-    if (fontFamily !== cachedFontFamily) {
+    if (fontFamily !== cachedFontFamily || extra !== preference.sequences) {
+      extra = preference.sequences
       cachedFontFamily = fontFamily
+      healTexture = usesMonaspaceTextureHealing(fontFamily)
       cache.clear()
     }
     const cached = cache.get(text)
@@ -80,7 +158,11 @@ function createCachedCharacterJoiner(
       return cached
     }
     const generationBeforeJoin = cache.generation
-    const ranges = joiner(text)
+    const operators = joiner(text)
+    const ranges =
+      healTexture || extra.length
+        ? joinContextualRanges(text, operators, extra, healTexture)
+        : operators
     // Async font discovery may refresh during this call; do not refill a just-cleared fallback cache.
     if (cache.generation === generationBeforeJoin) {
       cache.set(text, ranges)

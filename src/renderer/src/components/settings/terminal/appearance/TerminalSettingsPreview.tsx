@@ -1,3 +1,4 @@
+import { setExtraLigatures } from '@/lib/pane-manager/terminal-rendering/terminal-extra-ligatures'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -266,6 +267,7 @@ export function TerminalSettingsPreview({
       return
     }
     const enabled = resolveTerminalLigaturesEnabled(settings.terminalLigatures, effectiveFontFamily)
+    setExtraLigatures(terminal, settings.terminalExtraLigatures)
     const current = ligaturesAddonRef.current
     if (!enabled) {
       if (current) {
@@ -306,7 +308,7 @@ export function TerminalSettingsPreview({
     return () => {
       cancelled = true
     }
-  }, [settings.terminalLigatures, effectiveFontFamily])
+  }, [settings.terminalLigatures, settings.terminalExtraLigatures, effectiveFontFamily])
 
   const showToggle = showThemeToggle && modeOverride === undefined
 

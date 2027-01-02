@@ -1,5 +1,9 @@
 import { splitFontFamilyList } from '../../styles/font-family-list'
 
+export type TerminalLigatureSettings = {
+  terminalExtraLigatures?: string
+}
+
 // Auto-enable known ligature fonts; substring matching recognizes variants such as JetBrainsMono NF.
 const LIGATURE_FONT_TOKENS = [
   'fira code',
@@ -24,6 +28,12 @@ const LIGATURE_FONT_TOKENS = [
   'departure mono'
 ] as const
 
+const MONASPACE_FAMILY = /^monaspace\s*(argon|neon|krypton|radon|xenon)\b/i
+
+export function usesMonaspaceTextureHealing(fontFamily: string | undefined): boolean {
+  return !!fontFamily && MONASPACE_FAMILY.test(splitFontFamilyList(fontFamily)[0] ?? '')
+}
+
 /** Inspect only the user’s first family, never fallbacks that could override that choice. */
 export function fontFamilyHasKnownLigatures(fontFamily: string | null | undefined): boolean {
   if (!fontFamily) {
@@ -34,7 +44,9 @@ export function fontFamilyHasKnownLigatures(fontFamily: string | null | undefine
   if (!primary) {
     return false
   }
-  return LIGATURE_FONT_TOKENS.some((token) => primary.includes(token))
+  return (
+    MONASPACE_FAMILY.test(primary) || LIGATURE_FONT_TOKENS.some((token) => primary.includes(token))
+  )
 }
 
 /** Explicit on/off survives font changes; auto follows font detection. */

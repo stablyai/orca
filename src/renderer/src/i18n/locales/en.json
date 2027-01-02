@@ -1700,6 +1700,11 @@
         "stopAllOlderHosts": "Stop all on older hosts",
         "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
         "stopOlderHostsTitle": "Stop all sessions on older hosts?"
+      },
+      "extraLigatures": {
+        "title": "Extra ligatures",
+        "description": "With ligatures enabled, shape these sequences together. Separate groups of 2–5 printable ASCII characters with spaces.",
+        "example": "xyz im mi"
       }
     },
     "appearance": {

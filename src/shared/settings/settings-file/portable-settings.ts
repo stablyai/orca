@@ -102,6 +102,10 @@ const PORTABLE_SETTINGS = {
   terminalFontWeight: setting('terminal.fontWeight', range(1, 1000)),
   terminalFontWeightBold: setting('terminal.boldFontWeight', range(1, 1000)),
   terminalLineHeight: setting('terminal.lineHeight', range(0.5, 5)),
+  terminalExtraLigatures: setting(
+    'terminal.extraLigatures',
+    (value) => typeof value === 'string' && value.length <= 128
+  ),
   terminalLigatures: setting('terminal.ligatures', oneOf('terminalLigatures')('auto', 'on', 'off')),
   terminalInlineImages: setting('terminal.inlineImages', bool),
   terminalDroppedImagesPreview: setting('terminal.headerImagePreviews', bool),

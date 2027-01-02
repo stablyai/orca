@@ -235,6 +235,7 @@ export class MockDecorationService implements IDecorationService {
   public get decorations(): IterableIterator<IInternalDecoration> { return [].values(); }
   public onDecorationRegistered = new Emitter<IInternalDecoration>().event;
   public onDecorationRemoved = new Emitter<IInternalDecoration>().event;
+  public getDecorationsOnLine(line: number): undefined { return undefined; }
   public registerDecoration(decorationOptions: IDecorationOptions): IDecoration | undefined { return undefined; }
   public reset(): void { }
   public forEachDecorationAtCell(x: number, line: number, layer: 'bottom' | 'top' | undefined, callback: (decoration: IInternalDecoration) => void): void { }

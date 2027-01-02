@@ -92,6 +92,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Terminal
 
 - Font, theme, cursor style, padding.
+- **Extra ligatures** — set **Font ligatures** to **On** for an unrecognized font, then enter short sequences such as `xyz im mi` under **Advanced**. Separate sequences with spaces. Each takes 2–5 printable ASCII characters, up to 128 characters total. Built-in operators take priority. **Auto** recognizes Monaspace and enables common texture-healing pairs without reading font files. Shaping changes only how text looks, not what you copy.
 - **Bold text in bright colors** — under **Rendering**, turn this off to draw bold text in normal ANSI colors. It is on by default.
 - Ghostty import.
 - Warp theme import — bring in your Warp YAML themes with **Import from Warp** (auto-discovers Warp's themes folder per OS) or **Import from YAML** for any folder of Warp-format theme files.
@@ -282,6 +283,7 @@ A missing line means the default.
 | `terminal.fontWeight`               | 100–900                                            | Depends on the system          |
 | `terminal.boldFontWeight`           | 100–900                                            | `700`                          |
 | `terminal.lineHeight`               | 1–3 times the font size                            | `1`                            |
+| `terminal.extraLigatures`           | Space-separated sequences, up to 128 characters    | `""`                           |
 | `terminal.ligatures`                | `"auto"`, `"on"`, `"off"`                          | `"auto"`                       |
 | `terminal.darkTheme`                | Theme name                                         | `"Ghostty Default Style Dark"` |
 | `terminal.lightTheme`               | Theme name                                         | `"Builtin Tango Light"`        |

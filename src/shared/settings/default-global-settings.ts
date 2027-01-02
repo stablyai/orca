@@ -98,6 +98,7 @@ export function buildDefaultSettings(args: {
     terminalGpuAcceleration: 'auto',
     // Why 'auto': enable ligatures only for known ligature fonts, never forced. Resolver in src/shared/terminal/appearance/terminal-ligatures.ts.
     terminalLigatures: 'auto',
+    terminalExtraLigatures: '',
     // Lazy image addon stays off the critical path and creates canvas layers only on first image; decoder setup still has overhead.
     terminalInlineImages: true,
     terminalDroppedImagesPreview: true,

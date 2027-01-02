@@ -1,3 +1,4 @@
+import { setExtraLigatures } from '@/lib/pane-manager/terminal-rendering/terminal-extra-ligatures'
 import type { Terminal } from '@xterm/xterm'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { resolveTerminalLigaturesEnabled } from '../../../../../shared/terminal/appearance/terminal-ligatures'
@@ -38,6 +39,7 @@ export function syncPreviewTerminalLigatures(
     settings?.terminalLigatures,
     settings?.terminalFontFamily
   )
+  setExtraLigatures(terminal, settings?.terminalExtraLigatures)
   ligatureDesiredByTerminal.set(terminal, enabled)
   const attached = ligatureAddonsByTerminal.get(terminal)
   if (!enabled) {

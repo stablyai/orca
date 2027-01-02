@@ -1,3 +1,4 @@
+import { setExtraLigatures } from '@/lib/pane-manager/terminal-rendering/terminal-extra-ligatures'
 import type { ITheme } from '@xterm/xterm'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
@@ -177,6 +178,7 @@ export function applyTerminalAppearance(
     pane.terminal.options.macOptionIsMeta = effectiveMacOptionAsAlt === 'true'
     // Why: xterm reads this on each double-click; undefined restores its default, as at creation.
     pane.terminal.options.wordSeparator = settings.terminalWordSeparator
+    setExtraLigatures(pane.terminal, settings.terminalExtraLigatures)
     manager.setPaneLigaturesEnabled(pane.id, ligaturesEnabled)
     manager.setPaneInlineImagesEnabled(
       pane.id,

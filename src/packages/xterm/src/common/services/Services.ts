@@ -380,6 +380,7 @@ export interface IDecorationService extends IDisposable {
   readonly decorations: IterableIterator<IInternalDecoration>;
   readonly onDecorationRegistered: IEvent<IInternalDecoration>;
   readonly onDecorationRemoved: IEvent<IInternalDecoration>;
+  getDecorationsOnLine(line: number): readonly IInternalDecoration[] | undefined;
   registerDecoration(decorationOptions: IDecorationOptions): IDecoration | undefined;
   reset(): void;
   /**

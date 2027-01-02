@@ -15,6 +15,7 @@ import {
   SettingsRow,
   SettingsSegmentedControl
 } from '../../form-controls/SettingsFormControls'
+import { Input } from '@/components/ui/input'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
@@ -36,6 +37,7 @@ export function TerminalAdvancedTypographyControls({
 }: TerminalAdvancedTypographyControlsProps): React.JSX.Element {
   const t = useTranslate()
   const searchEntries = getTerminalAdvancedTypographySearchEntries()
+  const extra = searchEntries[3]
   const [boldWeight] = getTerminalBoldFontWeightSearchEntry()
 
   return (
@@ -163,6 +165,36 @@ export function TerminalAdvancedTypographyControls({
             : t('auto.components.settings.TerminalAppearanceSection.4415beb958', 'disabled')}
           .
         </p>
+      </SearchableSetting>
+      <SearchableSetting {...extra}>
+        <SettingsRow
+          label={extra.title}
+          description={extra.description}
+          control={
+            <Input
+              key={settings.terminalExtraLigatures ?? ''}
+              aria-label={extra.title}
+              className="w-40"
+              variant="code"
+              autoCapitalize="off"
+              spellCheck={false}
+              maxLength={128}
+              placeholder={t('settings.terminal.extraLigatures.example', 'xyz im mi')}
+              defaultValue={settings.terminalExtraLigatures ?? ''}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.currentTarget.blur()
+                }
+              }}
+              onBlur={(event) => {
+                const value = event.currentTarget.value
+                if (value !== (settings.terminalExtraLigatures ?? '')) {
+                  updateSettings({ terminalExtraLigatures: value })
+                }
+              }}
+            />
+          }
+        />
       </SearchableSetting>
     </>
   )
