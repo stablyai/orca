@@ -4,6 +4,7 @@ import {
   GITHUB_PR_READ_CHANNELS,
   GITHUB_WORK_ITEM_CHANNELS
 } from '#shared/github/github-ipc-channels'
+import { MERGE_QUEUE_CHANNELS } from '#shared/source-control/merge-queue/merge-queue-channels'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
@@ -37,6 +38,12 @@ export function registerGitHubHandlers(
   registerLazyIpcHandleGroup(GITHUB_PR_READ_CHANNELS, async (ipc) => {
     const { registerGitHubPRReadHandlers } = await import('./github-pr-read-handlers')
     registerGitHubPRReadHandlers(store, ipc)
+  })
+
+  clearChannels(MERGE_QUEUE_CHANNELS)
+  registerLazyIpcHandleGroup(MERGE_QUEUE_CHANNELS, async (ipc) => {
+    const { registerMergeQueueHandlers } = await import('./merge-queue-handlers')
+    registerMergeQueueHandlers(store, ipc)
   })
 
   registerLazyGitHubSecondaryHandlers(store)

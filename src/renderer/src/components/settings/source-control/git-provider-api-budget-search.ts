@@ -7,6 +7,7 @@ import {
   getPRAutoRefreshTitle,
   PR_AUTO_REFRESH_KEYWORDS
 } from './pr-auto-refresh-search'
+import { getGitHubMergeQueueSearchEntry } from './github-merge-queue-search'
 
 export const getGitHubApiBudgetSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.git.search.52d52b099d', 'GitHub API budget'),
@@ -44,6 +45,7 @@ export const getGitProviderApiBudgetSearchEntries = createLocalizedCatalog(
       description: getPRAutoRefreshDescription(),
       keywords: PR_AUTO_REFRESH_KEYWORDS
     },
+    getGitHubMergeQueueSearchEntry(),
     getGitHubApiBudgetSearchEntry(),
     getGitLabApiBudgetSearchEntry()
   ]

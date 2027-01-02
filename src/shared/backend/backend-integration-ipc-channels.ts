@@ -7,6 +7,7 @@ import {
   GITHUB_PROJECT_VIEW_CHANNELS,
   GITHUB_WORK_ITEM_CHANNELS
 } from '../github/github-ipc-channels'
+import { MERGE_QUEUE_CHANNELS } from '../source-control/merge-queue/merge-queue-channels'
 
 /** Row 11a + 11b integration invoke channels routed through the desktop backend. */
 export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
@@ -22,6 +23,7 @@ export const BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS = [
   ...GITHUB_PR_MUTATION_CHANNELS,
   ...GITHUB_ISSUE_MUTATION_CHANNELS,
   ...GITHUB_ACCOUNT_CHANNELS,
+  ...MERGE_QUEUE_CHANNELS,
   'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',

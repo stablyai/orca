@@ -11832,7 +11832,9 @@
           "prAutoRefreshDescription": "How often Orca checks GitHub for pull request and CI changes.",
           "prAutoRefreshHintOff": "Updates when you push or click Refresh.",
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
-          "prAutoRefreshUnknownHost": "the selected server"
+          "prAutoRefreshUnknownHost": "the selected server",
+          "githubMergeQueueTitle": "GitHub merge queues",
+          "githubMergeQueueDescription": "Show a project's merge queue on its sidebar header. Off stops the GitHub reads behind it."
         },
         "InputPane": {
           "db15068196": "Uses the Linux selection clipboard or a private buffer elsewhere. On by default on Linux and macOS.",
@@ -38363,6 +38365,34 @@
     "failed": "Could not move the tab to that workspace.",
     "otherHost": "Tabs can only move between workspaces on the same host.",
     "menuItem": "Workspace"
+  },
+  "mergeQueue": {
+    "chipAlert": "One of your PRs was removed from the merge queue",
+    "chipLabel": "Merge queue: {{count}} queued",
+    "dismiss": "Dismiss",
+    "empty": "The queue is empty.",
+    "etaHours": "~{{hours}}h {{minutes}}m",
+    "etaMinutes": "~{{count}}m",
+    "jobMinutes": "{{count}}m",
+    "loadingJobs": "Loading jobs…",
+    "loadingLog": "Loading log…",
+    "merged": "Merged",
+    "noJobs": "No jobs reported yet.",
+    "noLog": "No log excerpt available.",
+    "openOnGitHub": "Open on GitHub",
+    "popoverLabel": "Merge queue",
+    "removed": "Removed from queue",
+    "stale": "Out of date",
+    "state": {
+      "locked": "Locked",
+      "mergeable": "Ready to merge",
+      "running": "Running checks",
+      "unmergeable": "Cannot merge",
+      "waiting": "Waiting"
+    },
+    "title": "{{repo}} merge queue ({{count}})",
+    "jobsFailed": "Couldn't load jobs.",
+    "retry": "Retry"
   },
   "pullRequestSidebar": {
     "changes": "Changes",

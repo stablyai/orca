@@ -11,6 +11,7 @@ import {
   GITHUB_PROJECT_VIEW_CHANNELS,
   GITHUB_WORK_ITEM_CHANNELS
 } from '#shared/github/github-ipc-channels'
+import { MERGE_QUEUE_CHANNELS } from '#shared/source-control/merge-queue/merge-queue-channels'
 import { setGitHubWorkItemMutationPort } from '../github/work-items/github-work-item-mutation-port'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { registerGitHubPRRefreshHandlers } from '../ipc/source-control/github-pr-refresh-handlers'
@@ -67,6 +68,11 @@ export function registerBackendIntegrationIpcHandlers(
     const { registerGitHubPRReadHandlers } =
       await import('../ipc/source-control/github-pr-read-handlers')
     registerGitHubPRReadHandlers(store, ipc)
+  })
+  registerLazyBackendIpcGroup(registrar, MERGE_QUEUE_CHANNELS, async (ipc) => {
+    const { registerMergeQueueHandlers } =
+      await import('../ipc/source-control/merge-queue-handlers')
+    registerMergeQueueHandlers(store, ipc)
   })
   registerLazyBackendIpcGroup(registrar, GITHUB_PROJECT_VIEW_CHANNELS, async (ipc) => {
     const { registerGitHubProjectViewHandlers } =
