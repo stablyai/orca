@@ -1,10 +1,55 @@
 // Bounded cache of `run-only-chats` verdicts invalidated by every journal mutation affecting a chat.
 import { BoundedMap } from '#shared/collections/bounded-map'
+import type { JournalSqlMaintenance } from '../journal-sql-maintenance'
 import type { JournalWriterEffect } from '../journal-writer-effects'
 import type { JournalSqlRequest } from '../sql-writer/journal-sql-protocol'
 import type { JournalRunOnlyChat } from './journal-sql-run-only-chats'
 
 const RUN_ONLY_CHATS_CACHE_MAX = 4096
+
+const MAINTENANCE_INVALIDATION: Record<
+  JournalSqlMaintenance['kind'],
+  'skip' | 'clear' | 'session'
+> = {
+  'import-page': 'session',
+  'import-finish': 'session',
+  'import-discard': 'session',
+  'chat-discard': 'session',
+  'domain-retired-prune': 'session',
+  'prompt-eligibility-page': 'session',
+  'fork-stage-page': 'clear',
+  'legacy-retirement-state': 'skip',
+  'legacy-retirement-reported': 'skip',
+  'legacy-claims-absorb': 'skip',
+  'legacy-originals-keep': 'skip',
+  'legacy-retirement-save': 'skip',
+  'legacy-compare-settle': 'skip',
+  'legacy-copy-failed': 'skip',
+  'records-install': 'skip',
+  'wsl-workspace-rekey': 'skip',
+  'fork-source-hold': 'skip',
+  'fork-source-release': 'skip',
+  'fork-stage-begin': 'skip',
+  'fork-abort': 'skip',
+  'outline-cache': 'skip',
+  'projection-state': 'skip',
+  'page-reclaim': 'skip',
+  'compaction-state': 'skip',
+  'compaction-complete': 'skip',
+  'event-tail-prune': 'skip',
+  'stored-output-compaction': 'skip',
+  'stored-output-commit-prepared': 'skip',
+  'derived-json-cleanup': 'skip',
+  'connector-replies-fill': 'skip',
+  'connector-replies-enqueue-filled': 'skip',
+  'connector-replies-sent': 'skip',
+  'connector-replies-discard-account': 'skip',
+  'connector-replies-cut': 'skip',
+  'connector-replies-recut': 'skip',
+  'connector-replies-release': 'skip',
+  'connector-replies-retry-hold': 'skip',
+  'connector-replies-acknowledge': 'skip'
+}
 
 function queueDeleteSessionIds(effects?: readonly JournalWriterEffect[]): string[] {
   if (!effects?.length) {
@@ -40,51 +85,20 @@ export function journalRunOnlyInvalidationTarget(
     }
     case 'maintenance': {
       const { operation } = command
-      switch (operation.kind) {
-        case 'import-page':
-          return [operation.target.sessionId]
-        case 'import-finish':
-          return [operation.header.sessionId]
-        case 'import-discard':
-        case 'chat-discard':
-        case 'domain-retired-prune':
-        case 'prompt-eligibility-page':
-          return [operation.sessionId]
-        case 'fork-stage-page':
-          return null
-        case 'legacy-retirement-state':
-        case 'legacy-retirement-reported':
-        case 'legacy-claims-absorb':
-        case 'legacy-originals-keep':
-        case 'legacy-retirement-save':
-        case 'legacy-compare-settle':
-        case 'legacy-copy-failed':
-        case 'records-install':
-        case 'wsl-workspace-rekey':
-        case 'fork-source-hold':
-        case 'fork-source-release':
-        case 'fork-stage-begin':
-        case 'fork-abort':
-        case 'outline-cache':
-        case 'projection-state':
-        case 'page-reclaim':
-        case 'compaction-state':
-        case 'compaction-complete':
-        case 'event-tail-prune':
-        case 'stored-output-compaction':
-        case 'stored-output-commit-prepared':
-        case 'derived-json-cleanup':
-        case 'connector-replies-fill':
-        case 'connector-replies-enqueue-filled':
-        case 'connector-replies-sent':
-        case 'connector-replies-discard-account':
-        case 'connector-replies-cut':
-        case 'connector-replies-recut':
-        case 'connector-replies-release':
-        case 'connector-replies-retry-hold':
-        case 'connector-replies-acknowledge':
-          return undefined
+      const policy = MAINTENANCE_INVALIDATION[operation.kind]
+      if (policy === 'skip') {
+        return undefined
       }
+      if (policy === 'clear') {
+        return null
+      }
+      if (operation.kind === 'import-page') {
+        return [operation.target.sessionId]
+      }
+      if (operation.kind === 'import-finish') {
+        return [operation.header.sessionId]
+      }
+      return 'sessionId' in operation ? [operation.sessionId] : null
     }
   }
 }
