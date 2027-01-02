@@ -56,6 +56,10 @@ export type PluginViewEditorCapture = {
   timeoutMs: number
 }
 
+/** Why a chat did not open, where the plugin gets a code of its own; any other failure is final. */
+export const PLUGIN_CHAT_RETRY_CODE = 'chat_retry'
+export const PLUGIN_CHAT_REFUSED_CODE = 'chat_refused'
+
 /** A WSL host of this computer, as main knows it: an idle-stopped one is not running. */
 export type PluginViewWslHost = { environmentId: string; running: boolean }
 
@@ -104,6 +108,14 @@ export type PluginViewRequestBody =
       workspaceId: string
       wslHosts: readonly PluginViewWslHost[] | null
     }
+  /** A plugin worker's `workspace.open` of a chat, at a message when it names one. */
+  | {
+      kind: 'open-chat'
+      workspaceId: string
+      sessionId: string
+      messageId?: string
+      wslHosts: readonly PluginViewWslHost[] | null
+    }
 
 type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -138,9 +150,23 @@ export type PluginViewDrawnPanel = {
   guestContentsId?: number
 }
 
+/** How long main waits for an `open-chat`. Opening a closed chat on a paired host is up to five steps
+ *  of 5 s; the window keeps its last step, the wait for the message, inside what is left. */
+export const PLUGIN_OPEN_CHAT_TIMEOUT_MS = 45_000
+
+/** What became of the message an `open-chat` named. */
+export const PLUGIN_CHAT_MESSAGE_OUTCOMES = ['shown', 'not_found', 'unknown'] as const
+export type PluginChatMessageOutcome = (typeof PLUGIN_CHAT_MESSAGE_OUTCOMES)[number]
+
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
-  | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
+  | {
+      requestId: string
+      ok: true
+      panel?: PluginViewDrawnPanel
+      restored?: boolean
+      message?: PluginChatMessageOutcome
+    }
   | { requestId: string; ok: false; code: string; message: string }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */

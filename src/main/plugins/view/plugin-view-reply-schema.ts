@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { PluginViewReply } from '../../../shared/plugins/view/plugin-view-protocol'
+import {
+  PLUGIN_CHAT_MESSAGE_OUTCOMES,
+  type PluginViewReply
+} from '../../../shared/plugins/view/plugin-view-protocol'
 import {
   PLUGIN_SHOT_MAX_ACTS,
   pluginShotActResultSchema
@@ -39,7 +42,8 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
       requestId: z.string().max(128),
       ok: z.literal(true),
       panel: drawnPanelSchema.optional(),
-      restored: z.boolean().optional()
+      restored: z.boolean().optional(),
+      message: z.enum(PLUGIN_CHAT_MESSAGE_OUTCOMES).optional()
     }),
     z.object({
       requestId: z.string().max(128),

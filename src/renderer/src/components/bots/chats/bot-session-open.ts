@@ -1,5 +1,8 @@
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  activateAiVaultStructuredSession,
+  type ChatOpenReport
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
@@ -108,18 +111,22 @@ function clickBotOpen(): ChatOpenIntent {
  * Opens one of the bot's chats as a focused tab, on the host that runs the bot. `intent` starts at the
  * user's click (a new chat's starts before the host made it); absent, the click is now. Retry is a
  * new click that repeats both steps for this same chat, so a home that failed to load gets another
- * try and nothing starts anew.
+ * try and nothing starts anew. A caller that does more than open the chat passes its own `callerRetry`.
  */
 export async function openBotChatTab(
   bot: BotHome,
   chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  callerRetry?: () => Promise<unknown>,
+  report?: ChatOpenReport
 ): Promise<boolean> {
   const { sessionId, tabGroupId, bestEffort } =
     typeof chat === 'string' ? { sessionId: chat } : chat
-  const retry = (): Promise<boolean> =>
-    openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId)
+  const retry =
+    callerRetry ??
+    (() =>
+      openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId))
   if (signal?.aborted) {
     intent.stop()
     return false
@@ -157,7 +164,7 @@ export async function openBotChatTab(
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal), report },
       botTarget(bot)
     )
   }
@@ -168,9 +175,10 @@ export async function openBotChatTab(
   ).finally(intent.stop)
   if (home !== 'opened') {
     if (home === 'refused') {
+      const retryHome = callerRetry ?? (() => openBotChatTab(bot, chat))
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
-        retry: () => void openBotChatTab(bot, chat).catch(() => {})
+        retry: () => void retryHome().catch(() => {})
       })
     }
     return false
@@ -191,7 +199,7 @@ export async function openBotChatTab(
     : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal, placement) },
+    { retry, deps: sessionOpenDeps(signal, placement), report },
     target
   )
 }
@@ -199,9 +207,11 @@ export async function openBotChatTab(
 export async function openReviewedBotChat(
   bot: Bot,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  retry?: () => Promise<unknown>,
+  report?: ChatOpenReport
 ): Promise<boolean> {
-  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal, retry, report)
   if (opened && !signal?.aborted) {
     void markSeen(bot, [sessionId])
   }

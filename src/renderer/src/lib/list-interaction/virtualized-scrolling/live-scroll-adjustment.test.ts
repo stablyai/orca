@@ -109,6 +109,12 @@ describe('scroll compensation while the reader is moving', () => {
     expect(chat.scroller.scrollTop).toBe(2470)
   })
 
+  it('counts a row as above when the browser rounded away the last fraction of it', () => {
+    const chat = transcript({ scrollTop: 299.625 })
+    chat.resize('row-2', 900)
+    expect(chat.scroller.scrollTop).toBe(1099.625)
+  })
+
   it('does not subtract a shrink again once the browser clamped to the new end', () => {
     const chat = transcript({ scrollTop: 600 })
     chat.resize('row-0', 20, { measure: false })

@@ -15,7 +15,12 @@ import { NativeChatTranscriptRowStack } from '../../native-chat/viewport/virtual
 import { desktopStructuredTranscript } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { withLatestBotGroupReconnects } from '#shared/bots/groups/bot-group-reconnects'
 import { createBotGroupTurnSlots } from './bot-group-turn-slots'
-import { buildNativeChatTranscriptSlots } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
+import {
+  nativeChatSlotIndexOf,
+  nativeChatSlotKeyAt
+} from '../../native-chat/conversation/slots/native-chat-transcript-slot-selection'
+import { nativeChatMessageIdOfItem } from '../../native-chat/conversation/slots/native-chat-item-message'
+import { buildNativeChatTranscript } from '../../native-chat/conversation/slots/native-chat-transcript-slots'
 import { useNativeChatSubagentView } from '../../native-chat/subagents/use-native-chat-subagent-scope'
 import {
   closeNativeChatSubagentOnEscape,
@@ -62,6 +67,7 @@ import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/nati
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
+import { useBotGroupTurnMessageLink } from './use-bot-group-message-link'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { isQuietBotGroupWake } from '../../../../../shared/bots/groups/bot-group-quiet-wake'
@@ -301,9 +307,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   // One that wrote to another member did not have "nothing to report" either.
   const partialTurnKey =
     subagentOpen || quietAfterChanges || turn.mailed?.length ? undefined : turn.operationId
-  const slots = useMemo(
+  const { slots, foldedTurnOf } = useMemo(
     () =>
-      buildNativeChatTranscriptSlots({
+      buildNativeChatTranscript({
         messages: scopeMessages,
         partialTurnKey,
         // A subagent's own rows sit in no turn of the room's.
@@ -336,6 +342,16 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       showsMcpApp
     ]
   )
+  const messageOf = (itemId: string) => nativeChatMessageIdOfItem(itemId, items, scopeMessages)
+  useBotGroupTurnMessageLink({
+    sessionId: turn.sessionId,
+    isFolded: (itemId) => foldedTurnOf(messageOf(itemId)) !== undefined,
+    rowKeyOf: (itemId) =>
+      nativeChatSlotKeyAt(slots, nativeChatSlotIndexOf(slots, messageOf(itemId))),
+    open: toggleExpanded,
+    rootRef: roomLinks.rootRef,
+    scrollMessageToTop
+  })
   const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
   const rows = useMemo(() => projectRows(slots), [projectRows, slots])
   useRecheckNativeChatFileLinksWhenSettled(files?.existence ?? null, working)

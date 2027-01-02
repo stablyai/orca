@@ -41,7 +41,7 @@ export function useBotTranscriptFollow({
   preserveReaderOnViewportResize?: boolean
   disableReaderAnchor?: boolean
   rows?: BotGroupTranscriptRows
-  /** Goes to a loaded message whose row is not drawn. */
+  /** Goes to a loaded message, whether or not its row is drawn. */
   revealRow?: RefObject<((messageId: string) => boolean) | null>
   cancelRestoreRef?: RefObject<(() => void) | null>
   onReaderScroll?: () => void
@@ -180,13 +180,16 @@ export function useBotTranscriptFollow({
   const { scrollMessageToTop } = scroll
   const revealMessage = useCallback(
     ({ messageId }: NativeChatRevealMessage, probe: boolean) => {
+      if (!probe && revealRow?.current?.(messageId)) {
+        return messageId
+      }
       const row = contentRef.current?.querySelector<HTMLElement>(
         `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
       )
       if (row && !probe) {
         scrollMessageToTop(row)
       }
-      return row || (!probe && revealRow?.current?.(messageId)) ? messageId : null
+      return row ? messageId : null
     },
     [revealRow, scrollMessageToTop]
   )

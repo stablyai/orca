@@ -116,7 +116,7 @@ export async function createPluginWindowActions(
       (await import('../plugins/view/plugin-view-core')).pluginDevTools(service, call)
     )
     setPluginHostRendererRequest(async (body, pluginKey, scope) => {
-      const key = pluginHostWindowKey(runtime, body)
+      const key = await pluginHostWindowKey(runtime, body)
       return pluginViewReplySchema.parse(await ask({ kind: 'view', pluginKey, key, body }, scope))
     })
   }

@@ -1,5 +1,8 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
-import type { PluginViewRequestBody } from '#shared/plugins/view/plugin-view-protocol'
+import {
+  PLUGIN_OPEN_CHAT_TIMEOUT_MS,
+  type PluginViewRequestBody
+} from '#shared/plugins/view/plugin-view-protocol'
 import { pluginHostWindowKey, pluginEditorWindowKey } from './plugin-host-window-key'
 import type { PluginViewDesktopDeps } from './plugin-view-desktop'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -30,9 +33,9 @@ const HOST_ACTION_TIMEOUT_MS = 10_000
 
 export function requestPluginHostAction(key: string, body: PluginViewRequestBody) {
   return requestPluginViewFromRenderer(
-    pluginWindowContents(key, body.kind === 'open-folder-workspace'),
+    pluginWindowContents(key, body.kind === 'open-folder-workspace' || body.kind === 'open-chat'),
     body,
-    HOST_ACTION_TIMEOUT_MS
+    body.kind === 'open-chat' ? PLUGIN_OPEN_CHAT_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
   )
 }
 
@@ -51,7 +54,7 @@ export function bindPluginDesktopViews(
     return
   }
   setPluginHostRendererRequest(async (body) => {
-    const key = pluginHostWindowKey(runtime, body)
+    const key = await pluginHostWindowKey(runtime, body)
     return requestPluginHostAction(key, body)
   })
   setPluginViewForRpc(async () => {

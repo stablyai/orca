@@ -18,6 +18,7 @@ import {
   nativeChatSlotKeyAt
 } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatMessageIdOfItem } from '../../conversation/slots/native-chat-item-message'
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
@@ -109,10 +110,13 @@ export function useNativeChatNavigation({
     },
     [issue, nextRequestId]
   )
+  const isLoaded = (itemId: string): boolean =>
+    journalItems?.some((item) => item.itemId === itemId) === true
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
-        if (target.unfold && expandFoldedItem?.(target.id)) {
+        const id = nativeChatMessageIdOfItem(target.id, journalItems ?? [], conversation)
+        if (target.unfold && expandFoldedItem?.(id)) {
           return 'unfolding'
         }
         const pending = journalItems?.find((item) => item.itemId === target.id)?.body
@@ -120,9 +124,10 @@ export function useNativeChatNavigation({
           (pending?.kind === 'approval' || pending?.kind === 'question') &&
           pending.resolution.state === 'pending'
         ) {
+          // Its card, not a row: the chat tells once it draws it.
           return 'landed'
         }
-        const index = nativeChatSlotIndexOf(slots, target.id)
+        const index = nativeChatSlotIndexOf(slots, id)
         const waiting =
           index < 0 && target.offset !== undefined
             ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
@@ -130,6 +135,7 @@ export function useNativeChatNavigation({
         if (waiting) {
           readerLeavesEnd()
           scrollMessageToTop(waiting, 'start', target.offset)
+          target.onShown?.()
           return 'landed'
         }
         // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
@@ -151,14 +157,20 @@ export function useNativeChatNavigation({
           return 'stop'
         }
         if (index < 0) {
-          return 'page'
+          // Older history can't add a row for an item that is loaded and has none, as a subagent's.
+          return target.highlight && isLoaded(target.id) ? 'stop' : 'page'
         }
+        const slot = slots[index]
+        // A run of work is one row, named by its first message, and the ring goes around that row.
+        const isRun = target.highlight && slot?.kind === 'message' && slot.workRun !== undefined
         issue({
           kind: 'rail',
-          messageId: target.id,
+          messageId: isRun ? slot.message.id : id,
           requestId: nextRequestId(),
           fromLink: true,
-          offset: target.offset
+          offset: target.offset,
+          highlight: target.highlight,
+          onLanded: target.onShown
         })
         return 'landed'
       }
@@ -269,6 +281,7 @@ export function useNativeChatNavigation({
     isVisible,
     ready: readPhase === 'ready',
     sessionId,
+    isLoaded,
     startHistoryJump,
     beginNavigation,
     cancelRailJump,

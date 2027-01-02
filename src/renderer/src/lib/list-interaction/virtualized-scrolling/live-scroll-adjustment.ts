@@ -124,8 +124,10 @@ export function readerScrollOffset(instance: ScrollVirtualizer): number {
 export function isRowAboveReader(item: VirtualItem, instance: ScrollVirtualizer): boolean {
   // At the very top, the last older row ends inside the space above the first row the reader had.
   const isOlderRowLanding = unwrittenShift(instance) !== 0 && !instance.itemSizeCache.has(item.key)
+  const top = readerScrollOffset(instance)
   return (
-    (isOlderRowLanding ? item.start : item.end) <= readerScrollOffset(instance) &&
+    // The browser can round the offset down, so a row aligned to the top leaves a fraction of the one above.
+    (isOlderRowLanding ? item.start <= top : item.end < top + 1) &&
     unmeasuredInnerGrowth(instance)?.key !== item.key
   )
 }

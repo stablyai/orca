@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
   useBotLinkItemTarget,
   consumeBotLinkItem
 } from '@/lib/agent-session/open/bot-link-item-target'
+import { tellBotLinkItem } from '@/lib/agent-session/open/bot-link-item-outcome'
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 
 /** Opens the message a bot link names once this chat is shown and read: its row, or the live end
@@ -13,6 +14,7 @@ export function useNativeChatBotLinkJump({
   isVisible,
   ready,
   sessionId,
+  isLoaded,
   startHistoryJump,
   beginNavigation,
   cancelRailJump,
@@ -22,6 +24,8 @@ export function useNativeChatBotLinkJump({
   isVisible: boolean
   ready: boolean
   sessionId: string | null
+  /** Whether the chat has the item, drawn here or not. */
+  isLoaded: (itemId: string) => boolean
   startHistoryJump: (
     target: NativeChatHistoryJumpTarget,
     settled?: (result: HistoryJumpResult) => void
@@ -40,6 +44,7 @@ export function useNativeChatBotLinkJump({
       cancelRailJump()
     }
   }, [cancelRailJump, linkTarget])
+  const chatHas = useEffectEvent((itemId: string) => isLoaded(itemId))
   useEffect(() => {
     if (linkTarget) {
       beginNavigation()
@@ -49,7 +54,16 @@ export function useNativeChatBotLinkJump({
         scrollToBottom()
         return
       }
-      startHistoryJump({ kind: 'item', id: itemId }, (result) => {
+      const onShown = () => tellBotLinkItem(linkTarget, 'shown')
+      const target = { kind: 'item', id: itemId, unfold: true, highlight: true, onShown } as const
+      startHistoryJump(target, (result) => {
+        // Found is not shown yet: a folded row still has to mount, and the person may scroll away first.
+        if (result !== 'landed') {
+          tellBotLinkItem(
+            linkTarget,
+            result === 'missing' && !chatHas(itemId) ? 'not_found' : 'unknown'
+          )
+        }
         if (useBotLinkItemTarget.getState().target !== linkTarget) {
           return
         }

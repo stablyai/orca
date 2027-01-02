@@ -22,7 +22,7 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
-const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
+export const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
   requestId,
   ok: false,
   code,

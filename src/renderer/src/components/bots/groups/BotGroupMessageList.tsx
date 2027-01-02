@@ -37,6 +37,7 @@ import type { BotGroupTranscriptRows } from './bot-group-transcript-rows'
 import { BotGroupPeerRequestLine } from './BotGroupPeerRequestLine'
 import { useBotGroupMessageRange } from './use-bot-group-message-range'
 import { BotGroupTurn } from './BotGroupTurn'
+import { botGroupMessageRow, botGroupRowHasItem } from './use-bot-group-message-link'
 import { botGroupRowHolds, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { Bot } from '#shared/bot-types'
@@ -336,19 +337,26 @@ export function BotGroupMessageList({
   useImperativeHandle(
     revealRef,
     () => (messageId: string) => {
-      const index = messages.findIndex((message) => botGroupRowHolds(message, messageId))
+      const index = messages.findIndex(
+        (message) =>
+          botGroupRowHolds(message, messageId) || botGroupRowHasItem(message, messageId, sessions)
+      )
       if (index === -1) {
         return false
       }
       cancelPendingRestore()
+      const rowNow = () => scrollRef.current && botGroupMessageRow(scrollRef.current, messageId)
+      const drawn = rowNow()
+      if (drawn) {
+        scrollMessageToTop(drawn)
+        return true
+      }
       leaveEnd()
       virtualizer.scrollToIndex(index, {
         align: 'start',
         onSettled: (reached) => {
           // Drawn after that scroll, the row itself knows the header it must clear.
-          const row = scrollRef.current?.querySelector<HTMLElement>(
-            `[data-native-chat-message-id="${CSS.escape(messageId)}"]`
-          )
+          const row = rowNow()
           if (reached && row) {
             scrollMessageToTop(row)
           }
@@ -356,7 +364,7 @@ export function BotGroupMessageList({
       })
       return true
     },
-    [cancelPendingRestore, leaveEnd, messages, scrollMessageToTop, scrollRef, virtualizer]
+    [cancelPendingRestore, leaveEnd, messages, scrollMessageToTop, scrollRef, sessions, virtualizer]
   )
 
   return (

@@ -84,10 +84,12 @@ async function runningWslHosts({ wslHosts }: PluginHostServices) {
   return (await wslHosts?.list().catch(() => null)) ?? null
 }
 
-/** The id of a WSL host's workspace, also for one from before its project moved there; else null. */
+/** The id of a WSL host's workspace, also for one from before its project moved there; else null.
+ *  `unlisted`: one this computer does not list, as on a paired computer, never moved from here. */
 async function wslHostWorkspaceId(
   ctx: PluginHostMethodContext,
-  workspaceId: string
+  workspaceId: string,
+  unlisted = false
 ): Promise<string | null> {
   if (pluginWorkspaceRuntimeHost(workspaceId)) {
     return workspaceId
@@ -98,9 +100,18 @@ async function wslHostWorkspaceId(
   }
   // The desktop keeps a moved project's rows, so opening the old id would report success and show nothing.
   // A failed lookup refuses the open: it doesn't show that the project never moved.
-  const { worktree } = worktreeShowAnswer.parse(
-    await rpc(ctx.services)('worktree.show', { worktree: workspaceSelector(workspaceId) })
-  )
+  const answer = await rpc(ctx.services)('worktree.show', {
+    worktree: workspaceSelector(workspaceId)
+  }).catch((error: unknown) => {
+    if (unlisted && failureDetail(error) === 'selector_not_found') {
+      return null
+    }
+    throw error
+  })
+  if (answer === null) {
+    return null
+  }
+  const { worktree } = worktreeShowAnswer.parse(answer)
   // Only this computer's projects move; an SSH host can have a project with the same id.
   if (worktree.hostId !== LOCAL_EXECUTION_HOST_ID) {
     return null
@@ -135,7 +146,22 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
-  'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+  'workspace.open': bind(api['workspace.open'], async (params, ctx) => {
+    const { workspaceId, sessionId, messageId } = params
+    if (messageId !== undefined && sessionId === undefined) {
+      throw new PluginHostCallError('invalid_params', 'messageId needs the sessionId of its chat')
+    }
+    if (sessionId !== undefined) {
+      const chat = {
+        workspaceId: (await wslHostWorkspaceId(ctx, workspaceId, true)) ?? workspaceId,
+        sessionId,
+        ...(messageId === undefined ? {} : { messageId })
+      }
+      const wslHosts = await runningWslHosts(ctx.services)
+      ctx.scope.assertActive()
+      const message = await renderer(ctx.services).openChat(chat, wslHosts)
+      return { opened: true as const, ...(message ? { message } : {}) }
+    }
     const hostWorkspaceId = await wslHostWorkspaceId(ctx, workspaceId)
     if (hostWorkspaceId) {
       // The runtime lists none of a WSL host's workspaces; Orca's window shows them.

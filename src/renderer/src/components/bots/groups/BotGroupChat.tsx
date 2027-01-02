@@ -47,6 +47,7 @@ import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-gro
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
 import { BotGroupSessionReader, useBotGroupSessions } from './BotGroupSessionReader'
 import { useBotGroupReaders } from './use-bot-group-readers'
+import { dropBotGroupMessageLink, useBotGroupMessageLink } from './use-bot-group-message-link'
 import { BotGroupMessageList } from './BotGroupMessageList'
 import { botErrorText } from '../core/bot-presentation'
 import { BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
@@ -172,6 +173,7 @@ export function BotGroupChat({
   const onReaderScroll = useCallback(() => {
     stopLoading()
     cancelRestore.current?.()
+    dropBotGroupMessageLink()
   }, [stopLoading])
   const follow = useBotTranscriptFollow({
     rows,
@@ -210,6 +212,17 @@ export function BotGroupChat({
   })
   const { onLinkClick } = surface
   const { scrollRef } = follow
+  useBotGroupMessageLink({
+    roomId,
+    groups,
+    isVisible,
+    messages,
+    hasEarlier: data?.hasEarlier,
+    readers,
+    chats: sessions,
+    loadEarlier,
+    scrollRef
+  })
   const openQuestion = useCallback(
     (messageId: string, focus: boolean) =>
       loadEarlierUntil(() =>
