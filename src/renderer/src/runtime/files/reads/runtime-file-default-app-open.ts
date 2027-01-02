@@ -46,7 +46,7 @@ export async function openRuntimeFileWithDefaultApp(
   source: RuntimeFileReadArgs,
   { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
 ): Promise<boolean> {
-  const openedInPlace = await openWslHostFileInPlace(source)
+  const openedInPlace = await openWslHostFileInPlace(source, isCurrent)
   if (openedInPlace !== null) {
     return openedInPlace
   }

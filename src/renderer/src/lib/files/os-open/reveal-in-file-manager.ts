@@ -74,6 +74,12 @@ export function getOpenFileRevealOwner(
   })
 }
 
+function showRevealLaunchFailedToast(): void {
+  toast.error(
+    translate('auto.lib.reveal.in.file.manager.launchFailed', 'Could not reveal the file.')
+  )
+}
+
 /** Shows a path in the OS file manager when this computer can reach it, and says why when it cannot. */
 export async function revealInFileManager(path: string, owner: LocalPathOpenOwner): Promise<void> {
   const ownerHostId = getLocalPathOpenOwnerHostId(owner)
@@ -81,7 +87,13 @@ export async function revealInFileManager(path: string, owner: LocalPathOpenOwne
     showLocalPathOpenBlockedToast()
     return
   }
-  const result = await window.api.shell.openInFileManager(path, ownerHostId)
+  let result: Awaited<ReturnType<typeof window.api.shell.openInFileManager>>
+  try {
+    result = await window.api.shell.openInFileManager(path, ownerHostId)
+  } catch {
+    showRevealLaunchFailedToast()
+    return
+  }
   if (result.ok) {
     return
   }
@@ -89,12 +101,14 @@ export async function revealInFileManager(path: string, owner: LocalPathOpenOwne
     showLocalPathOpenBlockedToast()
     return
   }
+  if (result.reason === 'launch-failed') {
+    showRevealLaunchFailedToast()
+    return
+  }
   toast.error(
-    result.reason === 'launch-failed'
-      ? translate('auto.lib.reveal.in.file.manager.launchFailed', 'Could not reveal the file.')
-      : translate(
-          'auto.lib.reveal.in.file.manager.notFound',
-          'File not found. It may have been moved or deleted.'
-        )
+    translate(
+      'auto.lib.reveal.in.file.manager.notFound',
+      'File not found. It may have been moved or deleted.'
+    )
   )
 }

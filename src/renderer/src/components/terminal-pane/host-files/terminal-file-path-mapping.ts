@@ -7,7 +7,12 @@ import {
 } from '@/runtime/files/workspace-file-host-routing'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
   parseWslUncPath,
   toWindowsWslPath,
@@ -24,6 +29,25 @@ export type TerminalFileContext = RuntimeFileOperationArgs & {
 export function shouldOpenTerminalFileWithSystemDefault(fileContext: TerminalFileContext): boolean {
   // Why: an unresolved owner has no connectionId either, which would otherwise read as local.
   return fileContext.sourceHostResolved && canClientOsOpenWorkspaceFile(fileContext)
+}
+
+/** A WSL runtime can proxy SSH, so the file owner must agree with the runtime. */
+export function getTerminalFileSystemOpenOwnerHostId(
+  fileContext: TerminalFileContext
+): ExecutionHostId | null {
+  if (!fileContext.sourceHostResolved) {
+    return null
+  }
+  if (fileContext.target.kind === 'local') {
+    return fileContext.connectionId ? null : LOCAL_EXECUTION_HOST_ID
+  }
+  if (!fileContext.worktreeId) {
+    return null
+  }
+  const owner = wslHostDefaultAppOwner(fileContext)
+  return owner && terminalFileSourceHost(useAppStore.getState(), fileContext) === owner
+    ? owner
+    : null
 }
 
 // Why its own module: resolving a link's host path must not load the open flow (worktree activation).

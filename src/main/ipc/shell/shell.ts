@@ -4,9 +4,6 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { isHtmlFilePath } from '#shared/file-links/html-file-url'
-import { escapeLiteralPercent } from '#shared/file-links/file-uri-path'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type {
   ShellOpenExternalEditorRequest,
@@ -26,14 +23,8 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
-import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
-import {
-  openInDefaultCodeEditor,
-  openPathInDefaultApp
-} from '../../external-editors/default-app-location-open'
-import { SYSTEM_OPEN_UNCONFIRMED } from '../../system-default-open-path'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
 import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
@@ -43,7 +34,7 @@ import {
   type ListRuntimeEnvironments
 } from './shell-editor-ssh-host'
 import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
-import { inspectLinkedFile } from './linked-file-inspection'
+import { openWithSystemDefault } from './shell-open-file-default-app'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
 import { openInFileManager } from './shell-file-manager-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
@@ -108,63 +99,6 @@ async function openInExternalEditor(
   }
 }
 
-/**
- * Open a linked file with the OS default app unless that would run it. Launchable binaries and
- * bundles are revealed; launchable text (scripts) opens only in a known editor and is
- * otherwise revealed, or with `textInEditor` left to the caller to show in Orca. Main decides; the
- * renderer only learns the outcome.
- */
-async function openWithSystemDefault(
-  core: ShellCorePort,
-  pathValue: string,
-  ownerHostId: unknown,
-  textInEditor: boolean,
-  location?: RuntimeFileOpenPosition,
-  htmlHash?: unknown
-): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
-  if (!target.ok) {
-    return 'failed'
-  }
-  try {
-    const action = await inspectLinkedFile(target.path)
-    if (action === 'view-as-text') {
-      if (textInEditor) {
-        return 'open-in-editor'
-      }
-      if (await openInDefaultCodeEditor(target.path, location)) {
-        return 'opened'
-      }
-    }
-    if (action !== 'open') {
-      return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
-    }
-    if (htmlHash !== undefined) {
-      if (
-        typeof htmlHash !== 'string' ||
-        !htmlHash.startsWith('#') ||
-        target.isDirectory ||
-        !isHtmlFilePath(target.path) ||
-        /\p{Cc}/u.test(decodeURIComponent(escapeLiteralPercent(htmlHash)))
-      ) {
-        return 'failed'
-      }
-      // The inspected path stays a filesystem path until the OS browser handoff.
-      const url = pathToFileURL(target.path)
-      url.hash = htmlHash
-      return (await openHtmlFragmentInSystemBrowser(url)) ? 'opened' : 'failed'
-    }
-    const errorMessage = await openPathInDefaultApp(target.path, location)
-    if (errorMessage === SYSTEM_OPEN_UNCONFIRMED) {
-      return 'unconfirmed'
-    }
-    return errorMessage.length === 0 ? 'opened' : 'failed'
-  } catch {
-    return 'failed'
-  }
-}
-
 export function registerShellHandlers(
   core: ShellCorePort,
   listRuntimeEnvironments: ListRuntimeEnvironments = listAppRuntimeEnvironments,
@@ -219,7 +153,7 @@ export function registerShellHandlers(
       filePath: string,
       ownerHostId: unknown,
       location?: RuntimeFileOpenPosition,
-      htmlHash?: unknown
+      options?: { directoryOnly?: boolean; htmlHash?: unknown }
     ): Promise<ShellOpenFilePathResult> => {
       const result = await openWithSystemDefault(
         core,
@@ -227,7 +161,7 @@ export function registerShellHandlers(
         ownerHostId,
         false,
         location,
-        htmlHash
+        options
       )
       return result === 'unconfirmed' ? null : result !== 'failed'
     }

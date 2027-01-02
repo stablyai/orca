@@ -33,7 +33,7 @@ export type ShellApi = {
     path: string,
     ownerHostId: ExecutionHostId,
     location?: RuntimeFileOpenPosition,
-    htmlHash?: string
+    options?: { directoryOnly?: boolean; htmlHash?: string }
   ) => Promise<ShellOpenFilePathResult>
   openFileUri: (uri: string, ownerHostId: ExecutionHostId) => Promise<ShellOpenFileResult>
   pathsExist?: (paths: string[]) => Promise<ShellPathExistence[]>

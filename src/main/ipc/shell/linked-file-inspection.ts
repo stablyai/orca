@@ -30,13 +30,19 @@ async function readHead(pathValue: string): Promise<Uint8Array> {
 }
 
 /** Classify the file a link points at, following symlinks. Fails closed: what cannot be inspected is revealed. */
-export async function inspectLinkedFile(pathValue: string): Promise<LinkedFileAction> {
+export async function inspectLinkedFile(
+  pathValue: string,
+  options?: { directoryOnly?: boolean }
+): Promise<LinkedFileAction | 'not-directory'> {
   try {
     const names = await symlinkChain(pathValue)
     // Some Windows volumes (RAM disks, certain network drives) refuse realpath; the walked chain still names the target.
     const resolved = await realpath(pathValue).catch(() => names.at(-1) ?? pathValue)
     names.push(resolved)
     const stats = await stat(resolved)
+    if (options?.directoryOnly && !stats.isDirectory()) {
+      return 'not-directory'
+    }
     return classifyLinkedFile({
       names,
       isFile: stats.isFile(),
@@ -45,6 +51,6 @@ export async function inspectLinkedFile(pathValue: string): Promise<LinkedFileAc
       head: stats.isFile() ? await readHead(resolved) : new Uint8Array()
     })
   } catch {
-    return 'reveal'
+    return options?.directoryOnly ? 'not-directory' : 'reveal'
   }
 }
