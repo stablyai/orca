@@ -53,22 +53,47 @@ export function PrepaidBalanceDetails({
               {formatPrepaidBalanceEntry(entry, locale)}
             </span>
           </div>
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
-          >
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
-                amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode, locale)
-              })}
-            </span>
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
-                amount: formatCurrencyAmount(entry.granted, entry.currencyCode, locale)
-              })}
-            </span>
-          </div>
+          {entry.toppedUp !== undefined && entry.granted !== undefined ? (
+            <div
+              className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
+            >
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
+                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode, locale)
+                })}
+              </span>
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
+                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode, locale)
+                })}
+              </span>
+            </div>
+          ) : null}
         </div>
       ))}
+      {balance.billing ? (
+        <div className={mutedClass}>
+          {t(
+            'auto.components.status.bar.prepaidBalance.weeklyBilling',
+            'Last 7 days (UTC) · {{spent}} cash spent · {{tokens}} billed tokens',
+            {
+              spent: formatCurrencyAmount(
+                balance.billing.spent,
+                balance.billing.currencyCode,
+                locale
+              ),
+              tokens: new Intl.NumberFormat(locale).format(balance.billing.tokens)
+            }
+          )}
+        </div>
+      ) : balance.billing === null ? (
+        <div className={mutedClass}>
+          {t(
+            'auto.components.status.bar.prepaidBalance.billingUnavailable',
+            'Billing usage unavailable'
+          )}
+        </div>
+      ) : null}
       {!balance.available ? (
         <div className={faintClass}>
           {t(
@@ -107,7 +132,10 @@ export function PrepaidBalanceRosterSummary({
           <span className="font-medium text-foreground">
             {formatPrepaidBalanceEntry(entry, locale)}
           </span>
-          {entry.granted > 0 && entry.toppedUp > 0 ? (
+          {entry.granted !== undefined &&
+          entry.toppedUp !== undefined &&
+          entry.granted > 0 &&
+          entry.toppedUp > 0 ? (
             <span className="text-muted-foreground">
               {t(
                 'auto.components.status.bar.prepaidBalance.splitShort',

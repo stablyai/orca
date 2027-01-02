@@ -320,6 +320,12 @@ export function getProviderUsageErrorMessage(
     )
   }
   if (p.provider === 'minimax' && p.usageMetadata?.failureKind === 'stale-token') {
+    if (p.usageMetadata.credentialSource === 'admin-api-key') {
+      return t(
+        'auto.components.status.bar.tooltip.minimax.expired.adminKey',
+        'MiniMax Admin Key was rejected. Update it in the Orca host environment.'
+      )
+    }
     return p.usageMetadata.credentialSource === 'api-key'
       ? t(
           'auto.components.status.bar.tooltip.minimax.expired.apiKey',

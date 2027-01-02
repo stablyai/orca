@@ -15,6 +15,7 @@ import {
   redactMiniMaxSecret,
   type MiniMaxFetchResponse
 } from './minimax-request-context'
+import { fetchMiniMaxBalance } from './minimax-balance'
 import { parseMiniMaxUsageResponse } from './minimax-fetcher-parse'
 import {
   makeMiniMaxError,
@@ -117,10 +118,31 @@ export async function fetchMiniMaxRateLimits(
   }
   const rawCookie = options.cookie?.trim() ?? ''
   const rawApiKey = options.apiKey?.trim() ?? ''
+  const isPayAsYouGo = rawApiKey.startsWith('sk-api-')
   const endpointMode: MiniMaxEndpoint = options.endpointMode ?? 'overseas'
-  const useApiKey = rawApiKey.length > 0
-
-  if (useApiKey) {
+  const adminKey = (
+    endpointMode === 'cn' ? process.env.MINIMAX_CN_ADMIN_API_KEY : process.env.MINIMAX_ADMIN_API_KEY
+  )?.trim()
+  if (adminKey && (isPayAsYouGo || (!rawApiKey && !rawCookie))) {
+    const adminBalance = await fetchMiniMaxBalance(adminKey, endpointMode, options.signal, 'admin')
+    if (
+      adminBalance.status === 'ok' ||
+      !isPayAsYouGo ||
+      options.signal?.aborted ||
+      adminBalance.usageMetadata?.failureKind === 'rate-limited'
+    ) {
+      return adminBalance
+    }
+    const balance = await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)
+    if (balance.prepaidBalance) {
+      balance.prepaidBalance.billing = null
+    }
+    return balance
+  }
+  if (isPayAsYouGo) {
+    return await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)
+  }
+  if (rawApiKey) {
     return await fetchMiniMaxWithApiKeyFlow({
       apiKey: rawApiKey,
       endpoint: options.endpoint ?? getMiniMaxEndpointUrl(endpointMode),

@@ -7361,6 +7361,7 @@
             "minimax": {
               "expired": {
                 "label": "登录已过期",
+                "adminKey": "MiniMax 管理员密钥被拒绝，请在运行 Orca 的主机环境中更新密钥。",
                 "apiKey": "MiniMax API 密钥已过期，请在设置中更换",
                 "cookie": "MiniMax 会话 Cookie 已过期，请在设置中更换"
               }

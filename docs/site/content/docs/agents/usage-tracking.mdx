@@ -47,6 +47,14 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 - Expanding the account list in the status bar's Claude account switcher, which fetches your other saved Claude accounts. The list opens expanded when an account needs sign-in.
 - Orca Mobile or the web client connecting to this host or refreshing usage, which also fetches your other saved Claude accounts.
 
+### MiniMax pay-as-you-go
+
+Select the MiniMax region that issued your key in **Settings → AI Provider Accounts → MiniMax**. A standard MiniMax API key (`sk-api-`) displays the workspace's available balance.
+
+To display balance, cash spend, and billed tokens for the previous seven complete UTC days, configure a MiniMax Admin Key in the environment of the Orca process that fetches usage. Use `MINIMAX_CN_ADMIN_API_KEY` for China or `MINIMAX_ADMIN_API_KEY` for Overseas. Orca uses the selected region's Admin Key when you save a standard API key or leave MiniMax usage credentials empty. Subscription API keys and session cookies continue to show plan quotas. MiniMax posts costs on a next-day schedule.
+
+If the Admin Key is rejected or its balance service is unavailable, a saved standard API key can still show the wallet balance. Billing usage remains unavailable until the Admin Key can read it again.
+
 ## Multi-account accounting
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.

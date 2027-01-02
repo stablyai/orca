@@ -46,7 +46,7 @@ export function makeMiniMaxError(
   error: string,
   failureKind: NonNullable<ProviderRateLimits['usageMetadata']>['failureKind'],
   // Localize credential-expiry guidance by source; raw errors remain English for logs.
-  credentialSource?: 'api-key' | 'session-cookie'
+  credentialSource?: 'admin-api-key' | 'api-key' | 'session-cookie'
 ): ProviderRateLimits {
   return {
     provider: 'minimax',

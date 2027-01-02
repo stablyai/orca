@@ -8291,6 +8291,7 @@
             "minimax": {
               "expired": {
                 "label": "Sign-in expired",
+                "adminKey": "MiniMax Admin Key was rejected. Update it in the Orca host environment.",
                 "apiKey": "MiniMax API key expired. Replace it in Settings.",
                 "cookie": "MiniMax session cookie expired. Replace it in Settings."
               }
@@ -8559,6 +8560,8 @@
             "currencyBalance": "Balance ({{currency}})",
             "toppedUp": "Topped up {{amount}}",
             "granted": "Granted {{amount}}",
+            "billingUnavailable": "Billing usage unavailable",
+            "weeklyBilling": "Last 7 days (UTC) · {{spent}} cash spent · {{tokens}} billed tokens",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
           },

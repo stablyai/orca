@@ -250,6 +250,7 @@ export async function fetchMiniMaxWithApiKey(args: {
   apiKey: string
   endpoint: string
   signal: AbortSignal
+  redirect?: RequestRedirect
 }): Promise<MiniMaxFetchResponse> {
   // Use Electron's URL stack for bearer and cookie requests; Node TLS differs on CN routes.
   const headers: Record<string, string> = {
@@ -259,7 +260,8 @@ export async function fetchMiniMaxWithApiKey(args: {
   const response = await getRateLimitHttpClient().fetch(args.endpoint, {
     method: 'GET',
     headers,
-    signal: args.signal
+    signal: args.signal,
+    redirect: args.redirect
   })
   return {
     response,

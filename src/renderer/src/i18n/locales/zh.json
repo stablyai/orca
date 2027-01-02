@@ -6913,6 +6913,7 @@
             "minimax": {
               "expired": {
                 "label": "登录已过期",
+                "adminKey": "MiniMax 管理员密钥被拒绝，请在运行 Orca 的主机环境中更新密钥。",
                 "apiKey": "MiniMax API 密钥已过期，请在设置中更换",
                 "cookie": "MiniMax 会话 Cookie 已过期，请在设置中更换"
               }
@@ -7205,6 +7206,8 @@
             "currencyBalance": "余额（{{currency}}）",
             "toppedUp": "充值余额 {{amount}}",
             "granted": "赠金余额 {{amount}}",
+            "billingUnavailable": "暂时无法读取账单用量",
+            "weeklyBilling": "过去 7 天（UTC）· 现金支出 {{spent}} · 计费 Token {{tokens}}",
             "splitShort": "（充值 {{toppedUp}} · 赠金 {{granted}}）",
             "insufficientShort": "余额不足"
           },

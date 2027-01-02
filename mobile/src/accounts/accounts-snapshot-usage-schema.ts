@@ -74,8 +74,8 @@ const PrepaidBalanceEntrySchema = z
   .object({
     currencyCode: z.string().min(1),
     total: z.number().finite(),
-    granted: z.number().finite(),
-    toppedUp: z.number().finite()
+    granted: z.number().finite().optional(),
+    toppedUp: z.number().finite().optional()
   })
   .passthrough()
 

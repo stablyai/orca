@@ -10233,6 +10233,7 @@
             "minimax": {
               "expired": {
                 "label": "Sign-in expired",
+                "adminKey": "MiniMax Admin Key was rejected. Update it in the Orca host environment.",
                 "apiKey": "MiniMax API key expired. Replace it in Settings.",
                 "cookie": "MiniMax session cookie expired. Replace it in Settings."
               }
