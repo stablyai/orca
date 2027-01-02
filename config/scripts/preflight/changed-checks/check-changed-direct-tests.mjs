@@ -50,6 +50,19 @@ function importerPattern(files) {
   return `['"/](${[...names].join('|')})(\\.[cm]?[jt]sx?)?['"]`
 }
 
+// These aliases belong to mobile/vitest.config.ts, not the desktop import graph.
+function testImportPath(testFile, specifier) {
+  if (testFile.startsWith('mobile/')) {
+    if (specifier.startsWith('@orca/test-host/')) {
+      return `src/${specifier.slice('@orca/test-host/'.length)}`
+    }
+    if (specifier.startsWith('@orca/test-mobile/')) {
+      return `mobile/src/${specifier.slice('@orca/test-mobile/'.length)}`
+    }
+  }
+  return sourceImportPath(testFile, specifier)
+}
+
 /** Test files whose own imports or mocks name one of `changed` (one hop, no transitive fan-out). */
 function selectImportingTests(root, changed, candidates) {
   const keys = new Set(changed.map(moduleKey))
@@ -57,7 +70,7 @@ function selectImportingTests(root, changed, candidates) {
   for (const testFile of candidates) {
     const source = readFileSync(path.join(root, testFile), 'utf8')
     for (const match of source.matchAll(SPECIFIER)) {
-      const resolved = sourceImportPath(testFile, match[1])
+      const resolved = testImportPath(testFile, match[1])
       if (resolved && keys.has(moduleKey(resolved))) {
         selected.push(testFile)
         break
