@@ -1,4 +1,5 @@
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { SETUP_SUCCESS_EXIT_CODE } from '#shared/agent-launch/startup/setup-runner-command'
 import { createSetupCompletionScanner } from '../../orchestration/workers/launch/setup-completion-signal'
 
 export type SetupTerminalCompletionHost = {
@@ -104,7 +105,9 @@ export class SetupTerminalCompletion {
                 completionToken !== undefined &&
                 (cause === 'operator_close' || cause === 'signaled')
               // Why recorded: a wait hides an unproven code, and that alone must not fail Setup.
-              finish(cutShort ? null : this.host.readRecordedExitCode(ptyId))
+              const exitCode = this.host.readRecordedExitCode(ptyId)
+              // The auto-close exit can beat the completion marker, and only follows a successful setup.
+              finish(exitCode === SETUP_SUCCESS_EXIT_CODE ? 0 : cutShort ? null : exitCode)
             }
           })
           .catch(fail)
