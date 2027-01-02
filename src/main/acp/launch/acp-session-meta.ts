@@ -50,7 +50,8 @@ export function acpSessionOpenFields(
   },
   resolvedMeta: Readonly<Record<string, unknown>> | undefined,
   sessionMetaRefused: boolean,
-  resume: boolean
+  resume: boolean,
+  permissionMeta?: Readonly<Record<string, unknown>>
 ): { _meta?: Record<string, unknown>; additionalDirectories?: string[] } {
   const launchMeta = sessionMetaRefused
     ? undefined
@@ -59,7 +60,7 @@ export function acpSessionOpenFields(
       : launch.sessionMeta
   const openResolvedMeta = resume ? withoutAntigravitySystemPrompt(resolvedMeta) : resolvedMeta
   return {
-    ...acpSessionStartMeta(launch.spec, openResolvedMeta, launchMeta),
+    ...acpSessionStartMeta(launch.spec, permissionMeta, openResolvedMeta, launchMeta),
     ...(!sessionMetaRefused && launch.additionalDirectories?.length
       ? { additionalDirectories: [...launch.additionalDirectories] }
       : {})

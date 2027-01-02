@@ -1,20 +1,50 @@
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
+import { jsonRpcResultOf } from '../../provider-relay/relayed-json-rpc-lines'
+import { InitializeResponseSchema } from '../generated/acp-protocol.generated'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import {
+  acpInitializedAgentVersion,
+  acpLaunchGrantArgs,
+  acpLaunchPermission,
+  hasAcpAutoPermissionVersion
+} from '../launch/acp-launch-permission-modes'
 
-type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
+type Spec = Pick<
+  AcpLaunchSpec,
+  'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'sessionAutoPermission'
+>
 
 const FULL_ACCESS_NOTE = 'full-access'
 const FULL_ACCESS_ENV_NOTE = 'full-access-env'
+const AUTO_NOTE = 'auto'
+const AUTO_PENDING_NOTE = 'auto-pending'
+const OWN_NOTE = 'own'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
  *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
-  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+export const acpLaunchNote = (
+  fullAccess: boolean,
+  toolsKey = '',
+  envGrant = false,
+  sessionPermission: false | 'confirmed' | 'pending' | 'own' = false
+): string =>
+  `${
+    fullAccess
+      ? envGrant
+        ? FULL_ACCESS_ENV_NOTE
+        : FULL_ACCESS_NOTE
+      : sessionPermission === 'confirmed'
+        ? AUTO_NOTE
+        : sessionPermission === 'pending'
+          ? AUTO_PENDING_NOTE
+          : sessionPermission === 'own'
+            ? OWN_NOTE
+            : ASK_NOTE
+  }${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -52,7 +82,12 @@ async function keptLaunchFullAccess(
   if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
     return true
   }
-  if (access === ASK_NOTE) {
+  if (
+    access === ASK_NOTE ||
+    access === AUTO_NOTE ||
+    access === AUTO_PENDING_NOTE ||
+    access === OWN_NOTE
+  ) {
     return false
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
@@ -61,6 +96,20 @@ async function keptLaunchFullAccess(
   }
   const args = new Set(commandLine.split(/[\0\s]+/))
   return flags.every((flag) => args.has(flag))
+}
+
+function keptAutoConfirmedByInitialize(
+  initializeLine: string | null | undefined,
+  minimumVersion: string
+): boolean {
+  if (!initializeLine) {
+    return false
+  }
+  const parsed = InitializeResponseSchema.safeParse(jsonRpcResultOf(initializeLine))
+  return (
+    parsed.success &&
+    hasAcpAutoPermissionVersion(acpInitializedAgentVersion(parsed.data), minimumVersion)
+  )
 }
 
 /**
@@ -72,21 +121,45 @@ export async function keptAcpLaunchPermission(
   spec: Spec,
   relayed: {
     reattached: boolean
-    child: { pid: number; attachResult?: { launchNote?: string } | null }
+    child: {
+      pid: number
+      attachResult?: { launchNote?: string } | null
+      initializeLine?: string | null
+    }
   } | null,
   launch: { fullAccess: boolean },
   acquire: { permissionMode?: AgentChatPermissionChoice },
   readCommandLine = (pid: number) => readProcessCommandLine(pid, process.platform)
 ) {
+  const note = relayed?.child.attachResult?.launchNote
+  const access = note?.split(TOOLS_KEY)[0]
+  if (
+    relayed?.reattached &&
+    spec.sessionAutoPermission !== undefined &&
+    (access === AUTO_NOTE ||
+      (access === AUTO_PENDING_NOTE &&
+        keptAutoConfirmedByInitialize(
+          relayed.child.initializeLine,
+          spec.sessionAutoPermission.minimumVersion
+        )))
+  ) {
+    return acpLaunchPermission(spec, false, 'auto')
+  }
+  if (relayed?.reattached && spec.sessionAutoPermission !== undefined && access === OWN_NOTE) {
+    return acpLaunchPermission(spec, false, 'own')
+  }
   const kept = relayed?.reattached
-    ? await keptLaunchFullAccess(
-        spec,
-        relayed.child.pid,
-        relayed.child.attachResult?.launchNote,
-        readCommandLine
-      )
+    ? await keptLaunchFullAccess(spec, relayed.child.pid, note, readCommandLine)
     : null
   const permission = acquire.permissionMode
+  if (
+    relayed?.reattached &&
+    spec.sessionAutoPermission !== undefined &&
+    kept !== true &&
+    (permission === 'auto' || permission === 'own')
+  ) {
+    return acpLaunchPermission(spec, false, 'ask')
+  }
   const downgraded =
     permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
       ? 'ask'

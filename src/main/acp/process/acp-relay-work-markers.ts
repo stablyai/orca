@@ -36,6 +36,9 @@ const acpRelayAgent = (agent: string): string => `acp:${agent}`
 // Distinct tag for env-granted full-access relays so older builds retire them on rollback instead of reusing under Ask.
 const acpEnvGrantRelayAgent = (agent: string): string => `acp-env-grant:${agent}`
 
+// Distinct tag for session-meta Auto relays so older builds retire them on rollback instead of reusing under Ask.
+const acpAutoRelayAgent = (agent: string): string => `acp-auto:${agent}`
+
 /** Each ACP agent this build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
   if (acpSpecRelays(spec)) {
@@ -45,6 +48,9 @@ export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
     registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), options)
     if (spec.fullAccessEnv !== undefined) {
       registerReattachableProviderRelayAgent(acpEnvGrantRelayAgent(spec.agent), options)
+    }
+    if (spec.sessionAutoPermission !== undefined) {
+      registerReattachableProviderRelayAgent(acpAutoRelayAgent(spec.agent), options)
     }
   }
 }
@@ -174,9 +180,17 @@ const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
  * the background tasks and subagents the agent reports: a call's final update ends a task keyed by
  * its call id, and Grok's and OpenCode's own task and subagent lines open and close the others.
  */
-export function acpRelayWorkMarkers(agent: string, envGrant = false): ProviderRelayWorkMarkers {
+export function acpRelayWorkMarkers(
+  agent: string,
+  envGrant = false,
+  autoGrant = false
+): ProviderRelayWorkMarkers {
   return {
-    agent: envGrant ? acpEnvGrantRelayAgent(agent) : acpRelayAgent(agent),
+    agent: envGrant
+      ? acpEnvGrantRelayAgent(agent)
+      : autoGrant
+        ? acpAutoRelayAgent(agent)
+        : acpRelayAgent(agent),
     markers: [...CALL_END_MARKERS, ...(DIALECT_MARKERS.get(agent) ?? [])],
     requests: PROMPT_REQUESTS
   }

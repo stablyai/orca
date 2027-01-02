@@ -1,6 +1,8 @@
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
 import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { hasAcpAutoPermissionVersion } from '../launch/acp-launch-permission-modes'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -73,15 +75,29 @@ export function acpKeptLaunchStale(
 }
 
 export function acpRelayLaunchIdentity(
-  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
-  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
-  launchAccountKey?: string
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv' | 'sessionAutoPermission'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey' | 'version'>,
+  launchAccountKey?: string,
+  permissionMode?: AgentChatPermissionChoice
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  const sessionAuto = !launch.fullAccess ? spec.sessionAutoPermission : undefined
+  const autoGrant =
+    sessionAuto !== undefined && (permissionMode === 'auto' || permissionMode === 'own')
+  const sessionPermission =
+    sessionAuto === undefined
+      ? false
+      : permissionMode === 'auto'
+        ? hasAcpAutoPermissionVersion(launch.version, sessionAuto.minimumVersion)
+          ? 'confirmed'
+          : 'pending'
+        : permissionMode === 'own'
+          ? 'own'
+          : false
   return {
-    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    markers: acpRelayWorkMarkers(spec.agent, envGrant, autoGrant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, sessionPermission),
       launchAccountKey
     )
   }
@@ -100,6 +116,7 @@ export async function launchRelayedAcpAgent(
     abandoned: () => boolean
     assertRestart?: () => void
     launchAccountKey?: string
+    permissionMode?: AgentChatPermissionChoice
   },
   /** `resume`: the session the chat reopens; a kept agent running another one can't carry on. */
   launch: Pick<
@@ -117,6 +134,7 @@ export async function launchRelayedAcpAgent(
     | 'botScopedMcp'
     | 'hostMcpConfigAbsent'
     | 'kept'
+    | 'version'
   >,
   processLaunch: ProviderProcessLaunch
 ): Promise<AcpRelayedProcess | null> {
@@ -140,7 +158,12 @@ export async function launchRelayedAcpAgent(
     Boolean(spec.dialect.childSessionStop),
     spec.dialect.messageRowId
   )
-  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
+  const { markers, note } = acpRelayLaunchIdentity(
+    launch.spec,
+    launch,
+    input.launchAccountKey,
+    input.permissionMode
+  )
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
     markers: { ...markers, ackFloor, continuation },

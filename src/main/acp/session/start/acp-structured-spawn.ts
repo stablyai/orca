@@ -112,7 +112,12 @@ export async function spawnAcpStructuredConnection(input: {
       const shared = acpSharedToolLaunch(toolLaunch, { sessionId })
       const relayed = await shared.relay((kept) =>
         launchRelayedAcpAgent(
-          { ...input, assertRestart, launchAccountKey: sharedLaunchAccountKey(launch) },
+          {
+            ...input,
+            permissionMode: run.permissionMode,
+            assertRestart,
+            launchAccountKey: sharedLaunchAccountKey(launch)
+          },
           kept,
           processLaunch
         )
@@ -274,7 +279,14 @@ export async function spawnAcpStructuredConnection(input: {
               )
             }
             if (!spec.permissionModeConfig) {
-              input.options.applied.set('permissionMode', fullAccess ? 'full-access' : 'ask')
+              input.options.applied.set(
+                'permissionMode',
+                launchPermission.permission === 'auto' && spec.sessionAutoPermission
+                  ? 'auto'
+                  : fullAccess
+                    ? 'full-access'
+                    : 'ask'
+              )
             }
             // From here, cancellation closes this connection even before exit is proven.
             try {
