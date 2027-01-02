@@ -15,19 +15,25 @@ it('ends the first wait when the backend port is lost, then takes the renewed an
     pairingRevision: undefined
   }
   const read = () => availability.readHostStructuredAgentAvailability('local', null, undefined)
+  const listener = vi.fn()
+  const stopListening = availability.subscribeHostStructuredAgentAvailability(listener)
   const release = availability.acquireHostStructuredAgentAvailability(owner)
   const handlers: RuntimeRpcSubscriptionHandlers = subscribe.mock.calls[0]![3]
   expect(read()).toEqual({ state: 'pending' })
 
   handlers.onLost?.()
   expect(read()).toEqual({ state: 'unavailable' })
+  expect(listener).toHaveBeenCalledTimes(1)
   await availability.firstHostStructuredAgentAvailability(owner)
   expect(unsubscribe).not.toHaveBeenCalled()
 
   handlers.onEvent({ type: 'availability', agents: [{ agent: 'codex', state: 'available' }] })
   const received = read()
-  expect(received.state).toBe('received')
+  expect(received.state === 'received' && received.byAgent.has('codex')).toBe(true)
+  expect(listener).toHaveBeenCalledTimes(2)
   handlers.onLost?.()
   expect(read()).toBe(received)
+  expect(listener).toHaveBeenCalledTimes(2)
+  stopListening()
   release()
 })
