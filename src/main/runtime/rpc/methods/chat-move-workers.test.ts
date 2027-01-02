@@ -7,12 +7,14 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import { cancelWorkerStartWait } from './orchestration/worker/start/readiness/worker-start-waits'
 import { botChat } from './orchestration/federation/sending-bot-turn.test-fixture'
 import { ensureRemoteDispatchRecord } from '../../orchestration/db/remote-owned/remote-dispatch-identity'
 import { openRemoteRunLink } from '../../orchestration/db/remote-owned/remote-run-links'
 import { hasRunningWorkers } from './chat-move-check'
 import {
   createWorkerReleaseFixture,
+  isStartReceipt,
   workerIncarnation,
   workerPaneKey,
   type WorkerReleaseFixture
@@ -27,9 +29,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   fixture = createWorkerReleaseFixture()
   dispatchId = (await fixture.startWorker()).dispatchId
-  fixture.db.db
-    .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
-    .run(CHAT, dispatchId)
+  startedByChat()
 })
 afterEach(() => {
   setStructuredAgentSessionHost(null)
@@ -38,6 +38,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+const startedByChat = () =>
+  fixture.db.db.prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ?').run(CHAT)
 const agentIs = (presence: 'live' | 'exited' | 'unverifiable' | null, inFront: boolean) => {
   const { agents } = fixture.runtime.parts
   vi.spyOn(agents, 'checkTerminalAgentPresence').mockResolvedValue(presence)
@@ -178,5 +180,47 @@ it('holds a bot for a worker in a chat whose agent runs or is just starting', as
 // Nobody would wake it, so the wait would never end.
 it('lets a bot go from a worker in a chat that was put to rest', async () => {
   chatWorkerIs('resting')
+  expect(await holds()).toBe(false)
+})
+
+/** A second worker, whose start outlasts its caller, as one behind a long Setup does. */
+async function startSlowWorker() {
+  const { db, runtime, activeRunId, call } = fixture
+  const caller = Promise.withResolvers<never>()
+  vi.mocked(runtime.parts.input.waitForTerminal)
+    .mockReturnValueOnce(caller.promise)
+    .mockReturnValue(new Promise(() => {}))
+  const task = db.tasks.createTask({ spec: 'slow', runId: activeRunId })
+  const receipt = call('orchestration.workerStart', {
+    task: task.id,
+    from: 'term_coord',
+    agent: 'codex'
+  })
+  await vi.waitFor(() => expect(runtime.parts.input.waitForTerminal).toHaveBeenCalledTimes(2))
+  startedByChat()
+  return { receipt, callerGivesUp: () => caller.reject(new Error('timeout')) }
+}
+
+// Its agent would come up after the bot had gone.
+it('holds a bot for a worker that is still being brought up, until that ends', async () => {
+  agentIs(null, false)
+  expect(await holds()).toBe(false)
+  const { receipt, callerGivesUp } = await startSlowWorker()
+  expect(await holds()).toBe(true)
+  callerGivesUp()
+  const started = await receipt
+  expect(started).toMatchObject({ state: 'starting' })
+  expect(await holds()).toBe(true)
+  cancelWorkerStartWait(isStartReceipt(started) ? started.dispatchId : '')
+  expect(await holds()).toBe(false)
+})
+
+it('lets a bot go from a start that a restart broke off', async () => {
+  agentIs(null, false)
+  fixture.db.db
+    .prepare(
+      "UPDATE worker_dispatches SET state = 'starting', stage = 'awaiting_agent' WHERE dispatch_id = ?"
+    )
+    .run(dispatchId)
   expect(await holds()).toBe(false)
 })

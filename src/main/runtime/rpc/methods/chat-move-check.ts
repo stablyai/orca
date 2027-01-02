@@ -7,6 +7,7 @@ import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-works
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group-member-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { readDispatchWorkers } from './orchestration/worker/session-workers-method'
+import { isWorkerStarting } from './orchestration/worker/start/readiness/worker-start-waits'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   observeStructuredSession,
@@ -121,8 +122,8 @@ export async function sourceRefusal(
   return null
 }
 
-/** Whether a worker that one of these chats started runs on this computer and its agent is there now, however
- *  long it was silent. Any other could hold a bot here for ever. */
+/** Whether a worker that one of these chats started runs on this computer: it is being brought up, or its agent
+ *  is there now, however long it was silent. Any other could hold a bot here for ever. */
 export async function hasRunningWorkers(
   { runtime }: Pick<RpcContext, 'runtime'>,
   roots: string[],
@@ -138,8 +139,15 @@ export async function hasRunningWorkers(
   )
   const { agents } = runtime.parts
   const isThere = async (worker: (typeof workers)[number]) => {
-    const { state, host, chatSessionId, address, startedAt } = worker
-    if (host !== 'local' || (state !== 'working' && state !== 'unverifiable') || !address) {
+    const { dispatchId, state, host, chatSessionId, address, startedAt } = worker
+    if (host !== 'local' || (state !== 'working' && state !== 'unverifiable')) {
+      return false
+    }
+    // Its Setup can run for minutes before there is an agent.
+    if (isWorkerStarting(dispatchId)) {
+      return true
+    }
+    if (!address) {
       return false
     }
     if (chatSessionId) {
