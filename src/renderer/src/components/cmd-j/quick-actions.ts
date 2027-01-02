@@ -234,13 +234,18 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
   {
     id: CREATE_WORKSPACE_QUICK_ACTION_ID,
     kind: 'action',
-    title: translate('auto.components.cmd.j.quick.actions.52ac9da671', 'Create Worktree'),
+    title: translate(
+      'auto.components.NewWorkspaceComposerModal.createWorkspace',
+      'Create workspace'
+    ),
     description: translate(
-      'auto.components.cmd.j.quick.actions.0b1f25f796',
-      'Start a new worktree.'
+      'auto.components.LinearItemDrawer.startNewWorkspace',
+      'Start new workspace'
     ),
     icon: FolderPlus,
     verbKeywords: [
+      translate('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace'),
+      translate('startPage.newWorkspace', 'New workspace'),
       translate('auto.components.cmd.j.quick.actions.verbs.createWorktree', 'create worktree'),
       translate('auto.components.cmd.j.quick.actions.verbs.addWorktree', 'add worktree'),
       translate('auto.components.cmd.j.quick.actions.verbs.newWorktree', 'new worktree')
