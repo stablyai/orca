@@ -21,14 +21,14 @@ export type WslMovePauseFacts = {
   otherDaemon?: WslMoveOtherDaemon
 }
 
-const FACT_NAMES: Record<keyof WslMovePauseFacts, true> = {
-  pauseReason: true,
-  liveTerminal: true,
-  terminalStopCause: true,
-  missingWorkspaceReason: true,
-  terminalNames: true,
-  windowTitle: true,
-  otherDaemon: true
+const FACT_NAMES: { [Name in keyof WslMovePauseFacts]-?: Name } = {
+  pauseReason: 'pauseReason',
+  liveTerminal: 'liveTerminal',
+  terminalStopCause: 'terminalStopCause',
+  missingWorkspaceReason: 'missingWorkspaceReason',
+  terminalNames: 'terminalNames',
+  windowTitle: 'windowTitle',
+  otherDaemon: 'otherDaemon'
 }
 
 /** Only the pause facts of `source`, without the empty ones. */
@@ -39,8 +39,8 @@ export function wslMovePauseFacts(source: WslMovePauseFacts): WslMovePauseFacts 
       facts[name] = source[name]
     }
   }
-  for (const name in FACT_NAMES) {
-    keep(name as keyof WslMovePauseFacts)
+  for (const name of Object.values(FACT_NAMES)) {
+    keep(name)
   }
   return facts
 }
