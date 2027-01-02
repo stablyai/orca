@@ -7,11 +7,11 @@ import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provi
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import type { JiraSlice } from './jira-slice-contract'
 
-// Mirrors the failed status read so cards leave "Checking" and show disconnected.
+// Mirrors the failed status read so cards leave "Checking".
 function settleFailedJiraStatusCheck(set: AppStoreSet, get: AppStoreGet): void {
   const state = get()
   const contextKey = getProviderRuntimeContextKey(state.settings)
-  if (state.jiraStatusContextKey !== contextKey || state.jiraStatus.connected) {
+  if (state.jiraStatusContextKey !== contextKey) {
     set(jiraStatusUpdate(state, contextKey, { connected: false, viewer: null }))
   } else if (!state.jiraStatusChecked) {
     set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })

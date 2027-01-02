@@ -90,7 +90,8 @@ export function createJiraConnectionActions(
         ) {
           return
         }
-        if (get().jiraStatusContextKey !== contextKey || get().jiraStatus.connected) {
+        // A lost reply is not a sign-out, so keep what this host last reported.
+        if (get().jiraStatusContextKey !== contextKey) {
           set((state) => jiraStatusUpdate(state, contextKey, { connected: false, viewer: null }))
         } else if (!get().jiraStatusChecked) {
           set({ jiraStatusChecked: true, jiraStatusContextKey: contextKey })
