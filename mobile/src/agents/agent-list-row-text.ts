@@ -68,11 +68,11 @@ export function agentListPreview(
 /** Search covers what the row shows plus the prompt. */
 export function agentListEntryMatches(
   entry: HomeAgentEntry,
-  query: ComposedSearchQuery,
+  words: readonly ComposedSearchQuery[],
   hostId?: string | null
 ): boolean {
   const { agent } = entry
-  return [
+  const fields = [
     agentListTitle(agent, hostId),
     agent.activity?.listed === true ? agent.activity.title : null,
     entry.workspaceName,
@@ -81,7 +81,6 @@ export function agentListEntryMatches(
     formatMobileAgentTypeLabel(agent.agentType, hostId),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some(
-    (field) => typeof field === 'string' && includesComposedSearchText(foldSearchText(field), query)
-  )
+  ].flatMap((field) => (typeof field === 'string' ? [foldSearchText(field)] : []))
+  return words.every((word) => fields.some((field) => includesComposedSearchText(field, word)))
 }
