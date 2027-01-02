@@ -37,6 +37,7 @@ export const McpListIssues = lazyZodSchema(() =>
       createdAt: OptionalString,
       updatedAt: OptionalString,
       includeArchived: z.boolean().optional(),
+      relations: z.boolean().optional(),
       workspaceId: OptionalString
     })
     .strict()

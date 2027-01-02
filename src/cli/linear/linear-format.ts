@@ -154,7 +154,7 @@ export function formatLinearMcpIssueList(result: LinearMcpIssueListResult): stri
     return 'No Linear issues found.'
   }
   return appendLinearListTruncation(
-    result.issues.map(formatSearchRow).join('\n'),
+    result.issues.map((issue) => formatSearchRow(issue) + formatListedRelations(issue)).join('\n'),
     result.issues.length,
     result.truncated ?? result.meta.hasMore
   )
@@ -288,6 +288,20 @@ function formatSearchRow(issue: LinearSearchIssueSummary): string {
   const state = safe(issue.state?.name ?? 'unknown')
   const assignee = safe(issue.assignee?.displayName ?? 'unassigned')
   return `${padEndToTerminalWidth(safe(issue.identifier), 10)} ${padEndToTerminalWidth(state, 14)} ${padEndToTerminalWidth(assignee, 18)} ${safe(issue.title)}`
+}
+
+function formatListedRelations(issue: LinearMcpIssueListResult['issues'][number]): string {
+  const links = (issue.relations ?? []).map(
+    (relation) =>
+      `${relation.relationship} ${safe(relation.relatedIssue?.identifier ?? 'unknown issue')}`
+  )
+  if (issue.relationsMeta?.hasMore) {
+    // `linear issue` text prints only a relation count, and two workspaces can share an identifier.
+    links.push(
+      `more: orca linear issue ${safe(issue.identifier)} --workspace ${safe(issue.workspace.id)} --relations --json`
+    )
+  }
+  return links.length > 0 ? `\n  ${links.join(', ')}` : ''
 }
 
 function formatPriority(priority: number | null | undefined): string {

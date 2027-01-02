@@ -102,17 +102,19 @@ export type RawRelationNode = {
   relatedIssue?: RawIssue | null
 }
 
-export type RawRelationsResponse = {
-  issue?: {
-    relations?: {
-      nodes?: RawRelationNode[]
-      pageInfo?: RawPageInfo
-    } | null
-    inverseRelations?: {
-      nodes?: RawRelationNode[]
-      pageInfo?: RawPageInfo
-    } | null
+export type RawIssueRelations = {
+  relations?: {
+    nodes?: RawRelationNode[]
+    pageInfo?: RawPageInfo
   } | null
+  inverseRelations?: {
+    nodes?: RawRelationNode[]
+    pageInfo?: RawPageInfo
+  } | null
+}
+
+export type RawRelationsResponse = {
+  issue?: RawIssueRelations | null
 }
 
 const ISSUE_CORE_FIELDS = `

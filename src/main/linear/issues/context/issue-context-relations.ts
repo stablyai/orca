@@ -2,15 +2,53 @@ import type { LinearCollectionMeta, LinearIssueRelation } from '#shared/linear/a
 import { LINEAR_RELATIONS_CAP } from '#shared/linear/agent-access'
 import type { ResolvedIssue } from './issue-context-resolution'
 import { getRequiredEntry, withLinearRead } from './issue-context-resolution'
-import { readConnectionPages } from './linear-connection-pages'
+import { linearConnectionHasNextPage, readConnectionPages } from './linear-connection-pages'
 import {
   INVERSE_RELATIONS_QUERY,
   RELATIONS_QUERY,
   collectionMeta,
   type RawIssue,
+  type RawIssueRelations,
   type RawRelationNode,
   type RawRelationsResponse
 } from './issue-context-graphql'
+
+const LISTED_RELATIONS_PER_DIRECTION = 8
+// By Linear's docs, 25 issues with these links cost 3,000 to 6,000 points and 50 could cost 12,100; the query limit is 10,000.
+export const LISTED_RELATIONS_ISSUE_PAGE_SIZE = 25
+
+export const LISTED_RELATION_FIELDS = `
+  relations(first: ${LISTED_RELATIONS_PER_DIRECTION}) {
+    nodes { id type relatedIssue { id identifier title url } }
+    pageInfo { hasNextPage }
+  }
+  inverseRelations(first: ${LISTED_RELATIONS_PER_DIRECTION}) {
+    nodes { id type issue { id identifier title url } }
+    pageInfo { hasNextPage }
+  }
+`
+
+export function mapListedRelations(issue: RawIssueRelations): {
+  relations: LinearIssueRelation[]
+  relationsMeta: LinearCollectionMeta
+} {
+  const relations = [
+    ...(issue.relations?.nodes ?? []).map((node) =>
+      mapRelation(node, 'outbound', node.relatedIssue)
+    ),
+    ...(issue.inverseRelations?.nodes ?? []).map((node) => mapRelation(node, 'inbound', node.issue))
+  ]
+  const outboundHasMore = linearConnectionHasNextPage(issue.relations)
+  const inboundHasMore = linearConnectionHasNextPage(issue.inverseRelations)
+  return {
+    relations,
+    relationsMeta: collectionMeta(
+      relations.length,
+      LISTED_RELATIONS_PER_DIRECTION * 2,
+      outboundHasMore || inboundHasMore
+    )
+  }
+}
 
 export async function readIssueRelations(
   resolved: ResolvedIssue

@@ -58,7 +58,8 @@ const MCP_ISSUE_LIST_KEYS = [
   'priority',
   'createdAt',
   'updatedAt',
-  'includeArchived'
+  'includeArchived',
+  'relations'
 ] as const
 
 function isMcpIssueListRequest(

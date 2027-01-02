@@ -133,12 +133,12 @@ function repoNamesFromText(output: string): string[] | undefined {
   return names
 }
 
-/** `orca linear list-issues` prints one issue per line, then `truncated: showing N` at its limit. */
+/** `orca linear list-issues` prints one issue per line, any `--relations` links indented below it, then `truncated: showing N` at its limit. */
 function issueCountFromText(output: string): Partial<FirstLookRow> {
   if (output.startsWith('No Linear issues found.')) {
     return { count: 0 }
   }
-  const rows = lines(output)
+  const rows = output.split('\n').filter((line) => /^\S/.test(line))
   const count = rows.filter((line) => !LIST_TRUNCATED.test(line)).length
   return rows.length > count ? { count, more: true } : { count }
 }
