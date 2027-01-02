@@ -288,7 +288,11 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
 
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
-  const { setup, notices: paneNotices } = useNativeChatStructuredPaneNotices({
+  const {
+    setup,
+    notices: paneNotices,
+    setupFailure
+  } = useNativeChatStructuredPaneNotices({
     props: activeProps,
     ownerWorktreeId,
     provisionalLaunch,
@@ -307,6 +311,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostSendGate,
     hostNotice,
     kickoffSignIn: bot.signInOwed,
+    firstScreen: bot.kickoff.firstScreen,
     fork: forks.fork
   })
   const notices = useWithEndedChatShares(
@@ -406,7 +411,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     runtimeContext={imageRuntimeContext}
                                     executionHostId={executionHostId}
                                     deliveryNotices={deliveryNotices}
-                                    {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                    {...{
+                                      turnBot,
+                                      botHome: bot.kickoff,
+                                      setupFailure,
+                                      timedRows,
+                                      transport
+                                    }}
                                     workflowAgents={subagents.workflowAgents}
                                     workerChip={<NativeChatWorkerChipSlot />}
                                   />

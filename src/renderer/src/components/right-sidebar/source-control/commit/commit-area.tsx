@@ -19,6 +19,7 @@ import {
   isCommitGloballyBusy,
   isCommitMessageFieldDisabled
 } from '#shared/source-control/decisions/source-control-commit-eligibility'
+import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
 import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
@@ -45,6 +46,90 @@ const PRIMARY_ICONS: Partial<
   create_pr: GitPullRequestArrow
 }
 
+/** Spin the primary only for its matching operation; Fetch uses the chevron. */
+function primaryActionSpins(action: PrimaryAction, progress: CommitAreaProps['progress']): boolean {
+  switch (action.kind) {
+    case 'create_pr':
+    case 'create_pr_intent':
+      return progress.isCreatingPr
+    case 'commit':
+      return progress.isCommitting
+    case 'stage':
+      return progress.isStaging
+    case 'push':
+    case 'publish':
+    case 'pull':
+    case 'sync': {
+      const running = progress.inFlightRemoteOpKind
+      const isOwnOperation =
+        action.kind === running || (action.kind === 'push' && running === 'force_push')
+      return (
+        progress.isRemoteOperationActive && isOwnOperation && !action.isWaitingForRemoteOperation
+      )
+    }
+  }
+}
+
+/** The notices under the composer that describe the message field, as an aria-describedby list. */
+function noticeElementIds(
+  notices: CommitAreaProps['notices'],
+  divergedTwinsNotice: string | null
+): string {
+  return [
+    notices.commitError ? 'commit-area-error' : null,
+    notices.pushRecovery ? 'commit-area-push-error' : null,
+    notices.remoteActionError ? 'commit-area-remote-error' : null,
+    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
+    notices.createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
+    notices.generateError ? 'commit-area-generate-error' : null
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
+function CommitMenuItem({
+  item,
+  onSelect
+}: {
+  item: DropdownItem
+  onSelect: CommitAreaProps['onDropdownAction']
+}): React.JSX.Element {
+  return (
+    <DropdownMenuItem
+      className="min-h-7"
+      aria-disabled={item.disabled || undefined}
+      aria-description={item.title}
+      variant={item.variant}
+      textValue={item.label}
+      onSelect={(event) => {
+        if (item.disabled) {
+          event.preventDefault()
+          return
+        }
+        onSelect(item.kind)
+      }}
+    >
+      <span className={cn('min-w-0 truncate', item.idle && 'text-muted-foreground')}>
+        {item.label}
+      </span>
+      {item.status && (
+        <span
+          className={cn(
+            'ml-auto shrink-0 pl-3 text-2xs whitespace-nowrap tabular-nums',
+            item.statusTone === 'warning'
+              ? 'text-status-warning-text'
+              : item.statusTone === 'active'
+                ? 'text-foreground'
+                : 'text-muted-foreground'
+          )}
+        >
+          {item.status}
+        </span>
+      )}
+    </DropdownMenuItem>
+  )
+}
+
 export function CommitArea({
   showComposer,
   commitMessage,
@@ -61,24 +146,11 @@ export function CommitArea({
 }: CommitAreaProps): React.JSX.Element {
   const t = useTranslate()
   const { stagedCount, hasPartiallyStagedChanges, hasUnresolvedConflicts } = readiness
-  const { isCommitting, isCreatingPr, isRemoteOperationActive, inFlightRemoteOpKind } = progress
+  const { isCommitting, isCreatingPr, isRemoteOperationActive } = progress
   const { isGenerating } = generator
   // Cap rows so long messages scroll internally instead of pushing Commit offscreen.
   const rows = getCommitMessageTextareaRows(commitMessage)
-  // Spin the primary only for its matching operation; Fetch uses the chevron and commits use isCommitting.
-  const primaryHostsRemoteOperation =
-    primaryAction.kind === inFlightRemoteOpKind ||
-    (primaryAction.kind === 'push' && inFlightRemoteOpKind === 'force_push')
-  const showSpinner =
-    primaryAction.kind === 'create_pr' || primaryAction.kind === 'create_pr_intent'
-      ? isCreatingPr
-      : primaryAction.kind === 'commit'
-        ? isCommitting
-        : primaryAction.kind === 'stage'
-          ? progress.isStaging
-          : isRemoteOperationActive &&
-            primaryHostsRemoteOperation &&
-            !primaryAction.isWaitingForRemoteOperation
+  const showSpinner = primaryActionSpins(primaryAction, progress)
   // Spin the chevron for operations absent from the primary; otherwise no-op Fetch has no immediate feedback.
   const showChevronSpinner =
     (isCommitting || isCreatingPr || isRemoteOperationActive) &&
@@ -97,16 +169,7 @@ export function CommitArea({
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
   })
-  const describedBy = [
-    notices.commitError ? 'commit-area-error' : null,
-    notices.pushRecovery ? 'commit-area-push-error' : null,
-    notices.remoteActionError ? 'commit-area-remote-error' : null,
-    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
-    notices.createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
-    notices.generateError ? 'commit-area-generate-error' : null
-  ]
-    .filter(Boolean)
-    .join(' ')
+  const describedBy = noticeElementIds(notices, divergedTwinsNotice)
 
   // The feature toggle owns visibility; dialogs report config errors, and Create PR intent owns its generation spinner.
   const showGenerate = showComposer && generator.enabled && !progress.isCreatePrIntentInFlight
@@ -149,39 +212,7 @@ export function CommitArea({
         entry.kind === 'separator' ? (
           <DropdownMenuSeparator key={entry.id} />
         ) : (
-          <DropdownMenuItem
-            key={entry.kind}
-            className="min-h-7"
-            aria-disabled={entry.disabled || undefined}
-            aria-description={entry.title}
-            variant={entry.variant}
-            textValue={entry.label}
-            onSelect={(event) => {
-              if (entry.disabled) {
-                event.preventDefault()
-                return
-              }
-              onDropdownAction(entry.kind)
-            }}
-          >
-            <span className={cn('min-w-0 truncate', entry.idle && 'text-muted-foreground')}>
-              {entry.label}
-            </span>
-            {entry.status && (
-              <span
-                className={cn(
-                  'ml-auto shrink-0 pl-3 text-2xs whitespace-nowrap tabular-nums',
-                  entry.statusTone === 'warning'
-                    ? 'text-status-warning-text'
-                    : entry.statusTone === 'active'
-                      ? 'text-foreground'
-                      : 'text-muted-foreground'
-                )}
-              >
-                {entry.status}
-              </span>
-            )}
-          </DropdownMenuItem>
+          <CommitMenuItem key={entry.kind} item={entry} onSelect={onDropdownAction} />
         )
       )}
     </DropdownMenuContent>

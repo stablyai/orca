@@ -8,18 +8,13 @@ import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { openConnectorPageByDefault } from '@/lib/bots/connectors/connector-page-browser-open'
 import type { ConnectorBrowser } from '@/lib/bots/connectors/connector-page-browser-policy'
 import {
-  readBotSlack,
   refreshBotSlack,
-  slackReturnUrl
+  slackReturnUrl,
+  type BotSlackView
 } from '@/lib/bots/connectors/bot-slack-state'
 import type { Bot } from '#shared/bot-types'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
-import {
-  onePressAtATime,
-  settleSlackSetup,
-  slackOrcaOpened,
-  type SlackOrcaStep
-} from '#shared/bots/slack-orca-setup'
+import { onePressAtATime, slackOrcaOpened, type SlackOrcaStep } from '#shared/bots/slack-orca-setup'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
@@ -32,6 +27,7 @@ import {
   useSlackLinkExpired,
   type SlackInstallLink
 } from './slack-install-link'
+import { sendSlackSetup } from './slack-setup-send'
 import {
   initialSlackSetupStep,
   refusedSlackSetupStep,
@@ -40,6 +36,26 @@ import {
   type BotSlackSetupStep
 } from './slack-setup-step'
 import { openedKey, openedSlackPages, type OpenedSlackPage } from './slack-opened-pages'
+
+/** Why the host's Slack state could not be read. */
+function unreadStep(view: Exclude<BotSlackView, { status: 'ready' }>): BotSlackSetupStep {
+  return {
+    kind: 'failed',
+    code: view.status === 'failed' ? view.error : '',
+    ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
+  }
+}
+
+/** The workspace whose approval in Slack `step` can still learn of. */
+function approvalTeamId(step: BotSlackSetupStep): string | null {
+  return step.kind === 'prepare' ||
+    step.kind === 'orca' ||
+    step.kind === 'admin' ||
+    step.kind === 'waiting' ||
+    step.kind === 'ready'
+    ? step.teamId
+    : null
+}
 
 /** `teamId`: finish or update the bot's app in that workspace; none: its first, or another one. */
 export function useBotSlackSetup(
@@ -134,40 +150,21 @@ export function useBotSlackSetup(
   const setUp = useCallback(
     // `mount` is the one the action began in.
     // `only`: this bot's own approval in Slack, not one through Orca. `unasked`: nobody pressed, so no page opens.
-    async (
-      teamId: string,
-      mount: SetupMount | null,
-      { sharedAccountId, only, unasked, orca, press }: SlackSetUpOptions = {}
-    ) => {
+    async (teamId: string, mount: SetupMount | null, options: SlackSetUpOptions = {}) => {
       if (mount === null || mounted.current !== mount) {
         return
       }
+      const { sharedAccountId, only, unasked, orca } = options
       const adding = (): void => setStep({ kind: 'adding', teamId })
       if (unasked) {
         adding()
       } else {
         setStep(orca ? { ...orca, busy: true } : { kind: 'setting-up' })
       }
-      const host = botSlackCalls(bot.hostId)
-      const viaOrca = { viaOrca: true, adminRequest: press === 'ask' ? 'send' : 'offer' } as const
-      const args = { botId: bot.id, teamId, ...(only ? {} : viaOrca) }
-      const known = readBotSlack(bot)
-      const before = known.status === 'ready' ? known.slack : null
-      const result = await settleSlackSetup(
-        teamId,
-        () =>
-          sharedAccountId
-            ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
-            : host.setUpApp(args),
-        {
-          before,
-          orca,
-          current: () => mounted.current === mount,
-          onAdding: adding,
-          unasked,
-          press
-        }
-      )
+      const result = await sendSlackSetup(bot, teamId, options, {
+        current: () => mounted.current === mount,
+        onAdding: adding
+      })
       if (result === null) {
         return
       }
@@ -223,11 +220,7 @@ export function useBotSlackSetup(
         return
       }
       if (view.status !== 'ready') {
-        setStep({
-          kind: 'failed',
-          code: view.status === 'failed' ? view.error : '',
-          ...(view.status === 'failed' && view.detail ? { detail: view.detail } : {})
-        })
+        setStep(unreadStep(view))
         return
       }
       const signal = mount.admission.signal
@@ -285,9 +278,7 @@ export function useBotSlackSetup(
   const expired = useSlackLinkExpired(linkStep?.link?.expiresAt ?? null)
   const { installed, otherUser, uncertain, view } = useSlackApprovalOutcome(
     bot,
-    step.kind === 'prepare' || step.kind === 'orca' || step.kind === 'admin'
-      ? step.teamId
-      : (linkStep?.teamId ?? null),
+    approvalTeamId(step),
     (linkStep !== null && !expired) || step.kind === 'orca',
     step.kind === 'waiting' ? step.returnUrl : null,
     step.kind === 'orca' ? step : null

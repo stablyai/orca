@@ -133,7 +133,8 @@ export function BrowserToolbarMenu({
         browserPageId={browserPageId}
         menuOpen={menuOpen}
         onMenuOpenChange={handleMenuOpenChange}
-        profile={profileSub}
+        // A pinned website's profile is part of what was saved, so Edit website changes it.
+        profile={pageActions.websiteItems ? null : profileSub}
         cookieImport={
           showsCookieImport
             ? {
