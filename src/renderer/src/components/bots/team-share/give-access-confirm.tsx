@@ -15,6 +15,8 @@ export type GiveAccessAsk = {
   names: readonly string[]
   /** What they get; unset, all of it, as before levels. */
   level?: BotShareLevel
+  /** An Admin gives it, so its files and accounts are the owner's, by this name. */
+  owner?: string
   /** They have the agent already. */
   makesAdmin?: true
 }
@@ -40,7 +42,7 @@ function teamShareNamesLine(t: Translate, names: readonly string[]): string {
 export function giveAccessWords(
   t: Translate,
   agent: string,
-  { names, makesAdmin }: GiveAccessAsk
+  { names, makesAdmin, owner }: GiveAccessAsk
 ): { title: string; subtitle: string | undefined; confirmLabel: string } {
   if (makesAdmin) {
     return {
@@ -53,8 +55,17 @@ export function giveAccessWords(
     }
   }
   return {
-    title:
-      names.length === 1
+    title: owner
+      ? names.length === 1
+        ? t('bots.teamShare.give.titleOneOf', 'Give {{person}} access to {{name}}?', {
+            person: names[0],
+            name: agent
+          })
+        : t('bots.teamShare.give.titleManyOf', 'Give {{count}} people access to {{name}}?', {
+            count: names.length,
+            name: agent
+          })
+      : names.length === 1
         ? t(
             'bots.teamShare.give.titleOne',
             'Give {{person}} access to {{name}} on your computer?',
@@ -85,32 +96,46 @@ export function GiveAccessTile(): React.JSX.Element {
 export function GiveAccessFacts({
   t,
   agent,
-  level
+  level,
+  owner
 }: {
   t: Translate
   agent: string
   level: BotShareLevel | undefined
+  owner?: string
 }): React.JSX.Element {
   const member = level === 'member'
   const rows = [
     {
       Icon: Laptop,
-      text: member
+      text: owner
         ? t(
-            'bots.teamShare.give.memberFiles',
-            'Ask {{name}}, which can run commands and change your files',
-            { name: agent }
+            'bots.teamShare.give.memberFilesOf',
+            'Ask {{name}}, which can run commands and change {{owner}}’s files',
+            { name: agent, owner }
           )
-        : t('bots.teamShare.give.files', 'Run commands and change any of your files')
+        : member
+          ? t(
+              'bots.teamShare.give.memberFiles',
+              'Ask {{name}}, which can run commands and change your files',
+              { name: agent }
+            )
+          : t('bots.teamShare.give.files', 'Run commands and change any of your files')
     },
     {
       Icon: KeyRound,
-      text: member
+      text: owner
         ? t(
-            'bots.teamShare.give.memberAccounts',
-            'Get answers made with your accounts, like GitHub and Google'
+            'bots.teamShare.give.memberAccountsOf',
+            'Get answers made with {{owner}}’s accounts, like GitHub and Google',
+            { owner }
           )
-        : t('bots.teamShare.give.accounts', 'Use your accounts, like GitHub and Google')
+        : member
+          ? t(
+              'bots.teamShare.give.memberAccounts',
+              'Get answers made with your accounts, like GitHub and Google'
+            )
+          : t('bots.teamShare.give.accounts', 'Use your accounts, like GitHub and Google')
     },
     {
       Icon: MessageSquare,
@@ -132,16 +157,22 @@ export function GiveAccessFacts({
         <p className="flex shrink-0 items-start gap-2">
           <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE.high.icon)} aria-hidden />
           <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE.high.ink)}>
-            {member
+            {owner
               ? t(
-                  'bots.teamShare.give.memberWarning',
-                  'They’ll use {{name}} as a Member. Share only with people you trust with this computer.',
-                  { name: agent }
+                  'bots.teamShare.give.memberWarningOf',
+                  'They’ll use {{name}} as a Member. Share only with people you trust with {{owner}}’s computer.',
+                  { name: agent, owner }
                 )
-              : t(
-                  'bots.teamShare.give.warning',
-                  'They’ll have the same access you have on this computer.'
-                )}
+              : member
+                ? t(
+                    'bots.teamShare.give.memberWarning',
+                    'They’ll use {{name}} as a Member. Share only with people you trust with this computer.',
+                    { name: agent }
+                  )
+                : t(
+                    'bots.teamShare.give.warning',
+                    'They’ll have the same access you have on this computer.'
+                  )}
           </span>
         </p>
       </DialogDescription>

@@ -12,16 +12,22 @@ import { mcpHostListFolder } from './mcp-host-list-folder'
 import { pluginMarkOf, type PluginMark } from './mcp-plugin-server-mark'
 
 /** One server an approved plugin adds; `server.name` is the plugin's own name for it. */
-export type PluginMcpServer = { pluginKey: string; pluginName: string; server: BotToolServer }
+export type PluginMcpServer = {
+  pluginKey: string
+  pluginName: string
+  server: BotToolServer
+  dev?: boolean
+}
 
 /**
- * What the host's plugins add now. `held`: plugins still installed and enabled whose update waits
- * for review or whose files can't be read now; their entries stay as the user approved them,
- * switches and sign-in included.
+ * What the host's plugins add now. `held` and `heldDev`: installed and development plugins whose
+ * update waits for review or whose files can't be read now; their entries stay as approved,
+ * switches and sign-in included, without letting an installed copy hold a development entry.
  */
 export type PluginMcpServers = {
   declared: readonly PluginMcpServer[]
   held: ReadonlySet<string>
+  heldDev?: ReadonlySet<string>
 }
 
 type Sorted = {
@@ -36,6 +42,15 @@ const itemKey = (item: PluginMcpServer): string => keyOf(item.pluginKey, item.se
 function markKey(entry: HostEntry): string | null {
   const mark = pluginMarkOf(entry.extras)
   return mark ? keyOf(mark.key, mark.server) : null
+}
+
+function isHeld(
+  mark: PluginMark,
+  { held, heldDev }: Pick<PluginMcpServers, 'held' | 'heldDev'>
+): boolean {
+  return mark.dev
+    ? (heldDev?.has(mark.key) ?? false)
+    : held.has(mark.key) || (heldDev?.has(mark.key) ?? false)
 }
 
 /** What the plugin decides: its address or command, never the list's name for it or Orca's sign-in. */
@@ -90,10 +105,11 @@ function settle(
 
 function nextEntries(
   entries: readonly HostEntry[],
-  { declared, held }: PluginMcpServers,
+  plugins: PluginMcpServers,
   sorted: ReadonlyMap<string, Sorted>,
   credentials: Map<string, BotToolNewCredential>
 ): HostEntry[] {
+  const { declared } = plugins
   const wanted = new Map(declared.map((item) => [itemKey(item), item]))
   const present = new Set<string>()
   const entryFor = (item: PluginMcpServer, name: string, current?: HostEntry) => {
@@ -107,15 +123,17 @@ function nextEntries(
       key: item.pluginKey,
       server: item.server.name,
       name: item.pluginName,
+      ...(item.dev ? { dev: true as const } : {}),
       ...(unsorted ? { unsorted: true as const } : {})
     }
     return { server: { ...server, name }, plugin }
   }
   const kept = entries.flatMap((entry): HostEntry[] => {
-    const key = markKey(entry)
-    if (key === null || held.has(pluginMarkOf(entry.extras)?.key ?? '')) {
+    const mark = pluginMarkOf(entry.extras)
+    if (!mark || isHeld(mark, plugins)) {
       return [entry]
     }
+    const key = keyOf(mark.key, mark.server)
     const item = wanted.get(key)
     if (!item || present.has(key)) {
       return []
@@ -168,7 +186,8 @@ export async function pluginMcpServersVersion(
     folder,
     await hostListFileStamp(folder),
     plugins.declared,
-    [...plugins.held].sort()
+    [...plugins.held].sort(),
+    [...(plugins.heldDev ?? [])].sort()
   ])
 }
 
@@ -216,7 +235,7 @@ export async function syncPluginMcpServers(
         const next = nextEntries(current, plugins, sorted, credentials)
         settled = next.every((entry) => {
           const mark = pluginMarkOf(entry.extras)
-          return !mark?.unsorted || plugins.held.has(mark.key)
+          return !mark?.unsorted || isHeld(mark, plugins)
         })
         if (sameEntries(current, next)) {
           throw new Unchanged()

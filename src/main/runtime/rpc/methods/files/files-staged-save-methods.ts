@@ -73,15 +73,14 @@ export const FILE_STAGED_SAVE_METHODS = [
       teammate: { class: 'own', hostWindow: 'none' }
     },
     params: FileSaveCommit,
-    handler: async (params, { runtime, connectionId, clientKind, callerScope }) => {
+    handler: async (params, { runtime, connectionId, clientKind }) => {
       if (clientKind === 'mobile' && params.diskPrecondition?.requireLosslessUtf8 !== true) {
         throw new Error('Mobile staged saves require a lossless UTF-8 disk precondition')
       }
       return runtime.stagedFileSaves.commit(
         owner(connectionId),
         params.saveId,
-        params.diskPrecondition,
-        callerScope?.kind === 'bot-share'
+        params.diskPrecondition
       )
     }
   }),

@@ -17,7 +17,7 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { classifyRerunChecksError } from '../../api/gh-error-classification'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
-import { getPRChecks } from './get-pr-checks'
+import { getPRChecksObservation } from './get-pr-checks'
 import { parseActionsRunId } from './check-detail-field-mapping'
 import type { ClassifiedError } from '#shared/errors/classified-error'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
@@ -46,7 +46,7 @@ export async function rerunPRChecks(
     }
 
     const expected = normalizePRCheckHeadSha(options.expectedHeadSha)
-    const checks = await getPRChecks(
+    const observation = await getPRChecksObservation(
       repoPath,
       prNumber,
       options.headSha,
@@ -55,10 +55,16 @@ export async function rerunPRChecks(
       connectionId,
       localGitOptions
     )
+    const { checks } = observation
+    const observedSummaryHead = normalizePRCheckHeadSha(observation.summary?.headSha)
+    let sawDifferentHead = Boolean(
+      expected && observedSummaryHead && observedSummaryHead !== expected
+    )
     const candidates = checks.filter((check) => {
-      const observed = normalizePRCheckHeadSha(check.observedHeadSha)
+      const observed = normalizePRCheckHeadSha(check.observedHeadSha) ?? observedSummaryHead
       // The gh pr checks fallback has no commit to compare.
       if (expected && observed && observed !== expected) {
+        sawDifferentHead = true
         return false
       }
       return (
@@ -79,6 +85,9 @@ export async function rerunPRChecks(
     )
 
     if (workflowRunIds.size === 0 && checkRunIds.size === 0) {
+      if (sawDifferentHead) {
+        return codeHostFailure('github.checksHeadChanged')
+      }
       return codeHostFailure(
         options.failedOnly ? 'github.noFailedChecks' : 'github.noRerunnableChecks'
       )

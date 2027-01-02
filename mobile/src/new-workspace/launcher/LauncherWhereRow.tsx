@@ -243,7 +243,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: radii.button
+    borderRadius: radii.control
   },
   changedDot: {
     position: 'absolute',

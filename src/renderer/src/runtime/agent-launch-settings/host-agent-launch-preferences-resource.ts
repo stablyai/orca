@@ -1,12 +1,22 @@
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { CustomCliAgentConfig } from '#shared/agent-launch/custom-cli-agents'
 import { hasErrorCode } from '#shared/errors/errno-code'
+import {
+  parseExecutionHostId,
+  parseRoutableExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
-import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  readRuntimeHostStatusEntry,
+  runtimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isRuntimeHostContactRevoked,
-  lastVerifiedRuntimeStatus
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
 } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   getRuntimeEnvironmentRevision,
@@ -29,6 +39,35 @@ export type AgentLaunchPreferences = Readonly<{
   agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
   customCliAgents?: GlobalSettings['customCliAgents']
 }>
+
+const AGENT_LAUNCH_PREFERENCE_FIELDS: Record<
+  keyof AgentLaunchPreferences & keyof GlobalSettings,
+  true
+> = {
+  defaultTuiAgent: true,
+  disabledTuiAgents: true,
+  agentLaunchChoices: true,
+  agentDefaultArgs: true,
+  agentPermissionDefault: true,
+  agentPermissionOverrides: true,
+  customCliAgents: true
+}
+
+// Why: legacy settings.get lifts Goose env bypass into permissions, and Windows shell affects projected userArgs quoting.
+const DERIVED_AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS: readonly (keyof GlobalSettings)[] = [
+  'agentDefaultEnv',
+  'terminalWindowsShell'
+]
+
+const AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS: ReadonlySet<string> = new Set([
+  ...Object.keys(AGENT_LAUNCH_PREFERENCE_FIELDS),
+  ...DERIVED_AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS
+])
+
+export function affectsHostAgentLaunchPreferences(keys: readonly string[]): boolean {
+  return keys.some((key) => AGENT_LAUNCH_PREFERENCE_SETTINGS_KEYS.has(key))
+}
+
 export type Snapshot = AgentLaunchPreferences | 'inherited'
 type Resource = {
   key: string
@@ -38,6 +77,9 @@ type Resource = {
   snapshot: Snapshot | null
   controller: AbortController | null
   launchTimedOut?: boolean
+  warmed?: boolean
+  warmAttempted?: boolean
+  warmPendingRelay?: boolean
   retry?: ReturnType<typeof setTimeout>
   deadline?: ReturnType<typeof setTimeout>
   holders: Map<() => void, 'observe' | 'launch'>
@@ -56,8 +98,59 @@ const INHERITED: AgentLaunchPreferences = {
 export const isInheritedAgentLaunchPreferences = (preferences: AgentLaunchPreferences): boolean =>
   preferences === INHERITED
 const FIRST_READ_DEADLINE_MS = 3_000
+const EMPTY_CUSTOM_CLI_AGENTS: readonly CustomCliAgentConfig[] = []
 const snapshotByEnvironment = new Map<string, Resource>()
 const admittedRelays = new Set<string>()
+const customCliCatalogListeners = createListenerSet()
+let customCliCatalogVersion = 0
+
+function answerCustomCliAgents(
+  answer: Snapshot | null
+): readonly CustomCliAgentConfig[] | undefined {
+  return answer && answer !== 'inherited'
+    ? (answer.customCliAgents ?? EMPTY_CUSTOM_CLI_AGENTS)
+    : undefined
+}
+
+function sameCustomCliDisplay(
+  a: readonly CustomCliAgentConfig[] | undefined,
+  b: readonly CustomCliAgentConfig[] | undefined
+): boolean {
+  const left = a ?? []
+  const right = b ?? []
+  if (left.length !== right.length) {
+    return false
+  }
+  for (let index = 0; index < left.length; index += 1) {
+    if (
+      left[index].id !== right[index].id ||
+      left[index].name !== right[index].name ||
+      left[index].iconUrl !== right[index].iconUrl ||
+      left[index].iconMonochrome !== right[index].iconMonochrome
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function notifyCustomCliCatalogIfChanged(
+  previous: readonly CustomCliAgentConfig[] | undefined,
+  next: readonly CustomCliAgentConfig[] | undefined
+): void {
+  if (sameCustomCliDisplay(previous, next)) {
+    return
+  }
+  customCliCatalogVersion += 1
+  customCliCatalogListeners.notify()
+}
+
+export function hostCustomCliCatalogVersion(): number {
+  return customCliCatalogVersion
+}
+
+export const subscribeHostCustomCliCatalog = customCliCatalogListeners.subscribe
+
 export function noteAgentLaunchRelayStream(
   id: string,
   state: 'first' | 'resumed' | 'closed'
@@ -69,7 +162,20 @@ export function noteAgentLaunchRelayStream(
   admittedRelays.add(id)
   // A resumed stream goes through catch-up. The first lets waiting observers join an explicit launch.
   const entry = snapshotByEnvironment.get(id)
-  if (state === 'first' && entry?.holders.size && !entry.controller) {
+  if (
+    state === 'first' &&
+    entry &&
+    !entry.controller &&
+    (entry.holders.size > 0 || (entry.warmPendingRelay && (entry.answer === null || entry.stale)))
+  ) {
+    if (!current(entry)) {
+      forget(id)
+      return
+    }
+    if (entry.warmPendingRelay) {
+      entry.warmAttempted = true
+      entry.warmPendingRelay = false
+    }
     refresh(entry, 'observe')
   }
 }
@@ -91,9 +197,18 @@ function forget(environmentId: string): void {
   if (!entry) {
     return
   }
+  const previousCustomCli = answerCustomCliAgents(entry.answer)
   snapshotByEnvironment.delete(environmentId)
   stop(entry)
   publish(entry)
+  notifyCustomCliCatalogIfChanged(previousCustomCli, undefined)
+}
+
+export function forgetHostAgentLaunchPreferences(ids: Iterable<string>): void {
+  for (const id of ids) {
+    const parsed = parseExecutionHostId(id)
+    forget(parsed?.kind === 'runtime' ? parsed.environmentId : id)
+  }
 }
 onRuntimeEnvironmentsRetired((ids) => ids.forEach(forget))
 onRuntimeEnvironmentRevisionsChanged((ids) => ids.forEach(forget))
@@ -134,6 +249,11 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
         const settings = defaults?.settings
         entry.controller = null
         entry.stale = false
+        if (!current(entry)) {
+          forget(entry.owner.environmentId)
+          return
+        }
+        const previousCustomCli = answerCustomCliAgents(entry.answer)
         entry.answer = settings
           ? {
               defaultTuiAgent: settings.defaultTuiAgent,
@@ -146,6 +266,7 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
             }
           : (entry.answer ?? 'inherited')
         settle(entry, entry.answer)
+        notifyCustomCliCatalogIfChanged(previousCustomCli, answerCustomCliAgents(entry.answer))
       }
     },
     (error: unknown) => {
@@ -189,9 +310,23 @@ function invalidate(owner: AgentLaunchSettingsOwner, retain: boolean): void {
   }
   // Synchronous workspace readers still need the last host answer while New Agent rechecks it.
   entry.stale = true
+  entry.warmAttempted = false
   const admitted = admittedRelays.has(owner.environmentId)
-  if (entry.holders.size || (retain && entry.answer && entry.answer !== 'inherited')) {
-    refresh(entry, !admitted && entry.controller && hasActiveLaunch(entry) ? 'launch' : 'change')
+  const relay = !!parseRelayedWslHostEnvironmentId(owner.environmentId)
+  if (
+    entry.holders.size ||
+    (retain && (entry.warmed || (entry.answer && entry.answer !== 'inherited')))
+  ) {
+    if (entry.warmed && relay && !admitted && !entry.holders.size) {
+      stop(entry)
+      entry.warmPendingRelay = true
+    } else {
+      if (entry.warmed) {
+        entry.warmAttempted = true
+        entry.warmPendingRelay = false
+      }
+      refresh(entry, !admitted && entry.controller && hasActiveLaunch(entry) ? 'launch' : 'change')
+    }
     if (!entry.controller && entry.snapshot === null) {
       settle(entry, entry.answer ?? 'inherited')
     }
@@ -306,4 +441,82 @@ export function effectiveAgentLaunchPreferences(
     (!entry?.snapshot || entry.snapshot.pairingRevision === owner.pairingRevision) &&
     (!owner.runtimeId || !status?.runtimeId || owner.runtimeId === status.runtimeId)
   return currentOwner && snapshot && snapshot !== 'inherited' ? snapshot : INHERITED
+}
+
+export function readHostCustomCliAgents(
+  executionHostId: string,
+  statuses?: ReadonlyMap<string, RuntimeEnvironmentStatus>
+): readonly CustomCliAgentConfig[] | undefined {
+  const host = parseRoutableExecutionHostId(executionHostId)
+  if (host?.kind !== 'runtime') {
+    return undefined
+  }
+  const { environmentId } = host
+  const liveStatusEntry = readRuntimeHostStatusEntry(environmentId)
+  const statusEntry =
+    statuses !== undefined ? runtimeHostStatusEntry(statuses, environmentId) : liveStatusEntry
+  if (isRuntimeHostContactRevoked(statusEntry) || isRuntimeHostContactRevoked(liveStatusEntry)) {
+    return undefined
+  }
+  const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  if (
+    (statusEntry?.snapshot && statusEntry.snapshot.pairingRevision !== pairingRevision) ||
+    (liveStatusEntry?.snapshot && liveStatusEntry.snapshot.pairingRevision !== pairingRevision)
+  ) {
+    return undefined
+  }
+  const liveRuntimeId = lastVerifiedRuntimeStatus(liveStatusEntry)?.runtimeId
+  const runtimeId = lastVerifiedRuntimeStatus(statusEntry)?.runtimeId
+  if (!runtimeId || (liveRuntimeId && liveRuntimeId !== runtimeId)) {
+    return undefined
+  }
+  const snapshot = cachedSnapshot(
+    environmentId,
+    snapshotKey(environmentId, pairingRevision, runtimeId),
+    'answer'
+  )
+  return answerCustomCliAgents(snapshot)
+}
+
+export function readHostCustomCliAgent(
+  agent: string,
+  executionHostId: string,
+  statuses?: ReadonlyMap<string, RuntimeEnvironmentStatus>
+): CustomCliAgentConfig | undefined {
+  return readHostCustomCliAgents(executionHostId, statuses)?.find((entry) => entry.id === agent)
+}
+
+/** Loads a verified paired host's launch preferences once in the background so custom CLI labels/icons resolve without opening a tab or menu. */
+export function warmHostAgentLaunchPreferences(
+  environmentId: string,
+  runtimeId: string | null | undefined
+): void {
+  if (!runtimeId) {
+    return
+  }
+  const statusEntry = readRuntimeHostStatusEntry(environmentId)
+  if (isRuntimeHostContactRevoked(statusEntry)) {
+    return
+  }
+  const liveRuntimeId = lastVerifiedRuntimeStatus(statusEntry)?.runtimeId
+  if (!liveRuntimeId || liveRuntimeId !== runtimeId) {
+    return
+  }
+  const pairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  if (statusEntry?.snapshot && statusEntry.snapshot.pairingRevision !== pairingRevision) {
+    return
+  }
+  const entry = resource({ environmentId, pairingRevision, runtimeId })
+  entry.warmed = true
+  if ((entry.answer !== null && !entry.stale) || entry.controller !== null || entry.warmAttempted) {
+    return
+  }
+  const relay = !!parseRelayedWslHostEnvironmentId(environmentId)
+  if (relay && !admittedRelays.has(environmentId)) {
+    entry.warmPendingRelay = true
+    return
+  }
+  entry.warmAttempted = true
+  entry.warmPendingRelay = false
+  refresh(entry, 'observe')
 }

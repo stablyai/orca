@@ -1,7 +1,12 @@
 import React from 'react'
-import { ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react'
+import { ExternalLink, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import {
+  CheckAnnotationRow,
+  CheckJobRow,
+  CheckOutputCard,
+  renderCheckDetailsLoading
+} from '@/components/github/pr-check-details-parts'
 import { cn } from '@/lib/class-names'
 import { getCheckConclusion } from '@/components/github/pr-check-counts'
 import {
@@ -55,21 +60,9 @@ export function CheckDetailsPanel({
   return (
     <div className="mx-2 mb-2 mt-1 min-w-0 rounded-md border border-border/50 bg-muted/20 px-3 py-2">
       {state?.loading && !state.error ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex min-h-24 min-w-0 flex-col gap-2.5 py-2"
-        >
-          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-            <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
-            {t('auto.components.PullRequestPage.d8e82b7f15', 'Loading check details…')}
-          </div>
-          <div aria-hidden="true" className="flex flex-col gap-2">
-            <div className="h-3 w-2/5 animate-pulse rounded bg-muted/60" />
-            <div className="h-3 w-4/5 animate-pulse rounded bg-muted/50" />
-            <div className="h-3 w-3/5 animate-pulse rounded bg-muted/40" />
-          </div>
-        </div>
+        renderCheckDetailsLoading(
+          t('auto.components.PullRequestPage.d8e82b7f15', 'Loading check details…')
+        )
       ) : (
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
@@ -115,29 +108,7 @@ export function CheckDetailsPanel({
             </div>
           )}
 
-          {hasOutput && (
-            <div className="min-w-0 rounded-md border border-border/40 bg-background/70 px-2.5 py-2">
-              {details?.title && (
-                <div className="mb-1 break-words text-[12px] font-medium text-foreground">
-                  {details.title}
-                </div>
-              )}
-              {details?.summary && (
-                <CommentMarkdown
-                  content={details.summary}
-                  variant="document"
-                  className="min-w-0 max-w-full overflow-hidden break-words text-[12px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-                />
-              )}
-              {details?.text && (
-                <CommentMarkdown
-                  content={details.text}
-                  variant="document"
-                  className="mt-2 min-w-0 max-w-full overflow-hidden break-words text-[12px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
-                />
-              )}
-            </div>
-          )}
+          {hasOutput && details && <CheckOutputCard details={details} />}
 
           {hasAnnotations && (
             <div className="min-w-0 rounded-md border border-border/40 bg-background/70">
@@ -146,39 +117,15 @@ export function CheckDetailsPanel({
               </div>
               <div className="flex flex-col">
                 {annotationRows.map(({ item: annotation, key }, index) => (
-                  <div
+                  <CheckAnnotationRow
                     key={key}
-                    className={cn(
-                      'min-w-0 px-2.5 py-2 text-[12px]',
-                      index > 0 && 'border-t border-border/30'
-                    )}
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-                        {annotation.path ??
-                          t('auto.components.PullRequestPage.35a0573f41', 'Annotation')}
-                        {annotation.startLine ? `:${annotation.startLine}` : ''}
-                      </span>
-                      {annotation.annotationLevel && (
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {annotation.annotationLevel}
-                        </span>
-                      )}
-                    </div>
-                    {annotation.title && (
-                      <div className="mt-1 break-words text-[12px] font-medium text-foreground">
-                        {annotation.title}
-                      </div>
-                    )}
-                    <div className="mt-1 break-words text-[12px] text-foreground">
-                      {annotation.message}
-                    </div>
-                    {annotation.rawDetails && (
-                      <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
-                        {annotation.rawDetails}
-                      </pre>
-                    )}
-                  </div>
+                    annotation={annotation}
+                    pathLabel={
+                      annotation.path ??
+                      t('auto.components.PullRequestPage.35a0573f41', 'Annotation')
+                    }
+                    divided={index > 0}
+                  />
                 ))}
               </div>
             </div>
@@ -191,34 +138,16 @@ export function CheckDetailsPanel({
               </div>
               <div className="flex flex-col">
                 {jobRows.map(({ item: job, key }, index) => (
-                  <div
+                  <CheckJobRow
                     key={key}
-                    className={cn('min-w-0 px-2.5 py-2', index > 0 && 'border-t border-border/30')}
-                  >
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">
-                        {job.name}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-muted-foreground">
-                        {job.conclusion ??
-                          job.status ??
-                          t('auto.components.PullRequestPage.77d9388fb0', 'unknown')}
-                      </span>
-                    </div>
-                    {job.steps.length > 0 && (
-                      <div className="mt-1 grid gap-1">
-                        {job.steps.map((step) => (
-                          <div
-                            key={step.name}
-                            className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground"
-                          >
-                            <span className="min-w-0 flex-1 truncate">{step.name}</span>
-                            <span className="shrink-0">{step.conclusion ?? step.status}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                    job={job}
+                    statusLabel={
+                      job.conclusion ??
+                      job.status ??
+                      t('auto.components.PullRequestPage.77d9388fb0', 'unknown')
+                    }
+                    divided={index > 0}
+                  />
                 ))}
               </div>
             </div>

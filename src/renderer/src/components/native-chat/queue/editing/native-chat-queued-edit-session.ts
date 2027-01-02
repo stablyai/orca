@@ -57,6 +57,7 @@ export type QueuedEditTransport = {
   skillsCapable?: boolean
   reorderCapable?: boolean
   sendFingerprintCapable?: boolean
+  deleteFingerprintCapable?: boolean
   write: StructuredAgentSessionWrite
 }
 
@@ -107,7 +108,7 @@ export type NativeChatQueuedEditSession = NativeChatQueuedEditDraft & {
   }
   lease: QueuedEditLease
   /** The card's Delete as last admitted: a closed chat can admit none. */
-  remove: () => Promise<void>
+  remove: (expectedBodyFingerprint?: string) => Promise<void>
 }
 
 /** Ends an edit; its message may be sent again once `after` has settled. */
@@ -158,7 +159,7 @@ function windUpQueuedEdit(
   if (moved) {
     toast.error(queuedEditReturnedNotice())
   }
-  const remove = replaces && stored ? edit.remove : undefined
+  const remove = replaces && stored ? () => edit.remove(edit.baseFingerprint) : undefined
   close(edit, viewReleased ? remove : remove?.())
 }
 
@@ -291,7 +292,7 @@ export type StructuredQueuedEditArgs = {
   /** The card's own Delete, which saving an emptied message runs. */
   remove: (messageId: string) => Promise<void>
   /** The same Delete, admitted now to run later, when the chat may be closed. */
-  admitRemove: (messageId: string) => () => Promise<void>
+  admitRemove: (messageId: string) => (expectedBodyFingerprint?: string) => Promise<void>
 }
 
 export function nativeChatQueuedEditEditor(

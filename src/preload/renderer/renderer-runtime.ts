@@ -187,7 +187,8 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       },
       awaitBeforeUnloadCheckpoint,
       undefined,
-      () => !nativeUnloadRequests.has(requestId)
+      () => !nativeUnloadRequests.has(requestId),
+      purpose === 'recovery'
     )
   }
   void prepare().catch((error: unknown) => {

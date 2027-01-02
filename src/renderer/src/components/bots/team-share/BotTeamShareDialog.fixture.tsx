@@ -147,6 +147,7 @@ function Scene({
         people={people}
         beyondTeam={false}
         savingLevels={NOBODY}
+        showsLevels={levels}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}

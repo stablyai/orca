@@ -59,17 +59,35 @@ export function createBotGroupPagingTracker(): BotGroupPagingTracker {
   }
 }
 
-export function resetBotGroupPagingTracker(
+/** Another session starts over; another oldest row makes what failed or settled worth a try again. */
+export function followBotGroupPagingPosition(
   paging: BotGroupPagingTracker,
   sessionKey: string,
-  oldestSequence: number | null
+  oldestSequence: number | null,
+  on: { onNewSession: () => void; onNewOldest: () => void }
 ): void {
-  paging.sessionKey = sessionKey
-  paging.lastOldestSequence = oldestSequence
-  paging.earlierOperation = null
-  paging.settledKey = null
-  paging.failedAttempts = 0
-  paging.inFlight = false
+  if (paging.sessionKey !== sessionKey) {
+    on.onNewSession()
+    paging.sessionKey = sessionKey
+    paging.lastOldestSequence = oldestSequence
+    paging.earlierOperation = null
+    paging.settledKey = null
+    paging.failedAttempts = 0
+    paging.inFlight = false
+  }
+  if (paging.lastOldestSequence !== oldestSequence) {
+    on.onNewOldest()
+    paging.lastOldestSequence = oldestSequence
+    paging.failedAttempts = 0
+    paging.settledKey = null
+  }
+  if (
+    paging.earlierOperation !== null &&
+    oldestSequence !== null &&
+    oldestSequence <= paging.earlierOperation.sequence
+  ) {
+    paging.earlierOperation = null
+  }
 }
 
 export function classifyMissingBotGroupOperations(

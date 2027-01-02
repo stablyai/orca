@@ -53,6 +53,7 @@ export function Prose({
   userMessage,
   fontScale,
   onLongPress,
+  selectsText = false,
   renderVisual,
   growing = false,
   revealing = false
@@ -70,8 +71,10 @@ export function Prose({
   /** The reply may still be growing: a directive still being typed at its tail is held back. */
   growing?: boolean
   revealing?: boolean
-  /** Android only: routes a long press on a link span to the row's actions sheet. */
+  /** Opens the row's actions sheet: from its images, and on Android from a link span. */
   onLongPress?: () => void
+  /** A long press on the words selects them instead. */
+  selectsText?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -158,8 +161,8 @@ export function Prose({
           fadeWords
           renderVisual={renderVisual}
           tone="reply"
-          // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
-          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
+          // Where text selection is inline, a long press that opens the message's menu can't also select.
+          rangeSelectable={selectsText || !(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}

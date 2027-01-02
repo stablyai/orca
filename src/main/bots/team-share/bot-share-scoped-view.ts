@@ -5,12 +5,12 @@ import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/chat
 import { getOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
+import { personLevelsNews } from '#shared/bots/sharing/bot-team-shares'
 import type { BotShareScopedMethod } from '../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RpcContext } from '../../runtime/rpc/core'
 import type { HostBotAgentChoices } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { nameForBot, readsNoAddresses } from './name-for-bot'
 import { botShareListedBots, type BotShareViewerRole } from './bot-share-access'
 import type { BotShareRoles } from './bot-share-roles'
 import { actingShareScopeOf } from './teammate-view-caller'
@@ -51,7 +51,6 @@ import {
   botShareTelegramState,
   botShareToolProblems,
   botShareTools,
-  withoutGoogleAddresses,
   type TeamsState
 } from './bot-share-connector-views'
 
@@ -137,7 +136,12 @@ function botShareViewerRole(
   return {
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
-    ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {}),
+    ...(role === 'member'
+      ? {
+          admins: shareRoles.adminNames(scope.botId, ownerName),
+          levelsNews: personLevelsNews(viewer ? shareRoles.shareOf(viewer) : undefined)
+        }
+      : {}),
     ...(teammateMayChangeBot(scope) ? { agentPermission: newChatPermission(runtime) } : {})
   }
 }
@@ -162,7 +166,8 @@ export function botShareScopedView(
         bots,
         scope,
         ownerName,
-        botShareViewerRole(runtime, scope, ownerName)
+        botShareViewerRole(runtime, scope, ownerName),
+        runtime.parts.bots.records.shareRoles.teamOf(scope.botId)
       )
     },
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
@@ -185,18 +190,7 @@ export function botShareScopedView(
       (isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }) ||
         isInChatSharedWith(runtime, sessionId, scope.accountId)),
     'status.get': botShareStatus,
-    'bots.linear.state': (state) => {
-      const shown = botShareLinearState(state, sharedBot())
-      return readsNoAddresses(scope)
-        ? {
-            ...shown,
-            workspaces: shown.workspaces.map((workspace) => ({
-              ...workspace,
-              userName: nameForBot(workspace.userName) ?? ''
-            }))
-          }
-        : shown
-    },
+    'bots.linear.state': (state) => botShareLinearState(state, sharedBot()),
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
@@ -204,7 +198,7 @@ export function botShareScopedView(
     'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, connectsHere()),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
-    'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope),
+    'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'automation.list': (listed) =>
       teammateAutomationList(
         scope,
@@ -218,31 +212,16 @@ export function botShareScopedView(
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,
-    'bots.composio.connections': (answer) => {
-      const shown = botShareComposioConnections(answer)
-      return readsNoAddresses(scope)
-        ? {
-            ...shown,
-            connections: shown.connections.map((connection) => ({
-              ...connection,
-              label: nameForBot(connection.label)
-            }))
-          }
-        : shown
-    }
+    'bots.composio.connections': botShareComposioConnections
   }
 }
 
 function sharedGoogleStatus(
   bots: readonly Bot[],
-  scope: BotShareCallerScope
+  botId: string
 ): BotShareScopedView['google.status'] {
-  const bot = bots.find((entry) => entry.id === scope.botId) ?? null
-  const shown = (view: GoogleStatusView) => (bot ? botShareGoogleStatus(view, bot) : view)
-  return {
-    bot,
-    view: (view) => (readsNoAddresses(scope) ? withoutGoogleAddresses(shown(view)) : shown(view))
-  }
+  const bot = bots.find((entry) => entry.id === botId) ?? null
+  return { bot, view: (view) => (bot ? botShareGoogleStatus(view, bot) : view) }
 }
 
 /** Each must be passed on, even when the status lacks it: a teammate's Orca checks them. */

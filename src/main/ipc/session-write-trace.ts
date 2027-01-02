@@ -227,15 +227,22 @@ export function registerSessionReadAndFlushHandlers(
       ) {
         const sender = resolveSender(event)
         if (!sender) {
-          if (partitions.overlay.inDesktopRun && patch.draftsSet) {
+          if (
+            Object.keys(patch.draftsSet ?? {}).length ||
+            patch.draftsRemove?.length ||
+            patch.draftsEnded?.length ||
+            Object.keys(patch.draftsRecovered ?? {}).length
+          ) {
             throw new Error('No window for server edits')
           }
-          return
+          return false
         }
         await partitions.ready()
         applyRemoteDesktopOverlayPatch(remoteServerLayouts, environmentId, sender.windowKey, patch)
-        return partitions.overlay.afterPatch()
+        await partitions.overlay.afterPatch()
+        return true
       }
+      return false
     }
   )
   ipc.handle('session:forget-recovered-texts', (event, args: unknown) => {

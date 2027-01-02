@@ -391,3 +391,48 @@ export const ultracode = defineFixture({
     await settle()
   }
 })
+
+async function jumpTo(label: string): Promise<void> {
+  await open()
+  const list = document.querySelector<HTMLElement>('[cmdk-list]')
+  list?.scrollTo({ top: 60 })
+  await settle()
+  const button = document.querySelector<HTMLElement>(
+    `[data-agent-model-rail] button[aria-label="${label}"]`
+  )
+  if (!button) {
+    throw new Error(`Missing rail button: ${label}`)
+  }
+  button.click()
+  await settle(900)
+}
+export const jumpedToAgent = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: () => jumpTo('Claude agent teams')
+})
+export const jumpedToGroup = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: () => jumpTo('Codex')
+})
+export const foldedAgent = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await open()
+    document.querySelector<HTMLElement>('[cmdk-list]')?.scrollTo({ top: 10000 })
+    await settle()
+    await hoverRow('Claude agent teams')
+  }
+})
+export const pickedInFoldedAgent = defineFixture({
+  width: 960,
+  render: () => <Picker />,
+  interact: async () => {
+    await jumpTo('Claude agent teams')
+    document.querySelector<HTMLElement>('[cmdk-item][data-selected="true"] ~ [cmdk-item]')?.click()
+    await settle()
+    await clickRow('Claude agent teams')
+  }
+})
