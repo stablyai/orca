@@ -67,6 +67,7 @@ export default function SortableTab({
   onCloseToRight,
   onCloseToLeft,
   onCloseSplitPane,
+  onDeleteThread,
   onSetCustomTitle,
   onSetTabColor,
   onTogglePin,
@@ -422,6 +423,7 @@ export default function SortableTab({
             onCloseToRight={onCloseToRight}
             onCloseToLeft={onCloseToLeft}
             onCloseSplitPane={onCloseSplitPane}
+            onDeleteThread={onDeleteThread}
             onRenameOpen={handleRenameOpen}
             renameBlockedReason={renameBlockedReason}
             onSetTabColor={onSetTabColor}

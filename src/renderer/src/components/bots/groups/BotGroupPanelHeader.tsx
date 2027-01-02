@@ -12,7 +12,8 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuTrigger
+  DropdownMenuTrigger,
+  useDropdownMenuClose
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -49,6 +50,11 @@ import { botQuietLine } from '../panel/BotPanelHeader'
 
 const LazyBotGroupMembersDialog = lazy(() =>
   import('./BotGroupMembersDialog').then((module) => ({ default: module.BotGroupMembersDialog }))
+)
+const LazyBotGroupThreadDeleteDialog = lazy(() =>
+  import('./BotGroupThreadDeleteDialog').then((module) => ({
+    default: module.BotGroupThreadDeleteDialog
+  }))
 )
 import { BotPanelHostLine } from '../panel/BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from '../sidebar/rows/BotRowActivityLine'
@@ -93,7 +99,17 @@ function MemberLine({
 
 /** The group's saved rooms, so a thread with no tab on this computer can still be opened. Mounted
  *  only while the menu is open. */
-function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): React.JSX.Element {
+function GroupChats({
+  group,
+  offline,
+  onDeleteThread
+}: {
+  group: BotGroup
+  offline: boolean
+  onDeleteThread: (threadId: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const closeMenu = useDropdownMenuClose()
   const active = useAppStore(selectActiveBotGroupRoomId)
   return (
     <DropdownMenuRadioGroup
@@ -111,17 +127,61 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
         <Users />
         <span className="truncate">{group.name}</span>
       </DropdownMenuRadioItem>
-      {group.threads?.map((thread) => (
-        <DropdownMenuRadioItem
-          key={thread.id}
-          value={thread.id}
-          indicator="check"
-          disabled={offline}
-        >
-          <MessageSquare />
-          <span className="truncate">{botGroupRoomLabel(group, thread.id)}</span>
-        </DropdownMenuRadioItem>
-      ))}
+      {group.threads?.map((thread) => {
+        const label = botGroupRoomLabel(group, thread.id)
+        return (
+          <div key={thread.id} className="group/thread relative flex items-center">
+            <DropdownMenuRadioItem
+              value={thread.id}
+              indicator="check"
+              disabled={offline}
+              className="min-w-0 flex-1"
+              aria-keyshortcuts={offline ? undefined : 'Backspace Delete'}
+              onKeyDown={(event) => {
+                if (
+                  !offline &&
+                  (event.key === 'Delete' || event.key === 'Backspace') &&
+                  !event.repeat &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.shiftKey &&
+                  !event.altKey
+                ) {
+                  event.preventDefault()
+                  closeMenu()
+                  onDeleteThread(thread.id)
+                }
+              }}
+            >
+              <MessageSquare />
+              <span className="truncate pr-6">{label}</span>
+            </DropdownMenuRadioItem>
+            {!offline ? (
+              <span className="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 transition-opacity group-hover/thread:opacity-100 group-focus-within/thread:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                <Button
+                  type="button"
+                  variant="ghost-muted-destructive"
+                  size="icon-xs"
+                  tabIndex={-1}
+                  aria-hidden
+                  title={t('bots.groups.deleteThreadAria', 'Delete {{name}}', {
+                    name: label
+                  })}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onPointerDown={(event) => event.stopPropagation()}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    closeMenu()
+                    onDeleteThread(thread.id)
+                  }}
+                >
+                  <Trash2 />
+                </Button>
+              </span>
+            ) : null}
+          </div>
+        )
+      })}
     </DropdownMenuRadioGroup>
   )
 }
@@ -180,6 +240,7 @@ export function BotGroupPanelHeader({
   const needsYou = membersNeedYou + uncounted.needsYou
   const working = membersWorking + uncounted.working
   const [managing, setManaging] = useState(false)
+  const [deletingThreadId, setDeletingThreadId] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
   const names = members.slice(0, NAMED).map((bot) => bot.name)
   const membersLabel =
@@ -300,7 +361,7 @@ export function BotGroupPanelHeader({
                   <span className="font-normal">{t('bots.offline', 'Offline')}</span>
                 ) : null}
               </DropdownMenuLabel>
-              <GroupChats group={group} offline={offline} />
+              <GroupChats group={group} offline={offline} onDeleteThread={setDeletingThreadId} />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
@@ -367,6 +428,15 @@ export function BotGroupPanelHeader({
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />
+        </Suspense>
+      ) : null}
+      {deletingThreadId ? (
+        <Suspense fallback={null}>
+          <LazyBotGroupThreadDeleteDialog
+            group={group}
+            threadId={deletingThreadId}
+            onClose={() => setDeletingThreadId(null)}
+          />
         </Suspense>
       ) : null}
     </div>

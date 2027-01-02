@@ -336,3 +336,29 @@ export async function deleteBotGroup(group: BotGroup): Promise<void> {
   }
   await refreshBotHostGroups(group.hostId)
 }
+
+/** Deletes one thread on its host, closes any open tab for it, and lands on the main room if none remain. */
+export async function deleteBotGroupThread(group: BotGroup, threadId: string): Promise<BotGroup> {
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const before = useAppStore.getState()
+  const wasActiveRoom = selectActiveBotGroupRoomId(before) === threadId
+  const hadOtherTabs = (before.unifiedTabsByWorktree[workspace] ?? []).some(
+    (tab) => !(tab.contentType === 'room' && tab.entityId === threadId)
+  )
+  const { group: updated } = await callBotGroupRpc(group, 'bots.groups.deleteThread', {
+    groupId: group.id,
+    threadId
+  })
+  await refreshBotHostGroups(group.hostId).catch(console.error)
+  if (wasActiveRoom && !hadOtherTabs) {
+    await openBotGroup(updated, updated.id).catch(() => undefined)
+  }
+  const state = useAppStore.getState()
+  const openThreadTabs = (state.unifiedTabsByWorktree[workspace] ?? []).filter(
+    (tab) => tab.contentType === 'room' && tab.entityId === threadId
+  )
+  for (const tab of openThreadTabs) {
+    state.closeUnifiedTab(tab.id, { pinConfirmed: true })
+  }
+  return updated
+}

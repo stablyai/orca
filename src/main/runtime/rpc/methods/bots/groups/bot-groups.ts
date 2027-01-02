@@ -6,6 +6,7 @@ import {
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
+  BotGroupDeleteThread,
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
@@ -202,6 +203,19 @@ export const BOT_GROUP_METHODS = [
       context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return { group: await groups.renameThread(params) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.deleteThread',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGroupDeleteThread,
+    handler: async (params, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.parts.bots.records.assertEnabled()
+      const groups = await botGroups(context.runtime)
+      return { group: await groups.deleteThread(params) }
     }
   }),
   defineMethod({

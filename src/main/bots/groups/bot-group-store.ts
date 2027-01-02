@@ -11,6 +11,7 @@ import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestrati
 import {
   BotGroupDb,
   type BotGroupLatestOrder,
+  type DeletedBotGroupThreadRecords,
   type PendingGroupTurn
 } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import {
@@ -152,6 +153,11 @@ export class BotGroupStore {
   /** The group and everything kept for it: messages, pending sends, operation and worker links. */
   deleteGroup(groupId: string): void {
     this.backend.records.deleteBotGroup(groupId)
+  }
+
+  /** One thread and everything kept for it, leaving the group, main room, and other threads intact. */
+  deleteThread(nextGroup: BotGroup, threadId: string): DeletedBotGroupThreadRecords {
+    return this.backend.records.deleteBotGroupThread(nextGroup, threadId)
   }
 
   messages(

@@ -6,6 +6,7 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupDeleteThread,
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
@@ -34,6 +35,7 @@ import {
   createBotGroup,
   createBotGroupThread,
   deleteBotGroup,
+  deleteBotGroupThread,
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
@@ -274,6 +276,7 @@ export class BotGroupRuntime {
   }
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
+  deleteThread = (input: z.infer<typeof BotGroupDeleteThread>) => deleteBotGroupThread(this, input)
   read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
     const { groupId, threadId, includeReplies, replyRange } = params
     if (includeReplies && replyRange) {

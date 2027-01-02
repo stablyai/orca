@@ -1,5 +1,9 @@
 import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import {
+  HOSTS_BEFORE,
+  isMethodMissing,
+  isMethodUnknownToRelay
+} from '#shared/older-versions/hosts-before'
 import {
   botFailure,
   botFailureText,
@@ -130,6 +134,19 @@ export function botGroupRenameErrorMessage(error: unknown): string {
         { host: structuredAgentSessionTargetPlace(useAppStore.getState(), error.target, translate) }
       )
     : botErrorMessage(error)
+}
+
+/** A thread delete's refusal; a host too old to delete a thread says to update it. */
+export function botGroupDeleteThreadErrorMessage(error: unknown): string {
+  return error instanceof RuntimeRpcCallError &&
+    (isMethodMissing(error, HOSTS_BEFORE.v1_4_331) || isMethodUnknownToRelay(error)) &&
+    error.target
+    ? translate(
+        'bots.groups.deleteThreadNeedsHostUpdate',
+        'Update Orca on {{host}} to delete threads.',
+        { host: structuredAgentSessionTargetPlace(useAppStore.getState(), error.target, translate) }
+      )
+    : botErrorText(error)
 }
 
 export function botErrorMessage(error: unknown): string {

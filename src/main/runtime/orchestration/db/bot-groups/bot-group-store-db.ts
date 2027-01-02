@@ -1,10 +1,15 @@
 import type Database from '../../../../sqlite/sync-database'
 import {
   BotGroupLatestSchema,
+  BotGroupMessageSchema,
   BotGroupSchema,
   LegacyBotGroupSchema,
+  type BotGroupMessage,
   type LegacyBotGroup
 } from '#shared/bots/groups/bot-group-schema'
+import { isQuietBotResult, quietBotResultText } from '#shared/bot-quiet-result'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotGroup, BotGroupLatest } from '#shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
@@ -121,6 +126,65 @@ function ensureBotGroupTables(db: Database.Database): boolean {
 }
 
 export class UnreadableBotGroupError extends Error {}
+
+export type DeletedBotGroupThreadRecords = {
+  deletedOperationIds: string[]
+  deletedRemoteAskIds: string[]
+}
+
+const MessageRecordSchema = lazyZodSchema(() => BotGroupMessageSchema.omit({ sequence: true }))
+
+function messageSidebarPreview(
+  message: Omit<BotGroupMessage, 'sequence'>
+): { authorName: string | null; text: string; at: number; tie: number } | null {
+  let replyCandidate: { authorName: string; text: string; at: number; tie: number } | null = null
+  for (const turn of message.turns) {
+    if (typeof turn.reply !== 'string' || !turn.reply.trim() || isQuietBotResult(turn.reply)) {
+      continue
+    }
+    const text = sliceAtCodeUnitLimit(turn.reply.replace(/\s+/g, ' ').trim(), 500)
+    if (!text) {
+      continue
+    }
+    const at = Math.max(1, turn.endedAt ?? message.createdAt)
+    if (!replyCandidate || at >= replyCandidate.at) {
+      replyCandidate = { authorName: turn.botName, text, at, tie: 0 }
+    }
+  }
+  for (const ask of message.remoteAsks ?? []) {
+    if (ask.reply?.kind !== 'answer') {
+      continue
+    }
+    const text = sliceAtCodeUnitLimit(
+      quietBotResultText(ask.reply.text).replace(/\s+/g, ' ').trim(),
+      500
+    )
+    if (!text) {
+      continue
+    }
+    const at = Math.max(1, message.createdAt)
+    if (!replyCandidate || at > replyCandidate.at) {
+      replyCandidate = { authorName: ask.name, text, at, tie: 0 }
+    }
+  }
+  if (replyCandidate) {
+    return replyCandidate
+  }
+  if (message.author.kind !== 'owner') {
+    return null
+  }
+  const images = message.images ?? []
+  const prose = stripSentImagePromptMarkers(message.text, images.length).replace(/\s+/g, ' ').trim()
+  const raw = prose
+    ? prose
+    : images.length === 1
+      ? images[0].name
+      : images.length > 1
+        ? `${images.length} images`
+        : ''
+  const text = sliceAtCodeUnitLimit(raw, 500)
+  return text ? { authorName: null, text, at: message.createdAt, tie: -1 } : null
+}
 
 export class BotGroupRecordStore {
   constructor(private readonly db: Database.Database) {}
@@ -247,6 +311,99 @@ export class BotGroupRecordStore {
     })
   }
 
+  /** Atomically removes one thread from `bot_groups`, clears its thread-scoped rows, and refreshes `bot_group_sidebar.latest`. */
+  deleteBotGroupThread(nextGroup: BotGroup, threadId: string): DeletedBotGroupThreadRecords {
+    if (!threadId || threadId === nextGroup.id) {
+      throw new Error('Cannot delete the main group room.')
+    }
+    const ofThread =
+      "SELECT id FROM bot_group_messages WHERE group_id = ? AND coalesce(json_extract(record, '$.threadId'), '') = ?"
+    const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofThread})`
+    let deletedOperationIds: string[] = []
+    let deletedRemoteAskIds: string[] = []
+    runBotGroupTransaction(this.db, () => {
+      deletedOperationIds = this.db
+        .prepare(ops)
+        .all(nextGroup.id, threadId)
+        .map((row) => String(row.operation_id))
+      deletedRemoteAskIds = this.db
+        .prepare(`SELECT request_id FROM bot_group_remote_asks WHERE message_id IN (${ofThread})`)
+        .all(nextGroup.id, threadId)
+        .map((row) => String(row.request_id))
+      this.db
+        .prepare(`DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`)
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare(`DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`)
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare(`DELETE FROM bot_group_pending WHERE group_id = ? AND operation_id IN (${ops})`)
+        .run(nextGroup.id, nextGroup.id, threadId)
+      this.db
+        .prepare(`DELETE FROM bot_group_operations WHERE message_id IN (${ofThread})`)
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare(`DELETE FROM bot_group_remote_asks WHERE message_id IN (${ofThread})`)
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare('DELETE FROM bot_group_posted_replies WHERE group_id = ? AND thread_id = ?')
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare('DELETE FROM bot_group_reply_intents WHERE group_id = ? AND thread_id = ?')
+        .run(nextGroup.id, threadId)
+      this.db
+        .prepare(
+          `DELETE FROM bot_group_messages WHERE group_id = ? AND coalesce(json_extract(record, '$.threadId'), '') = ?`
+        )
+        .run(nextGroup.id, threadId)
+      this.putBotGroup(nextGroup)
+      this.refreshBotGroupSidebarLatest(nextGroup.id)
+    })
+    return { deletedOperationIds, deletedRemoteAskIds }
+  }
+
+  private refreshBotGroupSidebarLatest(groupId: string): void {
+    const latest = this.findLatestRemainingPreview(groupId)
+    if (latest) {
+      this.db
+        .prepare(
+          'INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest'
+        )
+        .run(groupId, JSON.stringify(latest))
+    } else {
+      this.db.prepare('UPDATE bot_group_sidebar SET latest = NULL WHERE group_id = ?').run(groupId)
+    }
+  }
+
+  private findLatestRemainingPreview(
+    groupId: string
+  ): { authorName: string | null; text: string; at: number; sequence: number; tie: number } | null {
+    const stmt = this.db.prepare(
+      'SELECT sequence, record FROM bot_group_messages WHERE group_id = ? AND sequence < ? ORDER BY sequence DESC LIMIT 40'
+    )
+    let before = Number.MAX_SAFE_INTEGER
+    for (;;) {
+      const rows = stmt.all(groupId, before)
+      if (rows.length === 0) {
+        return null
+      }
+      for (const row of rows) {
+        const parsed = MessageRecordSchema.safeParse(parseRecord(row.record))
+        if (!parsed.success) {
+          continue
+        }
+        const preview = messageSidebarPreview(parsed.data)
+        if (preview) {
+          return { ...preview, sequence: Number(row.sequence) }
+        }
+      }
+      before = Number(rows.at(-1)?.sequence ?? 0)
+      if (rows.length < 40 || before <= 0) {
+        return null
+      }
+    }
+  }
+
   // A damaged revision or roster does not obscure an otherwise verifiable home.
   botGroupOwnsFolder(folderId: string): boolean {
     const home = BotGroupSchema.pick({ folderWorkspaceId: true })
@@ -304,6 +461,27 @@ export class BotGroupDb {
       { kind: 'orca' }
     )
     return true
+  }
+
+  /** Marks unread room mail for a deleted thread's remote asks as read so it never lingers. */
+  retireDeletedBotGroupThreadMail(
+    orchestration: OrchestrationDb,
+    groupId: string,
+    requestIds: readonly string[]
+  ): void {
+    if (requestIds.length === 0 || !hasBotGroupTable(this.db)) {
+      return
+    }
+    const asked = new Set(requestIds)
+    const rows = this.mail
+      .listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
+      .filter((row) => row.thread_id !== null && asked.has(row.thread_id))
+    if (rows.length > 0) {
+      orchestration.inbox.markAsRead(
+        rows.map((row) => row.id),
+        { kind: 'orca' }
+      )
+    }
   }
 
   runBotGroupTransaction(work: () => void): void {

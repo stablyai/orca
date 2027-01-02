@@ -36,6 +36,7 @@ export {
   BotGroupStop,
   BotGroupNewThread,
   BotGroupRenameThread,
+  BotGroupDeleteThread,
   BotGroupDelete
 } from './bot-group-command-schemas'
 

@@ -88,6 +88,9 @@ export const BOT_FAILURE_COPY = {
   groupChanged: 'The group changed. Reopen this dialog and try again.',
   groupReplierGone: 'Choose a current member under “Replies:”.',
   groupEmptyBeforeThread: 'Every bot has left this group. Add a bot before starting a thread.',
+  groupMainRoomCannotDelete: "The main group chat can't be deleted.",
+  groupThreadGone: 'This thread is no longer in the group.',
+  groupThreadWorkerOwed: 'An orchestration still waits on a chat in this thread.',
   groupNeedsLocalBot: 'This group needs at least one bot on this computer.',
   groupNameTaken:
     '{{name}} is already in this group. Members need different names so mentions stay unambiguous.',

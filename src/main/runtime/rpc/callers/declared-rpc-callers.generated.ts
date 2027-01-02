@@ -412,6 +412,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.googleSetup.write': CALLERS_11,
   'bots.groups.create': CALLERS_1,
   'bots.groups.delete': CALLERS_1,
+  'bots.groups.deleteThread': CALLERS_1,
   'bots.groups.list': CALLERS_1,
   'bots.groups.newThread': CALLERS_1,
   'bots.groups.read': CALLERS_1,
