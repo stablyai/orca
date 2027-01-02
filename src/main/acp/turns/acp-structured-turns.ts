@@ -265,6 +265,24 @@ export class AcpStructuredTurns {
     return withdrawn
   }
 
+  async requestPromptInterrupt(turnId: string): Promise<boolean> {
+    const { active, steering, joined } = this.flight
+    const { lane, connection } = this.deps
+    if (
+      this.ended ||
+      !active?.sent ||
+      active.send.adopted ||
+      steering.length > 0 ||
+      joined.length > 0 ||
+      lane.openTurnId !== turnId ||
+      !lane.promptTurnIdentity(active.send.clientMessageId)
+    ) {
+      return false
+    }
+    await connection.cancel()
+    return true
+  }
+
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (!this.flight.active) {

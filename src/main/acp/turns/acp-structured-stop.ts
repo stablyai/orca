@@ -20,6 +20,24 @@ import {
 } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 
+export async function requestAcpTurnInterrupt(
+  session: AcpStructuredChild | undefined,
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>>[0]
+): ReturnType<NonNullable<StructuredAgentSessionAdapter['interruptTurn']>> {
+  if (
+    !isAcpReadySession(session) ||
+    session.spec.agent !== 'dsh' ||
+    session.journalClosed !== null ||
+    session.closeRequested ||
+    session.ended ||
+    session.fence !== input.fence ||
+    !(await session.turns.requestPromptInterrupt(input.turnId))
+  ) {
+    return { cancelled: false, refusal: { turnNotRunning: true } }
+  }
+  return { cancelled: true, requestedOnly: true, turnId: input.turnId }
+}
+
 type AcpStoppableSession = Pick<AcpStructuredSession, 'connection' | 'lane' | 'prompts' | 'turns'>
 
 function acpTurnInFlight(session: AcpStoppableSession): boolean {
