@@ -716,9 +716,12 @@ describe('a sign-in the computer finishes after the phone lost its answer', () =
 
   it('is the only one asked about', async () => {
     const form = await openFormFromRefusedA()
-    form.desktop.write = async () => ({ ok: true })
+    const answer = Promise.withResolvers<unknown>()
+    form.desktop.connect = () => answer.promise
     await form.reconnect()
     await form.submit()
+    expect(form.desktop.asks).toBeUndefined()
+    await settle(() => answer.resolve({ ok: true }))
     await form.reconnect()
     expect(form.desktop.asks).toBeUndefined()
   })
