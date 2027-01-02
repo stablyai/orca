@@ -7,6 +7,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { AgentSessionLaunchRequest } from '../../../agent-session/launch/routing/agent-session-launch-plan'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type DirectWorkItemLaunchInputs = AgentLaunchInputViews &
   Pick<AgentSessionLaunchRequest, 'requestedSurface' | 'preferredSurface'> & {
@@ -37,6 +38,8 @@ export type LaunchWorkItemDirectArgs = {
   onSetupRequired?: () => void
   item: LaunchableWorkItem
   repoId: string
+  /** Execution host owning the repo row when same-id twins exist. */
+  ownerHostId?: ExecutionHostId
   openModalFallback: () => void
   baseBranch?: string
   launchSource: LaunchSource
