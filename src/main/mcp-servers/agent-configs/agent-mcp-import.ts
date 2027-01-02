@@ -184,8 +184,17 @@ async function importRows(
   )
 }
 
-const discover = (host: AgentMcpImportHost): Promise<DiscoveredAgentMcpServer[]> =>
-  discoverAgentMcpServers(host.context, host.isOrcaProject)
+const importable = (servers: readonly DiscoveredAgentMcpServer[]): DiscoveredAgentMcpServer[] =>
+  servers.flatMap((server) => {
+    // Antigravity does not load a switched-off entry, so it is not a server to import or show.
+    const sources = server.sources.filter(
+      (source) => source.agent !== 'antigravity' || !source.disabled
+    )
+    return sources.length > 0 ? [{ ...server, sources }] : []
+  })
+
+const discover = async (host: AgentMcpImportHost): Promise<DiscoveredAgentMcpServer[]> =>
+  importable(await discoverAgentMcpServers(host.context, host.isOrcaProject))
 
 export async function listAgentMcpServers(host: AgentMcpImportHost): Promise<AgentMcpServerRow[]> {
   return (await importRows(host, await discover(host))).map(({ row }) => row)
