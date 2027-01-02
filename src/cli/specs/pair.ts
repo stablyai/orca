@@ -6,6 +6,10 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     path: ['pair'],
     summary:
       'Pair a phone or another Orca with the Orca already running here, without restarting it',
+    rootHelp: {
+      section: 'Environments',
+      summary: 'Print a link to pair another Orca with this host; --mobile for a phone'
+    },
     usage:
       'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
     allowedFlags: [
@@ -50,6 +54,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['pair', 'devices'],
     summary: 'List paired devices and access links on this Orca server',
+    rootHelp: { section: 'Environments' },
     usage: 'orca pair devices [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: ['Run as the user running Orca on the server. A paired connection cannot manage access.']
@@ -57,6 +62,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['pair', 'revoke'],
     summary: 'Revoke access for a device or access link by ID',
+    rootHelp: { section: 'Environments' },
     usage: 'orca pair revoke <id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device-id'],
     positionalArgs: ['device-id'],
