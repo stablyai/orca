@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   cloudVmsAtRisk,
   isCloudVmLost,
@@ -30,7 +30,11 @@ export function useLostCloudVms(
       return
     }
     let current = true
-    for (const hostId of atRiskKey.split('\n') as ExecutionHostId[]) {
+    for (const key of atRiskKey.split('\n')) {
+      const hostId = parseExecutionHostId(key)?.id
+      if (!hostId) {
+        continue
+      }
       void listVmWorkspaces(hostId).then((listing) => {
         if (current) {
           setListings((known) => new Map(known).set(hostId, listing))

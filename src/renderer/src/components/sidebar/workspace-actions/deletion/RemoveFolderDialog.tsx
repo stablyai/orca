@@ -96,19 +96,19 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   )
 
   // Only a VM reached over SSH is destroyed with its project, and only when its recipe has a destroy step.
-  const destroysCloudVm = useAppStore(
-    (s) =>
-      (getRecipeVmSshTargetForHost(s.runtimeEnvironments, hostId) !== null ||
-        isRuntimeOwnedSshTargetId(sshConnectionId)) &&
-      Object.values(s.ephemeralVmRuntimesByWorkspaceId).some(
-        (vm) =>
-          vm.destroys &&
-          (vm.runtimeEnvironmentId
-            ? toRuntimeExecutionHostId(vm.runtimeEnvironmentId) === hostId
-            : (selectWorktreesByRepo(s)[repoId] ?? []).some(
-                (worktree) => worktree.id === vm.workspaceId && worktree.hostId === hostId
-              ))
-      )
+  const onSshRecipeVm = useAppStoreKey(
+    'runtimeEnvironments',
+    (environments) =>
+      getRecipeVmSshTargetForHost(environments, hostId) !== null ||
+      isRuntimeOwnedSshTargetId(sshConnectionId)
+  )
+  const vmRecipeDestroys = useAppStoreKey('ephemeralVmRuntimesByWorkspaceId', (runtimes) =>
+    Object.values(runtimes).some(
+      (vm) =>
+        vm.destroys &&
+        vm.runtimeEnvironmentId !== undefined &&
+        toRuntimeExecutionHostId(vm.runtimeEnvironmentId) === hostId
+    )
   )
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
@@ -197,7 +197,7 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
           { name: NAME_TOKEN }
         )
-      : destroysCloudVm
+      : onSshRecipeVm && vmRecipeDestroys
         ? t(
             'auto.components.sidebar.RemoveFolderDialog.removeDescriptionCloudVm',
             'This removes {{name}} from Orca and deletes its cloud VM. Anything you haven’t pushed will be lost.',

@@ -7,7 +7,7 @@ import type {
   EphemeralVmWorkspaceDeletion
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { vmWorkspacesLeft } from '../../shared/remote-runtime/ephemeral-vm-store/vm-workspaces-left'
+import { vmWorkspacesLeft } from '#shared/remote-runtime/ephemeral-vm-store/vm-workspaces-left'
 import { listVmRuntimeEnvironments } from './vm-runtime-environments'
 
 export type CallVmEnvironment = (
