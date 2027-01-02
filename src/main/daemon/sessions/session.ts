@@ -163,10 +163,7 @@ export class Session extends SessionProcessInspection {
     if (!this.isAlive || this._disposed) {
       return
     }
-    const focusOut = this.focusReport.takeFocusLoss(this.recoveryBarrier.focusReportingArming)
-    if (focusOut) {
-      this.subprocess.write(focusOut)
-    }
+    this.focusReport.reportFocusLost(this.recoveryBarrier, (data) => this.subprocess.write(data))
   }
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */

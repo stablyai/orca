@@ -132,7 +132,8 @@ export abstract class SessionProcessInspection {
 
   async prepareInput(): Promise<void> {
     assertSessionInputOpen(this)
-    await this.focusReport.prepareInput(this.recoveryBarrier.focusReportingArming, (data) => {
+    await this.focusReport.prepareInput(this.recoveryBarrier, (data) => {
+      assertSessionInputOpen(this)
       this.subprocess.write(data)
       assertSessionInputOpen(this)
     })
@@ -140,7 +141,7 @@ export abstract class SessionProcessInspection {
   }
 
   protected noteOutput(): void {
-    this.focusReport.finishGain()
+    this.focusReport.noteOutput()
     this._outputChunks += 1
     this._lastActivityAt = Date.now()
   }
