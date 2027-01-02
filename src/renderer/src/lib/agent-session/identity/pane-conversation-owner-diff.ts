@@ -17,15 +17,13 @@ import type { AiVaultTitleRequestInputs } from '../history/title-sync/ai-vault-t
 import type { PaneRecordTabIndex } from './pane-conversation-record-index'
 import {
   findLastTabWithId,
-  resolveWorktreeRepoForHost,
-  type AgentPaneConversation,
-  type WorktreeRepoResolution
+  findWorkspaceRepoOnHost,
+  type AgentPaneConversation
 } from './pane-tab-conversation-resolution'
 
 export type WorkspaceOwnerFact = {
   hostId: ExecutionHostId
   connectionId: string | null | undefined
-  repoResolution?: WorktreeRepoResolution['kind']
 }
 
 export function sameAgentPaneConversation<Agent extends AgentType>(
@@ -90,11 +88,10 @@ export function computeWorkspaceOwnerFact(
   if (!includeConnectionId) {
     return { hostId, connectionId: undefined }
   }
-  const match = resolveWorktreeRepoForHost(state, worktreeId, hostId)
+  const repo = findWorkspaceRepoOnHost(state, worktreeId, hostId)
   return {
     hostId,
-    connectionId: match.kind === 'resolved' ? (match.repo.connectionId ?? null) : undefined,
-    repoResolution: match.kind
+    connectionId: repo === undefined ? undefined : (repo.connectionId ?? null)
   }
 }
 
@@ -103,10 +100,7 @@ function sameWorkspaceOwnerFact(
   right: WorkspaceOwnerFact
 ): boolean {
   return (
-    left !== undefined &&
-    left.hostId === right.hostId &&
-    left.connectionId === right.connectionId &&
-    left.repoResolution === right.repoResolution
+    left !== undefined && left.hostId === right.hostId && left.connectionId === right.connectionId
   )
 }
 
