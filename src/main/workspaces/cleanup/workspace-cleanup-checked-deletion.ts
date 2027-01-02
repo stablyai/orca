@@ -154,7 +154,7 @@ export async function deleteCheckedWorkspace(args: {
     const items = await readBotItemsCleanupHolds({
       ...checkedQuery,
       existingStore: itemHost ? () => itemHost.existingStore(false) : undefined,
-      readBotFolders: () => readBotItemsBotFolders(store.getBots())
+      readBotFolders: () => readBotItemsBotFolders(store.getBotsWithHome())
     })
     assertCleanupRunning(signal)
     if (items.status === 'unverified') {

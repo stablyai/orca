@@ -47,7 +47,7 @@ import {
 // Option sends are keyed by their payload; the cancel action by a key no payload can take.
 const CANCEL = '\0cancel'
 const CARD_PADDING = spacing.lg
-const BUTTON_MIN_HEIGHT = 48
+const BUTTON_MIN_HEIGHT = 46
 const MIN_TOUCH_TARGET = 44
 const MORE_ICON_SIZE = 18
 
@@ -220,7 +220,7 @@ function MobileNativeChatPermissionImpl({
       contentStyle={askStyles.rowBody}
       spinnerColor={
         primary
-          ? colors.onAccent
+          ? colors.bgBase
           : option.declines
             ? colors.answerCardDestructiveText
             : colors.textPrimary
@@ -385,13 +385,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   options: { marginTop: spacing.sm, gap: spacing.sm },
   option: {
     minHeight: BUTTON_MIN_HEIGHT,
-    // A capsule on one line, and still round once a long label wraps.
-    borderRadius: radii.group,
+    borderRadius: radii.control,
     backgroundColor: colors.answerCardRow
   },
-  optionPrimary: { backgroundColor: colors.accentBlue },
+  optionPrimary: { backgroundColor: colors.surfaceBright },
   optionTitle: { textAlign: 'center' },
-  optionTitlePrimary: { color: colors.onAccent, fontWeight: '600' },
+  optionTitlePrimary: { color: colors.bgBase, fontWeight: '600' },
   optionTitleDestructive: { color: colors.answerCardDestructiveText },
   footer: {
     marginTop: spacing.sm,
