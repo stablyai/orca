@@ -50,7 +50,12 @@ export function ThreadRowLines({
   return (
     <>
       {above ? (
-        <div className={cn('mb-1 flex h-5 items-center gap-1.5 text-xs', META_ROW_TONE_CLASS_NAME)}>
+        <div
+          className={cn(
+            '@container/thread-project mb-1 flex h-5 items-center gap-1.5 text-xs',
+            META_ROW_TONE_CLASS_NAME
+          )}
+        >
           {above}
           {corner}
         </div>

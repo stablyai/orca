@@ -121,8 +121,7 @@ export function UnifiedThreadRow({
   const snoozable = isThread && !closing && !thread.plainTerminal && !unbound
   const quiet = !selected && !menuOpen && !thread.unread
   const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
-  const recedingBusy =
-    quiet && !archived && (facts.mark === 'working' || facts.mark === 'monitoring')
+  const recedingBusy = quiet && !archived && facts.mark === 'monitoring'
   const namesProject = archived || snoozed || view.threadGroupBy !== 'repo'
   const mark = archived || snoozed ? undefined : rowMark(thread, facts.mark, view.status)
   // Without statuses, unread is the only mark, and it does not stand in for the time.
