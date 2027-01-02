@@ -1,12 +1,15 @@
-// Look around over RPC: a look's `orca bot suggest`, the owner's Start and Dismiss, and the bot
-// changing its own Look around when its owner asks in chat.
+// Look around over RPC: a look's `orca bot suggest`, the owner's Start and Dismiss, a bot reading
+// suggestions, and the bot changing its own Look around when its owner asks in chat.
 import {
   BotLookAroundSet,
   BotLookNow,
   BotSuggest,
   BotSuggestionAct,
+  BotSuggestionsList,
   BotUpNextSeen,
-  type BotLookAroundSetParams
+  type BotLookAroundSetParams,
+  type BotSuggestionsListParams,
+  type ListedSuggestion
 } from '../../../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
@@ -16,6 +19,7 @@ import {
 } from '../../../../../../shared/bots/look-around/bot-look-around'
 import { resolve } from '../../../../../bots/look-around/bot-look-around-state'
 import { suggestFromLook } from '../../../../../bots/look-around/bot-look-around-suggest'
+import { listedSuggestions } from '../../../../../bots/look-around/bot-look-around-up-next'
 import {
   markUpNextSeen,
   upNextUnseenByBot
@@ -83,6 +87,38 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   return { bot: saved, change }
 }
 
+/** Every bot on a host is its one owner's, so a bot may read any of them: one that coordinates
+ *  others needs theirs. Read-only: nothing is expired on disk or marked seen. */
+function listSuggestions(
+  params: BotSuggestionsListParams,
+  context: RpcContext
+): { suggestions: ListedSuggestion[] } {
+  const { runtime } = context
+  const caller = callerOf(params.callerSessionId, context)
+  const own = params.botId
+    ? botById(context, params.botId)
+    : caller
+      ? botOfSession(runtime.parts.bots.records, caller)
+      : null
+  if (!params.all && !own) {
+    throw new InvalidArgumentError(
+      'Name the bot with --bot or --all, or run this from the bot’s chat.'
+    )
+  }
+  const now = Date.now()
+  const status = params.status ?? 'open'
+  const bots = params.all ? runtime.parts.bots.records.list() : own ? [own] : []
+  return {
+    suggestions: bots.flatMap((bot) =>
+      listedSuggestions(runtime.parts.bots.lookAround.get(bot.id), now, status).map((entry) => ({
+        ...entry,
+        botId: bot.id,
+        botName: bot.name
+      }))
+    )
+  }
+}
+
 export const BOT_LOOK_AROUND_METHODS = [
   defineMethod({
     name: 'bots.suggest',
@@ -139,6 +175,14 @@ export const BOT_LOOK_AROUND_METHODS = [
       }
       return { dismissed: true }
     }
+  }),
+  defineMethod({
+    name: 'bots.suggestions.list',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotSuggestionsList,
+    handler: listSuggestions
   }),
   defineMethod({
     name: 'bots.lookAround.lookNow',

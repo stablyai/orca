@@ -508,6 +508,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.slack.state': CALLERS_10,
   'bots.suggest': CALLERS_0,
   'bots.suggestions.dismiss': CALLERS_1,
+  'bots.suggestions.list': CALLERS_0,
   'bots.suggestions.start': CALLERS_1,
   'bots.takeOver': CALLERS_1,
   'bots.teamShares.add': CALLERS_0,

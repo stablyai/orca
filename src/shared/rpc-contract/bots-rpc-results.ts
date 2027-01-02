@@ -69,6 +69,7 @@ import type { GoogleSetupRun } from '../google/google-setup-run'
 import type { SkillCloudOperation } from '../skills/sharing/skill-cloud-contract'
 import type { BotOfferSourceState, BotRemoteOfferReceipt } from './bot-remote-offer-params'
 import type { BotItemChatOpenTargetResult } from './bots-items-params'
+import type { ListedSuggestion } from './bots-look-around-params'
 import type { GoogleSetupKeyCandidate } from './google-setup-params'
 
 type BotAgentChoicesAnswer =
@@ -288,6 +289,7 @@ export type BotRpcResults = {
   'bots.slack.setUpAppForAccount': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.suggest': { suggestion: { id: string; title: string } }
   'bots.suggestions.dismiss': { dismissed: boolean }
+  'bots.suggestions.list': { suggestions: ListedSuggestion[] }
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }

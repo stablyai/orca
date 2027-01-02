@@ -5,8 +5,10 @@ import {
   beginRun,
   endRun,
   lookHistory,
+  resolve,
   SUGGEST_REFUSALS,
-  suggest
+  suggest,
+  type BotLookState
 } from './bot-look-around-state'
 import { markUpNextSeen, unseenSuggestions } from './bot-look-around-seen'
 import { upNextItems } from './bot-look-around-up-next'
@@ -156,5 +158,22 @@ describe('look-around suggestion deduplication', () => {
       const ended = endRun(second.state, 'run-2', again + 100, error)
       expect(upNextItems(ended, again + 100).map((item) => item.createdAt)).toEqual([again])
     }
+  })
+})
+
+const state: BotLookState = {
+  ...EMPTY_BOT_LOOK,
+  suggestions: [
+    { id: 's', title: 'T', why: 'w', ask: 'a', createdAt: 0, runSessionId: 'run', status: 'open' }
+  ]
+}
+
+describe('resolve', () => {
+  it('refuses an open suggestion past its age and expires it, recording no 30-day dismissal', () => {
+    expect(resolve(state, 's', 'dismissed', OPEN_FOR_MS).outcome.ok).toBe(true)
+    const late = resolve(state, 's', 'started', OPEN_FOR_MS + 1)
+    expect(late.outcome).toEqual({ ok: false, refusal: 'no_longer_listed' })
+    expect(late.state.dismissals).toEqual([])
+    expect(late.state.suggestions[0].status).toBe('replaced')
   })
 })
