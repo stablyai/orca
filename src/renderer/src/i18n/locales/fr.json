@@ -37454,6 +37454,10 @@
       "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "move": {
+      "cancel": "Annuler le déplacement",
+      "menu": "Déplacer vers un ordinateur",
+      "offline": "Hors ligne",
+      "thisComputer": "Cet ordinateur",
       "row": {
         "stopped": "Déplacement impossible",
         "moving": "Déplacement vers {{computer}}…",
@@ -37497,7 +37501,19 @@
       "resume": "Reprendre",
       "keepHere": "Garder ici",
       "details": "Détails",
-      "tryAgain": "Réessayer"
+      "tryAgain": "Réessayer",
+      "ask": {
+        "tools": "{{count}} outils",
+        "comesAlong": "{{name}} emporte ses chats, sa mémoire et ses automatisations.",
+        "signIn": "Vous devrez vous reconnecter à {{apps}}.",
+        "agentMissing": "Le bot ne pourra pas y travailler tant que vous n’aurez pas installé {{agent}} sur {{computer}}.",
+        "agentSignedOut": "Le bot ne pourra pas y travailler tant que vous ne vous serez pas connecté à {{agent}} sur {{computer}}.",
+        "programs": "Les outils du bot ont besoin de programmes qui ne sont pas sur {{computer}} : {{list}}.",
+        "title": "Déplacer {{name}} vers {{computer}} ?",
+        "confirm": "Déplacer",
+        "hostTools": "Les outils de {{computer}} que le bot utilise y restent.",
+        "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}."
+      }
     },
     "wish": {
       "you": "vous",

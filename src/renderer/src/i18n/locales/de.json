@@ -36638,6 +36638,10 @@
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     },
     "move": {
+      "cancel": "Verschieben abbrechen",
+      "menu": "Auf Computer verschieben",
+      "offline": "Offline",
+      "thisComputer": "Dieser Computer",
       "row": {
         "stopped": "Verschieben fehlgeschlagen",
         "moving": "Wird nach {{computer}} verschoben…",
@@ -36681,7 +36685,19 @@
       "resume": "Fortsetzen",
       "keepHere": "Hier behalten",
       "details": "Details",
-      "tryAgain": "Erneut versuchen"
+      "tryAgain": "Erneut versuchen",
+      "ask": {
+        "tools": "{{count}} Werkzeuge",
+        "comesAlong": "Die Chats, das Gedächtnis und die Automatisierungen von {{name}} kommen mit.",
+        "signIn": "Erneute Anmeldung nötig: {{apps}}.",
+        "agentMissing": "Dort kann der Bot erst arbeiten, wenn du {{agent}} auf {{computer}} installierst.",
+        "agentSignedOut": "Dort kann der Bot erst arbeiten, wenn du dich auf {{computer}} bei {{agent}} anmeldest.",
+        "programs": "Die Werkzeuge des Bots brauchen Programme, die auf {{computer}} fehlen: {{list}}.",
+        "title": "{{name}} nach {{computer}} verschieben?",
+        "confirm": "Verschieben",
+        "hostTools": "Die Werkzeuge, die der Bot von {{computer}} nutzt, bleiben dort.",
+        "unchecked": "Orca konnte nicht alles prüfen, daher fehlt auf {{computer}} möglicherweise etwas."
+      }
     },
     "wish": {
       "you": "dir",

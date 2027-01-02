@@ -6,7 +6,11 @@ import type {
 } from '../../agent-status/contracts/agent-status-types'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import { isLeadDoneUnderMonitoring } from '../../agent-status/lifecycle/agent-lead-status-fold'
-import { automationRunTurnEnded, type AutomationRun } from './automation-run'
+import {
+  AUTOMATION_RUN_SIGNED_OUT_CODE,
+  automationRunTurnEnded,
+  type AutomationRun
+} from './automation-run'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import type { WorkspaceRunContext } from '../../work-items/task-source-context'
 import { parseExecutionHostId } from '../../execution-host/execution-host'
@@ -114,7 +118,9 @@ function isReusableRun(run: AutomationRun, worktreeId: string): run is ReusableA
     // Why the key: a run saved under the other drive-separator spelling is still this workspace's.
     !!run.workspaceId &&
     windowsDriveSeparatorKey(run.workspaceId) === windowsDriveSeparatorKey(worktreeId) &&
-    (automationRunTurnEnded(run) || run.status === 'dispatched') &&
+    (automationRunTurnEnded(run) ||
+      run.errorCode === AUTOMATION_RUN_SIGNED_OUT_CODE ||
+      run.status === 'dispatched') &&
     Boolean(run.terminalPaneKey) &&
     Boolean(run.terminalPtyId)
   )
