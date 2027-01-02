@@ -14,6 +14,7 @@ import { canAnswerTerminalQuestion } from '#shared/terminal/input/terminal-quest
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   terminalInputSend,
   terminalInputSessionOpen
@@ -26,6 +27,7 @@ import {
   dropStaleQueuedTerminalScroll,
   isScrollInput,
   refused,
+  unverifiable,
   isTerminalInputBatchCurrent,
   isTerminalInputOwnerConnected,
   isTerminalInputOwnerCurrent,
@@ -362,6 +364,11 @@ export class MobileTerminalInputSender {
           this.fail(owner)
           break
         }
+        // Isolate paste chunks in flight so concurrent input cannot block a follow-up close.
+        const isPaste = batch.kind === 'paste'
+        if (isPaste ? owner.active.size > owner.activePaste : owner.activePaste > 0) {
+          break
+        }
         if (owner.strict && isScrollInput(batch.kind)) {
           if (!canDispatchScroll(owner, this.activeScroll, now, () => this.pump())) {
             break
@@ -375,6 +382,9 @@ export class MobileTerminalInputSender {
         }
         owner.pending.shift()
         owner.active.add(batch)
+        if (isPaste) {
+          owner.activePaste += 1
+        }
         void this.deliver(owner, batch)
       }
     }
@@ -447,15 +457,20 @@ export class MobileTerminalInputSender {
       } else if (owner.strict) {
         recordTerminalInputLatency(owner, Date.now() - start)
       }
-    } catch {
-      this.fail(
-        owner,
+    } catch (error) {
+      const canceled =
         owner.canceled === true ||
-          !isTerminalInputOwnerConnected(owner) ||
-          !isTerminalInputBatchCurrent(batch)
-      )
+        !isTerminalInputOwnerConnected(owner) ||
+        !isTerminalInputBatchCurrent(batch)
+      if (!canceled && isRpcDeliveryUnknown(error)) {
+        reply = unverifiable(owner.handle)
+      }
+      this.fail(owner, canceled)
     } finally {
       owner.active.delete(batch)
+      if (batch.kind === 'paste') {
+        owner.activePaste -= 1
+      }
       if (owner.strict && isScrollInput(batch.kind)) {
         this.activeScroll -= 1
       } else {
