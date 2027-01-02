@@ -304,6 +304,8 @@ export type AiVaultListResult = {
   sessions: AiVaultSession[]
   /** Scanned rows the host's listing hid (deleted chats, a chat's other conversations): depth checks still count them. */
   hiddenRowCount?: number
+  /** Portion of hiddenRowCount folded into another page of the same Codex session. */
+  foldedCodexPageCount?: number
   issues: AiVaultScanIssue[]
   scannedAt: string
   /** A WSL SQLite reader was still preparing during this scan; do not cache partial results. */

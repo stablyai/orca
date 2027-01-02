@@ -64,6 +64,7 @@ export function projectStructuredAiVaultSessions(
   listsChatOnce = true
 ): AiVaultListResult {
   const listed = listsChatOnce ? mergeCodexPaginatedSessionRows(result.sessions) : result.sessions
+  const foldedCodexPageCount = result.sessions.length - listed.length
   const owner = historyRowOwnershipLookup()
   const deleted = historyRowOfDeletedChat()
   if (!owner) {
@@ -72,7 +73,8 @@ export function projectStructuredAiVaultSessions(
       : {
           ...result,
           sessions: listed,
-          hiddenRowCount: (result.hiddenRowCount ?? 0) + result.sessions.length - listed.length
+          hiddenRowCount: (result.hiddenRowCount ?? 0) + foldedCodexPageCount,
+          foldedCodexPageCount
         }
   }
   const rows = listed.flatMap(
@@ -109,7 +111,12 @@ export function projectStructuredAiVaultSessions(
   }
   return hidden === 0
     ? { ...result, sessions }
-    : { ...result, sessions, hiddenRowCount: (result.hiddenRowCount ?? 0) + hidden }
+    : {
+        ...result,
+        sessions,
+        hiddenRowCount: (result.hiddenRowCount ?? 0) + hidden,
+        ...(foldedCodexPageCount ? { foldedCodexPageCount } : {})
+      }
 }
 
 /** Drop unverified Orca journal hits and apply transport redaction when ownership projection cannot run. */

@@ -1,3 +1,6 @@
+import { toast } from 'sonner'
+import { shallow } from '@/store/shallow'
+import { threadSurface } from './thread-surface'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
@@ -23,7 +26,8 @@ import {
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { resolveAiVaultSessionLaunchTargetOrNotify } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { findThreadSession } from './find-thread-session'
-import type { SavedThread } from './thread-history'
+import { prepareMissingThreadRemoval } from './missing-thread-removal'
+import type { SavedThread, useThreadHistory } from './thread-history'
 
 function resumeHost(workspaceId: string, hostId?: SavedThread['host']) {
   const route = resolveOwner(useAppStore.getState(), { workspaceId, hostId })
@@ -38,7 +42,8 @@ export async function reopenThread(
   row: SavedThread,
   cancelled: () => boolean,
   signal: AbortSignal,
-  confirm: ConfirmationDialogContextValue
+  confirm: ConfirmationDialogContextValue,
+  getHistory: () => ReturnType<typeof useThreadHistory>
 ) {
   const { workspace: worktreeId, host, chat, agent, provider } = row
   const openChat = (session: Parameters<typeof openAiVaultSessionLazily>[0]): Promise<boolean> =>
@@ -59,6 +64,12 @@ export async function reopenThread(
     )
   }
   const initial = useAppStore.getState()
+  const surface = threadSurface(row.pane, row)
+  const status = () => {
+    const statuses = useAppStore.getState().agentStatusByPaneKey
+    return statuses.get(row.pane) ?? statuses.projection.row(row.pane)?.entry
+  }
+  const entry = status()
   const intent = watchChatOpenIntent()
   let delegated = false
   const superseded = () => {
@@ -94,6 +105,40 @@ export async function reopenThread(
         )
       : undefined
     if (superseded() || session === null) {
+      return
+    }
+    if (session === 'not-found') {
+      const remove = prepareMissingThreadRemoval(row, () => {
+        const state = useAppStore.getState()
+        const current = state.getKnownWorktreeById(worktreeId, host)
+        const conversation = state.agentConversationsByPaneKey[row.pane]
+        if (
+          cancelled() ||
+          !current ||
+          current.path !== workspace?.path ||
+          current.isArchived ||
+          current.botOwner ||
+          current.orchestrationProvenance ||
+          resumeHost(worktreeId, host) !== host ||
+          !shallow(surface, threadSurface(row.pane, row)) ||
+          entry !== status() ||
+          (conversation &&
+            (conversation.worktreeId !== worktreeId ||
+              conversation.executionHostId !== host ||
+              conversation.agent !== agent ||
+              conversation.providerSession?.id !== provider)) ||
+          (entry &&
+            (entry.state !== 'done' ||
+              entry.launchAttested ||
+              entry.agentType !== agent ||
+              entry.providerSession?.id !== provider ||
+              (entry.turnStartedAt && entry.turnStartedAt !== row.turn)))
+        ) {
+          return
+        }
+        return getHistory()
+      })
+      offerRemoval(row, remove, confirm, signal)
       return
     }
     if (!session || !isAiVaultSessionResumableContent(session)) {
@@ -195,4 +240,42 @@ export async function reopenThread(
   } finally {
     intent.stop()
   }
+}
+
+function offerRemoval(
+  row: SavedThread,
+  remove: ReturnType<typeof prepareMissingThreadRemoval>,
+  confirm: ConfirmationDialogContextValue,
+  signal: AbortSignal
+) {
+  if (!remove) {
+    throw new Error(translate('threads.changed', 'The thread changed. Try again.'))
+  }
+  const label = translate('threads.removeFromSidebar', 'Remove from sidebar')
+  const ask = () =>
+    confirm({
+      title: translate('threads.removeTitle', 'Remove “{{title}}” from the sidebar?', {
+        title: row.title
+      }),
+      description: translate(
+        'threads.deleteClosed',
+        'This removes the thread from the sidebar. Saved sessions and workspace files are kept.'
+      ),
+      confirmLabel: label,
+      confirmVariant: 'destructive',
+      signal
+    })
+  const onClick = async () => {
+    try {
+      if ((await remove(ask)) === 'changed') {
+        toast.error(translate('threads.changed', 'The thread changed. Try again.'))
+      }
+    } catch {
+      toast.error(translate('threads.deleteError', 'Could not delete the thread.'))
+    }
+  }
+  toast.error(
+    translate('threads.noMatchingSession', 'No matching session found in Session History.'),
+    { action: { label, onClick } }
+  )
 }

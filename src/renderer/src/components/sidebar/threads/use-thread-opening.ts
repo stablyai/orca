@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -15,7 +16,7 @@ import { useActivityThreadActionBindings } from '../../activity/thread-list/use-
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { placeUntitledChat } from './sidebar-threads'
 import { createThreadOwnerChangeCheck, startThread, type ThreadDestination } from './start-thread'
-import type { SidebarThread } from './thread-history'
+import type { SidebarThread, useThreadHistory } from './thread-history'
 
 const loadReopener = () => import('./reopen-thread')
 
@@ -26,6 +27,7 @@ const noBulkThreads: SidebarThread[] = []
 
 /** Starts new threads and opens listed ones, one at a time. */
 export function useThreadOpening({
+  history,
   visible,
   folded,
   toggleFold,
@@ -33,11 +35,13 @@ export function useThreadOpening({
   acknowledgeAgents,
   unacknowledgeAgents
 }: {
+  history: ReturnType<typeof useThreadHistory>
   visible: boolean
   folded: boolean
   toggleFold: () => void
   onOpen: () => void
 } & Pick<ActivityThreadSnapshot['storeData'], 'acknowledgeAgents' | 'unacknowledgeAgents'>) {
+  const getHistory = useLatestHandler(() => history)
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const profile = useAppStoreKey('activeOrcaProfileId')
@@ -121,7 +125,7 @@ export function useThreadOpening({
           .then(({ reopenThread }) =>
             cancelled() || intent.moved() || selectFrontTab(useAppStore.getState())?.id !== tab
               ? undefined
-              : reopenThread(saved, cancelled, controller.signal, confirm)
+              : reopenThread(saved, cancelled, controller.signal, confirm, getHistory)
           )
           .finally(intent.stop)
           .catch((error) => {
@@ -145,7 +149,7 @@ export function useThreadOpening({
         markThreadRead(thread)
       }
     },
-    [onOpen, selectThread, markThreadRead, t, cancelLaunch, cancelReopen, confirm]
+    [onOpen, selectThread, markThreadRead, t, cancelLaunch, cancelReopen, confirm, getHistory]
   )
   useEffect(
     () => () => {

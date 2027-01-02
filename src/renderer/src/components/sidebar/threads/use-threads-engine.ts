@@ -85,6 +85,7 @@ export function useThreadsEngine({
     useThreadHistory(live, storeData, isBotWorkspace, workers, keepOpenThreads, directHosts)
   )
   const { open, cancelReopen } = useThreadOpening({
+    history,
     visible: true,
     folded: false,
     toggleFold: nothing,
