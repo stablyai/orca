@@ -295,6 +295,7 @@ export function SidebarBotsSectionContent({
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows
                       gapBefore={list.topCount}
+                      isFolderChild={grouped ? (id) => Boolean(list.folderOf(id)) : undefined}
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
@@ -325,7 +326,7 @@ export function SidebarBotsSectionContent({
                         const folder = list.folderOf(entry.id)
                         const wrap = (child: React.ReactNode) =>
                           folder ? (
-                            <div data-bot-parent-folder={folder.id} className="pl-3">
+                            <div data-bot-parent-folder={folder.id} className="pl-9">
                               {child}
                             </div>
                           ) : (

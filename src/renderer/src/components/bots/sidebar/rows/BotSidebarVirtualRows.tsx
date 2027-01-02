@@ -32,6 +32,7 @@ import { findBotsRevealElement } from '../bots-sidebar-reveal-dom'
 
 const ESTIMATED_ENTRY_HEIGHT = 48
 const PINNED_GAP = 12
+const FOLDER_GAP = 17
 
 function sidebarList(node: HTMLDivElement | null): HTMLDivElement | null {
   return node?.closest<HTMLDivElement>('[data-bot-sidebar-list]') ?? null
@@ -115,11 +116,13 @@ export function BotSidebarVirtualRows<
   revealId,
   previewId,
   gapBefore,
+  isFolderChild,
   renderEntry
 }: {
   entries: readonly Entry[]
   /** The first row after Pinned. */
   gapBefore?: number
+  isFolderChild?: (id: string) => boolean
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   /** Set while several rows are dragged. */
@@ -224,7 +227,7 @@ export function BotSidebarVirtualRows<
       {gap ? (
         <WorktreeSidebarDropIndicator
           y={gap.top + 2}
-          className={drag?.indented ? 'left-6' : undefined}
+          className={drag?.indented ? 'left-12' : undefined}
         />
       ) : null}
       {/* flatMap, not map: nested arrays would key rows by window position and remount them on scroll. */}
@@ -239,7 +242,15 @@ export function BotSidebarVirtualRows<
         }
         const shift = gap?.shiftOf(index) ?? 0
         const transform = shift ? `translateY(${shift}px)` : undefined
-        const paddingTop = index > 0 && index === gapBefore && !inHand ? PINNED_GAP : undefined
+        // Use the full list: the last child can be outside the rendered window.
+        const canSpace = !inHand && index > 0
+        const afterPins = canSpace && index === gapBefore
+        const divider =
+          canSpace &&
+          !afterPins &&
+          isFolderChild?.(entries[index - 1]!.id) &&
+          !isFolderChild(entry.id)
+        const paddingTop = afterPins ? PINNED_GAP : divider ? FOLDER_GAP : undefined
         return [
           spacer > 0 ? <div key={`gap:${key}`} aria-hidden style={{ height: spacer }} /> : null,
           <div
@@ -251,6 +262,7 @@ export function BotSidebarVirtualRows<
               cn(
                 // The grabbed row stays mounted: it holds the pointer capture.
                 inHand && 'h-0 overflow-hidden',
+                divider && 'relative',
                 drag && 'transition-transform duration-150 ease-out'
               ) || undefined
             }
@@ -267,6 +279,12 @@ export function BotSidebarVirtualRows<
               }
             }}
           >
+            {divider && (
+              <div
+                aria-hidden
+                className="pointer-events-none absolute inset-x-3 top-2 h-px bg-worktree-sidebar-border"
+              />
+            )}
             <VirtualEntry
               entry={entry}
               index={index}
