@@ -57,9 +57,10 @@ export async function askForBotChange(
   // Once the turn it was called in has ended, the newest one may be somebody else's.
   const itsTurn =
     running !== undefined && turn.turnItemId === running && (await runningTurn()) === running
-  const { botWishes, records } = runtime.parts.bots
+  const { botSessions, botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
   const wrote = (itsTurn && turn.wrote) || []
+  const atStart = botSessions.writerLines.membersAtStart(sessionId ?? chatId)
   const mayChange = (one: BotRequestAsker): boolean => {
     if (one.kind === 'person' && one.relayed) {
       return false
@@ -67,12 +68,14 @@ export async function askForBotChange(
     const accountId = teammateOf(one, true)?.accountId
     return (
       actsForOwner([one]) ||
-      (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
+      (accountId !== undefined &&
+        !atStart.has(accountId) &&
+        shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
-  const noTeam = shareRoles.readable() && !shareRoles.teamOf(bot.id)
+  const nobodyAsks = atStart.size === 0 && !shareRoles.mayHaveMembers(bot.id)
   const allMay = turn.onlyPeopleWrote === true && wrote.length > 0 && wrote.every(mayChange)
-  if (!requestId && (noTeam || allMay)) {
+  if (!requestId && (nobodyAsks || allMay)) {
     return { kind: 'allowed' }
   }
   const lines = (text: string) => text.replace(/\r\n?/g, '\n').replace(/\n$/, '')
@@ -83,7 +86,9 @@ export async function askForBotChange(
     edits: [{ old: lines(old), next: lines(next) }]
   }
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
-  const approvers = inConversation ? [] : decidersForBot(shareRoles.teamOf(bot.id), hostOwnerName())
+  const approvers = inConversation
+    ? []
+    : decidersForBot(shareRoles.deciders(bot.id), hostOwnerName())
   if (requestId) {
     const id = await botWishes.reword(requestId, words)
     return { kind: 'asked', id, again: false, approvers }

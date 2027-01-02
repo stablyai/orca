@@ -1,6 +1,6 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
@@ -145,7 +145,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
       if (saved && declined && !emailOnly) {
         const { records } = context.runtime.parts.bots
-        const renewedId = isTeamShareId(shareId)
+        const renewedId = !botShareOwnLevel(invite)
           ? renewedTeamShareId(records.shareRoles.offeringTeam(botId), invite.accountId)
           : randomUUID()
         const bot = await records.update(botId, (current) => ({
@@ -177,8 +177,14 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const { shareRoles } = context.runtime.parts.bots.records
-      if (isTeamShareId(shareId) && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
+      const { records } = context.runtime.parts.bots
+      const { shareRoles } = records
+      const share = records
+        .list()
+        .find((entry) => entry.id === botId)
+        ?.shares?.find((entry) => entry.shareId === shareId)
+      const fromTeam = share ? !botShareOwnLevel(share) : isTeamShareId(shareId)
+      if (fromTeam && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
         throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
       }
       const bot = await endBotShare(context.runtime, botId, shareId)
