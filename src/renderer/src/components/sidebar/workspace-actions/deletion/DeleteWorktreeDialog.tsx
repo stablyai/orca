@@ -16,7 +16,7 @@ import { DeleteWorktreeDialogHeading } from './DeleteWorktreeDialogDescription'
 import { DeleteWorktreeTargetPreview } from './DeleteWorktreeTargetPreview'
 import { DeleteWorktreeChangesSummary } from './DeleteWorktreeChangesSummary'
 import { DeleteWorktreeWarnings } from './DeleteWorktreeWarnings'
-import { useLostCloudVms } from './cloud-vm-loss'
+import { rememberCloudVmAnswer, useLostCloudVms } from './cloud-vm-loss'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
 import { persistDeleteWorktreeConfirmSkipPreference } from './delete-worktree-preference-toast'
 import {
@@ -39,7 +39,10 @@ import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { translateHostDisplayLabel } from '../../../../runtime/hosts/display/execution-host-label'
-import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import {
+  confirmUnsavedDiscard,
+  type ConfirmedUnsavedDiscards
+} from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useDeleteWorktreeDialogTargets } from './use-delete-worktree-dialog-targets'
 import { useDetachWorktreeDeleteChildren } from './use-detach-worktree-delete-children'
 import { useDeleteWorktreeDialogDismissal } from './use-delete-worktree-dialog-dismissal'
@@ -95,6 +98,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const onDeleted =
     typeof modalData.onDeleted === 'function'
       ? (modalData.onDeleted as (targets: WorktreeRemovalTarget[]) => void)
+      : null
+  /** Runs in place of the ordinary delete, which a refusal stopped before. */
+  const onConfirm =
+    typeof modalData.onConfirm === 'function'
+      ? (modalData.onConfirm as (discards: ConfirmedUnsavedDiscards) => void)
       : null
   const forceOnConfirm = modalData.forceOnConfirm !== false
   const { worktree, worktrees } = useDeleteWorktreeDialogTargets({
@@ -276,7 +284,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         return
       }
       const confirmedDiscards = confirmUnsavedDiscard(useAppStore.getState, discardTargets)
-      if (force) {
+      rememberCloudVmAnswer(deleteTargets, cloudVms.lost)
+      if (onConfirm) {
+        closeModal()
+        onConfirm(confirmedDiscards)
+      } else if (force) {
         runDialogForceDelete({
           worktreeId,
           currentWorktrees,
@@ -306,8 +318,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       closeModal,
       handleForceDeletedFromToast,
       forceOnConfirm,
+      onConfirm,
       onDeleted,
       removeWorktree,
+      cloudVms.lost,
+      deleteTargets,
       worktreeIds.length,
       worktreeDeleteIdentities,
       worktreeId,
@@ -319,6 +334,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
 
   const handleDeleteAll = (): void => {
+    rememberCloudVmAnswer(deleteTargets, cloudVms.lost)
     runLineageDeleteAll({
       deleteAllTargetCount: lineageDelete.deleteAllTargets.length,
       lineageDeleteIdentities,

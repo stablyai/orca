@@ -23,6 +23,7 @@ import { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-sp
 import { useWorkspaceSpaceManagerProjection } from './use-workspace-space-manager-projection'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
+import { deleteAgain } from '../../../sidebar/workspace-actions/deletion/cloud-vm-loss'
 import { blockRemovalForUnsavedFilesInAnyWindow } from '../../../sidebar/workspace-actions/deletion/removal-unsaved-files'
 
 export function useWorkspaceSpaceManagerPanel() {
@@ -230,49 +231,55 @@ export function useWorkspaceSpaceManagerPanel() {
         return
       }
       // Why (#11960): explicit force recovery, so it may also waive PTY-stop proof.
-      void removeWorktree(
-        {
-          id: worktree.worktreeId,
-          executionHostId: worktree.executionHostId ?? null,
-          checkoutId: refused?.checkoutId ?? storeRow?.checkoutId ?? null
-        },
-        true,
-        { allowUnverifiedPtyStop: true }
-      )
-        .then((result) => {
-          if (!result.ok) {
-            toast.error(
-              ...uncodedFailureToastText(
-                translate(
-                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
-                  'Force delete failed'
-                ),
-                result.error
+      const target = { id: worktree.worktreeId, hostId: worktree.executionHostId ?? undefined }
+      deleteAgain(target, (confirmedDiscards) => {
+        void removeWorktree(
+          {
+            id: worktree.worktreeId,
+            executionHostId: worktree.executionHostId ?? null,
+            checkoutId: refused?.checkoutId ?? storeRow?.checkoutId ?? null
+          },
+          true,
+          {
+            allowUnverifiedPtyStop: true,
+            ...(confirmedDiscards ? { confirmedDiscards } : {})
+          }
+        )
+          .then((result) => {
+            if (!result.ok) {
+              toast.error(
+                ...uncodedFailureToastText(
+                  translate(
+                    'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
+                    'Force delete failed'
+                  ),
+                  result.error
+                )
               )
+              return
+            }
+            if (storeRow) {
+              dismissDeleteWorktreeFailureToast(
+                toWorktreeRemovalTarget(useAppStore.getState(), storeRow)
+              )
+            }
+            if (result.replacementCheckoutAtPath) {
+              return
+            }
+            handleDeletedWorktrees([
+              { id: worktree.worktreeId, executionHostId: worktree.executionHostId ?? null }
+            ])
+          })
+          .catch((error: unknown) => {
+            toast.error(
+              translate(
+                'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
+                'Force delete failed'
+              ),
+              { description: errorMessage(error) }
             )
-            return
-          }
-          if (storeRow) {
-            dismissDeleteWorktreeFailureToast(
-              toWorktreeRemovalTarget(useAppStore.getState(), storeRow)
-            )
-          }
-          if (result.replacementCheckoutAtPath) {
-            return
-          }
-          handleDeletedWorktrees([
-            { id: worktree.worktreeId, executionHostId: worktree.executionHostId ?? null }
-          ])
-        })
-        .catch((error: unknown) => {
-          toast.error(
-            translate(
-              'auto.components.status.bar.WorkspaceSpaceManagerPanel.2965415393',
-              'Force delete failed'
-            ),
-            { description: errorMessage(error) }
-          )
-        })
+          })
+      })
     },
     [handleDeletedWorktrees, removeWorktree]
   )

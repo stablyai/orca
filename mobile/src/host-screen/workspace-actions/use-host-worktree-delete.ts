@@ -29,6 +29,7 @@ import type { HostScreenState } from '../use-host-screen-state'
 import { useWorktreeDeleteFailure, type WorktreeDeleteFailure } from './use-worktree-delete-failure'
 import { decideArchiveHookRun, type ArchiveHookDecision } from './archive-hook-run-decision'
 import { createDeleteLine } from './delete-line'
+import { losesUnnamedCloudVm } from './workspace-cloud-vm-loss'
 
 // Keep the clients the delete started on, so a host switch cannot redirect a pending approval.
 export type RowClients = { hostId: string; rowClient: RpcClient; desktopClient: RpcClient }
@@ -145,6 +146,9 @@ export function useHostWorktreeDelete(args: {
     useWorktreeDeleteFailure(client, state)
   const reportUnreachable = useUnreachableReport(reportDeleteFailure)
   const { clientRef, desktopRepos, serverWorkspaces, setActionError } = state
+  const { setActionTarget, setConfirmDelete } = state
+  // The question Delete on a failure brought up, whose own Delete goes on despite the script.
+  const askedAgainRef = useRef<{ row: Worktree; approvedArchiveHash?: string } | null>(null)
   const [archiveTrustRequest, setArchiveTrustRequestState] =
     useState<ArchiveHookTrustRequest | null>(null)
   // Read synchronously when a second delete resolves while a prompt is up.
@@ -311,13 +315,22 @@ export function useHostWorktreeDelete(args: {
   const handleDeleteWorktree = useCallback(
     async (item: Worktree, force: boolean) => {
       const rowClient = clientForRow(item)
+      const again = askedAgainRef.current?.row === item ? askedAgainRef.current : null
+      askedAgainRef.current = null
       if (!client || !hostId) {
         triggerError()
         setActionError(unreachableError().message)
       } else if (!rowClient) {
         reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
       } else {
-        await pressDelete({ item, hostId, rowClient, desktopClient: client, waiver: { force } })
+        await pressDelete({
+          item,
+          hostId,
+          rowClient,
+          desktopClient: client,
+          waiver: again ? { force, allowFailedArchiveHook: true } : { force },
+          approvedArchiveHash: again?.approvedArchiveHash
+        })
       }
     },
     [client, clientForRow, hostId, pressDelete, reportUnreachable, setActionError]
@@ -434,14 +447,29 @@ export function useHostWorktreeDelete(args: {
 
   // Desktop's Delete Anyway: rerun the trusted hook with an explicit waiver for its failure.
   const deleteDespiteArchiveHookFailure = useCallback(
-    ({ item, desktopClient, script }: WorktreeDeleteFailure) => {
-      if (script) {
-        const { hostId, rowClient, force, approvedArchiveHash } = script
-        const waiver: DeleteWaiver = { force, allowFailedArchiveHook: true }
-        void pressDelete({ item, hostId, rowClient, desktopClient, waiver, approvedArchiveHash })
+    async ({ item, desktopClient, script }: WorktreeDeleteFailure) => {
+      if (!script) {
+        return
       }
+      const { hostId, rowClient, force, approvedArchiveHash } = script
+      const sameConnection = sameConnectionCheck(desktopClient)
+      if (await losesUnnamedCloudVm(hostId, rowClient, item)) {
+        if (lineRef.current && desktopClient === clientRef.current) {
+          const row = { ...item }
+          askedAgainRef.current = { row, approvedArchiveHash }
+          setActionTarget(item)
+          setConfirmDelete(row)
+        }
+        return
+      }
+      if (!sameConnection()) {
+        reportUnreachable(item, { desktopClient })
+        return
+      }
+      const waiver: DeleteWaiver = { force, allowFailedArchiveHook: true }
+      await pressDelete({ item, hostId, rowClient, desktopClient, waiver, approvedArchiveHash })
     },
-    [pressDelete]
+    [clientRef, pressDelete, reportUnreachable, setActionTarget, setConfirmDelete]
   )
 
   return {

@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { RemovalUnsavedFilesWarning } from '@/components/sidebar/workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { removesCloudVmSentence } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-dialog-copy'
 import { useRemovalUnsavedFiles } from '@/components/sidebar/workspace-actions/deletion/use-removal-unsaved-files'
 
 const NO_UNSAVED_TARGETS: readonly WorktreePurgeTarget[] = []
@@ -24,6 +25,8 @@ type ProjectGroupDeleteDialogProps = {
   projectNames: string[]
   /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
   touchesRecipeVm: boolean
+  /** Contained projects whose cloud VM goes with them. */
+  cloudVmProjectNames: readonly string[]
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -38,6 +41,7 @@ export function ProjectGroupDeleteDialog({
   projectCount,
   projectNames,
   touchesRecipeVm,
+  cloudVmProjectNames,
   removeContainedProjects,
   onRemoveContainedProjectsChange,
   onOpenChange,
@@ -172,15 +176,22 @@ export function ProjectGroupDeleteDialog({
                   id={`${removeProjectsId}-description`}
                   className="block text-muted-foreground"
                 >
-                  {touchesRecipeVm
-                    ? t(
-                        'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
-                        'VM recipes decide whether their environments and files are deleted.'
-                      )
-                    : t(
-                        'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
-                        'Project folders on disk are not deleted.'
-                      )}
+                  {[
+                    ...cloudVmProjectNames.map((name) => removesCloudVmSentence(name, t)),
+                    touchesRecipeVm || cloudVmProjectNames.length === 0
+                      ? touchesRecipeVm
+                        ? t(
+                            'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
+                            'VM recipes decide whether their environments and files are deleted.'
+                          )
+                        : t(
+                            'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
+                            'Project folders on disk are not deleted.'
+                          )
+                      : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                 </span>
               </span>
             </div>

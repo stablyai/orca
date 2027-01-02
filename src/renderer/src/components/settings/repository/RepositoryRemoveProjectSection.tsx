@@ -21,13 +21,17 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { removedTwinEntityIds } from '@/store/repos/removed-twin-entity-ids'
 import { projectRemovalTargets } from '@/components/sidebar/workspace-actions/deletion/removal-unsaved-files'
-import { getRecipeVmRemovalTargets } from '@/store/repos/recipe-vm-project-removal'
+import { removesCloudVmSentence } from '@/components/sidebar/workspace-actions/deletion/delete-worktree-dialog-copy'
+import {
+  getRecipeVmRemovalTargets,
+  projectRemovalDestroysCloudVm
+} from '@/store/repos/recipe-vm-project-removal'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -166,19 +170,25 @@ export function RepositoryRemoveProjectSection({
       ),
     [setups, setupWorktrees, runtimeEnvironments]
   )
+  const destroysCloudVm = useAppStoreFields(['runtimeEnvironments', 'destroyableVms'], (state) =>
+    setups.some((setup) => projectRemovalDestroysCloudVm(state, setup.connectionId, setup.hostId))
+  )
+  const removedName = searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0])
   const groups = useMemo(() => groupSetupsByHost(setups, hostLabels), [setups, hostLabels])
   const hostCount = new Set(setups.map((setup) => setup.hostId)).size
   const description = getRemoveProjectDescription(removalScope, t)
 
-  const filesNote = removesRecipeVm
-    ? t(
-        'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
-        'VM recipes decide whether their environments and files are deleted.'
-      )
-    : t(
-        'auto.components.settings.RepositoryRemoveProjectSection.filesNote',
-        'Files stay on disk, so you can add it again later.'
-      )
+  const filesNote = destroysCloudVm
+    ? removesCloudVmSentence(removedName, t)
+    : removesRecipeVm
+      ? t(
+          'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
+          'VM recipes decide whether their environments and files are deleted.'
+        )
+      : t(
+          'auto.components.settings.RepositoryRemoveProjectSection.filesNote',
+          'Files stay on disk, so you can add it again later.'
+        )
   const summary = [
     t('auto.components.settings.RepositoryRemoveProjectSection.hostCount', '{{count}} hosts', {
       count: hostCount,
@@ -260,7 +270,7 @@ export function RepositoryRemoveProjectSection({
               {t(
                 'auto.components.settings.RepositoryRemoveProjectSection.dialogTitle',
                 'Remove {{name}}?',
-                { name: searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0]) }
+                { name: removedName }
               )}
             </DialogTitle>
             <DialogDescription asChild>

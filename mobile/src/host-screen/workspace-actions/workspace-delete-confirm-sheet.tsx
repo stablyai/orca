@@ -10,7 +10,7 @@ import {
   useWorkspaceDeleteLoss,
   type WorkspaceDeleteLoss
 } from './workspace-delete-loss'
-import { useCloudVmLoss } from './workspace-cloud-vm-loss'
+import { rememberCloudVmAnswer, useCloudVmLoss } from './workspace-cloud-vm-loss'
 import { spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
@@ -153,7 +153,10 @@ export function WorkspaceDeleteConfirmSheet(props: {
       confirmLabel={isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete')}
       confirmInSheet={{ ready: loss.kind !== 'checking' && cloudVm !== 'checking', busy: false }}
       destructive
-      onConfirm={() => onDelete(deleteLossAllowsForce(loss, row))}
+      onConfirm={() => {
+        rememberCloudVmAnswer(props.hostId, row, cloudVm === 'lost')
+        onDelete(deleteLossAllowsForce(loss, row))
+      }}
       onCancel={onCancel}
     />
   )

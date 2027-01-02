@@ -9,7 +9,10 @@ import {
 import { deleteFolderWorkspaceUnlessUnsaved } from '../../workspace-actions/deletion/folder-workspace-delete'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { translate } from '@/i18n/i18n'
-import { projectRemovalMayDestroyRecipeVm } from '@/store/repos/recipe-vm-project-removal'
+import {
+  projectRemovalDestroysCloudVm,
+  projectRemovalMayDestroyRecipeVm
+} from '@/store/repos/recipe-vm-project-removal'
 import {
   selectProjectGroupRemovalTargets,
   selectProjectGroupRemovalWorkspaces
@@ -284,19 +287,32 @@ export function useProjectGroupDialogs(args: {
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   // Removing a project can destroy its recipe VM, where "folders are not deleted" would be false.
-  const deleteTouchesRecipeVm = useMemo(() => {
+  const destroyableVms = useAppStoreKey('destroyableVms')
+  const { deleteTouchesRecipeVm, deleteCloudVmProjectNames } = useMemo(() => {
     const members = new Set(deleteTargets?.projects.map(({ id, hostId }) => `${hostId} ${id}`))
-    return (
-      members.size > 0 &&
-      repos.some((repo) => {
-        const hostId = getRepoExecutionHostId(repo)
-        return (
-          members.has(`${hostId} ${repo.id}`) &&
-          projectRemovalMayDestroyRecipeVm({ runtimeEnvironments, worktreesByRepo }, repo, hostId)
-        )
-      })
+    const removed = repos
+      .map((repo) => ({ repo, hostId: getRepoExecutionHostId(repo) }))
+      .filter(({ repo, hostId }) => members.has(`${hostId} ${repo.id}`))
+    const onCloudVm = removed.filter(({ repo, hostId }) =>
+      projectRemovalDestroysCloudVm(
+        { runtimeEnvironments, destroyableVms },
+        repo.connectionId,
+        hostId
+      )
     )
-  }, [deleteTargets, repos, runtimeEnvironments, worktreesByRepo])
+    return {
+      deleteTouchesRecipeVm: removed.some(
+        (row) =>
+          !onCloudVm.includes(row) &&
+          projectRemovalMayDestroyRecipeVm(
+            { runtimeEnvironments, worktreesByRepo },
+            row.repo,
+            row.hostId
+          )
+      ),
+      deleteCloudVmProjectNames: [...new Set(onCloudVm.map(({ repo }) => repo.displayName))]
+    }
+  }, [deleteTargets, destroyableVms, repos, runtimeEnvironments, worktreesByRepo])
   const deleteUnsavedTargets = useMemo(
     () =>
       removeContainedProjects && deleteTargets
@@ -358,6 +374,7 @@ export function useProjectGroupDialogs(args: {
     deleteProjectCount,
     deleteProjectNames,
     deleteTouchesRecipeVm,
+    deleteCloudVmProjectNames,
     removeContainedProjects,
     deleteUnsavedTargets,
     handleCreateGroupFromRepo,

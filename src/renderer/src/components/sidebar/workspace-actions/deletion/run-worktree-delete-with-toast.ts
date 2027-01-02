@@ -10,6 +10,7 @@ import {
 import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { isSameWorktreeCopy, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import { deleteAgain } from './cloud-vm-loss'
 import { showLazyDeleteWorktreeFailureToast } from './load-delete-worktree-failure-toast'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
@@ -186,29 +187,32 @@ export function runWorktreeDeleteWithToast(
     if (refuseReplacedWorkspace()) {
       return
     }
-    const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
-      ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
-      ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
-      ...(options.assertBeforeDispatch
-        ? { assertBeforeDispatch: options.assertBeforeDispatch }
-        : {})
-    })
-    leaveActiveWorktreeBeingDeleted([currentRow() ?? deleteTarget])
-    retryRemoval
-      .then((result) => {
-        if (!result.ok) {
-          if (!result.superseded || !deleteState()) {
-            failed(result.error)
-          }
-          return
-        }
-        if (result.replacementCheckoutAtPath) {
-          return
-        }
-        // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
-        options.onForceDeleted?.(target)
+    deleteAgain(deleteTarget, (confirmedDiscards) => {
+      const retryRemoval = useAppStore.getState().removeWorktree(target, retry.force, {
+        ...(retry.allowUnverifiedPtyStop ? { allowUnverifiedPtyStop: true } : {}),
+        ...(retry.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+        ...(confirmedDiscards ? { confirmedDiscards } : {}),
+        ...(options.assertBeforeDispatch
+          ? { assertBeforeDispatch: options.assertBeforeDispatch }
+          : {})
       })
-      .catch((err: unknown) => failed(readIpcErrorDetailOrName(err)))
+      leaveActiveWorktreeBeingDeleted([currentRow() ?? deleteTarget])
+      retryRemoval
+        .then((result) => {
+          if (!result.ok) {
+            if (!result.superseded || !deleteState()) {
+              failed(result.error)
+            }
+            return
+          }
+          if (result.replacementCheckoutAtPath) {
+            return
+          }
+          // Notify the caller so batch and Space-panel bookkeeping removes the deleted workspace.
+          options.onForceDeleted?.(target)
+        })
+        .catch((err: unknown) => failed(readIpcErrorDetailOrName(err)))
+    })
   }
 
   const removal =

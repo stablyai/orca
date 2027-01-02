@@ -15,12 +15,13 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
   isRuntimeOwnedSshTargetId,
-  normalizeExecutionHostId,
-  toRuntimeExecutionHostId
+  normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
+import { projectRemovalDestroysCloudVm } from '@/store/repos/recipe-vm-project-removal'
+import { removesCloudVmSentence } from './delete-worktree-dialog-copy'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
@@ -95,19 +96,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       )
   )
 
-  // Only a VM reached over SSH is destroyed with its project, and only when its recipe has a destroy step.
-  const onSshRecipeVm = useAppStoreKey(
-    'runtimeEnvironments',
-    (environments) =>
-      getRecipeVmSshTargetForHost(environments, hostId) !== null ||
-      isRuntimeOwnedSshTargetId(sshConnectionId)
-  )
-  const vmRecipeDestroys = useAppStoreKey('destroyableVms', (vms) =>
-    vms.some(
-      ({ runtimeEnvironmentId }) =>
-        runtimeEnvironmentId !== undefined &&
-        toRuntimeExecutionHostId(runtimeEnvironmentId) === hostId
-    )
+  const destroysCloudVm = useAppStoreFields(['runtimeEnvironments', 'destroyableVms'], (s) =>
+    projectRemovalDestroysCloudVm(s, sshConnectionId, hostId)
   )
 
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
@@ -196,12 +186,8 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           'This only removes {{name}} from Orca on this computer. Its files stay where they are, and its group’s Archive script doesn’t run.',
           { name: NAME_TOKEN }
         )
-      : onSshRecipeVm && vmRecipeDestroys
-        ? t(
-            'auto.components.sidebar.RemoveFolderDialog.removeDescriptionCloudVm',
-            'This removes {{name}} from Orca and deletes its cloud VM. Anything you haven’t pushed will be lost.',
-            { name: NAME_TOKEN }
-          )
+      : destroysCloudVm
+        ? removesCloudVmSentence(NAME_TOKEN, t)
         : onRecipeVmServer || isRuntimeOwnedSshTargetId(sshConnectionId)
           ? t(
               'auto.components.sidebar.RemoveFolderDialog.removeDescriptionVmRecipe',

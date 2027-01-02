@@ -13,7 +13,12 @@ import { vmWorkspacesLeft } from '#shared/remote-runtime/ephemeral-vm-store/vm-w
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupCandidateHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
+import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
+import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
+import { toWorktreeDeleteIdentities } from './worktree-delete-request'
 
 type CloudVmDeleteTarget = Pick<Worktree, 'id' | 'hostId'>
 /** Undefined when the VM couldn't answer in time. */
@@ -97,6 +102,50 @@ export function runUnlessCloudVmLost(
         : []
     )
   ).then((lost) => (lost.flat().length > 0 ? ask(new Set(lost.flat())) : remove()))
+}
+
+/** Workspaces whose last answered question said that their cloud VM goes. */
+const acceptedLosses = new Set<string>()
+
+export function rememberCloudVmAnswer(
+  targets: readonly CloudVmDeleteTarget[],
+  lost: ReadonlySet<ExecutionHostId>
+): void {
+  for (const { id, hostId } of targets) {
+    const identity = composeWorktreeHostIdentity(hostId, id)
+    if (hostId && lost.has(hostId)) {
+      acceptedLosses.add(identity)
+    } else {
+      acceptedLosses.delete(identity)
+    }
+  }
+}
+
+/** For a button that deletes again after a refusal: shows the normal question first when a cloud VM goes that the answered one didn't name. */
+export function deleteAgain(
+  target: CloudVmDeleteTarget,
+  remove: (confirmedDiscards?: ConfirmedUnsavedDiscards) => void
+): void {
+  if (acceptedLosses.has(composeWorktreeHostIdentity(target.hostId, target.id))) {
+    remove()
+    return
+  }
+  runUnlessCloudVmLost([target], remove, (lostVmHosts) => {
+    const state = useAppStore.getState()
+    const row = getWorktreeOnHostFromState(state, target.id, target.hostId)
+    if (!row) {
+      showWorkspaceListChangedToast()
+      return
+    }
+    state.clearWorktreeDeleteState(target.id, target.hostId)
+    state.openModal('delete-worktree', {
+      worktreeId: target.id,
+      worktreeDeleteIdentities: toWorktreeDeleteIdentities([row]),
+      allowSkipConfirm: false,
+      lostVmHosts,
+      onConfirm: remove
+    })
+  })
 }
 
 const NOT_ANSWERED: ReadonlyMap<ExecutionHostId, VmWorkspaceListing> = new Map()
