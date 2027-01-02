@@ -1,5 +1,6 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
 import {
+  agyTerminalSuspensionTrigger,
   createAgyHarness,
   root,
   startAgyChat,
@@ -31,10 +32,17 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { validate } from '../../telemetry/validator'
-import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalPane
+} from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
-import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import {
+  makePty,
+  makeRow,
+  movedToDone
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import {
   DESTINATION,
   RESET,
@@ -735,51 +743,30 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
   const h = await createAgyHarness({ selectedAccountId: 'a' })
   AGY_HOST_SELECTION.note(h.vault())
   try {
-    const pane = {
+    const pane: AutomaticSwitchTerminalPane = {
       agent: 'antigravity',
-      pty: { ptyId: 'pty-b', incarnationId: 'inc-b' },
+      pty: { ...makePty('pty-b'), incarnationId: 'inc-b' },
       paneKey: 'tab-1:leaf-1',
       session: { key: 'conversation_id', id: 'conv-b' }
     }
-    const adapter = {
-      provider: 'antigravity',
-      label: 'Antigravity',
-      terminal: {
+    const trigger = agyTerminalSuspensionTrigger(
+      {
         agents: ['antigravity'],
+        panes: async () => [pane],
         resumes: true,
         paneForKey: (key: string) => (key === pane.paneKey ? pane : null),
         paneAccount: () => 'b',
-        paneAccountForSession: (_p: unknown, sessionId: string) =>
-          sessionId === 'conv-b' ? 'b' : undefined
-      }
-    } as unknown as AutomaticSwitchAdapter
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => false,
-      adapters: () => new Map([['antigravity', adapter]]),
-      paneMover: () => {
-        throw new Error('unexpected paneMover')
+        paneAccountForSession: (_p, id: string) => (id === 'conv-b' ? 'b' : undefined),
+        hostAccount: () => 'a'
       },
-      hostLaunchHome: async () => null,
-      readHookRow: () => null,
-      phaseOf: () => 'done',
-      readCooldowns: () => undefined,
-      now: () => NOW
-    })
+      NOW
+    )
     // Selection is already on A; a live ToS refusal from the terminal on B must mark B, not A.
     trigger.observe(
-      {
-        kind: 'moved',
-        from: 'working',
-        to: 'done',
-        paneKey: pane.paneKey,
-        workspace: { worktreeId: 'wt-1', sshHostId: null },
-        transition: null,
-        at: NOW
-      },
-      {
+      movedToDone({ paneKey: pane.paneKey, transition: null }),
+      makeRow({
         paneKey: pane.paneKey,
         agentType: 'antigravity',
-        state: 'done',
         stateStartedAt: NOW,
         providerSession: { key: 'conversation_id', id: 'conv-b' },
         mainAgent: {
@@ -787,11 +774,12 @@ it('skips a suspended Antigravity backup for C, reports paused/signed-out reason
           outcome: 'failure',
           stateStartedAt: NOW,
           failure: {
+            error: 'error',
             message:
               'PERMISSION_DENIED (code 403): Antigravity is disabled in this account for violation of Terms of Service.'
           }
         }
-      } as Parameters<TerminalUsageLimit['observe']>[1]
+      })
     )
     expect(await h.runSwitch([await h.makeCut(THREAD, 'a', MODEL)])).toMatchObject({
       movedTo: 'c@example.invalid'

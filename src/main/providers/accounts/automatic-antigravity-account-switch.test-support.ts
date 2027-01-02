@@ -11,7 +11,11 @@ import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
-import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalAdapter
+} from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import type * as telemetryClient from '../../telemetry/client'
 import {
@@ -140,4 +144,31 @@ export async function startAgyChat(
     }
   })
   return { rig, delivered }
+}
+
+export function agyTerminalSuspensionTrigger(
+  terminal: AutomaticSwitchTerminalAdapter,
+  now: number
+): TerminalUsageLimit {
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'antigravity',
+    label: 'Antigravity',
+    after: () => 0,
+    idle: () => true,
+    stateKey: () => 'antigravity',
+    switch: async () => undefined,
+    terminal
+  }
+  return new TerminalUsageLimit({
+    isSwitchingEnabled: () => false,
+    adapters: () => new Map([['antigravity', adapter]]),
+    paneMover: () => {
+      throw new Error('unexpected paneMover')
+    },
+    hostLaunchHome: async () => null,
+    readHookRow: () => null,
+    phaseOf: () => 'done',
+    readCooldowns: () => undefined,
+    now: () => now
+  })
 }

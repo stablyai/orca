@@ -1,6 +1,7 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
 import {
   AGY_MODEL,
+  agyTerminalSuspensionTrigger,
   createAgyHarness,
   startAgyChat
 } from './automatic-antigravity-account-switch.test-support'
@@ -28,7 +29,6 @@ import {
 } from '../../pty/pane/terminal-pane-account-registry'
 import { createAntigravityAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
 import { createPersistedPaneAccountOps } from '../../runtime/terminal/identity/terminal-pane-account-match'
-import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import {
   makeMockRuntime,
   makePty,
@@ -36,7 +36,6 @@ import {
   movedToDone,
   PANE_KEY
 } from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
-import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { RESET } from './automatic-antigravity-account-switch.test-fixture'
 import { followAgyHostMove } from './automatic-antigravity-follow'
 
@@ -237,23 +236,7 @@ it('never marks a healthy terminal account across all six unverified states, and
         })
       }
     }
-    const adapter = {
-      provider: 'antigravity',
-      label: 'Antigravity',
-      terminal
-    } as unknown as AutomaticSwitchAdapter
-    const trigger = new TerminalUsageLimit({
-      isSwitchingEnabled: () => false,
-      adapters: () => new Map([['antigravity', adapter]]),
-      paneMover: () => {
-        throw new Error('unexpected paneMover')
-      },
-      hostLaunchHome: async () => null,
-      readHookRow: () => null,
-      phaseOf: () => 'done',
-      readCooldowns: () => undefined,
-      now: () => NOW
-    })
+    const trigger = agyTerminalSuspensionTrigger(terminal, NOW)
     trigger.observe(
       movedToDone(),
       makeRow({
