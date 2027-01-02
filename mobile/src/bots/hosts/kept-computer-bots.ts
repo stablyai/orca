@@ -8,15 +8,9 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotComputerAnswer } from '../links/bot-link-host-reads'
 import { hostBotsKey } from '../core/host-bots-read'
 import { phoneBotSchema } from '../core/host-bots-operations'
+import { keptBotsGeneration, keptBotsUsable, keptSlot } from './kept-bots-fence'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
-import {
-  keepRecord,
-  keptBotsGeneration,
-  keptBotsUsable,
-  keptRecordOf,
-  keptSlot,
-  stored
-} from './kept-server-bot-listings'
+import { keepRecord, keptRecordOf, stored } from './kept-server-bot-listings'
 import { isRecord } from '#shared/validation/record'
 
 const COMPUTER_KEY = 'bots.homeComputer.v1'

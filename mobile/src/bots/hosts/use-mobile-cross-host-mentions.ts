@@ -21,11 +21,7 @@ import {
 import { subscribeHostBots } from '../core/host-bot-store'
 import { botClientId } from '../core/host-bots-read'
 import { readKeptMentionBotListings } from './kept-mention-bot-listings'
-import {
-  keptBotsGeneration,
-  keptBotsRevoked,
-  subscribeKeptBotsFence
-} from './kept-server-bot-listings'
+import { keptBotsGeneration, keptBotsRevoked, subscribeKeptBotsFence } from './kept-bots-fence'
 import * as h from './mobile-cross-host-purposes'
 import { mergeCrossHostMentionSources, type HostTarget } from './paired-server-host-query'
 

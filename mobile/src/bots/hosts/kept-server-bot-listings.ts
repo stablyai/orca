@@ -11,11 +11,18 @@ import {
   DEVICE_STORE_MAX_VALUE_LENGTH,
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
+import {
+  keptBotsGeneration,
+  keptBotsRevoked,
+  keptBotsUsable,
+  keptSlot,
+  notifyKeptBotsFence,
+  startKeptBotsGeneration
+} from './kept-bots-fence'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
 import { forgetHostBots } from '../core/host-bot-store'
 import { phoneBotSchema } from '../core/host-bots-operations'
 import type { ListedHostBots } from '../host-bot-listing'
-import { createListenerSet } from '#shared/collections/listener-set'
 import { isRecord } from '#shared/validation/record'
 
 const KEEP_SERVER_BOTS_AFTER_MS = 2_000
@@ -56,25 +63,7 @@ const written = new Map<string, { content: string | null; at: number }>()
 const pending = new Map<string, string | null>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-export function keptSlot(pairedHostId: string, key: string): string {
-  return `${pairedHostId}\n${key}`
-}
 const slot = keptSlot
-
-// Each paired host's generation: unpairing it moves on, so a read or write begun before is dropped.
-const generations = new Map<string, number>()
-// Paired hosts that definitely revoked this phone: their kept bots go until it is accepted again.
-const revokedHosts = new Set<string>()
-const fenceListeners = createListenerSet()
-
-export function keptBotsGeneration(pairedHostId: string): number {
-  return generations.get(pairedHostId) ?? 0
-}
-
-/** Whether the paired host definitely revoked this phone: its device copy is fenced until accepted again. */
-export function keptBotsRevoked(pairedHostId: string): boolean {
-  return revokedHosts.has(pairedHostId)
-}
 
 /** A kept record as `keepRecord` was given it; null when the store holds none it can read. */
 export function keptRecordOf(value: string | null | undefined): string | null {
@@ -90,14 +79,6 @@ function encodeKept(record: string | null): string | null {
   return value !== null && value.length > DEVICE_STORE_MAX_VALUE_LENGTH ? null : value
 }
 
-/** Whether this world may still use a paired host's kept bots begun at `generation`. */
-export function keptBotsUsable(pairedHostId: string, generation: number): boolean {
-  return !revokedHosts.has(pairedHostId) && keptBotsGeneration(pairedHostId) === generation
-}
-
-/** Changes when a paired host's kept bots are forgotten or revoked, for screens holding copies. */
-export const subscribeKeptBotsFence = fenceListeners.subscribe
-
 function dropHost(pairedHostId: string): void {
   const prefix = `${pairedHostId}\n`
   for (const key of [...stored.keys(), ...written.keys(), ...pending.keys(), ...timers.keys()]) {
@@ -109,30 +90,26 @@ function dropHost(pairedHostId: string): void {
       written.delete(key)
     }
   }
-  fenceListeners.notify()
+  notifyKeptBotsFence()
 }
 
 /** A definite revocation drops what this world keeps of the host's bots; the device store fences
  *  its own copy. Accepted again, the host is read off the device and kept afresh. */
 export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void {
-  if (revoked === revokedHosts.has(pairedHostId)) {
+  if (revoked === keptBotsRevoked(pairedHostId)) {
     return
   }
   // Either way a new generation: nothing held or begun on the other side of the change is used again.
-  generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
+  startKeptBotsGeneration(pairedHostId, revoked)
   if (revoked) {
-    revokedHosts.add(pairedHostId)
     forgetHostBots(pairedHostId)
-  } else {
-    revokedHosts.delete(pairedHostId)
   }
   dropHost(pairedHostId)
 }
 
 /** Unpairing forgets the host's kept bots in this world, and drops reads and writes still out. */
 export function forgetKeptBots(pairedHostId: string): void {
-  generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
-  revokedHosts.delete(pairedHostId)
+  startKeptBotsGeneration(pairedHostId, false)
   forgetHostBots(pairedHostId)
   dropHost(pairedHostId)
 }

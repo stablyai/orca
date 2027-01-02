@@ -17,7 +17,7 @@ import {
   keptBotsUsable,
   keptSlot,
   subscribeKeptBotsFence
-} from './kept-server-bot-listings'
+} from './kept-bots-fence'
 
 const READ_UNAVAILABLE = { status: 'unavailable' } as const
 const WRITE_UNAVAILABLE = { written: false, refusal: 'unavailable' } as const

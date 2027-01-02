@@ -11,7 +11,7 @@ import {
   keptBotsRevoked,
   keptBotsUsable,
   subscribeKeptBotsFence
-} from '../../bots/hosts/kept-server-bot-listings'
+} from '../../bots/hosts/kept-bots-fence'
 import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
 import { createListenerSet } from '#shared/collections/listener-set'
