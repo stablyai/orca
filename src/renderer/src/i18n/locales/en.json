@@ -390,7 +390,9 @@
     "windowMarker": {
       "inAnotherWindow": "In another window",
       "inOtherWindows": "In other windows",
-      "aggregateNeedsYou": "{{count}} needs you",
+      "aggregateNeedsYou": "{{count}} need you",
+      "aggregateNeedsYou_one": "{{count}} needs you",
+      "aggregateNeedsYou_other": "{{count}} need you",
       "aggregateFailed": "{{count}} failed",
       "aggregateWorking": "{{count}} working",
       "aggregateDone": "{{count}} done"
@@ -22903,22 +22905,14 @@
         "expires": "Link expires {{when}}",
         "ArtifactPublishButton": {
           "a4a49da6af": "Share as artifact",
-          "confirmTitle": "Share as artifact",
-          "confirmDescription": "This publishes the current file at a link anyone with the URL can view.",
-          "accountTitle": "Orca account",
-          "accountDescription": "Sign in to create and manage this link.",
-          "signInAgain": "Sign in again",
-          "signIn": "Sign in",
           "publishingOffTitle": "Artifact sharing is off",
           "publishingOffDescription": "Learn about public links and enable sharing in Settings.",
           "openSettings": "Open Artifacts settings",
-          "sharing": "Sharing…",
-          "sharePublicLink": "Generate link",
           "shareAnyway": "Share anyway",
-          "publishedDescription": "Anyone with this link can view the shared file.",
           "checkingLink": "Checking for an existing link…",
           "checkFailed": "Could not check for an existing link.",
-          "tryAgain": "Try again"
+          "tryAgain": "Try again",
+          "shareAndCopy": "Share as artifact and copy public link"
         },
         "artifact-publish-flow": {
           "9a078a0c65": "Artifact sharing is unavailable",
@@ -22934,10 +22928,17 @@
           "29a406be09": "Artifacts must contain text."
         },
         "ArtifactPublishedLinkPanel": {
-          "copyLink": "Copy link",
           "openLink": "Open link",
-          "updating": "Updating…",
-          "update": "Update shared content"
+          "copied": "Copied",
+          "updateAndCopy": "Update and copy link",
+          "manage": "Manage artifacts",
+          "publishing": "Publishing…",
+          "shared": "This file is shared",
+          "live": "Your link is live",
+          "updated": "Your link is up to date",
+          "copiedDescription": "Copied. Anyone with the link can view it.",
+          "publicDescription": "Anyone with the link can view it.",
+          "copy": "Copy"
         },
         "ArtifactDetailDrawer": {
           "description": "Preview and manage this shared artifact."
@@ -22980,6 +22981,16 @@
           "clear": "Clear",
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
+        },
+        "ArtifactSharePrompt": {
+          "turnOnAndGet": "Turn on sharing and get link",
+          "getLink": "Get link",
+          "signInAndGet": "Sign in and get link",
+          "noticeTitle": "Some images won’t be included",
+          "title": "Share this file with a link",
+          "description": "Anyone with the link can open it in a browser. No Orca account needed.",
+          "signInStep": "Sign in with your browser. Keep this open to get your link.",
+          "turnOnStep": "Turns on sharing for this device. Agents and the orca CLI can publish public links too. Links stay public until deleted in Artifacts."
         }
       },
       "native": {
@@ -25972,7 +25983,9 @@
         "subagentCount_one": "{{count}} subagent",
         "subagentCount_other": "{{count}} subagents",
         "failedCount": "{{count}} failed",
-        "needsYouCount": "{{count}} needs you",
+        "needsYouCount": "{{count}} need you",
+        "needsYouCount_one": "{{count}} needs you",
+        "needsYouCount_other": "{{count}} need you",
         "newQuestions_one": "{{count}} new worker question waiting on you",
         "newQuestions_other": "{{count}} new worker questions waiting on you",
         "waitingOnYouName": "{{name}} · Waiting on you",
@@ -26567,8 +26580,8 @@
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
       },
       "TerminalInteraction": {
-        "animateSplits": "Animate terminal splits",
-        "animateSplitsDescription": "Smoothly resize panes when you split or close a terminal.",
+        "animateSplits": "Animate pane changes",
+        "animateSplitsDescription": "Smoothly resize panes when you split, expand or restore them, or close a terminal.",
         "equalizeSplits": "Equalize terminal splits",
         "equalizeSplitsDescription": "Share space evenly in a row or column when you split or close a pane.",
         "balance": "balance",
@@ -30424,7 +30437,7 @@
       "exportIncompletePreview": "Some saved state in these projects can't move yet:",
       "tooLarge": "These projects have too much saved state to move in one step. Move fewer projects at a time.",
       "pauseFailed": "Orca could not pause the terminals in these projects, so nothing was moved. Paused terminals start again when you open them. Try again.",
-      "terminalsStillOpen": "Nothing was moved, because these terminals are still open in the projects’ folders: {{names}}. Close them, then try again.",
+      "terminalsStillOpen": "Nothing was moved, because these open terminals belong to the projects or have been in their folders: {{names}}. Finish or save your work in them, close them, then try again.",
       "unknownTerminalsNamed": "Nothing was moved, because Orca can’t tell which folder these terminals are in: {{names}}. Close them, then try again.",
       "unknownTerminals": "Nothing was moved, because Orca can’t tell which folder some open terminals are in. Close any floating, setup and sign-in terminals, then try again.",
       "outsideTerminalsNamed": "Nothing was moved, because Orca can’t tell which folder these terminals are in: {{names}}. Close them, or restart Orca to close them, then try again.",
@@ -31918,6 +31931,7 @@
         "autoMergeAlreadyMergeable": "This pull request can already be merged. Use Merge instead of auto-merge.",
         "noFailedChecks": "No failed GitHub Actions checks to rerun.",
         "noRerunnableChecks": "No rerunnable checks found.",
+        "checksHeadChanged": "The pull request updated to a newer commit. Review the latest checks before rerunning.",
         "stackMergeInvalidResponse": "GitHub returned an invalid stack merge response.",
         "stackMergePending": "GitHub is still merging this stack. Refresh to check its status.",
         "rateLimited": "GitHub rate limit hit. Try again in a few minutes.",
@@ -35268,7 +35282,9 @@
       "delete": "Delete chat",
       "open": "Open",
       "actions": "Chat actions",
-      "needsYouCount": "{{count}} needs you",
+      "needsYouCount": "{{count}} need you",
+      "needsYouCount_one": "{{count}} needs you",
+      "needsYouCount_other": "{{count}} need you",
       "personHome": "{{name}}’s Home",
       "hideOlder": "Hide older",
       "noMessages": "No messages yet",
@@ -35944,7 +35960,8 @@
         "stillTeam": "{{firstName}} can get {{agent}} again through the team.",
         "title": "Remove {{name}}’s access?",
         "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
-        "confirm": "Remove access"
+        "confirm": "Remove access",
+        "bodyOf": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay."
       },
       "addPlaceholderOrca": "Email or Orca account",
       "namesAnd": " and ",
@@ -35959,7 +35976,19 @@
         "titleOne": "Give {{person}} access to {{name}} on your computer?",
         "titleMany": "Give {{count}} people access to {{name}} on your computer?",
         "confirm": "Give access",
-        "warning": "They’ll have the same access you have on this computer."
+        "warning": "They’ll have the same access you have on this computer.",
+        "titleAdmin": "Make {{person}} an Admin of {{name}}?",
+        "confirmAdmin": "Make Admin",
+        "memberFiles": "Ask {{name}}, which can run commands and change your files",
+        "memberAccounts": "Get answers made with your accounts, like GitHub and Google",
+        "memberChats": "See only their own chats",
+        "memberWarning": "They’ll use {{name}} as a Member. Share only with people you trust with this computer.",
+        "memberChatsShared": "See their own chats, and chats shared with them",
+        "titleOneOf": "Give {{person}} access to {{name}}?",
+        "titleManyOf": "Give {{count}} people access to {{name}}?",
+        "memberFilesOf": "Ask {{name}}, which can run commands and change {{owner}}’s files",
+        "memberAccountsOf": "Get answers made with {{owner}}’s accounts, like GitHub and Google",
+        "memberWarningOf": "They’ll use {{name}} as a Member. Share only with people you trust with {{owner}}’s computer."
       },
       "teammate": "Teammate",
       "everyone": {
@@ -35973,9 +36002,23 @@
         "unreadable": "Orca can’t read who has {{agent}} through the team right now.",
         "leftOutOne": "1 person on {{team}} doesn’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
         "leftOutMany": "{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.",
-        "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}."
+        "what": "Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.",
+        "titleIn": "Everyone in {{team}}",
+        "whoOne": "1 person, and whoever joins later",
+        "whoMany": "{{count}} people, and whoever joins later"
       },
-      "member": "Member"
+      "member": "Member",
+      "level": {
+        "memberLine": "Own chats with {{agent}}.",
+        "adminLine": "Changes {{agent}} and sees all chats.",
+        "none": "No access",
+        "admin": "Admin",
+        "memberLineShared": "Own chats with {{agent}}, and chats shared with them."
+      },
+      "accessWarningLevels": "{{name}} always uses your plan, files and accounts.",
+      "addedBy": "Added by {{name}}",
+      "theOwner": "the owner",
+      "accessWarningOf": "{{name}} always uses {{owner}}’s plan, files and accounts."
     },
     "sharingPage": {
       "teammates": "Teammates",
@@ -38178,6 +38221,9 @@
     "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
     "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
     "moreProjects": "+{{count}} more",
+    "pinnedProjects": "Pinned",
+    "pinProject": "Pin project",
+    "unpinProject": "Unpin project",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",

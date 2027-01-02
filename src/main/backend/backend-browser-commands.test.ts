@@ -1,6 +1,6 @@
 import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_HOST,
@@ -368,5 +368,55 @@ it('forgets a server released between bootstrap and the first lease attach', asy
     desktop.close()
     core.close()
     await sockets.dispose()
+  }
+})
+
+it('refuses a hosted action if the page was replaced while the backend admitted it', async () => {
+  const { hostedAutomation } = await import('../backend-desktop/backend-hosted-browser')
+  const { hostedAutomationId } =
+    await import('../runtime/browser/client-pages/hosted-automation-id')
+  const browserGet = vi.fn(async () => 'replacement')
+  const readBrowserTabBar = vi.fn(() => [])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserGet can reach this command host.
+  const { main, backend } = connect({ browserGet } as never)
+  const proxy = backendBrowserCommands(
+    backend,
+    new AbortController().signal,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only runtimeId and tab-bar reads are inspected here.
+    { getRuntimeId: () => 'core', readBrowserTabBar } as never,
+    new Map()
+  )
+  let current = true
+  const execute = hostedAutomation({
+    callRuntimeControl: async (_, call) => {
+      if (!call || typeof call !== 'object' || !('id' in call) || typeof call.id !== 'string') {
+        throw new Error('missing automation id')
+      }
+      current = false
+      const result = await hostedAutomationId.run(call.id, () =>
+        proxy.browserGet({ page: 'p', what: 'title' })
+      )
+      return { ok: true, result }
+    }
+  })
+  try {
+    await expect(
+      execute(
+        'browser.get',
+        { page: 'p', what: 'title' },
+        true,
+        new AbortController().signal,
+        () => {
+          if (!current) {
+            throw new Error('page replaced')
+          }
+        }
+      )
+    ).rejects.toThrow('page replaced')
+    expect(browserGet).not.toHaveBeenCalled()
+    expect(readBrowserTabBar).not.toHaveBeenCalled()
+  } finally {
+    backend.close()
+    main.close()
   }
 })

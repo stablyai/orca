@@ -647,6 +647,13 @@ describe('a level of one’s own', () => {
     expect(rolesOf(r).accessOf(TEAMMATE)).toBe('full')
     await set('member')
     expect(rolesOf(r).accessOf(TEAMMATE)).toBe('member')
+    // Once they decline, a question still open elsewhere can't raise what Share again gives them.
+    await r.runtime.parts.bots.records.update(botId, (bot) => ({
+      shares: bot.shares?.map((share) =>
+        share.shareId === shareId ? { ...share, acceptedAt: undefined, declinedAt: 9 } : share
+      )
+    }))
+    await expect(set('admin')).rejects.toThrow('declined')
     await r.call('owner-desk', 'bots.teamShares.remove', { botId, shareId })
     expect(rolesOf(r).accessOf(TEAMMATE)).toBe('none')
 

@@ -125,7 +125,8 @@ export class ClientTabNavigation {
   async selectCreated(
     worktreeId: string,
     surface: { tabId: string; leafId: string } | { sessionId: string },
-    clientNavigationId: string
+    clientNavigationId: string,
+    options?: { follow?: boolean }
   ): Promise<boolean> {
     const resolvedWorktreeId =
       'sessionId' in surface ? this.host.resolveChatRowsKey(worktreeId) : worktreeId
@@ -140,7 +141,7 @@ export class ClientTabNavigation {
     if (!tab) {
       return false
     }
-    this.apply(snapshot, tab.id, 'caller', clientNavigationId)
+    this.apply(snapshot, tab.id, 'caller', clientNavigationId, options?.follow === true)
     return true
   }
 

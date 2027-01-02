@@ -22,24 +22,40 @@ export type PlacementHost = Pick<
 // Keeps the first check (15 s) plus this one inside a page link's 60 s create budget.
 const OPENING_TAB_RECHECK_TIMEOUT_MS = 5_000
 
-const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
+const SERVER_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
-export async function prepareRuntimeEnvironmentBrowserPlacement(
+type PrepareBrowserPlacementArgs = {
+  selector: string
+  expectedPairingRevision?: number
+  preference: BrowserClientHostPlacementPreference
+  enabled: boolean
+  requireStatus?: boolean
+  openingTab?: boolean
+  nextTab?: boolean
+}
+
+export function prepareRuntimeEnvironmentBrowserPlacement(
   userDataPath: string,
-  args: {
-    selector: string
-    expectedPairingRevision?: number
-    preference: BrowserClientHostPlacementPreference
-    enabled: boolean
-    requireStatus?: boolean
-    openingTab?: boolean
-  },
+  args: PrepareBrowserPlacementArgs,
+  loadHost: () => Promise<PlacementHost>
+): Promise<BrowserPageCreationPlacement> {
+  return preparePlacement(userDataPath, args, loadHost).catch((error) => {
+    if (args.nextTab && !args.enabled && lastKnownServerCanStream(args.selector)) {
+      return SERVER_PLACEMENT
+    }
+    throw error
+  })
+}
+
+async function preparePlacement(
+  userDataPath: string,
+  args: PrepareBrowserPlacementArgs,
   loadHost: () => Promise<PlacementHost>
 ): Promise<BrowserPageCreationPlacement> {
   // A paired machine's WSL host isn't in this client's store, and this desktop can't lease its pages:
   // the machine itself hosts them when the create reaches it through its relay.
   if (parseRelayedWslHostEnvironmentId(args.selector)) {
-    return RELAYED_WSL_HOST_PLACEMENT
+    return SERVER_PLACEMENT
   }
   const initialEnvironment = await resolveEnvironment(userDataPath, args.selector)
   requireConnected(initialEnvironment.id)

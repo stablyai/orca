@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { getScheduleFlag } from '../automations/automation-handler-flags'
+import { BROWSER_COOKIE_HANDLERS } from '../browser/browser-cookie'
 import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
 import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
+import { RuntimeClient } from '../runtime/client'
 import {
   findCommandSpec,
   normalizeCommandPositionals,
@@ -218,5 +220,38 @@ describe('parseArgs', () => {
     expect(parsed.flags.get('package')).toBe('com.example.app')
     expect(parsed.flags.get('permission')).toBe('android.permission.CAMERA')
     expect(parsed.positionalFlagConflicts).toEqual([])
+  })
+
+  it('keeps non-ASCII whitespace in browser cookie get --url while rejecting blank values', async () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const client = new RuntimeClient(process.cwd(), 1_000, null, null)
+    const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('sent'))
+    const run = async (...args: string[]) => {
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(['browser', 'cookie', 'get', '--page', 'p1', ...args], paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      await BROWSER_COOKIE_HANDLERS['cookie get']({
+        flags: parsed.flags,
+        client,
+        cwd: process.cwd(),
+        json: true
+      })
+    }
+
+    await expect(run('--url', 'https://example.org/docs\u00a0')).rejects.toThrow('sent')
+    await expect(run()).rejects.toThrow('sent')
+    for (const blank of ['', '   ', '\u00a0']) {
+      await expect(run('--url', blank)).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'Missing value for --url'
+      })
+    }
+
+    expect(call.mock.calls).toEqual([
+      ['browser.cookie.get', { url: 'https://example.org/docs\u00a0', page: 'p1' }],
+      ['browser.cookie.get', { url: undefined, page: 'p1' }]
+    ])
   })
 })
