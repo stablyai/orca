@@ -57,7 +57,7 @@ export async function askForBotChange(
   // Once the turn it was called in has ended, the newest one may be somebody else's.
   const itsTurn =
     running !== undefined && turn.turnItemId === running && (await runningTurn()) === running
-  const { botWishes, records } = runtime.parts.bots
+  const { botSessions, botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
   const wrote = (itsTurn && turn.wrote) || []
   const mayChange = (one: BotRequestAsker): boolean => {
@@ -70,7 +70,9 @@ export async function askForBotChange(
       (accountId !== undefined && shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
-  const nobodyAsks = !shareRoles.mayHaveMembers(bot.id)
+  const nobodyAsks =
+    !shareRoles.mayHaveMembers(bot.id) &&
+    botSessions.writerLines.membersAtStart(sessionId ?? chatId).size === 0
   const allMay = turn.onlyPeopleWrote === true && wrote.length > 0 && wrote.every(mayChange)
   if (!requestId && (nobodyAsks || allMay)) {
     return { kind: 'allowed' }

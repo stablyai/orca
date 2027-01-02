@@ -58,13 +58,6 @@ function withChanges(
 
 const shareStands = (share: BotShare): boolean => share.kind === 'invite' || botShareUsable(share)
 
-const ownLevels = (shares: Bot['shares']) =>
-  new Map(
-    (shares ?? []).flatMap((share) =>
-      share.kind === 'account' ? [[share.accountId, botShareOwnLevel(share)] as const] : []
-    )
-  )
-
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
 export class BotShareRoles {
@@ -76,8 +69,6 @@ export class BotShareRoles {
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
   private pausedSeen = ''
   private signIns: (SignIn & { person: Person })[] = []
-  /** By bot, the Members who lost it since Orca started: a turn of theirs may still run. */
-  private readonly lostMembers = new Map<string, Set<string>>()
 
   constructor(
     private readonly deps: {
@@ -117,9 +108,17 @@ export class BotShareRoles {
     )
   }
 
-  /** The same, where not known counts as having them, and a Member who lost the bot still does. */
+  /** The same, where not known counts as having them. */
   mayHaveMembers(botId: string): boolean {
-    return !this.readable() || this.hasMembers(botId) || this.lostMembers.has(botId)
+    return !this.readable() || this.hasMembers(botId)
+  }
+
+  /** The accounts that may use it now but not change it. */
+  membersOf(botId: string): string[] {
+    return this.peopleOf(botId).flatMap((person) => {
+      const access = this.accessOf(person)
+      return access === 'member' || access === 'paused' ? [person.accountId] : []
+    })
   }
 
   /** Whether a message keeps that somebody it is shared with wrote it, so it can be held back once they
@@ -129,16 +128,10 @@ export class BotShareRoles {
   }
 
   /** Whether a known person may not change a bot that may have Members: a Member, and anybody without the
-   *  bot now. For any other bot, only who was its Member, and somebody whose team can't be read. */
+   *  bot now. For any other bot, only somebody whose team can't be read. */
   mayOnlyUse(person: Person): boolean {
     const access = this.accessOf(person)
-    const { botId, accountId } = person
-    return (
-      access !== 'full' &&
-      (access !== 'none' ||
-        this.hasMembers(botId) ||
-        this.lostMembers.get(botId)?.has(accountId) === true)
-    )
+    return access !== 'full' && (access !== 'none' || this.hasMembers(person.botId))
   }
 
   /** `roleOf` where it is certain: absent for who has the bot through a team that can't be read. */
@@ -288,23 +281,17 @@ export class BotShareRoles {
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
 
-  /** A share list is about to be saved: a turn of a Member who goes may still run, and stays a Member's. */
-  sharesChanging(botId: string, before: Bot['shares'], after: Bot['shares']): void {
-    const has = ownLevels(after)
-    for (const [accountId, level] of ownLevels(before)) {
-      // No level of their own: a Member through the team.
-      if (!has.has(accountId) && (level === 'member' || (!level && isBotLevelsReleased()))) {
-        const lost = this.lostMembers.get(botId) ?? new Set()
-        this.lostMembers.set(botId, lost.add(accountId))
-      }
-    }
-  }
-
   /** A share list was saved: whoever's own level is another now starts again with it. What they started
    *  before goes on. */
   sharesSaved(botId: string, before: Bot['shares'], after: Bot['shares']): void {
-    const had = ownLevels(before)
-    const people = [...ownLevels(after)].flatMap(([accountId, level]) =>
+    const levelsOf = (shares: Bot['shares']) =>
+      new Map(
+        (shares ?? []).flatMap((share) =>
+          share.kind === 'account' ? [[share.accountId, botShareOwnLevel(share)] as const] : []
+        )
+      )
+    const had = levelsOf(before)
+    const people = [...levelsOf(after)].flatMap(([accountId, level]) =>
       had.has(accountId) && had.get(accountId) !== level ? [{ botId, accountId }] : []
     )
     if (people.length > 0) {
