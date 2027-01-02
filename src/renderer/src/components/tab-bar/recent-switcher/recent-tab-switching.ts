@@ -2,6 +2,10 @@ import { workspaceEditorFiles } from '@/store/slices/editor/tabs/workspace-edito
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
+import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   CtrlTabOrderMode,
   Tab,
@@ -14,7 +18,11 @@ import {
   type PlainShellDisambiguatedLabel
 } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveTerminalDisplayLabel } from '#shared/workspace-layout/tab-groups/terminal-display-label'
-import { readLiveTabLabel } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { resolveOpenTabOccupantAgent } from '@/lib/agent-session/tab-identity/open-tab-occupant-agent'
+import {
+  readLiveTabLabel,
+  readLiveTerminalTabTitle
+} from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '../../../store/types'
 import { sanitizeRecentTabIds } from '../../../store/slices/tabs/tab-selection-history'
@@ -29,6 +37,10 @@ export type RecentTabSwitcherItem = TypeCyclableTab & {
   key: string
   label: string
   contentType: TabContentType
+  /** The agent running in a terminal, or a chat's provider; null for a plain shell or an unknown agent. */
+  agent: string | null
+  /** The host whose agent list names `agent`'s icon: custom agent ids repeat across hosts. */
+  agentHostId?: ExecutionHostId
   /** True when dirty, false when clean, undefined when dirty state is unavailable for another window. */
   isDirty?: boolean
   /** Set when the tab is drawn in another window (e.g. a popped-out tab window). */
@@ -123,6 +135,47 @@ function getTabLabel(
   return resolveUnifiedTabLabel(effectiveTab, generatedTitlesEnabled, fallback)
 }
 
+function chatAgent(agent: AgentType | undefined): string | null {
+  return agentTypeToIconAgent(agent) ?? (agent && agent !== 'unknown' ? agent : null)
+}
+
+function getTabAgent(
+  entry: VisibleTabRef,
+  tab: Tab | undefined,
+  state: AppState,
+  worktreeId: string
+): string | null {
+  if (tab?.contentType === 'agent-session') {
+    return chatAgent(tab.agentSessionAgent)
+  }
+  if (entry.type !== 'terminal') {
+    return null
+  }
+  const terminalTab = state.tabsByWorktree?.[worktreeId]?.find(({ id }) => id === entry.id)
+  return resolveOpenTabOccupantAgent({
+    tabId: entry.id,
+    title: terminalTab
+      ? readLiveTerminalTabTitle(terminalTab.id, terminalTab.title)
+      : tab && readLiveTabLabel(tab.id, tab.label),
+    defaultTitle: terminalTab?.defaultTitle,
+    launchAgent: terminalTab?.launchAgent,
+    layout: state.terminalLayoutsByTabId[entry.id],
+    agentStatusByPaneKey: state.agentStatusByPaneKey,
+    sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
+    paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey
+  })
+}
+
+function getAgentHostId(
+  tab: Tab | undefined,
+  state: AppState,
+  worktreeId: string
+): ExecutionHostId {
+  const chatOwner =
+    tab?.contentType === 'agent-session' ? structuredAgentSessionOwnerForTab(state, tab) : null
+  return chatOwner ?? getExecutionHostIdForWorktree(state, worktreeId)
+}
+
 function toSwitcherItem(
   entry: VisibleTabRef,
   tabById: ReadonlyMap<string, Tab>,
@@ -133,6 +186,7 @@ function toSwitcherItem(
   disambiguatedTerminalTitles: ReadonlyMap<string, PlainShellDisambiguatedLabel>
 ): RecentTabSwitcherItem {
   const backingTab = entry.tabId ? tabById.get(entry.tabId) : undefined
+  const agent = getTabAgent(entry, backingTab, state, worktreeId)
   return {
     ...entry,
     key: getVisibleTabKey(entry),
@@ -145,6 +199,8 @@ function toSwitcherItem(
       disambiguatedTerminalTitles
     ),
     contentType: backingTab?.contentType ?? (entry.type === 'editor' ? 'editor' : entry.type),
+    agent,
+    ...(agent ? { agentHostId: getAgentHostId(backingTab, state, worktreeId) } : {}),
     isDirty: entry.type === 'editor' && dirtyFileIds.has(entry.id)
   }
 }
@@ -228,6 +284,9 @@ export function buildRecentTabSwitcherModel(
       key: qualifiedKey,
       label: entry.title,
       contentType: entry.contentType,
+      // Other windows report the provider of a chat, but not the agent in a terminal.
+      agent: entry.contentType === 'agent-session' ? chatAgent(entry.agentSessionAgent) : null,
+      agentHostId: entry.hostId,
       ...(entry.isDirty !== undefined ? { isDirty: entry.isDirty } : {}),
       ownerWindowKey: entry.windowKey,
       ownerHostId: entry.hostId,

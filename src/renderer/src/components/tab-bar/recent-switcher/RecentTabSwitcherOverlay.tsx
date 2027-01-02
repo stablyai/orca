@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import { FileText, GitCompare, GitGraph, Globe2, MessageSquare, TerminalSquare } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -8,6 +9,13 @@ import type { RecentTabSwitcherItem } from './recent-tab-switching'
 
 function TabIcon({ item }: { item: RecentTabSwitcherItem }): React.JSX.Element {
   const className = 'size-3.5 shrink-0 text-muted-foreground'
+  if (item.agent) {
+    return (
+      <span className="inline-flex shrink-0" data-agent-icon={item.agent} aria-hidden="true">
+        <AgentIcon agent={item.agent} size={14} executionHostId={item.agentHostId} />
+      </span>
+    )
+  }
   if (item.type === 'terminal') {
     return <TerminalSquare className={className} />
   }
