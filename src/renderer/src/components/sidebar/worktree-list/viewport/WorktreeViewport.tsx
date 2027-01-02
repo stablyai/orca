@@ -1,3 +1,6 @@
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,6 +33,33 @@ export function useWorktreeViewportPending(
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
   // TanStack Virtual owns scroll correction. Native overflow anchoring fights it and causes jumps.
   overflowAnchor: 'none'
+}
+
+function openTerminalBelowWorktrees(event: React.MouseEvent<HTMLDivElement>): void {
+  const root = event.currentTarget
+  if (
+    event.target !== root ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  ) {
+    return
+  }
+  // The scroll root also owns the narrow gutter beside every virtual row.
+  const content = root.querySelector('[data-worktree-sidebar-content]')
+  if (!content || event.clientY < content.getBoundingClientRect().bottom) {
+    return
+  }
+  const state = useAppStore.getState()
+  const id = state.activeWorktreeId
+  if (!id || state.activeModal !== 'none' || hasVisibleOverlay()) {
+    return
+  }
+  const groupId = state.activeGroupIdByWorktree[id] ?? state.groupsByWorktree[id]?.[0]?.id
+  void appStoreActions.openNewTerminalTabInActiveWorkspace(groupId)
 }
 
 // The shortcut and its focus target must mount together, even while the cards load.
@@ -100,6 +130,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
         aria-multiselectable="true"
         {...keyboardNav.containerProps}
         onPointerDown={handleScrollPointerDown}
+        onDoubleClick={openTerminalBelowWorktrees}
         onTouchMove={markDirectScrollInput}
         onWheel={markDirectScrollInput}
         onDragOver={(event) => nativeDragRef.current?.handleWorktreeDragOver(event)}
