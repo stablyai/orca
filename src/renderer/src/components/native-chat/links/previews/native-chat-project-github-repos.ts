@@ -71,6 +71,8 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
     let cancelled = false
     let chatSource: GitHubRepoReference | undefined
     const answers = new Map<Repo, string | null | undefined>()
+    const earlyChecks = new Map<Repo, Promise<boolean>>()
+    let publication = 0
     let remaining = visible.length + 1
     let complete = true
     const candidates: GitHubRepoReference[] = []
@@ -96,35 +98,34 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
       if (remaining && (!owner || host || !ref || ref.owner !== owner)) {
         return
       }
-      // A remote can change while a slower host answers. Recheck before relying on uniqueness.
-      if (
-        !remaining &&
-        complete &&
-        answers.size > 1 &&
-        candidates.some((r) => !r.host && r.owner !== owner)
-      ) {
+      const settled = remaining === 0
+      const projects = { repos: candidates.slice(), owner, complete: settled && complete }
+      const current = ++publication
+      // Either the chat owner or a target can change while another host answers.
+      if (answers.size > 1 && candidates.some((r) => !r.host)) {
         const same = await Promise.all(
-          Array.from(
-            answers,
-            async ([project, key]) => (await verifiedProjectSource(project, true)) === key
-          )
+          Array.from(answers, ([project, key]) => {
+            if (key === undefined) {
+              return true
+            }
+            const prior = !settled && project !== chat && earlyChecks.get(project)
+            if (prior) {
+              return prior
+            }
+            const check = verifiedProjectSource(project, true).then((value) => value === key)
+            earlyChecks.set(project, check)
+            return check
+          })
         )
-        if (cancelled) {
+        if (cancelled || current !== publication) {
           return
         }
         if (same.includes(false)) {
-          setSnapshot({
-            repos,
-            chat,
-            version,
-            projects: { repos: [], complete: false },
-            settled: true
-          })
+          setSnapshot({ repos, chat, version, projects: { repos: [], complete: false }, settled })
           return
         }
       }
-      const projects = { repos: candidates.slice(), owner, complete: !remaining && complete }
-      setSnapshot({ repos, chat, version, chatSource, projects, settled: remaining === 0 })
+      setSnapshot({ repos, chat, version, chatSource, projects, settled })
     }
     void (chat ? verifiedProjectSource(chat) : Promise.resolve(null)).then((key) => receive(key))
     for (const repo of visible) {
