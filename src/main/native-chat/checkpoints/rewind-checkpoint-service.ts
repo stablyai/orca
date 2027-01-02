@@ -1,6 +1,15 @@
-import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type {
+  AgentSessionChangesSinceResult,
+  AgentSessionRewindCheckpointAvailability
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
+import { captureGitCheckpoint } from './git/git-checkpoint-capture'
+import {
+  buildCheckpointEnv,
+  CHECKPOINT_IDENTITY_ENV,
+  runCheckpointGit
+} from './git/git-checkpoint-env'
 import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import {
   BASELINE_CAPTURE_BUDGET_MS,
@@ -241,6 +250,47 @@ export class RewindCheckpointService {
     }
     const moved = workspace.refusal === 'folder-changed'
     return { canRestoreFiles: false, reason: moved ? 'folder-changed' : 'checkpoint-unavailable' }
+  }
+
+  /** The files as they are now, as a commit on top of `itemId`'s checkpoint. No file, index or turn ref changes. */
+  async changesSince(input: {
+    sessionId: string
+    itemId: string
+    checkpointFolderHolds: (sessionId: string, cwd: string) => boolean
+  }): Promise<AgentSessionChangesSinceResult> {
+    const { sessionId, itemId } = input
+    const row = await this.storage.read({ kind: 'lookup', sessionId, itemId })
+    if (!row) {
+      return { reason: 'no-checkpoint' }
+    }
+    // The next message waits for this lock, so take no longer than its own snapshot may.
+    const timeoutMs = BASELINE_CAPTURE_BUDGET_MS
+    const signal = AbortSignal.timeout(timeoutMs)
+    const target = { cwd: row.cwd, wslDistro: row.wslDistro, signal, timeoutMs }
+    const commitNow = async (): Promise<AgentSessionChangesSinceResult> => {
+      const check = await this.checkRewindCheckpoint({
+        ...input,
+        signal,
+        isWorkspaceBusy: async () => false
+      })
+      if (!check.canRestoreFiles) {
+        return { reason: check.reason }
+      }
+      const workspace = await resolveRewindWorkspace(row, target)
+      if ('refusal' in workspace) {
+        return { reason: 'folder-changed' }
+      }
+      const git = { ...target, cwd: workspace.cwd }
+      const ref = `${checkpointScopeRefPrefix(sessionId)}changes-since`
+      const tree = `${(await captureGitCheckpoint(git, ref)).commitOid}^{tree}`
+      const args = ['commit-tree', tree, '-p', row.checkpointRef, '-m', 'Changes']
+      const env = buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV)
+      const commitOid = (await runCheckpointGit(git, args, { env })).stdout.trim()
+      // Keeps Git from cleaning up the shown commit; deleting the chat deletes the ref.
+      await runCheckpointGit(git, ['update-ref', ref, commitOid])
+      return { commitOid }
+    }
+    return this.workspaceLocks.run(row.cwd, row.wslDistro, commitNow, signal)
   }
 
   /** Preflight check before provider rollback: verifies checkpoint and idle workspace. */

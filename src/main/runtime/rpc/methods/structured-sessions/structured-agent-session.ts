@@ -113,6 +113,18 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
     }
   }),
   defineMethod({
+    name: 'agentSession.changesSince',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: RewindCheckpointParams,
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSession.changesSince']> => {
+      requireStructuredCapability(ctx)
+      await ensureHostInstalled(ctx)
+      return requireSessionHost(ctx, params.sessionId).changesSince(params.sessionId, params.itemId)
+    }
+  }),
+  defineMethod({
     name: 'agentSession.conversationCommand',
     permission: 'workspace',
     share: 'not-shared',

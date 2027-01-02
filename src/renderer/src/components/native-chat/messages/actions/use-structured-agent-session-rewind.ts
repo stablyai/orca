@@ -1,7 +1,9 @@
 import { useCallback, useMemo } from 'react'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_CHANGES_SINCE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   structuredAgentSessionHostKey,
+  useStructuredAgentSessionHostCapability,
   useStructuredAgentSessionHostRecoversRewindOnSend,
   useStructuredAgentSessionHostRewindsFiles
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -37,6 +39,17 @@ export function useStructuredAgentSessionRewind(
   const { bot: botReason, chat: memberReason } = useChatMemberLimits(target, sessionId)
   // A Member rewinds the talk of their own chats, never the files it changed.
   const supportsFileRewind = botReason === null && hostRewindsFiles
+  const showsChangesSince =
+    useStructuredAgentSessionHostCapability(
+      target,
+      AGENT_SESSION_CHANGES_SINCE_RUNTIME_CAPABILITY,
+      true
+    ) && supportsFileRewind
+  const changesSince = useCallback(
+    (itemId: string) =>
+      callStructuredAgentSession(target, 'agentSession.changesSince', { sessionId, itemId }),
+    [sessionId, target]
+  )
   const checkCheckpoint = useCallback(
     (itemId: string, signal?: AbortSignal) =>
       callStructuredAgentSession(
@@ -91,9 +104,10 @@ export function useStructuredAgentSessionRewind(
     () =>
       rewind.surface && {
         ...rewind.surface,
-        disabledReason: memberReason ?? rewind.surface.disabledReason
+        disabledReason: memberReason ?? rewind.surface.disabledReason,
+        ...(showsChangesSince ? { changesSince } : {})
       },
-    [rewind.surface, memberReason]
+    [rewind.surface, memberReason, showsChangesSince, changesSince]
   )
   return { ...rewind, surface, memberReason }
 }

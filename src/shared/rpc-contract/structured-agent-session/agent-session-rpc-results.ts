@@ -27,6 +27,7 @@ import type {
   AgentSessionRestartOffer
 } from '../../agent-session/lifecycle/resume/agent-session-restart-offer'
 import type {
+  AgentSessionChangesSinceResult,
   AgentSessionRewindCheckpointAvailability,
   AgentSessionRewindResult
 } from '../../agent-session/lifecycle/rewind/agent-session-rewind'
@@ -96,6 +97,7 @@ export type AgentSessionRpcResults = {
     outcome: AgentSessionRestartContinued['outcome'] | 'superseded'
     reason?: string
   }
+  'agentSession.changesSince': AgentSessionChangesSinceResult
   'agentSession.conversationCommand': AgentSessionMutationResult<AgentSessionConversationCommandResult>
   'agentSession.conversationOutline': AgentSessionConversationOutline
   'agentSession.create': AgentSessionMutationResult<AgentSessionAttachResult>

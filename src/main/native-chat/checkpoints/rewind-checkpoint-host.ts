@@ -1,6 +1,9 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type {
+  AgentSessionChangesSinceResult,
+  AgentSessionRewindCheckpointAvailability
+} from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type {
   StructuredAgentSessionHostDeps,
@@ -31,6 +34,7 @@ export type StructuredAgentSessionRewindCheckpoints = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
+  changesSince: (sessionId: string, itemId: string) => Promise<AgentSessionChangesSinceResult>
   preflightRestoreForRewind: (
     sessionId: string,
     itemId: string
@@ -257,6 +261,8 @@ export function createStructuredAgentSessionRewindCheckpoints(
         checkpointFolderHolds,
         signal
       }),
+    changesSince: (sessionId, itemId) =>
+      getService().changesSince({ sessionId, itemId, checkpointFolderHolds }),
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({
         sessionId,
