@@ -5,8 +5,11 @@ import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outco
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
   prWatchQueueKey,
+  prWatchReadPlan,
+  PRWatchJobRunner,
   schedulePRWatchEntry
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
+import { PRRefreshRetryState } from '../pull-requests/refresh/pr-refresh-retry-state'
 import type { PRPendingActionResumeDeps, PRVerifiedAction } from './pr-pending-action-types'
 import type { PRPendingActionRow } from './pr-pending-actions'
 import { PRWatchService } from './pr-watch-service'
@@ -161,11 +164,16 @@ function fixture(
     chatFence: () => null,
     logger: { warn: vi.fn() }
   })
-  const settle = (entry = verified()) => {
+  const settle = (entries: PRVerifiedAction | PRVerifiedAction[] = verified()) => {
     if (!resume.settle) {
       throw new Error('The watch service did not install its settlement callback')
     }
-    return resume.settle(ROW, [0], [entry])
+    const list = Array.isArray(entries) ? entries : [entries]
+    return resume.settle(
+      ROW,
+      list.map((_, index) => index),
+      list
+    )
   }
   const observe = (outcome: PRRefreshOutcome) => {
     const observer = vi.mocked(refresh.addPRRefreshOutcomeObserver).mock.lastCall?.[0]
@@ -176,16 +184,18 @@ function fixture(
     return finishTurn()
   }
   const isWatched = () => vi.mocked(refresh.setPRWatchJobHooks).mock.lastCall?.[0]?.isWatched(JOB)
+  const setNow = (value: number) => {
+    now = value
+  }
   return {
     service,
     settle,
     observe,
     isWatched,
+    queue,
+    setNow,
     scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
-    pendingCI: () => pendingCI,
-    setNow: (value: number) => {
-      now = value
-    }
+    pendingCI: () => pendingCI
   }
 }
 
@@ -193,12 +203,12 @@ function finishTurn(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
 }
 
-function closedRead(fetchedAt: number): PRRefreshOutcome {
+function foundRead(fetchedAt: number, state: 'OPEN' | 'CLOSED' = 'CLOSED'): PRRefreshOutcome {
   const outcome = assemblePRRefreshFoundOutcome({
     data: {
       number: 12,
       title: 'PR',
-      state: 'CLOSED',
+      state,
       url: 'https://github.com/example/orca/pull/12',
       updatedAt: '2026-01-01T00:00:00Z',
       mergeable: 'MERGEABLE',
@@ -244,6 +254,32 @@ it('keeps pending CI when the prior watch expires before the settlement reply', 
   expect(watch.pendingCI()).toBe(true)
 })
 
+it('keeps a verified watch registered during cleanup of the old owner', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    async afterWrite(op, ownership) {
+      if (op.kind === 'delete-chats' && op.chatIds.length > 0) {
+        entered.resolve()
+        await release.promise
+        return ownership
+      }
+      return undefined
+    }
+  })
+  await watch.service.start()
+  watch.setNow(NEW_TIME + 60_000)
+  void watch.observe(foundRead(OLD_TIME))
+  await entered.promise
+  const settling = watch.settle()
+  await finishTurn()
+  release.resolve()
+  await settling
+  await finishTurn()
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})
+
 it('keeps pending checks when stale CI arrives before the newer worker settlement reply', async () => {
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -262,7 +298,7 @@ it('keeps pending checks when stale CI arrives before the newer worker settlemen
   await watch.service.start()
   const settling = watch.settle()
   await entered.promise
-  await watch.observe(closedRead(OLD_TIME))
+  await watch.observe(foundRead(OLD_TIME))
   release.resolve()
   await settling
   await finishTurn()
@@ -282,16 +318,102 @@ it('applies the read that verifies a push on a watched PR, but no read from befo
   })
   await watch.service.start()
   await watch.settle()
-  await watch.observe(closedRead(OLD_TIME))
+  await watch.observe(foundRead(OLD_TIME))
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
   const nextPush = NEW_TIME + 1_000
   watch.setNow(nextPush)
   resume.verifyRead = () => watch.settle(verified(nextPush))
   try {
-    await watch.observe(closedRead(nextPush))
+    await watch.observe(foundRead(nextPush))
   } finally {
     resume.verifyRead = async () => {}
   }
   expect(heads).toEqual([nextPush])
+})
+
+function actionFor(chatId: string, observedAt: number): PRVerifiedAction['action'] {
+  return { ...action(chatId, observedAt), chatId }
+}
+
+function verifiedOn(branch: string, observedAt: number): PRVerifiedAction {
+  return {
+    action: actionFor(branch, observedAt),
+    candidate: prWatchCandidate(workspace(branch), 12),
+    movedAt: null
+  }
+}
+
+it('keeps a renewed watch on its newer checkout and plan when an older action settles later', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  await watch.settle(verifiedOn('first', OLD_TIME))
+  watch.setNow(NEW_TIME)
+  await watch.settle(verifiedOn('a', NEW_TIME))
+  await watch.settle(verifiedOn('second', NEW_TIME))
+  expect(watch.scheduled()).toBe('second')
+  await watch.observe(foundRead(NEW_TIME, 'OPEN'))
+  const deferred = watch.queue.get(prWatchQueueKey(JOB))!
+  expect(deferred.candidate.branch).toBe('second')
+  expect(deferred.dueAt).toBe(NEW_TIME + 120_000)
+  expect(deferred.watchPlan).toMatchObject({ kind: 'read', at: NEW_TIME })
+  const dueAt = deferred.dueAt
+  const plan = deferred.watchPlan
+  watch.setNow(NEW_TIME + 5_000)
+  await watch.settle(verifiedOn('stale', OLD_TIME))
+  await watch.observe(foundRead(OLD_TIME))
+  expect(watch.scheduled()).toBe('second')
+  expect(watch.queue.get(prWatchQueueKey(JOB))?.dueAt).toBe(dueAt)
+  expect(watch.queue.get(prWatchQueueKey(JOB))?.watchPlan).toEqual(plan)
+})
+
+it('lets a fresh push after a clock rollback take over the watch', async () => {
+  const watch = fixture()
+  await watch.service.start()
+  const beforeRollback = NEW_TIME + 60_000
+  watch.setNow(beforeRollback)
+  await watch.settle(verifiedOn('a', beforeRollback))
+  expect(watch.scheduled()).toBe('a')
+  const rolledBack = beforeRollback - 60_000
+  watch.setNow(rolledBack)
+  await watch.settle(verifiedOn('b', rolledBack))
+  expect(watch.scheduled()).toBe('b')
+  expect(watch.queue.get(prWatchQueueKey(JOB))?.dueAt).toBe(rolledBack)
+  watch.setNow(beforeRollback + 1_000)
+  await watch.settle(verifiedOn('c', rolledBack + 1_000))
+  expect(watch.scheduled()).toBe('c')
+  watch.setNow(beforeRollback + 5_000)
+  await watch.settle(verifiedOn('older', rolledBack + 500))
+  expect(watch.scheduled()).toBe('c')
+})
+
+function queuedEarlierReadSurvives(outcome: PRRefreshOutcome): void {
+  const queue = new PRRefreshQueue(() => {})
+  const job = { prKey: PR_KEY }
+  const runner = new PRWatchJobRunner(queue, new PRRefreshRetryState(), { schedule: vi.fn() })
+  runner.setHooks({ isWatched: () => true, readHeadChecks: async () => null })
+  schedulePRWatchEntry(queue, job, prWatchCandidate(workspace('old'), 12), NEW_TIME, false)
+  const entry = queue.get(prWatchQueueKey(job))!
+  queue.delete(entry.key)
+  const plan = prWatchReadPlan(foundRead(NEW_TIME, 'OPEN'))!
+  const dueAt = NEW_TIME + 300_000
+  schedulePRWatchEntry(queue, job, prWatchCandidate(workspace('new'), 12), dueAt, false, plan)
+  runner.afterOutcome(entry, outcome)
+  const queued = queue.get(prWatchQueueKey(job))
+  expect(queued?.candidate.branch).toBe('new')
+  expect(queued?.dueAt).toBe(dueAt)
+  expect(queued?.watchPlan).toEqual(plan)
+}
+
+it('keeps a queued newer checkout and plan when an earlier read finds the PR', () => {
+  queuedEarlierReadSurvives(foundRead(NEW_TIME, 'OPEN'))
+})
+
+it('keeps a queued newer checkout and plan when an earlier read fails upstream', () => {
+  queuedEarlierReadSurvives({
+    kind: 'upstream-error',
+    errorType: 'unknown',
+    message: 'failed',
+    fetchedAt: NEW_TIME
+  })
 })
