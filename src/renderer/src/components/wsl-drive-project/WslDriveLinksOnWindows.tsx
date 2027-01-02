@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
-import { readWslLinkedWorktrees } from './WslDriveLinkedWorktrees'
+import { readWslLinkedWorktrees } from './use-wsl-linked-worktrees'
 import { looksInDistro, withoutWorktrees } from './wsl-worktrees-in-distro'
 
 /** Repair for worktrees on a drive that a project now running on Windows still has from WSL Git. */
