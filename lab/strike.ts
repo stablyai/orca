@@ -25,3 +25,4 @@ setBunDaemonFailureHandler(async (reason: string) => { called.push(reason); retu
 await (await watchBunDaemonCrashes(dir, false)).beforeSpawn(null)
 console.log(`${process.platform} ${mode}: wrote a run file ${pid > 0}; launcher: ${error}; files left ${left}; next start calls it: ${called.join() || 'nothing'}`)
 process.exit(pid > 0 && error !== 'started' ? 0 : 1)
+// boot id stubbed on Windows by the workflow

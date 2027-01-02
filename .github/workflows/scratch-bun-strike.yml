@@ -22,6 +22,7 @@ jobs:
       - run: |
           F=src/main/daemon/launch/daemon-launched-child.ts; E=src/main/daemon/daemon-entry.ts; B=$PWD/node_modules/bun/bin/bun.exe
           sed -i 's/^  reportDaemonReady(readyIdentity, daemonLog)$/  await new Promise(() => {})/' $E; git diff --stat
+          sed -i 's/    return windowsBootCount()/    return "boot-count:1"/' src/main/system/system-boot.ts # its registry addon is not built here
           ORCAD_BUN_EXECUTABLE=$B node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$PWD/mute" 2>&1 | tail -1; git checkout $E
           X=$(node -p "require('fs').readdirSync('mute').map(n=>require('path').resolve('mute',n))[0]"); red=0
           go() { for m in killed frozen crashed; do [ $m = frozen ] && [ "$RUNNER_OS" = Windows ] && continue; "$B" --conditions=orca-source --tsconfig-override="$PWD/tsconfig.json" lab/strike.ts "$X" $m 2>/tmp/e || { red=1; tail -25 /tmp/e; }; done; }
