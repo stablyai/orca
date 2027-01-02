@@ -346,6 +346,8 @@ const macUsageDescriptions = {
     'Orca allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
     'Orca allows terminal-launched developer tools to access location when you request it.',
+  NSLocationWhenInUseUsageDescription:
+    'Orca allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
     'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
@@ -712,6 +714,17 @@ module.exports = {
       await signMacStandaloneHelper(
         historySwipeAddon,
         'History swipe lift monitor',
+        context.packager
+      )
+      const locationAccessAddon = buildMacNativeAddon(
+        resourcesDir,
+        architecture,
+        'macos-location-access',
+        'orca_location_access.node'
+      )
+      await signMacStandaloneHelper(
+        locationAccessAddon,
+        'Location access monitor',
         context.packager
       )
       const version = context.packager.appInfo.version

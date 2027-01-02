@@ -6,6 +6,7 @@ import { isRemoteCliDrivenGuest } from '../../desktop-browser-bridge/remote-cli-
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { Session } from 'electron'
 import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { hasSystemLocationAccess, requestSystemLocationAccess } from './browser-location-access'
 import { hasSystemMediaAccess, requestSystemMediaAccess } from './browser-media-access'
 import {
   isAutoGrantedBrowserSessionPermission,
@@ -172,6 +173,11 @@ export function installBrowserSessionPermissionHandlers(
         notifyDenied()
         return false
       }
+      // macOS also gates Location Services per app; deny immediately instead of timing out in Chromium.
+      if (permission === 'geolocation' && !(await requestSystemLocationAccess())) {
+        notifyDenied()
+        return false
+      }
       // The user may have blocked part of the request elsewhere while a prompt was open.
       return isBrowserSitePermissionAllowed({
         source,
@@ -223,7 +229,8 @@ export function installBrowserSessionPermissionHandlers(
           memory: siteMemory,
           permissions: sitePermissions
         }) &&
-        (permission !== 'media' || hasSystemMediaAccess(details?.mediaType))
+        (permission !== 'media' || hasSystemMediaAccess(details?.mediaType)) &&
+        (permission !== 'geolocation' || hasSystemLocationAccess())
       if (allowed && permission === 'media' && webContents) {
         protectBrowserGuestMedia(webContents)
       }
