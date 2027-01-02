@@ -28,6 +28,7 @@ import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibi
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import {
   hydrateBotPins,
+  isSidebarBotHidden,
   readBotPins,
   useBotPins
 } from '@/components/bots/sidebar/ordering/bot-pins'
@@ -196,6 +197,7 @@ function ownerInputs(
     hideBotCreatedWorkspaces,
     owners: entries,
     isHidden: (entry) =>
+      (entry.kind === 'bot' && isSidebarBotHidden(entry.entryKey, pins)) ||
       (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
       (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
       (hidePoppedOut &&

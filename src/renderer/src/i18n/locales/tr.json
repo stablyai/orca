@@ -128,7 +128,7 @@
       "archived": "Arşivlenmiş çalışma alanları kenar çubuğunda listelenmez",
       "botsOff": "Kenar çubuğunda botlar gösterilmediği için bu bot listede görünmüyor",
       "projectsHidden": "Bu çalışma alanını göstermek için {{section}} bölümünü göster",
-      "botHidden": "Bu bot duraklatıldı ve Bot seçenekleriyle gizlendi",
+      "botHidden": "Bu bot kenar çubuğunda gizli",
       "renameBotPage": "Bir botun veya grubun sayfası bir worktree değildir. Yeniden adlandırmak için satırının menüsündeki Yeniden Adlandır’ı kullanın.",
       "renameUnlisted": "Bu çalışma alanı şu anda kenar çubuğunda listelenmiyor, bu yüzden orada yeniden adlandırılamaz."
     },
@@ -36256,6 +36256,15 @@
       "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+    },
+    "visibility": {
+      "hide": "Kenar çubuğunda gizle",
+      "show": "Kenar çubuğunda göster",
+      "hidden": "{{name}} kenar çubuğunda gizlendi",
+      "list": "Gizli botlar ({{count}})",
+      "title": "Gizli botlar",
+      "mark": "Kenar çubuğunda gizli",
+      "saveFailed": "Bot görünürlüğü bu cihaza kaydedilemedi."
     },
     "pins": {
       "saveFailed": "Sabitlenenler bu cihaza kaydedilemedi.",

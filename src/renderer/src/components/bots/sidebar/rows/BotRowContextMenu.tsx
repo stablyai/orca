@@ -1,5 +1,5 @@
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
-import { MoveToBotFolder } from '../../folders/BotFolderMenu'
+import { FolderMenuContext, MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
 import {
   Bell,
@@ -7,6 +7,8 @@ import {
   BellOff,
   BellRing,
   Copy,
+  Eye,
+  EyeOff,
   Pause,
   Pencil,
   Play,
@@ -69,15 +71,20 @@ function BotSidebarRowMenuItems({
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   // Read marks on a shared bot's computer are its owner's.
   const shared = useSharedBotHostOf(hostId) !== null
+  const hidden = React.useContext(FolderMenuContext)?.pins?.hidden.has(entryKey)
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
     <>
       {menuHeader}
-      <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
-        <Pencil className="size-3.5" />
-        {t('bots.row.rename', 'Rename')}
-      </ContextMenuItem>
-      <MoveToBotFolder keys={[entryKey]} />
+      {!hidden && (
+        <>
+          <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
+            <Pencil className="size-3.5" />
+            {t('bots.row.rename', 'Rename')}
+          </ContextMenuItem>
+          <MoveToBotFolder keys={[entryKey]} />
+        </>
+      )}
       {menuItems}
       <ContextMenuItem disabled={actionsDisabled || shared} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
@@ -116,11 +123,22 @@ export function BotRowMenuItems({
   const t = useTranslate()
   // Its folder is on its owner's computer.
   const owner = useBotAccess(bot) === 'owner'
+  const pins = React.useContext(FolderMenuContext)?.pins
+  const key = botSidebarEntryKey(bot)
+  const hidden = pins?.hidden.has(key)
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   return (
     <>
+      {owner && pins && (
+        <ContextMenuItem onSelect={() => pins.setHidden(key, !hidden)}>
+          {hidden ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+          {hidden
+            ? t('bots.visibility.show', 'Show in sidebar')
+            : t('bots.visibility.hide', 'Hide from sidebar')}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onSelect={() => openBotSettings(bot)}>
         <Settings className="size-3.5" />
         {t('bots.row.settings', 'Bot settings…')}

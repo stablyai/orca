@@ -149,7 +149,7 @@
       "archived": "Archived workspaces aren’t listed in the sidebar",
       "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
       "projectsHidden": "Show {{section}} to reveal this workspace",
-      "botHidden": "This bot is paused and hidden by Bot options",
+      "botHidden": "This bot is hidden from the sidebar",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
     },
@@ -36475,6 +36475,15 @@
     "chatAgentSwitch": {
       "thisChatOnly": "This chat only",
       "defaultStays": "{{name}}’s default stays {{agent}}. Switch in Home Chat to change it."
+    },
+    "visibility": {
+      "hide": "Hide from sidebar",
+      "show": "Show in sidebar",
+      "hidden": "{{name}} hidden from the sidebar",
+      "list": "Hidden bots ({{count}})",
+      "title": "Hidden bots",
+      "mark": "Hidden from sidebar",
+      "saveFailed": "Could not save bot visibility on this device."
     },
     "pins": {
       "saveFailed": "Could not save pins on this device.",

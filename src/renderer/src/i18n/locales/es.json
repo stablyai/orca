@@ -28772,7 +28772,7 @@
       "archived": "Los espacios de trabajo archivados no aparecen en la barra lateral",
       "botsOff": "Este bot no aparece en la lista porque la barra lateral no muestra los bots",
       "projectsHidden": "Muestra la sección {{section}} para ver este espacio de trabajo",
-      "botHidden": "Este bot está en pausa y oculto por las opciones de bots",
+      "botHidden": "Este bot está oculto en la barra lateral",
       "renameBotPage": "La página de un bot o grupo no es un worktree. Para renombrarlo, usa Renombrar en el menú de su fila.",
       "renameUnlisted": "Este espacio de trabajo no aparece ahora en la barra lateral, así que no se puede renombrar allí."
     },
@@ -37177,6 +37177,15 @@
       "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
       "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los grupos también cambian. Los demás chats y los hilos de Slack no cambiarán."
+    },
+    "visibility": {
+      "hide": "Ocultar de la barra lateral",
+      "show": "Mostrar en la barra lateral",
+      "hidden": "Se ocultó {{name}} de la barra lateral",
+      "list": "Bots ocultos ({{count}})",
+      "title": "Bots ocultos",
+      "mark": "Oculto en la barra lateral",
+      "saveFailed": "No se pudo guardar la visibilidad de los bots en este dispositivo."
     },
     "pins": {
       "saveFailed": "No se pudieron guardar los elementos fijados en este dispositivo.",

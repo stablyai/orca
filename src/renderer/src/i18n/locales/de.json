@@ -135,7 +135,7 @@
       "archived": "Archivierte Arbeitsbereiche werden in der Seitenleiste nicht aufgeführt",
       "botsOff": "Die Seitenleiste zeigt keine Bots an, daher fehlt auch dieser Bot in der Liste",
       "projectsHidden": "Bereich „{{section}}“ einblenden, um diesen Arbeitsbereich anzuzeigen",
-      "botHidden": "Dieser Bot ist pausiert und durch die Bot-Optionen ausgeblendet",
+      "botHidden": "Dieser Bot ist in der Seitenleiste ausgeblendet",
       "renameBotPage": "Die Seite eines Bots oder einer Gruppe ist kein Worktree. Zum Umbenennen „Umbenennen“ im Menü der Zeile verwenden.",
       "renameUnlisted": "Dieser Arbeitsbereich wird gerade nicht in der Seitenleiste aufgeführt und kann dort daher nicht umbenannt werden."
     },
@@ -36365,6 +36365,15 @@
       "titleWithModel": "{{name}} zu {{agent}} · {{model}} wechseln?",
       "action": "Zu {{agent}} wechseln",
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
+    },
+    "visibility": {
+      "hide": "In der Seitenleiste ausblenden",
+      "show": "In der Seitenleiste anzeigen",
+      "hidden": "{{name}} in der Seitenleiste ausgeblendet",
+      "list": "Ausgeblendete Bots ({{count}})",
+      "title": "Ausgeblendete Bots",
+      "mark": "In der Seitenleiste ausgeblendet",
+      "saveFailed": "Die Sichtbarkeit der Bots konnte auf diesem Gerät nicht gespeichert werden."
     },
     "pins": {
       "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",

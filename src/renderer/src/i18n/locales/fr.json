@@ -28117,7 +28117,7 @@
       "archived": "Les espaces de travail archivés ne sont pas listés dans la barre latérale",
       "botsOff": "Ce bot ne figure pas dans la liste, car les bots sont masqués dans la barre latérale",
       "projectsHidden": "Affichez la section {{section}} pour voir cet espace de travail",
-      "botHidden": "Ce bot est en pause et masqué par les options des bots",
+      "botHidden": "Ce bot est masqué dans la barre latérale",
       "renameBotPage": "La page d’un bot ou d’un groupe n’est pas un worktree. Pour le renommer, utilisez Renommer dans le menu de sa ligne.",
       "renameUnlisted": "Cet espace de travail n’est pas listé dans la barre latérale pour le moment, il ne peut donc pas y être renommé."
     },
@@ -37177,6 +37177,15 @@
       "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
+    },
+    "visibility": {
+      "hide": "Masquer dans la barre latérale",
+      "show": "Afficher dans la barre latérale",
+      "hidden": "{{name}} masqué dans la barre latérale",
+      "list": "Bots masqués ({{count}})",
+      "title": "Bots masqués",
+      "mark": "Masqué dans la barre latérale",
+      "saveFailed": "Impossible d’enregistrer la visibilité des bots sur cet appareil."
     },
     "pins": {
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",

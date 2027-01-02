@@ -7,7 +7,7 @@ import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { appStoreActions } from '@/store/actions'
 
 /** What the reviewed decisions belong to; a bot's own review ends without a toast. */
-export type ReviewScope = 'folder' | 'pinned' | 'bot'
+export type ReviewScope = 'folder' | 'pinned' | 'hidden' | 'bot'
 
 export function useReviewFolder(onOpen: () => void) {
   const view = useAppStateView()
@@ -69,7 +69,7 @@ async function reviewDecisions(
           : next && !opened
             ? t('bots.folders.openFailed', 'Could not open this decision.')
             : next
-              ? scope === 'pinned'
+              ? scope === 'pinned' || scope === 'hidden'
                 ? t('bots.pins.last', 'Last pending decision')
                 : t('bots.folders.last', 'Last decision in this folder')
               : t('bots.folders.unavailable', 'No pending decisions available.'),

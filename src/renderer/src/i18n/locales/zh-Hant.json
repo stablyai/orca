@@ -135,7 +135,7 @@
       "archived": "封存的工作區不會列在側邊欄中",
       "botsOff": "側邊欄未顯示 Bots，因此不會列出此 bot",
       "projectsHidden": "請先顯示「{{section}}」區塊，才能找到此工作區",
-      "botHidden": "此 bot 已暫停，並被 Bot 選項隱藏",
+      "botHidden": "此 Bot 已從側邊欄隱藏",
       "renameBotPage": "bot 或群組的頁面不是工作樹。若要重新命名，請使用其列選單中的「重新命名」。",
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
     },
@@ -36359,6 +36359,15 @@
       "titleWithModel": "要將 {{name}} 切換到 {{agent}} · {{model}} 嗎？",
       "action": "切換到 {{agent}}",
       "body": "主聊天、新聊天和自動化將使用 {{agent}}。群組也會切換。其他聊天和 Slack 討論串不會變更。"
+    },
+    "visibility": {
+      "hide": "從側邊欄隱藏",
+      "show": "在側邊欄顯示",
+      "hidden": "已從側邊欄隱藏 {{name}}",
+      "list": "已隱藏的 Bot（{{count}}）",
+      "title": "已隱藏的 Bot",
+      "mark": "已從側邊欄隱藏",
+      "saveFailed": "無法在這台裝置上儲存 Bot 的顯示設定。"
     },
     "pins": {
       "saveFailed": "無法在這台裝置上儲存固定項目。",

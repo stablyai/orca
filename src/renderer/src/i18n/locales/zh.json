@@ -27439,7 +27439,7 @@
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
       "projectsHidden": "显示“{{section}}”以显示此工作区",
-      "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
+      "botHidden": "此 Bot 已从侧边栏隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
     },
@@ -36465,6 +36465,15 @@
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "visibility": {
+      "hide": "从侧边栏隐藏",
+      "show": "在侧边栏显示",
+      "hidden": "已从侧边栏隐藏 {{name}}",
+      "list": "已隐藏的 Bot（{{count}}）",
+      "title": "已隐藏的 Bot",
+      "mark": "已从侧边栏隐藏",
+      "saveFailed": "无法在此设备上保存 Bot 的显示设置。"
     },
     "pins": {
       "saveFailed": "无法在此设备上保存置顶。",

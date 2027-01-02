@@ -37,7 +37,7 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
         'Bots aren’t shown in the sidebar, so this bot isn’t listed'
       )
     case 'bot-hidden':
-      return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
+      return t('sidebar.revealCurrent.botHidden', 'This bot is hidden from the sidebar')
   }
 }
 

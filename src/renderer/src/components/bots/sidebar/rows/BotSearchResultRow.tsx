@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useState } from 'react'
-import { CornerDownLeft } from 'lucide-react'
+import { CornerDownLeft, EyeOff } from 'lucide-react'
+import { FolderMenuContext } from '../../folders/BotFolderMenu'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from '../../home-chat/use-bot-home-status'
@@ -127,6 +128,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const hidden = React.useContext(FolderMenuContext)?.pins?.hidden.has(entry.id)
   const markerWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
@@ -211,6 +213,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           >
             <BotSearchMarkedText text={name} ranges={nameRanges} />
           </span>
+          {hidden && (
+            <EyeOff
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label={t('bots.visibility.mark', 'Hidden from sidebar')}
+            />
+          )}
           {markerWindowKey ? (
             <span className="ml-auto flex shrink-0 items-center">
               <WindowMarkerBadge windowKey={markerWindowKey} variant="icon" focusable={false} />
