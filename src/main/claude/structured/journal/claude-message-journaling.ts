@@ -247,7 +247,11 @@ export function journalClaudeMessage(
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
     const editPatch = results.length === 1 ? claudeJournalEditPatch(message, tool.input) : null
-    const { output, ...ended } = claudeCommandOutcome(tool, result)
+    const { output, ...ended } = claudeCommandOutcome(
+      tool,
+      result,
+      results.length === 1 ? claudeRecord(message.tool_use_result) : null
+    )
     const outcome = { ...ended, ...ctx.commandOutput.end(result.toolUseId) }
     const resultBody = claudeToolBody({ tool, result: { ...result, output }, editPatch, outcome })
     const resultOptions = stamp(resultIdentity, resultBody)

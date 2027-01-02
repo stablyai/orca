@@ -13,7 +13,7 @@ import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/nat
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
-import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launch-call-context'
+import { NativeChatSwitchScope } from './messages/notices/NativeChatSwitchHistory'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
@@ -499,8 +499,13 @@ export function NativeChatMessageList({
     </NativeChatBotHomeScope>
   )
   return (
-    <NativeChatLoadedMessagesContext value={saved}>
+    <NativeChatSwitchScope
+      messages={saved}
+      keys={subagentId === null ? turnRows.turnKeys : null}
+      agent={session.agent}
+      submissions={journalSubmissions}
+    >
       <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
-    </NativeChatLoadedMessagesContext>
+    </NativeChatSwitchScope>
   )
 }

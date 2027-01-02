@@ -12,6 +12,8 @@ export type NativeChatToolMetadata = {
   taskInputShortened?: true
   mcpIdentity?: NativeChatMcpIdentity
   exitCode?: number
+  /** The provider confirmed foreground completion without reporting a numeric exit code. */
+  commandSucceeded?: true
   durationMs?: number
   webSearchResults?: NativeChatWebSearchResult[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
