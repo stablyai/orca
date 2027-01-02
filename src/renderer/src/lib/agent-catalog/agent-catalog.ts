@@ -40,6 +40,17 @@ export function getAgentLabel(
   if (catalogLabel) {
     return catalogLabel
   }
+  const allowsLocalSettings =
+    executionHostId === undefined || parseExecutionHostId(executionHostId)?.kind === 'local'
+  if (allowsLocalSettings) {
+    const settings = useAppStore.getState().settings
+    const configuredLabel =
+      settings?.customAcpAgents?.find((entry) => entry.id === agent)?.name?.trim() ||
+      settings?.customCliAgents?.find((entry) => entry.id === agent)?.name?.trim()
+    if (configuredLabel) {
+      return configuredLabel
+    }
+  }
   const registeredLabel = readRegisteredAgentDisplayName(
     agent,
     executionHostId,
@@ -47,17 +58,6 @@ export function getAgentLabel(
   )
   if (registeredLabel) {
     return registeredLabel
-  }
-  const allowsLocalSettings =
-    executionHostId === undefined || parseExecutionHostId(executionHostId)?.kind === 'local'
-  if (allowsLocalSettings) {
-    const settings = useAppStore.getState().settings
-    const configuredLabel =
-      settings?.customAcpAgents?.find((entry) => entry.id === agent)?.name ??
-      settings?.customCliAgents?.find((entry) => entry.id === agent)?.name
-    if (configuredLabel) {
-      return configuredLabel
-    }
   }
   return formatAgentTypeLabel(
     agent,
