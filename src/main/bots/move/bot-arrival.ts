@@ -126,6 +126,10 @@ export function botArrivals(
   ) => {
     const folder = await putInPlace(store, { move, state }, home)
     const { botsRoot, filesystem, createFolderWorkspace, notifyBotsWritten } = deps()
+    // After a stop the folder may have been deleted, and its name taken.
+    if (store.getBotsIncludingPending().some((other) => other.folder === folder)) {
+      throw new Error('bot_move_folder_missing')
+    }
     const folderPath = botHomeFolder({ folder }, botsRoot())
     const name = nameHere(store, home.bot.name)
     const bot = { ...home.bot, name, folder, folderWorkspaceId: '', updatedAt: Date.now() }
@@ -143,6 +147,10 @@ export function botArrivals(
           entry.projectGroupId === create.projectGroupId &&
           entry.folderPath === folderPath
       )
+    // The name may have been taken since.
+    if (made) {
+      store.updateFolderWorkspace(made.id, { name })
+    }
     const { id: folderWorkspaceId } = made ?? (await createFolderWorkspace(create))
     store.saveBot({ ...bot, folderWorkspaceId })
     store.parts.bots.saveBotOfferRow('botArrival', move.moveId, { move, state })
