@@ -29,5 +29,16 @@ export function withNativeChatOrcaCommands(
     }
   }
   const at = rows.findIndex(({ name }) => name === NATIVE_CHAT_RESUME_COMMAND)
-  return at === -1 ? [...rows, resume] : [...rows.slice(0, at), resume, ...rows.slice(at)]
+  const withResume =
+    at === -1 ? [...rows, resume] : [...rows.slice(0, at), resume, ...rows.slice(at)]
+  // Picker-only `/new` alias for host `clear` where the catalog has no `/new` of its own, so
+  // typing `/new` surfaces `/clear` and picking it runs clear. Exact names still outrank the alias.
+  if (withResume.some(({ name }) => name === 'new')) {
+    return withResume
+  }
+  return withResume.map((command) =>
+    command.name === 'clear' && !command.aliases?.includes('new')
+      ? { ...command, aliases: [...(command.aliases ?? []), 'new'] }
+      : command
+  )
 }
