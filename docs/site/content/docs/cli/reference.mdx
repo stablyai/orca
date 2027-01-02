@@ -266,7 +266,6 @@ terminal, or `--worktree <selector> --all` to durably close every terminal in ex
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those
 terminals should resume later. If the execution host cannot confirm that every PTY stopped, bulk
 close returns a failing `unverifiable` result rather than claiming the processes exited.
-`terminal stop` remains only for compatibility with older tooling.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to
@@ -561,7 +560,7 @@ orca account add --agent codex
 
 `account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
 
-Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
+Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Muse, Antigravity):
 
 ```bash
 orca account list                                               # ids, emails/labels, and the active one
