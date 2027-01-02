@@ -8,12 +8,27 @@ import {
 import { OrchestrationError } from '../../orchestration-error'
 import { canReleaseWorkerWithoutOwnedTerminal } from '../../terminal-authority/release/terminal-less-worker-release'
 import type { OrchestrationDb } from '../orchestration-db'
+import { assertWorkerFollowUpUnclaimed } from '../dispatch-context/worker-follow-up-lineage'
+import {
+  refuseClaimedWorkerTerminal,
+  type WorkerTerminalClaimRuntime
+} from '../worker-dispatch/worker-terminal-claim'
 import { readWorkerTerminalReleaseAttempt } from './worker-terminal-release-attempt'
+
+export type WorkerTerminalReleaseOptions = {
+  structuredSessionClosed?: boolean
+  /** The follow-up that replaces this terminal; refused when another start took the worker or its terminal first. */
+  replacedFor?: {
+    followUpOf: string
+    handle: string | undefined
+    runtime: WorkerTerminalClaimRuntime
+  }
+}
 
 export function requestWorkerTerminalRelease(
   db: OrchestrationDb,
   dispatchId: string,
-  options?: { structuredSessionClosed?: boolean }
+  options?: WorkerTerminalReleaseOptions
 ):
   | { disposition: 'requested'; resource: WorkerTerminalResourceRow }
   | { disposition: 'released'; resource: null }
@@ -27,6 +42,11 @@ export function requestWorkerTerminalRelease(
     } {
   db.db.exec('BEGIN IMMEDIATE')
   try {
+    if (options?.replacedFor) {
+      const { followUpOf, handle, runtime } = options.replacedFor
+      assertWorkerFollowUpUnclaimed(db, followUpOf)
+      refuseClaimedWorkerTerminal(db, handle, runtime, followUpOf)
+    }
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
     if (!dispatch) {

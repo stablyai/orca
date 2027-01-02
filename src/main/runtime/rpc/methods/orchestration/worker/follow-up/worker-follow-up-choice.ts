@@ -28,6 +28,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { WorkerTerminalReleaseOptions } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-request'
 import { refuseUnsettledWorkerTerminalRelease } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { earlierWork, parseStartOptions } from './worker-earlier-work'
 import {
@@ -42,7 +43,6 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
-import { refuseClaimedWorkerTerminal } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { confirmTerminalAgent } from '../start/placement/explicit-worker-terminal-validation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
@@ -238,10 +238,13 @@ async function openWorkerTerminal(
     return live
   }
   if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
-    // Another start may have taken this terminal while its agent was read.
-    assertWorkerFollowUpUnclaimed(db, followUpOf)
-    refuseClaimedWorkerTerminal(db, live ?? undefined, runtime, followUpOf)
-    await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+    await releaseLeftoverShell(
+      runtime,
+      db,
+      resource.owner_dispatch_id,
+      { followUpOf, handle: live ?? undefined, runtime },
+      release
+    )
   }
   return null
 }
@@ -277,10 +280,11 @@ async function releaseLeftoverShell(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
+  replacedFor: WorkerTerminalReleaseOptions['replacedFor'],
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, { replacedFor })
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({

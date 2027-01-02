@@ -23,7 +23,7 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
-type ClaimRuntime = {
+export type WorkerTerminalClaimRuntime = {
   parts: {
     records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
     host: Pick<RuntimeHostPart, 'getRuntimeId'>
@@ -50,7 +50,7 @@ const startingRemoteAttachments = new WeakMap<
 export function refuseClaimedWorkerTerminal(
   db: OrchestrationDb,
   handle: string | undefined,
-  runtime: ClaimRuntime,
+  runtime: WorkerTerminalClaimRuntime,
   /** A racing follow-up of the same settled Dispatch is left to `follow_up_claimed`, which steers the send into it. */
   followUpOf: string | undefined,
   knownPaneKey?: string
@@ -68,7 +68,7 @@ export function refuseClaimedWorkerTerminal(
 export function claimTerminalForRemoteAttach(
   db: OrchestrationDb,
   handle: string | undefined,
-  runtime: ClaimRuntime,
+  runtime: WorkerTerminalClaimRuntime,
   attachment: { dispatchId: string; taskId: string }
 ): () => void {
   refuseClaimedWorkerTerminal(db, handle, runtime, undefined)
@@ -91,7 +91,7 @@ export function claimTerminalForRemoteAttach(
 function findWorkerTerminalClaim(
   db: OrchestrationDb,
   handle: string,
-  runtime: ClaimRuntime,
+  runtime: WorkerTerminalClaimRuntime,
   knownPaneKey: string | undefined
 ): TerminalClaim | undefined {
   const paneKey = knownPaneKey ?? runtime.parts.records.getTerminalPaneKey(handle) ?? undefined
