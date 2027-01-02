@@ -2,6 +2,7 @@ import type { AgentGroupSummary } from '@/store/slices/agent-status/projection/a
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import React, { useCallback, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { IconStack } from '@/components/IconStack'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -149,42 +150,14 @@ export function CompactAgentSummaryButton({
     [onToggle]
   )
   return (
-    <button
-      type="button"
-      draggable={false}
+    <div
       className={cn(
-        'compact-agent-summary-button group/agent-summary ms-0.5 flex h-6 w-[calc(100%-0.125rem)] min-w-0 items-center gap-1 rounded-sm',
-        'px-1 text-left text-[11px] leading-none text-muted-foreground',
-        'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-        // The sidebar accent reverses brightness across themes; use the matching hover token mix.
-        'hover:bg-worktree-sidebar-accent/55 dark:hover:bg-worktree-sidebar-foreground/[0.035]',
-        // Only the collapsed pill needs a resting surface; expanded summaries are tree headers.
+        'compact-agent-summary ms-0.5 flex h-6 w-[calc(100%-0.125rem)] min-w-0 items-center gap-1 rounded-sm',
+        'ps-1 text-left text-[11px] leading-none text-muted-foreground',
         expanded
-          ? 'compact-agent-summary-button-expanded'
+          ? 'compact-agent-summary-expanded'
           : 'translate-y-0.5 border border-worktree-sidebar-border/70 bg-worktree-sidebar-accent/35'
       )}
-      aria-label={
-        expanded
-          ? t(
-              'auto.components.sidebar.worktree.card.compact.agents.0c1debfe84',
-              'Collapse {{value0}}',
-              { value0: subjectLabel }
-            )
-          : t(
-              'auto.components.sidebar.worktree.card.compact.agents.289a1d2ca7',
-              'Expand {{value0}}. {{value1}}',
-              {
-                value0: summary,
-                value1: [agentIdentitySummary, unreadSummary].filter(Boolean).join('; ')
-              }
-            )
-      }
-      aria-expanded={expanded}
-      onClick={handleToggle}
-      onKeyDown={stopActivationKeyPropagation}
-      onMouseDown={stopPointerPropagation}
-      onPointerDown={stopPointerPropagation}
-      onDragStart={stopPointerPropagation}
     >
       {expanded ? (
         <span className="min-w-0 flex-1 truncate px-1 font-medium text-muted-foreground">
@@ -230,13 +203,44 @@ export function CompactAgentSummaryButton({
           )}
         </>
       )}
-      <ChevronDown
-        className={cn(
-          'size-3 shrink-0 transition-transform duration-150',
-          !expanded && '-rotate-90'
-        )}
-        aria-hidden
-      />
-    </button>
+      <Button
+        type="button"
+        variant="sidebar-chip"
+        size="chip-flush"
+        draggable={false}
+        className="size-5"
+        aria-label={
+          expanded
+            ? t(
+                'auto.components.sidebar.worktree.card.compact.agents.0c1debfe84',
+                'Collapse {{value0}}',
+                { value0: subjectLabel }
+              )
+            : t(
+                'auto.components.sidebar.worktree.card.compact.agents.289a1d2ca7',
+                'Expand {{value0}}. {{value1}}',
+                {
+                  value0: summary,
+                  value1: [agentIdentitySummary, unreadSummary].filter(Boolean).join('; ')
+                }
+              )
+        }
+        aria-expanded={expanded}
+        onClick={handleToggle}
+        onKeyDown={stopActivationKeyPropagation}
+        onDoubleClick={stopPointerPropagation}
+        onMouseDown={stopPointerPropagation}
+        onPointerDown={stopPointerPropagation}
+        onDragStart={stopPointerPropagation}
+      >
+        <ChevronDown
+          className={cn(
+            'size-3 shrink-0 transition-transform duration-150',
+            !expanded && '-rotate-90'
+          )}
+          aria-hidden
+        />
+      </Button>
+    </div>
   )
 }

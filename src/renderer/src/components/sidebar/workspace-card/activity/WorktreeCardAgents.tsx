@@ -36,7 +36,17 @@ import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
 import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
-const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
+function stopBubble(event: React.SyntheticEvent): void {
+  // The summary belongs to the workspace. Its chevron and the individual agent rows act independently.
+  if (
+    event.target instanceof Element &&
+    (event.target.classList.contains('compact-agent-summary-panel') ||
+      event.target.closest('.compact-agent-summary'))
+  ) {
+    return
+  }
+  event.stopPropagation()
+}
 type Props = {
   worktreeId: string
   /** The card's host; local and remote copies can share a workspace ID, so activation must name it. */
