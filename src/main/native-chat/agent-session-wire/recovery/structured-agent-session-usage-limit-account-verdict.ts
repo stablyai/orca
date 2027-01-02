@@ -146,14 +146,7 @@ function earlyContinueCheck(
   now: number
 ): boolean {
   const p = reading?.provider ?? demand?.provider
-  if (
-    cut.resetFromSwitch ||
-    cut.turnEndedAt === undefined ||
-    now >= cut.resetsAt ||
-    (cut.chain ?? 0) >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT - 1 ||
-    usageLimitBlock(cut, now).earlyTries >= MAX_EARLY_TRIES_PER_BLOCK ||
-    usageLimitUnmetered(cut, cur)
-  ) {
+  if (!reading || usageLimitUnmetered(cut, cur)) {
     return false
   }
   const fable =
@@ -164,13 +157,12 @@ function earlyContinueCheck(
     fable && demand?.provider === 'claude' ? { ...demand, scope: 'fable' as const } : demand
   const next = scope?.nextDemand ?? (stopped !== demand ? demand : undefined)
   if (
-    !reading ||
     !demandEval.demandReadingClear(reading, stopped, now) ||
     (next && next.scope !== 'unknown' && !demandEval.demandReadingClear(reading, next, now))
   ) {
     return false
   }
-  return reading.updatedAt > Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
+  return reading.updatedAt > Math.max(cut.turnEndedAt!, hold.spentSeenAt ?? -Infinity)
 }
 
 export function accountHoldVerdict({
@@ -209,7 +201,15 @@ export function accountHoldVerdict({
   }
   hold.demand = dk ?? hold.demand
   const account = scope?.account
-  const reading = account?.read() ?? scope?.earlyReading?.(cut, now)
+  const canEarly = !noEarly && !movedCut && !relaunched
+  const earlyEligible =
+    canEarly &&
+    !cut.resetFromSwitch &&
+    cut.turnEndedAt !== undefined &&
+    now < cut.resetsAt &&
+    (cut.chain ?? 0) < USAGE_LIMIT_CONTINUE_CHAIN_LIMIT - 1 &&
+    usageLimitBlock(cut, now).earlyTries < MAX_EARLY_TRIES_PER_BLOCK
+  const reading = account?.read() ?? (earlyEligible ? scope?.earlyReading?.(cut, now) : undefined)
   const currentReading = reading ? withoutResetWindows(reading, now) : reading
   const fresh = (since: number) =>
     reading?.status === 'ok' &&
@@ -278,9 +278,8 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
-  const canEarly = !noEarly && !movedCut && !relaunched
   const sameAccountRoom =
-    canEarly && earlyContinueCheck(cut, reading, currentReading, demand, scope, hold, now)
+    earlyEligible && earlyContinueCheck(cut, reading, currentReading, demand, scope, hold, now)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&

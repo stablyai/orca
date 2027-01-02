@@ -391,7 +391,9 @@ export class UsageLimitAccountHolds {
     cut: NativeChatUsageLimitCut & SwitchReset,
     now: number
   ): cut is NativeChatUsageLimitCut & { resetsAt: number; turnEndedAt: number } =>
-    isMoveSchedulable(cut, now, this.movedSince.get(id), (l) => this.verdict(id, l, now))
+    isMoveSchedulable(cut, now, this.movedSince.get(id), (l) =>
+      this.verdict(id, l, now, { noEarly: true })
+    )
 
   movedAndDue(id: string, read: HostUsageLimitCut, now: number): boolean {
     const cut = this.withSwitchReset(id, read)

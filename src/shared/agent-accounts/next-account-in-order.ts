@@ -124,11 +124,15 @@ export function demandReadingClear(r: Reading, d: Demand | undefined, now: numbe
     return false
   }
   const cur = withoutResetWindows(r, now)
+  const provider = d?.provider ?? r.provider
+  if (provider !== 'antigravity' && rlW.overageCarriesTurns(cur.extraUsage)) {
+    return true
+  }
   const clear = (ds?: Demand) => {
     const ws = demandWins(cur, ds).filter((w) => w != null)
     return ws.length > 0 && ws.every((w) => w.usedPercent < 100)
   }
-  if ((d?.provider ?? r.provider) !== 'antigravity') {
+  if (provider !== 'antigravity') {
     return clear(d)
   }
   const scopes =

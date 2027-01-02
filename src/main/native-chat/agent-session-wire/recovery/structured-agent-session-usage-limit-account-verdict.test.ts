@@ -486,3 +486,203 @@ it.each([
     ).toBe(ready)
   }
 )
+
+it('continues early when Claude extra usage or Codex credits carry turns, except on exhausted-credits stops', () => {
+  const now = STOPPED_AT + 5 * MINUTE
+  const resetsAt = STOPPED_AT + 2 * HOUR
+  const check = (
+    provider: 'claude' | 'codex',
+    extraUsage: ProviderRateLimits['extraUsage'],
+    cutExtra?: Partial<Parameters<typeof accountHoldVerdict>[0]['cut']>
+  ) =>
+    accountHoldVerdict({
+      cut: {
+        turnItemId: 'turn',
+        turnEndedAt: STOPPED_AT,
+        resetsAt,
+        window: 'session',
+        ...cutExtra
+      },
+      movedCut: false,
+      awaitingRoom: false,
+      relaunched: false,
+      scope: {
+        scope: 'host',
+        account: {
+          key: 'a',
+          refresh: () => false,
+          read: () => ({
+            provider,
+            status: 'ok',
+            error: null,
+            updatedAt: STOPPED_AT + 4 * MINUTE,
+            session: usageWindow(30, 300, resetsAt),
+            weekly: usageWindow(100, 10_080, STOPPED_AT + 4 * DAY),
+            extraUsage
+          })
+        }
+      },
+      hold: { cut: 'turn' },
+      demand: recordQuotaDemand({ provider }),
+      now,
+      roomAt: () => undefined
+    })
+
+  const fundedClaude: ProviderRateLimits['extraUsage'] = {
+    enabled: true,
+    unit: 'currency',
+    balance: 20,
+    currencyCode: 'USD',
+    spent: 5,
+    spendLimit: 25,
+    spentPercent: 20,
+    disabledReason: null,
+    resetsAt: null
+  }
+  const fundedCodex: ProviderRateLimits['extraUsage'] = {
+    enabled: true,
+    unit: 'credits',
+    balance: 100,
+    unlimited: false,
+    disabledReason: null,
+    resetsAt: null
+  }
+  expect(check('claude', fundedClaude)).toMatchObject({
+    resetsAt: STOPPED_AT + 4 * MINUTE,
+    early: 'named'
+  })
+  expect(check('claude', { ...fundedClaude, spentPercent: 100, balance: 0 }).early).toBeUndefined()
+  expect(
+    check('claude', fundedClaude, {
+      ...usageLimitFromBlockers([{ provider: 'claude', scope: 'credits', resetsAt }])!
+    }).early
+  ).toBeUndefined()
+  expect(check('codex', fundedCodex)).toMatchObject({
+    resetsAt: STOPPED_AT + 4 * MINUTE,
+    early: 'named'
+  })
+  expect(check('codex', { ...fundedCodex, balance: 0 }).early).toBeUndefined()
+  expect(
+    check('codex', fundedCodex, {
+      ...usageLimitFromBlockers([{ provider: 'codex', scope: 'credits', resetsAt }])!
+    }).early
+  ).toBeUndefined()
+})
+
+it('skips saved Antigravity lookups for noEarly and exhausted cuts while keeping second tries and active-account holds', async () => {
+  const now = STOPPED_AT + 5 * MINUTE
+  const resetsAt = STOPPED_AT + 4 * DAY
+  const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
+  const chats = new Map<string, ReturnType<typeof agentSessionRecordFixture>>()
+  for (let i = 0; i < 100; i++) {
+    const id = `agy-${i}`
+    chats.set(
+      id,
+      agentSessionRecordFixture({
+        sessionId: id,
+        provider: 'antigravity',
+        location: { executionHostId: 'local' },
+        accountHome: home,
+        launchedAccount: { accountId: 'a', accountHome: home, route: 'managed', fence: 1 },
+        providerHandleChain: [
+          {
+            linkId: id,
+            origin: 'created',
+            mintedAtFence: 1,
+            observedAt: STOPPED_AT,
+            handle: {
+              agent: 'antigravity',
+              transport: 'acp',
+              nativeId: id,
+              resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-2.5-pro' })
+            }
+          }
+        ]
+      })
+    )
+  }
+  let savedCalls = 0
+  const reading: ProviderRateLimits = {
+    provider: 'antigravity',
+    status: 'ok',
+    error: null,
+    updatedAt: STOPPED_AT + 3 * MINUTE,
+    session: null,
+    weekly: null,
+    buckets: [{ ...usageWindow(60, 10_080, resetsAt), id: 'gemini-weekly', name: 'Gemini' }]
+  }
+  const holds = new UsageLimitAccountHolds()
+  const host = {
+    store: { getRecord: (id: string) => chats.get(id) ?? null },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      subscribe: () => () => {},
+      isWorkspaceAsleep: () => false,
+      launchAccountId: () => 'a',
+      savedAntigravityUsage: () => {
+        savedCalls++
+        return reading
+      }
+    }
+  }
+  const baseCut = { turnItemId: 'turn', turnEndedAt: STOPPED_AT, resetsAt, chain: 0, fence: 1 }
+  for (const id of chats.keys()) {
+    await holds.attribute(id, host, baseCut, now)
+  }
+  for (const id of chats.keys()) {
+    expect(holds.schedulable(id, baseCut, now)).toBe(true)
+    expect(holds.verdict(id, baseCut, now, { noEarly: true }).early).toBeUndefined()
+    expect(
+      holds.ready(
+        id,
+        { ...baseCut, chain: 2, block: { startedAt: STOPPED_AT, earlyTries: 2 } },
+        now
+      )
+    ).toBe(false)
+  }
+  expect(savedCalls).toBe(0)
+
+  expect(
+    holds.ready(
+      'agy-0',
+      { ...baseCut, chain: 1, block: { startedAt: STOPPED_AT, earlyTries: 1 } },
+      now
+    )
+  ).toBe(true)
+  expect(savedCalls).toBe(1)
+
+  // Active-account spend checks still run on noEarly and exhausted cuts.
+  const laterReset = resetsAt + DAY
+  let activeReads = 0
+  const claudeHold = accountHoldVerdict({
+    cut: { ...baseCut, chain: 2, block: { startedAt: STOPPED_AT, earlyTries: 2 } },
+    movedCut: false,
+    awaitingRoom: false,
+    relaunched: false,
+    noEarly: true,
+    scope: {
+      scope: 'host',
+      account: {
+        key: 'a',
+        refresh: () => false,
+        read: () => {
+          activeReads++
+          return {
+            provider: 'claude',
+            status: 'ok',
+            error: null,
+            updatedAt: resetsAt + MINUTE,
+            session: usageWindow(100, 300, laterReset),
+            weekly: null
+          }
+        }
+      }
+    },
+    hold: { cut: 'turn' },
+    demand: recordQuotaDemand({ provider: 'claude' }),
+    now: resetsAt + 2 * MINUTE,
+    roomAt: () => undefined
+  })
+  expect(activeReads).toBe(1)
+  expect(claudeHold.resetsAt).toBe(laterReset)
+})

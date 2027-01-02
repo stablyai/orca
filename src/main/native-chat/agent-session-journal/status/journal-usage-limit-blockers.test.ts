@@ -332,7 +332,7 @@ it('derives usage-limit block across legacy rows, person retries, and carries co
   }
 })
 
-it('ends the block only on same-account success or elapsed reset, and marks truncated scans conservatively', () => {
+it('ends the block only on same-account success or elapsed reset, and returns what the bounded walk found', () => {
   // Pattern symbols: P=client quota on A, C=host Continue on A, M=host mail on A,
   // B=client quota on B, s=success on B, S=success on A, U=success on unknown account,
   // X=non-quota failure on A, K=cancelled on A.
@@ -439,9 +439,14 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
           `UPDATE journal_chat_state SET last_sequence=? WHERE session_id='chat' AND epoch='epoch'`
         ).run(seq)
       })
-      const cut = readJournalSqlUsageLimitCut(
-        new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
-      )!
+      const ctx = new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
+      let inputReads = 0
+      const readInput = ctx.inputForItem.bind(ctx)
+      ctx.inputForItem = (id) => {
+        inputReads++
+        return readInput(id)
+      }
+      const cut = readJournalSqlUsageLimitCut(ctx)!
       const now = at + 30_000
       const scope = {
         scope: 'host',
@@ -477,6 +482,7 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
       })
       return {
         block: cut.block,
+        inputReads,
         status: accountHoldReadiness({
           hold,
           record,
@@ -491,17 +497,29 @@ it('ends the block only on same-account success or elapsed reset, and marks trun
     }
   }
 
+  expect(evalPattern('P')).toEqual({ block: undefined, inputReads: 1, status: 'ready' })
   expect(evalPattern('PCPBMP').block).toEqual({ startedAt: at, earlyTries: 2 })
   expect(evalPattern('PCMXP').block).toEqual({ startedAt: at, earlyTries: 2 })
   expect(evalPattern('PCMKP').block).toEqual({ startedAt: at, earlyTries: 2 })
   expect(evalPattern('PCMsP').block).toEqual({ startedAt: at, earlyTries: 2 })
-  expect(evalPattern('PCMUP')).toEqual({
+  expect(evalPattern('PCMUP')).toMatchObject({
     block: { startedAt: at, earlyTries: 2 },
     status: 'reading_spent'
   })
   expect(evalPattern('PCMSPCMSP').block).toBeUndefined()
   expect(evalPattern('P'.repeat(14)).block).toEqual({ startedAt: at, earlyTries: 0 })
-  expect(evalPattern(`${'s'.repeat(15)}P`)).toEqual({ block: undefined, status: 'ready' })
-  expect(evalPattern(`PCM${'B'.repeat(13)}P`).block).toEqual({ startedAt: 0, earlyTries: 2 })
-  expect(evalPattern(`PCM${'P'.repeat(15)}`).block).toEqual({ startedAt: 0, earlyTries: 2 })
+  expect(evalPattern(`${'s'.repeat(15)}P`)).toMatchObject({ block: undefined, status: 'ready' })
+  expect(evalPattern(`${'s'.repeat(15)}PP`)).toMatchObject({
+    block: { startedAt: at + 15, earlyTries: 0 },
+    status: 'ready'
+  })
+  expect(evalPattern(`PCM${'s'.repeat(14)}P`)).toMatchObject({ block: undefined, status: 'ready' })
+  expect(evalPattern(`PCM${'B'.repeat(13)}P`)).toMatchObject({
+    block: { startedAt: at + 2, earlyTries: 0 },
+    status: 'ready'
+  })
+  expect(evalPattern(`PCM${'P'.repeat(15)}`)).toMatchObject({
+    block: { startedAt: at + 3, earlyTries: 0 },
+    status: 'ready'
+  })
 })

@@ -198,9 +198,13 @@ function usageLimitCutForTurn(
   if (!limit) {
     return { bounded: false, cut: null }
   }
-  const chainResult = readUsageLimitChain(state, latest.item.itemId, latest.position, { budget })
+  const { startedAt, userItemId } = latest.lifecycle
+  const opener = inputForUserItem(state, userItemId)
+  const { item, position } = latest
+  const chainResult = readUsageLimitChain(state, item.itemId, position, { budget, opener })
+  const auto = opener?.origin === 'host'
   const block = chainResult
-    ? readUsageLimitBlock(state, latest.item, latest.position, floor, budget, chainResult.chain)
+    ? readUsageLimitBlock(state, item, position, floor, budget, chainResult.chain, auto)
     : null
   if (!chainResult || block === null) {
     return { bounded: true, cut: null }
@@ -209,8 +213,7 @@ function usageLimitCutForTurn(
   const turnItemId = latest.item.itemId
   const fence = state.itemFence(turnItemId)
   const launchAccount = state.itemLaunchAccount(latest.item.itemId)
-  const { startedAt, userItemId } = latest.lifecycle
-  const model = inputForUserItem(state, userItemId)?.options?.model
+  const model = opener?.options?.model
   return {
     bounded: false,
     cut: {
@@ -285,7 +288,8 @@ export function readUsageLimitBlock(
   pos: JournalStatusItem['position'],
   floor = 0,
   budget?: JournalCutRowBudget,
-  chain = 0
+  chain = 0,
+  rootAuto?: boolean
 ): UsageLimitBlock | undefined | null {
   const root = readAgentJournalTurn(item.body)
   const ended = root?.completedAt ?? item.recoveredAt
@@ -298,26 +302,13 @@ export function readUsageLimitBlock(
     const row = state.displayed(id)
     return row && (!floor || row.sequence > floor) ? row.body : null
   })
-  let [startedAt, earlyTries, auto, upper, n] = [ended, 0, isAuto(root?.userItemId), pos, 0]
-  let seen = 0
-  const cap = budget ? Math.min(BLOCK_SCAN_LIMIT, budget.remaining) : BLOCK_SCAN_LIMIT
-  const prevs = state.select({
-    kind: 'turns',
-    root: true,
-    floor,
-    beforePosition: pos,
-    maxRows: cap + 1
-  })
+  let [startedAt, earlyTries, auto] = [ended, 0, rootAuto ?? isAuto(root?.userItemId)]
+  let [upper, n] = [pos, 0]
+  const maxRows = budget ? Math.min(BLOCK_SCAN_LIMIT, budget.remaining + 1) : BLOCK_SCAN_LIMIT
+  const prevs = state.select({ kind: 'turns', root: true, floor, beforePosition: pos, maxRows })
   for (const prev of prevs) {
     if (!consumeJournalCutRow(budget)) {
       return null
-    }
-    if (++seen > BLOCK_SCAN_LIMIT) {
-      return n > 0
-        ? { startedAt: 0, earlyTries: Math.max(earlyTries, 2) }
-        : chain > 0
-          ? { startedAt: ended, earlyTries: 0 }
-          : undefined
     }
     if (cmds.has(prev.item.itemId)) {
       continue
@@ -361,13 +352,14 @@ export function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],
-  { budget }: { budget?: JournalCutRowBudget } = {},
+  opts: { budget?: JournalCutRowBudget; opener?: AgentJournalSubmission } = {},
   acceptPredecessor?: (
     current: string,
     previous: JournalStatusItem,
     limit: AgentSessionUsageLimit
   ) => boolean
 ): Pick<HostUsageLimitCut, 'chain' | 'refused'> | null {
+  const { budget } = opts
   const refused: NonNullable<HostUsageLimitCut['refused']> = []
   const note = (
     item: JournalStatusItem['item'],
@@ -390,7 +382,8 @@ export function readUsageLimitChain(
     if (!userItemId) {
       break
     }
-    const input = inputForUserItem(state, userItemId)
+    const input =
+      chain === 0 && 'opener' in opts ? opts.opener : inputForUserItem(state, userItemId)
     const ordinal = input ? state.inputOrdinal(input.clientMessageId) : Infinity
     const tag = hostUsageLimitContinueTag(input)
     if (!input || !tag || ordinal >= inputBound) {
