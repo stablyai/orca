@@ -80,6 +80,17 @@ export function GitLabItemDialogView({
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
         onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
+        onEscapeKeyDown={(event) => {
+          // Radix sees Escape before the inline details form, so leave it to cancel the edit.
+          // A save disables the fields, which drops focus to the page.
+          if (
+            state.detailsSaving ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-gitlab-details-editor]'))
+          ) {
+            event.preventDefault()
+          }
+        }}
       >
         <VisuallyHidden.Root>
           <SheetTitle>

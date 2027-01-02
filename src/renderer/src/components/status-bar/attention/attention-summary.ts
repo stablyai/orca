@@ -110,6 +110,7 @@ export type AttentionHeadline =
  *  `attentionCount` how many of those failed when it is not all of them. */
 export type AttentionUpdateFact = Readonly<{
   attention: boolean
+  failed?: boolean
   count: number
   attentionCount?: number
 }>
@@ -122,6 +123,8 @@ type AttentionSummary = Readonly<{
   headline: AttentionHeadline | null
   /** Something besides the headline waits in the popover. */
   dot: boolean
+  /** An update failed, so the dot is red. */
+  updateFailed: boolean
 }>
 
 /** Pill = the most pressing agent count across every computer; the dot flags everything else. */
@@ -137,6 +140,7 @@ export function summarizeAttention(
   let running = false
   let unconfirmed = false
   const updateCount = updates.reduce((sum, update) => sum + update.count, 0)
+  const updateFailed = updates.some((update) => update.failed === true)
   for (const host of hosts) {
     unconfirmed ||= host.unconfirmed
     pending += host.pendingIds.length
@@ -151,33 +155,38 @@ export function summarizeAttention(
   if (pending > 0) {
     return {
       headline: { kind: 'resume', count: pending },
-      dot: failures > 0 || updateCount > 0
+      dot: failures > 0 || updateCount > 0,
+      updateFailed
     }
   }
   if (running) {
     return {
       headline: { kind: 'resuming', done, total },
-      dot: failures > 0 || updateCount > 0
+      dot: failures > 0 || updateCount > 0,
+      updateFailed
     }
   }
   if (failures > 0) {
     return {
       headline: { kind: 'failed', count: failures, unconfirmed },
-      dot: updateCount > 0
+      dot: updateCount > 0,
+      updateFailed
     }
   }
   if (resumed > 0) {
     return {
       headline: { kind: 'resumed', count: resumed },
-      dot: updateCount > 0
+      dot: updateCount > 0,
+      updateFailed
     }
   }
   if (updateCount > 0) {
     const attention = updates.reduce((sum, update) => sum + attentionCount(update), 0)
     return {
       headline: { kind: 'updates', count: updateCount, attention },
-      dot: attention > 0
+      dot: attention > 0,
+      updateFailed
     }
   }
-  return { headline: null, dot: false }
+  return { headline: null, dot: false, updateFailed }
 }

@@ -61,7 +61,7 @@ function readInput(
     case 'first-queued':
       return {
         kind: operation.kind,
-        submission: journalDomainFirstQueuedInput(scope, operation.held)
+        submission: journalDomainFirstQueuedInput(scope, new Set(operation.held))
       }
     case 'entered-submissions':
       return { kind: operation.kind, submissions: [...journalDomainEnteredInputs(scope)] }

@@ -18,6 +18,12 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
+/** Keeps one leading space, which asks for the command to stay out of the shell's history. */
+function asTabCommand(value: unknown): string | undefined {
+  const command = asTrimmedString(value)
+  return command && String(value).startsWith(' ') ? ` ${command}` : command
+}
+
 export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
   if (!Array.isArray(value) || value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
     return []
@@ -29,7 +35,7 @@ export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
         return null
       }
       const title = asTrimmedString(record.title)
-      const command = asTrimmedString(record.command)
+      const command = asTabCommand(record.command)
       const color = asTrimmedString(record.color)
       const normalizedColor = color && DEFAULT_TAB_COLOR_RE.test(color) ? color : undefined
       if (!title && !command && !normalizedColor) {

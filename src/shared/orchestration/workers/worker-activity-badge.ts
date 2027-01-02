@@ -26,10 +26,10 @@ export function workerActivityBadgeLabel(
 export function sessionWorkerActivityBadge(
   worker: Pick<
     OrchestrationSessionWorker,
-    'state' | 'activity' | 'pendingQuestion' | 'backgroundWait'
+    'state' | 'phase' | 'activity' | 'pendingQuestion' | 'backgroundWait'
   >
 ): WorkerActivityBadge | null {
-  if (worker.state !== 'working') {
+  if (worker.state !== 'working' || worker.phase) {
     return null
   }
   if (sessionWorkerAsksCoordinator(worker)) {

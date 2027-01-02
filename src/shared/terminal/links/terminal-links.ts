@@ -234,11 +234,13 @@ export function extractTerminalFileLinkReadings(
     trimmedLineStart?: boolean
     skipBareFilenames?: boolean
     numstatEnd?: number | undefined
+    acceptsFileAnchor?: (pathText: string) => boolean
   }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
   const text = markdown.remainingText
-  const uriLinks = detectTerminalFileUriLinks(text)
+  const uriGuesses: ParsedTerminalFileLink[] = []
+  const uriLinks = detectTerminalFileUriLinks(text, uriGuesses, options?.acceptsFileAnchor)
   const remote = findRemoteTargetRanges(text)
   const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(text, windowsHost, remote)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
@@ -262,6 +264,7 @@ export function extractTerminalFileLinkReadings(
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...markdown.guesses,
+      ...uriGuesses,
       ...spacedPaths,
       ...bare.guesses,
       ...gitOctal.fromCwd.filter(isLocal),

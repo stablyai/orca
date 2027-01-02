@@ -215,6 +215,9 @@ export const uiClipboardAndWindowControlsApi = {
   setSandboxedFrameFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setSandboxedFrameFocused', focused)
   },
+  setHasActiveWorkspace: (active: boolean): void => {
+    ipcRenderer.send('ui:setHasActiveWorkspace', active)
+  },
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ): (() => void) => {

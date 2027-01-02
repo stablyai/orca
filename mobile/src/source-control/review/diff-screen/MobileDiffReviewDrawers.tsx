@@ -258,10 +258,9 @@ function NoteComposerContent({
         subtitle={getRuntimePathBasename(
           composer.mode === 'edit' ? composer.comment.filePath : composer.item.filePath
         )}
-        leading={{ label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: onCancel }}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: onCancel }}
         trailing={{
           label: t('common.save', 'Save'),
-          symbol: 'check',
           onPress: () => run(controller.saveComposer),
           busy,
           disabled: !controller.composerBody.trim()

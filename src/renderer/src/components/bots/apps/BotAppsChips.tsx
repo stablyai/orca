@@ -59,9 +59,86 @@ function fitCategoryChips(row: HTMLElement, mirror: HTMLElement): number {
   return 0
 }
 
+/** The focused More option's value and its place among the categories; undefined and -1 without one. */
+function focusedMoreOption(
+  active: Element | null,
+  mirror: HTMLElement
+): { option: string | undefined; index: number } {
+  const option =
+    active instanceof HTMLElement
+      ? active.closest<HTMLElement>('[data-more-option]')?.dataset.moreOption
+      : undefined
+  const order = [...mirror.querySelectorAll<HTMLElement>('[data-measure="category"]')].map(
+    (node) => node.dataset.value
+  )
+  return { option, index: option === undefined ? -1 : order.indexOf(option) }
+}
+
+/** The chip a key moves focus to, before wrapping past the last; null leaves the key alone. */
+function chipAfterKey(key: string, index: number, count: number, isMenu: boolean): number | null {
+  switch (key) {
+    case 'ArrowRight':
+      return index + 1
+    case 'ArrowDown':
+      // The menu trigger owns ArrowDown, so users can open it with the same key as other menus.
+      return isMenu ? null : index + 1
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      return index - 1 + count
+    case 'Home':
+      return 0
+    case 'End':
+      return count - 1
+    default:
+      return null
+  }
+}
+
 function updateScrollFade(row: HTMLElement): void {
   row.toggleAttribute('data-fade-start', row.scrollLeft > 1)
   row.toggleAttribute('data-fade-end', row.scrollLeft + row.clientWidth + 1 < row.scrollWidth)
+}
+
+/** Every chip at its natural width, for the fit; never seen or reached. */
+function ChipWidths<C extends string>({
+  ref,
+  fixed,
+  categories,
+  moreLabel
+}: {
+  ref: React.Ref<HTMLDivElement>
+  /** The chips that never fold. */
+  fixed: readonly Chip<C>[]
+  categories: readonly Chip<C>[]
+  moreLabel: string
+}): React.JSX.Element {
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      inert
+      className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-1.5"
+    >
+      {fixed.map((item) => (
+        <span key={item.value} data-measure="fixed" className={CHIP}>
+          {item.label}
+        </span>
+      ))}
+      {categories.map((item) => (
+        <span key={item.value} data-measure="category" data-value={item.value} className={CHIP}>
+          {item.label}
+        </span>
+      ))}
+      <span data-measure="more" className={CHIP}>
+        <MoreFace label={moreLabel} />
+      </span>
+      {categories.map((item) => (
+        <span key={item.value} data-measure="more-option" className={CHIP}>
+          <MoreFace label={item.label} />
+        </span>
+      ))}
+    </div>
+  )
 }
 
 export function BotAppsChips<C extends string = BotAppCategory>({
@@ -116,14 +193,7 @@ export function BotAppsChips<C extends string = BotAppCategory>({
       const next = fitCategoryChips(row, mirror)
       const active = row.ownerDocument.activeElement
       if (moreMenuRef.current?.contains(active)) {
-        const option =
-          active instanceof HTMLElement
-            ? active.closest<HTMLElement>('[data-more-option]')?.dataset.moreOption
-            : undefined
-        const order = [...mirror.querySelectorAll<HTMLElement>('[data-measure="category"]')].map(
-          (node) => node.dataset.value
-        )
-        const index = option === undefined ? -1 : order.indexOf(option)
+        const { option, index } = focusedMoreOption(active, mirror)
         const unfolds = index !== -1 && index < next
         // The focused option leaves More, or More itself goes: close it and hand focus to the row.
         if (unfolds || next === categoryCount) {
@@ -211,24 +281,14 @@ export function BotAppsChips<C extends string = BotAppCategory>({
     </button>
   )
 
-  // The menu trigger owns ArrowDown, so users can open it with the same key as other menus.
   const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (!(event.target instanceof HTMLButtonElement)) {
       return
     }
     const chips = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-chip]')]
     const index = chips.indexOf(event.target)
-    const isMenu = chips[index]?.hasAttribute('aria-haspopup')
-    const next =
-      event.key === 'ArrowRight' || (event.key === 'ArrowDown' && !isMenu)
-        ? index + 1
-        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-          ? index - 1 + chips.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? chips.length - 1
-              : null
+    const isMenu = chips[index]?.hasAttribute('aria-haspopup') ?? false
+    const next = chipAfterKey(event.key, index, chips.length, isMenu)
     if (next === null || index === -1) {
       return
     }
@@ -323,32 +383,12 @@ export function BotAppsChips<C extends string = BotAppCategory>({
         ) : null}
         {pinned.map(chip)}
       </div>
-      {/* Every chip at its natural width, for the fit; never seen or reached. */}
-      <div
+      <ChipWidths
         ref={mirrorRef}
-        aria-hidden
-        inert
-        className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-1.5"
-      >
-        {[all, ...pinned].map((item) => (
-          <span key={item.value} data-measure="fixed" className={CHIP}>
-            {item.label}
-          </span>
-        ))}
-        {categoryChips.map((item) => (
-          <span key={item.value} data-measure="category" data-value={item.value} className={CHIP}>
-            {item.label}
-          </span>
-        ))}
-        <span data-measure="more" className={CHIP}>
-          <MoreFace label={moreLabel} />
-        </span>
-        {categoryChips.map((item) => (
-          <span key={item.value} data-measure="more-option" className={CHIP}>
-            <MoreFace label={item.label} />
-          </span>
-        ))}
-      </div>
+        fixed={[all, ...pinned]}
+        categories={categoryChips}
+        moreLabel={moreLabel}
+      />
     </div>
   )
 }

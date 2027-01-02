@@ -16,7 +16,7 @@ import type {
 } from './external-conversation-reply-fill'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '../../shared/connectors/connector-work-link-contract'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import { isSlackDirectMessage } from '../../shared/connectors/slack-direct-message'
@@ -67,7 +67,7 @@ export function endAdoptedTurn(
       ...end.turnFor(turn),
       origin: 'local',
       adopted: true,
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
+      ...(failed ? { failure: connectorFailure(turn.failure, end.agent) } : {})
     })
   })
 }
@@ -175,7 +175,7 @@ export function endMirroredTurn(
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
       ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
+        ? { failure: connectorFailure(read.failure, end.agent) }
         : {})
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
@@ -385,7 +385,7 @@ export function turnFailure(
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
-    ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
+    ? { failure: connectorFailure(turn.failure, end.agent) }
     : {}
 }
 

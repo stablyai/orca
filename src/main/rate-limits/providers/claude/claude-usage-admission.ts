@@ -14,7 +14,7 @@ type Fl = {
   dn?: { r?: number }
   join: Join<Res>
 }
-export type ClaudeDispatchHooks = {
+type ClaudeDispatchHooks = {
   checkBeforeSend?: () => void
   onBeforeDispatch: () => void
   onHttpErrorResponse: (response: Response) => (error: OAuthUsageError) => void

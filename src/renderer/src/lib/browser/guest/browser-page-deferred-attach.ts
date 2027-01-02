@@ -9,7 +9,7 @@ import { webviewRegistry } from './webview-registry'
 import {
   discardKagiPrivateInitialNavigation,
   prepareKagiPrivateInitialNavigation
-} from '@/lib/kagi-private-initial-navigation'
+} from '@/lib/browser/kagi-private-initial-navigation'
 import * as ref from '@/lib/browser/navigation/browser-page-initial-referrer'
 import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'

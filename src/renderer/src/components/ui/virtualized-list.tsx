@@ -61,7 +61,7 @@ export function observeVirtualizedListScrollMargin(
 // The observer lives until scroller detach. Keep the rows out of its closure scope.
 function useScrollMargin(
   containerRef: React.RefObject<HTMLDivElement | null>,
-  scrollElement: HTMLDivElement | null,
+  scrollElement: HTMLElement | null,
   virtualize: boolean
 ): number {
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -88,7 +88,7 @@ function useScrollMargin(
 }
 
 // The virtualizer retains its first callbacks. Keep them outside the scope that holds the rows.
-function scrollOptions(scrollElement: HTMLDivElement | null) {
+function scrollOptions(scrollElement: HTMLElement | null) {
   return {
     getScrollElement: () => scrollElement,
     // Threshold crossing first attaches the virtualizer. Preserve the scroller's position.
@@ -103,8 +103,13 @@ function useRowRange(activeIndex: number, stickyIndexes: readonly number[]) {
     (range: Parameters<typeof defaultRangeExtractor>[0]) => {
       const indexes = defaultRangeExtractor(range)
       const extra: number[] = []
+      // Tab and Shift+Tab must reach the active row's neighbors.
       if (activeIndex >= 0) {
-        extra.push(activeIndex)
+        extra.push(
+          Math.max(activeIndex - 1, 0),
+          activeIndex,
+          Math.min(activeIndex + 1, range.count - 1)
+        )
       }
       let pinned = -1
       for (const index of stickyIndexes) {
@@ -165,7 +170,7 @@ export function VirtualizedList<TRow>({
   getRowKey: (row: TRow) => string
   renderRow: (row: TRow) => React.ReactNode
   // State tracks scroller attachment; ancestor refs arrive after mount effects and alone would leave the virtualizer unobserved.
-  scrollElement: HTMLDivElement | null
+  scrollElement: HTMLElement | null
   // Callers supply different row padding; wrong initial estimates jump the scrollbar before measurement corrects them.
   /** A function where rows of different kinds differ in height. */
   estimateRowHeightPx?: number | ((row: TRow) => number)
@@ -196,7 +201,7 @@ export function VirtualizedList<TRow>({
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   // The row last revealed, and in which scroller, so a list that reattaches reveals again.
-  const revealedRef = useRef<{ key: string; scrollElement: HTMLDivElement } | null>(null)
+  const revealedRef = useRef<{ key: string; scrollElement: HTMLElement } | null>(null)
   const virtualize = rows.length >= minimumRows
   const activeIndex = useMemo(
     () =>

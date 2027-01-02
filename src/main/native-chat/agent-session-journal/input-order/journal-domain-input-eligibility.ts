@@ -32,14 +32,15 @@ export function journalDomainInputEligibility(
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
+  const handover = context.enteredSubmissions(work.handingOver).filter(work.scope.owesSend)
   return {
     blocked: journalDomainInputRecordBlocked(record),
     record,
     context,
     work,
     prompts,
-    pending: context.firstQueuedInput(),
-    handover: [...context.enteredSubmissions()].filter((send) => work.owesSend(send)),
+    pending: context.firstQueuedInput(handover),
+    handover,
     activeTurnId: activeTurn?.turnId,
     activeTurnItemId: activeTurn?.item.itemId
   }
@@ -77,7 +78,7 @@ export function journalDomainResolvedInputEligibility(
     record,
     context,
     prompts: work.actionablePrompts,
-    pending: context.firstQueuedInput(),
+    pending: context.firstQueuedInput(work.owedEnteredSubmissions),
     handover: work.owedEnteredSubmissions,
     activeTurnId: work.activeTurn?.turnId,
     activeTurnItemId: work.activeTurn?.item.itemId
@@ -123,7 +124,13 @@ export function selectJournalEligibleQueueCard(
   const steer = state.activeTurnId !== undefined
   const pending =
     state.pending && facts.heldSubmissions?.includes(state.pending.clientMessageId)
-      ? journalDomainFirstQueuedInput(scope, facts.heldSubmissions)
+      ? journalDomainFirstQueuedInput(
+          scope,
+          new Set([
+            ...facts.heldSubmissions,
+            ...state.handover.map(({ clientMessageId }) => clientMessageId)
+          ])
+        )
       : state.pending
   if (state.blocked || state.prompts.length > 0 || pending || (steer && !allowSteer)) {
     return none

@@ -1,10 +1,161 @@
 import { randomUUID } from 'node:crypto'
-import type { PrintToPDFOptions } from 'electron'
+import type { PrintToPDFOptions, WebContents } from 'electron'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
+import {
+  crossSiteFrameTargets,
+  readRecord,
+  readString,
+  type GuestSessionCdpSender
+} from '../input/guest-frame-input-sessions'
 
 const PDF_DEFAULT_MARGIN_INCHES = 1 / 2.54
 const PDF_STREAM_CHUNK_BYTES = 1024 * 1024
 const PDF_STREAM_HANDLE_PREFIX = 'orca-pdf-'
 const PDF_STREAM_TTL_MS = 5 * 60 * 1000
+
+const PRINT_OBJECT_GROUP = 'orca-print'
+/** Runs on a frame's element, in its own document or shadow root; returns the undo. The layer outranks the page's own !important. */
+const HIDE_IN_PRINT_FUNCTION = `function () {
+  const root = this.getRootNode();
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync('@media print { @layer { [data-orca-unprintable] { visibility: hidden !important } } }');
+  root.adoptedStyleSheets.push(sheet);
+  this.setAttribute('data-orca-unprintable', '');
+  return () => {
+    this.removeAttribute('data-orca-unprintable');
+    root.adoptedStyleSheets = root.adoptedStyleSheets.filter((other) => other !== sheet);
+  };
+}`
+
+const IS_FRAME_VISIBLE_FUNCTION = `function () {
+  const view = this.ownerDocument?.defaultView ?? globalThis;
+  const style = view.getComputedStyle(this);
+  if (
+    style.display === 'none' ||
+    style.visibility === 'hidden' ||
+    style.visibility === 'collapse' ||
+    Number.parseFloat(style.opacity) === 0
+  ) {
+    return false;
+  }
+  if (
+    typeof this.checkVisibility === 'function' &&
+    !this.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  ) {
+    return false;
+  }
+  const rect = this.getBoundingClientRect();
+  return this.getClientRects().length > 0 && rect.width > 0 && rect.height > 0;
+}`
+
+function hasOtherProcessFrame({ mainFrame }: WebContents): boolean {
+  try {
+    return mainFrame.framesInSubtree.some((frame) => frame.processId !== mainFrame.processId)
+  } catch {
+    // Reading a crashed frame's process throws.
+    return true
+  }
+}
+
+type PrintPageToPdfResult = {
+  data: Buffer
+  omittedFrames: number
+}
+
+type MaskedFrame = {
+  undoObjectId: string
+  visible: boolean
+}
+
+async function isFrameVisible(send: GuestSessionCdpSender, objectId: string): Promise<boolean> {
+  try {
+    const probe = await send('Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: IS_FRAME_VISIBLE_FUNCTION,
+      returnByValue: true
+    })
+    if (readRecord(probe, 'exceptionDetails')) {
+      return true
+    }
+    const value = readRecord(probe, 'result')?.value
+    return typeof value === 'boolean' ? value : true
+  } catch {
+    return true
+  }
+}
+
+async function hideFrameInPrint(
+  send: GuestSessionCdpSender,
+  frameId: string
+): Promise<MaskedFrame | null> {
+  try {
+    const owner = await send('DOM.getFrameOwner', { frameId })
+    const backendNodeId = isPlainRecord(owner) ? owner.backendNodeId : undefined
+    if (typeof backendNodeId !== 'number') {
+      return null
+    }
+    const element = await send('DOM.resolveNode', {
+      backendNodeId,
+      objectGroup: PRINT_OBJECT_GROUP
+    })
+    const objectId = readString(readRecord(element, 'object'), 'objectId')
+    if (!objectId) {
+      return null
+    }
+    // Check visibility before attaching the print rule in case print media is already emulated.
+    const visible = await isFrameVisible(send, objectId)
+    const undo = await send('Runtime.callFunctionOn', {
+      objectId,
+      functionDeclaration: HIDE_IN_PRINT_FUNCTION,
+      objectGroup: PRINT_OBJECT_GROUP
+    })
+    if (readRecord(undo, 'exceptionDetails')) {
+      return null
+    }
+    const undoObjectId = readString(readRecord(undo, 'result'), 'objectId')
+    return undoObjectId ? { undoObjectId, visible } : null
+  } catch {
+    // The frame is another page's, or sits inside a frame that is already left out.
+    return null
+  }
+}
+
+/** Chromium sends a <webview>'s other-process frames to the embedder's print, so the guest's never ends; leave only those out. */
+export async function printPageToPdf(
+  webContents: WebContents,
+  options: PrintToPDFOptions
+): Promise<PrintPageToPdfResult> {
+  if (webContents.getType() !== 'webview' || !hasOtherProcessFrame(webContents)) {
+    return { data: await webContents.printToPDF(options), omittedFrames: 0 }
+  }
+  const { release } = acquireElectronDebugger(webContents)
+  const send: GuestSessionCdpSender = (method, params, sessionId) =>
+    webContents.debugger.sendCommand(method, params, sessionId)
+  try {
+    const frames = await crossSiteFrameTargets(webContents, send, { refresh: true })
+    const results = await Promise.all([...frames.keys()].map((id) => hideFrameInPrint(send, id)))
+    const masked = results.filter((entry): entry is MaskedFrame => entry !== null)
+    try {
+      return {
+        data: await webContents.printToPDF(options),
+        omittedFrames: masked.filter((entry) => entry.visible).length
+      }
+    } finally {
+      await Promise.allSettled(
+        masked.map(({ undoObjectId }) =>
+          send('Runtime.callFunctionOn', {
+            objectId: undoObjectId,
+            functionDeclaration: 'function () { this() }'
+          })
+        )
+      )
+      await send('Runtime.releaseObjectGroup', { objectGroup: PRINT_OBJECT_GROUP }).catch(() => {})
+    }
+  } finally {
+    release()
+  }
+}
 
 function finiteNumber(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null

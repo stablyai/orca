@@ -32,6 +32,18 @@ describe('ConnectorPollClient', () => {
     client.stop()
   })
 
+  it("says it can work under a bot's own name, and does so only once the cloud offers that", async () => {
+    const { client } = startClient()
+    await settle()
+    expect(h.fake.hellos[0]).toMatchObject({ features: expect.arrayContaining(['bots.ownName']) })
+    expect(client.cloudFeatures?.has('bots.ownName')).not.toBe(true)
+    h.fake.features = ['bots.ownName']
+    void client.sayAgain()
+    await settle(1_000)
+    expect(client.cloudFeatures?.has('bots.ownName')).toBe(true)
+    client.stop()
+  })
+
   it('ends the wait a dropped connection left, only for somebody who waits', async () => {
     const { client } = startClient()
     await settle()

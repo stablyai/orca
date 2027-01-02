@@ -16,6 +16,7 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+import { assertWslMoveProjectGroupsDeletable } from '../../moving-wsl-projects/quiescence/wsl-move-project-group-fence'
 import {
   migrateFolderWorkspaceToWorktreeMeta,
   type FolderWorkspaceMigrationState
@@ -91,6 +92,8 @@ export function upgradeFolderScanGroupToMultiRepoProject(
 
   const trustedOrcaHooks = state.ui?.trustedOrcaHooks
   const subtreeIds = getProjectGroupSubtreeIds(localGroups, group.id)
+  // A WSL move already copying these folders would miss their new workspace ids.
+  assertWslMoveProjectGroupsDeletable(state, subtreeIds)
   const hasNonLocalSubtreeRepo = state.repos.some(
     (repo) =>
       Boolean(repo.projectGroupId) &&

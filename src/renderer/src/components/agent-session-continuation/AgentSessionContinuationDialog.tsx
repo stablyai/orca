@@ -3,7 +3,7 @@ import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/hos
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
+import { withShownTerminalEffort } from '@/components/agent/launch-setup/agent-picker-shown-effort'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useComposerAgentPreferences } from '@/components/new-workspace/composer/use-composer-agent-preferences'
 import {
@@ -55,6 +55,8 @@ type AgentSessionContinuationDialogProps = {
   onOpenChange: (open: boolean) => void
   /** Fires after the new session launched, so a host can step aside for the new tab. */
   onStarted?: () => void
+  /** Returns the keyboard after a cancel; a started session takes it itself. */
+  onCancelAutoFocus?: () => void
 }
 
 const EMPTY_DISABLED_AGENTS: TuiAgent[] = []
@@ -63,12 +65,14 @@ export function AgentSessionContinuationDialog({
   open,
   request,
   onOpenChange,
-  onStarted
+  onStarted,
+  onCancelAutoFocus
 }: AgentSessionContinuationDialogProps): React.JSX.Element {
   const t = useTranslate()
   const workspace = request ? worktreeLaunchWorkspace(request.worktreeId) : null
   const abortRef = useRef<AbortController | null>(null)
   const agentFieldRef = useRef<HTMLDivElement>(null)
+  const cancelledRef = useRef(false)
   const contextLabelId = useId()
   const settings = useAppStoreKey('settings')
   const [pick, setPick] = useState<{
@@ -289,13 +293,24 @@ export function AgentSessionContinuationDialog({
         : null
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(nextOpen) => {
+        cancelledRef.current = !nextOpen
+        onOpenChange(nextOpen)
+      }}
+    >
       <DialogContent
         size="form"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           const field = agentFieldRef.current
           ;(field?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? field)?.focus()
+        }}
+        onCloseAutoFocus={() => {
+          if (cancelledRef.current) {
+            onCancelAutoFocus?.()
+          }
         }}
       >
         <DialogHeader>

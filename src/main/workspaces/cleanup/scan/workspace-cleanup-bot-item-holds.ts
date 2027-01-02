@@ -142,6 +142,6 @@ export function readWorktreeBotItemsCleanupHolds(
   return readBotItemsCleanupHolds({
     ...collectWorktreeBotItemsCleanupQuery(args),
     existingStore: botItemsHost ? () => botItemsHost.existingStore(false) : undefined,
-    readBotFolders: () => readBotItemsBotFolders(args.store.getBots())
+    readBotFolders: () => readBotItemsBotFolders(args.store.getBotsWithHome())
   })
 }

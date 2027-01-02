@@ -12,6 +12,7 @@ import {
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
+const SHARED_CONTROL_CALL_CONCURRENCY = 32
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
 const REMOTE_RUNTIME_CHAT_IMAGE_CONCURRENCY = 4
@@ -88,7 +89,7 @@ export class RuntimeRpcCallQueuePool {
     retainedBytes = 0,
     signal?: AbortSignal,
     params?: unknown,
-    chatImage = false
+    { chatImage, sharedControl }: { chatImage?: boolean; sharedControl?: boolean } = {}
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))
@@ -121,10 +122,15 @@ export class RuntimeRpcCallQueuePool {
     const read = limitedRead(method)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)
+    const concurrency =
+      queueKey === selector && sharedControl ? SHARED_CONTROL_CALL_CONCURRENCY : this.concurrency
+    if (current && queueKey === selector && sharedControl !== undefined) {
+      current.concurrency = concurrency
+    }
     // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
     // needs no waiting slot, but still counts toward the retained byte limit.
     const immediate =
-      (current?.active ?? 0) < (current?.concurrency ?? this.concurrency) &&
+      (current?.active ?? 0) < (current?.concurrency ?? concurrency) &&
       (!background || (current?.backgroundActive ?? 0) < this.backgroundConcurrency) &&
       (!current || current.reads.allows(read))
     if (!immediate && this.queuedCallCount >= this.maxQueuedTotal) {
@@ -155,7 +161,7 @@ export class RuntimeRpcCallQueuePool {
           ? Math.min(this.concurrency, bulkReads)
           : bulkWrite
             ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
-            : this.concurrency
+            : concurrency
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {
@@ -186,7 +192,7 @@ export class RuntimeRpcCallQueuePool {
       queue = {
         concurrency,
         active: 0,
-        reads: new RuntimeReadBudget(concurrency),
+        reads: new RuntimeReadBudget(this.concurrency),
         backgroundActive: 0,
         foreground: [],
         foregroundHead: 0,

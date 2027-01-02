@@ -126,6 +126,8 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
   // jira.connect returns only a viewer; re-read the host for the stored site entry and protection.
   rereadAfterConnect: (result) => result.ok,
   afterTest: (_, _siteId, status) => status,
+  // Only the host knows whether the test refused the saved login or cleared a refusal.
+  rereadAfterTest: () => true,
   afterDisconnect: (siteId, status) => withoutJiraSite(status, siteId),
   // Recompute aggregate plaintext protection only when another site stays after removing a site.
   rereadAfterDisconnect: (siteId, status) =>

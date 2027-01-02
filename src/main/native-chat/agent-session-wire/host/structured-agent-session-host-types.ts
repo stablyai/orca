@@ -287,7 +287,11 @@ export type StructuredAgentSessionHostDeps = {
     typedBy: AgentJournalTypedBy | undefined
   ) => void
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
-  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
+  /** 'leaving': its bot is being moved to another computer. 'unavailable': it waits for its new owner. */
+  chatPaused?: (
+    sessionId: string,
+    founding?: AgentSessionConversationView
+  ) => boolean | 'leaving' | 'unavailable'
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
@@ -418,6 +422,8 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void
+  /** Tells only the clients waiting for this send's hand-over. */
+  handoverBegan?: () => void
   /** Quit has stopped delivery. */
   quitting?: () => boolean
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
