@@ -7,6 +7,7 @@ import { normalizeWorkspaceDirInput } from '#shared/worktree/paths/workspace-dir
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { runOnFieldLeave } from '../../ui/run-on-field-leave'
@@ -107,13 +108,13 @@ export function RemoteWorkspaceDirectorySetting({
     await workspaceDir.update(next)
   }
 
-  const handleBlur = (): void => {
+  const handleBlur = useLatestHandler((): void => {
     if (skipNextBlurCommitRef.current) {
       skipNextBlurCommitRef.current = false
       return
     }
     void commitDraftValue()
-  }
+  })
 
   useSaveBeforeWindowClose(draftValue, async (automatic) => {
     // Saving creates directories, so an automatic reload must not save a half-typed path.
