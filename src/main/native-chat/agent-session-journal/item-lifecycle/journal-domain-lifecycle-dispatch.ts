@@ -1,18 +1,42 @@
 import type Database from '../../../sqlite/sync-database'
-import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
+import type { JournalLifecycleBatchInput, ResolveDispatchInput } from '../journal-store-contracts'
 import type { JournalDomainLifecycleCommit } from './journal-domain-lifecycle'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
+  type JournalDomainSubmissionAttempt,
   readJournalDomainSubmissionAttempt,
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  cameBackQueuePosition,
+  insertJournalDomainQueueRow,
+  journalDomainQueueRow
+} from '../journal-domain-queue-rows'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 
-/** A failed start returns the person's text and room posts; dispatch owns its rejection. */
+/** A live rejection can race a Stop or write. Only the journal can prove the send is still queued. */
+function keepRejectedSend(
+  attempt: JournalDomainSubmissionAttempt,
+  dispatch: Extract<ResolveDispatchInput, { state: 'rejected' }>,
+  { keepFailedStart: failedStart = false, returnCard }: JournalLifecycleBatchInput
+): boolean {
+  if (returnCard) {
+    return attempt.admittedPersonal && attempt.submission.dispatchState === 'pending'
+  }
+  const queued = isQueuedAgentJournalSubmission(attempt.submission)
+  if (attempt.admittedPersonal && queued) {
+    return true
+  }
+  // Preserve existing start recovery and unattended write failures.
+  if (dispatch.rejection?.kind === 'writeFailed') {
+    return queued && (failedStart || dispatch.rejection.neverReachedAgent === true)
+  }
+  return failedStart
+}
+
 export function applyJournalDomainLifecycleDispatches(
   db: Database.Database,
   target: { sessionId: string; epoch: string },
@@ -41,24 +65,24 @@ export function applyJournalDomainLifecycleDispatches(
   if (input.rejectsQueued && input.mutations.length === 0) {
     throw new Error('journal_lifecycle_batch_mutation_bound_exceeded')
   }
-  let position =
-    Math.min(
-      0,
-      Number(
-        db
-          .prepare(
-            `SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?`
-          )
-          .get(target.sessionId, target.epoch)?.position ?? 0
-      )
-    ) - dispatches.length
   for (let dispatch of dispatches) {
-    if (input.keepFailedStart && dispatch.state === 'rejected') {
+    if (dispatch.state === 'rejected' && dispatch.rejection?.kind !== 'cancelled') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
-      const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+      const keep = attempt && keepRejectedSend(attempt, dispatch, input)
+      if (
+        keep &&
+        input.returnCard &&
+        attempt.submission.queuedMessageId &&
+        !attempt.admission.batchMessageIds
+      ) {
+        dispatch = { ...dispatch, keptAsQueuedMessageId: attempt.submission.queuedMessageId }
+      }
+      const body =
+        keep && attempt.admission.familyId === null
+          ? readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
+          : null
       if (
         attempt &&
-        attempt.admission.familyId === null &&
         body?.kind === 'message' &&
         unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
         !body.command &&
@@ -70,17 +94,18 @@ export function applyJournalDomainLifecycleDispatches(
             ? handle.agent
             : handle.kind
           : undefined
+        const acceptedSequence = attempt.submission.acceptedSequence ?? 0
         const card = {
           messageId: dispatch.clientMessageId,
           body,
-          position: position++,
+          position: cameBackQueuePosition(db, target, acceptedSequence),
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: 'returned' as const,
           holdReason: null,
           returnedReason: dispatch.reason,
           returnedRejection: dispatch.rejection,
           consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: attempt.submission.acceptedSequence ?? 0 },
+          queuedAt: { epoch: target.epoch, sequence: acceptedSequence },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!(

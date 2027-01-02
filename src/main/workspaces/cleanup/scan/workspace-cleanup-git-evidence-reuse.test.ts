@@ -12,6 +12,7 @@ import type {
 } from './workspace-cleanup-git-evidence'
 import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import { WorkspaceCleanupScanCancelledError } from './workspace-cleanup-scan-primitives'
 
 const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
@@ -174,4 +175,71 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   moveBase('later.txt')
   await runPass()
   expect(reads()).toEqual([8, 10])
+
+  // A landed row still invalidates when its own checkout moves.
+  worktree = { ...worktree, head: commit(worktreePath, 'after-landed.txt') }
+  await runPass()
+  expect(reads()).toEqual([9, 11])
+})
+
+it('defers unseen rows past the budget and aborts before spending budget on a cancelled signal', async () => {
+  const { repo, worktree } = createRepoWithWorktree()
+  const secondPath = join(worktree.path, '..', 'wt-2')
+  git(repo.path, ['worktree', 'add', '-b', 'feature-2', secondPath, 'main'])
+  const second: Worktree = {
+    ...worktree,
+    id: `r::${secondPath}`,
+    path: secondPath,
+    branch: 'refs/heads/feature-2'
+  }
+  const refs: WorkspaceCleanupRefGitEvidence = {
+    merge: { headInDefaultBranch: true, aheadOfDefault: 0 },
+    unpushed: null
+  }
+  const memo = new WorkspaceCleanupGitEvidenceReuse()
+  const aborted = new AbortController()
+  aborted.abort()
+
+  const cancelledPass = memo.beginPass({ reuse: true, now: NOW, readBudget: 1 })
+  await expect(
+    cancelledPass
+      .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo), aborted.signal)
+      .read(worktree, null, {
+        readLocal: async () => local,
+        readRefs: async () => refs
+      })
+  ).rejects.toThrow(WorkspaceCleanupScanCancelledError)
+
+  const pass1 = memo.beginPass({ reuse: true, now: NOW, readBudget: 1 })
+  const repoReuse1 = pass1.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+  const firstResult = await repoReuse1.read(worktree, null, {
+    readLocal: async () => local,
+    readRefs: async () => refs
+  })
+  const secondResult = await repoReuse1.read(second, null, {
+    readLocal: async () => local,
+    readRefs: async () => refs
+  })
+  pass1.commit([worktree.id, second.id])
+
+  expect(firstResult).toEqual({ local, refs })
+  expect(secondResult).toBe('deferred')
+  expect(memo.hasBacklog()).toBe(true)
+
+  const pass2 = memo.beginPass({ reuse: true, now: NOW, readBudget: 1 })
+  const repoReuse2 = pass2.forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
+  expect(
+    await repoReuse2.read(worktree, null, {
+      readLocal: async () => local,
+      readRefs: async () => refs
+    })
+  ).toEqual({ local, refs })
+  expect(
+    await repoReuse2.read(second, null, {
+      readLocal: async () => local,
+      readRefs: async () => refs
+    })
+  ).toEqual({ local, refs })
+  pass2.commit([worktree.id, second.id])
+  expect(memo.hasBacklog()).toBe(false)
 })

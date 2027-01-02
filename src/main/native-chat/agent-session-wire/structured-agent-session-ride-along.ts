@@ -11,8 +11,10 @@ import {
 import {
   agentSessionSendCarriesStoppedHistory,
   agentSessionSendDeliversStoppedHistory,
-  isPromptCommand
+  isPromptCommand,
+  messageWords
 } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
@@ -34,7 +36,8 @@ import {
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
 type StructuredAgentSessionRideAlong = {
-  /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
+  markRead: (fence: number) => Promise<void>
+  /** Reads what rides with this message. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
@@ -80,6 +83,7 @@ export function structuredAgentSessionRideAlong(
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
   let writer: { text: string; given: () => void } | null = null
+  let mailRule: { text: string; given: () => void } | null = null
   let limitedWorkflows: string[] = []
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
@@ -98,7 +102,7 @@ export function structuredAgentSessionRideAlong(
         record &&
         link &&
         scope.kind === 'thread' &&
-        sendDeliversReplacementCatchUp(ctx.sessionId, submission, body)
+        sendDeliversReplacementCatchUp(record, submission, body)
       ) {
         replacementTarget = {
           linkId: link.linkId,
@@ -123,22 +127,26 @@ export function structuredAgentSessionRideAlong(
         record?.provider === 'claude'
           ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
           : [],
-        isPromptCommand(body)
-          ? null
-          : ctx.turnContext
-              ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
-              .catch((error: unknown) => {
-                console.warn('[bots] could not read who wrote a message', error)
-                return null
-              })
+        ctx.turnContext
+          ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
+          .catch((error: unknown) => {
+            console.warn('[bots] could not read who wrote a message', error)
+            return null
+          })
       ])
       plan = read
       mentions = named ?? null
-      writer = written ?? null
+      writer = isPromptCommand(body) ? null : (written ?? null)
+      mailRule =
+        ctx.turnContext?.mailRule?.(ctx.sessionId, body, {
+          agent: record?.provider,
+          context: context ?? ''
+        }) ?? null
       limitedWorkflows = limited
       results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
-      await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
     },
+    markRead: (fence) =>
+      markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence),
     prepareCatchUp: async (signal) => {
       if (!replacementTarget || signal?.aborted) {
         return
@@ -178,6 +186,7 @@ export function structuredAgentSessionRideAlong(
         catchUp?.text,
         mentions,
         writer?.text,
+        mailRule?.text,
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
@@ -241,6 +250,7 @@ export function structuredAgentSessionRideAlong(
         (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
       if (!compacted) {
         writer?.given()
+        mailRule?.given()
       }
       if (!plan) {
         return
@@ -268,12 +278,25 @@ export function structuredAgentSessionRideAlong(
   }
 }
 
+/** agy runs a slash command anywhere in a prompt; a bare `/compact` has no words to answer. */
+function slashWordsTakeCatchUp(
+  { provider }: Pick<AgentSessionRecord, 'provider'>,
+  body: AgentJournalMessageItem
+): boolean {
+  return (
+    provider === 'antigravity' &&
+    body.command === undefined &&
+    body.sentAs === undefined &&
+    messageWords(body).trim() !== '/compact'
+  )
+}
+
 function sendDeliversReplacementCatchUp(
-  sessionId: string,
+  record: Pick<AgentSessionRecord, 'provider' | 'sessionId'>,
   submission: AgentJournalSubmission,
   body: AgentJournalMessageItem
 ): boolean {
-  if (isPromptCommand(body)) {
+  if (isPromptCommand(body) && !slashWordsTakeCatchUp(record, body)) {
     return false
   }
   return (
@@ -282,7 +305,7 @@ function sendDeliversReplacementCatchUp(
       submission.origin === 'host' ||
       (submission.origin === undefined &&
         submission.source === undefined &&
-        isBotGroupMemberSession(sessionId)) ||
+        isBotGroupMemberSession(record.sessionId)) ||
       submission.source?.kind === 'user' ||
       submission.queuedMessageId !== undefined)
   )

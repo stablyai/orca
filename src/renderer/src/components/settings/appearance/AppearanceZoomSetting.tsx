@@ -8,7 +8,6 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { UIZoomControl } from './UIZoomControl'
 import { getZoomEntries } from './appearance-search'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
-import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 
 export function AppearanceZoomSetting({
   forceVisible
@@ -51,9 +50,11 @@ export function AppearanceZoomSetting({
 }
 
 function ShortcutHintList({ combos }: { combos: ShortcutKeyComboDetails[] }): React.JSX.Element {
-  useTranslate()
+  const t = useTranslate()
   if (combos.length === 0) {
-    return <span className="text-xs text-muted-foreground">{translateUnassignedLabel()}</span>
+    return (
+      <span className="text-xs text-muted-foreground">{t('common.unassigned', 'Unassigned')}</span>
+    )
   }
   const primaryCombo = combos[0]
 

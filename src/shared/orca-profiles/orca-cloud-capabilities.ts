@@ -4,6 +4,8 @@ type OrcaCloudCapabilityFlags = Record<string, boolean>
 
 export type OrcaCloudCapabilities = {
   flags: OrcaCloudCapabilityFlags
+  /** Preserve an invalid SSO flag without invalidating unrelated team policy. */
+  invalidEnterpriseSso?: boolean
   refreshedAt: number
   refreshedAtSource?: 'server' | 'fallback'
   receivedAt?: number

@@ -17,6 +17,8 @@ import {
 } from '../worktree/agent-lineage/agent-row-lineage'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import { agentListTitle } from './agent-list-row-text'
+import { mobileAgentHostKey } from './mobile-agent-host-context'
+import { registeredAgentMarksVersion } from './registered-agent-marks'
 import {
   rowThread,
   threadPlace,
@@ -69,7 +71,7 @@ export type AgentListRow = Readonly<{
   /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
   thread?: RowThread
-  /** A worker goes where its coordinator is. */
+  /** A row's own thread place, or its coordinator's when it is a worker. */
   place: ThreadPlace
   /** A finished turn its host can clear from its Agents list. */
   clearable: boolean
@@ -170,6 +172,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const entryByKey = new Map(
     entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
   )
+  const detached: AgentListRow[] = []
   const toRow = (
     node: AgentRowNode,
     depth: number,
@@ -200,13 +203,19 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
         input.now,
         changing === 'deleted' ? undefined : changing
       )
-    const place = coordinator ?? threadPlace(thread)
+    const place = thread ? threadPlace(thread) : (coordinator ?? 'open')
+    // A nested chat with its own thread only stays under its coordinator while both are open.
+    const ownDepth =
+      coordinator !== undefined && thread && (place !== 'open' || coordinator !== 'open')
+        ? 0
+        : depth
     // A reopened thread keeps the name it had until something is said, or it is renamed.
     const kept =
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
     // Unchecked wire data: a faulty computer may leave the title out.
     const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
-    const title = kept?.trim() || listed || agentListTitle(agent)
+    const title =
+      kept?.trim() || listed || agentListTitle(agent, mobileAgentHostKey(hostId, server))
     const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,
@@ -229,8 +238,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       ...(thread ? { thread } : {}),
       place,
       clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
-      depth,
-      workers: children.flatMap((child) => descendants(child, depth + 1, server, place))
+      depth: ownDepth,
+      workers: children.flatMap((child) => descendants(child, ownDepth + 1, server, place))
     }
   }
   const descendants = (
@@ -240,7 +249,14 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     place: ThreadPlace
   ): AgentListRow[] => {
     const row = toRow(node, depth, server, place)
-    return row ? [{ ...row, workers: [] }, ...row.workers] : []
+    if (!row) {
+      return []
+    }
+    if (row.depth === 0) {
+      detached.push(row)
+      return []
+    }
+    return [{ ...row, workers: [] }, ...row.workers]
   }
   const byServer = new Map<ExecutionHostId | undefined, HomeAgentEntry[]>()
   for (const entry of entries) {
@@ -263,6 +279,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       .map((node) => toRow(node, 0, server))
       .filter((row): row is AgentListRow => row !== null)
   })
+  roots.push(...detached)
   // A cleared finish was read, so it gets the quiet dot.
   const clearedRow = (entry: HomeAgentEntry): AgentListRow => {
     const row = entryRow(entry, [], 0)
@@ -284,6 +301,7 @@ type ClosedRows = {
   live: boolean
   connected: boolean
   pending: AgentListInput['pendingThreads']
+  labelsVersion: number
   /** When the first snooze among them ends. */
   until: number
 }
@@ -301,11 +319,13 @@ function closedThreadRows(
     return []
   }
   const pending = input.pendingThreads
+  const labelsVersion = registeredAgentMarksVersion()
   const kept = closedRows.get(saved)
   if (
     kept?.live === live &&
     kept.connected === connected &&
     kept.pending === pending &&
+    kept.labelsVersion === labelsVersion &&
     input.now < kept.until
   ) {
     return kept.rows
@@ -329,7 +349,7 @@ function closedThreadRows(
       key: agentListRowKey(hostId, entry.agent.paneKey, server),
       hostId,
       entry,
-      title: agentListTitle(entry.agent),
+      title: agentListTitle(entry.agent, mobileAgentHostKey(hostId, server)),
       forked: false,
       dotState: 'idle',
       timeAt: closed.at,
@@ -343,7 +363,7 @@ function closedThreadRows(
       workers: []
     }
   })
-  closedRows.set(saved, { rows, live, connected, pending, until })
+  closedRows.set(saved, { rows, live, connected, pending, labelsVersion, until })
   return rows
 }
 

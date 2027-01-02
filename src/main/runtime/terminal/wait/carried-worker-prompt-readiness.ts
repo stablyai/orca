@@ -122,6 +122,16 @@ export function waitForCarriedWorkerReady(
       (wait) => {
         if (!wait.satisfied && (wait.blockedReason || wait.status === 'exited')) {
           finishResolve(wait)
+        } else if (wait.satisfied && carried.agent === 'codebuddy' && !lanes.aborted) {
+          // The pane can exit after it goes quiet and before the agent fetches the brief.
+          void runtime.parts.input
+            .waitForTerminal(handle, {
+              condition: 'exit',
+              timeoutMs,
+              signal: lanes,
+              outlivesRenderer: true
+            })
+            .then((exit) => finishResolve({ ...exit, satisfied: false }), finishReject)
         }
       },
       (error: unknown) => {

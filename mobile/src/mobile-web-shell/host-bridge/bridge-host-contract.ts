@@ -101,6 +101,8 @@ export type BridgeHostOptions = {
   sessionBack?: BridgeSessionBack
   /** Absent for an app page, which belongs to no computer. */
   host?: BridgeInitHost
+  /** Computer bridges on app pages have an ID without desktop page metadata. */
+  hostId?: string
   /** Bytes `post` adds to every frame, which native counts against its limit. */
   frameOverheadBytes?: number
   /** Makes this an app page: read at every `init`, so a change needs only `publishAppFacts`. */

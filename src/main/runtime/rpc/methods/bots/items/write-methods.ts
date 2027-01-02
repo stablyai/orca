@@ -50,9 +50,11 @@ import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
 import { withNeedsYouTip } from './needs-you-tip'
 import {
-  lostItemOf,
+  itemOfBot,
+  assertLinkedItemsExist,
+  itemLinkInBotFolder,
   parseWritableItemLink,
-  resolveItem,
+  type resolveItem,
   writeResult,
   writerOf
 } from './write-support'
@@ -75,7 +77,7 @@ const SET = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const { expectedVersion, title, description, doneMeans, status, note, reason, force } = params
     let { comment, ask } = params
     if (params.files?.length && !comment?.trim() && !ask) {
@@ -170,7 +172,7 @@ const COMMENT = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const isMaker = item.ownerBotId !== writer.bot.id && item.madeBy?.botId === writer.bot.id
     if (params.files?.length && !isMaker && item.ownerBotId !== writer.bot.id) {
       assertBotItemOwnerWrite(item, writer.actor)
@@ -205,7 +207,7 @@ async function closeBotItem(
 ) {
   const writer = writerOf(params, context)
   const store = context.runtime.parts.bots.botItems.store()
-  const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+  const item = await itemOfBot(context, writer.bot, params.item)
   const { note, reason, force } = params
   const guard = await checkBotItemCloseGuard({ context, writer, item, to, note, reason, force })
   const actsFor = await closingChatActsFor(context, writer, item.uid)
@@ -259,13 +261,18 @@ const LINK = defineMethod({
   handler: async (params, context) => {
     const writer = writerOf(params, context)
     const store = context.runtime.parts.bots.botItems.store()
-    const item = await resolveItem(store, params.item, () => lostItemOf(context, writer.bot))
+    const item = await itemOfBot(context, writer.bot, params.item)
     const db = context.runtime.parts.orchestration.getOrchestrationDb()
-    const requested = params.refs.map((ref) => parseWritableItemLink(ref, item.number))
+    const bots = context.runtime.parts.bots.records.list()
+    const itemBot = bots.find((bot) => bot.id === item.ownerBotId)
+    const requested = await Promise.all(
+      params.refs.map((ref) =>
+        itemLinkInBotFolder(parseWritableItemLink(ref, item.number), itemBot)
+      )
+    )
+    await assertLinkedItemsExist(store, requested)
     const startedBy: Record<string, string | null> =
-      item.ownerBotId === writer.bot.id
-        ? {}
-        : startersOf(db, requested, context.runtime.parts.bots.records.list())
+      item.ownerBotId === writer.bot.id ? {} : startersOf(db, requested, bots)
     // Every worker named is checked, one already linked too, so a mixed call fails whole.
     assertBotItemAttach(item, writer.actor, requested, (id) => startedBy[id] ?? null)
     // A step of a follow-up chain the item already links is that worker again: no second link.
@@ -284,7 +291,7 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
-    return writeResult(context, outcome, writer)
+    return writeResult(context, outcome, writer, true)
   }
 })
 

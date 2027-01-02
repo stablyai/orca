@@ -1,3 +1,5 @@
+import { parseDispatchBriefContext } from '../../../../orchestration/db/dispatch-context/dispatch-brief'
+import { confirmUnknownWorkerStart } from '../../../../orchestration/workers/turn-stops/worker-working-observation'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
@@ -35,9 +37,15 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
       task,
       devMode: params.devMode
     })
-    const fetchedAt = stampFetched
-      ? db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id)
-      : dispatch.brief_fetched_at
+    let fetchedAt = dispatch.brief_fetched_at
+    if (stampFetched) {
+      const firstResumedRead =
+        !fetchedAt && parseDispatchBriefContext(dispatch.brief_context)?.briefOnResume === true
+      fetchedAt = db.dispatchBriefs.recordDispatchBriefFetched(dispatch.id, firstResumedRead)
+      if (firstResumedRead) {
+        confirmUnknownWorkerStart(db, dispatch.id)
+      }
+    }
     return {
       dispatchId: dispatch.id,
       taskId: task.id,

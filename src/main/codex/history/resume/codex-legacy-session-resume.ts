@@ -145,6 +145,8 @@ export async function prepareCodexAccountRestartResume(args: {
   targetHome: string
   checkNamed?: () => Promise<void>
   systemCodexHomePath: string
+  /** Installs nothing when the rollout can't be hard linked. */
+  hardlinkOnly?: boolean
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
@@ -176,7 +178,8 @@ export async function prepareCodexAccountRestartResume(args: {
     args.transcriptPath,
     targetPath,
     paths.auditLogPath,
-    args.checkNamed
+    args.checkNamed,
+    args.hardlinkOnly
   )
   return args.targetHome
 }
@@ -232,19 +235,22 @@ async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
   auditLogPath: string,
-  checkNamed?: () => Promise<void>
+  checkNamed?: () => Promise<void>,
+  hardlinkOnly = false
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
     throw new Error('Legacy rollout source is not a regular file.')
   }
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
-  if (
-    (await linkCodexRolloutUnlessHeld(sourcePath, () =>
-      installRollout(sourcePath, targetPath, checkNamed)
-    )) === 'held'
-  ) {
+  const outcome = await linkCodexRolloutUnlessHeld(sourcePath, () =>
+    installRollout(sourcePath, targetPath, checkNamed, hardlinkOnly)
+  )
+  if (outcome === 'held') {
     throw new Error('This rollout is being deleted with its workspace.')
+  }
+  if (outcome === 'skipped') {
+    return
   }
 
   const summary = {
@@ -270,8 +276,9 @@ async function materializeLegacyRollout(
 async function installRollout(
   sourcePath: string,
   targetPath: string,
-  checkNamed?: () => Promise<void>
-): Promise<void> {
+  checkNamed: (() => Promise<void>) | undefined,
+  hardlinkOnly: boolean
+): Promise<'installed' | 'skipped'> {
   await mkdir(dirname(targetPath), { recursive: true })
   if (checkNamed) {
     await checkNamed()
@@ -281,6 +288,8 @@ async function installRollout(
   } catch (linkError) {
     if (errnoCodeOrUnknown(linkError) === 'EEXIST') {
       await assertMatchingExistingTarget(sourcePath, targetPath)
+    } else if (hardlinkOnly) {
+      return 'skipped'
     } else {
       try {
         const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath, checkNamed)
@@ -297,6 +306,7 @@ async function installRollout(
       }
     }
   }
+  return 'installed'
 }
 
 async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {

@@ -6,17 +6,25 @@ import { startHostBotRefresh } from '../bots/core/host-bot-refresh'
 import { useListedHostBots } from '../bots/core/host-bot-store'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { botListSource, hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { useMobileRegisteredAgents } from '../session/native-chat/agent-session/use-mobile-registered-agent'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { POLL_OPTIONS } from './automation-read-tap'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-/** Names each automation's bot, and says when that bot is paused, by what this connection's host answered. */
+/** Names each automation's bot and custom agent, and says when that bot is paused, by what this connection's host answered. */
 export function useRowsWithBots(
   hostId: string,
   client: RpcClient | null,
   rows: MobileAutomationRow[],
   executionHost?: ExecutionHostId
 ): MobileAutomationRow[] {
+  // Reads the names of agents that this build does not know. A server may sleep, and this must not wake it.
+  useMobileRegisteredAgents(
+    client,
+    rows.some((row) => !isTuiAgent(row.automation.agentId)),
+    executionHost && POLL_OPTIONS
+  )
   const key = hostBotsKey(hostId, executionHost)
   const anyBot = rows.some((row) => row.automation.bot)
   const source = useMemo(() => (client ? botListSource(client) : undefined), [client])

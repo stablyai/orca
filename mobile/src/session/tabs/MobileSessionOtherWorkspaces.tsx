@@ -7,27 +7,8 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { useCachedHostWorktrees } from './use-cached-host-worktrees'
-import { useNavigation } from 'expo-router'
-import {
-  HOST_SESSION_ROUTE,
-  type HostStackPopAction,
-  type HostStackSetParamsAction
-} from '../../navigation/host-stack-navigation'
-import { useRouteHandoff } from '../../navigation/route-handoff'
-import {
-  hostStackOf,
-  showsSession,
-  stringParams,
-  type StackNavigation
-} from '../agent-launch/launched-agent-opener'
-import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import {
-  nextPaneIntent,
-  replaceBotRequest,
-  SESSION_PANE_INTENT_PARAM
-} from '../session-pane-intent'
-import { holdSessionLeave } from '../session-leave-guard'
 import { otherWorkspaceRows } from './mobile-session-other-workspaces'
+import { useOpenOtherWorkspace } from './use-open-other-workspace'
 import type { MobileSessionSidebar } from './use-mobile-session-sidebar'
 import {
   SIDEBAR_MARK_SIZE,
@@ -54,10 +35,7 @@ export function MobileSessionOtherWorkspaces({
   const colors = useMobileColors()
   const rowStyles = useThemedStyles(sidebarRowStylesSheet)
   const t = useMobileTranslation()
-  const router = useRouteHandoff()
-  const navigation = useNavigation<
-    StackNavigation & { dispatch: (action: HostStackPopAction | HostStackSetParamsAction) => void }
-  >()
+  const openWorkspace = useOpenOtherWorkspace(hostId)
   const worktrees = useCachedHostWorktrees(hostId)
   // Ranked when the catalog changes, not every minute: the clock only moves the times on the rows.
   const rows = useMemo(
@@ -76,60 +54,10 @@ export function MobileSessionOtherWorkspaces({
           accessibilityLabel={[row.name, row.stateWord, row.ask].filter(Boolean).join(', ')}
           opensPage
           onPress={() => {
-            if (holdSessionLeave()) {
-              return
-            }
             // Its Back claim would otherwise outlive this session going under the pushed one.
-            if (!sidebar.docked) {
+            if (openWorkspace(row) && !sidebar.docked) {
               sidebar.close()
             }
-            // A workspace already under this one is gone back to, as the shell does, so it is never mounted twice.
-            const host = hostStackOf(navigation)
-            const here = host.stack[host.current]
-            const hostKey = here && stringParams(here).hostId
-            const below =
-              hostKey === undefined
-                ? -1
-                : host.stack.findLastIndex(
-                    (entry, index) =>
-                      index < host.current &&
-                      entry.name === HOST_SESSION_ROUTE &&
-                      showsSession(entry, {
-                        hostId: hostKey,
-                        worktreeId: row.worktreeId,
-                        executionHost: undefined
-                      })
-                  )
-            const entry = host.stack[below]
-            if (entry?.key && here?.key && host.key) {
-              const held = stringParams(entry).expectedBotRuntimeId
-              if (row.paneKey || held) {
-                navigation.dispatch({
-                  type: 'SET_PARAMS',
-                  target: host.key,
-                  source: entry.key,
-                  payload: {
-                    params: replaceBotRequest(held, {
-                      paneKey: row.paneKey ?? '',
-                      botItem: '',
-                      [SESSION_PANE_INTENT_PARAM]: nextPaneIntent()
-                    })
-                  }
-                })
-              }
-              navigation.dispatch({
-                type: 'POP',
-                payload: { count: host.current - below },
-                target: host.key,
-                source: here.key
-              })
-              return
-            }
-            const pane = row.paneKey ? `&paneKey=${encodeURIComponent(row.paneKey)}` : ''
-            // Pushed so Back returns here.
-            router.push(
-              `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(row.worktreeId)}?name=${encodeURIComponent(row.name)}${pane}&${BRIDGE_OPEN_INTENT_ROUTE_PARAM}=1`
-            )
           }}
         >
           <SidebarRowMark

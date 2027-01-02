@@ -8,6 +8,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { useTranslate } from '@/i18n/use-translate'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 
 const MIN_TERMINAL_FONT_SIZE = 10
 const MAX_TERMINAL_FONT_SIZE = 24
@@ -91,7 +92,7 @@ export function TerminalFontSizeSetting({
                   updateSettings({ terminalFontSize: value })
                 }
               }}
-              onBlur={commitDraft}
+              onBlur={(e) => runOnFieldLeave(e.currentTarget, commitDraft)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   commitDraft()

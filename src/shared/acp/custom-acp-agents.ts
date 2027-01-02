@@ -3,6 +3,7 @@ import {
   AGENT_CHAT_PERMISSION_MODES,
   type AgentChatPermissionMode
 } from '../agent-launch/permissions/agent-chat-permission-mode'
+import { matchCustomAgents } from '../agent-launch/custom-agent-selector-match'
 import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-path'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { foldLatinAccents } from '../text/latin-accent-folding'
@@ -337,6 +338,32 @@ export function parseCustomAcpEnvText(input: string): {
     env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
+}
+
+export function resolveCustomAcpAgentSelector<T extends { id: string; name: string }>(
+  entries: readonly T[],
+  selector: string,
+  foldNames = true
+): { ok: true; entry: T } | { ok: false; error: string; ambiguous?: true } {
+  const trimmed = selector.trim()
+  const matches = matchCustomAgents(entries, trimmed, foldNames)
+  const [first] = matches
+  if (!first) {
+    return {
+      ok: false,
+      error: `Unknown custom ACP agent "${trimmed}" on this host (and not a built-in agent id). Pass a built-in agent id or configure a custom ACP agent in Settings → Agents.`
+    }
+  }
+  if (matches.length > 1) {
+    return {
+      ok: false,
+      ambiguous: true,
+      error: `Custom ACP agent name "${trimmed}" is ambiguous. Pass one of these ids: ${matches
+        .map((entry) => entry.id)
+        .join(', ')}.`
+    }
+  }
+  return { ok: true, entry: first }
 }
 
 export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | undefined): string {

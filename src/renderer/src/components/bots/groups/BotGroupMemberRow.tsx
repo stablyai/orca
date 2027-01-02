@@ -18,6 +18,7 @@ export function BotGroupMemberRow({
   disabled,
   showHost,
   hostLabel,
+  computer,
   compact,
   describedBy,
   onToggle
@@ -30,6 +31,8 @@ export function BotGroupMemberRow({
   /** Bots span more than one computer: say which one this is. */
   showHost: boolean
   hostLabel?: string
+  /** The bot's computer as its group saved it, when it isn't listed here. */
+  computer?: string
   compact: boolean
   /** Why it can't be picked. */
   describedBy?: string
@@ -56,7 +59,13 @@ export function BotGroupMemberRow({
       on={on}
       pop={pop}
       indicator={compact ? 'checkbox' : 'badge'}
-      trailing={showHost ? <MemberHost hostId={bot.hostId} /> : null}
+      trailing={
+        computer ? (
+          <MemberHostName name={computer} />
+        ) : showHost ? (
+          <MemberHost hostId={bot.hostId} />
+        ) : null
+      }
     />
   )
 }
@@ -71,8 +80,11 @@ function useMemberHost(hostId: ExecutionHostId): string {
 }
 
 function MemberHost({ hostId }: { hostId: ExecutionHostId }): React.JSX.Element {
-  const host = useMemberHost(hostId)
-  return <span className="max-w-32 shrink-0 truncate text-xs text-muted-foreground">{host}</span>
+  return <MemberHostName name={useMemberHost(hostId)} />
+}
+
+function MemberHostName({ name }: { name: string }): React.JSX.Element {
+  return <span className="max-w-32 shrink-0 truncate text-xs text-muted-foreground">{name}</span>
 }
 
 export function BotGroupMemberHostGroup({
@@ -90,7 +102,7 @@ export function BotGroupMemberHostGroup({
     <div
       role={showLabel ? 'group' : undefined}
       aria-labelledby={showLabel ? labelId : undefined}
-      className="shrink-0"
+      className="flex shrink-0 flex-col gap-1"
     >
       {showLabel ? (
         <div

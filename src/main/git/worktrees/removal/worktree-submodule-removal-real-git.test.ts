@@ -389,6 +389,31 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(file)).toBe(true)
     })
 
+    it('keeps files in a submodule directory when no submodule was ever initialized', async () => {
+      const fresh = join(scratch, 'fresh')
+      git(['worktree', 'add', '-q', fresh, '-b', 'fresh'], repo)
+      const folder = join(fresh, 'third_party', 'lib')
+      await writeFile(join(folder, '.DS_Store'), '')
+      await mkdir(join(folder, 'empty', 'deeper'), { recursive: true })
+      await expect(assertWorktreeCleanForRemoval(fresh)).resolves.toBeUndefined()
+
+      // As a shell's exit hook does while Orca closes its terminal, after the first check.
+      const file = join(folder, 'notes.txt')
+      await writeFile(file, 'only copy\n')
+      expect(git(['status', '--porcelain', '--ignored'], fresh)).toBe('')
+      await expect(removeWorktree(repo, fresh, false)).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+
+      await expect(assertWorktreeCleanForRemoval(fresh)).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      await expect(assertWorktreeCleanForRemoval(fresh, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+      await rm(file)
+      await removeWorktree(repo, fresh, false)
+      expect(existsSync(fresh)).toBe(false)
+    })
+
     it('keeps uncommitted submodule edits made after the pre-teardown check', async () => {
       await expect(assertWorktreeCleanForRemoval(worktree)).resolves.toBeUndefined()
       await writeFile(join(nested, 'late.txt'), 'late\n')

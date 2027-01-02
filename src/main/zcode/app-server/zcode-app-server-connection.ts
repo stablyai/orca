@@ -398,6 +398,9 @@ export function createZcodeAppServerConnection(
     get pid() {
       return child.pid
     },
+    get pendingWrite() {
+      return writer.pendingWrite
+    },
     get closed() {
       return terminalError !== null || closing
     },
