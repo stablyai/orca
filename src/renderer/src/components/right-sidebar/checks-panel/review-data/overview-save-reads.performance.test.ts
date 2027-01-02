@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-// #70601: a saved reviewer costs one permissions read, and no older or partial answer may hide a save.
+// #70601: a saved reviewer costs one permissions read, and no row may show an answer older than the last.
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -71,7 +71,6 @@ type View = {
   repo?: Repo
   visible?: boolean
   details?: Details
-  detailsReadAt?: number
 }
 
 const LOADING: Details = { description: { status: 'loading' }, reviewers: { status: 'loading' } }
@@ -88,20 +87,23 @@ const detailsSaying = (item: Partial<GitHubWorkItemDetails['item']>): Details =>
     empty: false
   }
 })
-const NO_DETAILS = { item: null, decision: null, rows: [], labels: [] }
+const NO_DETAILS: Details['reviewers'] = {
+  status: 'loaded',
+  data: { item: null, decision: null, rows: [], labels: [] },
+  empty: true
+}
 const asked = (...logins: string[]) => ({
   reviewRequests: logins.map((login) => ({ login, name: null, avatarUrl: '' })),
   latestReviews: [],
   hasTeamReviewRequests: false
 })
 
-function Page({ review, repo = REPO, visible = true, details = LOADING, detailsReadAt = 0 }: View) {
+function Page({ review, repo = REPO, visible = true, details = LOADING }: View) {
   return createElement(OverviewPane, {
     review,
     stackMap: null,
     permissions: useHostedReviewAccess(repo, review, visible),
     details,
-    detailsReadAt,
     onReloadDetails: () => {},
     onSaveDescription: async () => {},
     boundary: null
@@ -124,10 +126,12 @@ describe('saving from the Overview tab', () => {
     act(() => edits.toggle({ ...person(login, id), requested: false }))
     await tick()
   }
-  const pickLabel = async (name: string) => {
-    const [edits] = labelRules.inUse.values()
-    act(() => edits.toggle({ name, color: '' }))
-    await tick()
+  const row = (label: string) => page.querySelector(`[aria-label="${label}"]`)
+  const onOlderServer = (): Repo => {
+    const older = createCompatibleRuntimeStatusResponse('old-runtime')
+    older.result.capabilities = []
+    vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { call: async () => older } })
+    return { ...REPO, executionHostId: 'runtime:paired' }
   }
 
   beforeEach(() => {
@@ -201,119 +205,62 @@ describe('saving from the Overview tab', () => {
     }
   )
 
-  it.each([PR, MR])(
-    'keeps a saved $provider reviewer when the next read has no list, until a newer one',
-    async (review) => {
-      const older = { details: detailsSaying(asked('ann')), detailsReadAt: Date.now() }
-      await show({ review, ...older })
-      const { reviewers: _, ...limited } = ACCESS
-      read.mockResolvedValue(limited)
-      if (review === MR) {
+  const OLD = detailsSaying({ ...asked('ann'), labels: ['bug'] })
+  it.each([
+    { case: 'GitHub, had people', review: PR },
+    { case: 'GitHub, had nobody', review: PR, first: { reviewers: [], labels: [] } },
+    { case: 'GitHub, first visit', review: PR, first: { reviewers: undefined, labels: undefined } },
+    { case: 'GitHub, after a save', review: PR, save: true },
+    { case: 'GitLab, had people', review: MR },
+    { case: 'GitLab, had nobody', review: MR, first: { reviewers: [], labels: [] } },
+    { case: 'GitLab, after a save', review: MR, save: true }
+  ])(
+    'leaves the rows out while the newest permissions have no list ($case)',
+    async ({ review, first, save }) => {
+      const details = review === PR ? OLD : { ...LOADING, reviewers: NO_DETAILS }
+      const limited = { ...ACCESS, reviewers: undefined, labels: undefined }
+      read.mockResolvedValue({ ...ACCESS, ...first })
+      await show({ review, details })
+      if (review === MR && save) {
         // The save itself reads the whole list first.
         read.mockResolvedValueOnce(ACCESS)
       }
-      await pickReviewer('bo', 2)
-      expect(reviewers()).toEqual(['ann', 'bo'])
-      act(() => root.render(null))
-      await show({ review, ...older })
-      expect(reviewers()).toEqual(['ann', 'bo'])
-      // A limited read keeps the requests it had, without the word on teams.
-      const kept = { ...asked('ann'), hasTeamReviewRequests: undefined }
-      await show({ review, details: detailsSaying(kept), detailsReadAt: Date.now() })
-      expect(reviewers()).toEqual(['ann', 'bo'])
-      await show({ review, details: detailsSaying(asked('cy')), detailsReadAt: Date.now() })
+      read.mockResolvedValue(limited)
+      if (save) {
+        await pickReviewer('bo', 2)
+      }
+      const moved = { ...review, updatedAt: '2026-12-16T10:05:00Z' }
+      for (let render = 0; render < 2; render += 1) {
+        await show({ review: moved, details })
+        expect([row('Reviewers'), row('Labels')]).toEqual([null, null])
+      }
+      read.mockResolvedValue({ ...ACCESS, reviewers: [person('cy', 3)] })
+      await show({ review: { ...moved, updatedAt: '2026-12-16T10:09:00Z' }, details })
       expect(reviewers()).toEqual(['cy'])
+      expect(row('Labels')).not.toBeNull()
     }
   )
 
-  it('keeps a saved label when the next read has no list, until a newer one', async () => {
-    const older = { details: detailsSaying({ labels: [] }), detailsReadAt: Date.now() }
-    await show({ review: PR, ...older })
-    const { labels: _, ...limited } = ACCESS
-    read.mockResolvedValue(limited)
-    await pickLabel('bug')
-    expect(page.textContent).toContain('bug')
-    await show({
-      review: PR,
-      details: detailsSaying({ labels: ['ui'] }),
-      detailsReadAt: Date.now()
-    })
-    expect(page.textContent).toContain('ui')
-    expect(page.textContent).not.toContain('bug')
-  })
-
   it.each([
-    ['past reviews', { latestReviews: undefined }],
-    ['requests', { reviewRequests: undefined }],
-    ['the word on teams', { hasTeamReviewRequests: undefined }]
-  ])('never says "No reviewers" when GitHub left out %s', async (_, missing) => {
-    const { reviewers: _list, ...limited } = ACCESS
-    read.mockResolvedValue(limited)
-    const view = { review: PR, detailsReadAt: Date.now() }
-    await show({ ...view, details: detailsSaying({ ...asked(), ...missing }) })
-    expect(page.textContent).not.toContain('No reviewers')
-    await show({ ...view, details: detailsSaying(asked()) })
+    ['a team was asked', { hasTeamReviewRequests: true }],
+    ['past reviews are missing', { latestReviews: undefined }],
+    ['requests are missing', { reviewRequests: undefined }],
+    ['the word on teams is missing', { hasTeamReviewRequests: undefined }]
+  ])('shows only what the details name in full on an older server (%s)', async (_, missing) => {
+    const repo = onOlderServer()
+    await show({ review: PR, repo, details: detailsSaying(asked('ann')) })
+    expect(reviewers()).toEqual(['ann'])
+    await show({ review: PR, repo, details: detailsSaying({ ...asked(), ...missing }) })
+    expect([row('Reviewers'), row('Labels')]).toEqual([null, expect.anything()])
+    await show({ review: PR, repo, details: detailsSaying(asked()) })
     expect(page.textContent).toContain('No reviewers')
-    await show({ ...view, details: detailsSaying({ ...asked(), ...missing }) })
-    expect(page.textContent).not.toContain('No reviewers')
-  })
-
-  it('drops the row when a newer answer says a team was asked, even after a save', async () => {
-    await show({ review: PR })
-    const { reviewers: _, ...limited } = ACCESS
-    read.mockResolvedValue(limited)
-    await pickReviewer('bo', 2)
-    expect(reviewers()).toEqual(['ann', 'bo'])
-    const team = detailsSaying({ ...asked('ann'), hasTeamReviewRequests: true })
-    await show({ review: PR, details: team, detailsReadAt: Date.now() })
-    expect(page.querySelector('[aria-label="Reviewers"]')).toBeNull()
-    expect(page.querySelector('[aria-label="Labels"]')).not.toBeNull()
-  })
-
-  it.each([
-    [PR, LOADING.reviewers],
-    [MR, { status: 'loaded', data: NO_DETAILS, empty: true } as const]
-  ])('never says "No reviewers" on $provider once the list is missing', async (review, state) => {
-    const details = { ...LOADING, reviewers: state }
-    read.mockResolvedValue({ ...ACCESS, reviewers: [] })
-    await show({ review, details })
-    expect(page.querySelector('[aria-label="Reviewers"]')).not.toBeNull()
-    const { reviewers: _, ...limited } = ACCESS
-    read.mockResolvedValue(limited)
-    await show({ review: { ...review, updatedAt: '2026-12-16T10:05:00Z' }, details })
-    expect(page.textContent).not.toContain('No reviewers')
-  })
-
-  it('never brings removed people or labels back from details older than an empty list', async () => {
-    const older = {
-      details: detailsSaying({ ...asked('ann'), labels: ['bug'] }),
-      detailsReadAt: Date.now()
-    }
-    await act(async () => vi.advanceTimersByTimeAsync(1_000))
-    read.mockResolvedValue({ ...ACCESS, reviewers: [], labels: [] })
-    await show({ review: PR, ...older })
-    const { reviewers: _, labels: _labels, ...limited } = ACCESS
-    read.mockResolvedValue(limited)
-    const review = { ...PR, updatedAt: '2026-12-16T10:05:00Z' }
-    for (let render = 0; render < 3; render += 1) {
-      await show({ review, ...older })
-      expect(reviewers()).toEqual([])
-      expect(page.textContent).not.toContain('bug')
-    }
-    const newer = detailsSaying({ ...asked('cy'), labels: ['ui'] })
-    await show({ review, details: newer, detailsReadAt: Date.now() })
-    expect(reviewers()).toEqual(['cy'])
-    expect(page.textContent).toContain('ui')
   })
 
   it('never lists the author as a reviewer on an older server', async () => {
-    const older = createCompatibleRuntimeStatusResponse('old-runtime')
-    older.result.capabilities = []
-    vi.stubGlobal('api', { ...window.api, runtimeEnvironments: { call: async () => older } })
     const replied = ['morgan', 'ann'].map((login) => ({ login, state: 'COMMENTED', avatarUrl: '' }))
     await show({
       review: PR,
-      repo: { ...REPO, executionHostId: 'runtime:paired' },
+      repo: onOlderServer(),
       details: detailsSaying({ ...asked(), author: 'morgan', latestReviews: replied })
     })
     expect(reviewers()).toEqual(['ann'])

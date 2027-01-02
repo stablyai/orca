@@ -9,17 +9,12 @@ import type { useHostedReviewAccess } from './use-hosted-review-access'
 
 type Permissions = Pick<
   ReturnType<typeof useHostedReviewAccess>,
-  'access' | 'readAt' | 'error' | 'errorMessage'
+  'access' | 'error' | 'errorMessage'
 >
-/** What the pull request's details say, and when that read began. */
-type DetailsCopy = { state: SidebarDetailState<SidebarReviewersData>; readAt: number }
-/** What the row already shows; null when it shows nothing yet. */
-type Known = { at: number; empty: boolean } | null
 
 /** One Overview row: its values, and whether they can be changed here. */
 type OverviewProperty<T> = {
   state: SidebarDetailState<T[]>
-  readAt: number
   canEdit: boolean
   /** The values come from the pull request's details, so Retry reads those. */
   fromDetails: boolean
@@ -47,17 +42,12 @@ function labelsInDetails({ item, labels }: SidebarReviewersData): HostedReviewLa
 }
 
 /**
- * Null when a team was asked, as the details don't say which one. Undefined when a limited read left
- * out the past reviews, or the word on teams next to requests it kept from before.
+ * Null unless the details name everyone. They say that a team was asked but not which one, and a
+ * limited read leaves out the past reviews, or the word on teams next to requests it kept from before.
  */
-function reviewersInDetails(
-  item: GitHubWorkItemDetails['item']
-): HostedReviewReviewer[] | null | undefined {
+function reviewersInDetails(item: GitHubWorkItemDetails['item']): HostedReviewReviewer[] | null {
   const { reviewRequests, latestReviews } = item
-  if (!reviewRequests || !latestReviews || item.hasTeamReviewRequests === undefined) {
-    return undefined
-  }
-  if (item.hasTeamReviewRequests) {
+  if (!reviewRequests || !latestReviews || item.hasTeamReviewRequests !== false) {
     return null
   }
   const people = new Map<string, HostedReviewReviewer>()
@@ -84,55 +74,42 @@ function reviewersInDetails(
 }
 
 /**
- * Without a whole list from the permissions read, details newer than what the row shows decide: a list
- * is shown, and one that can't be named (null) leaves the row out. Without an answer (undefined) the
- * row keeps the people or labels it shows, but never an empty "none".
+ * One source per review, so an older copy never covers a newer answer: the permissions read, or the
+ * details where the server is too old for it. An answer without the whole list leaves the row out (null).
  */
 function overviewProperty<T>(
-  permissions: Permissions,
+  { access, error, errorMessage }: Permissions,
   list: T[] | undefined,
   canEdit: boolean,
-  known: Known,
-  details: DetailsCopy,
-  inDetails: (data: SidebarReviewersData) => T[] | null | undefined
+  details: SidebarDetailState<SidebarReviewersData>,
+  inDetails: (data: SidebarReviewersData) => T[] | null
 ): OverviewProperty<T> | null {
-  const { access, readAt, error, errorMessage } = permissions
-  const readOnly = { readAt: details.readAt, canEdit: false, fromDetails: true }
   if (!access) {
-    const state = error
-      ? ({ status: 'error', message: errorMessage } as const)
-      : ({ status: 'loading' } as const)
-    return { ...readOnly, state, fromDetails: false }
+    return {
+      state: error ? { status: 'error', message: errorMessage } : { status: 'loading' },
+      canEdit: false,
+      fromDetails: false
+    }
   }
-  if (list) {
-    return { state: loaded(list), readAt, canEdit, fromDetails: false }
+  if (access !== 'legacy') {
+    return list ? { state: loaded(list), canEdit, fromDetails: false } : null
   }
-  const newest =
-    details.state.status === 'loaded' && (!known || details.readAt >= known.at)
-      ? details.state.data
-      : null
-  const copy = newest?.item ? inDetails(newest) : undefined
-  if (copy) {
-    return { ...readOnly, state: loaded(copy) }
+  if (details.status !== 'loaded') {
+    return { state: details, canEdit: false, fromDetails: true }
   }
-  if (known && !known.empty && copy === undefined) {
-    // The row keeps what it shows while it is given nothing.
-    return { ...readOnly, state: { status: 'loading' } }
-  }
-  return known || details.state.status === 'loaded' ? null : { ...readOnly, state: details.state }
+  const copy = details.data.item ? inDetails(details.data) : null
+  return copy && { state: loaded(copy), canEdit: false, fromDetails: true }
 }
 
 export function overviewLabels(
   permissions: Permissions,
-  known: Known,
-  details: DetailsCopy
+  details: SidebarDetailState<SidebarReviewersData>
 ): OverviewProperty<HostedReviewLabel> | null {
   const access = permissions.access === 'legacy' ? null : permissions.access
   return overviewProperty(
     permissions,
     access?.labels,
     Boolean(access?.canEditLabels),
-    known,
     details,
     labelsInDetails
   )
@@ -140,8 +117,7 @@ export function overviewLabels(
 
 export function overviewReviewers(
   permissions: Permissions,
-  known: Known,
-  details: DetailsCopy
+  details: SidebarDetailState<SidebarReviewersData>
 ): OverviewProperty<HostedReviewReviewer> | null {
   const access = permissions.access === 'legacy' ? null : permissions.access
   return overviewProperty(
@@ -149,7 +125,6 @@ export function overviewReviewers(
     access?.reviewers,
     // Null means GitHub didn't say; a save it refuses then says why.
     Boolean(access && access.canRequestReviewers !== false),
-    known,
     details,
     ({ item }) => item && reviewersInDetails(item)
   )

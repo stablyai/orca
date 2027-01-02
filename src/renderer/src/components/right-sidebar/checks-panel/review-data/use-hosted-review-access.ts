@@ -84,8 +84,6 @@ export function useHostedReviewAccess(
   visible: boolean
 ): {
   access: HostedReviewAccess | null
-  /** When `access` was read. */
-  readAt: number
   /** The exact review every read and save goes to; null when its repository is unknown. */
   exact: ExactHostedReview | null
   /** The last read failed; `access` is then what an earlier read found, if any. */
@@ -171,7 +169,6 @@ export function useHostedReviewAccess(
   const access = onForge && !key ? 'legacy' : (entry?.access ?? null)
   return {
     access,
-    readAt: entry?.fetchedAt ?? 0,
     exact: repo && target && key ? { reviewKey: key, repo, target } : null,
     error: failed,
     errorMessage: entry?.failed ?? '',

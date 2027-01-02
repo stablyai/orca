@@ -1,4 +1,3 @@
-import { useEffect, useSyncExternalStore } from 'react'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export type PropertyChanges<T> = { add: T[]; remove: T[] }
@@ -50,36 +49,13 @@ export function propertyEditsFor<T>(
   reviewKey: string,
   saved: readonly T[],
   rules: PropertyRules<T>,
-  owner: PropertyEditsOwner<T>,
-  readAt = 0
+  owner: PropertyEditsOwner<T>
 ): PullRequestPropertyEdits<T> {
   const edits =
-    rules.inUse.get(reviewKey) ??
-    new PullRequestPropertyEdits(reviewKey, saved, rules, owner, readAt)
+    rules.inUse.get(reviewKey) ?? new PullRequestPropertyEdits(reviewKey, saved, rules, owner)
   // Kept from the start: the sidebar and a tab can both open the review in one render.
   rules.inUse.set(reviewKey, edits)
   return edits
-}
-
-const NOOP_UNSUBSCRIBE = (): void => {}
-const NEVER = (): (() => void) => NOOP_UNSUBSCRIBE
-
-/** What the review's row last read or saved, to tell whether another answer is newer. Null without one. */
-export function useKnownProperty<T>(
-  { inUse }: PropertyRules<T>,
-  reviewKey: string
-): { at: number; empty: boolean } | null {
-  // Plain values, so a row that publishes the same list again can't make its caller render in a loop.
-  const at = useSyncExternalStore(NEVER, () => inUse.get(reviewKey)?.knownAt ?? null)
-  const empty = useSyncExternalStore(
-    NEVER,
-    () => inUse.get(reviewKey)?.getSnapshot().items.length === 0
-  )
-  const edits = useSyncExternalStore(NEVER, () => inUse.get(reviewKey))
-  // An empty row leaves the screen once its list is missing. What it knew must not leave with it, or
-  // older details would bring back the people or labels that were removed.
-  useEffect(() => (empty ? edits?.subscribe(NOOP_UNSUBSCRIBE) : undefined), [edits, empty])
-  return at === null ? null : { at, empty }
 }
 
 /**
@@ -98,9 +74,7 @@ class PullRequestPropertyEdits<T> {
     private readonly reviewKey: string,
     private loaded: readonly T[],
     private readonly rules: PropertyRules<T>,
-    private owner: PropertyEditsOwner<T>,
-    /** When the last read or landed save was; an older answer knows less. */
-    public knownAt: number
+    private owner: PropertyEditsOwner<T>
   ) {
     this.saved = loaded
     this.snapshot = { items: loaded, saving: false }
@@ -123,14 +97,13 @@ class PullRequestPropertyEdits<T> {
   }
 
   /** A newer read from the provider; unsaved picks stay on top of it. */
-  rebase(loaded: readonly T[], readAt = 0): void {
+  rebase(loaded: readonly T[]): void {
     // A row that returns can bring the same read again, which knows nothing of saves since.
     if (loaded === this.loaded) {
       return
     }
     this.loaded = loaded
     this.saved = loaded
-    this.knownAt = Math.max(this.knownAt, readAt)
     this.publish()
   }
 
@@ -185,7 +158,6 @@ class PullRequestPropertyEdits<T> {
     this.sending = new Map()
     if (!outcome) {
       this.saved = this.apply(this.saved, changes)
-      this.knownAt = Date.now()
       this.owner.onSaved([...this.saved])
     } else {
       const refused = new Map([...changes].filter(([key]) => !this.waiting.has(key)))

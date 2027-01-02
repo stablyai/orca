@@ -46,8 +46,6 @@ type PropertyEditorProps<T> = {
 type PropertyRead<T> = {
   /** Keep `data` the same array until a new read, which the edits start over from. */
   state: SidebarDetailState<T[]>
-  /** When `state` was read. */
-  readAt: number
   /** The size of each placeholder shown while loading. */
   skeletons: string[]
 }
@@ -58,9 +56,8 @@ function PropertyValues(props: React.ComponentProps<'div'>): React.JSX.Element {
 
 function PropertyEditor<T>({
   loaded,
-  readAt,
   ...props
-}: PropertyEditorProps<T> & { loaded: readonly T[] | null; readAt: number }): React.JSX.Element {
+}: PropertyEditorProps<T> & { loaded: readonly T[] | null }): React.JSX.Element {
   const t = useTranslate()
   const { kind, isShown = () => true } = props
   const owner: PropertyEditsOwner<T> = {
@@ -87,14 +84,14 @@ function PropertyEditor<T>({
     }
   }
   const [edits] = useState(() =>
-    propertyEditsFor(props.reviewKey, loaded ?? [], props.rules, owner, readAt)
+    propertyEditsFor(props.reviewKey, loaded ?? [], props.rules, owner)
   )
   useEffect(() => edits.setOwner(owner))
   useEffect(() => {
     if (loaded) {
-      edits.rebase(loaded, readAt)
+      edits.rebase(loaded)
     }
-  }, [edits, loaded, readAt])
+  }, [edits, loaded])
   const { items, saving } = useSyncExternalStore(edits.subscribe, edits.getSnapshot)
   const shown = items.filter(isShown)
   const values = shown.map(props.renderValue)
@@ -135,10 +132,7 @@ function ReviewProperty<T>({
 }: PropertyEditorProps<T> & PropertyRead<T>): React.JSX.Element {
   const t = useTranslate()
   const { copy } = editor.kind
-  // A save that landed while the row was away is known too.
-  const [everLoaded, setEverLoaded] = useState(
-    () => state.status === 'loaded' || editor.rules.inUse.has(editor.reviewKey)
-  )
+  const [everLoaded, setEverLoaded] = useState(state.status === 'loaded')
   if (state.status === 'loaded' && !everLoaded) {
     setEverLoaded(true)
   }

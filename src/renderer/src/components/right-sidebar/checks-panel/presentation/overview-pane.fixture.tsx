@@ -180,7 +180,6 @@ function Pane({
         stackMap={stack ? { stack, currentPRNumber: 12345, onOpenPullRequest: ignore } : null}
         permissions={{
           access: known,
-          readAt: 0,
           exact: {
             reviewKey: `overview-fixture-${number}`,
             repo: {
@@ -219,7 +218,6 @@ function Pane({
                 ? { status: 'loading' }
                 : { status: 'error', message: LIMIT }
         }}
-        detailsReadAt={0}
         onReloadDetails={ignore}
         onSaveDescription={async () => {}}
         boundary={panel}

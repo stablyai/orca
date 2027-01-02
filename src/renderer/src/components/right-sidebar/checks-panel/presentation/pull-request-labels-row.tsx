@@ -23,7 +23,6 @@ type PullRequestLabelsRowProps = {
   /** The exact review shown; its edits always go to it. */
   target: HostedReviewPropertiesParams['target']
   labels: SidebarDetailState<HostedReviewLabel[]>
-  readAt: number
   canEdit: boolean
   /** The panel the label list must stay inside. */
   boundary: Element | null

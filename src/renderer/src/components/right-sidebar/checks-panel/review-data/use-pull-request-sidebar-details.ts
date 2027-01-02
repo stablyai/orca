@@ -378,8 +378,6 @@ export function usePullRequestSidebarDetails(
 
   return {
     details,
-    /** When the read behind `details` began; 0 when unknown, as after a local change to them. */
-    readAt: (details && detailsDispatchedAt.get(details)) ?? 0,
     loading,
     error,
     hasFailedRead: Boolean(cachedEntry?.failedReads),

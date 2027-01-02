@@ -91,7 +91,6 @@ function Panel({ labels: initial = loaded(FEW), canEdit = true, gitlab }: State)
         canEdit={canEdit}
         boundary={panel?.parentElement ?? null}
         setLabels={(next) => setLabels(loaded(next))}
-        readAt={0}
         onChanged={() => {}}
         onReload={() => setLabels((now) => (now.status === 'error' ? loaded(FEW) : now))}
       />
