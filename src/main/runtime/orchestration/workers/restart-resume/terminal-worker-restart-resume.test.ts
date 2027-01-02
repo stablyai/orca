@@ -303,6 +303,24 @@ describe('TerminalWorkerRestartResume', () => {
       }
     },
     {
+      name: 'Resume on an offer whose pane was restarted meanwhile',
+      expected: TERMINAL_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ resumeWorkOnRestart: false, paneConversation: 'own' })
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn(), {
+          lostThisRun: true
+        })
+        ctx.resume.observePaneAgents(agent)
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        ctx.sendPrompt.mockClear()
+        expect(await ctx.resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+        return ctx.sendPrompt
+      }
+    },
+    {
       name: 'startup sweep',
       expected: ORCA_RESTARTED_PROMPT,
       run: async (dispatchId: string) => {

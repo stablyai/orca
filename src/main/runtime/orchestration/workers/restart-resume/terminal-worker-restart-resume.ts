@@ -167,15 +167,10 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
         : null
     }
     const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
-    const lostBefore = this.lostThisRun.has(dispatchId)
     return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
       ? () => {
           if (this.held.get(dispatchId)?.restart === restart) {
             this.forget(dispatchId)
-            // An offer made before this restart still waits on its Resume.
-            if (lostBefore) {
-              this.lostThisRun.add(dispatchId)
-            }
           }
         }
       : null

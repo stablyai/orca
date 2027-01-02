@@ -7,6 +7,7 @@ import { continueResumedWorker } from './resumed-worker-continue'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { noteQuestionEdge } from '../../db/messages/question-edges'
 import {
+  isWorkerRestartOffered,
   isWorkerRestartResumeOpen,
   rebindRestartedWorkerTerminal,
   type WorkerRestartResumeClaim
@@ -182,7 +183,7 @@ export abstract class RestartResumeHolds {
   /** A person dismissed this worker: no resume of it settles later. */
   forget(dispatchId: string): void {
     const worker = this.removeHeld(dispatchId)
-    this.lostThisRun.delete(dispatchId)
+    this.forgetLoss(dispatchId)
     worker?.inPlace?.timer.cancel()
     worker?.settled?.(false)
   }
@@ -293,7 +294,7 @@ export abstract class RestartResumeHolds {
     // A Dispatch its coordinator settled meanwhile keeps that outcome.
     if (rebind && !rebindRestartedWorkerTerminal(db, { dispatchId, handle, ...authority })) {
       this.removeHeld(dispatchId)
-      this.lostThisRun.delete(dispatchId)
+      this.forgetLoss(dispatchId)
       worker.settled?.(false)
       if (!worker.inPlace) {
         await this.deps.closeTerminal(handle).catch(() => undefined)
@@ -305,7 +306,8 @@ export abstract class RestartResumeHolds {
     if (worker.offered) {
       return true
     }
-    const orcaRestarted = !this.lostThisRun.delete(dispatchId)
+    const orcaRestarted = !this.lostThisRun.has(dispatchId)
+    this.forgetLoss(dispatchId)
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
     }
@@ -336,7 +338,6 @@ export abstract class RestartResumeHolds {
     if (!worker) {
       return
     }
-    this.lostThisRun.delete(dispatchId)
     worker.inPlace?.timer.cancel()
     worker.settled?.(false)
     console.warn('[orchestration] a terminal worker was not resumed after a restart', {
@@ -344,6 +345,15 @@ export abstract class RestartResumeHolds {
     })
     if (!worker.restart?.owner || worker.restart.owner.ownsExit()) {
       worker.fail()
+    }
+    this.forgetLoss(dispatchId)
+  }
+
+  /** An offer still open needs the reason when a person resumes it. */
+  private forgetLoss(dispatchId: string): void {
+    const db = this.deps.getDb()
+    if (this.lostThisRun.has(dispatchId) && !(db && isWorkerRestartOffered(db, dispatchId))) {
+      this.lostThisRun.delete(dispatchId)
     }
   }
 }
