@@ -5,8 +5,8 @@ import {
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { StructuredAgentArgumentsError } from '../../native-chat/agent-launch/structured-agent-arguments-error'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { stripWin32LongPathPrefix } from '../../../shared/file-access/windows-path-access'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
 import { isWindowsWslUncPath } from '../acp/antigravity-process-cwd'
 
 export const ANTIGRAVITY_SETTINGS_MAX_BYTES = 1024 * 1024
@@ -23,7 +23,7 @@ const ALLOWED_BOOLEAN_FLAGS = new Map<string, string>([
   ['disable_telemetry', '--disable-telemetry']
 ])
 
-export type AntigravityCliUserSettings = {
+type AntigravityCliUserSettings = {
   toolPermission?: string
   model?: string
   agentViewOnStart?: boolean
@@ -65,7 +65,7 @@ async function readBoundedFile(filePath: string): Promise<string | null> {
   }
 }
 
-export async function readAntigravityCliSettings(
+async function readAntigravityCliSettings(
   homePath: string
 ): Promise<AntigravityCliUserSettings | null> {
   const text = await readBoundedFile(join(homePath, '.gemini', 'antigravity-cli', 'settings.json'))

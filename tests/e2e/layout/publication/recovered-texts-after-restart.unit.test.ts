@@ -7,16 +7,16 @@ import { installFakeAppEnvironment } from '../../../../config/scripts/test-runti
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../../src/shared/orca-profiles/constants'
-import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
-import type { ReopenedText } from '../../../../src/shared/workspace-session/recovered-text'
-import { applyWorkspaceSessionEntriesPatch } from '../../../../src/shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionPatch } from '../../../../src/shared/workspace-session/workspace-session-state-types'
-import type { WindowViewRecord } from '../../../../src/shared/workspace-layout/persistence/window-view-record'
+} from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { ReopenedText } from '#shared/workspace-session/recovered-text'
+import { applyWorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { registerSessionReadAndFlushHandlers } from '../../../../src/main/ipc/session-write-trace'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { windowViewPatchForMain } from '../../../../src/main/persistence/window-save-view'
@@ -154,7 +154,8 @@ function restartWindow(): void {
       },
       activeWorktreeId: HERE,
       activeWorkspaceExecutionHostId: 'local',
-      workspaceSessionReady: true
+      workspaceSessionReady: true,
+      startupWorktreeRefreshCompleted: true
     },
     true
   )
@@ -174,7 +175,10 @@ function restartWindow(): void {
     ...local,
     openFilesByWorktree: { ...local.openFilesByWorktree, ...ssh.openFilesByWorktree }
   })
-  seedHydratedMainOwnedSessionBaselines({ [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh })
+  seedHydratedMainOwnedSessionBaselines(
+    { [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh },
+    useAppStore.getState()
+  )
 }
 
 beforeEach(() => {
@@ -222,9 +226,10 @@ beforeEach(() => {
       skipLayoutOwnerLoadRepairs: true
     })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime.remoteServerLayouts!, 'isRuntimePartitionFrozen').mockImplementation(
-      () => mainLocked
-    )
+    vi.spyOn(
+      runtime.parts.layout.remoteServerLayouts,
+      'isRuntimePartitionFrozen'
+    ).mockImplementation(() => mainLocked)
     registerSessionReadAndFlushHandlers(store, runtime, () => {}, {
       handle: (channel: string, handler: (...args: never[]) => unknown) =>
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test calls each channel with its own arguments

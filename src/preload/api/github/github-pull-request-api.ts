@@ -1,30 +1,35 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
-import type { GhAuthDiagnostic } from '../../../shared/github/accounts/auth-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
-import type { PRCheckDetail, PRCheckRunDetails } from '../../../shared/github/checks/check-types'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import type { AppStarSource } from '#shared/github/repositories/gh-star-source'
+import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type {
+  GitHubRerunPRCheckInput,
+  GitHubRerunPRChecksResult,
+  PRCheckDetail,
+  PRCheckRunDetails
+} from '#shared/github/checks/check-types'
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput,
   GitHubReactionContent,
   PRComment
-} from '../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshEnqueueResult,
   GitHubPRRefreshEvent,
   GitHubPRRefreshReason,
   PRSnapshotReply
-} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
 import type {
   GitHubPRFile,
   GitHubPRFileContents,
   GitHubViewer,
   PRInfo
-} from '../../../shared/github/pull-requests/pull-request-types'
-import type { GetRateLimitResult } from '../../../shared/github/api/rate-limit-types'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GetRateLimitResult } from '#shared/github/api/rate-limit-types'
 import type { GitHubRepoSelectorArgs } from './github-work-item-api'
 
 export type GithubPullRequestApi = {
@@ -105,10 +110,14 @@ export type GithubPullRequestApi = {
     /** A check action: a user act that may start a stopped WSL distro. */
     wakeWslDistro?: boolean
   }) => Promise<PRCheckRunDetails | null>
+  rerunPRCheck: (
+    args: GitHubRepoSelectorArgs & GitHubRerunPRCheckInput
+  ) => Promise<GitHubRerunPRChecksResult>
   rerunPRChecks: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number
       headSha?: string
+      expectedHeadSha?: string
       failedOnly?: boolean
       prRepo?: GitHubOwnerRepo | null
     }
@@ -169,7 +178,7 @@ export type GithubPullRequestApi = {
       /** The PR head the user reviewed; the merge is refused if GitHub's head moved past it. */
       expectedHeadSha?: string | null
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }>
   setPRAutoMerge: (
     args: GitHubRepoSelectorArgs & {
       prNumber: number

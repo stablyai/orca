@@ -32,8 +32,6 @@ const Files = lazyZodSchema(() =>
     .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT + BOT_ITEM_COMMENT_FILE_MAX_COUNT)
     .optional()
 )
-/** A group's rooms and threads hold one session per member, and keep each one a member left. */
-const BOT_ITEM_LIST_CHATS_MAX = 5_000
 
 export const BotItemsAdd = lazyZodSchema(() =>
   z.object({
@@ -136,6 +134,8 @@ export const BotItemsList = lazyZodSchema(() =>
     here: OptionalBoolean,
     /** Only items linking this PR, URL or file (a PR URL and `owner/repo#n` match). */
     link: OptionalString,
+    /** The full path of a file `link`, from its caller's folder. */
+    linkPath: OptionalString,
     /** Every person's items, not only those of whom the calling chat is for. */
     everyone: OptionalBoolean,
     limit: OptionalPositiveInt,
@@ -166,7 +166,7 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     /** Only this chat's items, counts included. */
     chatId: OptionalString,
     /** Only these chats' items, counts included; a host before it ignores it, so one chat goes as `chatId`. */
-    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIST_CHATS_MAX).optional(),
+    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIMITS.listChatsMax).optional(),
     /** Only one person's items, counts included: a teammate's account, or null for the owner's own. */
     person: z.string().min(1).nullable().optional(),
     /** Without `person`: everyone's, not the caller's default (a teammate's own), as `item list --everyone`. */
@@ -192,9 +192,13 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     item: Item,
     /** The bot whose item it is; a teammate's call names its shared bot. */
     botId: OptionalString,
+    /** The bot whose chat or item names it by number, which may be older than the bot's move here. */
+    saidBy: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
-    before: OptionalString
+    before: OptionalString,
+    /** Return only the requested events page without item detail or linked-work joins; older hosts ignore it. */
+    eventsOnly: OptionalBoolean
   })
 )
 

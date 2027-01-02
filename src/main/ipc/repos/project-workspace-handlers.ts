@@ -3,10 +3,10 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Project, ProjectCreateArgs } from '../../../shared/project/project-types'
-import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
-import type { ProjectSecretBindingSummary } from '../../../shared/project/secrets/project-secret-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
+import type { Project, ProjectCreateArgs } from '#shared/project/project-types'
+import type { ProjectSecretDeclaration } from '#shared/project/project-config-types'
+import type { ProjectSecretBindingSummary } from '#shared/project/secrets/project-secret-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
 import {
   getHostProjectSecretBindingStore,
   type ProjectSecretsReadinessSummary,
@@ -15,7 +15,7 @@ import {
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
-} from '../../../shared/git/remotes/git-remote-identity'
+} from '#shared/git/remotes/git-remote-identity'
 import { sanitizeGitRemoteUrl } from '../../project-groups/nested-repo-remote-url'
 import {
   collectAuthorizedMultiRepoStatus,
@@ -27,7 +27,7 @@ import {
   getCompanionFileDiff,
   pushCompanionMember
 } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 
 export function registerProjectWorkspaceHandlers(
   mainWindow: BrowserWindow | null,

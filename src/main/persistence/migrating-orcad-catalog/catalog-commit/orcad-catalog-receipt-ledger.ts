@@ -1,14 +1,14 @@
 // Commit receipts remain authoritative indefinitely; abandoned stages expire.
-import { MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS } from '#shared/orcad-migration/orcad-migration-manifest-validation'
 import type {
   OrcadMigrationImportReceipt,
   OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-evicted-receipts'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS } from '#shared/orcad-migration/orcad-migration-evicted-receipts'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 
 // Allow a week for clients that went offline mid-move.
-export const ORCAD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const ORCAD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export function findOrcadMigrationImportReceipt(
   state: PersistedState,

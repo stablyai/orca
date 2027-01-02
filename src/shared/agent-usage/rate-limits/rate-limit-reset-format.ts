@@ -14,7 +14,8 @@ export function formatResetDuration(
   if (ms <= 0) {
     return 'now'
   }
-  const totalMins = Math.floor(ms / 60_000)
+  // The last minute reads 1m: "Resets in 0m" looks like the reset already happened.
+  const totalMins = Math.max(1, Math.floor(ms / 60_000))
   if (totalMins < 60) {
     return formatUnit(totalMins, 'minute')
   }
@@ -30,12 +31,6 @@ export function formatResetDuration(
   return mins > 0
     ? `${formatUnit(hours, 'hour')} ${formatUnit(mins, 'minute')}`
     : formatUnit(hours, 'hour')
-}
-
-/** "Resets in 3h 54m" / "Resets now" for a window's time-until-reset (ms). */
-export function formatResetCountdown(ms: number): string {
-  const duration = formatResetDuration(ms)
-  return duration === 'now' ? 'Resets now' : `Resets in ${duration}`
 }
 
 const MINUTE_MS = 60_000

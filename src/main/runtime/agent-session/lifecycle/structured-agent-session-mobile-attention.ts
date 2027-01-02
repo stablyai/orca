@@ -1,56 +1,59 @@
 // Push phone attention from the execution host so headless sessions need no desktop relay. Desktop retains presentation and marks local delivery to avoid duplicate pushes.
 // Read labels synchronously at the raising commit so alerts cannot outlive prompts; edge ids dedupe delivery and address retirement.
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
+  chatNotificationRequests,
+  type ThreadNotification
+} from '#shared/notifications/thread-snooze'
+import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionQuestionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
   type StructuredAttentionState,
   type AgentSessionAttentionEdge
-} from '../../../../shared/agent-session/view/agent-session-attention'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isCoordinatorOnlyChatNews } from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+} from '#shared/agent-session/view/agent-session-attention'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { isCoordinatorOnlyChatNews } from '#shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/work/bot-spawned-agent-mute'
+} from '#shared/bots/work/bot-spawned-agent-mute'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/groups/bot-group'
+} from '#shared/notifications/notification-settings-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botGroupRoomPaneKey } from '#shared/bots/chats/bot-notification-pane-keys'
+import { isBotGroupMemberSession, type BotGroup } from '#shared/bots/groups/bot-group'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
 } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import type { Bot } from '../../../../shared/bot-types'
-import { isBotAttentionSilenced } from '../../../../shared/bot-notifications'
-import { isQuietBotResult } from '../../../../shared/bot-quiet-result'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { agentSessionPendingQuestionFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+import type { Bot } from '#shared/bot-types'
+import { isBotAttentionSilenced } from '#shared/bot-notifications'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { agentSessionPendingQuestionFields } from '#shared/notifications/agent-turn-notification-fields'
 import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
 
-export type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
+type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 export type BotGroupRoomOfSession = {
   group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>
   threadId: string | undefined
 }
 
-export type StructuredAttentionMobileDeliveryDeps = {
+type StructuredAttentionMobileDeliveryDeps = {
+  isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   readNotificationSettings: () => NotificationSettings | undefined
   /** In-memory metadata only: a lookup that could wait would let the alert outlive its prompt. */
   readWorkspaceLabels: (scope: AgentSessionExecutionLocation) => StructuredAttentionWorkspaceLabels
@@ -98,7 +101,7 @@ export function readStructuredAttentionWorkspaceLabels(
   const folderScope = parseWorkspaceKey(scope.workspaceId)
   if (folderScope?.type === 'folder') {
     const folder = store
-      .getFolderWorkspaces?.()
+      .getFolderWorkspaces()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return folder ? { worktreeLabel: folder.name } : {}
   }
@@ -164,6 +167,26 @@ function tapDestination(
     : { worktreeId: scope.workspaceId, paneKey }
 }
 
+function chatThreadNotification(
+  edge: AgentSessionAttentionEdge,
+  summary: AgentSessionStatusSummary | undefined,
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>,
+  readOrchestration: () => AgentStatusOrchestrationContext | undefined
+): ThreadNotification {
+  const requests = chatNotificationRequests(edge, summary)
+  return {
+    state: news.agentState,
+    outcome: news.outcome,
+    sentAt: summary?.personSentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined,
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined
+  }
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -185,24 +208,38 @@ export function createStructuredAttentionMobileDelivery(
       const paneKey = chatPaneKey(sessionId)
       const readOrchestration = () => deps.readOrchestration(paneKey)
       if (
+        deps.isFinishSnoozed?.(
+          paneKey,
+          chatThreadNotification(edge, summary, news, readOrchestration)
+        )
+      ) {
+        return
+      }
+      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
+      const roomWorkspaceId = groupRoom && folderWorkspaceKey(groupRoom.group.folderWorkspaceId)
+      if (
         deps.isMuted(scope, news) ||
+        // A member's news belongs to its room, whose own mute silences it too.
+        (roomWorkspaceId && deps.isMuted({ ...scope, workspaceId: roomWorkspaceId }, news)) ||
         isCoordinatorOnlyChatNews(edge, news.agentState, readOrchestration)
       ) {
         return
       }
-      // Read once and reuse for both the bot-spawned guard and phone tap navigation.
-      const groupRoom = readBotGroupRoomSafe(deps, sessionId)
       const isBotSession =
         groupRoom !== null ||
         isBotGroupMemberSession(sessionId) ||
         deps.isBotHome?.(scope.workspaceId) === true
+      const lastAssistantMessage = agentSessionAttentionAssistantMessage(
+        edge,
+        summary?.lastAssistantMessage
+      )
       if (
         isBotSession &&
         edge.type === 'completion' &&
         news.agentState === 'done' &&
         news.outcome === 'success' &&
-        summary?.lastAssistantMessage &&
-        isQuietBotResult(summary.lastAssistantMessage)
+        lastAssistantMessage &&
+        isQuietBotResult(lastAssistantMessage)
       ) {
         return
       }
@@ -233,11 +270,9 @@ export function createStructuredAttentionMobileDelivery(
         ...(summary ? { agentType: summary.agent } : {}),
         ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
         ...(!questionId && news.agentState === 'blocked'
-          ? agentSessionPendingQuestionFields(summary)
+          ? agentSessionPendingQuestionFields(summary, edge)
           : {}),
-        ...(summary?.lastAssistantMessage
-          ? { agentLastAssistantMessage: summary.lastAssistantMessage }
-          : {}),
+        ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
         ...(isBotSession ? { agentBotSession: true as const } : {})
       }
       const { title, body } = questionId

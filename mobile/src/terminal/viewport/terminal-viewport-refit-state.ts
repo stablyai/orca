@@ -1,9 +1,4 @@
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { isMethodNotFoundRefusal } from '../../transport/rpc/rpc-acceptance-policies'
-
-export type TerminalUpdateViewportCapability = 'unknown' | 'supported' | 'unsupported'
-
-export type TerminalViewportRefitTargetState = {
+type TerminalViewportRefitTargetState = {
   activeHandle: string | null
   expectedHandle: string
   currentRef: unknown
@@ -12,15 +7,6 @@ export type TerminalViewportRefitTargetState = {
   disposed: boolean
   runSeq: number
   currentRunSeq: number
-}
-
-export function resolveTerminalUpdateViewportCapability(
-  response: RpcResponse
-): TerminalUpdateViewportCapability {
-  if (response.ok) {
-    return 'supported'
-  }
-  return isMethodNotFoundRefusal(response) ? 'unsupported' : 'unknown'
 }
 
 // Defer typing-time height refits and coalesce them into one correction after keyboard close.

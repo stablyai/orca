@@ -1,12 +1,15 @@
 import { useState } from 'react'
 import { flushSync } from 'react-dom'
 import { Info } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 
 export type AgentSessionSourceHomeControl = {
   runtimeLabel: string
@@ -40,12 +43,21 @@ export function AgentSessionSourceHomeInput({
 }: AgentSessionSourceHomeControl): React.JSX.Element {
   const t = useTranslate()
   const [draft, setDraft] = useState(value)
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
 
   const commit = (): void => {
     const trimmed = draft.trim()
     write(trimmed, () => onSave(trimmed))
   }
+  useSaveLaunchFieldBeforeWindowClose(
+    draft,
+    () => {
+      if (draft !== value) {
+        commit()
+      }
+    },
+    settled
+  )
   const label = t(
     'auto.components.settings.AgentsPane.codexSessionSource',
     'Import Codex conversations from'

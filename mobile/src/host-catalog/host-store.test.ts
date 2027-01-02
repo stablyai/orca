@@ -16,6 +16,9 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   }
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }))
+vi.mock('../account/sign-in-service-url', () => ({
+  computersServiceUrl: 'https://computers.example.com'
+}))
 vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0,
   getItemAsync: vi.fn(async () => null),
@@ -48,8 +51,16 @@ vi.mock('../transport/relay/mobile-relay-orphan-cleanup', () => ({
 }))
 
 import { dropSharedHostListLoad } from './host-list-load-sharing'
-import { loadHostCatalog, updateHostNameAndEndpoint } from './host-store'
-import { writeStoredHostProfiles } from './host-metadata-store'
+import {
+  loadHostCatalog,
+  removeHost,
+  savePairedHost,
+  updateHostNameAndEndpoint
+} from './host-store'
+import { loadRemovedComputers } from './removed-computers'
+import { STORED_HOST_PROFILES_STORAGE_KEY, writeStoredHostProfiles } from './host-metadata-store'
+import { hostListMutationsSettled } from './host-list-mutation-queue'
+import { isHostUserDisconnected, setHostUserDisconnected } from './host-user-disconnect'
 import {
   clearPersistedHostInstallation,
   updateHostDescriptor
@@ -103,5 +114,53 @@ describe('host-store cold-start catalog loading', () => {
     await updateHostDescriptor('host-1', { ...desc, installationId: 'inst-desk-2' })
     await clearPersistedHostInstallation('host-1')
     expect(await reload()).toBeUndefined()
+  })
+
+  it('remembers a computer that a person took off, not one the sign-in brought, until it is paired again', async () => {
+    const paired = {
+      id: 'by-code',
+      name: 'Studio',
+      endpoint: 'ws://192.168.1.2:6768',
+      publicKeyB64: 'studio-key',
+      deviceToken: 'token',
+      lastConnected: 1
+    }
+    await savePairedHost(paired)
+    await savePairedHost({
+      ...paired,
+      id: 'by-sign-in',
+      publicKeyB64: 'office-key',
+      openedBy: 'sign-in-1'
+    })
+    await removeHost('by-code')
+    await removeHost('by-sign-in')
+    expect(await loadRemovedComputers()).toEqual(['studio-key'])
+    await savePairedHost(paired)
+    expect(await loadRemovedComputers()).toEqual([])
+  })
+
+  it('holds a disconnected computer after a relaunch, and a list read in flight never undoes Connect', async () => {
+    const row = {
+      id: 'host-held',
+      name: 'Desk',
+      endpoint: 'ws://10.0.0.1:6768',
+      publicKeyB64: 'pk1',
+      lastConnected: 20
+    }
+    await writeStoredHostProfiles([{ ...row, userDisconnected: true }])
+    await loadHostCatalog()
+    expect(isHostUserDisconnected('host-held')).toBe(true)
+
+    const read = loadHostCatalog()
+    setHostUserDisconnected('host-held', false)
+    await read
+    expect(isHostUserDisconnected('host-held')).toBe(false)
+    await hostListMutationsSettled()
+    const stored = () => JSON.parse(storage.get(STORED_HOST_PROFILES_STORAGE_KEY)!)[0]
+    expect(stored().userDisconnected).toBeUndefined()
+
+    setHostUserDisconnected('host-held', true)
+    await hostListMutationsSettled()
+    expect(stored().userDisconnected).toBe(true)
   })
 })

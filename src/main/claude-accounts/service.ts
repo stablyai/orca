@@ -1,3 +1,4 @@
+import { prefetchDefaultLogin, type ListingRouter } from './selection/claude-listing-logins'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -24,12 +25,14 @@ import {
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
 import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
-// Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
+  getSettings: () => ClaudeAccountSettings &
+    NetworkProxySettings &
+    Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 
 export class ClaudeAccountService {
@@ -65,9 +68,10 @@ export class ClaudeAccountService {
     private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
-        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
+        router: ListingRouter
       },
-    private readonly runLoginCommand = runClaudeCommandProcess
+    private readonly runLoginCommand = runClaudeCommandProcess,
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
       runtimeAuth.router.coveredBySystemDefault(id)
@@ -89,9 +93,11 @@ export class ClaudeAccountService {
     timeoutMs,
     options
   ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
+    const { httpProxyUrl, httpProxyBypassRules, agentCmdOverrides } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
+      resolveBaseEnvironment: this.resolveBaseEnvironment,
+      configuredCommand: agentCmdOverrides?.claude,
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }
@@ -100,20 +106,21 @@ export class ClaudeAccountService {
     return this.selection.list(mode)
   }
 
-  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
-   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
-   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
     const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
+    if (!accounts.length) {
+      const prefetched = await prefetchDefaultLogin(router)
+      return this.withSystemDefaultSignInStatus(this.selection.list(undefined, prefetched))
+    }
+    // Warm the cache, but recheck managed logins before selection can persist metadata.
     await Promise.allSettled([
-      ...this.store
-        .getSettings()
-        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
-        .map(async (account) =>
-          readClaudeFolderLoginAsync(
-            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
-          )
-        ),
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async ({ id }) => {
+          const file = await claudeStateFileAsync(router.accountHome(id), router.userHome)
+          return readClaudeFolderLoginAsync(file)
+        }),
       router.systemDefaultLoginAsync()
     ])
     return this.withSystemDefaultSignInStatus(this.selection.list())
@@ -150,14 +157,22 @@ export class ClaudeAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
+    const attempt = this.signIn.begin()
     const req: ClaudeSignInRequest = accountId ? { accountId } : { runtime: 'host' }
-    return this.mutateAccounts(() => {
-      const done = this.registration.signIn(req, (f) =>
-        runClaudePastedCodeLogin(f, this.runProxiedLoginCommand, channel, this.signIn.setCancel)
-      )
-      return this.signIn.watch('pasted_code', req, done, channel)
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(req, (f) => {
+          attempt.check()
+          return runClaudePastedCodeLogin(
+            f,
+            this.runProxiedLoginCommand,
+            channel,
+            attempt.setCancel
+          )
+        })
+      return attempt.watch('pasted_code', req, done, channel)
     })
+    return queued.finally(attempt.end)
   }
 
   waitForSignInLink(): Promise<string | null> {
@@ -322,29 +337,31 @@ export class ClaudeAccountService {
     request: ClaudeSignInRequest,
     copyLink: boolean
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
+    const attempt = this.signIn.begin()
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
-    return this.mutateAccounts(async () => {
-      try {
-        const done = this.registration.signIn(request, (folder) =>
-          runClaudeLoginSession(
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(request, (folder) => {
+          attempt.check()
+          return runClaudeLoginSession(
             folder,
             {
               runCommand: this.runProxiedLoginCommand,
-              setCancel: this.signIn.setCancel,
+              setCancel: attempt.setCancel,
               openWslSignInLink: this.openWslSignInLink
             },
             signInLink?.resolve
           )
-        )
-        return await this.signIn.watch(copyLink ? 'copy_link' : 'browser', request, done)
-      } finally {
-        signInLink?.resolve(null)
-        if (signInLink && this.pendingSignInLink === signInLink.promise) {
-          this.pendingSignInLink = null
-        }
+        })
+      return attempt.watch(copyLink ? 'copy_link' : 'browser', request, done)
+    })
+    return queued.finally(() => {
+      attempt.end()
+      signInLink?.resolve(null)
+      if (signInLink && this.pendingSignInLink === signInLink.promise) {
+        this.pendingSignInLink = null
       }
     })
   }

@@ -1,19 +1,21 @@
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JournalWriterOperation } from '../writing/journal-writer-command'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import { journalSubmissionSelected } from '../submissions/journal-submission-selector'
 import { journalPendingSubmissionResolutions } from '../submissions/journal-pending-submission-recovery'
 import {
   isUnansweredHandedOverSubmission,
+  STOP_WITHDRAWAL,
   unsentSendKeptAsCard
 } from '../queued-messages/journal-unsent-send-hold'
+import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
@@ -21,7 +23,11 @@ import {
   readJournalDomainSubmissionBody,
   type JournalDomainSubmissionTarget
 } from '../submissions/journal-domain-submission-records'
-import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
+import {
+  cameBackQueuePosition,
+  insertJournalDomainQueueRow,
+  journalDomainQueueRow
+} from '../journal-domain-queue-rows'
 import {
   journalDomainInputCommit,
   appendJournalDomainInputCommit,
@@ -39,7 +45,7 @@ export type JournalDomainInputRecoveryOperation = Extract<
   { kind: 'pending-unknown' | 'pending-reject' | 'queued-reject' | 'hold-unsent' }
 >
 
-export type JournalDomainInputRecoveryFacts = {
+type JournalDomainInputRecoveryFacts = {
   /** Physical admission boundary captured once before this opening's recovery writes. */
   openedThrough?: AgentJournalCursor
 }
@@ -165,7 +171,10 @@ function holdUnsent(
   const batch = selected
     .filter(({ submission, attemptSequence }) =>
       unrun
-        ? isUnansweredHandedOverSubmission(submission) &&
+        ? (isUnansweredHandedOverSubmission(submission) ||
+            (unrun !== true &&
+              unrun.only !== undefined &&
+              isQueuedAgentJournalSubmission(submission))) &&
           (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
         : isQueuedAgentJournalSubmission(submission) &&
           (hold.cause === 'hostRestarted'
@@ -178,20 +187,18 @@ function holdUnsent(
   if (batch.length === 0) {
     return result
   }
-  const first = db
-    .prepare(
-      'SELECT MIN(position) AS position FROM journal_queue_cards WHERE session_id=? AND epoch=?'
-    )
-    .get(target.sessionId, target.epoch)
-  let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
   const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
-  const rejection =
+  const held =
     returned ??
     agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
       surface: 'rejection'
     })
+  // A send the person stopped before Orca quit stays stopped: no card brings it back.
+  const stop = hold.cause === 'hostRestarted' ? readJournalDomainUserStopInForce(db, target) : null
   const failures: unknown[] = []
-  for (const { submission } of batch) {
+  for (const { submission, attemptSequence } of batch) {
+    const stopped = stop !== null && stop.sequence > attemptSequence
+    const rejection = stopped ? STOP_WITHDRAWAL : held
     const restoreUnsentEvents = checkpointJournalRequestEvents(db)
     db.exec('SAVEPOINT journal_unsent_send')
     try {
@@ -218,6 +225,9 @@ function holdUnsent(
             },
             rawBody
           )
+      if (stopped) {
+        body = null
+      }
       const step = journalDomainInputCommit(result.cursor, undefined)
       const existingCard =
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)
@@ -238,17 +248,18 @@ function holdUnsent(
         const hasTargetOpts = Object.keys(submission.targetSelection?.options ?? {}).length > 0
         const h = attempt.admission.providerHandle
         const optsAgent = h ? (h.kind === 'opaque' ? h.agent : h.kind) : undefined
+        const queuedSequence = submission.submittedSequence ?? 0
         const card = {
           messageId: submission.clientMessageId,
           body,
-          position: position++,
+          position: cameBackQueuePosition(db, target, queuedSequence),
           fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
           state: returned ? ('returned' as const) : ('waiting' as const),
           holdReason: null,
           returnedReason: returned ? returned.reason : null,
           returnedRejection: returned ? returned.rejection : null,
           consumedAs: null,
-          queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
+          queuedAt: { epoch: target.epoch, sequence: queuedSequence },
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!hasTargetOpts && attempt.admission.options

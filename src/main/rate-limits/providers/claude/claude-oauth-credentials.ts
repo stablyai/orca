@@ -6,10 +6,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForClaudeKeychainRead } from '../../../claude-accounts/runtime-auth/keychain-approval-reads'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 export type ClaudeOAuthCredentialSource =
   | 'scoped-keychain'
@@ -17,7 +17,13 @@ export type ClaudeOAuthCredentialSource =
   | 'credentials-file'
   | 'none'
 /** Non-secret identity of an MCP server Claude Code holds OAuth tokens for. */
-export type ClaudeMcpOAuthEntry = { readonly name: string; readonly url: string }
+export type ClaudeMcpOAuthEntry = {
+  readonly name: string
+  readonly url: string
+  readonly hasRefreshToken?: boolean
+  /** Epoch ms Claude Code stored for the server's access token. */
+  readonly expiresAt?: number
+}
 export type ClaudeOAuthCredentialReadResult = {
   token: string | null
   hasRefreshableCredentials: boolean
@@ -65,7 +71,8 @@ const schema = lazyZodSchema(() =>
             serverName: z.string(),
             serverUrl: z.string(),
             accessToken: z.string().optional(),
-            refreshToken: z.string().optional()
+            refreshToken: z.string().optional(),
+            expiresAt: z.unknown().optional()
           })
           .nullable()
           .catch(null)
@@ -80,7 +87,14 @@ function readMcpOAuthServers(
 ): readonly ClaudeMcpOAuthEntry[] | undefined {
   const servers = Object.values(mcpOAuth ?? {}).flatMap((entry) =>
     entry && (entry.accessToken || entry.refreshToken)
-      ? [{ name: entry.serverName, url: entry.serverUrl }]
+      ? [
+          {
+            name: entry.serverName,
+            url: entry.serverUrl,
+            ...(entry.refreshToken ? { hasRefreshToken: true } : {}),
+            ...(typeof entry.expiresAt === 'number' ? { expiresAt: entry.expiresAt } : {})
+          }
+        ]
       : []
   )
   return servers.length > 0 ? servers : undefined
@@ -131,49 +145,53 @@ function readClaudePlanType(subscription: unknown, tier: unknown): string | unde
 export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialReadResult {
   return { token: null, hasRefreshableCredentials: false, source: 'none' }
 }
-export async function readClaudeCredentialsFromStrictKeychain(
+const keychainUnavailable = (): ClaudeOAuthCredentialReadResult => ({
+  ...emptyClaudeOAuthCredentialReadResult(),
+  unavailable: true,
+  keychainUnavailable: true
+})
+async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
-  batchAliases?: boolean
+  signal: AbortSignal,
+  renewalDir?: string
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, batchAliases)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, signal, renewalDir)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
   } catch {
-    return {
-      ...emptyClaudeOAuthCredentialReadResult(),
-      unavailable: true,
-      keychainUnavailable: true
-    }
+    return keychainUnavailable()
   }
 }
 async function readClaudeKeychainCredentials(
+  signal: AbortSignal,
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
   if (!options?.keychainConfigDir) {
-    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
     'scoped-keychain',
-    options.forRenewalCheck
+    signal,
+    options.forRenewalCheck ? options.credentialsFileConfigDir : undefined
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
   }
-  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
-  return (
+  const found =
     candidates.find((candidate) => candidate.token) ??
     candidates.find((candidate) => candidate.unavailable) ??
     candidates.find(
       (candidate) => candidate.hasRefreshableCredentials || candidate.hasSubscriptionRecord
     ) ??
     legacy
-  )
+  return options.forRenewalCheck && scoped.unavailable ? { ...found, unavailable: true } : found
 }
 export async function readClaudeOAuthCredentials(
   options?: ClaudeOAuthCredentialReadOptions,
@@ -181,7 +199,9 @@ export async function readClaudeOAuthCredentials(
 ): Promise<ClaudeOAuthCredentialReadResult> {
   const keychain =
     process.platform === 'darwin'
-      ? await readClaudeKeychainCredentials(options)
+      ? await waitForClaudeKeychainRead((signal) =>
+          readClaudeKeychainCredentials(signal, options)
+        ).catch(keychainUnavailable)
       : emptyClaudeOAuthCredentialReadResult()
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
@@ -232,7 +252,8 @@ export async function readClaudeOAuthCredentials(
   }
 }
 export function resolveClaudeOAuthCredentialReadOptions(
-  authPreparation?: ClaudeRuntimeAuthPreparation
+  authPreparation: ClaudeRuntimeAuthPreparation | undefined,
+  userConfigDir: () => string | undefined
 ): ClaudeOAuthCredentialReadOptions | undefined {
   if (!authPreparation) {
     return undefined
@@ -241,10 +262,7 @@ export function resolveClaudeOAuthCredentialReadOptions(
   return {
     credentialsFileConfigDir: authPreparation.configDir,
     // Claude keys System Default items by the user config folder resolved from the login environment.
-    keychainConfigDir:
-      accountDir ??
-      getClaudeProfileRouter()?.userConfigDir() ??
-      readUserClaudeConfigDir(process.env),
+    keychainConfigDir: accountDir ?? userConfigDir() ?? readUserClaudeConfigDir(process.env),
     // An unsuffixed lookup is exclusively System default, never a fallback from an account.
     unsuffixedKeychainFallback: !accountDir
   }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
 import { listRunningWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'

@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -6,6 +6,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
+import { optionRowClass, OptionRowValue } from './OptionRowValue'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 type OptionChoice<Id extends string> = {
@@ -16,12 +17,14 @@ type OptionChoice<Id extends string> = {
 
 /** An options-menu row ("Sort by  Manual ›") whose submenu picks one choice, each described on hover. */
 export function OptionChoiceSubmenu<Id extends string>({
+  icon,
   label,
   choices,
   value,
   onChange,
   preserveWorkspaceBoardOpen = false
 }: {
+  icon?: ReactNode
   label: string
   choices: readonly OptionChoice<Id>[]
   value: Id
@@ -32,9 +35,10 @@ export function OptionChoiceSubmenu<Id extends string>({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
+        {icon}
+        <span className={optionRowClass(icon)}>
           <span>{label}</span>
-          <span className="text-[11px] font-medium text-muted-foreground">{valueLabel}</span>
+          <OptionRowValue>{valueLabel}</OptionRowValue>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent

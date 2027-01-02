@@ -1,5 +1,8 @@
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import {
+  WSL_MOVE_TERMINALS_STARTED_DETAIL,
+  type WslMoveRefusal
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveChatBlockers } from '../quiescence/wsl-move-terminal-gate'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
@@ -31,12 +34,13 @@ export async function proveStillExited(
     sessionIds: new Set(quiesced.provenExitedSessionIds)
   })
   if (proof.verdict === 'live') {
-    const detail = 'terminals-started-after-pause'
+    const detail = WSL_MOVE_TERMINALS_STARTED_DETAIL
     throw new WslMoveStop(
       detail,
       refusal('wsl_move_pause_failed', {
         detail,
         pauseReason: 'terminals_live',
+        liveTerminal: proof.liveTerminal,
         terminalNames: proof.terminalNames
       })
     )

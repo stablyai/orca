@@ -2,10 +2,13 @@ import {
   MAX_PANE_KEY_LEN,
   warnOnHookEnvOrVersionMismatch
 } from '#shared/agent-hook-listener/listener-limits'
+import { reportsOnlyClaudeModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
 import type { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
-import { restoreShedStatusFields } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { restoreShedStatusFields } from '#shared/agent-hook-listener/transport/agent-hook-shed-fields'
 import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { promptsOnMode } from '#shared/agent-session/lifecycle/resume/provider-session-live-settings'
 import type { AgentStatusObservationSequencer } from '#shared/agent-status/contracts/agent-status-observation'
 import {
   AGENT_STATUS_LEGACY_UNADVERTISED_PEER_CAPABILITIES,
@@ -18,6 +21,7 @@ import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { PaneStatusGate } from '../panes/pane-status-gate'
 import type { PaneStatusTeardown } from '../panes/pane-status-teardown'
 import type { RetainedLaunches } from '../panes/retained-launches'
+import type { TerminalPaneHost } from '../panes/terminal-pane-host'
 import type { HookRowWorkspaceFiling } from '../rows/hook-row-workspace-filing'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { RuntimeObservedPanes } from '../rows/runtime-observed-panes'
@@ -33,6 +37,7 @@ import {
   normalizeRemoteEnvelopeFields,
   observeLiveWslHook,
   type RemoteAgentStatusEnvelope,
+  type RemoteEnvelopeFields,
   resolveRemoteEvidenceObservedAt,
   resolveStatedPayload
 } from './remote-envelope-normalization'
@@ -52,11 +57,30 @@ export class RelayedHookIngest {
       observations: Pick<AgentStatusObservationSequencer, 'rebind'>
       observedPanes: Pick<RuntimeObservedPanes, 'has'>
       teardown: Pick<PaneStatusTeardown, 'clear'>
+      terminals: Pick<TerminalPaneHost, 'lifecycle'>
       modelWaits: Pick<TerminalModelWaits, 'observeRemoteHook'>
       attributionDiagnostics: AgentHookAttributionDiagnostics
       applier: Pick<AgentStatusApplier, 'apply'>
     }
   ) {}
+
+  /** A restarted relay forgot the permission mode this host still holds for the conversation. */
+  private withKnownPermissionMode(
+    paneKey: string,
+    { source, providerSession }: Pick<RemoteEnvelopeFields, 'source' | 'providerSession'>
+  ): RemoteEnvelopeFields['providerSession'] {
+    if (source !== 'claude' || !providerSession || providerSession.permissionMode) {
+      return providerSession
+    }
+    const shown = this.parts.rows.get(paneKey)?.providerSession
+    const known = agentProviderSessionsEqual(source, shown, providerSession)
+      ? shown
+      : this.parts.terminals.lifecycle?.readSavedRecord?.(paneKey)?.providerSession
+    const permissionMode = agentProviderSessionsEqual(source, known, providerSession)
+      ? promptsOnMode(known?.permissionMode)
+      : undefined
+    return permissionMode ? { ...providerSession, permissionMode } : providerSession
+  }
 
   /** Relay payloads cross the SSH trust boundary and require canonical validation here. */
   ingest(envelope: RemoteAgentStatusEnvelope, connectionId: string | null): void {
@@ -177,12 +201,14 @@ export class RelayedHookIngest {
     const normalizedPayload = restoreShedStatusFields(
       validatedPayload,
       envelope.shedFields,
-      shownRow?.payload
+      shownRow?.payload,
+      hookEventName ? fields.toolAgentId : undefined
     )
     if (
       envelope.providerSessionOnly === true &&
       !agentPresence?.ended &&
-      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
+      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType) &&
+      !reportsOnlyClaudeModel({ hookEventName, payload: normalizedPayload })
     ) {
       return
     }
@@ -228,10 +254,6 @@ export class RelayedHookIngest {
       paneKey = restartedAuthority.paneKey
       tabId = parsePaneKey(paneKey)?.tabId
     }
-    if (statusDisposition === 'restart') {
-      // Rebind the resolved stable key so a new session cannot inherit retired observation order.
-      this.parts.observations.rebind(paneKey)
-    }
     const previousStatus = this.parts.rows.get(paneKey)
     const statedPayload = settleRelayedClaudeCompact(
       normalizedPayload,
@@ -251,6 +273,7 @@ export class RelayedHookIngest {
       env: envelope.env,
       expectedEnv: this.parts.run.env
     })
+    const owner = !providerSession && restatedRow?.providerSession ? restatedRow : envelope
     const event: IncomingAgentHookEvent = {
       ...envelopeFields,
       ...hostTurnEnd,
@@ -263,12 +286,13 @@ export class RelayedHookIngest {
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
         : {}),
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
-      launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
+      launchToken: owner.launchToken,
       tabId,
       worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
       hasExplicitPrompt: envelope.hasExplicitPrompt === true ? true : undefined,
-      providerSession: providerSession ?? restatedRow?.providerSession,
+      providerSession:
+        this.withKnownPermissionMode(paneKey, envelopeFields) ?? restatedRow?.providerSession,
       providerSessionOnly: envelope.providerSessionOnly === true ? true : undefined,
       isReplay: envelope.isReplay === true ? true : undefined,
       claudeRunningNonAgentTask:
@@ -282,7 +306,11 @@ export class RelayedHookIngest {
       ),
       payload: statedPayload
     }
-    this.parts.launchAuthority.observe(event)
+    if (statusDisposition === 'restart') {
+      this.parts.observations.rebind(paneKey)
+    } else {
+      this.parts.launchAuthority.observe(event)
+    }
     const tasks = this.parts.rows.state.claudeRunningNonAgentTasksByPaneKey
     const applied = this.parts.applier.apply(event, {
       onAccepted: () => {
@@ -296,7 +324,9 @@ export class RelayedHookIngest {
         this.parts.modelWaits.observeRemoteHook(event)
       },
       origin: 'hook',
-      observedAt: evidenceObservedAt
+      observedAt: evidenceObservedAt,
+      landHeldStop: (held) =>
+        this.parts.applier.apply(held, { origin: 'hook', observedAt: evidenceObservedAt })
     })
     observeLiveWslHook(applied, previousStatus, event.isReplay, trimmedConnectionId)
   }

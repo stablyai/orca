@@ -1,22 +1,21 @@
 import { readFile } from 'node:fs/promises'
 import { setImmediate as yieldToEvents } from 'node:timers/promises'
-import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
-import type { EnglishSourceLookup } from '../../../shared/plugins/languages/plugin-translation-string-policy'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { isCatalogObject } from '../../../shared/i18n/i18n-catalog-object'
+import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
+import type { EnglishSourceLookup } from '#shared/plugins/languages/plugin-translation-string-policy'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { isCatalogObject } from '#shared/i18n/i18n-catalog-object'
 import { PLUGIN_LANGUAGE_PACK_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type LanguagePackContribution = PluginManifest['contributes']['languagePacks'][number]
 
 type EnglishSource = { translatablePaths: ReadonlySet<string>; lookup: EnglishSourceLookup }
 
 type EnglishSourceOutcome = { ok: true; source: EnglishSource } | { ok: false }
-
-let englishSource: Promise<EnglishSource> | null = null
 
 // Why a helper: the decoded catalog string becomes unreachable before any walk allocates.
 function parseEnglishCatalog(raw: string): unknown {
@@ -44,13 +43,18 @@ function assertValidEnglishCatalogTree(root: unknown): asserts root is Record<st
   }
 }
 
+declare const __ORCA_ORCAD_STANDALONE__: boolean | undefined
+
 async function buildEnglishSource(): Promise<EnglishSource> {
+  if (typeof __ORCA_ORCAD_STANDALONE__ === 'boolean' && __ORCA_ORCAD_STANDALONE__) {
+    throw new Error('Standalone orcad does not ship the English catalog')
+  }
   // Why ?asset: main builds subset plain locale imports, so coverage and policy need the shipped full file.
   const [{ default: englishCatalogPath }, { translatableCatalogPaths }, { englishSourceLookup }] =
     await Promise.all([
       import('../../../renderer/src/i18n/locales/en.json?asset'),
-      import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
-      import('../../../shared/plugins/languages/plugin-translation-string-policy')
+      import('#shared/plugins/languages/plugin-language-pack-coverage'),
+      import('#shared/plugins/languages/plugin-translation-string-policy')
     ])
   let english: unknown = parseEnglishCatalog(await readFile(englishCatalogPath, 'utf8'))
   await yieldToEvents()
@@ -66,18 +70,7 @@ async function buildEnglishSource(): Promise<EnglishSource> {
 }
 
 // Why lazy: the English catalog only matters once a language pack loads.
-function loadEnglishSource(): Promise<EnglishSource> {
-  if (!englishSource) {
-    const pending = buildEnglishSource().catch((error: unknown) => {
-      if (englishSource === pending) {
-        englishSource = null
-      }
-      throw error
-    })
-    englishSource = pending
-  }
-  return englishSource
-}
+const loadEnglishSource = memoizeSuccessfulLoad(buildEnglishSource)
 
 export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
   LanguagePackContribution,
@@ -102,8 +95,8 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
           { parsePluginLanguagePackArtifact, pluginLanguageResourceId },
           { pluginLanguagePackCoverage }
         ] = await Promise.all([
-          import('../../../shared/plugins/artifacts/plugin-language-pack-artifact'),
-          import('../../../shared/plugins/languages/plugin-language-pack-coverage')
+          import('#shared/plugins/artifacts/plugin-language-pack-artifact'),
+          import('#shared/plugins/languages/plugin-language-pack-coverage')
         ])
         const parsed = parsePluginLanguagePackArtifact(text, 'tolerant', english?.lookup)
         if (!parsed.ok) {

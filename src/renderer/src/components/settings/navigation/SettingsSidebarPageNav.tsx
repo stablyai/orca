@@ -35,7 +35,7 @@ function isVisibleInstallStatus(
   return status === 'update-available' || status === 'needs-attention'
 }
 
-export function SettingsInstallStatusBadge({
+function SettingsInstallStatusBadge({
   status
 }: {
   status: SettingsNavInstallStatus | undefined
@@ -116,8 +116,13 @@ export function SettingsSidebarPageItem({
 
 export function SettingsSidebarPageGroups({
   groups,
+  topGroupEnd,
   ...nav
-}: RowNavProps & { groups: readonly SettingsSidebarPageGroup[] }): React.JSX.Element {
+}: RowNavProps & {
+  groups: readonly SettingsSidebarPageGroup[]
+  /** A row after the untitled first group's pages, such as the onboarding checklist. */
+  topGroupEnd?: React.ReactNode
+}): React.JSX.Element {
   return (
     <>
       {groups.map((group) => (
@@ -131,6 +136,7 @@ export function SettingsSidebarPageGroups({
             {group.pages.map((page) => (
               <SettingsSidebarPageItem key={page.id} page={page} {...nav} />
             ))}
+            {group.id === 'top' ? topGroupEnd : null}
           </div>
         </div>
       ))}

@@ -1,11 +1,11 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { FolderWorkspaceDeleteOptions } from '@/store/repos/repo-state'
 import { blockRemovalForUnsavedFilesInAnyWindow } from './removal-unsaved-files'
 import { getExecutionHostIdForFolderWorkspace } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 const pendingFolderDeletes = new Map<string, Promise<boolean | null>>()
 
@@ -14,7 +14,10 @@ export function deleteFolderWorkspaceUnlessUnsaved(
   getState: () => AppState,
   folderWorkspaceId: string,
   executionHostId?: ExecutionHostId,
-  options?: Pick<FolderWorkspaceDeleteOptions, 'remove' | 'allowFailedArchiveHook'>
+  options?: Pick<
+    FolderWorkspaceDeleteOptions,
+    'remove' | 'allowFailedArchiveHook' | 'confirmedDiscards' | 'threadDelete' | 'deletingGroupId'
+  >
 ): Promise<boolean | null> {
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
   const ownerHostId = getExecutionHostIdForFolderWorkspace(
@@ -31,11 +34,17 @@ export function deleteFolderWorkspaceUnlessUnsaved(
     selectFolderWorkspaces(getState()).find((workspace) => workspace.id === folderWorkspaceId)
       ?.name ?? folderWorkspaceId
   // Why block, not confirm: the files stay on disk, so the user saves or closes them first.
-  const deletion = blockRemovalForUnsavedFilesInAnyWindow(
-    getState,
-    [{ id: workspaceKey, hostId: ownerHostId }],
-    name
-  )
+  // An offline folder can't be saved to, so its dialog lists them and passes `confirmedDiscards`.
+  const blocking = options?.confirmedDiscards
+    ? Promise.resolve(false)
+    : options?.threadDelete
+      ? options.threadDelete.blocked()
+      : blockRemovalForUnsavedFilesInAnyWindow(
+          getState,
+          [{ id: workspaceKey, hostId: ownerHostId }],
+          name
+        )
+  const deletion = blocking
     .then(async (blocked) => {
       if (blocked) {
         return null
@@ -43,7 +52,10 @@ export function deleteFolderWorkspaceUnlessUnsaved(
       const deleted = await getState().deleteFolderWorkspace(folderWorkspaceId, {
         executionHostId,
         ...(options?.remove ? { remove: options.remove } : {}),
-        ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {})
+        ...(options?.confirmedDiscards ? { confirmedDiscards: options.confirmedDiscards } : {}),
+        ...(options?.threadDelete ? { threadDelete: options.threadDelete } : {}),
+        ...(options?.allowFailedArchiveHook ? { allowFailedArchiveHook: true } : {}),
+        ...(options?.deletingGroupId ? { deletingGroupId: options.deletingGroupId } : {})
       })
       const current = getState()
       if (

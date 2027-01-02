@@ -3,10 +3,10 @@
 import type { Nodes, Root } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
-import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
-import { chatMathCodeFences } from '../../../../shared/markdown/chat-markdown-math-nodes'
+import { remarkChatMath } from '#shared/markdown/chat-markdown-math'
+import { chatMathCodeFences } from '#shared/markdown/chat-markdown-math-nodes'
 import { unified } from 'unified'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { hasLiteralMath, shiftMarkdownPositions } from './markdown-block-tree'
 import { appendToTightList } from './markdown-streaming-list'
 import { appendToParagraph } from './markdown-streaming-paragraph'
@@ -83,9 +83,20 @@ function canParseLastBlock(previous: MarkdownBlockSplit, source: string): boolea
   if (!previous.tailCutConfirmed || !last.tree) {
     return false
   }
-  // After a blank line, unindented prose cannot grow into a list marker. HTML and definitions can cross blocks.
+  // After a blank line, unindented prose or a fence cannot join what came before.
   const tail = source.slice(last.start)
-  return /\n\r?\n$/.test(before.text) && /^\p{L}/u.test(tail) && !/<|\[/.test(tail)
+  return (
+    /\n\r?\n$/.test(before.text) &&
+    (/^(?:\p{L}|```|~~~)/u.test(tail) || isFinishedProse(before)) &&
+    // HTML and definitions make the reply one block, whose math depends on both parts.
+    (!before.literalMath || !/<|\[/.test(tail))
+  )
+}
+
+/** A paragraph or heading ends at a blank line whatever comes next; math openers may not. */
+function isFinishedProse({ tree, text, literalMath }: MarkdownBlock): boolean {
+  const type = tree?.children[0]?.type
+  return (type === 'paragraph' || type === 'heading') && !literalMath && !/\$\$|\\[[(]/.test(text)
 }
 
 // Once an unindented opening fence has its newline, only a closing fence can end the code.
@@ -152,6 +163,17 @@ function appendToOpenFence(
   return { ...previous, source, blocks }
 }
 
+// remend can expose a link label. Keep the row marker and skip labels that might open a block.
+function repairsLastLink(source: string, text: string): boolean {
+  const open = source.lastIndexOf('[')
+  return (
+    open > 0 &&
+    !/[\r\n]/.test(source.slice(open - 1)) &&
+    text.startsWith(source.slice(0, open)) &&
+    /^\p{L}/u.test(text.slice(open))
+  )
+}
+
 // remend can close inline formatting or trim the end while a block streams.
 export function repairStreamingBlock(
   block: MarkdownBlock,
@@ -169,7 +191,9 @@ export function repairStreamingBlock(
     block.literalMath ||
     // A list interrupting a paragraph can have a different first item when parsed alone.
     (block.start !== 0 && !source.endsWith('\n\n', block.start)) ||
-    (type !== 'paragraph' && !text.startsWith(block.text.trimEnd()))
+    (type !== 'paragraph' &&
+      !text.startsWith(block.text.trimEnd()) &&
+      !repairsLastLink(block.text, text))
   ) {
     return
   }

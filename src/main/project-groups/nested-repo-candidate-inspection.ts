@@ -1,14 +1,14 @@
 import { constants as fsConstants } from 'node:fs'
 import { lstat, open, realpath } from 'node:fs/promises'
 import { join, posix, win32 } from 'node:path'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
-import { resolveGitMetadataPath } from '../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
-} from '../../shared/git/remotes/git-remote-identity'
+} from '#shared/git/remotes/git-remote-identity'
 import { parseOriginUrlFromGitConfig, sanitizeGitRemoteUrl } from './nested-repo-remote-url'
 import type {
   NestedRepoCandidateInspectOptions,

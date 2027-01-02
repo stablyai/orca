@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'

@@ -5,6 +5,7 @@ import type {
 import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { RuntimeCommands } from '../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
+import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { AgentWorkers } from '../orchestration/workers/agent-workers-contract'
 import type { WorkerRecovery } from '../orchestration/workers/worker-recovery-contract'
@@ -36,6 +37,7 @@ export type AgentUsageLimits = {
 
 export type AgentUsageLimitsDeps = {
   window: RuntimeWindow
+  events: RuntimeEvents
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -51,19 +53,3 @@ export type AgentUsageLimitsDeps = {
   workers: AgentWorkers
   recovery: WorkerRecovery
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_USAGE_LIMITS_API = [
-  'answerAntigravityAsk',
-  'getAutomaticSwitchRuntime',
-  'getAutomaticWorkStatus',
-  'mcpStaleTerminals',
-  'moveRunningClaudePanes',
-  'moveUnheldAntigravityTerminals',
-  'noteAntigravityTerminalLaunched',
-  'onAntigravityAccountSwitched',
-  'reconcileHydratedTerminalLimit',
-  'reportMoveContinuation',
-  'resumeAutomaticWork',
-  'terminalUsageLimit'
-] as const

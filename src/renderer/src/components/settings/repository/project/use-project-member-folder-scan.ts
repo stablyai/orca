@@ -1,16 +1,13 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../../../../../shared/project/groups/project-group-types'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { normalizeNestedRepoScanResult } from '@/store/project-groups/nested-repository-operations'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -41,9 +38,9 @@ export function useProjectMemberFolderScan(args: {
     members: readonly ProjectMember[]
     linkedPaths: ReadonlySet<string>
   }
-  persistMembers: (nextMembers: ProjectMember[]) => Promise<boolean>
-  setSaving: Dispatch<SetStateAction<boolean>>
-  setErrorText: Dispatch<SetStateAction<string | null>>
+  addMembers: (candidates: ProjectMember[]) => Promise<number | null>
+  beginOperation: () => () => void
+  setErrorText: (text: string | null) => void
 }): {
   scanning: boolean
   pendingScan: PendingFolderMemberScan | null
@@ -61,8 +58,8 @@ export function useProjectMemberFolderScan(args: {
     repos,
     linkedPaths,
     readLatestMembership,
-    persistMembers,
-    setSaving,
+    addMembers,
+    beginOperation,
     setErrorText
   } = args
   const t = useTranslate()
@@ -189,7 +186,7 @@ export function useProjectMemberFolderScan(args: {
       )
       return
     }
-    setSaving(true)
+    const endOperation = beginOperation()
     setErrorText(null)
     void (async () => {
       const probedByPath = new Map<string, ProbedMemberMetadata>()
@@ -229,27 +226,34 @@ export function useProjectMemberFolderScan(args: {
         probedByPath
       })
       if (addedMembers.length === 0) {
-        setSaving(false)
         closeScanDialog()
         toast.info(
           t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
         )
         return
       }
-      const saved = await persistMembers([...latest.members, ...addedMembers])
-      if (saved) {
-        closeScanDialog()
+      const addedCount = await addMembers(addedMembers)
+      if (addedCount === null) {
+        return
+      }
+      closeScanDialog()
+      if (addedCount === 0) {
+        toast.info(
+          t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
+        )
+      } else {
         toast.success(
           t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-            count: addedMembers.length,
+            count: addedCount,
             defaultValue_one: 'Added {{count}} repository from folder'
           })
         )
       }
-    })().catch((error: unknown) => {
-      setErrorText(readIpcErrorDetail(error) ?? String(error))
-      setSaving(false)
-    })
+    })()
+      .catch((error: unknown) => {
+        setErrorText(readIpcErrorDetail(error) ?? String(error))
+      })
+      .finally(endOperation)
   }
 
   return {

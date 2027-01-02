@@ -3,20 +3,20 @@ import {
   openCodeHookService,
   openCode2HookService
 } from '../status-hooks/hook-service'
-import { OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY } from '../../../shared/agent-launch/plugins/opencode/opencode-startup-prompt-install'
+import { OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY } from '#shared/agent-launch/plugins/opencode/opencode-startup-prompt-install'
 import { join } from 'node:path'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
-import { isOverlayOpenCodePluginCurrent } from '../../../shared/agent-launch/plugins/opencode/opencode-installed-plugin'
+import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
+import { isOverlayOpenCodePluginCurrent } from '#shared/agent-launch/plugins/opencode/opencode-installed-plugin'
 import { getOpenCodeStartupPromptSource } from './opencode-startup-prompt-source'
-import { resolveOpenCodeSourceConfigDir } from '../../ipc/pty/host-env/pi-agent'
+import { resolveOpenCodeSourceConfigDir } from '../../pty/host-env/pi-agent'
 import {
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   OPENCODE_STARTUP_PROMPT_SHA256_ENV,
   OPENCODE_STARTUP_PROMPT_BODY_ENV,
   OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV
-} from '../../../shared/agent-launch/startup/opencode-startup-prompt'
+} from '#shared/agent-launch/startup/opencode-startup-prompt'
 
-export function createOpenCodeStartupPromptInstaller(source: () => string): OpenCodeHookService {
+function createOpenCodeStartupPromptInstaller(source: () => string): OpenCodeHookService {
   return new OpenCodeHookService({
     pluginFileName: `${OPENCODE_STARTUP_PROMPT_PLUGIN_DIRECTORY}.js`,
     legacyHooksDir: 'opencode-startup-prompt-hooks',

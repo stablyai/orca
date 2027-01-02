@@ -1,7 +1,7 @@
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GIT_OBJECT_QUARANTINE_DIR_PREFIX } from '../../../shared/git/objects/git-object-quarantine'
+import { GIT_OBJECT_QUARANTINE_DIR_PREFIX } from '#shared/git/objects/git-object-quarantine'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { createLocalGitObjectQuarantine } from './local-git-object-quarantine'
 import {

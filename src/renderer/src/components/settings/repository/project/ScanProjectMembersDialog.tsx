@@ -3,7 +3,7 @@ import { GitBranch, Loader2 } from 'lucide-react'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../../../../../shared/project/groups/project-group-types'
+} from '#shared/project/groups/project-group-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'

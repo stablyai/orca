@@ -1,4 +1,4 @@
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import {
   deferUntilWslDistroRunning,
   onWslDistroGateNote
@@ -7,13 +7,16 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { OvertakenWorktreeRelist } from '../../../workspaces/catalog/overtaken-worktree-relist'
 import {
   holdWslStoppedWorktreeRescan,
   releaseAllWslStoppedWorktreeRescans,
   releaseWslStoppedWorktreeRescan
 } from '../../../wsl/discovery/wsl-stopped-worktree-rescan-registry'
+import { onWslBridgeBackOnline } from '../../../wsl/host-lifecycle/wsl-bridge-back-online'
+import { wslBridgeOffline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 
-export type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
+type WslDistroNotRunning = NonNullable<DetectedWorktreeListResult['wslDistroStopped']>
 
 let generation = 0
 export function captureWslRescanLifetime() {
@@ -21,6 +24,10 @@ export function captureWslRescanLifetime() {
   return () => generation === current
 }
 let notifyRepoWorktreesChanged: ((repoId: string) => void) | null = null
+
+export const overtakenWorktreeRelist = new OvertakenWorktreeRelist((repoId) =>
+  notifyRepoWorktreesChanged?.(repoId)
+)
 
 export function setWslStoppedWorktreeRescanNotifier(
   notify: ((repoId: string) => void) | null
@@ -67,5 +74,19 @@ export function rescanWorktreesWhenWslDistroRuns(repoId: string, distro: string)
     cancelDeferred()
     unsubscribeNotes()
   }
+  holdWslStoppedWorktreeRescan(repoId, cancel)
+}
+
+/** Re-list once the bridge is back online; until then nothing can list the repo. */
+export function rescanWorktreesWhenBridgeOnline(repoId: string): void {
+  // It may have come back while the refusal was on its way here.
+  if (!wslBridgeOffline()) {
+    notifyRepoWorktreesChanged?.(repoId)
+    return
+  }
+  const cancel = onWslBridgeBackOnline(() => {
+    releaseWslStoppedWorktreeRescan(repoId, cancel)
+    notifyRepoWorktreesChanged?.(repoId)
+  })
   holdWslStoppedWorktreeRescan(repoId, cancel)
 }

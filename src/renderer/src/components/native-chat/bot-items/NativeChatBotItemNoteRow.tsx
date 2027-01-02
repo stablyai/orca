@@ -11,10 +11,10 @@ import { cn } from '@/lib/class-names'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
-import { botItemStatusName } from '@/components/bots/items/bot-item-status-name'
-import { openBotItemInHome } from '@/components/bots/items/bot-item-open'
-import { BotItemCommentImages } from '@/components/bots/items/BotItemCommentImages'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
+import { botItemStatusName } from '@/components/bots/items/status/bot-item-status-name'
+import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
+import { BotItemCommentImages } from '@/components/bots/items/comments/BotItemCommentImages'
 import { findBotForChat, useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { openBotSession } from '@/components/bots/chats/bot-session-open'
 import { readBots } from '@/lib/bot-catalog'
@@ -31,6 +31,7 @@ import { NativeChatUserMessageBody } from '../messages/rows/NativeChatUserMessag
 import { useBotItemChipPreview } from './bot-item-live-read'
 import {
   botItemNoteLines,
+  botItemNoteLineText,
   botItemNoteRunLine,
   type BotItemNoteLine,
   type BotItemNoteLineChat,
@@ -216,16 +217,7 @@ function LineWords({
 
 /** The words as plain text, for the row button's name. */
 function lineLabel(line: BotItemNoteLine & { kind: 'line' }, ownerLabel?: string): string {
-  const base = [
-    line.lead,
-    line.chat && [line.chat.name, line.chat.after].filter(Boolean).join(' '),
-    line.link && [line.link.name, line.link.after].filter(Boolean).join(' '),
-    line.items.map((item) => item.title).join(', '),
-    line.tail
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .concat(line.detail ? `: ${line.detail}` : '')
+  const base = botItemNoteLineText(line).concat(line.detail ? `: ${line.detail}` : '')
   return ownerLabel ? `${base} · ${ownerLabel}` : base
 }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
-import { PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
+import type { ProjectMember } from '#shared/project/project-types'
+import { PROJECT_MEMBER_FOLDER_SCAN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   buildScannedProjectMembers,
   collectHostLinkedMemberPaths,

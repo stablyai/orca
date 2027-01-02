@@ -2,10 +2,10 @@ import type { AppState } from '@/store/types'
 import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
-import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { editorRowHost } from '#shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '#shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import type { MobileSessionWorktreeInputs } from './types'
 import {
   getMobileMarkdownSourceFile,
@@ -67,6 +67,7 @@ export function buildMobileFileTab(
     mode: file.mode === 'diff' ? 'diff' : 'edit',
     ...(diffSource ? { diffSource } : {}),
     ...(diffSource === 'staged' && file.branchOldPath ? { oldPath: file.branchOldPath } : {}),
+    ...(diffSource === 'staged' && file.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
     isDirty: file.isDirty,
     color: unifiedTab?.color ?? null,
     isPinned: unifiedTab?.isPinned === true,

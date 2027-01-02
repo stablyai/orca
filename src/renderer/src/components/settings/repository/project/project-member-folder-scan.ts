@@ -2,20 +2,20 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../../../../../shared/file-access/cross-platform-path'
-import type { GitRemoteIdentity } from '../../../../../../shared/git/remotes/git-remote-identity'
+} from '#shared/file-access/cross-platform-path'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../../../../../shared/project/groups/project-group-types'
-import type { ProjectMember } from '../../../../../../shared/project/project-types'
-import type { RuntimeHostStatusSnapshot } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { Repo } from '#shared/repository/repo-types'
 
 export type RemoteFolderScanAvailability = 'supported' | 'unsupported' | 'offline' | 'checking'
 export type StoreRemoteFolderScanAvailability = RemoteFolderScanAvailability | 'needs-probe'

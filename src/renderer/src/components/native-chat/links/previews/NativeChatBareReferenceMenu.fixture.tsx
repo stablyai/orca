@@ -1,8 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { answerWebLinkPreviews } from '@/component-fixtures/fixture-web-link-previews'
 import { FIXTURE_REPO, seedWorkspaces } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/class-names'
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import {
   NativeChatLinkPeekContext,
@@ -45,16 +47,13 @@ const fixture = (number: number, isFork = false) =>
         rememberRepoSlug(key, SLUG)
       }
       if (isFork) {
-        window.api.linkPreview.get = async ({ url }) => ({
-          kind: 'page',
-          preview: {
-            url,
-            title: 'Cart total is wrong after a refund',
-            description: 'Issue in upstream-org/checkout',
-            siteName: 'GitHub',
-            imageDataUrl: HERO_IMAGE,
-            faviconDataUrl: null
-          }
+        answerWebLinkPreviews({
+          url: 'https://github.com/upstream-org/checkout',
+          title: 'Cart total is wrong after a refund',
+          description: 'Issue in upstream-org/checkout',
+          siteName: 'GitHub',
+          imageDataUrl: HERO_IMAGE,
+          faviconDataUrl: null
         })
       }
       window.api.gh.workItemByOwnerRepo = async (args) => {
@@ -116,3 +115,21 @@ export const loaded = fixture(MERGED)
 export const missing = fixture(11854)
 export const loading = fixture(LOADING)
 export const fork = fixture(11854, true)
+
+const DIAGRAM = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+
+export const replyLinks = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatLinkPeekContext value={FORK_PEEK}>
+      <NativeChatMarkdownImageOwnerContext
+        value={{ fileLinkContext: null, runtimeContext: null, isVisible: true, sessionId: 'reply' }}
+      >
+        <NativeChatMarkdown
+          variant="document"
+          content={`See #123 and [**bold** and plain](https://example.com/docs).\n\n[![Diagram](${DIAGRAM})](https://example.com/build)`}
+        />
+      </NativeChatMarkdownImageOwnerContext>
+    </NativeChatLinkPeekContext>
+  )
+})

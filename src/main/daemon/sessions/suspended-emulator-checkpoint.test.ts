@@ -1,6 +1,6 @@
-import '../emulation/xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { SessionOutputPlane } from './session-output-plane'
+import { hydrateOutputPlaneHandoverState } from './session-handover-state'
 import { lz4CompressBlock, lz4DecompressBlock } from './checkpoint-lz4-block'
 
 function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }): void {
@@ -10,6 +10,136 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
+  it('keeps the PTY bytes but withholds an incomplete screen from handover', () => {
+    const live = new SessionOutputPlane({ cols: 32, rows: 4, idleSuspendMs: null })
+    const seq = { n: 0 }
+    let output = ''
+    try {
+      live.attachClient({
+        onData: (data) => {
+          output += data
+        },
+        onExit: () => {}
+      })
+      live.responderParser.registerCsiHandler({ final: 'm' }, () => {
+        throw new Error('failed SGR')
+      })
+      emitChunk(live, 'one\x1b[mTWO', seq)
+      emitChunk(live, 'three', seq)
+      expect(output).toBe('one\x1b[mTWOthree')
+      expect(live.getSnapshot()).toBeNull()
+      expect(live.getVisibleProjection()).toBeNull()
+      expect(live.exportHandoverState()).toBeNull()
+    } finally {
+      live.disposeEmulator()
+    }
+  })
+
+  it.each([
+    { name: 'C1', chunks: ['abc\x9b3'] },
+    { name: 'capped CSI', chunks: [`abc\x1b[${'0'.repeat(4096)}`, '3'] }
+  ])('keeps a split $name on the live owner until it can be transferred intact', ({ chunks }) => {
+    const options = { cols: 16, rows: 4, idleSuspendMs: null }
+    const live = new SessionOutputPlane(options)
+    const seq = { n: 0 }
+    let adopted: SessionOutputPlane | undefined
+    try {
+      for (const chunk of chunks) {
+        emitChunk(live, chunk, seq)
+      }
+      expect(live.exportHandoverState()).toBeNull()
+      emitChunk(live, '1mX', seq)
+      const record = live.exportHandoverState()
+      if (!record) {
+        throw new Error('Missing handover checkpoint after SGR completion')
+      }
+      adopted = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+      emitChunk(adopted, 'Y', seq)
+      expect(adopted.getSnapshot()?.snapshotAnsi).toContain('abc\x1b[31mXY')
+    } finally {
+      live.disposeEmulator()
+      adopted?.disposeEmulator()
+    }
+  })
+
+  it('keeps overflowed output, each line once and without growing, through handovers nobody reads between', () => {
+    const options = { cols: 80, rows: 4, scrollback: 50, idleSuspendMs: null }
+    const seq = { n: 0 }
+    let plane = new SessionOutputPlane(options)
+    const emitLines = (from: number, to: number): void => {
+      for (let line = from; line <= to; line += 1) {
+        emitChunk(plane, `${`line-${line}-`.padEnd(78, 'x')}\r\n`, seq)
+      }
+    }
+    const handOver = (): void => {
+      const record = JSON.parse(JSON.stringify(plane.exportHandoverState()))
+      plane.disposeEmulator()
+      plane = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+    }
+    try {
+      emitLines(1, 40_000)
+      for (let from = 40_001; from < 90_000; from += 10_000) {
+        handOver()
+        emitLines(from, from + 9_999)
+      }
+      const taken = plane.takePendingOutput(true, '', () => plane.getSnapshot(), true)
+      const kept = (taken.overflowTail?.records ?? [])
+        .map((record) => (record.kind === 'output' ? record.data : ''))
+        .join('')
+      const lines = [...kept.matchAll(/line-(\d+)-/g)].map((match) => Number(match[1]))
+      expect(lines.length).toBeGreaterThan(10_000)
+      expect(kept.length).toBeLessThan(2.1 * 1024 * 1024)
+      expect(lines).toEqual(lines.map((_, index) => 90_000 - lines.length + 1 + index))
+    } finally {
+      plane.disposeEmulator()
+    }
+  })
+
+  it('keeps a private CSI in entry state across a separately written line feed', () => {
+    const live = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+    const seq = { n: 0 }
+    try {
+      emitChunk(live, '\x1b[', seq)
+      emitChunk(live, '\n', seq)
+      expect(live.exportHandoverState()).toBeNull()
+      emitChunk(live, '?1049hX', seq)
+      expect(live.getSnapshot()?.modes.alternateScreen).toBe(true)
+      expect(live.exportHandoverState()).not.toBeNull()
+    } finally {
+      live.disposeEmulator()
+    }
+  })
+
+  it('completes a split SGR on handover without repeating its embedded line feed', () => {
+    const options = { cols: 80, rows: 4, scrollback: 50, idleSuspendMs: null }
+    const live = new SessionOutputPlane(options)
+    let adopted: SessionOutputPlane | undefined
+    try {
+      emitChunk(live, '\x1b[4;1Habc\x1b[3\n1', { n: 0 })
+      const record = live.exportHandoverState()
+      if (!record) {
+        throw new Error('Missing handover checkpoint')
+      }
+      adopted = new SessionOutputPlane({
+        ...options,
+        handoverState: hydrateOutputPlaneHandoverState(record)
+      })
+      emitChunk(adopted, 'mX', { n: 0 })
+      const snapshot = adopted.getSnapshot()
+      expect(snapshot?.scrollbackLines).toBe(1)
+      expect(snapshot?.snapshotAnsi).toContain('abc\r\n\x1b[3C\x1b[31mX')
+    } finally {
+      live.disposeEmulator()
+      adopted?.disposeEmulator()
+    }
+  })
+
   it('preserves VT, modes, kitty stacks, modifyOtherKeys disarm, CWD, empty title, partial escape, and zero-wake reads', () => {
     const live = new SessionOutputPlane({
       cols: 80,

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
@@ -9,6 +8,7 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import { createDaemonRestartHandler } from './daemon-restart-confirmation'
 import {
+  getSeveredDaemon,
   parseSeveredDaemonIncarnation,
   readSeveredDaemonStatus,
   restartSeveredDaemon,
@@ -16,7 +16,8 @@ import {
 } from '../../../daemon/providers/lifecycle/daemon-host-image-state'
 import {
   getAllDaemonAdapters,
-  getCurrentDaemonAdapter
+  getCurrentDaemonAdapter,
+  inventoriesCurrentDaemon
 } from '../../../daemon/providers/lifecycle/daemon-provider-routing'
 import { isHoldingForNewerProtocolDaemon } from '../../../daemon/providers/routing/daemon-newer-protocol-hold'
 import {
@@ -24,26 +25,24 @@ import {
   refreshDaemonFolderAccessProbe,
   type DaemonFolderAccessMismatchNotice
 } from '../../../daemon/permissions/daemon-folder-access-mismatch'
-import {
-  resetFolderAccessForDaemon,
-  type DaemonFolderAccessResetResult
-} from '../../../daemon/permissions/daemon-folder-access-reset'
+import type { DaemonFolderAccessResetResult } from '../../../daemon/permissions/daemon-folder-access-reset'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
 import type { MacDaemonTccAttributionHealth } from '../../../daemon/permissions/daemon-tcc-attribution'
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonSessionInfo } from '../../../daemon/protocol/daemon-session-info'
-import type { DaemonAsyncIoStatus } from '../../../../shared/terminal/daemon/daemon-async-io-health'
+import type { DaemonAsyncIoStatus } from '#shared/terminal/daemon/daemon-async-io-health'
 import {
   collectOwnerSessions,
   isConfirmedSession,
   listSessionsOfEveryAdapter,
   POLL_INTERVAL_MS,
   POLL_WINDOW_MS,
-  sleep,
   stopConfirmedOlderHostSessions,
   stopDaemonSessions,
   type ConfirmedDaemonSession
 } from './daemon-session-stop'
+import { sleep } from '#shared/timers/sleep'
 
 function getDaemonAdapters(): DaemonPtyAdapter[] {
   const provider = getDaemonProvider()
@@ -68,12 +67,18 @@ function readCurrentDaemonIdentity(): DaemonEndpointIdentity | null {
   return provider ? getCurrentDaemonAdapter(provider).getDaemonIdentity() : null
 }
 
-// With no adapter (failed startup) or a held newer-build daemon, unlisted sessions can survive.
+// With no adapter or current daemon (failed startup) or a held newer-build daemon, unlisted sessions can survive.
 function listedEveryGeneration(
   adapters: DaemonPtyAdapter[],
   unlistedVersions: Set<number>
 ): boolean {
-  return adapters.length > 0 && unlistedVersions.size === 0 && !isHoldingForNewerProtocolDaemon()
+  const provider = getDaemonProvider()
+  return (
+    adapters.length > 0 &&
+    unlistedVersions.size === 0 &&
+    !isHoldingForNewerProtocolDaemon() &&
+    (!provider || inventoriesCurrentDaemon(provider))
+  )
 }
 
 async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
@@ -90,7 +95,11 @@ async function resolveDaemonAdaptersOrProvenEmpty(): Promise<{
 
 export async function canStopAllSessions(): Promise<boolean> {
   const { provenEmpty } = await resolveDaemonAdaptersOrProvenEmpty()
-  return !isHoldingForNewerProtocolDaemon() && (Boolean(getDaemonProvider()) || provenEmpty)
+  const provider = getDaemonProvider()
+  return (
+    !isHoldingForNewerProtocolDaemon() &&
+    (provider ? inventoriesCurrentDaemon(provider) : provenEmpty)
+  )
 }
 
 // Kill all counts only its first listing; a session started since (CLI, automation) would outlive the quit.
@@ -115,22 +124,17 @@ export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
   return false
 }
 
-export function registerDaemonManagementHandlers(
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
-): void {
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('pty:management:listSessions')
-    ipcMain.removeHandler('pty:management:killAll')
-    ipcMain.removeHandler('pty:management:killOne')
-    ipcMain.removeHandler('pty:management:killOlderHostSessions')
-    ipcMain.removeHandler('pty:management:restart')
-    ipcMain.removeHandler('pty:management:macTccAttribution')
-    ipcMain.removeHandler('pty:management:resetFolderAccess')
-    ipcMain.removeHandler('pty:management:severedDaemon')
-    ipcMain.removeHandler('pty:management:restartSeveredDaemon')
-    ipcMain.removeHandler('pty:management:asyncIoHealth')
-  }
+export type DaemonManagementHandlerOptions = {
+  resetFolderAccess?: (
+    identity: DaemonEndpointIdentity | null
+  ) => Promise<DaemonFolderAccessResetResult>
+  awaitStartupLaunch?: () => Promise<void>
+}
 
+export function registerDaemonManagementHandlers(
+  ipc: IpcHandleRegistrar,
+  options: DaemonManagementHandlerOptions = {}
+): void {
   ipc.handle('pty:management:asyncIoHealth', async (): Promise<DaemonAsyncIoStatus> => {
     const provider = getDaemonProvider()
     if (!provider) {
@@ -148,6 +152,10 @@ export function registerDaemonManagementHandlers(
       ? health
       : { state: 'unverifiable' }
   })
+
+  ipc.handle('pty:management:unkeptTerminals', () => ({
+    unkept: isDaemonDegraded() && getSeveredDaemon() === null
+  }))
 
   // Live terminals may outlast deleted AppImage runtime files; offer verified restart recovery.
   ipc.handle('pty:management:severedDaemon', async () => ({
@@ -183,16 +191,19 @@ export function registerDaemonManagementHandlers(
   )
 
   // Clearing TCC state and prompting require an explicit user action; keep them out of polling.
-  ipc.handle(
-    'pty:management:resetFolderAccess',
-    async (): Promise<DaemonFolderAccessResetResult> => {
-      try {
-        return await resetFolderAccessForDaemon(readCurrentDaemonIdentity())
-      } catch {
-        return { outcome: 'unsupported' }
+  if (options.resetFolderAccess) {
+    const resetFolderAccess = options.resetFolderAccess
+    ipc.handle(
+      'pty:management:resetFolderAccess',
+      async (): Promise<DaemonFolderAccessResetResult> => {
+        try {
+          return await resetFolderAccess(readCurrentDaemonIdentity())
+        } catch {
+          return { outcome: 'unsupported' }
+        }
       }
-    }
-  )
+    )
+  }
 
   ipc.handle(
     'pty:management:listSessions',
@@ -200,10 +211,11 @@ export function registerDaemonManagementHandlers(
       sessions: DaemonSessionInfo[]
       degraded: boolean
       olderHosts: { protocolVersion: number; uptimeMs: number | null }[]
+      listingIncomplete: boolean
     }> => {
       const provider = getDaemonProvider()
       const adapters = provider ? getAllDaemonAdapters(provider) : []
-      const { sessions } = await collectOwnerSessions(adapters)
+      const { sessions, unlistedVersions } = await collectOwnerSessions(adapters)
       const currentVersion = provider ? getCurrentDaemonAdapter(provider).protocolVersion : 0
       const olderHosts = adapters
         .filter((adapter) => adapter.protocolVersion < currentVersion)
@@ -214,7 +226,12 @@ export function registerDaemonManagementHandlers(
             uptimeMs: identity ? Date.now() - identity.startedAtMs : null
           }
         })
-      return { sessions, degraded: isDaemonDegraded(), olderHosts }
+      return {
+        sessions,
+        degraded: isDaemonDegraded(),
+        olderHosts,
+        listingIncomplete: unlistedVersions.size > 0
+      }
     }
   )
 
@@ -299,5 +316,7 @@ export function registerDaemonManagementHandlers(
     }
   )
 
-  ipc.handle('pty:management:restart', createDaemonRestartHandler())
+  const daemonRestart = createDaemonRestartHandler(options.awaitStartupLaunch)
+  ipc.handle('pty:management:restart', daemonRestart.restart)
+  ipc.handle('pty:management:confirmSilentRestart', daemonRestart.confirmSilent)
 }

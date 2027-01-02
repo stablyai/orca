@@ -135,9 +135,54 @@ it.each(['accepted', 'worktree_creating', 'terminal_creating'])(
     const dispatchId = startingDispatch(`cut at ${stage}`)
     db.workerStages.recordWorkerStage({ dispatchId, stage })
 
-    expect(settleRestartCutStart(db, dispatchId, runtime)).toMatchObject({ state: 'failed', stage })
+    expect(settleRestartCutStart(db, dispatchId, runtime, runtime.parts.mail)).toMatchObject({
+      state: 'failed',
+      stage
+    })
 
     await expectRow(dispatchId, 'missing_status', stillActionable)
+  }
+)
+
+it.each([
+  'worktree_creating',
+  'worktree_created',
+  'terminal_readying',
+  'setup_settled',
+  'authority_attached'
+])(
+  'tells the coordinator once of an agent left without its brief by a restart at %s',
+  async (stage) => {
+    const { db, runtime, startingDispatch } = createFailingStartFixture()
+    const dispatchId = startingDispatch(`cut at ${stage}`)
+    db.workerStages.recordWorkerStage({ dispatchId, stage, terminalHandle: 'term_opened' })
+    if (stage === 'authority_attached') {
+      db.workerAuthority.prepareStartingWorkerAuthority({
+        dispatchId,
+        handle: 'term_opened',
+        paneKey: 'tab-opened:11111111-1111-4111-8111-111111111111',
+        processIncarnation: 'opened',
+        worktreeId: 'repo::/wt',
+        effects: [],
+        setupState: 'not_applicable'
+      })
+    }
+
+    // Twice: a second restart must not repeat it.
+    await runtime.parts.workers.reportUnconfirmedWorkerStart(dispatchId)
+    await runtime.parts.workers.reportUnconfirmedWorkerStart(dispatchId)
+
+    // Not failed: a launch can carry the brief, so a retry could run the task twice.
+    expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.state).toBe('start_unknown')
+    const mail = db.db.prepare('SELECT subject, body FROM messages').all()
+    expect(mail).toEqual([
+      {
+        subject: "Worker's brief may not have been submitted",
+        body: expect.stringContaining('Orca never saw worker term_opened start task')
+      }
+    ])
+    // Text in its prompt may be a person's draft, so nothing tells the coordinator to submit it.
+    expect(mail[0]?.body).not.toContain('--enter')
   }
 )
 

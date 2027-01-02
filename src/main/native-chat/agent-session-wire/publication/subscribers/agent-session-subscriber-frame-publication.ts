@@ -1,7 +1,7 @@
 import type {
   AgentSessionSubscribeEvent,
   AgentSessionTurnActivity
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   emitSubscriberFrame,
   subscriberCommandsChanged

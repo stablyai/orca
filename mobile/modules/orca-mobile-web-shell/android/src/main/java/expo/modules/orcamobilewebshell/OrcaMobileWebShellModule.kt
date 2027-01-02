@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.webkit.WebViewCompat
+import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
@@ -72,6 +73,7 @@ class OrcaMobileWebShellModule : Module() {
       callbacksContext = appContext.reactContext?.applicationContext?.also {
         it.registerComponentCallbacks(memoryCallbacks)
       }
+      (appContext.reactContext as? ReactContext)?.addExtraWindowEventListener(MobileWebShellKeyboardMotion.sheets)
     }
 
     OnDestroy {
@@ -94,6 +96,8 @@ class OrcaMobileWebShellModule : Module() {
       Uri.fromFile(directory).toString()
     }
 
+    Function("keyboardMotion") { MobileWebShellKeyboardMotion.current() }
+
     // Lets isolation-unavailable name the WebView to update.
     Function("currentWebViewProvider") {
       val context = appContext.reactContext ?: return@Function null
@@ -104,18 +108,36 @@ class OrcaMobileWebShellModule : Module() {
       mapOf("name" to name, "version" to version, "hasShellFeatures" to hasShellFeatures)
     }
 
-    AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String ->
+    AsyncFunction("prepareSpareDocument") { directory: String, sessionId: String, pathname: String? ->
       val activity = appContext.currentActivity ?: return@AsyncFunction false
-      MobileWebShellSparePool.prepare(activity, directory, sessionId)
+      MobileWebShellSparePool.prepare(activity, directory, sessionId, pathname)
     }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("claimSpareDocument") { directory: String ->
-      MobileWebShellSparePool.claim(directory)
+    AsyncFunction("claimSpareDocument") { directory: String, pathname: String? ->
+      MobileWebShellSparePool.claim(directory, pathname)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("discardSpareDocument") {
       MobileWebShellSparePool.discardAll()
     }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("liftLaunchCover") {
+      MobileWebShellLaunchCover.lift()
+    }.runOnQueue(Queues.MAIN)
+
+    Function("launchCoverIsPicture") { MobileWebShellLaunchCover.isPicture }
+
+    Function("keepLaunchPicture") {
+      appContext.currentActivity?.let { activity ->
+        main.post { MobileWebShellLaunchPicture.keep(activity) }
+      }
+      Unit
+    }
+
+    Function("rememberLaunchPage") { note: String? ->
+      val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+      MobileWebShellLaunchPage.remember(context, note)
+    }
 
     // Takes a FileProvider content:// URI; the grant lets the chosen viewer read Orca's cache file.
     AsyncFunction("presentPdf") { uri: String ->
@@ -151,10 +173,11 @@ class OrcaMobileWebShellModule : Module() {
       presentImageShareSheet(activity, Uri.parse(uri), mime)
     }
 
+    // Off the queue every module shares: a video can be 256 MB.
     AsyncFunction("saveImageToPhotos") { uri: String, mime: String ->
       val context = appContext.reactContext ?: throw Exceptions.ReactContextLost()
       saveImageToGallery(context, Uri.parse(uri), mime)
-    }
+    }.runOnQueue(appContext.backgroundCoroutineScope)
 
     View(OrcaMobileWebShellView::class) {
       Events("onLoadState", "onBridgeMessage", "onExternalNavigation")
@@ -169,6 +192,10 @@ class OrcaMobileWebShellModule : Module() {
 
       Prop("bridgeEnabled") { view: OrcaMobileWebShellView, value: Boolean ->
         view.setBridgeEnabled(value)
+      }
+
+      Prop("appPage") { view: OrcaMobileWebShellView, value: Boolean ->
+        view.setAppPage(value)
       }
 
       AsyncFunction("postBridgeMessage") { view: OrcaMobileWebShellView, json: String ->

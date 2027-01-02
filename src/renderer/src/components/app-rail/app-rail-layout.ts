@@ -1,4 +1,5 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import type { Translate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -50,6 +51,24 @@ export const APP_RAIL_DESTINATION_IDS = [
 ] as const
 export type AppRailDestinationId = (typeof APP_RAIL_DESTINATION_IDS)[number]
 
+/** The list rows' labels, so the rail reads the same. */
+export function railDestinationLabel(id: AppRailDestinationId, t: Translate): string {
+  switch (id) {
+    case 'tasks':
+      return t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')
+    case 'automations':
+      return t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations')
+    case 'artifacts':
+      return t('auto.components.sidebar.SidebarNav.artifacts', 'Artifacts')
+    case 'skills':
+      return t('auto.components.sidebar.SidebarNav.skills', 'Skills')
+    case 'plugins':
+      return t('auto.components.settings.PluginsSettingsSection.title', 'Plugins')
+    case 'mobile':
+      return t('auto.components.sidebar.SidebarNav.1b5c41caee', 'Orca Mobile')
+  }
+}
+
 type AppRailPageState = AppRailOnState & Pick<UISlice, 'activeView'>
 
 /** A rail destination is open with the rail on: the page fills the width and the workspace list body collapses. */
@@ -72,10 +91,16 @@ export function selectWorkspaceListOpen(
   return state.sidebarOpen && !selectRailPageHidesWorkspaceList(state)
 }
 
+/** The same, and the open page has a workspace list at all. */
+export function selectWorkspaceListShown(
+  state: AppRailPageState & Pick<UISlice, 'sidebarOpen'>
+): boolean {
+  return showsWorkspaceSidebarForView(state.activeView) && selectWorkspaceListOpen(state)
+}
+
 /** Width the rail and the workspace list take from the window together. */
 export function selectLeftColumnWidth(
   state: AppRailPageState & Pick<UISlice, 'appRailPreview' | 'sidebarOpen' | 'sidebarWidth'>
 ): number {
-  const listShown = showsWorkspaceSidebarForView(state.activeView) && selectWorkspaceListOpen(state)
-  return selectAppRailWidth(state) + (listShown ? state.sidebarWidth : 0)
+  return selectAppRailWidth(state) + (selectWorkspaceListShown(state) ? state.sidebarWidth : 0)
 }

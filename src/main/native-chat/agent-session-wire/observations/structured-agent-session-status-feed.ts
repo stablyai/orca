@@ -1,14 +1,18 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
 import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
+  structuredAgentSessionChatPlace,
   structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -46,6 +50,8 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
+  // Started chats, as every place reader was told; a close drops the row but not this.
+  private readonly placed = new Set<string>()
   private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
   private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
@@ -67,8 +73,18 @@ export class StructuredAgentSessionStatusFeed {
 
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
-    if (this.deps.namingActiveSessionIds || this.deps.listConversations) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+    if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
+      const chats = this.deps.listConversations?.() ?? []
+      if (subscriber.readsPlaces && this.subscriptions.placeReaders().length === 0) {
+        chats.forEach(this.notePlaced)
+      }
+      for (const { event, part } of structuredAgentSessionNamingSnapshots(
+        this.deps,
+        chats,
+        subscriber.readsPlaces
+      )) {
+        this.subscriptions.emit(subscriber, event, part)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -92,7 +108,12 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
   remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
-    sessions.forEach(({ sessionId }) => this.forget(sessionId))
+    sessions.forEach(({ sessionId }) => {
+      this.forget(sessionId)
+      if (!this.deps.getConversation(sessionId)) {
+        this.placed.delete(sessionId)
+      }
+    })
     this.subscriptions.remove(sessions)
   }
 
@@ -141,9 +162,29 @@ export class StructuredAgentSessionStatusFeed {
     this.broadcast({ type: 'status', session: retained })
   }
 
+  private notePlaced = ({ sessionId, neverStarted }: AgentSessionConversationView): void =>
+    void this.placed[neverStarted ? 'delete' : 'add'](sessionId)
+
+  /** Tells place readers alone where a chat is and when it was last used, as its record now says. */
+  publishPlace(sessionId: string): void {
+    const record = this.deps.getConversation(sessionId)
+    if (!record) {
+      return
+    }
+    this.notePlaced(record)
+    const place = structuredAgentSessionChatPlace(record)
+    for (const reader of this.subscriptions.placeReaders(record.provider)) {
+      this.subscriptions.emit(reader, { type: 'place', sessionId, ...place })
+    }
+  }
+
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, sessionId))
+    const record = this.deps.getConversation(sessionId)
+    if (record) {
+      this.notePlaced(record)
+    }
+    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, record ? [record] : []))
     this.publishRecordNotes(sessionId)
   }
 
@@ -213,6 +254,7 @@ export class StructuredAgentSessionStatusFeed {
       state: projection.state,
       stopping: projection.stopping,
       compacting: this.deps.compacting?.(sessionId) === true,
+      retrying: this.deps.retrying?.(sessionId, projection.work?.activeTurn?.turnId),
       replyItemEvents: projection.work?.activeTurnItemEvents,
       usageLimitContinue: switchHeld ? undefined : usageLimitContinue,
       runningPermissionMode: this.deps.runningPermissionMode?.(sessionId),
@@ -224,6 +266,9 @@ export class StructuredAgentSessionStatusFeed {
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
+    if (record && record.neverStarted === this.placed.has(sessionId)) {
+      this.publishPlace(sessionId)
+    }
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
@@ -313,7 +358,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

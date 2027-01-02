@@ -12,12 +12,12 @@ import {
 import { dirname, join } from 'node:path'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-resolution'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { stageRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
 import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
 import { isPermissionError } from '../../../filesystem/permission-errors'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   observeFilePublication,
   observedExistsSync as existsSync,

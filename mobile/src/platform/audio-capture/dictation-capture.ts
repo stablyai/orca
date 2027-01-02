@@ -58,3 +58,7 @@ const nativeDictationCapture: DictationCapture = {
 export function useDictationCapture(): DictationCapture {
   return nativeDictationCapture
 }
+
+export function useDictationCaptureAvailable(): boolean {
+  return true
+}

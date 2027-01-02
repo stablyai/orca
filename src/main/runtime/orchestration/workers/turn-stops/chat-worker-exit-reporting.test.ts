@@ -1,8 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -443,6 +443,20 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   await worker.advanceTo(due)
   expect(await worker.readReports()).toHaveLength(1)
   await worker.advanceTo(due + 60_000)
+  expect(await worker.readReports()).toHaveLength(2)
+})
+
+// The reminder tells the coordinator to stop the worker, and both timers run out at the same wake.
+it('lets Orca continue a worker first when the computer slept past its reset', async () => {
+  const worker = await startWorker({ autoContinue: { enabled: true } })
+  await worker.finishAtUsageLimit()
+  expect(await worker.readReports()).toHaveLength(1)
+  const wake = NOW + 8 * 60 * 60_000
+  await worker.advanceTo(wake)
+  expect(await worker.readReports()).toHaveLength(1)
+  for (let minute = 1; minute <= 12; minute += 1) {
+    await worker.advanceTo(wake + minute * 60_000)
+  }
   expect(await worker.readReports()).toHaveLength(2)
 })
 

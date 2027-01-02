@@ -13,7 +13,7 @@ import { onStructuredAgentSessionHostChanged } from '../../../native-chat/agent-
 
 const MAX_DELAY_MS = 1000
 
-export class WorkerDockDelegationWake {
+class WorkerDockDelegationWake {
   private readonly pending = new Map<string, string>()
   private backfill = false
   private microtask = false

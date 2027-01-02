@@ -1,17 +1,24 @@
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
+
+type RestartReason = 'installed-bundle-replaced' | 'renderer-crash-loop' | 'renderer-launch-failed'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
+  isInstalledBundleIncomplete: () => Promise<boolean>
+  /** False when a bounded wait ends with the bundle still incomplete. */
+  waitForInstalledBundle: () => Promise<boolean>
   isQuitting: () => boolean
   /** Registers the relaunch synchronously; throws when it could not be registered. */
-  registerRelaunch: () => void
+  registerRelaunch: (reason: RestartReason) => void
   quitForRelaunch: () => Promise<void>
   recordRendererExitBreadcrumb: () => void
+  recordIncompleteBundleBreadcrumb: () => void
 }
 
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
-  requestRestart: () => Promise<void>
+  requestRestart: (reason?: RestartReason) => Promise<void>
+  isRestarting: () => boolean
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
@@ -29,7 +36,9 @@ export function createInstalledBundleRestartGate(
   let checking = false
   let relaunchRegistered = false
   let quitting = false
-  // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
+  // Waiting again after a timeout would space reloads too far apart for the crash-loop prompt.
+  let bundleWaitTimedOut = false
+  // Suppress reloads only for a replaced or incomplete bundle, or an accepted renderer restart.
   let reloadSuppressed = false
   const releaseListeners = createListenerSet()
 
@@ -41,14 +50,16 @@ export function createInstalledBundleRestartGate(
     releaseListeners.notify()
   }
 
-  const requestRestart = async (): Promise<void> => {
+  const requestRestart = async (
+    reason: RestartReason = 'installed-bundle-replaced'
+  ): Promise<void> => {
     if (quitting) {
       return
     }
     quitting = true
     if (!relaunchRegistered) {
       try {
-        deps.registerRelaunch()
+        deps.registerRelaunch(reason)
       } catch (error) {
         // Nothing registered and no quit started, so a later attempt may try again.
         quitting = false
@@ -56,8 +67,17 @@ export function createInstalledBundleRestartGate(
       }
       relaunchRegistered = true
     }
+    if (reason !== 'installed-bundle-replaced') {
+      reloadSuppressed = true
+    }
     // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
-    await deps.quitForRelaunch()
+    try {
+      await deps.quitForRelaunch()
+    } catch (error) {
+      quitting = false
+      releaseReloadHold()
+      throw error
+    }
   }
 
   return {
@@ -68,9 +88,21 @@ export function createInstalledBundleRestartGate(
       }
       checking = true
       try {
-        const replaced = await deps.isInstalledBundleReplaced()
-        // A focus-prompt restart may have registered, or been vetoed, while the stat ran.
+        let complete = !(await deps.isInstalledBundleIncomplete())
+        if (!complete && !bundleWaitTimedOut) {
+          // Reloads would spend every recovery attempt before the installer finishes.
+          reloadSuppressed = true
+          deps.recordIncompleteBundleBreadcrumb()
+          complete = await deps.waitForInstalledBundle()
+          bundleWaitTimedOut = !complete
+        }
+        const replaced = complete && (await deps.isInstalledBundleReplaced())
+        // A focus-prompt restart may have registered, or been vetoed, while the checks ran.
         if (!replaced || relaunchRegistered || quitting || deps.isQuitting()) {
+          // A restart already quitting keeps the hold; its veto releases it.
+          if (!quitting) {
+            releaseReloadHold()
+          }
           return
         }
         reloadSuppressed = true
@@ -88,6 +120,7 @@ export function createInstalledBundleRestartGate(
       }
     },
     requestRestart,
+    isRestarting: () => quitting,
     onQuitAborted: () => {
       quitting = false
       releaseReloadHold()

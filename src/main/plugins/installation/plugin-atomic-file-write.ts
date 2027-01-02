@@ -1,12 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { rm, writeFile } from 'node:fs/promises'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 
 export type PluginAtomicWriteOptions = { mode?: number; isCurrent?: () => Promise<boolean> }
 
 export async function writePluginFileAtomically(
   target: string,
-  contents: string,
+  contents: string | Uint8Array,
   options?: PluginAtomicWriteOptions
 ): Promise<void> {
   const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`

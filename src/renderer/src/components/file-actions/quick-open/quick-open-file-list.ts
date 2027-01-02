@@ -6,20 +6,23 @@ import {
   clearQuickOpenRecentCache,
   useQuickOpenRecentCache
 } from './quick-open-recent-validation'
+import { useStaleFileListReload } from './use-stale-file-list-reload'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { isQuickOpenRemoteQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
-import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../../../shared/quick-open/quick-open-listing-limits'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { isQuickOpenRemoteQueryTooLarge } from '#shared/quick-open/quick-open-path-search'
+import { QUICK_OPEN_LISTING_MAX_RESULTS } from '#shared/quick-open/quick-open-listing-limits'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles,
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cappedNameFilter,
+  isRemoteFileListingNearByteLimit,
   nextCappedLocalListing,
   useCappedListingHostSearch,
   type CappedListingHostSearch,
@@ -46,7 +49,7 @@ export type RuntimeFileListState = {
   operationOwner?: FileExplorerOperationOwner
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
-  /** The host's own search, for a capped listing requested with `whenCapped: 'search-host'`. */
+  /** The host's own search, for a capped listing requested with a `whenCapped` search. */
   hostSearch?: CappedListingHostSearch
 }
 
@@ -60,36 +63,57 @@ type RuntimeFileListing = {
 
 const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
+function resolveCappedHostSearch(
+  active: boolean,
+  isRemoteHost: boolean,
+  query: string | undefined
+): { query: string; skipped: boolean } {
+  const trimmed = active ? (query?.trim() ?? '') : ''
+  const skipped = isRemoteHost && isQuickOpenRemoteQueryTooLarge(trimmed)
+  return { query: skipped ? '' : trimmed, skipped }
+}
+
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
+  folderHostId,
   query,
   whenCapped,
   recentPaths,
-  refreshNonce = 0
+  refreshNonce = 0,
+  scopePath,
+  hideDotfiles,
+  reloadWhenStale
 }: {
   enabled: boolean
   worktreeId: string | null
+  /** Names a folder's host when the folder is not the selected workspace. */
+  folderHostId?: ExecutionHostId
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
-   *  or keep the listing and also return the host's best-ranked matches for `query`. */
-  whenCapped?: 'filter-on-host' | 'search-host'
+   *  or keep the listing and also return the host's best-ranked matches for `query`.
+   *  `search-host` lists remote hosts in full too; `search-local-host` leaves them answering each query. */
+  whenCapped?: 'filter-on-host' | 'search-host' | 'search-local-host'
   /** Bump to force a fresh directory listing even when query and scope stay unchanged. */
   refreshNonce?: number
+  /** Root-relative folder a paired host's path search is limited to. */
+  scopePath?: string
+  hideDotfiles?: boolean
+  /** Reload a reused local listing behind its current rows once typing pauses after its files changed. */
+  reloadWhenStale?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
-  const worktree = useFileListWorktree(worktreeId)
+  const worktree = useFileListWorktree(worktreeId, folderHostId)
   const worktreePath = workspaceFileRoot(worktree)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
   const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [cappedLocalListing, setCappedLocalListing] = useState<CappedLocalListing | null>(null)
+  const [cappedListing, setCappedListing] = useState<CappedLocalListing | null>(null)
   const [listedOperationOwner, setListedOperationOwner] = useState<FileExplorerOperationOwner>({
     kind: 'unresolved'
   })
-  const consumedRefreshNonceRef = useRef(refreshNonce)
 
   const target = useMemo(
     () => getRuntimeFileListTarget(worktreeId, worktreePath, repoWorktrees),
@@ -97,7 +121,7 @@ export function useRuntimeFileListForWorktree({
   )
   const excludeRequest = useKeyedExcludeRequest(target.excludeRequest)
 
-  const operationOwner = useFileListOperationOwner(worktreeId)
+  const operationOwner = useFileListOperationOwner(worktreeId, folderHostId)
   const operationOwnerKey = JSON.stringify(operationOwner)
   const operationOwnerRef = useRef(operationOwner)
   operationOwnerRef.current = operationOwner
@@ -113,9 +137,13 @@ export function useRuntimeFileListForWorktree({
     activeTargetStatus === 'connecting' ||
     activeTargetStatus === 'deploying-relay' ||
     activeTargetStatus === 'reconnecting'
-  const usesRuntimePathSearch =
-    (runtimeEnvironmentId !== null || connectionId !== undefined) && query !== undefined
+  const isRemoteHost = runtimeEnvironmentId !== null || connectionId !== undefined
+  // Why: Quick Open (`search-host`) filters a complete remote list locally; Explorer keeps host queries.
+  const usesRuntimePathSearch = isRemoteHost && query !== undefined && whenCapped !== 'search-host'
   const remoteQuery = usesRuntimePathSearch ? query.trim() : ''
+  // Only a paired host applies the folder; elsewhere a new folder must not repeat the listing.
+  const hostScopePath = usesRuntimePathSearch && runtimeEnvironmentId ? scopePath : undefined
+  const hostHideDotfiles = usesRuntimePathSearch && runtimeEnvironmentId ? hideDotfiles : undefined
   const remoteQueryTooLarge = usesRuntimePathSearch && isQuickOpenRemoteQueryTooLarge(remoteQuery)
   const includeIgnored = useAppStoreKey(
     'settings',
@@ -126,23 +154,31 @@ export function useRuntimeFileListForWorktree({
     (settings) => settings?.followSymlinkedDirectories ?? false
   )
   const recentKey = JSON.stringify(recentPaths ?? [])
-  const listingKey = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}\n${refreshNonce}`
-  // Why: a capped listing can omit matches, so only then pay for a host scan per query.
-  const capped =
-    !usesRuntimePathSearch && cappedLocalListing?.key === listingKey ? whenCapped : undefined
+  const scope = `${worktreePath ?? ''}\n${operationOwnerKey}\n${excludeRequest.key}\n${includeIgnored}\n${followSymlinks}\n${activeTargetStatus ?? ''}`
+  const listingKey = `${scope}\n${refreshNonce}`
+  // Why: a capped listing can omit matches, so only then pay for a host scan per query; Refresh keeps it capped.
+  const capped = !usesRuntimePathSearch && cappedListing?.scope === scope ? whenCapped : undefined
   const hostNameFilter =
-    capped === 'filter-on-host' ? cappedNameFilter(cappedLocalListing, query) : ''
+    capped === 'filter-on-host' ? cappedNameFilter(cappedListing, listingKey, query) : ''
+  const cappedHostSearch = resolveCappedHostSearch(
+    enabled && (capped === 'search-host' || capped === 'search-local-host'),
+    isRemoteHost,
+    query
+  )
   const hostSearch = useCappedListingHostSearch({
-    query: enabled && capped === 'search-host' ? (query?.trim() ?? '') : '',
+    query: cappedHostSearch.query,
     listingKey,
+    worktreeId,
     worktreePath,
+    runtimeEnvironmentId,
+    connectionId,
     includeIgnored,
     followSymlinks,
     excludePaths: excludeRequest.paths
   })
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
-  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
+  const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}\n${hostScopePath ?? ''}\n${hostHideDotfiles ?? false}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
   // Hide results immediately on request-key changes, before passive effects start the replacement request.
   const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
   const startsRequest =
@@ -153,9 +189,20 @@ export function useRuntimeFileListForWorktree({
   // In the same render/effect gap, report upcoming-request loading instead of a false no-results state.
   const loading = loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
 
+  const { reloads, staleRef } = useStaleFileListReload({
+    enabled: reloadWhenStale && enabled && !usesRuntimePathSearch && !capped,
+    rootPath: worktreePath,
+    files: currentListing.files,
+    listed: currentListing !== NO_LISTING && !loading,
+    query
+  })
+  const startedReloadsRef = useRef(0)
   useEffect(() => {
+    // The request key stays the same, so the current rows stay until the new ones replace them.
+    const inBackground = startedReloadsRef.current !== reloads
+    startedReloadsRef.current = reloads
     if (!enabled) {
-      setCappedLocalListing(null)
+      setCappedListing(null)
       setLoadingRequest({ requestKey, loading: false })
       setListedOperationOwner({ kind: 'unresolved' })
       return
@@ -171,6 +218,7 @@ export function useRuntimeFileListForWorktree({
 
     let cancelled = false
     setLoadError(null)
+    setCappedListing((prev) => (prev?.scope === scope ? prev : null))
 
     if (usesRuntimePathSearch && remoteQueryTooLarge) {
       setListing(NO_LISTING)
@@ -179,7 +227,10 @@ export function useRuntimeFileListForWorktree({
       return
     }
 
-    setLoadingRequest({ requestKey, loading: true })
+    staleRef.current = false
+    if (!inBackground) {
+      setLoadingRequest({ requestKey, loading: true })
+    }
 
     const excludePaths = excludeRequest.paths.length > 0 ? excludeRequest.paths : undefined
     const requestToken = createBrowserUuid()
@@ -204,28 +255,28 @@ export function useRuntimeFileListForWorktree({
         ...(nameFilter ? { nameFilter } : {}),
         signal: requestAbortController.signal
       }).then((files) => ({
-        // A full caller-capped page may have more paths; surface possible truncation instead of silently calling it complete (#12547).
+        // A full caller-capped or byte-budget-near page may have more paths; surface possible truncation instead of silently calling it complete (#12547).
         files,
-        truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
+        truncated:
+          files.length >= QUICK_OPEN_LISTING_MAX_RESULTS ||
+          (isRemoteHost && isRemoteFileListingNearByteLimit(files))
       }))
     const request =
       usesRuntimePathSearch && remoteQuery.length > 0
-        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () => {
-            // Why: only the first search that runs after a Refresh click bypasses the legacy cache.
-            const refresh = refreshNonce !== consumedRefreshNonceRef.current
-            consumedRefreshNonceRef.current = refreshNonce
-            return searchRuntimeFilePaths(requestContext, {
+        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
+            searchRuntimeFilePaths(requestContext, {
               includeIgnored,
               ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
               followSymlinks,
               query: remoteQuery,
               limit: 32,
               excludePaths,
+              scopePath: hostScopePath,
+              hideDotfiles: hostHideDotfiles,
               ...(connectionId ? { requestToken } : {}),
-              refresh,
               signal: requestAbortController.signal
             })
-          })
+          )
         : hostNameFilter
           ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
               listFiles(hostNameFilter)
@@ -245,15 +296,15 @@ export function useRuntimeFileListForWorktree({
         }
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
+        // Why: a remote host whose workspace is on SSH answers `files.listAll` with `[]`; keep host search without marking empty folders truncated.
+        const mayNeedHostSearch = result.truncated || (isRemoteHost && result.files.length === 0)
         if (!usesRuntimePathSearch && !hostNameFilter) {
-          setCappedLocalListing((current) =>
-            nextCappedLocalListing(current, listingKey, result.truncated)
-          )
+          setCappedListing((prev) => nextCappedLocalListing(prev, scope, mayNeedHostSearch))
         }
         return mergeQuickOpenRecentCandidates({
           result,
           completeInventory:
-            !result.truncated &&
+            !mayNeedHostSearch &&
             !hostNameFilter &&
             (!usesRuntimePathSearch || remoteQuery.length === 0),
           candidatePaths: JSON.parse(recentKey),
@@ -278,11 +329,17 @@ export function useRuntimeFileListForWorktree({
         if (!cancelled) {
           setLoadingRequest({ requestKey, loading: false })
         }
-        if (!cancelled && hostNameFilter) {
+        if (!cancelled && inBackground) {
+          staleRef.current = true
+        } else if (!cancelled && hostNameFilter) {
           // Why: a failed host scan falls back to filtering the capped listing, not an error.
-          setCappedLocalListing((current) => current && { ...current, hostFilterFailed: true })
+          setCappedListing((current) => current && { ...current, failedListingKey: listingKey })
         } else if (!cancelled) {
           setListing(NO_LISTING)
+          if (isRemoteHost && whenCapped === 'search-host') {
+            // Why: a failed remote list still falls back to host search once the user types.
+            setCappedListing((prev) => nextCappedLocalListing(prev, scope, true))
+          }
           // Main's typed refusals (WslDistroStoppedError: …) arrive with their class name; drop it too.
           setLoadError(readIpcErrorDetail(error) ?? errorMessage(error))
         }
@@ -309,24 +366,38 @@ export function useRuntimeFileListForWorktree({
     requestKey,
     hostNameFilter,
     listingKey,
+    scope,
     runtimeEnvironmentId,
     target.canList,
     worktreeId,
     worktreePath,
     remoteQuery,
     remoteQueryTooLarge,
+    isRemoteHost,
     usesRuntimePathSearch,
-    refreshNonce
+    whenCapped,
+    refreshNonce,
+    reloads,
+    staleRef,
+    hostScopePath,
+    hostHideDotfiles
   ])
+
+  const visibleLoadError =
+    isRemoteHost && cappedHostSearch.query
+      ? currentListing.files.length === 0
+        ? (hostSearch.error ?? null)
+        : null
+      : loadError
 
   return {
     files: currentListing.files,
     loading: loading || connectionPending,
-    loadError,
-    truncated: hostSearch.truncated ?? currentListing.truncated,
+    loadError: visibleLoadError,
+    truncated: visibleLoadError ? false : (hostSearch.truncated ?? currentListing.truncated),
     hostSearch,
     recentError: currentListing.recentError,
     operationOwner: listedOperationOwner,
-    querySkipped: enabled && usesRuntimePathSearch && remoteQueryTooLarge
+    querySkipped: (enabled && remoteQueryTooLarge) || cappedHostSearch.skipped
   }
 }

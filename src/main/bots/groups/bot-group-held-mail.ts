@@ -1,17 +1,18 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { botGroupRoomMembers, type BotGroup } from '../../../shared/bots/groups/bot-group'
+import { botGroupRoomMembers, type BotGroup } from '#shared/bots/groups/bot-group'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   heldGroupMail,
   holdUnverifiedGroupMail,
   loadedBotGroups
 } from './bot-group-runtime-registry'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { isGroupStorageBusy } from './bot-group-write-retry'
 import { botGroupSessionMembershipCurrent } from './bot-group-session-access'
-import { pausedBotChatHoldsMail } from '../chats/bot-paused-mail'
+import { pausedBotOfChat } from '../chats/bot-paused-mail'
 
 const rechecking = new WeakSet<OrchestrationDb>()
 
@@ -20,8 +21,14 @@ export function groupMailHeld(
   sessionId: string,
   mailbox?: string
 ): boolean {
-  if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
-    return pausedBotChatHoldsMail(runtime, sessionId)
+  try {
+    if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
+      return pausedBotOfChat(runtime, sessionId) !== null
+    }
+  } catch (error) {
+    if (!isGroupStorageBusy(error)) {
+      throw error
+    }
   }
   holdGroupMailForRecheck(runtime, sessionId, mailbox)
   return true
@@ -52,7 +59,7 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
       if (
         isHostShuttingDown() ||
         db.isClosed ||
-        runtime.getExistingOrchestrationDbForReceipts() !== db ||
+        runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db ||
         !heldGroupMail.get(db)?.size
       ) {
         break
@@ -61,7 +68,7 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
       if (!groups || groups.db !== db) {
         continue
       }
-      if (!groups.runtime.bots.enabled()) {
+      if (!groups.runtime.parts.bots.records.enabled()) {
         break
       }
       for (const group of groups.store.list()) {
@@ -101,7 +108,7 @@ export function releaseVerifiedGroupMail(
   onFailure: (error: unknown) => void
 ): void {
   const held = heldGroupMail.get(groups.db)
-  if (!held?.size || !groups.runtime.bots.enabled()) {
+  if (!held?.size || !groups.runtime.parts.bots.records.enabled()) {
     return
   }
   for (const { sessionId, botId } of botGroupRoomMembers(group).flat()) {
@@ -110,10 +117,10 @@ export function releaseVerifiedGroupMail(
       continue
     }
     try {
-      const bot = groups.runtime.bots.list().find((bot) => bot.id === botId)
+      const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === botId)
       held.delete(sessionId)
-      if (bot && !bot.paused && !pausedBotChatHoldsMail(groups.runtime, sessionId)) {
-        groups.runtime.redriveVerifiedGroupMail(sessionId, handles)
+      if (bot && !pausedBotOfChat(groups.runtime, sessionId)) {
+        groups.runtime.parts.bots.redriveVerifiedGroupMail(sessionId, handles)
       }
     } catch (error) {
       held.set(sessionId, new Set([...handles, ...(held.get(sessionId) ?? [])]))

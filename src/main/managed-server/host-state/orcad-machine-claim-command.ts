@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   ORCAD_MACHINE_CLAIM_FILENAME,
@@ -10,10 +10,10 @@ import { dfAvailableKb } from './remote-filesystem-space'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 /** Claim arbiter under ~/.orca-remote when hard links cannot elect an owner. */
-export const ORCAD_MACHINE_CLAIM_ARBITER_DIRNAME = 'orcad-machine.arbiter'
+const ORCAD_MACHINE_CLAIM_ARBITER_DIRNAME = 'orcad-machine.arbiter'
 
-export const ORCAD_MACHINE_CLAIM_FAILED = 'CLAIM_FAILED'
-export const ORCAD_MACHINE_CLAIM_SPACE = 'CLAIM_SPACE'
+const ORCAD_MACHINE_CLAIM_FAILED = 'CLAIM_FAILED'
+const ORCAD_MACHINE_CLAIM_SPACE = 'CLAIM_SPACE'
 
 const CLAIM_STEP_TEXT = {
   mkdir: (base: string) => `could not create ${base}`,

@@ -1,7 +1,7 @@
 import type { AgentLaunchControls } from './agent-launch-controls'
 import { FailedStartPanes } from './failed-start-panes'
 import { MainPaneSplits } from './main-pane-splits'
-import { createDesktopTerminal } from './orca-runtime-create-terminal-desktop'
+import { createDesktopTerminal } from './create-desktop-terminal'
 import { PtyTerminalSplits } from './pty-terminal-splits'
 import type { SavedTerminalLaunchResults } from './saved-terminal-launch-results'
 import { SpawnedTerminals } from './spawned-terminals'
@@ -10,7 +10,7 @@ import { TerminalLaunchRecords } from './terminal-launch-records'
 import type { TerminalLaunches, TerminalLaunchesDeps } from './terminal-launches-contract'
 import { TerminalSpawnInputs } from './terminal-spawn-inputs'
 import { TerminalSplits } from './terminal-splits'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import { WindowTabStarts } from './window-tab-starts'
 
 export type TerminalStartControls = ReturnType<typeof createTerminalStartControls>
@@ -54,7 +54,7 @@ export function createTerminalStartControls(
     getPty: (ptyId) => records.ptysById.get(ptyId)
   })
 
-  const startParts: TerminalStartParts = {
+  const starts: TerminalStarts = {
     inputs: new TerminalSpawnInputs(
       {
         getWorkspaceSession,
@@ -69,20 +69,20 @@ export function createTerminalStartControls(
     launches: agentLaunches.preparation,
     paneStarts: records.paneStarts,
     spawned: spawnedTerminals,
+    launchRecords: new TerminalLaunchRecords(
+      {
+        nextTitleSequence: () => records.nextTitleObservationSequence(),
+        lastCommandFinishSequence: (ptyId) => records.lastCommandFinishSequence(ptyId),
+        setManagementTitle: (...args) => agents.setPtyManagementTitleFromObservedTitle(...args),
+        getSavedResult: (ptyId) => savedLaunchResults.get(ptyId),
+        saveResult: (ptyId, result) => savedLaunchResults.remember(ptyId, result)
+      },
+      records.terminalIdentity,
+      ptyHost.daemonLaunchNotes
+    ),
     identity: records.terminalIdentity,
     sessionTabs: tabs.ptyBackedSessionTabs
   }
-
-  const launchRecords = new TerminalLaunchRecords(
-    {
-      nextTitleSequence: () => records.nextTitleObservationSequence(),
-      setManagementTitle: (...args) => agents.setPtyManagementTitleFromObservedTitle(...args),
-      getSavedResult: (ptyId) => savedLaunchResults.get(ptyId),
-      saveResult: (ptyId, result) => savedLaunchResults.remember(ptyId, result)
-    },
-    records.terminalIdentity,
-    ptyHost.daemonLaunchNotes
-  )
 
   const terminalCreation = new TerminalCreation(
     {
@@ -95,12 +95,26 @@ export function createTerminalStartControls(
       handleForPaneSpawn: (paneKey) =>
         resume().sleptAgents.handleForSpawn(paneKey) ?? records.terminalHandles.create(),
       getWindowNotifier: (worktreeId) => window.windowNotifierFor(worktreeId),
+      isTabWindowStarting: (worktreeId, tabId) =>
+        window.windowOwnership.isTabWindowStarting(
+          catalog.resolveWorkspaceIdentity(worktreeId),
+          tabId
+        ),
       createInWindow: (opts, presentation) =>
-        createDesktopTerminal(host.service, opts, presentation)
+        createDesktopTerminal(
+          {
+            window,
+            catalog,
+            records,
+            launches: agentLaunches.preparation,
+            spawned: spawnedTerminals
+          },
+          opts,
+          presentation
+        )
     },
     {
-      ...startParts,
-      launchRecords,
+      ...starts,
       agentTeams: orchestration.claudeAgentTeams,
       agentLaunches: agentLaunches.agentTerminalLaunches,
       workspacesAwaitingAgentTab
@@ -136,7 +150,7 @@ export function createTerminalStartControls(
       getSessionHostIdsForTab,
       applyLayoutCommand
     },
-    startParts
+    starts
   )
 
   const ptyTerminalSplits = new PtyTerminalSplits(
@@ -150,7 +164,7 @@ export function createTerminalStartControls(
       watchLaunchComposer: (ptyId, agent) => startupPrompts.watchLaunchComposer(ptyId, agent)
     },
     {
-      ...startParts,
+      ...starts,
       splitSources: tabs.terminalSplitSources,
       pairedRendererTerminals: tabs.pairedRendererTerminals
     }

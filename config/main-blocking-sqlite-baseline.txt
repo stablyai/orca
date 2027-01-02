@@ -1,7 +1,6 @@
 # Legacy synchronous sqlite uses per file; counts may only go DOWN.
 # Worker/utility entries and modules only they import are exempt; anything event-loop code imports stays guarded.
 5 src/main/ai-vault-search/storage/session-search-message-rows.ts
-13 src/main/ai-vault-search/storage/session-search-schema.ts
 20 src/main/ai-vault/parse-cache/session-parse-cache-database.ts
 2 src/main/ai-vault/parse-cache/session-parse-cache-version-files.ts # once per scanner-child database open: probe and prune the few other-version cache files; not Electron main
 14 src/main/ai-vault/parse-cache/session-resume-points-table.ts # scanner child only: resume_points side table created at database open, read on a restart restore, written per grown >=8 MB Codex rollout, deleted with its row; not Electron main
@@ -11,7 +10,7 @@
 8 src/main/bots/items/bot-items-edits.ts
 2 src/main/bots/items/bot-items-linked-worker-print-reads.ts
 2 src/main/bots/items/bot-items-linked-worker-prints.ts
-17 src/main/bots/requests/bot-replaced-home-requests.ts
+15 src/main/bots/requests/bot-replaced-home-requests.ts
 13 src/main/bots/runs/bot-side-chat-active-runs.ts
 2 src/main/bots/work/bot-work-server-owned-worker-rows.ts
 5 src/main/browser-passwords/browser-password-chromium-import.ts
@@ -21,9 +20,10 @@
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts
 7 src/main/managed-data-accounts/credential-capture.ts
-19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
+17 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
-22 src/main/native-chat/agent-session-journal/database/journal-database.ts
+1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
+17 src/main/native-chat/agent-session-journal/database/journal-database.ts
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 5 src/main/native-chat/agent-session-journal/database/journal-retire-pending.ts # worker-only: retired-epoch pending table, triggers and settle, run on the journal SQL worker
 10 src/main/native-chat/agent-session-journal/durable-rows/journal-row-table.ts
@@ -46,7 +46,7 @@
 2 src/main/persistence/profile-state/automation-runs/profile-state-automation-runs.ts
 4 src/main/persistence/profile-state/database/profile-state-database-snapshot.ts
 5 src/main/persistence/profile-state/database/profile-state-database-validation.ts
-12 src/main/persistence/profile-state/database/profile-state-database.ts
+13 src/main/persistence/profile-state/database/profile-state-database.ts # +1: zero-row write probe on retry open after SQLITE_READONLY (never runs on healthy opens)
 3 src/main/persistence/profile-state/database/profile-state-read-snapshot.ts
 4 src/main/persistence/profile-state/database/profile-state-revision.ts
 3 src/main/persistence/profile-state/database/profile-state-write-transaction.ts
@@ -77,10 +77,11 @@
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
 16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
-32 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
-27 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
+25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+10 src/main/runtime/orchestration/db/bot-requests/bot-chat-share-store.ts # one small table, read by primary key, or whole when teammates change; written only when somebody shares a chat
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
@@ -95,9 +96,9 @@
 20 src/main/runtime/orchestration/db/dispatch-context/batch-worker-lineage.ts
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
-22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+24 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts # +2 one lookup each time a bot delete is planned, up to three per delete
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
-14 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
+12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-starters.ts
@@ -165,7 +166,7 @@
 20 src/main/runtime/orchestration/db/peer-runs/peer-run-store.ts
 6 src/main/runtime/orchestration/db/peer-runs/peer-worker-report-queries.ts
 2 src/main/runtime/orchestration/db/questions/question-states-read.ts
-19 src/main/runtime/orchestration/db/questions/question-threads.ts
+17 src/main/runtime/orchestration/db/questions/question-threads.ts
 2 src/main/runtime/orchestration/db/questions/readerless-run-questions.ts
 2 src/main/runtime/orchestration/db/questions/run-question-takers.ts
 2 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
@@ -173,7 +174,7 @@
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-progress.ts
 34 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
 4 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
-22 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
+20 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 26 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-start-answer.ts
@@ -256,7 +257,7 @@
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-pane-resources.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
 10 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
+15 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
 24 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts
@@ -342,6 +343,6 @@
 8 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 2 src/main/runtime/workspaces/removal/live-child-worker-refusal.ts
 23 src/main/sqlite/row-cache/keyed-json-row-cache.ts
-6 src/main/sqlite/sync-database.ts # +1: Bun-only one-shot read on open that creates a missing WAL -shm
+5 src/main/sqlite/sync-database.ts
 13 src/main/sqlite/versioned-cache-database.ts
-20 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
+20 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts

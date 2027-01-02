@@ -2,15 +2,15 @@
 
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type * as PaneStartStatuses from './pane-start-statuses'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { isLayoutCacheOracleError } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import type { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
+import type { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   RemoteLayoutSubscriptionPool,
   type LayoutStreamSubscription
 } from './remote-layout-subscription-pool'
-import type { RemotePaneHandleResolver } from './remote-pane-handles'
+import type { RemotePaneHandleResolver, RemoteGroupIds } from './remote-pane-handles'
 import {
   diffShownWorkspaceChanges,
   laidLayout,
@@ -34,7 +34,7 @@ export function freshStreamLayouts(
   )
 }
 
-export function reconcileWorkspaceLayoutStream(args: {
+function reconcileWorkspaceLayoutStream(args: {
   reproject: boolean
   hasStateWatcher: boolean
   liveRefs: ReadonlySet<string>
@@ -80,28 +80,43 @@ export function reconcileWorkspaceLayoutStream(args: {
     return
   }
   const workspaces = diffShownWorkspaceChanges(removed, changed)
-  const remoteWorkspaces = remotePool.projectChanges(
-    removed,
-    changed.keys(),
-    args.remoteDirty,
-    recheckAll,
-    phase
-  )
-  // A close can change only window-private records; the frame still carries it to the windows.
-  const closes = closedTabs.size > 0 ? closedTabs : undefined
-  if (workspaces.length === 0 && remoteWorkspaces.length === 0 && !closes) {
-    notifyLayoutStreamState(shown, fresh, `${phase}-empty`)
-    return
-  }
-  const seq = nextSeq()
-  if (args.localCount > 0) {
-    const frame = { type: 'records' as const, epoch, seq, workspaces }
-    deliverLocal(frame, closes)
-    if (workspaces.length > 0) {
-      notifyLayoutStreamState(shown, fresh, `${phase}-frame`, frame, before, !reproject)
+  const publish = (
+    remoteWorkspaces: ReturnType<RemoteLayoutSubscriptionPool['projectChanges']>
+  ) => {
+    // A close can change only window-private records; the frame still carries it to the windows.
+    const closes = closedTabs.size > 0 ? closedTabs : undefined
+    if (workspaces.length === 0 && remoteWorkspaces.length === 0 && !closes) {
+      notifyLayoutStreamState(shown, fresh, `${phase}-empty`)
+      return
     }
+    const seq = nextSeq()
+    if (args.localCount > 0) {
+      const frame = { type: 'records' as const, epoch, seq, workspaces }
+      deliverLocal(frame, closes)
+      if (workspaces.length > 0) {
+        notifyLayoutStreamState(shown, fresh, `${phase}-frame`, frame, before, !reproject)
+      }
+    }
+    remotePool.deliver(seq, remoteWorkspaces)
   }
-  remotePool.deliver(seq, remoteWorkspaces)
+  let remoteWorkspaces: ReturnType<RemoteLayoutSubscriptionPool['projectChanges']>
+  try {
+    remoteWorkspaces = remotePool.projectChanges(
+      removed,
+      changed.keys(),
+      args.remoteDirty,
+      recheckAll,
+      phase
+    )
+  } catch (error) {
+    // Local shown state already advanced. Deliver it even when remote projection fails.
+    publish([])
+    if (reproject) {
+      args.windowPool.flushPendingEditorDrafts()
+    }
+    throw error
+  }
+  publish(remoteWorkspaces)
 }
 
 /** Flush either a projection/live-title reconcile or a remote-handle-only pass, returning whether recheckAll must arm. */
@@ -144,6 +159,7 @@ export function runLayoutStreamFlushPass(args: {
     args.projection.forgetPartitions(true)
     args.remotePool.markRecheckAll()
     args.logFailure('projection', error)
+    args.remotePool.invalidate()
     return true
   }
 }
@@ -168,7 +184,7 @@ export function buildLocalLayoutSubscription(args: {
   }
 }
 
-export type LayoutStreamStore = ProjectionStore &
+type LayoutStreamStore = ProjectionStore &
   Pick<
     RuntimeStore,
     'onWorkspaceSessionWritten' | 'onWorkspaceSessionOperationEnded' | 'onStateWritten'
@@ -184,6 +200,7 @@ export type WorkspaceLayoutStreamDeps = PaneStartStatuses.PaneFactSources & {
     invalidate: (hostId: WorkspaceSessionPartitionId) => void
   ) => void
   remoteTerminalHandle?: RemotePaneHandleResolver
+  remoteGroupIds?: RemoteGroupIds
   isQuitting?: () => boolean
 }
 
@@ -194,6 +211,7 @@ export function createLayoutStreamPools(args: {
   store: () => ProjectionStore | null
   homeHostId: (key: string) => WorkspaceSessionPartitionId | null
   remoteTerminalHandle?: RemotePaneHandleResolver
+  remoteGroupIds?: RemoteGroupIds
   logFailure: (what: string, error: unknown) => void
 }): {
   windowPool: WindowLayoutSubscriptionPool
@@ -212,6 +230,7 @@ export function createLayoutStreamPools(args: {
     remotePool: new RemoteLayoutSubscriptionPool({
       epoch: args.epoch,
       resolver: args.remoteTerminalHandle,
+      groupIds: args.remoteGroupIds,
       getShownLayout: (key) => args.shown.get(key)?.layout,
       shownEntries: () => args.shown,
       keysForRef: (ref) => args.shown.keysFor(ref),

@@ -3,7 +3,7 @@ import { contentSnapshotId } from './content-snapshot-id'
 // Any catalog of opaque rows: the desktop's own worktree.ps rows or a paired server's.
 type Catalog = { worktrees: unknown[] }
 
-export type WorktreeCatalogSnapshotReply<Result extends Catalog> =
+type WorktreeCatalogSnapshotReply<Result extends Catalog> =
   | (Result & { snapshotId: string })
   | { unchanged: true; snapshotId: string }
   | (Omit<Result, 'worktrees'> & {
@@ -53,6 +53,14 @@ function cloneEnvelope(
     envelope[key] = cloned.value
   }
   return { ok: true, value: envelope }
+}
+
+/** A snoozed thread's time left differs on every read, while what it is on has not changed. */
+export function jsonWithoutCountdowns(value: unknown): string {
+  const json = JSON.stringify(value)
+  return json.includes('"snoozedForMs"')
+    ? JSON.stringify(value, (key, field: unknown) => (key === 'snoozedForMs' ? undefined : field))
+    : json
 }
 
 function sameEnvelope(result: Catalog, cachedEnvelope: Record<string, unknown>): boolean {
@@ -158,7 +166,7 @@ export class WorktreeCatalogRowHashes {
         }
         return last.hash
       }
-      const hash = contentSnapshotId(JSON.stringify(row))
+      const hash = contentSnapshotId(jsonWithoutCountdowns(row))
       const cloned = cloneForCache(row)
       if (cloned.ok) {
         cachedRows[index] = cloned.value

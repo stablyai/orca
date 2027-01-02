@@ -21,6 +21,7 @@ import {
   type ConnectorAsker
 } from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
+import { isTeamsChannelPlace } from './external-conversation-leave-eligibility'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
 import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
@@ -95,6 +96,11 @@ export class SlackMirror extends SlackMirrorLinks {
     asker: ConnectorAsker,
     fresh: boolean
   ): LinkedConversation | null {
+    if (linked?.link.source === 'teams') {
+      const next = { ...linked, link: { ...linked.link, teamsChannel: true as const } }
+      const adds = !linked.link.teamsChannel && isTeamsChannelPlace(asker.place)
+      return adds && this.write(linked, next.link) ? next : linked
+    }
     if (!linked || !fresh) {
       return linked
     }
@@ -143,7 +149,7 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
-   *  failed or dismissed. A restart ends the turn (its continuation is Orca's), so memory suffices. */
+   *  failed or dismissed. A continuation recovers its posts from the journal at its end. */
   turnPosted(sessionId: string): boolean {
     const posts = this.linkOfSession(sessionId)?.link.mirrorPosts ?? {}
     return [...(this.turnPosts.get(sessionId) ?? [])].some((itemId) => {
@@ -153,9 +159,11 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** The chat's turn ended: null when none of its messages posted, so its reply stays in Orca. */
-  turnEnded(sessionId: string): SlackMirrorTurn | null {
-    const posts = [...(this.turnPosts.get(sessionId) ?? [])]
-    this.turnPosts.delete(sessionId)
+  turnEnded(sessionId: string, continued?: string[]): SlackMirrorTurn | null {
+    const posts = continued ?? [...(this.turnPosts.get(sessionId) ?? [])]
+    if (!continued) {
+      this.turnPosts.delete(sessionId)
+    }
     if (posts.length === 0) {
       return null
     }

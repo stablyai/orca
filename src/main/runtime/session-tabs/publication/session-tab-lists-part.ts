@@ -18,6 +18,8 @@ import type { HostMobileTerminalTheme } from '../../session-lifecycle/projection
 import { mobileTerminalTabPaneKey } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import { editorOpenGroup } from '../layout/editor-open-group'
 import type { CallerTabLists } from '../person/caller-tab-lists'
+import { ClientReadRuns } from '../person/client-read-runs'
+import { ViewedHomeRow } from '../person/viewed-home-row'
 import { personTabListOf } from '../person/person-workspace-target'
 import { wirePageHolders } from '../person/tab-list-client-wiring'
 import { ClosedTabReopenStack } from '../reopen/closed-tab-reopen-stack'
@@ -43,6 +45,8 @@ export class SessionTabListsPart implements Lists {
   // Its occupant and inventory let a later frame name that inventory instead of resending every row.
   readonly acceptedWindowSnapshots: Lists['acceptedWindowSnapshots'] = new Map()
   readonly clientSessionTabSelections = new ClientSessionTabSelectionStore()
+  readonly readRuns: ClientReadRuns
+  readonly viewedHome: ViewedHomeRow
   // #7587: hidden renderer graph-sync can time out after a live PTY spawns.
   // In-flight mobile creates let the spawn publish main-side; ordinary renderer spawns must not.
   readonly pendingTerminalCreates: Lists['pendingTerminalCreates'] = new Map()
@@ -88,6 +92,10 @@ export class SessionTabListsPart implements Lists {
   private readonly wired: TabListCollaborators
 
   constructor(private readonly deps: SessionTabListsDeps) {
+    const statusRows = (paneKey: string) =>
+      deps.host.inputs.getAgentProviderSessionRowsForPane?.(paneKey) ?? []
+    this.readRuns = new ClientReadRuns(() => deps.bots.lookAround, statusRows)
+    this.viewedHome = new ViewedHomeRow(() => deps.host.store?.getBots() ?? [], statusRows)
     const titleAuthority = () => this.activeScopedTitleAuthority
     this.lists = new HeldTabLists(deps, {
       titleAuthority,
@@ -160,8 +168,8 @@ export class SessionTabListsPart implements Lists {
 
   // Lists main writes from its own layout.
 
-  mainSurfaces() {
-    return this.wired.mainOwned.surfaces()
+  mainSurfacesHost() {
+    return this.wired.mainOwned.surfacesHost()
   }
 
   withMainSurfaces(...[windowId, graph, republished]: ArgumentsOf<'withMainSurfaces'>) {
@@ -169,7 +177,7 @@ export class SessionTabListsPart implements Lists {
   }
 
   mainWritesSessionRows(worktreeId: string): boolean {
-    return this.mainSurfaces().writesRowsOf(worktreeId)
+    return this.deps.mainSurfaces.publisher().writesRowsOf(worktreeId)
   }
 
   captureMainOwnership(): (worktreeId: string) => boolean {
@@ -177,7 +185,7 @@ export class SessionTabListsPart implements Lists {
   }
 
   refreshMainOwnedRows(only?: Iterable<string>): void {
-    this.mainSurfaces().refreshOwnedRows(only)
+    this.deps.mainSurfaces.publisher().refreshOwnedRows(only)
   }
 
   readonly mainOwnedViewReported = (workspaces: Iterable<string>): void => {
@@ -290,14 +298,15 @@ export class SessionTabListsPart implements Lists {
   wireSessionTabLists(persisted: PersistedMobileClientTabSelections | undefined): void {
     wirePageHolders(this.deps)
     this.sessionTabListOwners.attach(persisted)
+    this.readRuns.restore(this.clientSessionTabSelections.serialize())
   }
 
   personTabListOf(person: TabPerson, worktreeId: string): string {
-    return personTabListOf(this.deps.host.store?.getBots?.() ?? [], worktreeId, person)
+    return personTabListOf(this.deps.host.store?.getBots() ?? [], worktreeId, person)
   }
 
   homeTabListOf(person: TabPerson, worktreeId: string) {
-    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots?.() ?? [])
+    return homeTabListOf(person, worktreeId, this.deps.host.store?.getBots() ?? [])
   }
 
   getStatusTabList(identity: Parameters<StatusTabListLookup['find']>[0]) {
@@ -321,6 +330,7 @@ export class SessionTabListsPart implements Lists {
   forgetClientNavigationState(clientNavigationId: string): void {
     this.clientSessionTabSelections.forgetClient(clientNavigationId)
     this.clientHostedPageReconciliation.forgetClient(clientNavigationId)
+    this.readRuns.forgetClient(clientNavigationId)
   }
 
   // Finding a tab, its workspace and its terminals.

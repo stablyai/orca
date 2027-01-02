@@ -1,13 +1,15 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
 import { createServer as createHttpServer, type IncomingMessage, type Server } from 'node:http'
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https'
-import { isIP } from 'node:net'
+import { isIP, type Socket } from 'node:net'
+import * as tls from 'node:tls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { PairedRuntimeConnection } from '../../remote-runtime/pairing/paired-runtime-connection'
 import { sendRemoteRuntimeRequestOnSocket } from '../../remote-runtime/requests/remote-runtime-request-socket'
 import { openRemoteRuntimeWebSocket } from '../../remote-runtime/requests/remote-runtime-request-websocket'
 import { subscribeRemoteRuntimeTransport } from '../../remote-runtime/requests/remote-runtime-subscription-transport'
+import { setSystemTrustFallback } from '../system-trust-fallback'
 import { listeningPort, startConnectProxy } from './connect-proxy.test-fixture'
 import {
   createEnvProxiedWebSocket,
@@ -96,19 +98,22 @@ async function startWsEchoServer(tlsHost?: string): Promise<{
   cert: string | undefined
   seenServerNames: string[]
   requests: IncomingMessage[]
+  connections: Socket[]
   close: () => Promise<void>
 }> {
+  const connections: Socket[] = []
   const seenServerNames: string[] = []
   const requests: IncomingMessage[] = []
-  const tls = tlsHost ? createSelfSignedCertForHost(tlsHost) : null
-  const server: Server | HttpsServer = tls ? createHttpsServer(tls) : createHttpServer()
-  if (tls) {
+  const pair = tlsHost ? createSelfSignedCertForHost(tlsHost) : null
+  const server: Server | HttpsServer = pair ? createHttpsServer(pair) : createHttpServer()
+  if (pair) {
     server.on('secureConnection', (tlsSocket: { servername?: string | false }) => {
       if (typeof tlsSocket.servername === 'string') {
         seenServerNames.push(tlsSocket.servername)
       }
     })
   }
+  server.on('connection', (socket: Socket) => connections.push(socket))
   const wss = new WebSocketServer({ server })
   wss.on('connection', (ws, req) => {
     requests.push(req)
@@ -117,9 +122,10 @@ async function startWsEchoServer(tlsHost?: string): Promise<{
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   return {
     port: listeningPort(server),
-    cert: tls?.cert,
+    cert: pair?.cert,
     seenServerNames,
     requests,
+    connections,
     close: async () => {
       for (const client of wss.clients) {
         client.terminate()
@@ -493,6 +499,44 @@ describe('env-proxy-websocket-agent', () => {
       })
     })
 
+  // Cancelling belongs to the system-certificate retry; seen as a proxy failure it would dial directly.
+  it.each([
+    ['desktop', false],
+    ['server with the system-certificate retry', true]
+  ])(
+    'leaves the route alone when a WebSocket closes while connecting, %s',
+    async (_host, retry) => {
+      const tlsServer = await startWsEchoServer('127.0.0.1')
+      cleanups.push(tlsServer.close)
+      const hanging = await startConnectProxy({ hang: true })
+      cleanups.push(hanging.close)
+      withProcessProxyEnv({})
+      const agent = raceAgent(hanging.port)
+      const dial = (): WebSocket => {
+        const ws = createEnvProxiedWebSocket(`wss://127.0.0.1:${tlsServer.port}/`, { agent })
+        ws.on('error', () => undefined)
+        cleanups.push(async () => ws.terminate())
+        return ws
+      }
+      const defaultCerts = tls.getCACertificates('default')
+      tls.setDefaultCACertificates([tlsServer.cert!])
+      cleanups.push(async () => tls.setDefaultCACertificates(defaultCerts))
+      if (retry) {
+        setSystemTrustFallback(() => undefined)
+      }
+
+      const closing = dial()
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(1))
+      const closed = new Promise((resolve) => closing.once('close', resolve))
+      closing.terminate()
+      await closed
+
+      dial()
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2))
+      expect(tlsServer.connections).toHaveLength(0)
+    }
+  )
+
   it(
     'direct wins over a hanging tunnel: the loser is closed and the proxy is dialled around, until a direct dial fails',
     async () => {
@@ -519,9 +563,10 @@ describe('env-proxy-websocket-agent', () => {
       expect(hanging.connects).toHaveLength(1)
 
       // A direct dial that fails clears the skip and tries the proxy in the same dial.
-      const unreachable = dial('wss://relay.test:443/v1/host/control')
+      // A closed loopback port fails without a DNS lookup, which can take seconds on CI.
+      const unreachable = dial('wss://127.0.0.1:1/v1/host/control')
       unreachable.on('error', () => {})
-      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2))
+      await vi.waitFor(() => expect(hanging.connects).toHaveLength(2), { timeout: 5_000 })
       unreachable.terminate()
       // And the next dial to the reachable host asks the proxy first again.
       const again = dial(reachable)

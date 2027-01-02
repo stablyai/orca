@@ -1,31 +1,21 @@
 // A server page's own details: Launch (name, command, arguments and environment) for a command
 // server, Connection (name, URL and headers) for an HTTP server. Edits stay unsaved until saved
 // explicitly or submitted with Enter, and never get clobbered by background refreshes while dirty.
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { BOT_TOOL_NAME_PATTERN } from '../../../../../shared/bot-tools'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  botToolDraftError,
-  botToolDraftInput,
-  draftFromServer,
-  type BotToolDraft
-} from '../../../../../shared/bots/tools/bot-tool-draft'
-import {
-  readMcpServerDetails,
-  updateMcpServer,
-  type McpServerDetails,
-  type McpServerView
-} from '@/runtime/mcp-servers/mcp-servers-client'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { BOT_TOOL_NAME_PATTERN } from '#shared/bot-tools'
+import { botToolDraftError, botToolDraftInput } from '#shared/bots/tools/bot-tool-draft'
+import { updateMcpServer, type McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { formatMcpLaunchArgs, parseMcpLaunchArgs } from './mcp-server-launch-args'
 import { mcpServerTitle } from './mcp-server-words'
+import { useMcpHeaderPrompt } from './use-mcp-header-prompt'
+import { useMcpServerDraft } from './use-mcp-server-draft'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
 import { McpLaunchField } from './McpServerRows'
 import { McpCommandDraftFields, McpConnectionDraftFields } from './McpServerDraftFields'
@@ -51,148 +41,42 @@ export function McpServerLaunchGroup({
   onSaved?: (updated: McpServerView) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [details, setDetails] = useState<McpServerDetails | null>(null)
-  const [draft, setDraft] = useState<BotToolDraft | null>(null)
-  const [argsLine, setArgsLine] = useState('')
-  const [revision, setRevision] = useState(0)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const dirtyRef = useRef(false)
-  const lastRevisionLoadedRef = useRef(-1)
-  const headersRef = useRef<HTMLDivElement>(null)
-  const handledPromptRef = useRef(0)
-  const [seededHeaderId, setSeededHeaderId] = useState<string | null>(null)
-  const { id } = server
-
-  useEffect(() => {
-    const explicitReload = revision !== lastRevisionLoadedRef.current
-    if (!explicitReload && dirtyRef.current) {
-      return
-    }
-    let live = true
-    setLoadError(null)
-    void readMcpServerDetails(target, id).then(
-      (read) => {
-        if (!live || (!explicitReload && dirtyRef.current)) {
-          return
-        }
-        lastRevisionLoadedRef.current = revision
-        setDetails(read)
-        const next = draftFromServer(read.server)
-        setDraft(next)
-        setArgsLine(
-          formatMcpLaunchArgs(
-            next.args.map((arg) => arg.value),
-            platform
-          ) ?? ''
-        )
-        setLoadError(null)
-        setLoading(false)
-      },
-      (error: unknown) => {
-        if (!live) {
-          return
-        }
-        setLoadError(botToolErrorMessage(error))
-        setLoading(false)
-      }
-    )
-    return () => {
-      live = false
-    }
-  }, [target, id, platform, revision, server.detail, server.name])
+  const {
+    details,
+    draft,
+    nextDraft,
+    setDraft,
+    argsLine,
+    setArgsLine,
+    argsFixed,
+    argsInvalid,
+    dirty,
+    loading,
+    loadError,
+    reload,
+    discard
+  } = useMcpServerDraft({ target, server, platform, readOnly })
+  const command = draft?.mode === 'command'
+  const { headersRef, seededHeaderId } = useMcpHeaderPrompt({
+    promptHeaderCount,
+    draft,
+    setDraft,
+    readOnly
+  })
 
   const groupTitle =
     server.transport === 'command'
       ? t('settings.mcpServers.launch.title', 'Launch')
       : t('settings.mcpServers.connection.title', 'Connection')
 
-  const savedSnapshot = useMemo(() => {
-    if (!details) {
-      return null
-    }
-    const savedDraft = draftFromServer(details.server)
-    const savedArgs =
-      savedDraft.mode === 'command'
-        ? (formatMcpLaunchArgs(
-            savedDraft.args.map((arg) => arg.value),
-            platform
-          ) ?? '')
-        : ''
-    return { inputJson: JSON.stringify(botToolDraftInput(savedDraft)), argsLine: savedArgs }
-  }, [details, platform])
-
-  const command = draft?.mode === 'command'
-  const args = useMemo(
-    () => (draft && command ? parseMcpLaunchArgs(argsLine, platform) : []),
-    [argsLine, command, draft, platform]
-  )
-  const argsFixed = Boolean(
-    draft &&
-    command &&
-    formatMcpLaunchArgs(
-      draft.args.map((arg) => arg.value),
-      platform
-    ) === null
-  )
-  const argsInvalid = Boolean(draft && command && !argsFixed && args === null)
-  const nextDraft = useMemo(() => {
-    if (!draft) {
-      return null
-    }
-    if (command && args && !argsFixed) {
-      return { ...draft, args: args.map((value, index) => ({ id: String(index), value })) }
-    }
-    return draft
-  }, [args, argsFixed, command, draft])
-
-  const dirty = useMemo(() => {
-    if (readOnly || !draft || !nextDraft || !savedSnapshot) {
-      return false
-    }
-    if (command && !argsFixed && argsLine !== savedSnapshot.argsLine) {
-      return true
-    }
-    return JSON.stringify(botToolDraftInput(nextDraft)) !== savedSnapshot.inputJson
-  }, [argsFixed, argsLine, command, draft, nextDraft, readOnly, savedSnapshot])
-  useEffect(() => {
-    dirtyRef.current = dirty
-  }, [dirty])
-  useEffect(() => {
-    if (
-      !promptHeaderCount ||
-      promptHeaderCount === handledPromptRef.current ||
-      !draft ||
-      command ||
-      readOnly
-    ) {
-      return
-    }
-    if (draft.headers.length === 0) {
-      // Seed a blank header and handle the prompt on the next run, once its input exists.
-      const rowId = createBrowserUuid()
-      setSeededHeaderId(rowId)
-      setDraft({ ...draft, headers: [{ id: rowId, key: '', value: '' }] })
-      return
-    }
-    handledPromptRef.current = promptHeaderCount
-    const raf = requestAnimationFrame(() => {
-      headersRef.current?.scrollIntoView({ block: 'nearest' })
-      const inputs = headersRef.current?.querySelectorAll<HTMLInputElement>('input')
-      const target = inputs ? Array.from(inputs).find((input) => !input.value) : undefined
-      ;(target ?? inputs?.[0])?.focus()
-    })
-    return () => cancelAnimationFrame(raf)
-  }, [command, draft, promptHeaderCount, readOnly])
-
-  if (!details || !draft || !nextDraft || !savedSnapshot) {
+  if (!details || !draft || !nextDraft) {
     return (
       <McpServerLaunchPlaceholder
         title={groupTitle}
         loading={loading}
         loadError={loadError}
-        onRetry={() => setRevision((value) => value + 1)}
+        onRetry={reload}
       />
     )
   }
@@ -210,17 +94,6 @@ export function McpServerLaunchGroup({
       ? botToolDraftError(nextDraft, platform, t, details)
       : null
 
-  const discard = (): void => {
-    const restored = draftFromServer(details.server)
-    setDraft(restored)
-    setArgsLine(
-      formatMcpLaunchArgs(
-        restored.args.map((arg) => arg.value),
-        platform
-      ) ?? ''
-    )
-  }
-
   const canSave = !saving && !argsInvalid && !untouchedSeededHeader && !validationError
   const save = (): void => {
     if (readOnly || !dirty || !canSave) {
@@ -232,11 +105,11 @@ export function McpServerLaunchGroup({
       return
     }
     setSaving(true)
-    void updateMcpServer(target, id, details.version, botToolDraftInput(nextDraft))
+    void updateMcpServer(target, server.id, details.version, botToolDraftInput(nextDraft))
       .then((updated) => {
         onSaved?.(updated)
         // Read the saved details back: saved values come back masked.
-        setRevision((value) => value + 1)
+        reload()
         return showMcpServerChangeToast(
           target,
           t('settings.mcpServers.toast.saved', '{{name}} saved', {
@@ -247,7 +120,7 @@ export function McpServerLaunchGroup({
       .catch((error: unknown) => {
         const stale = error instanceof RuntimeRpcCallError && error.code === 'mcp_server_stale'
         if (stale) {
-          setRevision((value) => value + 1)
+          reload()
         }
         toast.error(
           stale
@@ -267,6 +140,12 @@ export function McpServerLaunchGroup({
         onSubmit={(event) => {
           event.preventDefault()
           save()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && dirty) {
+            // Settings closes on an Escape nothing has handled.
+            event.preventDefault()
+          }
         }}
       >
         <fieldset disabled={readOnly || saving} className="space-y-3 py-4">

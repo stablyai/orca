@@ -1,8 +1,15 @@
 import {
-  isWslDistroRunning,
   noteWslDistrosRunning,
+  readWslDistroRunningState,
   wasWslDistroMayHaveStoppedSince
 } from './wsl-background-distro-gate'
+
+const listeners = new Set<(distro: string) => void>()
+
+export function onWslDistroActSucceeded(listener: (distro: string) => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
 
 /**
  * A user act begun at `actStartedAt` succeeded in `distro`, so work waiting for it runs. If the
@@ -11,8 +18,15 @@ import {
  */
 export function releaseWslDistroWorkAfterAct(distro: string, actStartedAt: number): void {
   if (wasWslDistroMayHaveStoppedSince(distro, actStartedAt)) {
-    void isWslDistroRunning(distro, { startedAfter: performance.now() })
+    // One failed list must not leave the work waiting for the next start.
+    void readWslDistroRunningState(distro, {
+      startedAfter: performance.now(),
+      retryUnverifiable: true
+    })
     return
+  }
+  for (const listener of listeners) {
+    listener(distro)
   }
   noteWslDistrosRunning([distro])
 }

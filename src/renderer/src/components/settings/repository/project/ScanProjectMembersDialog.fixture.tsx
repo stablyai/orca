@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type {
   NestedRepoCandidate,
   NestedRepoScanResult
-} from '../../../../../../shared/project/groups/project-group-types'
+} from '#shared/project/groups/project-group-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ScanProjectMembersDialog } from './ScanProjectMembersDialog'
 

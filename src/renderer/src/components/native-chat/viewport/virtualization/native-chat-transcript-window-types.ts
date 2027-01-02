@@ -6,7 +6,10 @@ import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 export type NativeChatTranscriptWindow = {
   newKeys: readonly string[] | null
   virtualItems: VirtualItem[]
+  visibleRange: { startIndex: number; endIndex: number } | null
   totalSize: number
+  /** Heights of the rows last committed by index; after a swap's render, still the outgoing chat's. */
+  committedRowSizes: () => { height: number; gap: number; sizes: ReadonlyMap<number, number> }
   scrollMargin: number
   sizerRef: (node: HTMLDivElement | null) => void
   measureRow: React.RefCallback<HTMLDivElement>
@@ -16,7 +19,6 @@ export type NativeChatTranscriptWindow = {
   isAlignPending: () => boolean
   /** A reader gesture releases the jump's target. */
   cancelAlign: () => void
-  releaseEndPin: () => void
   /** Pin through the virtualizer’s scroll owner to avoid competing writes; its last-row end includes trailing chrome. */
   scrollToEnd: () => void
   /** Restore a detached reader offset through the virtualizer's scroll owner. */

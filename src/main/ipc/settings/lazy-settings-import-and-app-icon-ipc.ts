@@ -2,19 +2,21 @@ import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
-const SETTINGS_IMPORT_CHANNELS = [
+export const SETTINGS_IMPORT_CHANNELS = [
   'settings:previewGhosttyImport',
   'settings:previewKittyImport',
   'settings:previewWarpThemeImport'
 ] as const
 
-const CUSTOM_APP_ICON_CHANNELS = [
+export const CUSTOM_APP_ICON_CHANNELS = [
   'appIcon:importCustom',
   'appIcon:readCustomPreview',
   'appIcon:removeCustom'
 ] as const
 
-export function registerLazySettingsImportAndAppIconHandlers(store: Store): void {
+export function registerLazySettingsImportAndAppIconHandlers(
+  store: Pick<Store, 'getSettings'>
+): void {
   for (const channel of SETTINGS_IMPORT_CHANNELS) {
     ipcMain.removeHandler(channel)
   }

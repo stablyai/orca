@@ -1,5 +1,5 @@
-import type { GitRemoteIdentity } from '../../shared/git/remotes/git-remote-identity'
-import type { NestedRepoScanOptions } from '../../shared/project/groups/project-group-types'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
+import type { NestedRepoScanOptions } from '#shared/project/groups/project-group-types'
 import {
   compileGlobSegment,
   compilePathSegments,

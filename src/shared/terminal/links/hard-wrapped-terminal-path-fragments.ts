@@ -1,6 +1,4 @@
 import { hasPathSeparator, ROOTED_PATH_START_PATTERN } from './terminal-file-link-detection-ranges'
-import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
-import type { TerminalLinkBufferLine } from './terminal-link-buffer'
 
 export type HardWrappedPathFragmentRow = {
   text: string
@@ -12,18 +10,17 @@ export type HardWrappedPathFragmentRow = {
 
 const HARD_WRAPPED_PATH_CHAR_SOURCE = String.raw`[\p{L}\p{N}\p{M}._~@%+=:,/\\()-]`
 // Why: `#` stays in `C#` folders like `LOCAL_PATH_FOLDER_MARK`, while anchors (`on.tsx#anchor`) still end a wrapped path.
-const HARD_WRAPPED_FOLDER_HASH_SOURCE = String.raw`(?<=[\\/][CFJQ])#(?=[\\/]|$)`
+const HARD_WRAPPED_FOLDER_HASH_SOURCE = String.raw`(?<=(?:^|[^\p{L}\p{N}\p{M}._-])[CFJQ])#(?=[\\/]|$)`
 const HARD_WRAPPED_FOLDER_HASH_STICKY = new RegExp(HARD_WRAPPED_FOLDER_HASH_SOURCE, 'uy')
 const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = new RegExp(
   `^(?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})+$`,
   'u'
 )
 const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
-  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
+  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|(?<![\p{L}\p{N}\p{M}._-])[CFJQ]#|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
-const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
@@ -36,11 +33,7 @@ function isFolderHashAt(text: string, index: number): boolean {
 
 // Give the folder hash lookbehind its missing characters without changing buffer columns.
 export function hardWrappedFragmentText(previous: string, text: string): string {
-  if (text[0] !== '#' && text[1] !== '#') {
-    return text
-  }
-  const fragment = previous.slice(text[0] === '#' ? -2 : -1) + text
-  return isFolderHashAt(fragment, 2) ? fragment : text
+  return /^[CFJQ]?#(?:[\\/]|$)/.test(text) ? previous.slice(text[0] === '#' ? -2 : -1) + text : text
 }
 
 function isHardWrappedPathCharAt(text: string, start: number, end: number): boolean {
@@ -109,7 +102,7 @@ export function isClosedPathWrapper(text: string): boolean {
   return true
 }
 
-function sliceHardWrappedPathFragmentRow(
+export function sliceHardWrappedPathFragmentRow(
   row: HardWrappedPathFragmentRow,
   startIndex: number,
   endIndex: number
@@ -154,21 +147,4 @@ export function getHardWrappedPathPrefix(
   return endIndex > offset && isHardWrappedPathContinuation(fragmentText.slice(0, endIndex))
     ? sliceHardWrappedPathFragmentRow(row, 0, endIndex - offset)
     : null
-}
-
-/** Extends a closing row's path prefix over a whole `#L10` fragment that directly follows it. */
-export function withHardWrappedLineHashFragment(
-  row: HardWrappedPathFragmentRow,
-  prefix: HardWrappedPathFragmentRow,
-  nextLine: TerminalLinkBufferLine | undefined
-): HardWrappedPathFragmentRow {
-  TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex = prefix.text.length
-  if (!TERMINAL_LINE_HASH_FRAGMENT_STICKY.test(row.text)) {
-    return prefix
-  }
-  const fragmentEnd = TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex
-  // Why: a fragment at the row end may go on in a soft-wrapped next row (`#L10` + `abc)`).
-  return fragmentEnd === row.text.length && nextLine?.isWrapped
-    ? prefix
-    : sliceHardWrappedPathFragmentRow(row, 0, fragmentEnd)
 }

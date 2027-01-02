@@ -2,9 +2,9 @@
 
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionJournalIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
@@ -43,6 +43,7 @@ export type LaunchTestSources = {
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'pinLaunchDirectory'> &
     Partial<Pick<AgentSessionRecordStore, 'selectWritableRecord' | 'requireWritableRecord'>>
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  awaitHostAccount?: StructuredAgentLaunchSources['awaitHostAccount']
   /** The base env; none is an empty one. */
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   resolveLaunchEnv?: (agent: string) => Record<string, string>
@@ -90,6 +91,7 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
       }
     },
     resolveWorkspacePath: deps.resolveWorkspacePath ?? (async (id) => `/repos/${id}`),
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment,
     resolveAgentEnvironment: async (agent) => ({
       ...(await resolveBaseEnvironment()),

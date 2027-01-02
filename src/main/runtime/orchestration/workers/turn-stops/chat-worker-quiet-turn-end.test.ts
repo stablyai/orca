@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { OPENCODE_REACTIVE_ACP_DIALECT } from '../../../../acp/acp-dialects/opencode-dialect'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AcpStructuredLane } from '../../../../acp/journal/acp-structured-lane'
 import type { ProviderTimelineEvent } from '../../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { providerTimelineSink } from '../../../../native-chat/agent-session-timeline/provider-timeline-plan'
@@ -13,6 +14,7 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { StructuredAgentSessionTurnCompletionFeed } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-turn-completion-feed'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
@@ -70,13 +72,14 @@ function createClock() {
 }
 
 afterEach(async () => {
+  vi.useRealTimers()
   setStructuredAgentSessionHost(null)
   for (const dispose of disposals.splice(0).toReversed()) {
     await dispose()
   }
 })
 
-async function startWorker() {
+function openDispatch(waitingForMail = false) {
   const db = new OrchestrationDb(':memory:')
   disposals.push(() => db.close())
   const run = db.runs.createRun({
@@ -89,7 +92,12 @@ async function startWorker() {
     db.tasks.createTask({ spec: 'work', runId: run.id }).id,
     formatOrcaSessionAddress(SESSION)
   )
-  const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => false }
+  const deps = { getDb: () => db, notify: () => {}, isWaitingForMail: () => waitingForMail }
+  return { db, run, dispatch, deps }
+}
+
+async function startWorker() {
+  const { db, run, dispatch, deps } = openDispatch()
   const clock = createClock()
   // A watch reads the running turn when it starts; only then can it tell how that turn ended.
   let watchReading = false
@@ -168,6 +176,7 @@ async function startWorker() {
   })
   disposals.push(() => lane.dispose())
 
+  let watchReadHeld = false
   const settle = async () => {
     lane.flush()
     await sink.written?.()
@@ -175,13 +184,17 @@ async function startWorker() {
     await eventually(async () => {
       const work = await rig.host.currentWork(SESSION)
       expect(turnRuns).toBe(work?.working())
-      expect(watchReading).toBe(false)
+      expect(watchReading).toBe(watchReadHeld)
     })
   }
   // The first status a chat is seen in is its baseline: a turn that ended before it is never reported.
   await settle()
   return {
+    journal: sessions.get(SESSION)!.journal,
     chatStatus: () => status,
+    holdWatchRead: (held: boolean) => {
+      watchReadHeld = held
+    },
     say: async (text: string, messageId: string) => {
       const update = {
         sessionUpdate: 'agent_message_chunk',
@@ -300,4 +313,128 @@ it('reports only the exit when the provider dies after an inferred end', async (
   expect(exited).toHaveLength(1)
   await worker.advance(30 * MINUTE)
   expect(worker.mail()).toEqual(exited)
+})
+
+it('keeps a silent turn end inferred when the initial running-turn lookup finishes or fails after the end', async () => {
+  for (const fail of [false, true]) {
+    const worker = await startWorker()
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const readRunningTurn = worker.journal.reads.runningTurn.bind(worker.journal.reads)
+    vi.spyOn(worker.journal.reads, 'runningTurn').mockImplementationOnce(async (options) => {
+      started.resolve()
+      const running = await readRunningTurn(options)
+      await release.promise
+      if (fail) {
+        throw new Error('reader start failed')
+      }
+      return running
+    })
+
+    worker.holdWatchRead(true)
+    await worker.say('Checking the result.', 'msg_1')
+    await started.promise
+    await worker.advance(20 * SECOND)
+    expect(worker.chatStatus()).toBe('idle')
+    expect(worker.mail()).toEqual([])
+
+    worker.holdWatchRead(false)
+    release.resolve()
+    await worker.advance(8 * MINUTE)
+    expect(worker.mail()).toEqual([])
+    await worker.advance(3 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+    await worker.advance(180 * MINUTE)
+    expect(worker.mail()).toEqual(['Worker has made no progress'])
+  }
+})
+
+// #93246: a prompt left out waits unseen, since nothing raises it again.
+it.each([false, true])('reports each approval of a burst once, mail wait %s', async (waiting) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const { db, run, deps } = openDispatch(waiting)
+  const location = {
+    executionHostId: 'local' as const,
+    workspaceId: 'workspace',
+    workspaceKind: 'git-worktree' as const,
+    wslDistro: null
+  }
+  const feed = new StructuredAgentSessionTurnCompletionFeed({
+    sessions: new Map([
+      [
+        SESSION,
+        {
+          journal: { cursor: () => ({ epoch: 'e', sequence: 0 }), isClosed: false },
+          params: { location }
+        }
+      ]
+    ]),
+    now: () => HOST_TEST_NOW,
+    reobserve: () => {},
+    readStatusState: async () => null,
+    readChildWork: () => undefined
+  })
+  disposals.push(() => feed.clear())
+  const approval = (title: string, state: 'pending' | 'resolved'): AgentJournalApprovalItem => ({
+    kind: 'approval',
+    title,
+    detail: null,
+    options: [
+      { id: 'allow', label: 'Allow', intent: 'allow_once' },
+      { id: 'deny', label: 'Deny', intent: 'reject_once' }
+    ],
+    resolution: { state, selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+  })
+  const reporter = chatWorkerTurnStopReporter(
+    deps,
+    undefined,
+    async (_sessionId, promptId) => ({
+      revision: 1,
+      body: approval(promptId, promptId === 'answered-in-read' ? 'resolved' : 'pending')
+    }),
+    () => () => {}
+  )
+  disposals.push(() => reporter.stop())
+  feed.subscribe({
+    id: 'turn-attention',
+    includePrompts: true,
+    includeRaisedTogether: true,
+    emit: (event) => void reporter.onTurnAttention(event, () => ({ status: 'attention' }))
+  })
+  const alerted: string[] = []
+  feed.subscribe({
+    id: 'notifications',
+    includePrompts: true,
+    userNotifications: true,
+    emit: (event) => void (event.type === 'prompt' && alerted.push(event.prompt.promptId))
+  })
+  const observe = (sequence: number, pendingPromptIds: string[]) =>
+    feed.observeProjection(SESSION, {
+      epoch: 'e',
+      sequence,
+      state: {
+        summary: { status: 'attention', latestPrompt: 'work' },
+        latestRequest: {
+          kind: 'turn',
+          id: 'turn',
+          turnState: 'running',
+          outcome: null,
+          settledAt: undefined
+        },
+        owesWork: true,
+        pendingPromptIds
+      }
+    })
+  const open = ['one', 'two', 'three', 'four', 'five']
+  observe(1, [])
+  observe(2, ['answered-in-hold', 'one', 'answered-in-read', ...open.slice(1)])
+  observe(3, ['one', 'answered-in-read', ...open.slice(1)])
+  await vi.advanceTimersByTimeAsync(SECOND)
+
+  const mail = db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+  expect(mail.map(({ subject }) => subject)).toEqual(
+    open.map(() => 'Worker is waiting for permission')
+  )
+  expect(mail.map(({ payload }) => JSON.parse(payload ?? '').approval.approvalId)).toEqual(open)
+  expect(alerted).toEqual(['one'])
 })

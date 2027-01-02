@@ -3,14 +3,16 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
+  assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree,
   materializeCompanionMembersForWorktree,
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
 
@@ -143,6 +145,161 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(() => git(webPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
     expect(() => git(docsPath, 'show-ref', '--verify', 'refs/heads/feat/x')).toThrow()
   })
+
+  // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
+  it('undoes a companion whose post-checkout hook fails, so the same name works next time', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [webPath, apiPath, docsPath] = ['web', 'api', 'docs'].map((name) => path.join(root, name))
+    await Promise.all([initRepo(webPath, {}), initRepo(apiPath, {}), initRepo(docsPath, {})])
+    const hookPath = path.join(apiPath, '.git', 'hooks', 'post-checkout')
+    await fs.mkdir(path.dirname(hookPath), { recursive: true })
+    await fs.writeFile(hookPath, '#!/bin/sh\necho "hook failed" >&2\nexit 1\n', { mode: 0o755 })
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'web')
+    git(webPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+    const materialize = () =>
+      materializeCompanionMembersForWorktree({
+        plan: {
+          projectId: 'proj',
+          anchor: member('web', webPath),
+          companions: [member('docs', docsPath), member('api', apiPath)]
+        },
+        taskRootPath: taskRoot,
+        anchorCheckoutPath: anchorCheckout,
+        branchName: 'feat/x'
+      })
+
+    await expect(materialize()).rejects.toThrow(/hook failed/)
+
+    expect(await fs.readdir(taskRoot)).toEqual(['web'])
+    for (const repoPath of [apiPath, docsPath]) {
+      expect(git(repoPath, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
+      expect(git(repoPath, 'branch', '--format=%(refname:short)')).toBe('main')
+    }
+    await fs.rm(hookPath)
+    await expect(materialize()).resolves.toMatchObject({ members: { length: 3 } })
+  }, 30_000)
+
+  // Runs dozens of real Git processes, which take over 5 s on a busy Windows machine.
+  it('keeps a branch that another process creates between the check and the add', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const [apiPath, upstreamPath, webPath] = ['api', 'web-upstream', 'web'].map((name) =>
+      path.join(root, name)
+    )
+    await Promise.all([initRepo(apiPath, {}), initRepo(upstreamPath, {})])
+    git(root, 'clone', upstreamPath, webPath)
+    // The base refresh runs after the branch check and before the add; its remote side makes the branch.
+    const racer = path.join(root, 'racer.sh').replaceAll('\\', '/')
+    await fs.writeFile(
+      racer,
+      `git -C "${webPath.replaceAll('\\', '/')}" branch --no-track feat/x refs/remotes/origin/main\nexit 1\n`
+    )
+    git(webPath, 'config', 'remote.origin.uploadpack', `sh "${racer}"`)
+    const taskRoot = path.join(root, 'task')
+    const anchorCheckout = path.join(taskRoot, 'api')
+    git(apiPath, 'worktree', 'add', '-b', 'feat/x', anchorCheckout)
+
+    await expect(
+      materializeCompanionMembersForWorktree({
+        plan: {
+          projectId: 'proj',
+          anchor: member('api', apiPath),
+          companions: [{ ...member('web', webPath), defaultBaseBranch: 'main' }]
+        },
+        taskRootPath: taskRoot,
+        anchorCheckoutPath: anchorCheckout,
+        branchName: 'feat/x',
+        refreshRemoteBase: true
+      })
+      // Git's own refusal, not Orca's earlier check.
+    ).rejects.toThrow(/a branch named 'feat\/x' already exists/)
+
+    expect(git(webPath, 'branch', '--list', '--format=%(refname:short)', 'feat/x')).toBe('feat/x')
+  }, 30_000)
+
+  it.each([
+    [undefined, 'develop'],
+    ['release/1', 'release/1']
+  ])(
+    'starts every repo from its chosen remote without a recorded default (base %s)',
+    async (defaultBaseBranch, startsFrom) => {
+      const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+      tempDirs.push(root)
+      const upstreamPath = path.join(root, 'upstream')
+      const webPath = path.join(root, 'web')
+      await initRepo(upstreamPath, {})
+      git(root, 'clone', upstreamPath, webPath)
+      for (const branch of ['release/1', 'develop']) {
+        git(upstreamPath, 'checkout', '-b', branch)
+        git(upstreamPath, 'commit', '--allow-empty', '-m', branch)
+      }
+      git(webPath, 'remote', 'add', 'upstream', upstreamPath)
+      git(webPath, 'fetch', 'upstream')
+      // Git 2.48 and later record it on fetch.
+      git(webPath, 'update-ref', '--no-deref', '-d', 'refs/remotes/upstream/HEAD')
+      const web = { ...member('web', webPath), defaultRemote: 'upstream', defaultBaseBranch }
+      const expected = git(upstreamPath, 'rev-parse', startsFrom)
+
+      const { anchorDefaultBase } = await taskFolderAnchorBases(webPath, web, {}, {})
+      expect(git(webPath, 'rev-parse', `${anchorDefaultBase}`)).toBe(expected)
+
+      const checkouts = path.join(root, 'task')
+      await fs.mkdir(checkouts)
+      await materializeCompanionMembersForWorktree({
+        plan: { projectId: 'proj', anchor: member('api', upstreamPath), companions: [web] },
+        taskRootPath: checkouts,
+        anchorCheckoutPath: upstreamPath,
+        branchName: 'feat/x'
+      })
+      expect(git(path.join(checkouts, 'web'), 'rev-parse', 'HEAD')).toBe(expected)
+    }
+  )
+
+  it('keeps a typed base that the chosen remote does not have', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const upstreamPath = path.join(root, 'upstream')
+    const webPath = path.join(root, 'web')
+    await initRepo(upstreamPath, {})
+    git(root, 'clone', upstreamPath, webPath)
+    git(webPath, 'remote', 'add', 'upstream', upstreamPath)
+    git(webPath, 'update-ref', 'refs/remotes/origin/feature/x', 'HEAD')
+    const web = { ...member('web', webPath), defaultRemote: 'upstream' }
+
+    expect(
+      await taskFolderAnchorBases(
+        webPath,
+        web,
+        { memberBaseBranches: { [web.memberId]: 'feature/x' } },
+        {}
+      )
+    ).toEqual({ anchorOverrideBase: 'feature/x' })
+  })
+
+  it('uses a bare local base only when the chosen remote is known to lack it', async () => {
+    const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-companion-')))
+    tempDirs.push(root)
+    const originPath = path.join(root, 'origin')
+    const webPath = path.join(root, 'web')
+    await initRepo(originPath, {})
+    git(root, 'clone', originPath, webPath)
+    git(webPath, 'branch', 'local-work')
+    const web = {
+      ...member('web', webPath),
+      defaultRemote: 'origin',
+      defaultBaseBranch: 'local-work'
+    }
+
+    expect(await taskFolderAnchorBases(webPath, web, {}, {})).toEqual({
+      anchorDefaultBase: 'local-work'
+    })
+    git(webPath, 'remote', 'set-url', 'origin', path.join(root, 'unreachable'))
+    expect(await taskFolderAnchorBases(webPath, web, {}, {})).toEqual({
+      anchorDefaultBase: 'origin/local-work'
+    })
+  })
 })
 
 describe('cleanupCompanionMembersForWorktree', () => {
@@ -152,7 +309,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
     const apiPath = path.join(root, 'api')
     const webPath = path.join(root, 'web')
     await Promise.all([initRepo(apiPath, {}), initRepo(webPath, {})])
-    const createWorkspace = async (branchName: string) => {
+    const createWorkspace = async (branchName: string, sourcePath = webPath) => {
       const taskRoot = path.join(root, 'tasks', branchName)
       const anchorCheckoutPath = path.join(taskRoot, 'api')
       git(apiPath, 'worktree', 'add', '-b', branchName, anchorCheckoutPath)
@@ -160,20 +317,25 @@ describe('cleanupCompanionMembersForWorktree', () => {
         plan: {
           projectId: 'proj',
           anchor: member('api', apiPath),
-          companions: [member('web', webPath)]
+          companions: [member('web', sourcePath)]
         },
         taskRootPath: taskRoot,
         anchorCheckoutPath,
         branchName
       })
+      const workspace = {
+        taskFolderRoot: taskRoot,
+        worktreeId: `api::${anchorCheckoutPath}`,
+        members,
+        anchorCheckoutPath
+      }
       return {
+        checkClean: () => assertCompanionMembersCleanForRemoval(workspace),
         companion: members[1],
         checkout: path.join(taskRoot, 'web'),
-        remove: (options: { force?: boolean; isRetry?: boolean } = {}) =>
+        remove: (options: { force?: boolean; isRetry?: boolean; deleteBranch?: boolean } = {}) =>
           cleanupCompanionMembersForWorktree({
-            taskFolderRoot: taskRoot,
-            members,
-            anchorCheckoutPath,
+            ...workspace,
             deleteBranch: true,
             ...options
           })
@@ -231,6 +393,50 @@ describe('cleanupCompanionMembersForWorktree', () => {
     )
   })
 
+  it('keeps a worktree that someone added inside an ignored folder of a companion', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkClean, checkout, remove } = await createWorkspace('holds-worktree')
+    await fs.writeFile(path.join(webPath, '.git', 'info', 'exclude'), '.worktrees/\n')
+    const worktreesDir = path.join(checkout, '.worktrees')
+    const nested = path.join(worktreesDir, 'agents', 'helper')
+    git(checkout, 'worktree', 'add', '-b', 'helper', nested)
+    const unsaved = path.join(nested, 'unsaved.txt')
+    await fs.writeFile(unsaved, 'only copy')
+    const refusal = `web contains another registered worktree: ${nested}`
+
+    await expect(checkClean()).rejects.toThrow(refusal)
+    await expect(remove({ force: true })).rejects.toThrow(refusal)
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Registered through a link, and unreadable at the moment.
+    const alias = `${checkout}-alias`
+    await fs.symlink(worktreesDir, alias, 'junction')
+    const registration = path.join(webPath, '.git', 'worktrees', 'helper', 'gitdir')
+    const registered = await fs.readFile(registration, 'utf8')
+    await fs.writeFile(registration, `${alias}/agents/helper/.git\n`)
+    await fs.chmod(worktreesDir, 0)
+    try {
+      await expect(remove({ force: true })).rejects.toThrow(
+        'web contains another registered worktree:'
+      )
+    } finally {
+      await fs.chmod(worktreesDir, 0o755)
+      await fs.writeFile(registration, registered)
+    }
+    expect(await fs.readFile(unsaved, 'utf8')).toBe('only copy')
+
+    // Neither an entry without its folder nor one moved outside with a link left behind is at risk.
+    const gone = path.join(checkout, '.worktrees', 'gone')
+    git(checkout, 'worktree', 'add', '-b', 'gone', gone)
+    await fs.rm(gone, { recursive: true })
+    const outside = `${checkout}-helper`
+    await fs.rename(nested, outside)
+    await fs.symlink(outside, nested, 'junction')
+    await remove({ force: true })
+    await expectRemoved(checkout)
+    expect(await fs.readFile(path.join(outside, 'unsaved.txt'), 'utf8')).toBe('only copy')
+  })
+
   it('keeps the checkout when Git refuses the branch, even forced, and saves it on retry', async () => {
     const { webPath, createWorkspace } = await createWorkspaces()
     const { checkout, remove } = await createWorkspace('locked')
@@ -264,5 +470,43 @@ describe('cleanupCompanionMembersForWorktree', () => {
     )
     expect(git(checkout, 'rev-parse', 'HEAD')).toBe(head)
     expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
+  })
+
+  it.each(['direct', 'linked'])(
+    'recognizes a companion removed through Git with a %s source',
+    async (kind) => {
+      const { webPath, createWorkspace } = await createWorkspaces()
+      const source = kind === 'linked' ? `${webPath}-link` : webPath
+      if (kind === 'linked') {
+        await fs.symlink(webPath, source, 'junction')
+      }
+      const { checkout, checkClean, remove } = await createWorkspace('retired', source)
+      git(webPath, 'worktree', 'remove', checkout)
+      await expect(checkClean()).rejects.toThrow('Could not verify git status')
+      git(webPath, 'branch', '-d', 'retired')
+      const before = git(webPath, 'worktree', 'list', '--porcelain')
+      await checkClean()
+      await remove({ deleteBranch: false })
+      expect(git(webPath, 'worktree', 'list', '--porcelain')).toBe(before)
+      expect(git(webPath, 'branch', '--format=%(refname:short)')).toBe('main')
+    }
+  )
+
+  it('refuses a stale registration until the source repository is deleted', async () => {
+    const { webPath, createWorkspace } = await createWorkspaces()
+    const { checkout, companion, checkClean, remove } = await createWorkspace('erased')
+    await fs.rm(checkout, { recursive: true })
+    const expectRefused = async () => {
+      await expect(checkClean()).rejects.toThrow('Could not verify git status')
+      await expect(remove()).rejects.toThrow('Missing companion checkout')
+    }
+
+    await expectRefused()
+    companion.sourcePath = path.join(path.dirname(webPath), 'unmounted-drive', 'web')
+    await expectRefused()
+    companion.sourcePath = webPath
+    await fs.rm(webPath, { recursive: true })
+    await checkClean()
+    await remove()
   })
 })

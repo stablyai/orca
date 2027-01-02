@@ -1,5 +1,5 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
-import type { NativeChatDirectiveBotCard } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { MobileMarkdownBotCardContext } from '../../../../components/markdown/blocks/mobile-markdown-bot-card-context'
 import {
   MobileBotQuestionAnsweringContext,

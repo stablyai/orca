@@ -1,5 +1,5 @@
 import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -17,11 +17,11 @@ import type { SessionFieldChangeScope } from './session-write-tab-changes'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   collectTeammateViewTabIds,
   isTeammateViewVisitKey
-} from '../../../../../shared/workspace-session/strip-teammate-view-session-entries'
+} from '#shared/workspace-session/strip-teammate-view-session-entries'
 import { withoutSecondaryDiscardedPatchFields } from './secondary-window-session-patch'
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,
@@ -48,6 +48,85 @@ export type WorkspaceSessionKeyedWrite = {
   removals?: Record<string, string[]>
 }
 
+type EntryWriter = {
+  set: (field: string, key: string, value: unknown) => void
+  remove: (field: string, key: string) => void
+}
+
+/** Null when a worktree has no tab list: only a full write can say that. */
+function sanitizedTabsOf(
+  snapshot: WorkspaceSessionSnapshot,
+  worktreeIds: ReadonlySet<string>
+): WorkspaceSessionState['tabsByWorktree'] | null {
+  const sanitized: WorkspaceSessionState['tabsByWorktree'] = {}
+  for (const worktreeId of worktreeIds) {
+    const tabs = snapshot.tabsByWorktree[worktreeId]
+    if (!tabs) {
+      return null
+    }
+    sanitized[worktreeId] = sanitizeTabs(tabs)
+  }
+  return sanitized
+}
+
+/** Copies the changed keys of a record field as they are; false when it needs a full write. */
+function copyWorktreeRecord(
+  snapshot: WorkspaceSessionSnapshot,
+  field: SessionRelevantField,
+  keys: ReadonlySet<string>,
+  entryWriter: EntryWriter
+): boolean {
+  const source = directWorktreeRecordOf(snapshot, field)
+  if (!source) {
+    return false
+  }
+  if (
+    (field === LAST_VISITED_KEYED_FIELD || field === DEFAULT_TABS_APPLIED_KEYED_FIELD) &&
+    Object.keys(source).length === 0
+  ) {
+    return false
+  }
+  for (const key of keys) {
+    if (field === LAST_VISITED_KEYED_FIELD && isTeammateViewVisitKey(key)) {
+      return false
+    }
+    if (!Object.hasOwn(source, key)) {
+      entryWriter.remove(field, key)
+    } else if (
+      field === ACTIVE_BROWSER_TAB_KEYED_FIELD &&
+      typeof source[key] === 'string' &&
+      isUnsavedBrowserTab(snapshot, key, source[key])
+    ) {
+      entryWriter.set(field, key, null)
+    } else {
+      entryWriter.set(field, key, source[key])
+    }
+  }
+  return true
+}
+
+function writeActiveTabTypes(
+  snapshot: WorkspaceSessionSnapshot,
+  worktreeIds: ReadonlySet<string>,
+  entryWriter: EntryWriter
+): void {
+  for (const wt of worktreeIds) {
+    if (!Object.hasOwn(snapshot.activeTabTypeByWorktree, wt)) {
+      entryWriter.remove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
+      continue
+    }
+    const tabType = snapshot.activeTabTypeByWorktree[wt]!
+    if (
+      tabType === 'editor' &&
+      !hasRestorableOpenFile(snapshot.openFiles, wt, snapshot.activeFileIdByWorktree[wt])
+    ) {
+      entryWriter.remove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
+    } else {
+      entryWriter.set(ACTIVE_TAB_TYPE_KEYED_FIELD, wt, tabType)
+    }
+  }
+}
+
 export function buildWorkspaceSessionKeyedWrite(
   snapshot: WorkspaceSessionSnapshot,
   scopes: ReadonlyMap<SessionRelevantField, SessionFieldChangeScope>,
@@ -60,11 +139,13 @@ export function buildWorkspaceSessionKeyedWrite(
   let activeTypeWorktrees: Set<string> | null = null
   let sanitizedTabs: WorkspaceSessionState['tabsByWorktree'] | undefined
 
-  const recordSet = (field: string, key: string, value: unknown): void => {
-    ;(entries[field] ??= {})[key] = value
-  }
-  const recordRemove = (field: string, key: string): void => {
-    ;(removals[field] ??= []).push(key)
+  const entryWriter: EntryWriter = {
+    set: (field, key, value) => {
+      ;(entries[field] ??= {})[key] = value
+    },
+    remove: (field, key) => {
+      ;(removals[field] ??= []).push(key)
+    }
   }
 
   for (const [field, scope] of scopes) {
@@ -77,13 +158,9 @@ export function buildWorkspaceSessionKeyedWrite(
       continue
     }
     if (field === TERMINAL_TITLE_SCOPE) {
-      const sanitized: WorkspaceSessionState['tabsByWorktree'] = {}
-      for (const worktreeId of scope) {
-        const tabs = snapshot.tabsByWorktree[worktreeId]
-        if (!tabs) {
-          return null
-        }
-        sanitized[worktreeId] = sanitizeTabs(tabs)
+      const sanitized = sanitizedTabsOf(snapshot, scope)
+      if (!sanitized) {
+        return null
       }
       sanitizedTabs = sanitized
       entries[field] = sanitized
@@ -108,9 +185,9 @@ export function buildWorkspaceSessionKeyedWrite(
         activeTypeWorktrees.add(wt)
         const fileId = snapshot.activeFileIdByWorktree[wt]
         if (fileId && hasRestorableOpenFile(snapshot.openFiles, wt, fileId)) {
-          recordSet(field, wt, fileId)
+          entryWriter.set(field, wt, fileId)
         } else {
-          recordRemove(field, wt)
+          entryWriter.remove(field, wt)
         }
       }
       continue
@@ -120,50 +197,13 @@ export function buildWorkspaceSessionKeyedWrite(
       scope.forEach((wt) => activeTypeWorktrees!.add(wt))
       continue
     }
-    const source = directWorktreeRecordOf(snapshot, field)
-    if (!source) {
+    if (!copyWorktreeRecord(snapshot, field, scope, entryWriter)) {
       return null
-    }
-    if (
-      (field === LAST_VISITED_KEYED_FIELD || field === DEFAULT_TABS_APPLIED_KEYED_FIELD) &&
-      Object.keys(source).length === 0
-    ) {
-      return null
-    }
-    for (const key of scope) {
-      if (field === LAST_VISITED_KEYED_FIELD && isTeammateViewVisitKey(key)) {
-        return null
-      }
-      if (!Object.hasOwn(source, key)) {
-        recordRemove(field, key)
-      } else if (
-        field === ACTIVE_BROWSER_TAB_KEYED_FIELD &&
-        typeof source[key] === 'string' &&
-        isUnsavedBrowserTab(snapshot, key, source[key])
-      ) {
-        recordSet(field, key, null)
-      } else {
-        recordSet(field, key, source[key])
-      }
     }
   }
 
   if (activeTypeWorktrees) {
-    for (const wt of activeTypeWorktrees) {
-      if (!Object.hasOwn(snapshot.activeTabTypeByWorktree, wt)) {
-        recordRemove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
-        continue
-      }
-      const tabType = snapshot.activeTabTypeByWorktree[wt]!
-      if (
-        tabType === 'editor' &&
-        !hasRestorableOpenFile(snapshot.openFiles, wt, snapshot.activeFileIdByWorktree[wt])
-      ) {
-        recordRemove(ACTIVE_TAB_TYPE_KEYED_FIELD, wt)
-      } else {
-        recordSet(ACTIVE_TAB_TYPE_KEYED_FIELD, wt, tabType)
-      }
-    }
+    writeActiveTabTypes(snapshot, activeTypeWorktrees, entryWriter)
   }
 
   let unifiedData: PersistedUnifiedTabSessionData | undefined

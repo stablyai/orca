@@ -62,8 +62,14 @@ export function useEmulatorPaneSession({
   const liveTargetRef = useRef<string | null>(prelaunchedState.liveTarget)
   /** Undoes a device switch while the host still runs the old device. */
   const undoSwitchRef = useRef<(() => void) | null>(null)
-  const { devices, setDevices, refreshDevices, deviceRefreshErrorRef, markDeviceBooted } =
-    useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
+  const {
+    devices,
+    listingDevices,
+    setDevices,
+    refreshDevices,
+    deviceRefreshErrorRef,
+    markDeviceBooted
+  } = useEmulatorDeviceInventory(worktreeId, mountedRef, setError)
   const suppressAutoAttachRef = useRef(requestedChoice !== null)
   const refreshStreamKey = useCallback(() => setStreamKey(String(Date.now())), [])
   const {
@@ -73,7 +79,7 @@ export function useEmulatorPaneSession({
     sendRotate,
     visualOrientation,
     resetVisualOrientation
-  } = useEmulatorPaneControls(worktreeId, refreshStreamKey)
+  } = useEmulatorPaneControls(worktreeId, session?.info?.deviceUdid, refreshStreamKey)
 
   const applySession = useCallback(
     (info: EmulatorPaneSession['info'], attached = true, list = devices, requested?: string) => {
@@ -302,6 +308,7 @@ export function useEmulatorPaneSession({
   return {
     ...view,
     devices,
+    listingDevices,
     selectedUdid,
     setSelectedUdid,
     loading,

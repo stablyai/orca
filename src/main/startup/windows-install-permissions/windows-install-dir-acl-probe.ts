@@ -1,20 +1,20 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { sanitizeCrashReportString } from '../../../shared/crash-reporting/crash-report-redaction'
-import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { loadWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon'
+import { loadWindowsSecurity } from '#shared/secure-storage/windows-security-addon'
 import type { WindowsDacl } from '@orca/windows-security'
 import {
   ACCESS_ALLOWED_ACE_TYPE,
   ACCESS_DENIED_ACE_TYPE,
   INHERIT_ONLY_ACE
-} from '../../../shared/secure-storage/windows-secure-dacl'
+} from '#shared/secure-storage/windows-secure-dacl'
 import { RESTRICTED_APP_PACKAGES_SID } from './windows-install-dir-package-acl-grant'
 
 /** Read-only evidence for electron/electron#51761: orphan package ACEs without either well-known package grant reproduced child-init 0x80000003. Either grant launched clean on Windows 10.0.26200/Electron 43.4.1; report restricted-grant presence separately. */
 
-export const WINDOWS_INSTALL_DIR_ACL_BREADCRUMB = 'windows_install_dir_acl'
+const WINDOWS_INSTALL_DIR_ACL_BREADCRUMB = 'windows_install_dir_acl'
 
 // Probe a shipped module too: directory DACL cannot establish per-file read access.
 const MODULE_SHORTLIST = ['ffmpeg.dll', 'libGLESv2.dll', 'libEGL.dll', 'icudtl.dat']
@@ -24,7 +24,7 @@ const PACKAGE_SID = /^S-1-15-2-[0-9-]+$/i
 /** ALL APPLICATION PACKAGES and ALL RESTRICTED APPLICATION PACKAGES. */
 const WELL_KNOWN_PACKAGE_SIDS = new Set(['S-1-15-2-1', RESTRICTED_APP_PACKAGES_SID])
 
-export type WindowsInstallDirAclProbeOptions = {
+type WindowsInstallDirAclProbeOptions = {
   platform?: NodeJS.Platform
   isServeMode?: boolean
   installDir?: string
@@ -86,8 +86,8 @@ function collectAclFacts(dacl: WindowsDacl | null): AclFacts | null {
 }
 
 function resolveTargets(installDir: string, fileExists: (path: string) => boolean): string[] {
-  const moduleFile = MODULE_SHORTLIST.map((name) => join(installDir, name)).find(fileExists)
-  return moduleFile ? [installDir, moduleFile] : [installDir]
+  const moduleFiles = MODULE_SHORTLIST.map((name) => join(installDir, name)).filter(fileExists)
+  return [installDir, ...moduleFiles]
 }
 
 function runProbe(options: WindowsInstallDirAclProbeOptions): void {

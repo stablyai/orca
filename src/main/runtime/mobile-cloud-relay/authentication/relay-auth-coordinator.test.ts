@@ -15,9 +15,12 @@ describe('RelayAuthCoordinator overlapping work', () => {
   it('renews through a reconcile that keeps the broker and refuses after a fence or account switch', async () => {
     let context = SIGNED_IN
     let finishRead = (): void => {}
-    let renew = (): Promise<RelayAccessTokenRefresh> => Promise.reject(new Error('not opened'))
+    let renew = (_rejected?: string): Promise<RelayAccessTokenRefresh> =>
+      Promise.reject(new Error('not opened'))
+    let rejectedToken: string | undefined
     const coordinator = new RelayAuthCoordinator({
-      readContext: async () => {
+      readContext: async (rejected) => {
+        rejectedToken = rejected
         const read = context
         await new Promise<void>((resolve) => (finishRead = resolve))
         return read
@@ -34,7 +37,9 @@ describe('RelayAuthCoordinator overlapping work', () => {
       expect(await coordinator.waitForReadiness(0)).toMatchObject({ ready: true })
     }
     const renewDuring = (overlap: () => void): Promise<RelayAccessTokenRefresh> => {
-      const renewal = renew()
+      const renewal = renew('refused')
+      // Dropped here, a slow clock keeps presenting an expired token.
+      expect(rejectedToken).toBe('refused')
       const finishRenewalRead = finishRead
       overlap()
       finishRenewalRead()
@@ -97,6 +102,36 @@ describe('RelayAuthCoordinator overlapping work', () => {
     } finally {
       coordinator.stop()
       publishSystemResume()
+      vi.useRealTimers()
+    }
+  })
+
+  it('goes on with the new team when a retry finds it changed, and stops for another account', async () => {
+    vi.useFakeTimers()
+    let identity = SIGNED_IN.identity
+    const opened: string[] = []
+    const coordinator = new RelayAuthCoordinator({
+      readContext: async () => ({ ...SIGNED_IN, identity }),
+      openBroker: async ({ context }) => {
+        opened.push(`${context.identity.userId}/${context.identity.organizationId}`)
+        throw new Error('relay_control_closed_1006')
+      },
+      onStatus: () => {},
+      random: () => 0.5
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      coordinator.reconcile()
+      await vi.advanceTimersByTimeAsync(0)
+      identity = { ...identity, organizationId: 'org-2' }
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(opened.slice(0, 2)).toEqual(['user/org', 'user/org-2'])
+      const before = opened.length
+      identity = { ...identity, userId: 'bob' }
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(opened).toHaveLength(before)
+    } finally {
+      coordinator.stop()
       vi.useRealTimers()
     }
   })

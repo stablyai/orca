@@ -1,6 +1,6 @@
 import { spawn as nodeSpawn } from 'node:child_process'
 
-export const MACOS_SYSTEM_SLEEP_ASSERTION_RETRY_MS = 30_000
+const MACOS_SYSTEM_SLEEP_ASSERTION_RETRY_MS = 30_000
 // Consecutive failures double the retry delay up to this many base delays.
 const MAX_RETRY_BACKOFF_FACTOR = 16
 

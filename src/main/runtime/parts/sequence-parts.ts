@@ -15,6 +15,7 @@ import type { WorkParts } from './work-parts'
 /** The long ordered flows that touch most other parts: output, exit, registration and the window graph. */
 export function createSequenceParts(
   {
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -60,6 +61,7 @@ export function createSequenceParts(
     layout,
     tabs,
     workers,
+    pruning: later.pruning,
     registry: later.registry
   })
   const pruning = new PtyPruningPart({
@@ -80,6 +82,7 @@ export function createSequenceParts(
     ingestion
   })
   const ending = new PtyEndingPart({
+    mainSurfaces,
     host,
     orchestration,
     records,
@@ -97,6 +100,7 @@ export function createSequenceParts(
     pruning
   })
   const registry = new PtyRegistryPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -120,6 +124,7 @@ export function createSequenceParts(
     ending
   })
   const graph = new WindowGraphPart({
+    mainSurfaces,
     window,
     host,
     orchestration,

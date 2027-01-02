@@ -1,4 +1,4 @@
-import type { OrchestrationMailMessage } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import type { OrchestrationMailMessage } from '#shared/agent-session/journal/agent-session-message-source'
 import type { MailSourceMessage } from './structured-mail-sender-evidence'
 
 /** Each message's sender by batch position, only where an address alone can't tell its senders apart. */
