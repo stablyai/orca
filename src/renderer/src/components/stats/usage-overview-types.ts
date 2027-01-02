@@ -2,24 +2,29 @@ import type {
   ClaudeUsageDailyPoint,
   ClaudeUsageScanState,
   ClaudeUsageSummary
-} from '../../../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   CodexUsageDailyPoint,
   CodexUsageScanState,
   CodexUsageSummary
-} from '../../../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type {
   OpenCodeUsageDailyPoint,
   OpenCodeUsageScanState,
   OpenCodeUsageSummary
-} from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import type {
   MuseUsageDailyPoint,
   MuseUsageScanState,
   MuseUsageSummary
-} from '../../../../shared/agent-usage/analytics/muse-usage-types'
+} from '#shared/agent-usage/analytics/muse-usage-types'
+import type {
+  GrokUsageDailyPoint,
+  GrokUsageScanState,
+  GrokUsageSummary
+} from '#shared/agent-usage/analytics/grok-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
+export type UsageProviderId = keyof UsageOverviewInput
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -52,6 +57,7 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
+  grokTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -102,5 +108,10 @@ export type UsageOverviewInput = {
     scanState: MuseUsageScanState | null
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
+  }
+  grok: {
+    scanState: GrokUsageScanState | null
+    summary: GrokUsageSummary | null
+    daily: GrokUsageDailyPoint[]
   }
 }

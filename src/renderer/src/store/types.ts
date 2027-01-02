@@ -19,9 +19,10 @@ import type { WorkspaceSpaceSlice } from './slices/workspace-cleanup/workspace-s
 import type {
   ClaudeUsageSlice,
   CodexUsageSlice,
+  GrokUsageSlice,
   MuseUsageSlice,
   OpenCodeUsageSlice
-} from './slices/usage/usage-provider-slice-contract'
+} from '@/store/slices/usage/usage-provider-slice-contract'
 import type { BrowserSlice } from './slices/browser/browser-slice-contract'
 import type { RateLimitSlice } from './slices/usage/rate-limits'
 import type { SshSlice } from './slices/ssh/create-ssh-slice'
@@ -76,6 +77,7 @@ export type AppState = RepoSlice &
   CodexUsageSlice &
   OpenCodeUsageSlice &
   MuseUsageSlice &
+  GrokUsageSlice &
   BrowserSlice &
   RateLimitSlice &
   SshSlice &

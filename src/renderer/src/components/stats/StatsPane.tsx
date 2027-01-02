@@ -4,6 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatCard } from './StatCard'
 import { ClaudeUsagePane } from './ClaudeUsagePane'
 import { CodexUsagePane } from './CodexUsagePane'
+import { GrokTokenUsagePane } from '@/components/stats/GrokTokenUsagePane'
 import { GrokUsagePane } from './GrokUsagePane'
 import { OpenCodeUsagePane } from './OpenCodeUsagePane'
 import { MuseUsagePane } from './MuseUsagePane'
@@ -128,6 +129,7 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
         <StatsPaneContent
           key={usageHostKey(host.target)}
           hostName={host.name}
+          isLocal={host.target.kind === 'local'}
           usageSupport={usageSupport}
           view={view}
         />
@@ -138,10 +140,12 @@ export function StatsPane({ host = LOCAL_STATS_HOST }: { host?: StatsHost }): Re
 
 function StatsPaneContent({
   hostName,
+  isLocal,
   usageSupport,
   view
 }: {
   hostName: string | null
+  isLocal: boolean
   usageSupport: StatsHostUsageSupport
   /** The store's view of this host; a new one (contact returned) reads it again. */
   view: number
@@ -152,12 +156,9 @@ function StatsPaneContent({
   const fetchStatsSummary = appStoreActions.fetchStatsSummary
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [activeUsageTab, setActiveUsageTab] = useState<UsageTab>('overview')
-  // Grok credits come from this computer's status bar, so a remote host has no Grok tab.
-  const usageOptions = hostName
-    ? USAGE_ANALYTICS_OPTIONS.filter((option) => option.id !== 'grok')
-    : USAGE_ANALYTICS_OPTIONS
   const activeUsageOption =
-    usageOptions.find((option) => option.id === activeUsageTab) ?? usageOptions[0]
+    USAGE_ANALYTICS_OPTIONS.find((option) => option.id === activeUsageTab) ??
+    USAGE_ANALYTICS_OPTIONS[0]
 
   useEffect(() => {
     recordFeatureInteraction('usage-tracking')
@@ -235,7 +236,7 @@ function StatsPaneContent({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-44">
-              {usageOptions.map((option) => (
+              {USAGE_ANALYTICS_OPTIONS.map((option) => (
                 <DropdownMenuItem key={option.id} onSelect={() => setActiveUsageTab(option.id)}>
                   <span className="flex min-w-0 items-center gap-2">
                     <UsageAnalyticsOptionIcon tab={option.id} />
@@ -271,7 +272,10 @@ function StatsPaneContent({
           ) : activeUsageTab === 'muse' ? (
             <MuseUsagePane />
           ) : (
-            <GrokUsagePane />
+            <div className="space-y-4">
+              {isLocal && <GrokUsagePane />}
+              <GrokTokenUsagePane />
+            </div>
           )}
         </div>
       </div>

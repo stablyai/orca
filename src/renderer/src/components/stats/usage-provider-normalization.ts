@@ -1,10 +1,21 @@
-import type { CodexUsageSummary } from '../../../../shared/agent-usage/analytics/codex-usage-types'
-import type { OpenCodeUsageSummary } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
-import type { MuseUsageSummary } from '../../../../shared/agent-usage/analytics/muse-usage-types'
-import { countActiveDays, getClaudeDailyTotal } from './usage-overview-daily-series'
+import type { CodexUsageSummary } from '#shared/agent-usage/analytics/codex-usage-types'
+import type { OpenCodeUsageSummary } from '#shared/agent-usage/analytics/opencode-usage-types'
+import type { MuseUsageSummary } from '#shared/agent-usage/analytics/muse-usage-types'
+import { formatUsageModelLabel, formatUsageProjectLabel } from '@/components/stats/usage-formatters'
+import { countActiveDays } from '@/components/stats/usage-overview-daily-series'
+import { getTotalTokens } from '@/components/stats/usage-token-total'
 import type { UsageOverviewInput, UsageProviderOverview } from './usage-overview-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+
+function countProviderActiveDays(input: UsageOverviewInput[keyof UsageOverviewInput]): number {
+  if (!input.scanState?.enabled) {
+    return 0
+  }
+  return countActiveDays(
+    input.daily.filter((entry) => getTotalTokens(entry) > 0).map((entry) => entry.day)
+  )
+}
 
 function getCodexNewInputTokens(summary: CodexUsageSummary | null): number {
   if (!summary) {
@@ -31,27 +42,21 @@ export function createClaudeProvider(
   input: UsageOverviewInput['claude'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
-  const dailyActiveDays = input.daily
-    .filter((entry) => getClaudeDailyTotal(entry) > 0)
-    .map((entry) => entry.day)
+  const summary = input.scanState?.enabled ? input.summary : null
   return {
     id: 'claude',
     label: t('auto.components.stats.usage.overview.model.544d6d4c16', 'Claude'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyClaudeData ?? input.scanState?.hasAnyClaudeData ?? false,
+    hasData:
+      summary?.hasAnyClaudeData ??
+      Boolean(input.scanState?.enabled && input.scanState.hasAnyClaudeData),
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
     activityLabel: 'turns',
     activityCount: summary?.turns ?? 0,
-    totalTokens: summary
-      ? summary.inputTokens +
-        summary.outputTokens +
-        summary.cacheReadTokens +
-        summary.cacheWriteTokens
-      : 0,
+    totalTokens: summary ? getTotalTokens(summary) : 0,
     newInputTokens: summary?.inputTokens ?? 0,
     outputTokens: summary?.outputTokens ?? 0,
     cacheTokens: summary ? summary.cacheReadTokens + summary.cacheWriteTokens : 0,
@@ -60,7 +65,7 @@ export function createClaudeProvider(
     hasPartialCost: summary?.hasUnpricedModels ?? false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
-    activeDays: countActiveDays(dailyActiveDays)
+    activeDays: countProviderActiveDays(input)
   }
 }
 
@@ -68,16 +73,15 @@ export function createCodexProvider(
   input: UsageOverviewInput['codex'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
-  const dailyActiveDays = input.daily
-    .filter((entry) => entry.totalTokens > 0)
-    .map((entry) => entry.day)
+  const summary = input.scanState?.enabled ? input.summary : null
   return {
     id: 'codex',
     label: t('auto.components.stats.usage.overview.model.eb220d193b', 'Codex'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyCodexData ?? input.scanState?.hasAnyCodexData ?? false,
+    hasData:
+      summary?.hasAnyCodexData ??
+      Boolean(input.scanState?.enabled && input.scanState.hasAnyCodexData),
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -92,7 +96,7 @@ export function createCodexProvider(
     hasPartialCost: summary?.hasUnpricedModels ?? false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
-    activeDays: countActiveDays(dailyActiveDays)
+    activeDays: countProviderActiveDays(input)
   }
 }
 
@@ -100,16 +104,15 @@ export function createOpenCodeProvider(
   input: UsageOverviewInput['opencode'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
-  const dailyActiveDays = input.daily
-    .filter((entry) => entry.totalTokens > 0)
-    .map((entry) => entry.day)
+  const summary = input.scanState?.enabled ? input.summary : null
   return {
     id: 'opencode',
     label: t('auto.components.stats.usage.overview.model.bc474051e5', 'OpenCode'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyOpenCodeData ?? input.scanState?.hasAnyOpenCodeData ?? false,
+    hasData:
+      summary?.hasAnyOpenCodeData ??
+      Boolean(input.scanState?.enabled && input.scanState.hasAnyOpenCodeData),
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -125,7 +128,7 @@ export function createOpenCodeProvider(
     hasPartialCost: false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
-    activeDays: countActiveDays(dailyActiveDays)
+    activeDays: countProviderActiveDays(input)
   }
 }
 
@@ -133,16 +136,15 @@ export function createMuseProvider(
   input: UsageOverviewInput['muse'],
   t: Translate = translate
 ): UsageProviderOverview {
-  const summary = input.summary
-  const dailyActiveDays = input.daily
-    .filter((entry) => entry.totalTokens > 0)
-    .map((entry) => entry.day)
+  const summary = input.scanState?.enabled ? input.summary : null
   return {
     id: 'muse',
     label: t('auto.lib.agent.catalog.muse_label', 'Muse'),
     enabled: input.scanState?.enabled ?? false,
     isScanning: input.scanState?.isScanning ?? false,
-    hasData: summary?.hasAnyMuseData ?? input.scanState?.hasAnyMuseData ?? false,
+    hasData:
+      summary?.hasAnyMuseData ??
+      Boolean(input.scanState?.enabled && input.scanState.hasAnyMuseData),
     lastScanCompletedAt: input.scanState?.lastScanCompletedAt ?? null,
     lastScanError: input.scanState?.lastScanError ?? null,
     sessions: summary?.sessions ?? 0,
@@ -158,6 +160,37 @@ export function createMuseProvider(
     hasPartialCost: false,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
-    activeDays: countActiveDays(dailyActiveDays)
+    activeDays: countProviderActiveDays(input)
+  }
+}
+
+export function createGrokProvider(
+  input: UsageOverviewInput['grok'],
+  t: Translate = translate
+): UsageProviderOverview {
+  const { scanState } = input
+  const summary = scanState?.enabled ? input.summary : null
+  const cacheTokens = summary ? summary.cachedInputTokens + summary.cacheCreationTokens : 0
+  return {
+    id: 'grok',
+    label: t('agentCliUpdate.grokProduct', 'Grok Build'),
+    enabled: scanState?.enabled ?? false,
+    isScanning: scanState?.isScanning ?? false,
+    hasData: summary?.hasAnyGrokData ?? false,
+    lastScanCompletedAt: scanState?.lastScanCompletedAt ?? null,
+    lastScanError: scanState?.lastScanError ?? null,
+    sessions: summary?.sessions ?? 0,
+    activityLabel: 'turns',
+    activityCount: summary?.events ?? 0,
+    totalTokens: summary?.totalTokens ?? 0,
+    newInputTokens: summary ? Math.max(0, summary.inputTokens - cacheTokens) : 0,
+    outputTokens: summary?.outputTokens ?? 0,
+    cacheTokens,
+    reasoningTokens: summary?.reasoningOutputTokens ?? 0,
+    estimatedCostUsd: null,
+    hasPartialCost: false,
+    topModel: summary?.topModel ? formatUsageModelLabel(summary.topModel) : null,
+    topProject: summary?.topProject ? formatUsageProjectLabel(summary.topProject) : null,
+    activeDays: countProviderActiveDays(input)
   }
 }

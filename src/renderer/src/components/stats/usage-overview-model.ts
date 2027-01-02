@@ -11,6 +11,7 @@ import type {
 import {
   createClaudeProvider,
   createCodexProvider,
+  createGrokProvider,
   createMuseProvider,
   createOpenCodeProvider
 } from './usage-provider-normalization'
@@ -21,7 +22,8 @@ export function buildUsageOverview(input: UsageOverviewInput, t?: Translate): Us
     createClaudeProvider(input.claude, t),
     createCodexProvider(input.codex, t),
     createOpenCodeProvider(input.opencode, t),
-    createMuseProvider(input.muse, t)
+    createMuseProvider(input.muse, t),
+    createGrokProvider(input.grok, t)
   ]
   const daily = buildDailyOverview(input)
   const bestDay =

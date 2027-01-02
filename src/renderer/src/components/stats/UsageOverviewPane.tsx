@@ -40,49 +40,57 @@ export function UsageOverviewPane(): React.JSX.Element {
   const museScanState = useAppStoreKey('museUsageScanState')
   const museSummary = useAppStoreKey('museUsageSummary')
   const museDaily = useAppStoreKey('museUsageDaily')
-  const observeClaudeUsage = appStoreActions.observeClaudeUsage
-  const observeCodexUsage = appStoreActions.observeCodexUsage
-  const observeOpenCodeUsage = appStoreActions.observeOpenCodeUsage
-  const observeMuseUsage = appStoreActions.observeMuseUsage
-  const refreshClaudeUsage = appStoreActions.refreshClaudeUsage
-  const refreshCodexUsage = appStoreActions.refreshCodexUsage
-  const refreshOpenCodeUsage = appStoreActions.refreshOpenCodeUsage
-  const refreshMuseUsage = appStoreActions.refreshMuseUsage
-  const enableClaudeUsage = appStoreActions.enableClaudeUsage
-  const enableCodexUsage = appStoreActions.enableCodexUsage
-  const enableOpenCodeUsage = appStoreActions.enableOpenCodeUsage
-  const enableMuseUsage = appStoreActions.enableMuseUsage
+  const grokFailure = useAppStoreKey('grokUsageFailure')
+  const grokScanState = useAppStoreKey('grokUsageScanState')
+  const grokSummary = useAppStoreKey('grokUsageSummary')
+  const grokDaily = useAppStoreKey('grokUsageDaily')
+  const setTracking = {
+    claude: appStoreActions.setClaudeUsageEnabled,
+    codex: appStoreActions.setCodexUsageEnabled,
+    opencode: appStoreActions.setOpenCodeUsageEnabled,
+    muse: appStoreActions.setMuseUsageEnabled,
+    grok: appStoreActions.setGrokUsageEnabled
+  }
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
-  useUsageObservation(observeClaudeUsage)
-  useUsageObservation(observeCodexUsage)
-  useUsageObservation(observeOpenCodeUsage)
-  useUsageObservation(observeMuseUsage)
+  useUsageObservation(appStoreActions.observeClaudeUsage)
+  useUsageObservation(appStoreActions.observeCodexUsage)
+  useUsageObservation(appStoreActions.observeOpenCodeUsage)
+  useUsageObservation(appStoreActions.observeMuseUsage)
+  useUsageObservation(appStoreActions.observeGrokUsage)
 
   const overview = useMemo(
     () =>
-      buildUsageOverview({
-        claude: {
-          scanState: claudeScanState,
-          summary: claudeSummary,
-          daily: claudeDaily
+      buildUsageOverview(
+        {
+          claude: {
+            scanState: claudeScanState,
+            summary: claudeSummary,
+            daily: claudeDaily
+          },
+          codex: {
+            scanState: codexScanState,
+            summary: codexSummary,
+            daily: codexDaily
+          },
+          opencode: {
+            scanState: openCodeScanState,
+            summary: openCodeSummary,
+            daily: openCodeDaily
+          },
+          muse: {
+            scanState: museScanState,
+            summary: museSummary,
+            daily: museDaily
+          },
+          grok: {
+            scanState: grokScanState,
+            summary: grokSummary,
+            daily: grokDaily
+          }
         },
-        codex: {
-          scanState: codexScanState,
-          summary: codexSummary,
-          daily: codexDaily
-        },
-        opencode: {
-          scanState: openCodeScanState,
-          summary: openCodeSummary,
-          daily: openCodeDaily
-        },
-        muse: {
-          scanState: museScanState,
-          summary: museSummary,
-          daily: museDaily
-        }
-      }),
+        t
+      ),
     [
       claudeDaily,
       claudeScanState,
@@ -90,6 +98,10 @@ export function UsageOverviewPane(): React.JSX.Element {
       codexDaily,
       codexScanState,
       codexSummary,
+      t,
+      grokDaily,
+      grokScanState,
+      grokSummary,
       museDaily,
       museScanState,
       museSummary,
@@ -105,7 +117,8 @@ export function UsageOverviewPane(): React.JSX.Element {
     { name: 'Claude', message: usageFailureMessage(claudeFailure, t) },
     { name: 'Codex', message: usageFailureMessage(codexFailure, t) },
     { name: 'OpenCode', message: usageFailureMessage(openCodeFailure, t) },
-    { name: 'Muse', message: usageFailureMessage(museFailure, t) }
+    { name: 'Muse', message: usageFailureMessage(museFailure, t) },
+    { name: 'Grok', message: usageFailureMessage(grokFailure, t) }
   ]
   const failureGroups = new Map<string, string[]>()
   for (const { name, message } of failures) {
@@ -117,31 +130,35 @@ export function UsageOverviewPane(): React.JSX.Element {
     claude: claudeScanState,
     codex: codexScanState,
     opencode: openCodeScanState,
-    muse: museScanState
+    muse: museScanState,
+    grok: grokScanState
   }
-  const allProvidersKnown = Object.values(knownProviders).every(Boolean)
+  const allProvidersKnown = [
+    claudeScanState ?? claudeFailure,
+    codexScanState ?? codexFailure,
+    openCodeScanState ?? openCodeFailure,
+    museScanState ?? museFailure,
+    grokScanState ?? grokFailure
+  ].every(Boolean)
   const canRefresh =
     overview.hasAnyEnabledProvider ||
     failureGroups.size > 0 ||
     Object.values(knownProviders).some((state) => !state)
 
   const handleRefresh = (): void => {
-    void Promise.all([
-      claudeScanState?.enabled || claudeFailure || !claudeScanState
-        ? refreshClaudeUsage()
-        : Promise.resolve(),
-      codexScanState?.enabled || codexFailure || !codexScanState
-        ? refreshCodexUsage()
-        : Promise.resolve(),
-      openCodeScanState?.enabled || openCodeFailure || !openCodeScanState
-        ? refreshOpenCodeUsage()
-        : Promise.resolve(),
-      museScanState?.enabled || museFailure || !museScanState
-        ? refreshMuseUsage()
-        : Promise.resolve()
-    ])
+    const requests = [
+      [claudeScanState, claudeFailure, appStoreActions.refreshClaudeUsage],
+      [codexScanState, codexFailure, appStoreActions.refreshCodexUsage],
+      [openCodeScanState, openCodeFailure, appStoreActions.refreshOpenCodeUsage],
+      [museScanState, museFailure, appStoreActions.refreshMuseUsage],
+      [grokScanState, grokFailure, appStoreActions.refreshGrokUsage]
+    ] as const
+    for (const [state, failure, refresh] of requests) {
+      if (!state || state.enabled || failure) {
+        void refresh()
+      }
+    }
   }
-
   return (
     <div className="space-y-4" data-testid="usage-overview-pane">
       <section className="@container rounded-lg border border-border/60 bg-card/30 p-4">
@@ -205,7 +222,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableClaudeUsage()
+                    void appStoreActions.enableClaudeUsage()
                   }}
                   disabled={!claudeScanState}
                 >
@@ -216,7 +233,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableCodexUsage()
+                    void appStoreActions.enableCodexUsage()
                   }}
                   disabled={!codexScanState}
                 >
@@ -227,7 +244,7 @@ export function UsageOverviewPane(): React.JSX.Element {
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableOpenCodeUsage()
+                    void appStoreActions.enableOpenCodeUsage()
                   }}
                   disabled={!openCodeScanState}
                 >
@@ -238,11 +255,22 @@ export function UsageOverviewPane(): React.JSX.Element {
                   size="sm"
                   onClick={() => {
                     recordFeatureInteraction('usage-tracking')
-                    void enableMuseUsage()
+                    void appStoreActions.enableMuseUsage()
                   }}
                   disabled={!museScanState}
                 >
                   {t('auto.components.stats.UsageOverviewPane.enableMuse', 'Enable Muse')}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    recordFeatureInteraction('usage-tracking')
+                    void appStoreActions.enableGrokUsage()
+                  }}
+                  disabled={!grokScanState}
+                >
+                  {t('auto.components.stats.UsageOverviewPane.enableGrok', 'Enable Grok')}
                 </Button>
               </div>
             </div>
@@ -276,7 +304,7 @@ export function UsageOverviewPane(): React.JSX.Element {
               <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5 text-sm text-muted-foreground">
                 {t(
                   'auto.components.stats.UsageOverviewPane.noLocalUsageYet',
-                  'No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.'
+                  'No token usage found for the current filters. Start a session with an enabled provider or adjust its filters.'
                 )}
               </div>
             ) : overview.hasAnyData ? (
@@ -321,17 +349,9 @@ export function UsageOverviewPane(): React.JSX.Element {
               provider={provider}
               totalTokens={overview.totalTokens}
               stateKnown={!!knownProviders[provider.id]}
-              onEnable={() => {
+              onEnabledChange={(enabled) => {
                 recordFeatureInteraction('usage-tracking')
-                if (provider.id === 'claude') {
-                  void enableClaudeUsage()
-                } else if (provider.id === 'codex') {
-                  void enableCodexUsage()
-                } else if (provider.id === 'opencode') {
-                  void enableOpenCodeUsage()
-                } else {
-                  void enableMuseUsage()
-                }
+                void setTracking[provider.id](enabled)
               }}
             />
           ))}

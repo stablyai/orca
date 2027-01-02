@@ -1155,6 +1155,10 @@
         }
       },
       "stats": {
+        "GrokTokenUsagePane": {
+          "recentSessions_one": "Showing the most recent Grok Build session in this scope.",
+          "recentSessions_other": "Showing the {{count}} most recent Grok Build sessions in this scope."
+        },
         "UsageOverviewPane": {
           "sessionCount_one": "{{formatted}} session",
           "sessionCount_other": "{{formatted}} sessions"

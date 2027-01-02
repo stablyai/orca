@@ -39,7 +39,10 @@ export function GrokUsagePane(): React.JSX.Element {
     openSettingsPage()
   }
 
-  const paneTitle = t('auto.components.stats.GrokUsagePane.g8h9i0j1k2', 'Grok usage')
+  const paneTitle = t(
+    'auto.components.stats.GrokUsagePane.g8h9i0j1k2',
+    'Grok subscription on this computer'
+  )
 
   if (!grokAuthConfigured) {
     return (
@@ -107,7 +110,7 @@ export function GrokUsagePane(): React.JSX.Element {
                   disabled={isFetching}
                   aria-label={t(
                     'auto.components.stats.GrokUsagePane.i0j1k2l3m4',
-                    'Refresh Grok usage'
+                    'Refresh Grok subscription credits'
                   )}
                 >
                   <RefreshCw className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />

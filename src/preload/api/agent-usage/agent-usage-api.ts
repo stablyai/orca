@@ -1,25 +1,29 @@
-import type { AccountUsageUpdate } from '../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
-import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { AccountUsageUpdate } from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import type { UsageReadingsSnapshot } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import type {
   BackendConnectionListener,
   BackendConnectionPurpose
-} from '../../../shared/backend/backend-service-constants'
+} from '#shared/backend/backend-service-constants'
 import type {
   ClaudeUsageBreakdownKind,
   ClaudeUsageSnapshot
-} from '../../../shared/agent-usage/analytics/claude-usage-types'
+} from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   CodexUsageBreakdownKind,
   CodexUsageSnapshot
-} from '../../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type {
   OpenCodeUsageBreakdownKind,
   OpenCodeUsageSnapshot
-} from '../../../shared/agent-usage/analytics/opencode-usage-types'
+} from '#shared/agent-usage/analytics/opencode-usage-types'
 import type {
   MuseUsageBreakdownKind,
   MuseUsageSnapshot
-} from '../../../shared/agent-usage/analytics/muse-usage-types'
+} from '#shared/agent-usage/analytics/muse-usage-types'
+import type {
+  GrokUsageBreakdownKind,
+  GrokUsageSnapshot
+} from '#shared/agent-usage/analytics/grok-usage-types'
 import type { ShownCodexResetOffer } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   AntigravityTargetUsageRead,
@@ -30,7 +34,7 @@ import type {
   TargetUsageReadProvider,
   RuntimeTargetUsageRead,
   ShownCodexResetResult
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 type UsageProviderSnapshot = {
   scanState: unknown
@@ -71,6 +75,8 @@ export type CodexUsageApi = UsageProviderApi<CodexUsageSnapshot, CodexUsageBreak
 export type OpenCodeUsageApi = UsageProviderApi<OpenCodeUsageSnapshot, OpenCodeUsageBreakdownKind>
 
 export type MuseUsageApi = UsageProviderApi<MuseUsageSnapshot, MuseUsageBreakdownKind>
+
+export type GrokUsageApi = UsageProviderApi<GrokUsageSnapshot, GrokUsageBreakdownKind>
 
 export type RateLimitsApi = {
   get: () => Promise<RateLimitState>

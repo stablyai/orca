@@ -1,6 +1,6 @@
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
-import { Button } from '../ui/button'
+import { Switch } from '@/components/ui/switch'
 import { formatCost, formatTokens } from './usage-formatters'
 import type {
   UsageHeatmapDay,
@@ -100,8 +100,17 @@ export function TokenMixBar({ overview }: { overview: UsageOverviewModel }): Rea
       className: 'bg-border'
     }
   ]
-  // Codex cached input is already part of input; use normalized new/cache buckets to avoid double-counting.
-  const mixTotal = segments.reduce((sum, segment) => sum + segment.value, 0)
+  // Older Grok turns may report only a total.
+  const classified = segments.reduce((sum, segment) => sum + segment.value, 0)
+  if (overview.totalTokens > classified) {
+    segments.push({
+      key: 'unclassified',
+      label: t('auto.components.stats.GrokTokenUsagePane.unclassified', 'Unclassified'),
+      value: overview.totalTokens - classified,
+      className: 'bg-muted-foreground/40'
+    })
+  }
+  const mixTotal = Math.max(overview.totalTokens, classified)
 
   return (
     <section className="rounded-lg border border-border/60 bg-card/40 p-4">
@@ -188,7 +197,7 @@ export function DailyIntensityGrid({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.stats.usage.overview.sections.recentCombinedActivity',
-              'Recent combined Claude, Codex, OpenCode, and Muse token activity.'
+              'Recent token activity across enabled providers.'
             )}
           </p>
         </div>
@@ -256,12 +265,12 @@ export function DailyIntensityGrid({
 export function ProviderUsageRow({
   provider,
   totalTokens,
-  onEnable,
+  onEnabledChange,
   stateKnown = true
 }: {
   provider: UsageProviderOverview
   totalTokens: number
-  onEnable: () => void
+  onEnabledChange: (enabled: boolean) => void
   stateKnown?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -288,11 +297,16 @@ export function ProviderUsageRow({
             {provider.topProject ? ` - ${provider.topProject}` : ''}
           </p>
         </div>
-        {!provider.enabled ? (
-          <Button variant="outline" size="xs" onClick={onEnable} disabled={!stateKnown}>
-            {t('auto.components.stats.usage.overview.sections.57d1448ef8', 'Enable')}
-          </Button>
-        ) : null}
+        <Switch
+          checked={provider.enabled}
+          disabled={!stateKnown}
+          onCheckedChange={onEnabledChange}
+          aria-label={t(
+            'auto.components.stats.usage.overview.sections.trackProvider',
+            'Track {{provider}} token usage',
+            { provider: provider.label }
+          )}
+        />
       </div>
 
       <div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
