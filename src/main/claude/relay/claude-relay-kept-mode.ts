@@ -33,6 +33,9 @@ const TOOLS_NOTE = 'tools='
 const TASK_STOPS_NOTE = 'task-stops'
 /** The note every launch now carries: Claude was not given the folder of all chats' attachments. */
 const ISOLATED_ATTACHMENTS_NOTE = 'isolated-attachments'
+/** The note every launch now carries: the chat registers Orca's plugin tool hook at initialize,
+ *  which an agent kept from an earlier build never did. */
+const PLUGIN_TOOL_HOOKS_NOTE = 'plugin-tool-hooks'
 
 /** The keep spec for a launch's arguments and MCP-set key, noting a launch that left the mode to
  *  Claude's settings, the servers it was given, whether it declared per-task stops, and that it
@@ -52,7 +55,8 @@ export function claudeRelayKeepFor(
     ...(flagged ? [] : [OWN_SETTINGS_NOTE]),
     ...(toolsKey ? [TOOLS_NOTE + toolsKey] : []),
     ...(perTaskStops ? [TASK_STOPS_NOTE] : []),
-    ISOLATED_ATTACHMENTS_NOTE
+    ISOLATED_ATTACHMENTS_NOTE,
+    PLUGIN_TOOL_HOOKS_NOTE
   ]
   return { ...CLAUDE_RELAY_KEEP, note: words.join(' ') }
 }
@@ -167,7 +171,8 @@ export async function claudeKeptLaunchOutgrown(
   const owed =
     appBound === true ||
     claudeKeptToolsOutgrown(child, key) ||
-    !noteWords(child).includes(ISOLATED_ATTACHMENTS_NOTE)
+    !noteWords(child).includes(ISOLATED_ATTACHMENTS_NOTE) ||
+    !noteWords(child).includes(PLUGIN_TOOL_HOOKS_NOTE)
   return async (toolsOutdated, owesWork) => {
     if (!owed && !toolsOutdated) {
       return child.replayAcked() ? undefined : false

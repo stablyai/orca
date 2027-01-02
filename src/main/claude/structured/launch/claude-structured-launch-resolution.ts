@@ -40,6 +40,7 @@ import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-probl
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
 import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { withClaudeChatPluginToolHooks } from '../../hooks/claude-chat-plugin-tool-hooks'
 import {
   claudeLastLaunchedHome,
   claudeLaunchResumesTranscript
@@ -274,6 +275,7 @@ export function claudeStructuredLaunchPart(
         delivered.servers.map((server) => server.name)
       )
     }
+    const sessionOptions = await claudeBotSessionOptions(basis, linked, delivered, flags)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -284,7 +286,12 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked, delivered, flags)),
+          ...sessionOptions,
+          hooks: withClaudeChatPluginToolHooks(
+            sessionOptions.hooks,
+            record.location.workspaceId,
+            basis.readOnly
+          ),
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             // Before the user's Arguments for Claude, so their own --thinking-display wins.
