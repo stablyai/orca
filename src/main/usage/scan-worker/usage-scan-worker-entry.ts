@@ -25,7 +25,6 @@ import type {
 import {
   canKeepUsageSourceCache,
   loadUsageSourceCache,
-  readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
   type UsageSourceCacheRef
@@ -137,15 +136,27 @@ async function runScan(
       }
     }
     case 'opencode': {
+      const previous = await loadUsageSourceCache<OpenCodeUsagePersistedDatabase>(
+        request.sourceCache
+      )
+      previous.sources = normalizeOpenCodeUsagePersistedDatabases(previous.sources, () => {
+        previous.unchangedGzip = undefined
+      })
       const result = await scanOpenCodeUsageDatabases(
         request.worktrees,
-        normalizeOpenCodeUsagePersistedDatabases(
-          await readUsageSourceCache<OpenCodeUsagePersistedDatabase>(request.sourceCache)
-        ),
+        previous.sources,
         onFilesScanned,
         request.accountDataDirs
       )
-      await persistSourceCache(request.sourceCache, result.processedDatabases)
+      if (
+        !(await canKeepUsageSourceCache(
+          request.sourceCache.path,
+          previous,
+          result.processedDatabases
+        ))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedDatabases)
+      }
       return {
         operation: 'scan',
         providerId: 'opencode',
