@@ -1,7 +1,7 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
-// Why: a polling precheck records a skipped row every tick, and any mail may add one; this share of the limit keeps those from evicting real runs.
+// Why: a polling precheck or a held Git lock repeats skipped rows, and any mail may add one; this share of the limit keeps those from evicting real runs.
 const MAX_FREQUENT_SKIPS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
@@ -53,7 +53,11 @@ export function pruneAutomationRuns(
       if (nonProtectedKept >= remaining) {
         break
       }
-      if (run.status === 'skipped_precheck' || run.errorCode === 'mailSenderNotConfirmed') {
+      if (
+        run.status === 'skipped_precheck' ||
+        run.errorCode === 'mailSenderNotConfirmed' ||
+        (run.status === 'skipped_unavailable' && run.retryableStartFailure === true)
+      ) {
         if (skippedKept >= MAX_FREQUENT_SKIPS_PER_AUTOMATION) {
           continue
         }

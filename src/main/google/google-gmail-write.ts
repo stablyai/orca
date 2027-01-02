@@ -1,34 +1,43 @@
 // Gmail writes for `orca gmail draft|send|archive|label|mark-read`. Mail is drafted first and sent
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   GmailDraftView,
   GmailModifyView,
   GmailSendView,
   GmailTrashDraftView
-} from '../../shared/google/google-write-types'
-import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+} from '#shared/google/google-write-types'
+import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '#shared/tool-output-limits'
+import {
+  GoogleToolError,
+  parseGoogleJson,
+  type GoogleApi,
+  type GoogleWrite
+} from './google-api-client'
 import {
   composeForward,
   composeNew,
   composeReply,
   composeRevision,
+  revisionMail,
   type GmailDraftArgs
 } from './google-gmail-draft-compose'
-import { header, MessageSchema, type Message } from './google-gmail-message'
+import { attachmentsOf, header, MessageSchema, type Message } from './google-gmail-message'
 import { GMAIL, GMAIL_CALLS_AT_ONCE } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
-import { splitAddresses } from '../../shared/google/email-address-list'
-import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
-import { buildMimeMessage } from './gmail-mime-message'
+import { splitAddresses } from '#shared/google/email-address-list'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { buildMimeMessage, reviseMimeHeaders } from './gmail-mime-message'
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
 const DraftSchema = lazyZodSchema(() => z.object({ id: z.string(), message: MessageSchema }))
+const RawDraftSchema = lazyZodSchema(() =>
+  z.object({ message: z.object({ id: z.string(), raw: z.string().min(1) }) })
+)
 const SentSchema = lazyZodSchema(() => z.object({ id: z.string(), threadId: z.string() }))
 const LabelSchema = lazyZodSchema(() =>
   z.object({ id: z.string(), name: z.string(), type: z.string().optional() })
@@ -47,22 +56,34 @@ function parseDraftRef(ref: string): string {
   return id
 }
 
-function multipartUpload(metadata: unknown, raw: string): { body: string; contentType: string } {
+function draftUpload(
+  draftId: string | undefined,
+  threadId: string | undefined,
+  mime: Buffer
+): GoogleWrite {
   const boundary = `orca-${randomBytes(12).toString('hex')}`
+  const metadata = {
+    ...(draftId ? { id: draftId } : {}),
+    message: threadId ? { threadId } : {}
+  }
+  const head = [
+    `--${boundary}`,
+    'Content-Type: application/json; charset=UTF-8',
+    '',
+    JSON.stringify(metadata),
+    `--${boundary}`,
+    'Content-Type: message/rfc822',
+    '',
+    ''
+  ].join('\r\n')
   return {
-    contentType: `multipart/related; boundary=${boundary}`,
-    body: [
-      `--${boundary}`,
-      'Content-Type: application/json; charset=UTF-8',
-      '',
-      JSON.stringify(metadata),
-      `--${boundary}`,
-      'Content-Type: message/rfc822',
-      '',
-      raw,
-      `--${boundary}--`,
-      ''
-    ].join('\r\n')
+    method: draftId ? 'PUT' : 'POST',
+    url: `${UPLOAD}/drafts${draftId ? `/${draftId}` : ''}?uploadType=multipart`,
+    raw: {
+      contentType: `multipart/related; boundary=${boundary}`,
+      // Bytes, not text: a saved draft's MIME may hold content that is not UTF-8.
+      body: Buffer.concat([Buffer.from(head), mime, Buffer.from(`\r\n--${boundary}--\r\n`)])
+    }
   }
 }
 
@@ -84,6 +105,44 @@ async function readDraft(api: GoogleApi, id: string, format: 'full' | 'metadata'
   return draft
 }
 
+type PreparedDraft = {
+  write: GoogleWrite
+  view: Pick<
+    GmailDraftView,
+    'to' | 'cc' | 'bcc' | 'subject' | 'attachments' | 'kind' | 'answersSpam'
+  >
+}
+
+async function prepareHeaderRevision(
+  api: GoogleApi,
+  args: GmailDraftArgs,
+  draftId: string,
+  existing: Message
+): Promise<PreparedDraft> {
+  const { message } = await api.get(
+    'gmail',
+    `${GMAIL}/drafts/${draftId}?format=raw`,
+    parseGoogleJson(RawDraftSchema)
+  )
+  // Gmail gives a draft a new message ID on each revision; the raw read is the later one.
+  const current =
+    message.id === existing.id ? existing : (await readDraft(api, draftId, 'full')).message
+  if (current.id !== message.id) {
+    throw new GoogleToolError(
+      'The draft changed during this command; nothing was saved. Try again.'
+    )
+  }
+  const mail = revisionMail(args, current)
+  return {
+    write: draftUpload(draftId, current.threadId, reviseMimeHeaders(message.raw, args, mail.bcc)),
+    view: {
+      ...mail,
+      kind: header(current, 'In-Reply-To') ? 'reply' : 'new',
+      attachments: attachmentsOf(current).map((file) => file.name)
+    }
+  }
+}
+
 /** Saves a new draft, or revises one with --draft; never sends. */
 export async function saveGmailDraft(
   api: GoogleApi,
@@ -102,8 +161,30 @@ export async function saveGmailDraft(
     )
   }
   const existing = draftId ? await readDraft(api, draftId, 'full') : null
+  const prepared =
+    draftId && existing && args.body === undefined && args.attachments.length === 0
+      ? await prepareHeaderRevision(api, args, draftId, existing.message)
+      : await prepareDraftUpload(api, args, draftId, existing?.message)
+  const saved = await api.send('gmail', prepared.write, parseGoogleJson(DraftSchema))
+  return {
+    ...prepared.view,
+    account: api.email,
+    ref: `gmail:draft:${saved.id}`,
+    messageRef: `gmail:msg:${saved.message.id}`,
+    threadRef: `gmail:thread:${saved.message.threadId}`,
+    updated: draftId !== undefined,
+    link: draftLink(api.email, saved.message.id)
+  }
+}
+
+async function prepareDraftUpload(
+  api: GoogleApi,
+  args: GmailDraftArgs,
+  draftId: string | undefined,
+  existing: Message | undefined
+): Promise<PreparedDraft> {
   const composed = existing
-    ? await composeRevision(api, args, existing.message)
+    ? await composeRevision(api, args, existing)
     : args.replyTo
       ? await composeReply(api, args)
       : args.forward
@@ -120,34 +201,17 @@ export async function saveGmailDraft(
     )
   }
   const mime = { ...composed.mime, attachments }
-  const metadata = {
-    ...(draftId ? { id: draftId } : {}),
-    message: composed.threadId ? { threadId: composed.threadId } : {}
-  }
-  const upload = multipartUpload(metadata, buildMimeMessage(mime))
-  const saved = await api.send(
-    'gmail',
-    {
-      method: draftId ? 'PUT' : 'POST',
-      url: `${UPLOAD}/drafts${draftId ? `/${draftId}` : ''}?uploadType=multipart`,
-      raw: upload
-    },
-    parseGoogleJson(DraftSchema)
-  )
   return {
-    account: api.email,
-    ref: `gmail:draft:${saved.id}`,
-    messageRef: `gmail:msg:${saved.message.id}`,
-    threadRef: `gmail:thread:${saved.message.threadId}`,
-    to: mime.to,
-    cc: mime.cc,
-    bcc: mime.bcc,
-    subject: mime.subject,
-    kind: composed.kind,
-    updated: draftId !== undefined,
-    ...(composed.answersSpam ? { answersSpam: true } : {}),
-    attachments: attachments.map((file) => file.name),
-    link: draftLink(api.email, saved.message.id)
+    write: draftUpload(draftId, composed.threadId, Buffer.from(buildMimeMessage(mime))),
+    view: {
+      to: mime.to,
+      cc: mime.cc,
+      bcc: mime.bcc,
+      subject: mime.subject,
+      kind: composed.kind,
+      ...(composed.answersSpam ? { answersSpam: true } : {}),
+      attachments: attachments.map((file) => file.name)
+    }
   }
 }
 

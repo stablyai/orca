@@ -1,8 +1,11 @@
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 
 // The tab-map transition seam (store/keyed-record-transitions.ts) only works if its writers annotate and its
 // consumers enumerate whole maps only on named cold paths; this pins both for the repaired modules, nothing wider.
@@ -84,6 +87,7 @@ export const WRITERS = [
   'src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-sync.ts',
   'src/renderer/src/store/slices/browser/pages/browser-page-state-actions.ts',
   'src/renderer/src/store/slices/editor/file-ids/hydrated-editor-file-ids.ts',
+  'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-across-workspaces.ts',
   'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-in-place.ts',
   'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-transition.ts',
   'src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts',
@@ -133,7 +137,7 @@ export const SEAM_FIELDS = new Set([
   'activeGroupIdByWorktree'
 ])
 
-function parse(file, text) {
+function parse(ts, file, text) {
   return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 }
 
@@ -141,7 +145,7 @@ function line(source, node) {
   return source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1
 }
 
-function enclosingFunctionNames(node) {
+function enclosingFunctionNames(ts, node) {
   const names = []
   for (let current = node.parent; current; current = current.parent) {
     if (ts.isFunctionDeclaration(current) && current.name) {
@@ -157,7 +161,7 @@ function enclosingFunctionNames(node) {
   return names
 }
 
-function valueImports(source) {
+function valueImports(ts, source) {
   const imported = []
   for (const statement of source.statements) {
     const clause = ts.isImportDeclaration(statement) ? statement.importClause : null
@@ -179,7 +183,7 @@ function valueImports(source) {
   return imported
 }
 
-function isHelperReference(node, helpers) {
+function isHelperReference(ts, node, helpers) {
   if (!ts.isIdentifier(node) || !Object.hasOwn(helpers, node.text)) {
     return false
   }
@@ -194,9 +198,10 @@ function isHelperReference(node, helpers) {
 }
 
 export function consumerViolations(file, text, { coldPaths, helpers, imports }) {
-  const source = parse(file, text)
+  const ts = getTypeScript()
+  const source = parse(ts, file, text)
   const violations = []
-  for (const name of valueImports(source)) {
+  for (const name of valueImports(ts, source)) {
     if (!imports.has(name.text)) {
       violations.push(
         `${file}:${line(source, name)} imports ${name.text}; repaired consumers import only reviewed helpers`
@@ -214,14 +219,14 @@ export function consumerViolations(file, text, { coldPaths, helpers, imports }) 
     ) {
       // Any reference, called or aliased (`const keys = Object.keys`).
       what = `Object.${node.name.text}`
-    } else if (isHelperReference(node, helpers)) {
+    } else if (isHelperReference(ts, node, helpers)) {
       // Calls, aliases (`const resync = reconcileFromSnapshot`) and callbacks alike.
       what = `${node.text}()`
       allowed = new Set(helpers[node.text])
     } else if (ts.isForInStatement(node)) {
       what = 'for…in'
     }
-    if (what && !enclosingFunctionNames(node).some((name) => allowed.has(name))) {
+    if (what && !enclosingFunctionNames(ts, node).some((name) => allowed.has(name))) {
       violations.push(`${file}:${line(source, node)} ${what} outside a named cold path`)
     }
     if (
@@ -237,7 +242,7 @@ export function consumerViolations(file, text, { coldPaths, helpers, imports }) 
   return violations
 }
 
-function isRawRecord(expression) {
+function isRawRecord(ts, expression) {
   if (ts.isObjectLiteralExpression(expression)) {
     return expression.properties.some((property) => ts.isSpreadAssignment(property))
   }
@@ -255,7 +260,7 @@ const ANNOTATED_ARGUMENT = {
   markFullResync: 0
 }
 
-function enclosingScope(node) {
+function enclosingScope(ts, node) {
   let current = node.parent
   while (current && !ts.isFunctionLike(current) && !ts.isSourceFile(current)) {
     current = current.parent
@@ -264,7 +269,7 @@ function enclosingScope(node) {
 }
 
 /** The value a local name holds at `use`: its declaration's initializer, followed through aliases. */
-function bindingSource(name, scope, use, seen = new Set()) {
+function bindingSource(ts, name, scope, use, seen = new Set()) {
   if (seen.has(name)) {
     return null
   }
@@ -288,14 +293,14 @@ function bindingSource(name, scope, use, seen = new Set()) {
   }
   visit(scope)
   if (found && ts.isIdentifier(found)) {
-    const aliased = bindingSource(found.text, scope, use, seen)
+    const aliased = bindingSource(ts, found.text, scope, use, seen)
     return aliased && { ...aliased, names: [name, ...aliased.names] }
   }
   return found && { value: found, names: [name] }
 }
 
 /** Whether a seam helper annotates one of `names` in place before `use` publishes it. */
-function annotatedBefore(names, scope, use) {
+function annotatedBefore(ts, names, scope, use) {
   let annotated = false
   const visit = (node) => {
     if (node.pos >= use.pos) {
@@ -317,19 +322,23 @@ function annotatedBefore(names, scope, use) {
   return annotated
 }
 
-function rawValue(node) {
+function rawValue(ts, node) {
   const initializer = ts.isShorthandPropertyAssignment(node) ? node.name : node.initializer
-  if (isRawRecord(initializer)) {
+  if (isRawRecord(ts, initializer)) {
     return true
   }
   if (!ts.isIdentifier(initializer)) {
     return false
   }
   // Follow the local binding and its aliases; the record must be annotated before it is published.
-  for (let scope = enclosingScope(node); scope; scope = scope.parent && enclosingScope(scope)) {
-    const binding = bindingSource(initializer.text, scope, node)
+  for (
+    let scope = enclosingScope(ts, node);
+    scope;
+    scope = scope.parent && enclosingScope(ts, scope)
+  ) {
+    const binding = bindingSource(ts, initializer.text, scope, node)
     if (binding) {
-      return isRawRecord(binding.value) && !annotatedBefore(binding.names, scope, node)
+      return isRawRecord(ts, binding.value) && !annotatedBefore(ts, binding.names, scope, node)
     }
     if (ts.isSourceFile(scope)) {
       break
@@ -339,14 +348,15 @@ function rawValue(node) {
 }
 
 export function writerViolations(file, text) {
-  const source = parse(file, text)
+  const ts = getTypeScript()
+  const source = parse(ts, file, text)
   const violations = []
   const visit = (node) => {
     if (
       (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) &&
       (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) &&
       SEAM_FIELDS.has(node.name.text) &&
-      rawValue(node)
+      rawValue(ts, node)
     ) {
       violations.push(
         `${file}:${line(source, node)} raw ${node.name.text} record; build it with a replace helper or draft, or mark it full resync`
@@ -359,15 +369,31 @@ export function writerViolations(file, text) {
 }
 
 export function collect(root = process.cwd()) {
+  const cache = openCloneResultCache(root, {
+    name: 'tab-map-seam-v1',
+    disableVariable: 'ORCA_FILE_COUNTS_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 10_000
+  })
+  const cached = (kind, file, text, compute) => {
+    const key = hash('sha256', `${kind}\0${file}\0${text}`, 'base64url')
+    let found = cache.get(key)
+    if (found === undefined) {
+      found = compute()
+      cache.set(key, found)
+    }
+    return found
+  }
   const violations = []
   for (const [file, rules] of CONSUMERS) {
-    violations.push(
-      ...consumerViolations(file, fs.readFileSync(path.join(root, file), 'utf8'), rules)
-    )
+    const text = fs.readFileSync(path.join(root, file), 'utf8')
+    violations.push(...cached('consumer', file, text, () => consumerViolations(file, text, rules)))
   }
   for (const file of WRITERS) {
-    violations.push(...writerViolations(file, fs.readFileSync(path.join(root, file), 'utf8')))
+    const text = fs.readFileSync(path.join(root, file), 'utf8')
+    violations.push(...cached('writer', file, text, () => writerViolations(file, text)))
   }
+  cache.save()
   return violations
 }
 

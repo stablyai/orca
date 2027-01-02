@@ -197,6 +197,7 @@ export async function launchWorkItemDirect(
 
     const launchPreparation = await prepareDirectWorkItemAgentLaunch({
       worktreeId,
+      executionHostId: result.worktree.hostId ?? context.executionHostId,
       worktreePath,
       repoId,
       agentOverride,

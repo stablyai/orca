@@ -17,7 +17,11 @@ import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-h
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botForFreshRun } from './bot-run-target'
-import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
+import {
+  eventHasNoThread,
+  type AutomationBotLauncher,
+  type AutomationLaunch
+} from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
@@ -28,6 +32,7 @@ import {
 import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/runs/bot-run-message-body'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
 import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
@@ -148,9 +153,10 @@ async function threadRoute(
 
 /**
  * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
- * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
- * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
- * in its own conversation.
+ * posts the final message itself; a Linear issue takes it as the bot's comment. An event that has no
+ * thread (a deployment) is answered in the bot's Chat. Run now replays the last event for its prompt
+ * only, so it, and an event whose thread the cloud didn't bind, keeps the result in its own
+ * conversation.
  */
 function threadResults(
   threads: BotRunThreads | undefined,
@@ -164,6 +170,9 @@ function threadResults(
   }
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
+  }
+  if (eventHasNoThread(event)) {
+    return 'chat'
   }
   const slackPlace = opaqueSlackPlaceFromEvent(event)
   const chat: LinkableChat = {
@@ -185,7 +194,13 @@ export function createBotAutomationDispatcher(
   results: BotRunResults,
   threads: BotRunThreads | undefined,
   /** How the bot works now, the host's default included. */
-  workChoices: (bot: Bot) => BotWorkChoices
+  workChoices: (bot: Bot) => BotWorkChoices,
+  /** Withdraws the copies earlier failed starts of this run left queued. */
+  withdrawFailedStarts?: (
+    run: AutomationRun,
+    sessionId: string,
+    journal?: AgentSessionJournal
+  ) => Promise<void>
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -207,7 +222,8 @@ export function createBotAutomationDispatcher(
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
     const home = sessions.homeOf(target.bot, automation.bot)
-    const saved = automation.bot?.resultsTo ?? 'chat'
+    // An edit while the run waited is for later runs, as where it is picked up after a restart.
+    const saved = run.resultsTo ?? automation.bot?.resultsTo ?? 'chat'
     const route: ThreadRoute =
       saved === 'thread' ? await threadRoute(threads, run, runsIn) : { kind: 'take' }
     let runBot = target.bot
@@ -215,6 +231,7 @@ export function createBotAutomationDispatcher(
     let launch: AutomationLaunch | undefined
     // The run took the launch's completion, so its turn watch alone reports how the run ends.
     let handedOff = false
+    let admitted = false
     let completion: AutomationLaunch['completion']
     const launchFor = (send: BotRunSend): AutomationLaunch => {
       if (launch) {
@@ -264,7 +281,17 @@ export function createBotAutomationDispatcher(
       ...(automationRun ? { automationRun } : {}),
       messageId: automationRunOperationId(run, 'run-message'),
       beforeDelivery: gate.open,
-      admitted: (send) => gate.accept(launchFor(send))
+      // Only now: a retry that ends before its own prompt is in a chat leaves the earlier copy there.
+      admitted: (send, journal) => {
+        gate.accept(launchFor(send))
+        if (admitted) {
+          return
+        }
+        admitted = true
+        return withdrawFailedStarts?.(run, send.sessionId, journal).catch((error: unknown) =>
+          console.warn("[automations] could not withdraw a failed start's queued prompt", error)
+        )
+      }
     }
     // A new conversation that never opened has no chat to show why: the bot's Chat does.
     const destination: BotRunChat =

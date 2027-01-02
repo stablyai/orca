@@ -6,6 +6,7 @@ import { BOT_TOOLS_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agen
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { commitInputDecision } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import {
   ZcodeAppServerRequestError,
@@ -68,6 +69,8 @@ function fakeConnection(handler: (method: string, params: unknown) => unknown) {
     notify: () => {},
     respond: () => {},
     respondWithError: () => {},
+    pauseReading: () => {},
+    resumeReading: () => {},
     close: async () => true,
     forceClose: async () => true
   }
@@ -366,6 +369,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       alt: 'inline.png',
       url: `data:image/png;base64,${webp.toString('base64')}`
     }
+    const pendingWrites: Promise<void>[] = []
     const sendImage = (
       providerSessionId: string,
       rpc: ReturnType<typeof fakeConnection>,
@@ -382,7 +386,11 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         lane: testLane(providerSessionId),
         dispatch: {
           ...userDispatch('image', [{ type: 'text', text }, image]),
-          executionOptions: { interactionMode }
+          executionOptions: { interactionMode },
+          admitFreshInput: async (enqueue) => {
+            Object.assign(rpc.connection, { pendingWrite: pendingWrites.shift() })
+            return commitInputDecision(enqueue('own', false))
+          }
         }
       })
 
@@ -418,26 +426,23 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       if (method === 'session/setMode') {
         return modeSnapshot('sess_in', 'build')
       }
-      if (method === 'v4/attachment/begin') {
-        return { uploadId: 'u1', state: 'staging', nextChunkIndex: 0 }
-      }
       if (method === 'v4/attachment/chunk') {
-        const chunk = readNonEmptyString(asJsonRecord(params)?.dataBase64)
-        if (chunk) {
-          uploaded.push(Buffer.from(chunk, 'base64'))
-        }
-        return { uploadId: 'u1', nextChunkIndex: 1 }
+        uploaded.push(Buffer.from(readNonEmptyString(asJsonRecord(params)?.dataBase64)!, 'base64'))
       }
       if (method === 'v4/attachment/commit') {
         await onUpload?.()
         return { ref: 'zcode-artifact://sess_in/att-1' }
       }
-      submitted.push(params)
+      if (!method.startsWith('v4/attachment/')) {
+        submitted.push(params)
+      }
       return { status: 'accepted' }
     })
     const opts2 = new ZcodeStructuredOptions()
     opts2.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: true } } })
 
+    // Another frame occupies the writer during admission after the first upload.
+    pendingWrites.push(Promise.resolve())
     const out2 = await sendImage('sess_in', inlineRpc, opts2, 'Build this now', inline, 'default')
     expect(out2.state).toBe('admitted')
     expect(inlineRpc.calls.find((c) => c.method === 'v4/attachment/begin')?.params).toMatchObject({
@@ -566,10 +571,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     let serverMode = 'build'
     let modeAtSend: string | null = null
     let releaseSetMode!: () => void
-    let markSetModeStarted!: () => void
-    const setModeStarted = new Promise<void>((resolve) => {
-      markSetModeStarted = resolve
-    })
+    const setModeStarted = Promise.withResolvers<void>()
     const { connection, calls } = fakeConnection(async (method, params) => {
       if (method === 'session/create') {
         serverMode = readModeParam(params) || 'build'
@@ -580,7 +582,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       }
       if (method === 'session/setMode') {
         const nextMode = readModeParam(params)
-        markSetModeStarted()
+        setModeStarted.resolve()
         await new Promise<void>((resolve) => {
           releaseSetMode = resolve
         })
@@ -599,7 +601,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     expect(openResult.startupPermissionMode).toBe('accept-edits')
 
     const applying = session.applyPermissionMode('ask')
-    await setModeStarted
+    await setModeStarted.promise
     const dispatched = session.dispatch(userDispatch('c1', [{ type: 'text', text: 'First turn' }]))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(calls.some((c) => c.method === 'session/send')).toBe(false)

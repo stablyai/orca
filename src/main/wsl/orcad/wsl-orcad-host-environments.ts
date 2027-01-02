@@ -11,7 +11,7 @@ export function registerWslOrcadHostEnvironment(environmentId: string, distro: s
   capabilitiesByEnvironment.delete(environmentId)
 }
 
-export function unregisterWslOrcadHostEnvironment(environmentId: string, distro: string): void {
+function unregisterWslOrcadHostEnvironment(environmentId: string, distro: string): void {
   if (distrosByEnvironment.get(environmentId) === distro) {
     distrosByEnvironment.delete(environmentId)
     capabilitiesByEnvironment.delete(environmentId)

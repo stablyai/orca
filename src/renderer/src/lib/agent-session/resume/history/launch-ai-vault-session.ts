@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { persistAgentLaunchTabOrder } from '@/lib/agent-session/launch/pane/launch-agent-tab-order'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   getKnownExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
@@ -14,13 +14,13 @@ import {
   generatedSessionTitle,
   isAiVaultTitleAgent,
   type AiVaultSessionTitle
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import { isKnownHarnessInjectedUserTurnText } from '../../../../../../shared/agent-session/journal/harness-injected-user-turns'
-import type { AiVaultAgent } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 

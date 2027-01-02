@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ExternalLink, Loader2, PlugZap, XCircle } from 'lucide-react'
 import type { AcpRegistryProbeResult } from '#shared/acp/acp-registry-types'
 import { parseCustomAcpArgsText, parseCustomAcpEnvText } from '#shared/acp/custom-acp-agents'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { probeAcpRegistryAgent } from '@/runtime/native-chat/agent-catalogs/acp-registry-client'
+import { useMcpHostPlatform } from '../mcp-servers/mcp-server-agents'
 
 type CustomAcpProbeSectionProps = {
   target: RuntimeClientTarget
@@ -138,6 +140,7 @@ export function CustomAcpProbeSection({
   onAppendEnvVars
 }: CustomAcpProbeSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const platform = useMcpHostPlatform(target)
   const [probingSignature, setProbingSignature] = useState<string | null>(null)
   const [resultState, setResultState] = useState<{
     signature: string
@@ -157,8 +160,15 @@ export function CustomAcpProbeSection({
     }
   }, [])
 
-  const trimmedCommand = command.trim()
-  const inputSignature = JSON.stringify({ target, command: trimmedCommand, argsText, envText })
+  // The probe skips the schema that drops "Copy as path" quotes on save.
+  const trimmedCommand = withoutPastedWindowsPathWrapping(command).trim()
+  const inputSignature = JSON.stringify({
+    target,
+    platform,
+    command: trimmedCommand,
+    argsText,
+    envText
+  })
   const probing = probingSignature === inputSignature
   const result = resultState?.signature === inputSignature ? resultState.result : null
   const localError = localErrorState?.signature === inputSignature ? localErrorState.error : null
@@ -188,7 +198,7 @@ export function CustomAcpProbeSection({
     setProbingSignature(signature)
     await probeAcpRegistryAgent(target, {
       command: trimmedCommand,
-      args: parseCustomAcpArgsText(argsText),
+      args: parseCustomAcpArgsText(argsText, platform),
       ...(Object.keys(env).length > 0 ? { env } : {})
     })
       .then((response) => {

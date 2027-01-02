@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   CALM_STATUS_IDLE,
   stepCalmStatusReveal,
   type CalmStatusReveal
-} from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+} from '#shared/remote-runtime/connection-status/calm-status-reveal'
+import { recomputeOn } from '../../hooks/recompute-on'
+import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ConnectionState } from './connection-state'
 import {
   getLastBackgroundResumeAt,
@@ -58,6 +60,19 @@ export function stepCalmConnectionState(
   }
 }
 
+// Every count running now, so a screen opened during a drop counts on from when another saw it start.
+const counting = new Set<RefObject<{ lastConnectedAt: number | null; reveal: CalmStatusReveal }>>()
+
+/** When the connection made at `lastConnectedAt` dropped; `unseen` where nobody saw it. */
+function droppedSince(lastConnectedAt: number | null, unseen: number | null): number | null {
+  const seen = [...counting].flatMap(({ current }) =>
+    current.lastConnectedAt === lastConnectedAt && current.reveal.downSince !== null
+      ? [current.reveal.downSince]
+      : []
+  )
+  return seen.length > 0 ? Math.max(...seen) : unseen
+}
+
 /** `hostId` where the computer can change under the hook: the drop of one says nothing of the next. */
 export function useCalmConnectionState(
   state: ConnectionState,
@@ -74,29 +89,46 @@ export function useCalmConnectionState(
       background: isAppInBackground(),
       resumedAt: getLastBackgroundResumeAt()
     })
+  // A drop nobody saw began no earlier than the last connect; erring early exposes real outages promptly.
+  const [since] = useState(() => droppedSince(lastConnectedAt, lastConnectedAt))
   const [shown, setShown] = useState(() => ({
     hostId,
-    // Use last connect for unseen mount-time drops; erring early exposes real outages promptly.
-    presented: step(CALM_STATUS_IDLE, lastConnectedAt).presented
+    presented: step(CALM_STATUS_IDLE, since).presented
   }))
   let { presented } = shown
   if (shown.hostId !== hostId) {
-    // Counted from now: when its connection began says nothing of a drop that may be a second old.
-    presented = step(CALM_STATUS_IDLE, null).presented
+    // Unseen, it counts from now: when its connection began says nothing of a drop that may be a second old.
+    presented = step(CALM_STATUS_IDLE, droppedSince(lastConnectedAt, null)).presented
     setShown({ hostId, presented })
   }
   const [wake, setWake] = useState(0)
-  const runRef = useRef({ hostId, reveal: CALM_STATUS_IDLE, observed: false, presented })
+  const runRef = useRef({
+    hostId,
+    lastConnectedAt,
+    reveal: CALM_STATUS_IDLE,
+    observed: false,
+    presented
+  })
+  useEffect(() => {
+    counting.add(runRef)
+    return () => void counting.delete(runRef)
+  }, [])
 
   useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
 
   useEffect(() => {
-    if (runRef.current.hostId !== hostId) {
-      runRef.current = { hostId, reveal: CALM_STATUS_IDLE, observed: true, presented }
-    }
     const run = runRef.current
-    const next = step(run.reveal, run.observed ? null : lastConnectedAt, run.presented)
-    runRef.current = { hostId, reveal: next.next, observed: true, presented: next.presented }
+    const next =
+      run.hostId === hostId
+        ? step(run.reveal, run.observed ? null : since, run.presented)
+        : step(CALM_STATUS_IDLE, droppedSince(lastConnectedAt, null), presented)
+    runRef.current = {
+      hostId,
+      lastConnectedAt,
+      reveal: next.next,
+      observed: true,
+      presented: next.presented
+    }
     setShown((last) =>
       last.presented === next.presented && last.hostId === hostId
         ? last
@@ -107,6 +139,19 @@ export function useCalmConnectionState(
     }
     const timer = setTimeout(() => setWake((count) => count + 1), Math.max(0, next.recheckInMs))
     return () => clearTimeout(timer)
-  }, [state, lastConnectedAt, wake, hostId])
+  }, [state, lastConnectedAt, since, wake, hostId])
   return presented
+}
+
+/** `online` without the short drops a link heals itself, so a list doesn't dim and light up again. */
+export function useCalmOnline(
+  online: boolean,
+  client: Pick<RpcClient, 'getLastConnectedAt'> | null
+): boolean {
+  const state = online ? 'connected' : 'disconnected'
+  const shown = useCalmConnectionState(
+    state,
+    recomputeOn([state], () => client?.getLastConnectedAt() ?? null)
+  )
+  return online || shown === 'connected'
 }

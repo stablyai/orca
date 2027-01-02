@@ -46,7 +46,7 @@ export async function waitForBrowserRoutePartitionRetirement(partition: string):
   }
 }
 
-export type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed' | 'aborted'
+type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed' | 'aborted'
 
 /**
  * Serializes retirements of `partition` and holds `onReleased` until every overlapping retirement

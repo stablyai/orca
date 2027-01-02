@@ -1,11 +1,12 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
 /** Main asks a window to take no more input and save, right before a move replaces its page. */
 export const WSL_MOVE_TYPING_LOCK_CHANNEL = 'ui:wslMoveTypingLock'
 export const WSL_MOVE_TYPING_LOCK_RESPONSE_CHANNEL = 'ui:wslMoveTypingLockResponse'
 
 /**
  * `give-back`: projects return from a replaced distro's host, to move again. `late-rewrite`: a
- * committed move's desktop steps, tried again. Both can wait, so they count only text that surely
- * outlives the reload as `inSession`.
+ * committed move's desktop steps, tried again. Both can wait.
  */
 export type WslMoveTypingLockReason = 'move' | 'give-back' | 'late-rewrite'
 
@@ -20,15 +21,19 @@ export type WslMoveUnsavedFile = {
   /** `editorFileKey` of the file. */
   fileKey: string
   path: string
-  /** False for text no session save carries, such as an edited diff. */
+  /** False for text no save carries, such as an edited diff. */
   inSession: boolean
+  /** Its text now, which main must hold before a reload; in a `check` only for what a lock could not save. */
+  text?: string
+  /** With `text`: the host whose session main keeps it in; absent for this computer's. */
+  hostId?: ExecutionHostId
   /** With an edited combined diff, whose tab may be closed. */
   workspaceName?: string
 }
 
 export type WslMoveWindowSave = {
   saved: boolean
-  /** This computer's files with unsaved text, and any whose text the save left out. */
+  /** Every file with unsaved text, of any project: a reload takes the whole page. */
   unsavedFiles: WslMoveUnsavedFile[]
 }
 

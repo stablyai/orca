@@ -70,7 +70,7 @@ export type ConnectionLogStore = {
   subscribe: (hostId: string, listener: () => void) => () => void
 }
 
-export type ConnectionLogPersistence = {
+type ConnectionLogPersistence = {
   load: (hostId: string) => Promise<readonly ConnectionLogEntry[]>
   save: (hostId: string, entries: readonly ConnectionLogEntry[]) => Promise<void>
 }

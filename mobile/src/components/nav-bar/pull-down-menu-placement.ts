@@ -22,11 +22,21 @@ export function placePullDownMenu(args: {
   /** Height an open keyboard covers at the window's bottom. */
   keyboard?: number
   menuWidth?: number
+  /** Labels keep their room at a larger system text size. */
+  textScale?: number
 }): PullDownMenuPlacement {
-  const { anchor, window, insets, align = 'end', keyboard = 0, menuWidth = MENU_WIDTH } = args
+  const {
+    anchor,
+    window,
+    insets,
+    align = 'end',
+    keyboard = 0,
+    menuWidth = MENU_WIDTH,
+    textScale = 1
+  } = args
   const minLeft = insets.left + EDGE_INSET
   const maxRight = window.width - insets.right - EDGE_INSET
-  const width = Math.max(0, Math.min(menuWidth, maxRight - minLeft))
+  const width = Math.max(0, Math.min(menuWidth * Math.max(1, textScale), maxRight - minLeft))
   const preferredLeft =
     align === 'center'
       ? anchor.x + (anchor.width - width) / 2

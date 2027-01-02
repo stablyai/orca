@@ -22,7 +22,8 @@ export function syncRenameGuards(
   worktreeId: string,
   deps: FirstWorkBranchRenameDeps,
   attempt: FirstWorkAttempt,
-  { stop, defer }: FirstWorkVerdictBuilders
+  { stop, defer }: FirstWorkVerdictBuilders,
+  target: 'branch' | 'title' = 'branch'
 ): FirstWorkRenameVerdict | null {
   attempt.assertIncarnation()
   if (!deps.getSettings().autoRenameBranchFromWork) {
@@ -38,7 +39,7 @@ export function syncRenameGuards(
   if (isWslMoveRepoBlocked(repo)) {
     return defer('project-moving', 'a WSL move started before the branch rename')
   }
-  if (!deps.canRenameOrcaCreatedBranch(worktreeId)) {
+  if (target === 'branch' && !deps.canRenameOrcaCreatedBranch(worktreeId)) {
     return stop('name-chosen', 'worktree is not eligible for auto-rename', true)
   }
   return null
@@ -95,6 +96,16 @@ async function recheckBeforeRename(
 
 export function checkoutGitExec(checkoutPath: string): GitExec {
   return (args) => gitExecFileAsync(args, { cwd: checkoutPath })
+}
+
+/** macOS Git stores a composed name whatever spelling was requested, so read a decomposed one back. */
+export async function storedBranchName(exec: GitExec, requested: string): Promise<string> {
+  const composed = requested.normalize('NFC')
+  if (requested === composed) {
+    return requested
+  }
+  const stored = await getGitCurrentBranchName(exec)
+  return stored?.normalize('NFC') === composed ? stored : requested
 }
 
 /** Git moves reflogs through one temp file per repository, so overlapping renames break each other. */

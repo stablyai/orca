@@ -72,7 +72,7 @@ export function subagentStateLabel(
   }
 }
 
-export type NativeChatSubagentGroupHeader = {
+type NativeChatSubagentGroupHeader = {
   total: number
   working: boolean
   /** "Kicked off 2 subagents" while any child works, else "Ran 2 subagents". */

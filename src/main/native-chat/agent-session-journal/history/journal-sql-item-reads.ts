@@ -83,13 +83,10 @@ export type JournalSqlItemReadResult =
   | { kind: 'restart-cut'; cut: JournalRestartCut }
   | JournalSqlLifecycleReadResult
 
-export type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
-export type JournalDomainItemReadResult = Exclude<
-  JournalSqlItemReadResult,
-  JournalSqlLifecycleReadResult
->
+type JournalDomainItemRead = Exclude<JournalSqlItemRead, JournalSqlLifecycleRead>
+type JournalDomainItemReadResult = Exclude<JournalSqlItemReadResult, JournalSqlLifecycleReadResult>
 
-export type JournalDomainItemTarget = { sessionId: string; epoch: string }
+type JournalDomainItemTarget = { sessionId: string; epoch: string }
 
 /** Turns and clears, newest first; ties keep the later-admitted row, as an insertion-order fold does. */
 const TURN_MARKERS = `SELECT payload_json FROM journal_items INDEXED BY journal_items_turn_marker

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
 import { runtimeEnvironmentSupportsCapability } from './runtime-capability-proof'
 

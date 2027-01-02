@@ -14,11 +14,11 @@ import {
   writeDataFile,
   makeRepo
 } from './persistence-test-harness'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
 import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
-import '../../shared/orca-profiles/constants'
+import '#shared/orca-profiles/constants'
 
 import '../observability/tracer'
 import { _resetPtyBindingSpanSamplingForTests } from './loading-store/terminal-bindings/pty-binding-span'

@@ -5,11 +5,13 @@ import type { AppState } from '@/store/types'
 import type {
   PureClientDesktopBrowserTabMeta,
   PureClientDesktopOverlayPatch,
+  PureClientDraft,
   PureClientTabSelection
-} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+} from '#shared/workspace-session/pure-client-desktop-overlay'
 import { shallow } from '@/store/shallow'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { trackDraftChanges } from './ended-editor-drafts'
+import { heldDraftEntries } from './held-draft-entries'
 import { hadTextOf, noteTextsHadAtDisconnect } from './stored-texts-known-here'
 import {
   diffBrowserOverlayEntries,
@@ -44,8 +46,15 @@ const overlayFields = (state: AppState) => ({
   ...selectionFields(state)
 })
 
+/** A failed text whose tab left. Then null while awaiting handover, or the in-flight removal. */
+export type UnsentLeftTexts = Map<string, PureClientDraft | null | Promise<unknown>>
+let sends = 0
+
 export type PureClientDesktopOverlaySyncOptions = {
+  readonly leftTexts?: UnsentLeftTexts
   readonly debounceMs?: number
+  readonly isLive?: () => boolean
+  readonly initialState?: AppState
   readonly readStateForUnload?: () => AppState | null
   readonly sendPatch?: (environmentId: string, patch: PureClientDesktopOverlayPatch) => unknown
 }
@@ -66,24 +75,29 @@ export function createPureClientDesktopOverlaySync(
   environmentId: string,
   options?: PureClientDesktopOverlaySyncOptions
 ): {
+  finishDetached: () => void
+  detach: () => void
+  recover: (state: AppState) => void
   sync: (state: AppState, force?: boolean) => void
   /** False when a text did not reach main; the next flush sends it again. */
   flush: (state: AppState) => Promise<boolean>
   dispose: (flushStateBeforeDispose?: AppState) => void
 } {
   const debounceMs = options?.debounceMs ?? DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS
+  const isLive = options?.isLive ?? (() => true)
   const sendPatch =
     options?.sendPatch ??
     ((envId: string, patch: PureClientDesktopOverlayPatch) =>
       window.api?.session?.savePureClientDesktopOverlay?.(envId, patch))
 
   // At the last change, sent or not.
-  let lastSeen: ReturnType<typeof overlayFields> | null = null
+  let lastSeen = options?.initialState ? overlayFields(options.initialState) : null
   // As last compared for main; null compares them again.
   let flushedDraftFields: ReturnType<typeof draftFields> | null = null
   let flushedBrowserFields: ReturnType<typeof browserFields> | null = null
   let flushedSelectionFields: ReturnType<typeof selectionFields> | null = null
 
+  let afterBackendLoss = false
   let initializedSent = false
   let pendingState: AppState | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -92,6 +106,7 @@ export function createPureClientDesktopOverlaySync(
   const startedDrafts = new Set<string>()
   const workspacesGone = new Set<string>()
   let arrivals = Promise.resolve(true)
+  const newestSend = new Map<string, number>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
@@ -107,18 +122,30 @@ export function createPureClientDesktopOverlaySync(
   /** Only the patch's texts and annotations go out again with the next flush. */
   const resendAfterFailure = (
     patch: PureClientDesktopOverlayPatch,
-    removedAnnotationWorktrees: ReadonlyMap<string, string>
+    removedAnnotationWorktrees: ReadonlyMap<string, string>,
+    sent: number
   ): void => {
-    for (const tabKey of Object.keys(patch.draftsSet ?? {})) {
+    const held =
+      options?.leftTexts && lastSeen ? heldDraftEntries(lastSeen, environmentId).drafts : null
+    for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
       sentDrafts.delete(tabKey)
+      // Failures can arrive out of order; the newest text stays.
+      if (held && !held.has(tabKey) && newestSend.get(tabKey) === sent) {
+        options?.leftTexts?.set(tabKey, file)
+      }
     }
+    patch.draftsEnded?.forEach((key) => options?.leftTexts?.delete(key))
     for (const [pageId, entry] of Object.entries(patch.browserAnnotationsSet ?? {})) {
       if (sentAnnotations.get(pageId)?.ref === entry.annotations) {
+        if (options?.leftTexts) {
+          sentAnnotations.delete(pageId)
+          continue
+        }
         // Keep worktreeId so workspace departure still marks workspacesGone before retry.
         sentAnnotations.set(pageId, { ref: null, worktreeId: entry.worktreeId })
       }
     }
-    for (const pageId of patch.browserAnnotationsRemove ?? []) {
+    for (const pageId of options?.leftTexts ? [] : (patch.browserAnnotationsRemove ?? [])) {
       if (!sentAnnotations.has(pageId)) {
         const worktreeId = removedAnnotationWorktrees.get(pageId)
         if (worktreeId) {
@@ -141,33 +168,70 @@ export function createPureClientDesktopOverlaySync(
   const flushState = (state: AppState): void => {
     clearTimer()
     pendingState = null
+    const left = options?.leftTexts
+    if (left?.size) {
+      const { tabKeys } = heldDraftEntries(state, environmentId)
+      const draftsSet: Record<string, PureClientDraft> = {}
+      for (const [key, file] of left) {
+        if (tabKeys.has(key) || endedDrafts.has(key)) {
+          left.delete(key)
+        } else if (file && !(file instanceof Promise)) {
+          draftsSet[key] = { ...file, startedHere: true }
+          left.set(key, null)
+        }
+      }
+      if (Object.keys(draftsSet).length) {
+        send({ draftsSet })
+      }
+      const draftsRemove = [...left.keys()].filter((key) => left.get(key) === null)
+      if (isLive() && draftsRemove.length) {
+        const removal = send({ draftsRemove })
+        draftsRemove.forEach((key) => {
+          left.set(key, removal)
+          if (sentDrafts.delete(key)) {
+            flushedDraftFields = null
+          }
+        })
+        void removal
+          .catch(() => false)
+          .then((ok) => {
+            const pending = draftsRemove.filter((key) => left.get(key) === removal)
+            pending.forEach((key) => (ok === true ? left.delete(key) : left.set(key, null)))
+          })
+      }
+    }
+    if (afterBackendLoss && !initializedSent) {
+      heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
+    }
+    const live = isLive()
+    const isInitialLive = live && !initializedSent && !afterBackendLoss
     const drafts = draftFields(state)
-    const draftsChanged = !initializedSent || !shallow(flushedDraftFields, drafts)
+    const draftsChanged = !flushedDraftFields || !shallow(flushedDraftFields, drafts)
     flushedDraftFields = drafts
     const draftPatch = draftsChanged
       ? diffDraftOverlayEntries(
           state,
           environmentId,
           sentDrafts,
-          (tabKey) => !initializedSent && hadTextOf(environmentId, tabKey),
+          (tabKey) => isInitialLive && hadTextOf(environmentId, tabKey),
           endedDrafts,
-          startedDrafts
+          startedDrafts,
+          live
         )
       : {}
     endedDrafts.clear()
     const removedAnnotationWorktrees = new Map<string, string>()
     const browser = browserFields(state)
-    const browserChanged = !initializedSent || !shallow(flushedBrowserFields, browser)
-    flushedBrowserFields = browser
+    const browserChanged = live && (!initializedSent || !shallow(flushedBrowserFields, browser))
     const browserPatch = browserChanged
       ? diffBrowserOverlayEntries(state, environmentId, sentPages, sentMeta, sentAnnotations, {
-          isInitialSync: !initializedSent,
+          isInitialSync: isInitialLive,
           removedAnnotationWorktrees
         })
       : {}
     const selection = selectionFields(state)
-    const selectionChanged = !initializedSent || !shallow(flushedSelectionFields, selection)
-    flushedSelectionFields = selection
+    const selectionChanged =
+      live && (!initializedSent || !shallow(flushedSelectionFields, selection))
     const selectionPatch = selectionChanged
       ? diffTabSelectionEntries(state, environmentId, sentSelection)
       : {}
@@ -175,14 +239,15 @@ export function createPureClientDesktopOverlaySync(
       ...draftPatch,
       ...browserPatch,
       ...selectionPatch,
-      ...(workspacesGone.size > 0 &&
+      ...(live &&
+      workspacesGone.size > 0 &&
       (draftPatch.draftsRemove ||
         browserPatch.browserPagesRemove ||
         browserPatch.browserAnnotationsRemove)
         ? { workspacesGone: [...workspacesGone] }
         : {})
     }
-    for (const key of workspacesGone) {
+    for (const key of live ? workspacesGone : []) {
       // A workspace whose texts leave with a later change is still missing then.
       if (
         patch.workspacesGone ||
@@ -191,18 +256,31 @@ export function createPureClientDesktopOverlaySync(
         workspacesGone.delete(key)
       }
     }
-    initializedSent = true
+    if (live) {
+      flushedBrowserFields = browser
+      flushedSelectionFields = selection
+      initializedSent = true
+    }
     if (Object.keys(patch).length === 0) {
       return
     }
+    send(patch, removedAnnotationWorktrees)
+  }
+
+  const send = (
+    patch: PureClientDesktopOverlayPatch,
+    removedAnnotationWorktrees = new Map<string, string>()
+  ): Promise<unknown> => {
     const earlier = arrivals
-    arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
-      () => earlier,
-      () => {
-        resendAfterFailure(patch, removedAnnotationWorktrees)
-        return false
-      }
+    const sent = options?.leftTexts ? ++sends : 0
+    Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
+    const fail = (): Promise<boolean> => (
+      resendAfterFailure(patch, removedAnnotationWorktrees, sent),
+      earlier.then(() => false)
     )
+    const result = Promise.resolve(sendPatch(environmentId, patch))
+    arrivals = result.then((ok) => (ok === true ? earlier : fail()), fail)
+    return result
   }
 
   /** At every change, not at the send: a tab closed right after Save or Don't Save is gone by then, and a missing workspace can be back. */
@@ -211,7 +289,7 @@ export function createPureClientDesktopOverlaySync(
       flushState(pendingState)
     }
     // After that send, which would take these along and forget them.
-    if (state.groupsByWorktree !== lastSeen?.groupsByWorktree) {
+    if (isLive() && state.groupsByWorktree !== lastSeen?.groupsByWorktree) {
       goneWorkspaces(state, environmentId, sentDrafts, sentPages, sentAnnotations).forEach((key) =>
         workspacesGone.add(key)
       )
@@ -235,16 +313,20 @@ export function createPureClientDesktopOverlaySync(
     if (
       pendingState !== null ||
       !shallow(flushedDraftFields, draftFields(state)) ||
-      !shallow(flushedBrowserFields, browserFields(state)) ||
-      !shallow(flushedSelectionFields, selectionFields(state))
+      (isLive() &&
+        (!shallow(flushedBrowserFields, browserFields(state)) ||
+          !shallow(flushedSelectionFields, selectionFields(state))))
     ) {
       noteDraftChanges(state)
       lastSeen = overlayFields(state)
       flushState(state)
     }
     const sent = arrivals
-    arrivals = Promise.resolve(true)
-    return sent
+    const delivered = await sent
+    if (arrivals === sent) {
+      arrivals = Promise.resolve(true)
+    }
+    return delivered
   }
 
   const onBeforeUnload = (): void => {
@@ -262,12 +344,35 @@ export function createPureClientDesktopOverlaySync(
   }
 
   return {
+    finishDetached: () => {
+      if (pendingState) {
+        flushState(pendingState)
+      }
+    },
+    detach: () => {
+      noteTextsHadAtDisconnect(environmentId, sentDrafts)
+      sentPages.clear()
+      sentMeta.clear()
+      sentAnnotations.clear()
+      sentSelection.clear()
+      workspacesGone.clear()
+      flushedBrowserFields = null
+      flushedSelectionFields = null
+    },
+    recover: (state) => {
+      afterBackendLoss = true
+      initializedSent = false
+      sentDrafts.clear()
+      flushedDraftFields = null
+      void flush(state)
+    },
     sync: (state, force = false) => {
       if (!force && shallow(lastSeen, overlayFields(state))) {
         return
       }
       const groupsBefore = lastSeen?.groupsByWorktree
       if (
+        isLive() &&
         pendingState &&
         pendingState.groupsByWorktree === groupsBefore &&
         Object.keys(groupsBefore ?? {}).some((key) => !state.groupsByWorktree[key])

@@ -6,14 +6,14 @@ import {
   PLUGIN_MANIFEST_FILENAME,
   isQualifiedPluginKey,
   type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_COMMIT_PATTERN,
   pluginInstallSourceSchema,
   type PluginLockEntry
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
+} from '#shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '#shared/plugins/installation/plugin-git-url'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { serializePluginMutation } from './plugin-mutation-queue'
 import {
@@ -29,9 +29,9 @@ import { publishPluginInstall } from './plugin-install-publication'
 import {
   gitUrlPluginPublisher,
   localPluginPublisher
-} from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { isSameGitRepository } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-publisher-derivation'
+import { isSameGitRepository } from '#shared/plugins/catalog/plugin-marketplace'
+import { errorMessage } from '#shared/errors/error-message'
 import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
 
@@ -49,6 +49,8 @@ export async function installPluginFromLocalPath(input: {
   sourcePath: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
+  /** As for a marketplace install, this must not wait on the plugin service queue. */
+  beforePublish?: (installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   return serializePluginMutation(input.pluginsDir, async () => {
     if (!existsSync(join(input.sourcePath, PLUGIN_MANIFEST_FILENAME))) {
@@ -67,7 +69,8 @@ export async function installPluginFromLocalPath(input: {
       identity: {
         publisher: reinstall ?? localPluginPublisher(await declaredPublisher(input.sourcePath))
       },
-      blockedPluginReason: input.blockedPluginReason
+      blockedPluginReason: input.blockedPluginReason,
+      beforePublish: input.beforePublish
     })
   })
 }
@@ -106,6 +109,8 @@ export async function installPluginFromGit(input: {
   expectedCommit?: string
   hostVersion: string
   blockedPluginReason?: (pluginKey: string) => string | null
+  /** As for a marketplace install, this must not wait on the plugin service queue. */
+  beforePublish?: (installed: PluginLockEntry | null) => Promise<void>
 }): Promise<PluginInstallResult> {
   if (!isSafePluginGitUrl(input.url)) {
     return { ok: false, error: 'plugin Git URL must use HTTPS or SSH' }
@@ -144,7 +149,8 @@ export async function installPluginFromGit(input: {
         source: { kind: 'git', url: input.url, ref },
         resolvedCommit,
         identity: { publisher },
-        blockedPluginReason: input.blockedPluginReason
+        blockedPluginReason: input.blockedPluginReason,
+        beforePublish: input.beforePublish
       })
     } catch (error) {
       return { ok: false, error: errorMessage(error) }

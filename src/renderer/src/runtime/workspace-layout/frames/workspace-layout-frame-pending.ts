@@ -4,9 +4,9 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutRecordsFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import { verifyRendererUnshownTracking } from '../testing/renderer-layout-cache-oracle-harness'
 
 export type PendingWorkspaceChanges = {
@@ -67,7 +67,7 @@ function notePendingRecordChange(
 }
 
 /** Compare records against prior cache; new, whole or removed workspaces leave shown so next drawing uses a full build. */
-export function notePendingRecordsFrame(
+function notePendingRecordsFrame(
   pending: Map<string, PendingWorkspaceChanges>,
   shown: Set<string>,
   previous: ReadonlyMap<string, PublishedWorkspaceLayout | undefined>,
@@ -153,7 +153,7 @@ export function noteWorkspaceLayoutFrame(
   }
 }
 
-export function collectFlushCandidates(
+function collectFlushCandidates(
   cache: WorkspaceLayoutCache,
   shown: ReadonlySet<string>,
   unshown: ReadonlySet<string>,
@@ -169,7 +169,7 @@ export function collectFlushCandidates(
   return candidates
 }
 
-export type ClassifiedFlushWorkspaces = {
+type ClassifiedFlushWorkspaces = {
   changed: string[]
   fullBuilt: string[]
   workspaceBuilt: string[]

@@ -21,7 +21,7 @@ const MAX_SYSTEMD_UNIT_BYTES = 64 * 1024
 const EXCLUSIVE_WRITE_FLAGS =
   fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | (fsConstants.O_NOFOLLOW ?? 0)
 
-export type ExistingSystemdUnit =
+type ExistingSystemdUnit =
   | { kind: 'absent' }
   | { kind: 'directory' }
   | { kind: 'nonregular' }
@@ -133,6 +133,38 @@ function writeExclusiveFile(
   closeSync(fd)
 }
 
+function customizedDuringInstall(
+  unitPath: string,
+  what: 'appeared' | 'changed'
+): RuntimeClientError {
+  return new RuntimeClientError(
+    'service_unit_customized',
+    `Refusing to overwrite ${unitPath} because it ${what} during install.`
+  )
+}
+
+/** Puts the unit where none was, refusing one that appeared meanwhile. */
+function createAbsentUnit(tempPath: string, unitPath: string, content: string): void {
+  try {
+    linkSync(tempPath, unitPath)
+    return
+  } catch (error) {
+    const code = errorCode(error)
+    if (code === 'EEXIST') {
+      throw customizedDuringInstall(unitPath, 'appeared')
+    }
+    if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV') {
+      throw error
+    }
+  }
+  // Not every file system has hard links.
+  try {
+    writeExclusiveFile(unitPath, content, 0o644, false)
+  } catch (error) {
+    throw errorCode(error) === 'EEXIST' ? customizedDuringInstall(unitPath, 'appeared') : error
+  }
+}
+
 /** Writes a systemd unit atomically in its directory without following symlinks or truncating hard links. */
 export function writeSystemdUnitSafely(
   unitPath: string,
@@ -157,43 +189,15 @@ export function writeSystemdUnitSafely(
   let cleanupTemp = true
   try {
     if (existing.kind === 'absent' && !force) {
-      try {
-        linkSync(tempPath, unitPath)
-        return
-      } catch (error) {
-        const code = errorCode(error)
-        if (code === 'EEXIST') {
-          throw new RuntimeClientError(
-            'service_unit_customized',
-            `Refusing to overwrite ${unitPath} because it appeared during install.`
-          )
-        }
-        if (code !== 'EPERM' && code !== 'ENOTSUP' && code !== 'EXDEV') {
-          throw error
-        }
-        try {
-          writeExclusiveFile(unitPath, content, 0o644, false)
-          return
-        } catch (openError) {
-          if (errorCode(openError) === 'EEXIST') {
-            throw new RuntimeClientError(
-              'service_unit_customized',
-              `Refusing to overwrite ${unitPath} because it appeared during install.`
-            )
-          }
-          throw openError
-        }
-      }
+      createAbsentUnit(tempPath, unitPath, content)
+      return
     }
     if (
       !force &&
       existing.kind === 'regular' &&
       !sameRegularUnit(existing, readExistingSystemdUnit(unitPath))
     ) {
-      throw new RuntimeClientError(
-        'service_unit_customized',
-        `Refusing to overwrite ${unitPath} because it changed during install.`
-      )
+      throw customizedDuringInstall(unitPath, 'changed')
     }
     // Atomic rename replaces only the unit entry itself, never following a symlink or truncating a hard link.
     renameSync(tempPath, unitPath)

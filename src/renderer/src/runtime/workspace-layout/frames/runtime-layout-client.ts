@@ -1,7 +1,7 @@
 // One transport-neutral layout.subscribe client for local/paired main. Caller owns read-only cache; this client stores no layout.
 
 import { isRefusedByHost } from '#shared/older-versions/hosts-before'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isKnownWorkspaceLayoutFrameType,
   readWorkspaceLayoutFramePosition,
@@ -9,8 +9,8 @@ import {
   readWorkspaceLayoutStreamFrame,
   type WorkspaceLayoutChangeFrame,
   type WorkspaceLayoutStreamFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
 /** `lost`: the stream ended without a refusal and the client stopped. `refused`: the host answered
@@ -206,6 +206,15 @@ export function subscribeRuntimeLayout(
     try {
       const opened = await subscribeRuntimeRpc(target, 'layout.subscribe', subscribeParams, {
         onEvent: (result, runtimeId) => receive(streamGeneration, result, runtimeId),
+        onLost: () => {
+          if (streamGeneration !== generation) {
+            return
+          }
+          setStatus({ state: 'lost' })
+          if (streamGeneration === generation) {
+            setStatus({ state: 'connecting' })
+          }
+        },
         onError: (error) => lose(streamGeneration, error),
         onClose: () => lose(streamGeneration)
       })

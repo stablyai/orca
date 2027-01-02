@@ -13,7 +13,7 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
-import type { ProviderChild } from '../../provider-process/provider-child'
+import { awaitProviderSpawn, type ProviderChild } from '../../provider-process/provider-child'
 import { createProviderSpawnSpec } from '../../provider-process/provider-process-supervisor'
 import { stopSupervisedChildProcess } from '../../provider-process/supervised-child-process-stop'
 import { spawnProviderProcess } from '../../provider-process/provider-process-spawn'
@@ -31,7 +31,7 @@ const agent = lazyZodSchema(() =>
 const location = lazyZodSchema(() => z.object({ directory: z.string() }))
 const agentResponse = lazyZodSchema(() => z.object({ location, data: z.unknown().array() }))
 
-export type OpenCodeLaunchModelContext = {
+type OpenCodeLaunchModelContext = {
   primaryAgent: string
 }
 
@@ -121,7 +121,9 @@ export async function probeOpenCodeLaunchModelContext(options: {
   let context: OpenCodeLaunchModelContext | null = null
   let stopped = false
   try {
-    if (child.ownerScopeReady) {
+    if (child.pid === undefined && child.ready) {
+      await awaitProviderSpawn(child, options.signal)
+    } else if (child.ownerScopeReady) {
       await waitForPromiseWithSignal(child.ownerScopeReady, options.signal)
     }
     const signal = AbortSignal.any([

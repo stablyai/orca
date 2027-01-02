@@ -8,7 +8,7 @@ import { spawnTokenFromEnvironBlock } from './agent-session-spawn-token-readback
 export type AgentSessionSpawnTokenScan = ReadonlyMap<string, readonly number[]>
 
 /** Observed tokens, or null when enumeration is unavailable. */
-export async function scanAgentSessionSpawnTokenProcesses(
+async function scanAgentSessionSpawnTokenProcesses(
   platform: NodeJS.Platform = process.platform,
   variable: string = ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
 ): Promise<AgentSessionSpawnTokenScan | null> {

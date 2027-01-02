@@ -54,13 +54,15 @@ import type { WslMovePathConflictWith } from '#shared/wsl-move/wsl-move-unverifi
 export type WslMoveHostHolding = {
   repoIds: readonly string[]
   folderWorkspaceIds: readonly string[]
+  /** Its own project groups. */
+  projectGroupIds?: readonly string[]
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
   /** Its own repositories' folders: a project whose folder is another one there stays here. */
   repos: readonly { id: string; path: string }[]
 }
 
-export type WslMovePlanRefusal =
+type WslMovePlanRefusal =
   /** Another move of this distro has not finished; it resumes or resets first. */
   | 'wsl_move_already_in_flight'
   /** Every selected project is already on the host, unchanged or not. */
@@ -76,6 +78,8 @@ export type WslMovePlan = {
   generation: number
   repoIds: string[]
   folderWorkspaceIds: string[]
+  /** Groups the host already has: its copy stands, and a differing one sent along is refused. */
+  hostProjectGroupIds?: readonly string[]
   /** Taken earlier, then changed by an older build: listed for the user, not moved again. */
   changed: WslMoveRowRef[]
   /** Taken earlier, and no longer in this profile; the host keeps its copy. */
@@ -83,6 +87,8 @@ export type WslMovePlan = {
   /** On the host with no move to show for it, e.g. after "Use on this computer again". */
   heldByHost: WslMoveRowRef[]
   refused: WslMoveScope['refused']
+  /** Too much for one move with the others: they stay for the next one. */
+  later?: WslMoveRowRef[]
   /** The drives mapped into the distro this plan read; journaled with the move. */
   mappedDrives?: WslMappedDrive[]
   /** The moving workspaces on a Windows drive; journaled with the move. */
@@ -92,7 +98,7 @@ export type WslMovePlan = {
   stayingFolders?: WslMoveStayingFolder[]
 }
 
-export type WslMovePlanResult =
+type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
   | {
       outcome: 'refused'
@@ -254,6 +260,7 @@ export function planWslMove(
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
       repoIds,
       folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+      ...(host.projectGroupIds?.length ? { hostProjectGroupIds: host.projectGroupIds } : {}),
       changed,
       removed,
       heldByHost,

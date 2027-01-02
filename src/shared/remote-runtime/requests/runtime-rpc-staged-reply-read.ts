@@ -49,7 +49,7 @@ const MAX_PARALLEL_STAGED_PARTS = 2
 // Fall back to sequential reads when a batch is slow so backpressured links avoid relay wedged timeouts.
 const SLOW_STAGED_PART_BATCH_MS = 2_000
 
-export type RuntimeRpcStagedReplyReadOptions = {
+type RuntimeRpcStagedReplyReadOptions = {
   /** Parses the joined reply; defaults to the reply structure budget. */
   parse?: (text: string) => unknown
   /** A longer reply answers `reply_too_large` without reading its parts. */

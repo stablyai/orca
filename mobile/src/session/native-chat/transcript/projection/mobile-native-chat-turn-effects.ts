@@ -13,7 +13,7 @@ import { groupsWithBotTurn } from './mobile-bot-item-note-turns'
 /** `row`: the reply says all of it, so the row is gone. `items`: its questions stay, its other items go. */
 export type MobileNativeChatEffectPlace = 'row' | 'items'
 
-export type MobileNativeChatTurnEffects = {
+type MobileNativeChatTurnEffects = {
   places: ReadonlyMap<number, MobileNativeChatEffectPlace>
   hidden: ReadonlySet<number>
   /** What each reply says, by its row's id. */

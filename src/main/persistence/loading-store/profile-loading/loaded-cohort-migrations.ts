@@ -3,14 +3,15 @@ import {
   isTelemetryInstallId,
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
-} from '../../../../shared/telemetry/telemetry-settings-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/telemetry/telemetry-settings-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   NEW_PROFILE_CHAT_UI_LAUNCH_TIP_AUDIENCE,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipAudience
-} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
-import { carriedChatUiLaunchSettings } from '../../../../shared/native-chat/settings/native-chat-providers'
+} from '#shared/feature-education/chat-ui-launch-tip-audience'
+import { upgradedPaneHeaderPins } from '#shared/workspace-layout/pane-header-buttons'
+import { carriedChatUiLaunchSettings } from '#shared/native-chat/settings/native-chat-providers'
 import { savedChatUiWithTerminalDefaultView } from '../../applying-settings/terminal-settings-migrations'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
@@ -22,7 +23,7 @@ import {
   ONE_SHOT_MIGRATION_MARKERS,
   withSidebarSectionsIntro
 } from './new-profile-cohort-seeds'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const APP_RAIL_ROLLOUT_KEYS = [
   'experimentalAppRail',
@@ -70,6 +71,19 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (state.settings.paneHeaderOverflowMigrated !== true) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          paneHeaderOverflowMigrated: true,
+          paneHeaderPinnedButtons: upgradedPaneHeaderPins(state.settings),
+          // Older profiles automatically received true, indistinguishable from opting in.
+          nativeChatContinueInTerminalButton: false
+        }
+      }
+    }
     if (!existingProfile && state.settings?.unifiedSidebarIntro === undefined) {
       this.runtime.load.requestSave()
       state = {
@@ -93,6 +107,16 @@ export class LoadedCohortMigrationOperations {
           ...state.settings,
           experimentalUnifiedSidebar: NEW_PROFILE_COHORT_SEEDS.experimentalUnifiedSidebar,
           unifiedSidebarView: NEW_PROFILE_COHORT_SEEDS.unifiedSidebarView
+        }
+      }
+    }
+    if (!existingProfile && !this.runtime.serverProfile) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          agentDefaultSurface: NEW_PROFILE_COHORT_SEEDS.agentDefaultSurface
         }
       }
     }

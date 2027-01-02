@@ -7,18 +7,27 @@ import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation,
   ManagedRuntimeProgram
-} from '../../shared/agent-launch/installation/managed-runtime-install'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-launch/installation/managed-runtime-install'
+import { errorMessage } from '#shared/errors/error-message'
 import type { MainHttpClient } from '../network/http-client'
 import { RevisionedState, type RevisionClock } from '../runtime/events/revisioned-state'
 import {
   resolveInstalledRuntimeRelease,
   runtimeReleaseMayBePublished,
+  RUNTIME_REPAIR_SUFFIX,
   type ManagedRuntime
 } from './managed-runtime-release'
-import { installFailureText, installRuntimeRelease } from './managed-runtime-release-install'
+import {
+  installFailureForClients,
+  installFailureText,
+  installRuntimeRelease
+} from './managed-runtime-release-install'
 import { reclaimRuntimeReleases } from './managed-runtime-release-reclaim'
-import { ManagedRuntimeAutoUpdater, type AutomaticRunFlags } from './managed-runtime-auto-updater'
+import {
+  ManagedRuntimeAutoUpdater,
+  type AutomaticInstall,
+  type AutomaticRunFlags
+} from './managed-runtime-auto-updater'
 
 const DEADLINE_MS = 45 * 60_000
 
@@ -64,6 +73,7 @@ export class ManagedRuntimeInstallation {
   private mutation: Promise<void>
   private facts: { phase: string; read: Promise<InstalledFacts> } | null = null
   private readonly autoUpdater: ManagedRuntimeAutoUpdater
+  private noted: string | null | undefined
 
   constructor(
     private readonly agent: string,
@@ -111,9 +121,25 @@ export class ManagedRuntimeInstallation {
     return this.state.subscribe(onChange)
   }
 
+  // Keep the last known version through transient absence during repair.
+  private noteInstalled(version: string | null | undefined, removed = false): void {
+    if (version || removed) {
+      this.noted = version
+    }
+    this.runtime.noteInstalled?.(version === null ? (this.noted ?? null) : version)
+  }
+
+  /** Reads the disk before the pin, since what is installed can decide which releases it follows. */
+  private readReleases() {
+    const releases = resolveInstalledRuntimeRelease(this.root, (newest) => {
+      this.noteInstalled(newest)
+      return this.runtime.pin()
+    })
+    return { ...releases, pin: this.runtime.pin() }
+  }
+
   private async readInstalledFacts(): Promise<InstalledFacts> {
-    const pin = this.runtime.pin()
-    const { release, broken, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    const { pin, release, broken, unreadable } = this.readReleases()
     // Until a pin is known, a verified local copy is usable and has no known update.
     const installedCurrent = release !== null && (pin === null || release.current)
     if (!unreadable || installedCurrent) {
@@ -149,8 +175,8 @@ export class ManagedRuntimeInstallation {
     }
   }
 
-  updateIfBehind(): Promise<void> {
-    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root))
+  updateIfBehind(onSettled?: AutomaticInstall['onSettled']): Promise<void> {
+    return this.autoUpdater.updateIfBehind(() => runtimeReleaseMayBePublished(this.root), onSettled)
   }
 
   /** Turned off mid-download: stop the automatic install before it publishes, without declining it. */
@@ -159,7 +185,7 @@ export class ManagedRuntimeInstallation {
   }
 
   /** Join installs; canceled work must finish cleanup before another begins. */
-  install(options?: { automatic: true }): ManagedRuntimeOperation {
+  install(options?: AutomaticInstall): ManagedRuntimeOperation {
     const { label } = this.runtime
     const pin = this.runtime.pin()
     // A runtime that follows its latest release looks it up when the install runs.
@@ -187,6 +213,12 @@ export class ManagedRuntimeInstallation {
     this.running = run
     this.state.set(operation)
     this.mutation = this.mutation.then(() => this.runInstall(run))
+    if (options?.onSettled) {
+      // A branch off the queue, so a throw here can't reach the next install.
+      void this.mutation
+        .then(() => options.onSettled?.(run))
+        .catch((error: unknown) => console.warn('[managed-runtime] result not reported:', error))
+    }
     return operation
   }
 
@@ -263,6 +295,9 @@ export class ManagedRuntimeInstallation {
       this.publish(run, patch)
     }
     try {
+      if (this.runtime.noteInstalled) {
+        this.readReleases()
+      }
       await this.runtime.refreshPin?.(signal)
       const pin = this.runtime.pin()
       if (!pin) {
@@ -295,7 +330,12 @@ export class ManagedRuntimeInstallation {
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        finish({ phase: 'failed', error: this.autoUpdater.failureText(text, before) })
+        const failure = deadline.aborted ? null : installFailureForClients(error)
+        finish({
+          phase: 'failed',
+          error: this.autoUpdater.failureText(text, before),
+          ...(failure && { failure })
+        })
       }
     } finally {
       run.unwatch?.()
@@ -306,6 +346,7 @@ export class ManagedRuntimeInstallation {
   private async runRemove(run: Run): Promise<void> {
     try {
       await this.deps.fence(() => rm(this.root, { recursive: true, force: true }))
+      this.noteInstalled(null, true)
       await this.autoUpdater.forget().catch(() => undefined)
       this.publish(run, { phase: 'succeeded' })
     } catch (error) {
@@ -317,8 +358,7 @@ export class ManagedRuntimeInstallation {
   }
 
   private async reclaim(): Promise<void> {
-    const pin = this.runtime.pin()
-    const { release, unreadable } = resolveInstalledRuntimeRelease(this.root, pin)
+    const { pin, release, unreadable } = this.readReleases()
     if (!unreadable || (release && (pin === null || release.current))) {
       this.deps.onRelease?.(release?.folder ?? null)
     }
@@ -327,7 +367,12 @@ export class ManagedRuntimeInstallation {
       console.warn(`[managed-runtime] ${this.agent} releases unreadable; not reclaiming this run`)
       return
     }
-    await this.reclaimOlderThan(release?.version ?? null, null)
+    // Keep the repair target across restarts until the user removes or replaces it.
+    const repair = !release && this.runtime.noteInstalled ? this.noted : null
+    await this.reclaimOlderThan(
+      release?.version ?? repair ?? null,
+      repair ? `${repair}${RUNTIME_REPAIR_SUFFIX}` : null
+    )
   }
 
   /** Keep the release launches resolve to and the one running chats may still use. */

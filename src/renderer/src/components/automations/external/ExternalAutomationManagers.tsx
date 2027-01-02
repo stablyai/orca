@@ -8,7 +8,7 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 import type {
   ExternalAutomationScope,
   ScopedExternalAutomationManager
@@ -227,7 +227,7 @@ export function ExternalAutomationManagers({
                       {t(
                         'auto.components.automations.ExternalAutomationManagers.5820648765',
                         'Last'
-                      )}
+                      )}{' '}
                       {formatExternalDate(job.lastRunAt, now, t, intlLocale)}
                       {job.lastStatus ? ` · ${job.lastStatus}` : null}
                     </div>

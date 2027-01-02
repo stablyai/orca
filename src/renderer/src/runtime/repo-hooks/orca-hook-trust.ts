@@ -1,4 +1,4 @@
-import { bytesToHex, hashOrcaHookContent } from '../../../../shared/hashing/orca-hook-content-hash'
+import { bytesToHex, hashOrcaHookContent } from '#shared/hashing/orca-hook-content-hash'
 
 export async function hashOrcaHookScript(content: string): Promise<string> {
   const normalized = content.trim()

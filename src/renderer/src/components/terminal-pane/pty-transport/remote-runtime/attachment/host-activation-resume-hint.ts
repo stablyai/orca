@@ -5,8 +5,8 @@
 // reported case: after a reboot the user's open is the first contact with a stopped distro, so no
 // status is cached yet.
 
-import type { PaneResumeHint } from '../../../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
-import type { TabActivationIntent } from '../../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
+import type { PaneResumeHint } from '#shared/agent-session/lifecycle/resume/pane-resume-hint'
+import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 
 export function hostActivationResumeHintParams(
   intent: TabActivationIntent,

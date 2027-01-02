@@ -6,7 +6,7 @@ import type { JournalReducerState } from '../projection/journal-reducer'
 import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import type { JournalInputPlaceStorage, JournalInputIndexStorage } from './journal-index-storage'
 
-export type JournalInputKeys = {
+type JournalInputKeys = {
   has: (key: string) => boolean
   present: ReadonlySet<string>
   changes: ReadonlyMap<string, boolean>

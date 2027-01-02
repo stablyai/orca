@@ -6,6 +6,11 @@ export type WorkerRequestTransport = Pick<Worker, 'unref' | 'postMessage' | 'ter
   removeAllListeners(): unknown
 }
 
+export type WorkerGracefulClose = {
+  requestClose: (worker: WorkerRequestTransport) => void
+  timeoutMs: number
+}
+
 export type WorkerThreadFactory = () => WorkerRequestTransport
 
 export type WorkerThreadRequestQueueOptions<TRequest> = {
@@ -32,6 +37,8 @@ export type WorkerThreadRequestQueueOptions<TRequest> = {
   deadlineIncludesQueue?: boolean
   /** Refuse new work until the terminated worker exits; native calls can delay its exit. */
   awaitRetirement?: boolean
+  /** Ask the worker to close cleanly before falling back to terminate(). */
+  gracefulClose?: WorkerGracefulClose
 }
 
 export type WorkerThreadRequestOwner = { readonly signal: AbortSignal }

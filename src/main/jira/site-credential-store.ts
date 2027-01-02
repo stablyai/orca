@@ -1,14 +1,15 @@
 import {
   inCredentialFileOrder,
   credentialFileExists,
+  credentialFileIsAbsent,
   replaceCredentialMetadataFile
 } from '../credentials/credential-file-io'
 import { mkdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeEncryptedCredential } from '../credentials/integration-credential-file'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
-import type { JiraSite, JiraSiteSelection } from '../../shared/jira/jira-types'
+import type { SecretAtRestProtection } from '#shared/secure-storage/secret-at-rest-protection'
+import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import { createIntegrationStateFileCache } from '../credentials/integration-state-file-cache'
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
 import { resolveJiraAuthType } from './site-identity'
@@ -28,8 +29,24 @@ const siteFileCache = createIntegrationStateFileCache({
 })
 const tokenFileCache = createIntegrationTokenFileCache({ service: 'Jira', filePath: getTokenPath })
 
+const ACCESS_REFUSED = 'Jira refused the saved credential.'
+
 export async function getCredentialError(siteId: string): Promise<string | undefined> {
-  return tokenFileCache.error(siteId)
+  const error = await tokenFileCache.error(siteId)
+  return error === ACCESS_REFUSED ? undefined : error
+}
+
+export async function isAccessRefused(siteId: string): Promise<boolean> {
+  return (await tokenFileCache.error(siteId)) === ACCESS_REFUSED
+}
+
+/** Keeps Jira's latest verdict in memory; `owns` drops a late answer for a token replaced since. */
+export async function recordAccessVerdict(
+  siteId: string,
+  owns: (token: string) => boolean,
+  accepted: boolean
+): Promise<void> {
+  await tokenFileCache.setError(siteId, owns, accepted ? undefined : ACCESS_REFUSED)
 }
 
 function getSiteFilePath(): string {
@@ -104,11 +121,13 @@ function normalizeSite(input: unknown): JiraSite | null {
 
 async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
   const path = getSiteFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (await credentialFileIsAbsent(path)) {
     return emptySiteFile()
   }
+  // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
+  const raw = await readFile(path, { encoding: 'utf-8' })
   try {
-    const parsed: Partial<JiraSiteFile> = JSON.parse(await readFile(path, { encoding: 'utf-8' }))
+    const parsed: Partial<JiraSiteFile> = JSON.parse(raw)
     const sites = Array.isArray(parsed.sites)
       ? parsed.sites
           .map((site) => normalizeSite(site))
@@ -138,7 +157,14 @@ export async function getSiteFile(): Promise<JiraSiteFile> {
 
 async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
   const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
-  const sites = file.sites.filter((_, index) => presence[index])
+  return withListedSites(
+    file,
+    file.sites.filter((_, index) => presence[index])
+  )
+}
+
+/** The file left with only `sites`: a selection outside them moves to one that is listed. */
+export function withListedSites(file: JiraSiteFile, sites: JiraSite[]): JiraSiteFile {
   const activeSiteId =
     file.activeSiteId && sites.some((site) => site.id === file.activeSiteId)
       ? file.activeSiteId

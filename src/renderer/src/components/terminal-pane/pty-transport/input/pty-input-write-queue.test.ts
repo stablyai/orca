@@ -5,6 +5,14 @@ import {
   flushAsyncTicks
 } from '../../pty-connection/test-fixtures/pty-connection-test-async'
 
+const ordinaryWriteDeps = {
+  isWritable: () => true,
+  writeAccepted: async () => false,
+  writeAcceptedBatch: async () => false,
+  isHeldForOwnershipRelease: () => false,
+  onDrainFailure: () => undefined
+}
+
 type WriteRecord = { id: string; data: string }
 
 describe('pty input write queue', () => {
@@ -15,7 +23,7 @@ describe('pty input write queue', () => {
     const onDrainFailure = vi.fn()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const queue = createPtyInputWriteQueue({
-      isWritable: () => true,
+      ...ordinaryWriteDeps,
       write: (id, data) => {
         if (shouldThrow) {
           throw failure
@@ -49,7 +57,7 @@ describe('pty input write queue', () => {
     const delivered: string[] = []
     let queue!: ReturnType<typeof createPtyInputWriteQueue>
     queue = createPtyInputWriteQueue({
-      isWritable: () => true,
+      ...ordinaryWriteDeps,
       write: (_id, data) => delivered.push(`ordinary:${data}`),
       writeAccepted: (_id, data) => {
         delivered.push(`accepted:${data}`)
@@ -76,7 +84,7 @@ describe('pty input write queue', () => {
     const acceptedStarted = createDeferred<void>()
     const delivered: string[] = []
     const queue = createPtyInputWriteQueue({
-      isWritable: () => true,
+      ...ordinaryWriteDeps,
       write: (_id, data) => delivered.push(`ordinary:${data}`),
       writeAccepted: async (_id, data) => {
         delivered.push(`accepted:${data}`)

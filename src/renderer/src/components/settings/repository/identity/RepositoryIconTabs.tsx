@@ -55,7 +55,11 @@ export function RepositoryIconTabs({
 
   return (
     <Tabs defaultValue={initialTab} className="gap-3">
-      <TabsList variant="line" className="h-8">
+      <TabsList
+        variant="line"
+        aria-label={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
+        className="h-8"
+      >
         <TabsTrigger value="letters" className="h-7">
           {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
         </TabsTrigger>

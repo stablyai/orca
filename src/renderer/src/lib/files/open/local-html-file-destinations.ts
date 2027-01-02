@@ -3,12 +3,11 @@ import {
   type HttpLinkActionDestinations,
   type HttpLinkDestination
 } from '@/lib/browser/navigation/http-link-destinations'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import { useAppStore } from '@/store/index'
 import type { ExplicitFileOpenDestination } from './terminal-file-open-failure'
 
-export function isHtmlFilePath(filePath: string): boolean {
-  return /\.html?$/i.test(filePath)
-}
+export { isHtmlFilePath }
 
 /** A local HTML file is a page, so it opens where http links do. */
 export function localHtmlFileDestinations(): HttpLinkActionDestinations {

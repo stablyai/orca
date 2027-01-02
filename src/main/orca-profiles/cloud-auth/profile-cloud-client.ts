@@ -1,5 +1,5 @@
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
@@ -67,12 +67,15 @@ function normalizeCapabilities(
   const record = isPlainRecord(value) ? value : {}
   const rawFlags = record.flags
   const flags: Record<string, boolean> = {}
+  let invalidEnterpriseSso = false
   let validFlags = false
   if (isPlainRecord(rawFlags)) {
     validFlags = true
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
+      } else if (key === 'enterprise.sso') {
+        invalidEnterpriseSso = true
       } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
         validFlags = false
       }
@@ -91,6 +94,7 @@ function normalizeCapabilities(
   const trusted = typeof timestamp === 'number' && Number.isFinite(timestamp) && timestamp > 0
   return {
     flags,
+    ...(invalidEnterpriseSso ? { invalidEnterpriseSso: true } : {}),
     receivedAt:
       trusted && previous?.refreshedAtSource === 'server' && previous.refreshedAt === timestamp
         ? previous.receivedAt
@@ -198,7 +202,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await mainSessionFetch(url, {
+  const response = await cloudSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',
