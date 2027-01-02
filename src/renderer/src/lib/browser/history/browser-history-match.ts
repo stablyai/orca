@@ -184,35 +184,6 @@ function matchesFieldSubstring(
   )
 }
 
-function matchMultiWordTier(
-  prepared: PreparedBrowserHistoryEntry,
-  words: readonly ComposedSearchQuery[],
-  hostField: ComposedFieldKey,
-  hasHost: boolean,
-  includeUrlTail: boolean
-): BrowserHistoryMatchTier | null {
-  if (hasHost && words.every((word) => matchesFieldSubstring(prepared, hostField, word))) {
-    return 'host-substring'
-  }
-  if (
-    words.every(
-      (word) =>
-        matchesFieldSubstring(prepared, 'lowerTitle', word) ||
-        (hasHost && matchesFieldSubstring(prepared, hostField, word))
-    )
-  ) {
-    return 'title'
-  }
-  return includeUrlTail &&
-    words.every(
-      (word) =>
-        matchesFieldSubstring(prepared, 'lowerTitle', word) ||
-        matchesFieldSubstring(prepared, 'lowerUrl', word)
-    )
-    ? 'url-tail'
-    : null
-}
-
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
   query: ComposedSearchQuery,
@@ -241,16 +212,12 @@ function matchTier(
   if (hasHost && matchesFieldSubstring(prepared, hostField, query)) {
     return 'host-substring'
   }
-  if (matchesFieldSubstring(prepared, 'lowerTitle', query)) {
+  const wordsFoundIn = (...fields: ComposedFieldKey[]): boolean =>
+    words.every((word) => fields.some((field) => matchesFieldSubstring(prepared, field, word)))
+  if (wordsFoundIn('lowerTitle', hostField)) {
     return 'title'
   }
-  if (includeUrlTail && matchesFieldSubstring(prepared, 'lowerUrl', query)) {
-    return 'url-tail'
-  }
-  if (words.length > 1 || (words.length === 1 && words[0].lower !== query.lower)) {
-    return matchMultiWordTier(prepared, words, hostField, hasHost, includeUrlTail)
-  }
-  return null
+  return includeUrlTail && wordsFoundIn('lowerTitle', 'lowerUrl') ? 'url-tail' : null
 }
 
 export function matchBrowserHistory({
