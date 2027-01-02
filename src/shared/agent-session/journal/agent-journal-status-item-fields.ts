@@ -10,6 +10,8 @@ import type {
 
 export type AgentJournalStatusItemFields = {
   kind: 'status'
+  /** The failed reply's provider/model, for clients that can label its notice. */
+  failedModel?: string
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string
   contextClear?: AgentSessionProviderContextBoundary

@@ -15,6 +15,7 @@ import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/n
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { withFailedModel } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import {
@@ -159,7 +160,12 @@ export function MobileNativeChatNoticeRow({
     cardId !== undefined &&
     names.unresolvedFailureRows !== undefined &&
     !names.unresolvedFailureRows.has(cardId)
-  const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
+  const {
+    signIn,
+    shownText: message,
+    detail,
+    signedIn
+  } = nativeChatNoticeSignIn({
     failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
     rowId: cardId,
     names,
@@ -167,6 +173,7 @@ export function MobileNativeChatNoticeRow({
     failureDetail,
     t
   })
+  const shownText = signedIn ? message : withFailedModel(failure, message)
   const muted = resolved || signedIn
   const reviewed =
     look.kind === 'settled-permission' ||

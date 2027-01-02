@@ -59,6 +59,7 @@ import {
   isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
+import { withFailedModel } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 import { agentSessionFailureDetails } from '../../../../../../shared/agent-session/failures/agent-session-start-problem-words'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
@@ -385,13 +386,14 @@ export function NativeChatNoticeRow({
   const setupButton = (
     <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} compact />
   )
+  const shownText = stopWords ? text : withFailedModel(failure, text)
   const plainRow = (
     <div
       data-native-chat-message-id={copyId}
       className={cn('space-y-2 text-sm text-chat-foreground', tone && toneClass('notice'))}
     >
       <div className="flex items-start gap-2">
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{shownText}</p>
         {continueButton}
       </div>
       {setupButton}
@@ -406,7 +408,7 @@ export function NativeChatNoticeRow({
         block={block}
         agentName={agentName}
         tone={tone}
-        words={stopWords ?? text}
+        words={stopWords ?? shownText}
         detail={shownDetail}
         action={
           isNativeChatSetupFailureKind(block.failure?.kind) || continueButton ? (
@@ -434,7 +436,7 @@ export function NativeChatNoticeRow({
     return (
       <NativeChatTranscriptSignInNotice
         agentName={agentName}
-        account={failure.account}
+        failure={failure}
         rowId={messageId}
         fallback={row}
         details={Details.nativeChatProviderDetails(block, signInDetail, t)}

@@ -4,6 +4,8 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { withFailedModel } from '#shared/agent-session/failures/agent-session-failure-quoted-detail'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import {
@@ -94,7 +96,8 @@ function SignInButton({
 /** A transcript row for a not-signed-in failure: plain when the composer's notice owns Sign in. */
 export function NativeChatTranscriptSignInNotice({
   agentName,
-  account,
+  failure,
+  account: suppliedAccount,
   rowId,
   sent = false,
   fallback,
@@ -102,7 +105,8 @@ export function NativeChatTranscriptSignInNotice({
   className
 }: {
   agentName: string | undefined
-  account: AgentSessionAccountKind | undefined
+  failure?: AgentSessionFailureFact
+  account?: AgentSessionAccountKind
   /** The transcript row that reports the failure; a later successful turn resolved it. */
   rowId?: string
   /** The row reports a message that wasn't sent; a start failure never sent one. */
@@ -115,6 +119,7 @@ export function NativeChatTranscriptSignInNotice({
 }): React.ReactNode {
   const t = useTranslate()
   const chatSetup = useNativeChatHostSetupView()
+  const account = suppliedAccount ?? failure?.account
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
   const settled = chatSetup?.signInInComposer || isNativeChatFailureRowResolved(chatSetup, rowId)
@@ -137,7 +142,7 @@ export function NativeChatTranscriptSignInNotice({
     )
   }
   if (view && !sent) {
-    const sentence = nativeChatNotSignedInSentence(agent, t, setup)
+    const sentence = withFailedModel(failure, nativeChatNotSignedInSentence(agent, t, setup))
     return (
       <NativeChatNoticeCard
         tone={view.signedIn ? 'success' : 'warning'}
@@ -177,7 +182,7 @@ export function NativeChatTranscriptSignInNotice({
                   "Not sent: {{agent}} isn't signed in.",
                   { agent }
                 )
-              : nativeChatNotSignedInSentence(agent, t)
+              : withFailedModel(failure, nativeChatNotSignedInSentence(agent, t))
           }
         />
       )}

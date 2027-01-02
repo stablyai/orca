@@ -215,6 +215,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   failedMcpServer?: string
   /** On `startFailed`: why Orca's background service started no agent; `detail` holds only an error code. */
   startProblem?: AgentSessionStartProblem
+  /** Provider/model reported by the failed reply itself, independent of later model changes. */
+  failedModel?: string
   /** On `modelUnavailable`: the first agent release that can use what was refused, when the
    *  running agent reported an older one. A fixed capability boundary, never the installed version. */
   agentUpdate?: string
@@ -250,6 +252,15 @@ export function providerDiagnostic(
 ): ProviderDiagnostic | undefined {
   const bounded = sliceAtCodeUnitLimit(text.trim(), MAX_PROVIDER_DIAGNOSTIC_CHARS).trim()
   return bounded ? { text: bounded, audience } : undefined
+}
+
+// A bounded provider/model identifier, never a URL, query string or free-form diagnostic.
+function isFailedModel(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= 160 &&
+    /^[\p{L}\p{N}_.-]+\/[\p{L}\p{N}_.:+-]+(?:\/[\p{L}\p{N}_.:+-]+)*$/u.test(value)
+  )
 }
 
 const MAX_FAILURE_AGENT_CHARS = 128
@@ -290,6 +301,10 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
       ? { failedMcpServer: extra.failedMcpServer }
       : {}),
     ...(kind === 'startFailed' && extra.startProblem ? { startProblem: extra.startProblem } : {}),
+    ...((kind === 'providerResponseFailed' || kind === 'notSignedIn') &&
+    isFailedModel(extra.failedModel)
+      ? { failedModel: extra.failedModel }
+      : {}),
     ...(kind === 'modelUnavailable' ? readModelFailureFields(extra) : {}),
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
@@ -374,6 +389,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(requestTimeout ? { requestTimeout } : {}),
     failedMcpServer: readFailedMcpServer(value.failedMcpServer),
     startProblem: readAgentSessionStartProblem(value.startProblem),
+    failedModel: typeof value.failedModel === 'string' ? value.failedModel : undefined,
     ...readModelFailureFields(value),
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true

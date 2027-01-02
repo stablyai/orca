@@ -244,6 +244,7 @@ const KnownItemBody = lazyZodSchema(() => {
       providerFrame: ProviderFrame.optional(),
       threadGoal: AgentJournalThreadGoalStateSchema.optional(),
       failure: AgentSessionFailureFactSchema.optional(),
+      failedModel: z.string().optional(),
       orcaStop: z.object({ cause: z.string().min(1) }).optional(),
       forkedFrom: z
         .object({
