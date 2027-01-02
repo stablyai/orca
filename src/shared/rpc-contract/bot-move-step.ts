@@ -20,6 +20,8 @@ export const ArrivingBot = lazyZodSchema(() =>
 /** One step of a bot's move, on the computer it concerns. */
 export const BotMoveStep = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
+    /** On each of them, before anything is sent. */
+    z.strictObject({ action: z.literal('account'), installationId: z.uuid() }),
     z.strictObject({ action: z.literal('look'), installationId: z.uuid(), botId: z.uuid() }),
     /** On the old computer. 'lock' refuses while the bot works; 'compare' says what changed since the last
      *  copy; 'hear' only asks how the move stands. */
@@ -45,9 +47,12 @@ export const BotMoveStepReply = lazyZodSchema(() =>
       sessionIds: z.array(z.string()),
       works: z.boolean(),
       /** It waits for the answer to a question. */
-      asks: z.boolean()
+      asks: z.boolean(),
+      paused: z.boolean()
     }),
     z.strictObject({ changed: BotMoveLeft }),
+    /** Null while it is signed out. */
+    z.strictObject({ account: z.string().nullable() }),
     z.strictObject({
       state: z.enum(['locked', 'open', 'here', 'gone']),
       left: BotMoveLeft.nullish()

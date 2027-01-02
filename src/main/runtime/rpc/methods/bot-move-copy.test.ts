@@ -51,7 +51,8 @@ function twoBots() {
     botId,
     moveId: botId,
     installationId: 'a3726ef1-0613-47a4-831c-ce0764261a9e',
-    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
+    targetInstallationId: 'bc7a8696-8465-4f75-b359-2ae9906c08d1',
+    account: 'ada'
   }))
   const pack = (move: (typeof moves)[number], copy = 1) =>
     packBot(ctx, root, { action: 'pack-bot', move, sessionIds: [], copy }, new Set())

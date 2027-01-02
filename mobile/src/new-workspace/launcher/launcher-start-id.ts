@@ -18,11 +18,17 @@ import {
 } from '../../drafts/durable-draft-rows'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 
-const savedStartSchema = z.object({ id: z.string(), target: z.string(), textHash: z.string() })
+const savedStartSchema = z.object({
+  id: z.string(),
+  target: z.string(),
+  textHash: z.string(),
+  /** The new workspace's name, which a repeat must carry too. */
+  name: z.string().optional()
+})
 type SavedStart = z.infer<typeof savedStartSchema>
 
 /** `again`: this task went out under the id before, and its answer never came. */
-export type LauncherStartId = { id: string; again: boolean }
+export type LauncherStartId = { id: string; again: boolean; name?: string }
 
 function readSavedStart(saved: string | undefined): SavedStart | null {
   try {
@@ -153,7 +159,8 @@ export async function flushLauncherStart(key: string): Promise<boolean> {
 export async function reserveLauncherStartId(
   key: string,
   target: string,
-  text: string
+  text: string,
+  name?: string
 ): Promise<LauncherStartId> {
   const { startKey, hostId } = launcherStartRow(key)
   reserving.set(startKey, (reserving.get(startKey) ?? 0) + 1)
@@ -181,7 +188,7 @@ export async function reserveLauncherStartId(
         } else if (isDurableDraftLoaded(key)) {
           await flushDurableDraftFields(key)
         }
-        return { id: saved.id, again: true }
+        return { id: saved.id, again: true, name: saved.name }
       }
       const id = structuredSessionOperationId()
       waiting.add(id)
@@ -190,14 +197,14 @@ export async function reserveLauncherStartId(
       if (hadLegacy) {
         updateDurableDraftField(key, 'start', '', hostId)
       }
-      const next: SavedStart = { id, target, textHash }
+      const next: SavedStart = { id, target, textHash, name }
       lastSaved.set(startKey, next)
       updateDurableDraftField(startKey, 'start', JSON.stringify(next), hostId)
       await Promise.all([
         flushDurableDraftFields(startKey),
         hadLegacy || isDurableDraftLoaded(key) ? flushDurableDraftFields(key) : undefined
       ])
-      return { id, again: false }
+      return { id, again: false, name }
     })
   } finally {
     const remaining = (reserving.get(startKey) ?? 1) - 1

@@ -112,6 +112,7 @@ This is for new files. Many older ones differ; do not rename a file only to fit 
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
+- The code that carries out a request to start, stop or release a worker is beside its RPC methods in [`rpc/methods/orchestration/worker/`](../src/main/runtime/rpc/methods/orchestration/worker). Automatic release, launch texts and the database are in [`orchestration/`](../src/main/runtime/orchestration). New logic belongs there too.
 
 To let a part use another one:
 

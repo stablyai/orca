@@ -40,6 +40,8 @@ import type { PendingSafeFitContinuation } from './pane-fit-continuation-registr
 import { notifyPaneFitSucceeded } from './pane-fit-webgl-attach-signal'
 import { repairPaneWebglCanvasDpr } from '../terminal-rendering/terminal-canvas-dpr-repair'
 
+type PtyGrid = { cols: number; rows: number }
+
 export type SafeFitContinuationHandle = {
   completion: Promise<boolean>
   cancel: () => void
@@ -71,7 +73,7 @@ function canPreserveScrollIntentForFit(pane: ManagedPane): boolean {
   return !internal.pendingSplitScrollState && !internal.pendingReparentScrollRestore
 }
 
-function performSafeFit(pane: ManagedPane): boolean {
+function performSafeFit(pane: ManagedPane, ptyGrid?: PtyGrid): boolean {
   if (deferTerminalGeometryMutationDuringRebuild(pane.terminal, 'safe-fit', () => safeFit(pane))) {
     return false
   }
@@ -97,7 +99,7 @@ function performSafeFit(pane: ManagedPane): boolean {
   try {
     // Passive desktop panes must preserve the mobile owner’s PTY grid.
     const ptyId = pane.container?.dataset?.ptyId
-    const override = ptyId ? getFitOverrideForPty(ptyId) : null
+    const override = ptyGrid ?? (ptyId ? getFitOverrideForPty(ptyId) : null)
     if (override) {
       if (pane.terminal.cols !== override.cols || pane.terminal.rows !== override.rows) {
         if (canPreserveScrollIntentForFit(pane)) {
@@ -156,8 +158,9 @@ function performSafeFit(pane: ManagedPane): boolean {
   }
 }
 
-export function safeFit(pane: ManagedPane): boolean {
-  const completed = performSafeFit(pane)
+/** `ptyGrid` is a grid the PTY already has; without it the pane is measured. */
+export function safeFit(pane: ManagedPane, ptyGrid?: PtyGrid): boolean {
+  const completed = performSafeFit(pane, ptyGrid)
   if (completed) {
     // Record the measured grid before a late attach can fail and schedule a DOM refit.
     pane.fitAddon.recordFit?.()

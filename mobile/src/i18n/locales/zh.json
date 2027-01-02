@@ -5470,8 +5470,12 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中双指缩放文字。",
+      "footer": "每个聊天的菜单中也有“文字大小”。",
       "size": "文字大小",
+      "smaller": "缩小文字",
+      "larger": "放大文字",
+      "sizeReset": "重置",
+      "sizeEverywhere": "应用于所有聊天。",
       "sizeDefault": "默认",
       "sizePoints": "{{size}} 磅",
       "sizeSpoken": "{{size}} 磅",
@@ -10229,7 +10233,8 @@
         "issueClosed": "议题关闭时",
         "deployFinished": "部署完成时",
         "securityAlert": "出现安全警报时",
-        "workflowFinished": "工作流运行完成时"
+        "workflowFinished": "工作流运行完成时",
+        "releasePublished": "发布新版本时"
       },
       "linear": {
         "assigned": "在 Linear 中被分配时",
