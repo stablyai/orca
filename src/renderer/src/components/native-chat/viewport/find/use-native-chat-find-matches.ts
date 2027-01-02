@@ -103,6 +103,54 @@ function firstVisibleMatch(
   return { index: below === -1 ? matches.length - 1 : below, inView: false }
 }
 
+function observeFindResize(
+  root: HTMLElement | null,
+  bar: HTMLElement | null,
+  activeMatch: () => Range | undefined,
+  keepVisible: React.RefObject<boolean>,
+  revealMatch: (match: Range) => void
+): (() => void) | undefined {
+  const transcript = root?.querySelector(TRANSCRIPT_SCROLL_SELECTOR)
+  if (!root || !bar || !transcript || typeof ResizeObserver === 'undefined') {
+    return
+  }
+  let width = root.clientWidth
+  let height = root.clientHeight
+  const suspend = (): void => {
+    // Zoom can dispatch a scroll before the resize observer sees the new pane size.
+    if (width === root.clientWidth && height === root.clientHeight) {
+      keepVisible.current = false
+    }
+  }
+  // Don't pull the reader back mid-gesture. Recheck just once when scrolling settles.
+  const rememberVisibility = (): void => {
+    transcript.addEventListener('scroll', suspend, { capture: true, once: true })
+    const match = activeMatch()
+    keepVisible.current =
+      !!match &&
+      !match.collapsed &&
+      nativeChatFindGeometry(transcript).inView(match, bar.getBoundingClientRect())
+  }
+  rememberVisibility()
+  const resize = new ResizeObserver(() => {
+    width = root.clientWidth
+    height = root.clientHeight
+    const match = activeMatch()
+    if (keepVisible.current && match && !match.collapsed) {
+      revealMatch(match)
+    }
+  })
+  resize.observe(root)
+  // The input scales with chat text even when the pane's size stays fixed.
+  resize.observe(bar.querySelector('input') ?? bar)
+  transcript.addEventListener('scrollend', rememberVisibility, true)
+  return () => {
+    resize.disconnect()
+    transcript.removeEventListener('scroll', suspend, true)
+    transcript.removeEventListener('scrollend', rememberVisibility, true)
+  }
+}
+
 export type NativeChatFindMatches = {
   matchCount: number
   /** -1 when there is no match. */
@@ -141,6 +189,7 @@ export function useNativeChatFindMatches({
   const matchesRef = useRef<readonly Range[]>([])
   const allMatchesRef = useRef<readonly Range[]>([])
   const activeIndexRef = useRef(-1)
+  const keepVisibleRef = useRef(false)
   const anchorRef = useRef<MatchAnchor | null>(null)
   const searchedQueryRef = useRef(
     restoredQuery === null ? null : nativeChatFindQuery(restoredQuery)
@@ -200,6 +249,7 @@ export function useNativeChatFindMatches({
     // A new query, or the active match's row scrolled out of the window: start from what is on screen.
     const bar = barRef.current?.getBoundingClientRect() ?? null
     const first = firstVisibleMatch(matches, scroller, bar)
+    keepVisibleRef.current = first.inView
     activate(matches, first.index)
     if (newQuery && first.index !== -1 && !first.inView) {
       revealMatch(matches[first.index])
@@ -310,6 +360,30 @@ export function useNativeChatFindMatches({
 
   useEffect(() => () => chatFindHighlights.clear(instance, allMatchesRef.current), [instance])
 
+  useEffect(() => {
+    if (!isVisible || !query || activeIndex < 0) {
+      return
+    }
+    return observeFindResize(
+      rootRef.current,
+      barRef.current,
+      () => matchesRef.current[activeIndex],
+      keepVisibleRef,
+      revealMatch
+    )
+  }, [activeIndex, barRef, isVisible, query, revealMatch, rootRef])
+
+  const select = useCallback(
+    (index: number) => {
+      resumingRef.current = false
+      // Re-selecting the same hit may not scroll or change the active index.
+      keepVisibleRef.current = true
+      activate(matchesRef.current, index)
+      revealMatch(matchesRef.current[index])
+    },
+    [activate, revealMatch]
+  )
+
   const step = useCallback(
     (direction: 1 | -1) => {
       // A row that unmounted since the last search leaves collapsed ranges: refresh first.
@@ -327,20 +401,9 @@ export function useNativeChatFindMatches({
             ? 0
             : matches.length - 1
           : (current + direction + matches.length) % matches.length
-      resumingRef.current = false
-      activate(matches, index)
-      revealMatch(matches[index])
+      select(index)
     },
-    [activate, revealMatch, search]
-  )
-
-  const select = useCallback(
-    (index: number) => {
-      resumingRef.current = false
-      activate(matchesRef.current, index)
-      revealMatch(matchesRef.current[index])
-    },
-    [activate, revealMatch]
+    [search, select]
   )
   return { matchCount, activeIndex, step, select }
 }
