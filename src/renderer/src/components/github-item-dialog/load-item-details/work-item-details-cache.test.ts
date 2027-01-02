@@ -115,6 +115,19 @@ describe('pull request reviews', () => {
     expect(reviews()).toEqual(['APPROVED', ['sam']])
   })
 
+  it.each(['APPROVED', 'CHANGES_REQUESTED'] as const)(
+    'drops the old %s decision when a read brings newer reviews without one',
+    async (reviewDecision) => {
+      const loaded = approved()
+      loaded.item = { ...loaded.item, reviewDecision }
+      const read = limited('head-1')
+      read.item = { ...read.item, latestReviews: [{ login: 'kim', state: 'COMMENTED' }] }
+      await startWorkItemDetailsFetch(KEY, async () => loaded).settled
+      await startWorkItemDetailsFetch(KEY, async () => read).settled
+      expect(reviews()).toEqual([undefined, ['kim']])
+    }
+  )
+
   it('drops an approval that a full read no longer has, or that is for an older commit', async () => {
     await startWorkItemDetailsFetch(KEY, async () => approved()).settled
     await startWorkItemDetailsFetch(KEY, async () => limited('head-2')).settled

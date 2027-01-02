@@ -61,7 +61,10 @@ function keepLoadedPRReviews(
   }
   return {
     ...item,
-    reviewDecision: item.reviewDecision === undefined ? loaded.reviewDecision : item.reviewDecision,
+    reviewDecision:
+      item.reviewDecision === undefined && !item.latestReviews
+        ? loaded.reviewDecision
+        : item.reviewDecision,
     reviewRequests: item.reviewRequests ?? loaded.reviewRequests,
     latestReviews: item.latestReviews ?? loaded.latestReviews
   }
