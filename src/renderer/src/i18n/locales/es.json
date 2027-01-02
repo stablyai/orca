@@ -37665,6 +37665,7 @@
     }
   },
   "languages": {
+    "officialPacks": "Paquetes de idioma oficiales",
     "orcaOfficial": "Oficial de Orca",
     "search": "Buscar idiomas",
     "searchPlaceholder": "Buscar idiomas",

@@ -240,6 +240,7 @@ describe('a bot that moves away', () => {
     await isKept()
     cloud.state = 'taken'
     expect(await departures.hear(id)).toBe('gone')
+    expect(departures.turnsAway(id)).toBe(true)
     await isKept()
   })
 
@@ -476,6 +477,20 @@ describe('a bot that moves away', () => {
       expect(ensureSessionHost).toHaveBeenCalledTimes(cut ? 1 : 0)
     }
   )
+
+  // Locked again before the message came back, the bot would turn it away for ever.
+  it('ends the move for a message, and is not locked again before that came back', async () => {
+    const { departures, id, here, bots } = await locked()
+    await departures.open(id)
+    expect(departures.turnsAway(id)).toBe(true)
+    await vi.waitFor(() => expect(bots.restingHere()).toHaveLength(1))
+    expect([here(), departures.turnsAway(id)]).toEqual([[id], false])
+    const next = { ...moveOf(id), moveId: '0d5f1c52-0f6c-4b53-9d55-0a7be8a4cf02' }
+    await expect(departures.lock(next)).rejects.toThrow('bot_move_busy')
+    const later = Date.now() + 61_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    await expect(departures.lock(next)).rejects.not.toThrow('bot_move_busy')
+  })
 
   it('stays at rest until the cloud itself says that the move is off', async () => {
     const { departures, id, cloud, ended, here, again, bots } = await locked()
