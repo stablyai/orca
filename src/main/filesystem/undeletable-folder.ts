@@ -38,7 +38,7 @@ function isNothingToRead(error: unknown): boolean {
 
 function unreadableFolderError(folder: string, error: unknown): Error {
   return new Error(
-    `${folder} could not be read (${getErrorCode(error) ?? 'unknown error'}), so Orca deleted nothing. Check its permissions and its drive, then delete again.`,
+    `${folder} could not be read (${getErrorCode(error) ?? 'unknown error'}), so Orca left it in place. Check its permissions and its drive, then delete again.`,
     { cause: error }
   )
 }
@@ -93,7 +93,7 @@ export async function ensureCheckoutDeletable(
   )
   if (mount !== undefined) {
     throw new Error(
-      `${mount} is a mounted drive, so Orca deleted nothing. Unmount it, then delete again.`
+      `${mount} is a mounted drive, so Orca left it in place. Unmount it, then delete again.`
     )
   }
   const checkout = await readUnlessGone(root, lstat(root))
@@ -103,7 +103,7 @@ export async function ensureCheckoutDeletable(
   if (checkout.isSymbolicLink()) {
     if (!options.skipLink && (await readUnlessGone(root, lstat(join(root, '.git'))))) {
       throw new Error(
-        `${root} is a link to another checkout, so Orca deleted nothing. Remove the link or move the folder back, then delete again.`
+        `${root} is a link to another checkout, so Orca left it in place. Remove the link or move the folder back, then delete again.`
       )
     }
     return

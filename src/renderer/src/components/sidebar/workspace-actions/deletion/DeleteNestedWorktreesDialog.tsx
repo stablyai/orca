@@ -51,11 +51,14 @@ export function DeleteNestedWorktreesDialog({
   target,
   worktreeName,
   onDeleted,
+  onFailed,
   dismissToast
 }: {
   target: WorktreeRemovalTarget
   worktreeName: string
   onDeleted?: () => void
+  /** Updates the notice this dialog lives in, which still names what may be gone. */
+  onFailed: (error: string) => void
   dismissToast: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -142,10 +145,9 @@ export function DeleteNestedWorktreesDialog({
     const failed = (description: string): void => {
       removalError = description
       setPlan(null)
-      toast.error(
-        t('auto.components.sidebar.delete.worktree.flow.ae57cbf6e4', 'Failed to delete workspace'),
-        { description }
-      )
+      // The notice's title already says which workspace failed.
+      const lead = `Failed to force delete worktree at ${plan.at(-1)?.path}. `
+      onFailed(description.startsWith(lead) ? description.slice(lead.length) : description)
     }
     await runWithFinally(
       async () => {

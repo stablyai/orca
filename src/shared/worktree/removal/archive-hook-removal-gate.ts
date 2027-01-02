@@ -16,7 +16,7 @@ export const ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX = 'Archive hook failed for workt
 
 // Name both desktop and CLI waivers so each surface offers an actionable override.
 const ARCHIVE_HOOK_OVERRIDE_HINT =
-  'Nothing was stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
+  'This workspace was not stopped, deleted or deregistered. Fix the hook and retry, or delete anyway with an explicit waiver — "Delete Anyway" in the app, or --allow-failed-archive-hook on the CLI.'
 
 /** exited requires an observed nonzero exit. Spawn failure, timeout or lost host contact is unverifiable; both block removal. Use the UnstoppedPtyVerdict vocabulary (docs/agents-md-refs/ssh-execution-boundary.md). */
 type ArchiveHookOutcome = 'exited' | 'unverifiable'
@@ -70,7 +70,7 @@ export function formatArchiveHookFailure(failure: ArchiveHookFailure): string {
   ].join(' ')
 }
 
-/** The waived case did remove the checkout; never reuse the refusal’s "Nothing was stopped, deleted or deregistered" message. */
+/** The waived case did remove the checkout; never reuse the refusal’s "not stopped, deleted or deregistered" message. */
 export function formatArchiveHookOverride(override: ArchiveHookOverride): string {
   const output = override.output.trim()
   return [
