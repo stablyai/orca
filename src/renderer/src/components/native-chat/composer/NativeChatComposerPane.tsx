@@ -368,7 +368,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       mentionKey: mentions.handleKey,
       activeSuggestion,
       draft,
-      recall: editSession ? undefined : recall.recall,
+      ...(editSession ? {} : { recall: recall.recall, canClearDraft: !launchPrompt }),
       isComposing: imeEnterGesture.isComposing,
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
       // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.

@@ -21,6 +21,7 @@ import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
 import { positionPromptFileDrop } from './native-chat-prompt-pill-drag'
 import {
   applyPromptTextChanges,
+  clearPromptText,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
@@ -167,6 +168,7 @@ export function createNativeChatPromptInput({
         editor.schema.nodeFromJSON(promptMentionContent(text, readMentionHost()))
       )
     ),
+    clearDraftText: whenLive(() => clearPromptText(mountedEditorView(editor))),
     clearValueAndResetUndoHistory: whenLive(() => {
       input.value = ''
       resetUndoHistory()
