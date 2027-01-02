@@ -6,16 +6,20 @@ import type { AccountSignInResultProps as Props } from '#shared/telemetry/schema
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
 import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 
 type Result = Props['result']
 export type SignInOutcome = Exclude<Result, 'ok'>
-type Target = { accountId?: string; runtime?: string }
+type Target = { accountId?: string; runtime?: string; getsMissingProgram?: boolean }
 type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
 type AccountRow = { id: string; managedAuthRuntime?: string; managedHomeRuntime?: string }
 const EARLY = [CLAUDE_EARLY, codex.CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE]
 const CANCEL = ['Claude sign-in was cancelled.', codex.CODEX_LOGIN_CANCELLED_MESSAGE]
 const OAUTH_DENIED_RE =
   /\baccess_denied\b|authorization (?:request )?(?:was )?denied|sign-?in (?:was )?denied|login (?:was )?denied/i
+
+/** The misses a window answers by getting the program; any other, such as a copy only Windows has, ends the Add. */
+const PROGRAM_NOT_FOUND = new Set(['claudeCliNotFound', 'codexCliNotFound'])
 
 export const hasOAuthDenialText = (text: string): boolean => OAUTH_DENIED_RE.test(text)
 export const signInError = (msg: string, signInOutcome: SignInOutcome, options?: ErrorOptions) =>
@@ -132,6 +136,11 @@ export function createSignInTracker(
         attempt.finish('ok')
         return res
       } catch (err) {
+        // The window goes on to get the program, signs in again and counts an Add that ends before that.
+        const missed = err instanceof HostCopyError && PROGRAM_NOT_FOUND.has(err.data.hostCopy.code)
+        if (t.getsMissingProgram && raw !== 'wsl' && missed) {
+          throw err
+        }
         const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
         attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()), signInReason(err))
         throw err

@@ -29125,7 +29125,10 @@
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
-      "copyLinkDetail": "Open it in another browser."
+      "copyLinkDetail": "Open it in another browser.",
+      "downloadFailed": "Couldn't download {{agent}}",
+      "downloadNeedsSpace": "{{agent}} needs {{size}} of free disk space",
+      "downloadNetwork": "Check your network connection or proxy, then try again."
     },
     "googleSignIn": {
       "title": "Sign in to Antigravity",

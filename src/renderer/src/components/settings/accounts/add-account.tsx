@@ -1,3 +1,10 @@
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  isClaudeProgramMissing,
+  isCodexProgramMissing
+} from '@/lib/provider-accounts/provider-account-action-errors'
+import { signInGettingProgram } from './sign-in/missing-program-sign-in'
+import { missingProgramParts } from './sign-in/MissingProgramStep'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Plus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -22,6 +29,19 @@ import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/manage
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 
+function isAdditionHere(
+  addition: ReturnType<typeof useAccountAddition>,
+  accountOwner: AccountsPaneSectionModel['accountOwner'],
+  target: Pick<AccountsPaneSectionModel['accountRuntime'], 'runtime' | 'wslDistro'>
+): boolean {
+  return accountOwner.kind === 'environment'
+    ? addition?.target.kind === 'environment' &&
+        addition.target.environmentId === accountOwner.environmentId
+    : addition?.target.kind === 'local' &&
+        addition.runtime.runtime === target.runtime &&
+        addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
+}
+
 export function useAddAccount(
   model: AccountsPaneSectionModel,
   provider: 'claude' | 'codex',
@@ -33,12 +53,9 @@ export function useAddAccount(
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
   const addition = useAccountAddition(provider)
   const remote = accountOwner.kind === 'environment'
-  const here = remote
-    ? addition?.target.kind === 'environment' &&
-      addition.target.environmentId === accountOwner.environmentId
-    : addition?.target.kind === 'local' &&
-      addition.runtime.runtime === target.runtime &&
-      addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
+  const here = isAdditionHere(addition, accountOwner, target)
+  // On Windows, Codex opens the browser by itself.
+  const copyCodexLink = target.runtime === 'wsl' || !isWindowsUserAgent()
   const linkSupported = provider === 'codex' || canOfferClaudeSignInLink(target.runtime)
   const cancel = () =>
     void cancelAccountAddition(provider, () =>
@@ -71,6 +88,22 @@ export function useAddAccount(
           () => next
         )
   }
+  /** Orca's copy serves the chats of this computer, not a terminal or a WSL distro. */
+  const withProgram = <T,>(
+    { showProgram, signal }: Parameters<Parameters<typeof trackAccountAddition<T>>[3]>[0],
+    copyLink: boolean,
+    signIn: (missing?: { getsMissingProgram: true }) => Promise<T>
+  ): Promise<T> =>
+    target.runtime === 'wsl' || !nativeChatPreferenceFor(model.settings, provider)
+      ? signIn()
+      : signInGettingProgram({
+          agent: provider,
+          isMissing: provider === 'codex' ? isCodexProgramMissing : isClaudeProgramMissing,
+          way: copyLink ? 'copy_link' : 'browser',
+          signIn: () => signIn({ getsMissingProgram: true }),
+          show: showProgram,
+          signal
+        })
   const add = () => {
     reveal(`accounts-${provider}`)
     if (addition) {
@@ -78,26 +111,30 @@ export function useAddAccount(
     }
     if (provider === 'claude') {
       void runClaudeAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, async (receive) => {
+        trackAccountAddition(provider, accountOwner, accountRuntime, async (progress) => {
           const next = await (remote
             ? signInClaudeAccountOnHost(accountOwner)
-            : withCopiedClaudeLink(
-                linkSupported,
-                window.api.claudeAccounts.add({ ...target, copyLink: linkSupported }),
-                receive
+            : withProgram(progress, linkSupported, (missing) =>
+                withCopiedClaudeLink(
+                  linkSupported,
+                  window.api.claudeAccounts.add({ ...target, ...missing, copyLink: linkSupported }),
+                  progress.receive
+                )
               ))
           return putClaudeInUse(next)
         })
       )
     } else {
       void runCodexAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, () =>
+        trackAccountAddition(provider, accountOwner, accountRuntime, (progress) =>
           remote
             ? signInCodexAccountOnHost(accountOwner)
-            : window.api.codexAccounts.add(
-                target.runtime === 'wsl' || !isWindowsUserAgent()
-                  ? { ...target, copyLink: true }
-                  : target
+            : withProgram(progress, copyCodexLink, (missing) =>
+                window.api.codexAccounts.add({
+                  ...target,
+                  ...missing,
+                  ...(copyCodexLink && { copyLink: true })
+                })
               )
         )
       )
@@ -125,14 +162,21 @@ export function useAddAccount(
       hostLabel={model.accountRuntimeSentenceLabel}
     />
   ) : null
+  const url = provider === 'codex' ? (model.codexLoginUrl ?? null) : (addition?.url ?? null)
+  // The link means the program was found.
+  const program =
+    addition?.program && !url
+      ? missingProgramParts(addition.program, provider, getAgentLabel(provider), t)
+      : null
   const row =
     !addition || !here ? null : remote ? (
       hostPrompt
-    ) : linkSupported ? (
+    ) : linkSupported || program ? (
       <AccountSignInRow
         title={title}
         service={getAgentLabel(provider)}
-        url={provider === 'codex' ? (model.codexLoginUrl ?? null) : addition.url}
+        url={url}
+        program={program}
         onCancel={cancel}
       />
     ) : null

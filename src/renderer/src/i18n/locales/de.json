@@ -29451,7 +29451,10 @@
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
       "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "copyLinkDetail": "In einem anderen Browser öffnen."
+      "copyLinkDetail": "In einem anderen Browser öffnen.",
+      "downloadFailed": "{{agent}} konnte nicht heruntergeladen werden",
+      "downloadNeedsSpace": "{{agent}} benötigt {{size}} freien Speicherplatz",
+      "downloadNetwork": "Prüfe deine Netzwerkverbindung oder deinen Proxy und versuche es dann erneut."
     },
     "googleSignIn": {
       "title": "Bei Antigravity anmelden",

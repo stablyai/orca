@@ -28677,7 +28677,10 @@
       "usageOnly": "Solo uso",
       "openBrowser": "Abrir navegador",
       "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
-      "copyLinkDetail": "Ábrelo en otro navegador."
+      "copyLinkDetail": "Ábrelo en otro navegador.",
+      "downloadFailed": "No se pudo descargar {{agent}}",
+      "downloadNeedsSpace": "{{agent}} necesita {{size}} de espacio libre en disco",
+      "downloadNetwork": "Comprueba tu conexión de red o el proxy y vuelve a intentarlo."
     },
     "googleSignIn": {
       "title": "Iniciar sesión en Antigravity",

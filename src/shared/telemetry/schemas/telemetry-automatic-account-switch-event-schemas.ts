@@ -413,6 +413,19 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
+/** One try at getting the Claude or Codex an Add lacked; an Add can need several. */
+const accountProgramResultSchema = lazyZodSchema(() =>
+  z
+    .object({
+      provider: z.enum(['claude', 'codex']),
+      program: z.enum(['orca_copy', 'maker_installer']),
+      result: z.enum(['ok', 'failed', 'cancelled']),
+      reason: z.enum(['network', 'disk', 'other']).optional()
+    })
+    .strict()
+    .refine(({ result, reason }) => (result === 'failed') === (reason !== undefined))
+)
+
 const ANTIGRAVITY_UNREADABLE_USAGE_OUTCOMES = [
   'ok',
   'missing-credentials',
@@ -479,6 +492,7 @@ export const automaticAccountSwitchEventSchemas = {
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  account_program_result: accountProgramResultSchema,
   // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
   codex_account_restore: lazyZodSchema(() =>
     z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()

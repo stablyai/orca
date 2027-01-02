@@ -30555,7 +30555,10 @@
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
       "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
-      "copyLinkDetail": "Откройте ссылку в другом браузере."
+      "copyLinkDetail": "Откройте ссылку в другом браузере.",
+      "downloadFailed": "Не удалось скачать {{agent}}",
+      "downloadNeedsSpace": "Для {{agent}} нужно {{size}} свободного места на диске",
+      "downloadNetwork": "Проверьте подключение к сети или прокси и повторите попытку."
     },
     "googleSignIn": {
       "title": "Войти в Antigravity",

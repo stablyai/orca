@@ -16,6 +16,8 @@ import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 export type CodexAccountAddTarget = {
   copyLink?: boolean
+  /** The caller gets a missing program itself and signs in again, so a miss is not the end. */
+  getsMissingProgram?: boolean
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }
