@@ -3,7 +3,7 @@ import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-crea
 import { localBranchExists } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
-  hasGitCompanion,
+  companionsSharingBranchName,
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
@@ -223,7 +223,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         worktreePathSettings: pathSettings,
         workspaceRoot,
         username,
-        hasGitCompanion: hasGitCompanion(anchorMemberPlan),
+        companions: companionsSharingBranchName(anchorMemberPlan, request),
         store,
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         remoteTrackingBase: base.remoteTrackingBase,

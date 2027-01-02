@@ -1,3 +1,4 @@
+import { isRegisteredSshTarget } from '../../browser/routing/local-host-partitions/local-ssh-browser-targets'
 import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
@@ -257,11 +258,6 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     }
   )
   registerBrowserSourceCookieImportHandlers(ipc)
-}
-
-async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
-  const { getSshConnectionStore } = await import('../ssh/ssh')
-  return getSshConnectionStore()?.getTarget(targetId) !== undefined
 }
 
 /** A page routed through an SSH host names its host, so the import lands in that host's jar. */

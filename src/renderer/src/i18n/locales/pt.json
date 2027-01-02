@@ -33088,6 +33088,7 @@
       "worksAs": {
         "account": "Trabalha como @{{name}}, pelo gh em {{host}}.",
         "app": "Trabalha como orca-bots. Execute <code>gh auth login</code> em {{host}} para que ele trabalhe como você.",
+        "appHere": "Trabalha como orca-bots. Execute <code>gh auth login</code> para que ele trabalhe como você.",
         "appNoGh": "Trabalha como orca-bots. Precisa do gh em {{host}} para abrir pull requests.",
         "copy": "Copiar {{text}}",
         "thisComputer": "este computador",
@@ -34601,7 +34602,8 @@
       "reachOwnName": "Trabalhar no {{service}} como {{name}}",
       "controlBriefAsApp": "Eles podem fazer {{name}} trabalhar no GitHub como {{account}}.",
       "controlBriefIfAddedAsApp": "Qualquer pessoa que você adicionar pode fazer {{name}} trabalhar no GitHub como {{account}}.",
-      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}"
+      "reachGitHubAs": "Comentar, revisar e fazer push no GitHub como {{account}}",
+      "reachGitHubAsBots": "Trabalhar no GitHub como orca-bots"
     },
     "automations": {
       "failed": "Falhou",

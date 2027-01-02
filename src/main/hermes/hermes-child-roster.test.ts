@@ -13,6 +13,42 @@ import SyncDatabase from '../sqlite/sync-database'
 import { HermesChildRoster } from './hermes-child-roster'
 import { createHermesChildSessionObserver } from './hermes-child-session-observer'
 
+it('keeps the real child reply and tool call when Hermes folds a handoff into an assistant row', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hermes-handoff-'))
+  const dbPath = join(dir, 'state.db')
+  const db = new SyncDatabase(dbPath)
+  try {
+    db.exec(`
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, parent_session_id TEXT,
+        model_config TEXT, started_at REAL, ended_at REAL);
+      CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT,
+        content TEXT, tool_calls TEXT, timestamp REAL, _compressed_summary INTEGER);
+      INSERT INTO sessions (id, source, started_at) VALUES ('root', 'acp', 1000);
+      INSERT INTO sessions (id, source, parent_session_id, model_config, started_at)
+        VALUES ('child', 'subagent', 'root', '{"_delegate_from":"root","_subagent_id":"sa-0-aaaaaaaa"}', 1001);
+    `)
+    const add = db.prepare(
+      "INSERT INTO messages VALUES (NULL, 'child', 'assistant', ?, ?, 1002, ?)"
+    )
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY] ${'x'.repeat(20000)}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---`
+    const replay =
+      '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\nContinue the delegated task.'
+    add.run(summary, '[{"id":"call_0","function":{"name":"read_file"}}]', 1)
+    add.run(`${summary}\n\n${replay}`, null, 1)
+    add.run(`${summary}\n\nFound it.`, null, 1)
+    const quote = '[CONTEXT COMPACTION — REFERENCE ONLY] is a marker.'
+    add.run(quote, null, 0)
+    const child = readHermesSubagents({ dbPath, parentSessionId: 'root', messageCursors: {} })
+      .children[0]!
+    expect(child.messages.flatMap((m) => m.text ?? [])).toEqual(['Found it.', quote])
+    expect(child.messages[0]?.toolCalls?.[0]?.name).toBe('read_file')
+    expect(child.nextCursors.child).toBe(4)
+  } finally {
+    db.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 it('keeps a reused child tool ID after compaction without duplicating the copied call', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hermes-calls-'))
   const dbPath = join(dir, 'state.db')

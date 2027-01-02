@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
+import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import { fetchSetPRFileViewed } from '../github-operations/github-pr-review-line-mutations'
 import { useHostMutation } from '../../../query/host-mutation'
 import { prCommentTarget, prCommentWrite } from '../pull-request/comments/pr-comment-writes'
@@ -180,6 +181,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
           worktreeId,
           prRepo: github.prRepo,
           target: prCommentTarget(prQueries),
+          clientWriteId: randomV4Uuid(),
           write: {
             kind: 'line',
             params: {

@@ -10,6 +10,8 @@ export type StructuredWorkerSetupGate = {
   satisfied: boolean
   /** `exited`, `timeout`, or `unobserved` when Orca lost sight of Setup (see `reason`). */
   status: string
+  /** Null when its terminal closed before Setup finished. */
+  exitCode?: number | null
   reason?: string
   /** A setup gate has no agent prompt to block on; declared so the wait union stays property-typed. */
   blockedReason?: undefined
@@ -43,7 +45,8 @@ export function watchStructuredWorkerSetup(args: {
     .then(
       (completion): StructuredWorkerSetupGate => ({
         satisfied: completion.exitCode === 0,
-        status: 'exited'
+        status: 'exited',
+        exitCode: completion.exitCode
       }),
       (error: unknown): StructuredWorkerSetupGate => {
         const reason = errorMessage(error)

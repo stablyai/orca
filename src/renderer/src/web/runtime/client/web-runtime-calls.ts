@@ -260,7 +260,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
     0,
     callOptions?.signal,
     params,
-    callOptions?.chatImage
+    { chatImage: callOptions?.chatImage }
   )
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
     return manuallyDisconnectedResponse(environment)
