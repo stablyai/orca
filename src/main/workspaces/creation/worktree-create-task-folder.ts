@@ -56,9 +56,9 @@ export async function rollBackMaterializedTaskFolder(
 async function removeAnchorCheckout(anchor: AnchorCheckout): Promise<void> {
   const { repoPath, checkoutPath, gitOptions } = anchor
   const createdBranch = !anchor.checkoutExistingBranch
-  // Unread, the folder still goes, but no branch does.
+  // Undefined when unread, so the removal lists again; null would tell it that nothing is there.
   const registered = await findRegisteredWorktreeAtPath(repoPath, checkoutPath, gitOptions).catch(
-    () => null
+    () => undefined
   )
   const checkedOut = normalizeLocalBranchRef(registered?.branch ?? '').normalize('NFC')
   await removeWorktree(repoPath, checkoutPath, true, {
