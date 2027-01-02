@@ -4493,7 +4493,7 @@
       "dropSkipReason": {
         "folder": "Les dossiers ne peuvent pas être envoyés. Joignez plutôt les fichiers qu’ils contiennent.",
         "missing": "N'est plus sur son chemin d'origine.",
-        "symlink": "Les liens symboliques ne peuvent pas être attachés.",
+        "symlink": "Orca ne copie pas les liens symboliques ni les dossiers qui en contiennent.",
         "permissionDenied": "Autorisation refusée.",
         "unsupported": "Type de fichier non pris en charge."
       },
@@ -7070,9 +7070,6 @@
                 "internalHostMismatch": "Déposez des fichiers provenant du même hôte que ce terminal.",
                 "writeTimeout": "Glisser-déposer de fichiers annulé : le terminal n'a pas accepté le chemin avant le délai de sécurité.",
                 "writeRejected": "Glisser-déposer de fichiers annulé : le terminal n'a pas pu accepter le chemin.",
-                "skippedSymlinks_one": "{{count}} lien symbolique ignoré.",
-                "skippedSymlinks_other": "{{count}} liens symboliques ignorés.",
-                "skippedSymlinks_many": "{{count}} liens symboliques ignorés.",
                 "skippedItems_one": "{{count}} élément ignoré.",
                 "skippedItems_other": "{{count}} éléments ignorés.",
                 "skippedItems_many": "{{count}} éléments ignorés.",

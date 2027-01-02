@@ -1312,8 +1312,6 @@
                 "failedUploads_other": "Failed to upload {{count}} files.",
                 "skippedItems_one": "Skipped {{count}} item.",
                 "skippedItems_other": "Skipped {{count}} items.",
-                "skippedSymlinks_one": "Skipped {{count}} symlink.",
-                "skippedSymlinks_other": "Skipped {{count}} symlinks.",
                 "uploadingFilesToRemote_one": "Uploading {{count}} file to remote…",
                 "uploadingFilesToRemote_other": "Uploading {{count}} files to remote…",
                 "uploadingFiles_one": "Uploading {{count}} file to runtime…",
@@ -1394,7 +1392,7 @@
         "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "permissionDenied": "Permission denied.",
-        "symlink": "Symbolic links cannot be attached.",
+        "symlink": "Orca does not copy symbolic links or folders that contain them.",
         "unsupported": "Unsupported file type."
       },
       "feedback": {

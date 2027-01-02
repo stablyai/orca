@@ -6307,7 +6307,7 @@
       "dropSkipReason": {
         "folder": "Pastas não podem ser enviadas. Anexe os arquivos que estão nelas.",
         "missing": "Não está mais no caminho original.",
-        "symlink": "Não é possível anexar links simbólicos.",
+        "symlink": "O Orca não copia links simbólicos nem pastas que os contenham.",
         "permissionDenied": "Permissão negada.",
         "unsupported": "Tipo de arquivo incompatível."
       },
@@ -20923,9 +20923,6 @@
                 "writeTimeout": "Inserção do caminho cancelada: o terminal não aceitou o caminho antes do tempo limite de segurança.",
                 "writeRejected": "Inserção do caminho cancelada: o terminal não conseguiu aceitar o caminho.",
                 "internalHostMismatch": "Arraste arquivos do mesmo host deste terminal.",
-                "skippedSymlinks_one": "{{count}} link simbólico ignorado.",
-                "skippedSymlinks_other": "{{count}} links simbólicos ignorados.",
-                "skippedSymlinks_many": "{{count}} links simbólicos ignorados.",
                 "skippedItems_one": "{{count}} item ignorado.",
                 "skippedItems_other": "{{count}} itens ignorados.",
                 "skippedItems_many": "{{count}} itens ignorados.",

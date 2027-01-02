@@ -4978,7 +4978,7 @@
       "dropSkipReason": {
         "folder": "Ordner können nicht hochgeladen werden. Hänge stattdessen die Dateien darin an.",
         "missing": "Nicht mehr unter dem ursprünglichen Pfad vorhanden.",
-        "symlink": "Symbolische Links können nicht angehängt werden.",
+        "symlink": "Orca kopiert keine symbolischen Links und keine Ordner, die welche enthalten.",
         "permissionDenied": "Zugriff verweigert.",
         "unsupported": "Nicht unterstützter Dateityp."
       },
@@ -7525,8 +7525,6 @@
                 "internalHostMismatch": "Dateien vom selben Host wie dieses Terminal ablegen.",
                 "writeTimeout": "Ablegen der Datei abgebrochen: Das Terminal hat den Pfad nicht vor Ablauf des Sicherheitszeitlimits angenommen.",
                 "writeRejected": "Ablegen der Datei abgebrochen: Das Terminal konnte den Pfad nicht annehmen.",
-                "skippedSymlinks_one": "{{count}} symbolischer Link übersprungen.",
-                "skippedSymlinks_other": "{{count}} symbolische Links übersprungen.",
                 "skippedItems_one": "{{count}} Element übersprungen.",
                 "skippedItems_other": "{{count}} Elemente übersprungen.",
                 "failedUploads_one": "{{count}} Datei konnte nicht hochgeladen werden.",

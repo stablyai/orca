@@ -4978,7 +4978,7 @@
       "dropSkipReason": {
         "folder": "Klasörler yüklenemiyor. Bunun yerine içlerindeki dosyaları ekleyin.",
         "missing": "Artık orijinal yolunda değil.",
-        "symlink": "Sembolik bağlantılar eklenemez.",
+        "symlink": "Orca, sembolik bağlantıları ve bunları içeren klasörleri kopyalamaz.",
         "permissionDenied": "İzin reddedildi.",
         "unsupported": "Desteklenmeyen dosya türü."
       },
@@ -7525,8 +7525,6 @@
                 "internalHostMismatch": "Bu terminalle aynı ana makinede bulunan dosyaları bırakın.",
                 "writeTimeout": "Dosya bırakma iptal edildi: terminal, güvenlik zaman aşımından önce yolu kabul etmedi.",
                 "writeRejected": "Dosya bırakma iptal edildi: terminal yolu kabul edemedi.",
-                "skippedSymlinks_other": "{{count}} sembolik bağlantı atlandı.",
-                "skippedSymlinks_one": "{{count}} sembolik bağlantı atlandı.",
                 "skippedItems_other": "{{count}} öğe atlandı.",
                 "skippedItems_one": "{{count}} öğe atlandı.",
                 "failedUploads_other": "{{count}} dosya yüklenemedi.",

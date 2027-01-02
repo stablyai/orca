@@ -4975,7 +4975,7 @@
       "dropSkipReason": {
         "folder": "無法上傳資料夾。請改為附加其中的檔案。",
         "missing": "該檔案已不在原始路徑。",
-        "symlink": "無法附加符號連結。",
+        "symlink": "Orca 不會複製符號連結，也不會複製包含符號連結的資料夾。",
         "permissionDenied": "沒有存取權限。",
         "unsupported": "不支援的檔案類型。"
       },
@@ -7523,12 +7523,10 @@
                 "internalHostMismatch": "請拖放與此終端機位於同一主機的檔案。",
                 "writeTimeout": "檔案拖放已取消：終端機在安全逾時前未接受路徑。",
                 "writeRejected": "檔案拖放已取消：終端機無法接受路徑。",
-                "skippedSymlinks_other": "已略過 {{count}} 個符號連結。",
                 "skippedItems_other": "已略過 {{count}} 個項目。",
                 "failedUploads_other": "{{count}} 個檔案上傳失敗。",
                 "uploadingFiles_other": "正在將 {{count}} 個檔案上傳至執行環境…",
                 "uploadingFilesToRemote_other": "正在將 {{count}} 個檔案上傳至遠端…",
-                "skippedSymlinks_one": "已略過 {{count}} 個符號連結。",
                 "skippedItems_one": "已略過 {{count}} 個項目。",
                 "failedUploads_one": "{{count}} 個檔案上傳失敗。",
                 "uploadingFiles_one": "正在將 {{count}} 個檔案上傳至執行環境…",

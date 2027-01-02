@@ -3643,7 +3643,7 @@
       "dropSkipReason": {
         "folder": "フォルダーはアップロードできません。代わりにフォルダー内のファイルを添付してください。",
         "missing": "元のパスにもう存在しません。",
-        "symlink": "シンボリックリンクは添付できません。",
+        "symlink": "シンボリックリンクと、それを含むフォルダーはコピーされません。",
         "permissionDenied": "アクセスが拒否されました。",
         "unsupported": "サポートされていないファイル形式です。"
       },
@@ -6155,12 +6155,10 @@
                 "internalHostMismatch": "このターミナルと同じホストのファイルをドロップしてください。",
                 "writeTimeout": "ファイルドロップをキャンセルしました: 安全タイムアウト前にターミナルがパスを受け付けませんでした。",
                 "writeRejected": "ファイルドロップをキャンセルしました: ターミナルがパスを受け付けられませんでした。",
-                "skippedSymlinks_other": "シンボリックリンク {{count}} 件をスキップしました。",
                 "skippedItems_other": "{{count}} 件の項目をスキップしました。",
                 "failedUploads_other": "{{count}} 件のファイルをアップロードできませんでした。",
                 "uploadingFiles_other": "{{count}} 件のファイルをランタイムにアップロード中…",
                 "uploadingFilesToRemote_other": "{{count}} 件のファイルをリモートにアップロード中…",
-                "skippedSymlinks_one": "{{count}} 個のシンボリックリンクをスキップしました。",
                 "skippedItems_one": "{{count}} 件の項目をスキップしました。",
                 "failedUploads_one": "{{count}} 個のファイルをアップロードできませんでした。",
                 "uploadingFiles_one": "{{count}} 個のファイルをランタイムにアップロード中…",

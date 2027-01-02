@@ -3671,7 +3671,7 @@
       "dropSkipReason": {
         "folder": "No se pueden subir carpetas. Adjunta en su lugar los archivos que contienen.",
         "missing": "Ya no está en su ruta original.",
-        "symlink": "Los enlaces simbólicos no se pueden adjuntar.",
+        "symlink": "Orca no copia enlaces simbólicos ni carpetas que los contengan.",
         "permissionDenied": "Permiso denegado.",
         "unsupported": "Tipo de archivo no compatible."
       },
@@ -6257,9 +6257,6 @@
                 "internalHostMismatch": "Suelta archivos del mismo host que este terminal.",
                 "writeTimeout": "Se canceló la operación de soltar archivos: el terminal no aceptó la ruta antes del tiempo límite de seguridad.",
                 "writeRejected": "Se canceló la operación de soltar archivos: el terminal no pudo aceptar la ruta.",
-                "skippedSymlinks_one": "Se omitió {{count}} enlace simbólico.",
-                "skippedSymlinks_other": "Se omitieron {{count}} enlaces simbólicos.",
-                "skippedSymlinks_many": "Se omitieron {{count}} enlaces simbólicos.",
                 "skippedItems_one": "Se omitió {{count}} elemento.",
                 "skippedItems_other": "Se omitieron {{count}} elementos.",
                 "skippedItems_many": "Se omitieron {{count}} elementos.",

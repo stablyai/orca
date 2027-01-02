@@ -12,7 +12,7 @@ import {
 import { getNativeFileDropRejectionMessage } from '@/lib/files/drop/native-file-drop-rejection-message'
 import {
   describeSharedDropFailureReason,
-  describeSharedDropSkipReason
+  describeSkippedDropItems
 } from '@/lib/files/drop/drop-skip-reason-copy'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
@@ -171,7 +171,7 @@ export function useFileExplorerImport({
               'Skipped {{count}} files.',
               { count: skipped.length, defaultValue_one: 'Skipped {{count}} file.' }
             ),
-            { description: describeSharedDropSkipReason(skipped) }
+            { description: describeSkippedDropItems(skipped) }
           )
         }
         if (failed.length > 0) {

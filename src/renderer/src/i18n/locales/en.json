@@ -4992,7 +4992,7 @@
       "dropSkipReason": {
         "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
-        "symlink": "Symbolic links cannot be attached.",
+        "symlink": "Orca does not copy symbolic links or folders that contain them.",
         "permissionDenied": "Permission denied.",
         "unsupported": "Unsupported file type."
       },
@@ -7539,8 +7539,6 @@
                 "internalHostMismatch": "Drop files from the same host as this terminal.",
                 "writeTimeout": "File drop cancelled: terminal did not accept the path before the safety timeout.",
                 "writeRejected": "File drop cancelled: terminal could not accept the path.",
-                "skippedSymlinks_one": "Skipped {{count}} symlink.",
-                "skippedSymlinks_other": "Skipped {{count}} symlinks.",
                 "skippedItems_one": "Skipped {{count}} item.",
                 "skippedItems_other": "Skipped {{count}} items.",
                 "failedUploads_one": "Failed to upload {{count}} file.",

@@ -3645,7 +3645,7 @@
       "dropSkipReason": {
         "folder": "无法上传文件夹，请改为附加其中的文件",
         "missing": "该文件已不在原始路径",
-        "symlink": "无法附加符号链接",
+        "symlink": "Orca 不会复制符号链接，也不会复制包含符号链接的文件夹",
         "permissionDenied": "没有访问权限",
         "unsupported": "不支持的文件类型"
       },
@@ -6156,12 +6156,10 @@
                 "internalHostMismatch": "请拖放与此终端位于同一主机的文件",
                 "writeTimeout": "文件拖放已取消：终端在安全超时前未接受路径",
                 "writeRejected": "文件拖放已取消：终端无法接受路径",
-                "skippedSymlinks_other": "已跳过 {{count}} 个符号链接",
                 "skippedItems_other": "已跳过 {{count}} 项",
                 "failedUploads_other": "{{count}} 个文件上传失败",
                 "uploadingFiles_other": "正在将 {{count}} 个文件上传到运行时…",
                 "uploadingFilesToRemote_other": "正在将 {{count}} 个文件上传到远程…",
-                "skippedSymlinks_one": "已跳过 {{count}} 个符号链接。",
                 "skippedItems_one": "已跳过 {{count}} 项。",
                 "failedUploads_one": "{{count}} 个文件上传失败。",
                 "uploadingFiles_one": "正在将 {{count}} 个文件上传至运行时…",

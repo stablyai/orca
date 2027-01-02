@@ -3643,7 +3643,7 @@
       "dropSkipReason": {
         "folder": "폴더는 업로드할 수 없습니다. 대신 폴더 안의 파일을 첨부하세요.",
         "missing": "더 이상 원래 경로에 있지 않습니다.",
-        "symlink": "심볼릭 링크는 첨부할 수 없습니다.",
+        "symlink": "Orca는 심볼릭 링크나 심볼릭 링크가 들어 있는 폴더를 복사하지 않습니다.",
         "permissionDenied": "액세스가 거부되었습니다.",
         "unsupported": "지원되지 않는 파일 형식입니다."
       },
@@ -6156,8 +6156,6 @@
                 "internalHostMismatch": "이 터미널과 같은 호스트의 파일을 드롭하세요.",
                 "writeTimeout": "파일 드롭이 취소되었습니다. 안전 시간 제한 전에 터미널이 경로를 받지 않았습니다.",
                 "writeRejected": "파일 드롭이 취소되었습니다. 터미널이 경로를 받을 수 없습니다.",
-                "skippedSymlinks_one": "심볼릭 링크 {{count}}개를 건너뛰었습니다.",
-                "skippedSymlinks_other": "심볼릭 링크 {{count}}개를 건너뛰었습니다.",
                 "skippedItems_one": "항목 {{count}}개를 건너뛰었습니다.",
                 "skippedItems_other": "항목 {{count}}개를 건너뛰었습니다.",
                 "failedUploads_one": "파일 {{count}}개를 업로드하지 못했습니다.",
