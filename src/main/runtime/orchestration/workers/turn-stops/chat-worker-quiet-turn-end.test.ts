@@ -350,12 +350,15 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
   }
 })
 
-// A notice while a background task runs would call a worker stopped that the task wakes again.
-it('reports a finish a command follows at once, unless a background task still runs', () => {
-  const mailAfterFinish = (backgroundTasks: AgentSessionBackgroundTask[]) => {
+// A notice here would call a worker stopped whose next turn is already on its way.
+it('reports a finish a command follows at once, unless a background task or queued message brings the next turn', () => {
+  const mailAfterFinish = (backgroundTasks: AgentSessionBackgroundTask[], queued = false) => {
     const { db, run, deps } = openDispatch()
     const clock = createClock()
-    const reporter = chatWorkerTurnStopReporter(deps, clock.schedule)
+    const reporter = chatWorkerTurnStopReporter(
+      { ...deps, chatHasQueuedMessages: () => queued },
+      clock.schedule
+    )
     disposals.push(() => reporter.stop())
     void reporter.onTurnAttention(
       {
@@ -382,6 +385,7 @@ it('reports a finish a command follows at once, unless a background task still r
   }
   expect(mailAfterFinish([])).toEqual(['Worker stopped without reporting'])
   expect(mailAfterFinish([{ id: 'task', kind: 'command', stoppable: true }])).toEqual([])
+  expect(mailAfterFinish([], true)).toEqual([])
 })
 
 // #93246: a prompt left out waits unseen, since nothing raises it again.

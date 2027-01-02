@@ -185,10 +185,11 @@ export function chatWorkerTurnStopReporter(
           }
           const current = deps.getDb()
           const status = readStatus(stop.sessionId)
-          // A command is no turn, but one hides the wait of background tasks it runs beside.
+          // A command is no turn, but background tasks or a queued message beside it bring the next one.
           const onlyCommand =
             status?.commandOnly === true &&
-            agentChildWorkLiveness(status.children ?? status.backgroundTasks) === null
+            agentChildWorkLiveness(status.children ?? status.backgroundTasks) === null &&
+            deps.chatHasQueuedMessages?.(stop.sessionId) !== true
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
             latestEdges.get(stop.sessionId) !== edge ||
