@@ -108,6 +108,7 @@ export function NativeChatUserMessageBody({
               imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
               variant="document"
               slackMentions={drawnMarkdown !== undefined}
+              chipInvocations
               className="text-sm"
               renderCodeBlock={NativeChatCodeBlock}
               linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}

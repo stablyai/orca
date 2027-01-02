@@ -195,6 +195,11 @@ function cloneAliasKey(url: string, key: string): string | null {
   return key.replace(/^[^/]+/, normalizeForgeWebHost)
 }
 
+// Only these hosts are known to ignore case; a self-hosted server can hold Team/App and team/app.
+function foldForgePathCase(key: string): string {
+  return /^(?:github\.com|gitlab\.com|bitbucket\.org)\//.test(key) ? key.toLowerCase() : key
+}
+
 export function isSameCloneRemote(left: string, right: string): boolean {
   // One server can use different ports for SSH, HTTP and HTTPS.
   const scheme = httpScheme(left)
@@ -204,12 +209,17 @@ export function isSameCloneRemote(left: string, right: string): boolean {
   if (!leftKey || !rightKey) {
     return false
   }
-  if (leftKey === rightKey) {
+  if (foldForgePathCase(leftKey) === foldForgePathCase(rightKey)) {
     return true
   }
 
-  const aliasKey = cloneAliasKey(left, leftKey)
-  return aliasKey !== null && aliasKey === cloneAliasKey(right, rightKey)
+  const leftAlias = cloneAliasKey(left, leftKey)
+  const rightAlias = cloneAliasKey(right, rightKey)
+  return (
+    leftAlias !== null &&
+    rightAlias !== null &&
+    foldForgePathCase(leftAlias) === foldForgePathCase(rightAlias)
+  )
 }
 
 export function normalizeGitRemoteUrl(

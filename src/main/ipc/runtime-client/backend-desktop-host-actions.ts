@@ -1,9 +1,7 @@
+import { refusedWindowRelaySend } from './backend-window-relay-send'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { routeWslHostSend } from './backend-host-signals'
-import {
-  setInstalledBunAotRuntimePath,
-  setBunAotHelpersHeld
-} from '#shared/runtime/desktop-bun-aot-runtime'
+import { applyBunAotRuntimeState } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
@@ -56,7 +54,7 @@ import {
 } from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
-import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
+import { appWindowByKey } from '../../window/app-window-registry'
 import {
   sendToAllFullWindows,
   sendToMainWindow,
@@ -98,28 +96,6 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
-
-function refusedWindowRelaySend(
-  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
-): string | null {
-  if (parsed.senderId === null) {
-    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
-      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
-        ? null
-        : 'no-full-window'
-      : 'missing-sender'
-  }
-  const target = webContents.fromId(parsed.senderId)
-  return !target
-    ? 'missing-webcontents'
-    : target.isDestroyed()
-      ? 'destroyed-webcontents'
-      : windowOfSender(target)?.trust !== 'full'
-        ? 'non-full-window'
-        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
-          ? null
-          : 'send-failed'
-}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
@@ -381,8 +357,7 @@ export async function handleDesktopHostAction(
     return null
   }
   if (parsed.op === 'bunAotRuntime') {
-    setBunAotHelpersHeld(parsed.held)
-    setInstalledBunAotRuntimePath(parsed.path)
+    applyBunAotRuntimeState(parsed)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {

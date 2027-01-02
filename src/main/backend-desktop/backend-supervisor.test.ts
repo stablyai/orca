@@ -600,6 +600,69 @@ describe('BackendSupervisor runtime role state machine', () => {
     await stopSupervisorWithFakeTimers(supervisor)
   })
 
+  it('restarts a ready runtime backend at once only on the first crash, backs off on repeat or failed start, and skips quit, update, or profile stop', async () => {
+    const failedStart = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    state.children[0].emit('exit', 1)
+    await vi.advanceTimersByTimeAsync(499)
+    expect(state.children).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.children).toHaveLength(2)
+    await stopSupervisorWithFakeTimers(failedStart)
+
+    state.children.length = 0
+    const supervisor = new BackendSupervisor(emptyStore, { role: 'runtime' })
+    emitRuntimeReady(state.children[0], 'inc-1')
+    state.children[0].emit('exit', 137)
+    state.children[0].emit('exit', 137)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(state.children).toHaveLength(2)
+
+    emitRuntimeReady(state.children[1], 'inc-2')
+    state.children[1].emit('exit', 137)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(state.children).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(state.children).toHaveLength(3)
+    await stopSupervisorWithFakeTimers(supervisor)
+
+    // Explicit restart during the 0 ms window spawns once; quit, update defer, and profile stop spawn nothing.
+    for (const mode of ['race-restart', 'quit', 'update-defer', 'profile-stop'] as const) {
+      state.children.length = 0
+      let defer = false
+      const sup = new BackendSupervisor(emptyStore, {
+        role: 'runtime',
+        deferRestart: () => defer
+      })
+      if (mode === 'update-defer' || mode === 'profile-stop') {
+        sup.onConnectionStateChanged(({ phase }) => {
+          if (phase === 'reconnecting') {
+            if (mode === 'update-defer') {
+              defer = true
+            } else {
+              void sup.stop()
+            }
+          }
+        })
+      }
+      emitRuntimeReady(state.children[0], 'inc-ready')
+      state.children[0].emit('exit', 137)
+      if (mode === 'quit') {
+        await stopSupervisorWithFakeTimers(sup)
+      } else if (mode === 'race-restart') {
+        const raced = sup.restart()
+        await vi.advanceTimersByTimeAsync(1_000)
+        expect(state.children).toHaveLength(2)
+        emitRuntimeReady(state.children[1], 'inc-raced')
+        await raced
+        await stopSupervisorWithFakeTimers(sup)
+        continue
+      }
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(state.children).toHaveLength(1)
+      await stopSupervisorWithFakeTimers(sup)
+    }
+  })
+
   it('keeps backing off across crashes even when a window requests a port during recovery', async () => {
     const win = createFakeTrustedWindow(202)
     const supervisor = new BackendSupervisor(emptyStore, {
@@ -612,7 +675,7 @@ describe('BackendSupervisor runtime role state machine', () => {
     // A crash older than 5 minutes expires and does not count toward the recent failure count.
     emitRuntimeReady(state.children[0], 'inc-old')
     state.children[0].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(500)
+    await vi.advanceTimersByTimeAsync(0)
     expect(state.children).toHaveLength(2)
     emitRuntimeReady(state.children[1], 'inc-0')
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1)
@@ -626,13 +689,13 @@ describe('BackendSupervisor runtime role state machine', () => {
       })
     )
 
-    await vi.advanceTimersByTimeAsync(499)
-    expect(state.children).toHaveLength(2)
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(0)
     expect(state.children).toHaveLength(3)
 
     state.children[2].emit('exit', 1)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(state.children).toHaveLength(3)
+    await vi.advanceTimersByTimeAsync(1)
     expect(state.children).toHaveLength(4)
 
     state.children[3].emit('exit', 1)

@@ -9,7 +9,7 @@ export type HostedReviewWriteLock = {
   release: () => void
 }
 
-export type HostedReviewWriteLockStore = {
+type HostedReviewWriteLockStore = {
   isHeld: (reviewKey: string) => boolean
   take: (reviewKey: string) => boolean
   release: (reviewKey: string) => boolean

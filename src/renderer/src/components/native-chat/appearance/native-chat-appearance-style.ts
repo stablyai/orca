@@ -52,8 +52,9 @@ export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat
 /** A subagent sheet's header already tops its transcript, so it pads like the sheet's body. */
 export function nativeChatTranscriptOuterClass(inSheet = false): string {
   // The end keeps room for the worker chip floating over it (0 without one).
+  // A sheet's end fits the loading line (top-1 and one line of text), so showing it adds no height.
   return inSheet
-    ? 'overflow-x-clip px-4 pt-4 pb-6'
+    ? 'overflow-x-clip px-4 pt-4 [--native-chat-end-room:max(--spacing(6),--spacing(1)_+_var(--chat-line-height))] pb-(--native-chat-end-room)'
     : 'native-chat-transcript-inset overflow-x-clip pt-10'
 }
 export const NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS =

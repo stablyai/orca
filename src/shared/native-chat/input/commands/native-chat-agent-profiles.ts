@@ -185,10 +185,11 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     keepsScannedSkills: true,
     expandsSlashCommandsFromText: true
   },
-  // Qoder CN reports skills as commands. Only shared `.agents/skills` roots are known; its own folder is unverified.
+  // Qoder CN reports skills as commands, reads project `.qoder/skills`, and loads global skills from `~/.qoder-cn/skills`.
   'qoder-cn': {
     skillPrefix: '/',
     skillSourceOwner: 'qoder-cn',
+    readsProjectSkillFoldersOf: ['qoder'],
     keepsScannedSkills: true
   },
   // ZCode expands slash commands and skills from `.zcode`, `.agents/skills`, and `.claude/skills`.

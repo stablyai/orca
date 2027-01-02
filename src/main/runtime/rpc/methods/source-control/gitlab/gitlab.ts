@@ -202,11 +202,17 @@ export const GITLAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: MergeMr,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.mergeMR']> =>
+    handler: async (
+      params,
+      { runtime, clientKind }
+    ): Promise<RpcResultByMethod['gitlab.mergeMR']> =>
       runtime.mergeGitLabRepoMR(
         params.repo,
         params.iid,
-        params.method,
+        // Phones preselect 'merge'; unpicked, it must not turn off the merge request's squash option.
+        clientKind === 'mobile' && params.method === 'merge' && !params.methodChosen
+          ? undefined
+          : params.method,
         params.projectRef,
         params.expectedHeadSha
       )

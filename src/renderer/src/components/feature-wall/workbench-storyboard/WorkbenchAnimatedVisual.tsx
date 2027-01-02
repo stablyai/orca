@@ -154,7 +154,11 @@ function WorkbenchTerminalVisualFrame(props: {
 
       {isTwoAgentsChecklist ? null : (
         <div className="border-t border-border bg-card px-3 py-2 text-[11px] text-muted-foreground">
-          {t('auto.components.feature.wall.WorkbenchAnimatedVisual.0bc9ad0cd1', 'Same pane:')}
+          {/* A full-width colon already leaves a gap. */}
+          {t(
+            'auto.components.feature.wall.WorkbenchAnimatedVisual.0bc9ad0cd1',
+            'Same pane:'
+          ).replace(/:$/, ': ')}
           <kbd className={KBD_CLASS}>{props.splitRightShortcutLabel}</kbd>{' '}
           {t('auto.components.feature.wall.WorkbenchAnimatedVisual.a2b114dad0', 'splits right ·')}{' '}
           <kbd className={KBD_CLASS}>{props.splitDownShortcutLabel}</kbd>{' '}

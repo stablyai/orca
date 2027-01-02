@@ -11,7 +11,8 @@ import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey,
   parsePersonWorkspaceKey,
-  type PersonWorkspaceKey
+  type PersonWorkspaceKey,
+  type PersonWorkspaceRef
 } from '../../../../shared/workspace/identity/person-workspace-key'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ChatTabChange } from '../chat/agent-session-tab-layout'
@@ -72,6 +73,8 @@ export class PersonChatTabs {
   /** Chats closed in a list before it went live, whose saved rows may not have dropped yet. */
   private readonly closedBeforeHydration = new Map<string, Set<string>>()
   private readonly index = new PersonChatTabIndex()
+  /** The open chats of each list that its person lost because their sharing stopped. */
+  private readonly takenBack = new Map<string, string[]>()
 
   /** Before a list's first write this run, once the chat host is up to name each chat's agent: its
    *  saved chat rows, as they were placed, go live, less any closed before then. */
@@ -152,8 +155,39 @@ export class PersonChatTabs {
       this.host.forgetTabs(list, [personChatTabId(sessionId)])
     }
     this.index.untrackLive(list, sessionId)
+    this.noteTakenBack(list, (id) => id === sessionId, false)
     const tabId = this.savedChatTabId(list, sessionId) ?? structuredAgentSessionTabId(sessionId)
     return this.host.saveChanges(list, [{ close: sessionId, tabId }])
+  }
+
+  /** Notes for the tabs a list has open of a chat whether its sharing with that person stopped. A list
+   *  that isn't live has none, so nothing is said there. */
+  noteTakenBack(list: string, isChat: (sessionId: string) => boolean, takenBack: boolean): void {
+    const open = takenBack ? (this.host.snapshots().get(list)?.tabs ?? []) : []
+    const noted = [
+      ...this.takenBackFrom(list).filter((sessionId) => !isChat(sessionId)),
+      ...open.flatMap((tab) =>
+        tab.type === 'agent-session' && isChat(tab.sessionId) ? [tab.sessionId] : []
+      )
+    ]
+    if (noted.length > 0) {
+      this.takenBack.set(list, noted)
+    } else {
+      this.takenBack.delete(list)
+    }
+  }
+
+  takenBackFrom(list: string): string[] {
+    return this.takenBack.get(list) ?? []
+  }
+
+  keepTakenBack(ofPerson: (person: PersonWorkspaceRef) => boolean): void {
+    for (const list of this.takenBack.keys()) {
+      const person = parsePersonWorkspaceKey(list)
+      if (!person || !ofPerson(person)) {
+        this.takenBack.delete(list)
+      }
+    }
   }
 
   /** A person's own workspace in their agent's Home; null for the owner and everywhere else. */
