@@ -96,7 +96,7 @@ export async function sourceRefusal(
   if (chatWorkerDispatches(sessionId, db).length) {
     return 'task'
   }
-  // A bot's move waits for the workers that run, and leaves the lost ones here.
+  // A bot's move waits for those that run here. What the others report waits in their Run.
   if (
     !botMove &&
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
@@ -116,8 +116,8 @@ export async function sourceRefusal(
   return null
 }
 
-/** Whether a worker that one of these chats started still runs, also while it waits for an answer. A lost one
- *  doesn't count, or a bot could never leave. */
+/** Whether a worker that one of these chats started runs on this computer and its agent is there now, however
+ *  long it was silent. Any other could hold a bot here for ever. */
 export async function hasRunningWorkers(
   { runtime }: Pick<RpcContext, 'runtime'>,
   roots: string[],
@@ -129,13 +129,21 @@ export async function hasRunningWorkers(
   const workers = await readDispatchWorkers(
     runtime,
     open.map(({ id }) => id),
-    { lostTerminalsEnded: true, signal }
+    { signal }
   )
-  return (
-    workers.some(({ state, phase }) => state === 'working' || phase === 'starting') ||
-    // Those of a paired server's Run, as the chat's own list of workers judges them.
-    dispatches.listDispatchesCreatedByAny({ remoteDockSessions: roots }, 0).length > 0
-  )
+  const { agents } = runtime.parts
+  const isThere = async (worker: (typeof workers)[number]) => {
+    const { state, host, chatSessionId, address, startedAt } = worker
+    if (host !== 'local' || (state !== 'working' && state !== 'unverifiable') || !address) {
+      return false
+    }
+    if (chatSessionId) {
+      return state === 'working'
+    }
+    const seen = await agents.checkTerminalAgentPresence(address, startedAt).catch(() => null)
+    return seen === 'live' || (seen !== 'exited' && agents.isTerminalRunningAgent(address))
+  }
+  return (await Promise.all(workers.map(isThere))).includes(true)
 }
 
 const trialFolder = (host: Host) =>
