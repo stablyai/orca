@@ -293,9 +293,7 @@ export type RepoSlice = {
   updateProject: (
     projectId: string,
     updates: ProjectUpdate,
-    hostId: ExecutionHostId,
-    /** The only computers a config change may also reach; by default every other one of the project. */
-    configHostIds?: readonly ExecutionHostId[]
+    hostId: ExecutionHostId
   ) => Promise<boolean>
   // options.hostId targets a specific host's row + RPC target when the id exists on multiple hosts; else the focused host is assumed.
   updateRepo: (

@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   Project,
   ProjectConfig,
@@ -14,15 +19,8 @@ import { useAppStore } from '@/store/index'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  isRuntimeHostKnownUnreachable,
-  knownUnreachableRuntimeHostError
-} from '@/runtime/hosts/connections/runtime-host-connection-state'
-import {
-  EXECUTION_HOST_LABEL_FIELDS,
-  selectExecutionHostDisplayLabel
-} from '@/runtime/hosts/display/execution-host-display-label'
-import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
   checkProjectSecretsReadiness,
   deleteProjectSecretBinding,
@@ -33,18 +31,25 @@ import {
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { selectProjectSecretHostIds } from './project-secret-hosts'
+import {
+  isProjectSecretHostOffline,
+  selectProjectSecretHostIds,
+  type ProjectSecretComputer
+} from './project-secret-hosts'
 import { toastFailedSecretWrite } from './failed-secret-write-toast'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
-import type { ProjectSecretComputer } from './remove-project-secret'
 
 /** What the page knows of the picked computer's values. */
 export type SecretValuesState = 'known' | 'loading' | 'offline' | 'unavailable'
 
-const selectKnownUnreachable = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
-  isRuntimeHostKnownUnreachable(entry?.snapshot)
-
 const NO_BINDINGS: readonly ProjectSecretBindingSummary[] = []
+/** Names here don't follow server status, which changes far more often. */
+const NO_STATUS = {
+  runtimeStatusByEnvironmentId: new Map(),
+  sshTargetLabels: new Map(),
+  removedSshTargetLabels: new Map(),
+  sshStateByEnvironment: new Map()
+}
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
 export function useProjectSecretsState(
@@ -71,34 +76,31 @@ export function useProjectSecretsState(
 
   const hostIds = useAppStoreFields(
     ['repos', 'projects', 'projectHostSetups'],
-    useShallow((state) => selectProjectSecretHostIds(state, project?.id))
+    useShallow((state) => selectProjectSecretHostIds(state, project?.id, pickedHostId))
   )
   const hostLabels = useAppStoreFields(
-    EXECUTION_HOST_LABEL_FIELDS,
-    useShallow((state) => hostIds.map((id) => selectExecutionHostDisplayLabel(state, id, { t })))
+    ['settings', 'runtimeEnvironments'],
+    useShallow((state) =>
+      hostIds.map((id) =>
+        id === LOCAL_EXECUTION_HOST_ID
+          ? t('settings.project.secrets.localHost', 'This device')
+          : selectExecutionHostDisplayLabel({ ...NO_STATUS, ...state }, id, { t })
+      )
+    )
   )
 
   const bindingTargets = useMemo<ProjectSecretComputer[]>(
     () =>
       hostIds.map((id, index) => {
-        const host = parseExecutionHostId(id)
-        if (host?.kind !== 'runtime') {
-          return {
-            id,
-            label: t('settings.project.secrets.localHost', 'This device'),
-            isRemote: false
-          }
-        }
         const label = hostLabels[index] ?? id
-        const ownName = runtimeEnvironments.find((entry) => entry.id === host.environmentId)?.name
+        const ownName = runtimeEnvironments.find((e) => toRuntimeExecutionHostId(e.id) === id)?.name
         const shared = hostLabels.filter((other) => other === label).length > 1
         return {
           id,
-          label: shared && ownName && ownName !== label ? `${label} (${ownName})` : label,
-          isRemote: true
+          label: shared && ownName && ownName !== label ? `${label} (${ownName})` : label
         }
       }),
-    [hostIds, hostLabels, runtimeEnvironments, t]
+    [hostIds, hostLabels, runtimeEnvironments]
   )
 
   // An SSH machine keeps no secrets, so the page shows the project's first other computer.
@@ -107,9 +109,10 @@ export function useProjectSecretsState(
   const activeTarget = bindingTargets.find((entry) => entry.id === activeHostId)
   const activeHostLabel = activeTarget?.label ?? activeHostId
   const activeHost = parseExecutionHostId(activeHostId)
+  const hostName = activeHost?.kind === 'runtime' ? activeHostLabel : null
   const offline = useRuntimeHostStatusSelector(
     activeHost?.kind === 'runtime' ? activeHost.environmentId : null,
-    selectKnownUnreachable
+    () => isProjectSecretHostOffline(activeHostId)
   )
   const hostUnsupported = unsupportedHostId === activeHostId
   const projectId = project?.id
@@ -132,6 +135,13 @@ export function useProjectSecretsState(
     return [...map.values()]
   }, [project?.config?.secretDeclarations, yamlHooks?.secrets])
 
+  // A question about a removal holds only while none of what it was built from is replaced.
+  const asked = [project, yamlHooks, bindingTargets]
+  const latest = useRef(asked)
+  useLayoutEffect(() => {
+    latest.current = asked
+  })
+
   const bindingsSeqRef = useRef(0)
   const readinessSeqRef = useRef(0)
 
@@ -152,7 +162,8 @@ export function useProjectSecretsState(
       return
     }
     const seq = ++bindingsSeqRef.current
-    if (offline) {
+    // Read now: a save can outlast a reconnect.
+    if (isProjectSecretHostOffline(activeHostId)) {
       setListed('loading')
       setCheckError(knownUnreachableRuntimeHostError('project.listSecretBindings').message)
       return
@@ -179,11 +190,11 @@ export function useProjectSecretsState(
       setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
       setCheckError(readIpcErrorDetail(error) ?? String(error))
     }
-  }, [project, activeHostId, owner, offline])
+  }, [project, activeHostId, owner])
 
   useEffect(() => {
     void loadBindings()
-  }, [loadBindings])
+  }, [loadBindings, offline])
 
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
   useEffect(() => {
@@ -217,7 +228,7 @@ export function useProjectSecretsState(
         toastFailedSecretWrite(t, error, {
           action: 'clear',
           name,
-          host: activeTarget?.isRemote ? activeHostLabel : null,
+          host: hostName,
           sent: progress.sent
         })
         return
@@ -252,7 +263,7 @@ export function useProjectSecretsState(
       if (
         project &&
         latestConfig &&
-        activeTarget?.isRemote &&
+        hostName !== null &&
         (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
       ) {
         await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
@@ -266,7 +277,7 @@ export function useProjectSecretsState(
         toastFailedSecretWrite(t, error, {
           action: 'save',
           name: input.name,
-          host: activeTarget?.isRemote ? activeHostLabel : null,
+          host: hostName,
           sent: progress.sent,
           secretValue: input.kind === 'host-vault' ? input.literalValue : undefined
         })
@@ -330,19 +341,18 @@ export function useProjectSecretsState(
     )
   }
 
-  const valuesState: SecretValuesState = !activeTarget
-    ? 'unavailable'
-    : offline
-      ? 'offline'
-      : typeof listed === 'string'
-        ? listed
-        : 'known'
+  const valuesState: SecretValuesState = offline
+    ? 'offline'
+    : typeof listed === 'string'
+      ? listed
+      : 'known'
 
   return {
     bindingTargets,
     activeTarget,
     activeHostId,
     activeHostLabel,
+    hostName,
     yamlSecretNames,
     declarations,
     bindings: valuesState === 'known' && typeof listed !== 'string' ? listed : NO_BINDINGS,
@@ -351,10 +361,13 @@ export function useProjectSecretsState(
     checkingReadiness,
     checkError,
     hostUnsupported,
-    isCurrent: () => currentOwner.current === owner,
+    isCurrent: () =>
+      currentOwner.current === owner && asked.every((part, i) => part === latest.current[i]),
     clearValueOnActiveHost,
     noteRemoved,
     saveBinding,
     checkReadiness
   }
 }
+
+export type ProjectSecretsState = ReturnType<typeof useProjectSecretsState>

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import type { Repo } from '#shared/repository/repo-types'
@@ -80,6 +80,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  cleanup()
   vi.unstubAllGlobals()
   useAppStore.setState(initialState, true)
 })
@@ -100,9 +101,45 @@ it('shows Loading, not the old list, after a reconnect until the computer answer
   expect(result.current.bindings).toHaveLength(1)
 })
 
-// Removing would clear this computer's value and leave the picked one's behind.
-it('reads the picked computer when only its repo says the project is there', async () => {
-  useAppStore.setState({ projectHostSetups: [localSetup] })
+// A save begun before the break must not hide the list read after it.
+it('keeps the new list when a save from before the reconnect ends', async () => {
+  setOffline(true)
+  const { result } = renderHook(() => useProjectSecretsState(project, null, 'runtime:build-box'))
+  const { saveBinding } = result.current
+  act(() => setOffline(false))
+  await waitFor(() => expect(answers).toHaveLength(1))
+  await act(async () => answers[0]([{ name: 'API_KEY', kind: 'host-vault' }]))
+  let save = Promise.resolve()
+  act(() => {
+    save = saveBinding({
+      projectId: project.id,
+      name: 'API_KEY',
+      kind: 'host-vault',
+      literalValue: 'made-up'
+    })
+  })
+  await waitFor(() => expect(answers).toHaveLength(2))
+  await act(async () => answers[1]([]))
+  await waitFor(() => expect(answers).toHaveLength(3))
+  expect(result.current.valuesState).toBe('known')
+  expect(result.current.bindings).toHaveLength(1)
+  await act(async () => {
+    answers[2]([{ name: 'API_KEY', kind: 'host-vault' }])
+    await save
+  })
+  expect(result.current.valuesState).toBe('known')
+})
+
+// Removing would leave the picked computer's value behind, or overwrite the secrets another one declares itself.
+it('of the computers only a repo ties to the project, reads and names just the picked one', async () => {
+  useAppStore.setState({
+    repos: [
+      localRepo,
+      { ...localRepo, executionHostId: 'runtime:build-box' },
+      { ...localRepo, executionHostId: 'runtime:staging' }
+    ],
+    projectHostSetups: [localSetup]
+  })
   const { result } = renderHook(() => useProjectSecretsState(project, null, 'runtime:build-box'))
   expect(result.current.activeHostId).toBe('runtime:build-box')
   expect(result.current.bindingTargets.map(({ id }) => id)).toEqual(['local', 'runtime:build-box'])

@@ -67,7 +67,8 @@ export function ProjectSecretsSection({
     [state.declarations]
   )
 
-  if (!project || !updateProject) {
+  // A picked computer that no longer has the project offers nothing to change.
+  if (!project || !updateProject || !state.activeTarget) {
     return null
   }
 
@@ -84,25 +85,6 @@ export function ProjectSecretsSection({
     .filter((entry): entry is NonNullable<typeof entry> => Boolean(entry))
   const readyCount = checkedEntries.filter((entry) => entry.status === 'resolved').length
   const hasChecked = checkedEntries.length > 0
-
-  const handleRemoveSecret = async (name: string): Promise<void> => {
-    if (state.yamlSecretNames.has(name)) {
-      return
-    }
-    const removed = await removeProjectSecret({
-      t,
-      confirm,
-      project,
-      name,
-      computers: state.bindingTargets,
-      pickedId: state.activeHostId,
-      hostId,
-      isCurrent: state.isCurrent
-    })
-    if (removed) {
-      state.noteRemoved(name)
-    }
-  }
 
   const handleDialogSave = async ({
     name,
@@ -145,7 +127,6 @@ export function ProjectSecretsSection({
   const { title: sectionTitle, description: baseDescription } = searchEntry
   const editingName = dialogState?.mode === 'edit' ? dialogState.name : undefined
   const editingSummary = editingName ? bindingByName.get(editingName) : undefined
-  const hostName = state.activeTarget?.isRemote ? state.activeHostLabel : null
 
   return (
     <SearchableSetting {...searchEntry} forceVisible={forceVisible}>
@@ -228,13 +209,22 @@ export function ProjectSecretsSection({
                   readiness={state.readinessByName[decl.name]}
                   hasChecked={hasChecked}
                   isYamlDeclared={state.yamlSecretNames.has(decl.name)}
-                  hostName={hostName}
+                  hostName={state.hostName}
                   valuesState={state.valuesState}
                   hostUnsupported={state.hostUnsupported}
                   connectors={project.config?.secretConnectors}
                   onEdit={() => openEditDialog(decl.name)}
                   onClearValue={() => void state.clearValueOnActiveHost(decl.name)}
-                  onRemoveSecret={() => void handleRemoveSecret(decl.name)}
+                  onRemoveSecret={() =>
+                    void removeProjectSecret({
+                      t,
+                      confirm,
+                      project,
+                      name: decl.name,
+                      state,
+                      updateProject
+                    })
+                  }
                 />
               ))}
             </SettingsGroupScrollRows>
@@ -277,7 +267,7 @@ export function ProjectSecretsSection({
           projectId={project.id}
           secretName={editingName}
           existingNames={existingNames}
-          hostName={hostName}
+          hostName={state.hostName}
           hasExistingBinding={Boolean(editingSummary)}
           connectors={project.config?.secretConnectors}
           initialKind={editingSummary?.kind}
