@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import type { SessionSearchScanRoots } from '../discovery/session-search-scan-roots'
 import { SessionSearchEngine } from '../query/session-search-engine'
+import { createChildSessionSearchService } from '../session-search-child-service'
 import { createSessionSearchService } from '../session-search-service'
 import { searchSessionService, setSessionSearchService } from '../session-search-service-registry'
 import { SessionSearchDirectStore } from '../storage/session-search-direct-store'
@@ -137,7 +138,8 @@ describe('SessionSearchIndexer.reconcile', () => {
     const readerDb = new SyncDatabase(harness.databasePath, { readonly: true })
     cleanups.push(() => readerDb.close())
     const engine = new SessionSearchEngine(readerDb)
-    setSessionSearchService(createSessionSearchService({ engine, indexer }))
+    const baseService = createSessionSearchService({ engine, indexer })
+    setSessionSearchService(baseService)
 
     failResolve = true
     const stale = await searchSessionService(
@@ -148,6 +150,17 @@ describe('SessionSearchIndexer.reconcile', () => {
     expect(stale).toMatchObject({ kind: 'results', truncated: { freshness: true } })
     const hitIds = stale.kind === 'results' ? stale.hits.map((hit) => hit.sessionId) : []
     expect(hitIds).toEqual([sessionId])
+
+    setSessionSearchService(createChildSessionSearchService(baseService))
+    const childStale = await searchSessionService(
+      { query: 'reconcileneedle', freshness: 'wait-until-current' },
+      'ipc',
+      5_000
+    )
+    expect(childStale).toMatchObject({ kind: 'results', truncated: { freshness: true } })
+    const childHitIds =
+      childStale.kind === 'results' ? childStale.hits.map((hit) => hit.sessionId) : []
+    expect(childHitIds).toEqual([sessionId])
 
     failResolve = false
     const fresh = await searchSessionService(
