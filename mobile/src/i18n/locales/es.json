@@ -2857,6 +2857,8 @@
       "backToDiff": "Volver al diff"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Barra de herramientas en pantallas grandes",
+      "largeScreensDescription": "La barra de herramientas del teléfono sustituye a la fila desplazable de teclas y al campo de entrada.",
       "toolbar": "Barra de herramientas",
       "footer": "Desliza un elemento a la izquierda para quitarlo. El micrófono y el teclado permanecen al final.",
       "footerEditing": "El micrófono y el teclado permanecen al final.",

@@ -2857,6 +2857,8 @@
       "viewedFile": "{{path}} visualizado"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Barra de ferramentas em telas grandes",
+      "largeScreensDescription": "A barra de ferramentas do celular substitui a fileira de teclas rolável e o campo de entrada.",
       "toolbar": "Barra de ferramentas",
       "footer": "Deslize um item para a esquerda para removê-lo. Microfone e teclado permanecem no final.",
       "footerEditing": "Microfone e teclado permanecem no final.",

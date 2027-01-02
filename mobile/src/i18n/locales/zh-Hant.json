@@ -2707,6 +2707,8 @@
       "backToDiff": "返回差異"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "在大螢幕上使用工具列",
+      "largeScreensDescription": "以與手機上相同的工具列取代可捲動的按鍵列和輸入欄位。",
       "toolbar": "工具列",
       "footer": "向左滑動項目即可移除。麥克風和鍵盤會固定在最後。",
       "footerEditing": "麥克風和鍵盤會固定在最後。",

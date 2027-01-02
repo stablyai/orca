@@ -2707,6 +2707,8 @@
       "backToDiff": "返回差异"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "在大屏幕上使用工具栏",
+      "largeScreensDescription": "用与手机上相同的工具栏替代可滚动的按键行和输入框。",
       "toolbar": "工具栏",
       "footer": "向左滑动项目即可移除。麦克风和键盘按钮固定在末尾。",
       "footerEditing": "麦克风和键盘按钮固定在末尾。",

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Text, View, useWindowDimensions } from 'react-native'
 import { CircleMinus } from 'lucide-react-native'
+import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'
@@ -38,28 +39,54 @@ const NEW_TOOLBAR_KEY = '\u0000new'
 type ToolbarChange = (ids: string[]) => string[]
 
 type Props = TerminalKeySettingsProps & {
-  toolbarItemIds: string[] | undefined
+  layout: TerminalAccessoryLayout
   customKeys: CustomKey[]
   updateLayout: (change: (current: TerminalAccessoryLayout) => TerminalAccessoryLayout) => void
   adoptStoredCustomKeys: (keys: CustomKey[]) => void
 }
 
-/** Phones have the toolbar, as does an iPhone Duo's side strip; tablets keep the scrolling key row. */
-export function useTerminalToolbarShown(): boolean {
+export function TerminalToolbarSettingsSection(props: Props): React.JSX.Element {
   const { width, height } = useWindowDimensions()
   const inRail = useNavRail()
-  return inRail || !getResponsiveLayoutMetrics(width, height).isTabletLayout
-}
-
-/** The phone toolbar's items in order, on phones only. */
-export function TerminalToolbarSettingsSection(props: Props): React.JSX.Element | null {
-  return useTerminalToolbarShown() ? <ToolbarSection {...props} /> : null
+  const t = useMobileTranslation()
+  // The iPhone Duo already has the toolbar in its side strip.
+  const optional = !inRail && getResponsiveLayoutMetrics(width, height).isTabletLayout
+  const enabled = props.layout.toolbarOnLargeScreens === true
+  const label = t('components.terminalToolbarSettings.largeScreens', 'Use toolbar on large screens')
+  return (
+    <>
+      {optional ? (
+        <SettingsSection first>
+          <ListRow
+            title={label}
+            wrapTitle
+            subtitleLines={0}
+            subtitle={t(
+              'components.terminalToolbarSettings.largeScreensDescription',
+              'Replace the scrolling key row and input field with the same toolbar you use on a phone.'
+            )}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={label}
+                value={enabled}
+                onValueChange={(value) =>
+                  props.updateLayout((current) => ({ ...current, toolbarOnLargeScreens: value }))
+                }
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
+      {!optional || enabled ? <ToolbarSection {...props} first={!optional} /> : null}
+    </>
+  )
 }
 
 /** Swipe an item away, drag to reorder, add from the rest. */
 function ToolbarSection({
   editing,
-  toolbarItemIds,
+  first,
+  layout: { toolbarItemIds },
   customKeys,
   scrollRef,
   scrollOffsetY,
@@ -67,7 +94,7 @@ function ToolbarSection({
   onDragActiveChange,
   updateLayout,
   adoptStoredCustomKeys
-}: Props): React.JSX.Element {
+}: Props & { first: boolean }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -97,7 +124,7 @@ function ToolbarSection({
 
   return (
     <SettingsSection
-      first
+      first={first}
       title={t('components.terminalToolbarSettings.toolbar', 'Toolbar')}
       footer={
         <AutoHeight>

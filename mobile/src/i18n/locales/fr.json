@@ -2857,6 +2857,8 @@
       "backToDiff": "Retour au diff"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Barre d’outils sur grand écran",
+      "largeScreensDescription": "La barre d’outils du téléphone remplace la rangée de touches défilante et le champ de saisie.",
       "toolbar": "Barre d’outils",
       "footer": "Balayez un élément vers la gauche pour le retirer. Le micro et le clavier restent à la fin.",
       "footerEditing": "Le micro et le clavier restent à la fin.",

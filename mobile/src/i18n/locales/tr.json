@@ -2711,6 +2711,8 @@
       "backToDiff": "Farka dön"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "Büyük ekranlarda araç çubuğunu kullan",
+      "largeScreensDescription": "Kaydırılabilir tuş satırı ve giriş alanı yerine telefondaki araç çubuğunu gösterin.",
       "toolbar": "Araç çubuğu",
       "footer": "Bir öğeyi kaldırmak için sola kaydırın. Mikrofon ve klavye sonda kalır.",
       "footerEditing": "Mikrofon ve klavye sonda kalır.",

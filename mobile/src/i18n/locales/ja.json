@@ -2776,6 +2776,8 @@
       "backToDiff": "差分に戻る"
     },
     "terminalToolbarSettings": {
+      "largeScreens": "大画面でツールバーを使う",
+      "largeScreensDescription": "スクロールできるキー列と入力欄を、スマートフォンと同じツールバーに置き換えます。",
       "toolbar": "ツールバー",
       "footer": "項目を左にスワイプすると外せます。マイクとキーボードは末尾に固定されます。",
       "footerEditing": "マイクとキーボードは末尾に固定されます。",
