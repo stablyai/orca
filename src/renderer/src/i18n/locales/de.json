@@ -33782,8 +33782,6 @@
         "attention": "Wartet im Chat auf dich"
       },
       "now": {
-        "workerRunning": "{{title}} läuft",
-        "workersRunning": "{{total}} Worker laufen",
         "checksRunning": "Wartet auf Checks für #{{number}}",
         "checksFailed": "Checks für #{{number}} fehlgeschlagen",
         "notMerged": "#{{number}} ist noch nicht gemergt",

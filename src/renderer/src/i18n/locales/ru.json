@@ -34600,8 +34600,6 @@
         "attention": "Ждёт вас в чате"
       },
       "now": {
-        "workerRunning": "Выполняется: {{title}}",
-        "workersRunning": "Работают воркеры: {{total}}",
         "checksRunning": "Ожидает проверок #{{number}}",
         "checksFailed": "Проверки #{{number}} не пройдены",
         "notMerged": "#{{number}} ещё не слит",

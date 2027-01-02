@@ -33644,8 +33644,6 @@
         "attention": "在聊天中等你回复"
       },
       "now": {
-        "workerRunning": "{{title}} 正在运行",
-        "workersRunning": "{{total}} 个工作者正在运行",
         "checksRunning": "正在等待 #{{number}} 的检查",
         "checksFailed": "#{{number}} 的检查失败",
         "notMerged": "#{{number}} 尚未合并",

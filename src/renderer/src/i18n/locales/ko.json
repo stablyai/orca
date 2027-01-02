@@ -34039,8 +34039,6 @@
         "attention": "채팅에서 답변 대기 중"
       },
       "now": {
-        "workerRunning": "{{title}} 실행 중",
-        "workersRunning": "워커 {{total}}개 실행 중",
         "checksRunning": "#{{number}} 체크 대기 중",
         "checksFailed": "#{{number}} 체크 실패",
         "notMerged": "#{{number}}은(는) 아직 병합되지 않았습니다",

@@ -1,16 +1,10 @@
-// The last line of an In progress item's Activity: what goes on now, or what the item waits for. Read
+// The last line of an In progress item's Activity: what the item waits for now, if anything. Read
 // from the item's links and its chat each time and never stored. Null whenever Orca doesn't know.
 import type { AgentSessionStatusSummary } from '../../agent-session/agent-session-wire'
 import { structuredAgentSessionAgentStatus } from '../../agent-session/view/structured-agent-session-agent-status'
 import type { BotChatTranslate as Translate } from '../chat-tree/bot-chat-tree'
 import { botItemLinkRows, type BotItemGitHubRow } from './bot-item-link-rows'
-import {
-  botItemLinksOnePerChain,
-  isBotItemLive,
-  isBotItemSnoozed,
-  type BotItem,
-  type BotItemLinkView
-} from './bot-items'
+import { isBotItemLive, isBotItemSnoozed, type BotItem, type BotItemLinkView } from './bot-items'
 
 /** How old a pull request's read may be to still be said as now. */
 const READ_FRESH_MS = 5 * 60_000
@@ -47,21 +41,7 @@ export function botItemNow(
   if (item.status !== 'working' || isBotItemSnoozed(item, now)) {
     return null
   }
-  const workers = botItemLinksOnePerChain(item.links).flatMap((link) =>
-    link.kind === 'dispatch' && link.state === 'working' && !link.idle ? [link] : []
-  )
-  if (workers.length > 0) {
-    const [{ title, ref }] = workers
-    return {
-      live: true,
-      text:
-        workers.length === 1
-          ? t('bots.items.now.workerRunning', '{{title}} is running', { title: title ?? ref })
-          : t('bots.items.now.workersRunning', '{{total}} workers are running', {
-              total: workers.length
-            })
-    }
-  }
+  // A running worker's chip says it already.
   if (isBotItemLive(item)) {
     return null
   }
@@ -69,7 +49,7 @@ export function botItemNow(
   // Either way round: a paired computer's clock can differ from this one's.
   const read = open.filter(
     (pr) =>
-      pr.state !== null && pr.checkedAt !== null && Math.abs(now - pr.checkedAt) < READ_FRESH_MS
+      pr.state === 'open' && pr.checkedAt !== null && Math.abs(now - pr.checkedAt) < READ_FRESH_MS
   )
   const pr =
     read.findLast(({ checks }) => checks === 'pending') ??

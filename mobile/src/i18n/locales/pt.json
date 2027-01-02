@@ -9005,8 +9005,6 @@
         "attention": "Aguardando você no chat"
       },
       "now": {
-        "workerRunning": "{{title}} está em execução",
-        "workersRunning": "{{total}} workers em execução",
         "checksRunning": "Aguardando as verificações de #{{number}}",
         "checksFailed": "As verificações de #{{number}} falharam",
         "notMerged": "#{{number}} ainda não foi mesclado",

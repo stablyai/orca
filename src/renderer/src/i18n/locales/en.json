@@ -35656,8 +35656,6 @@
         "attention": "Waiting for you in the chat"
       },
       "now": {
-        "workerRunning": "{{title}} is running",
-        "workersRunning": "{{total}} workers are running",
         "checksRunning": "Waiting for checks on #{{number}}",
         "checksFailed": "Checks failed on #{{number}}",
         "notMerged": "#{{number}} isn't merged yet",

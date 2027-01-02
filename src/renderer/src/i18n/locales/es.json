@@ -34684,8 +34684,6 @@
         "attention": "Te espera en el chat"
       },
       "now": {
-        "workerRunning": "{{title}} está en ejecución",
-        "workersRunning": "{{total}} workers en ejecución",
         "checksRunning": "Esperando los checks de #{{number}}",
         "checksFailed": "Fallaron los checks de #{{number}}",
         "notMerged": "#{{number}} aún no se ha fusionado",

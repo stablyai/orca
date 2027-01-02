@@ -8772,8 +8772,6 @@
         "attention": "在聊天中等你回覆"
       },
       "now": {
-        "workerRunning": "{{title}} 正在執行",
-        "workersRunning": "{{total}} 個工作者正在執行",
         "checksRunning": "正在等待 #{{number}} 的檢查",
         "checksFailed": "#{{number}} 的檢查失敗",
         "notMerged": "#{{number}} 尚未合併",
