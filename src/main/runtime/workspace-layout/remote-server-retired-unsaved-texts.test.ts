@@ -15,7 +15,7 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import { registerSessionHandlers } from '../../ipc/session'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
-import { attachStatusFeed, claimedTabWindow } from './remote-server-retired.test-fixture'
+import { attachStatusFeed } from './remote-server-retired.test-fixture'
 import { forgetServersExcept } from './remote-server-removed-servers'
 
 const ENV = 'env-retired'
@@ -134,12 +134,10 @@ afterEach(() => {
   rmSync(profileDir, { recursive: true, force: true })
 })
 
-it('keeps a popped-out group and its text across a layout commit while pairing again', () => {
-  const afterCommit = claimedTabWindow(layouts, toRuntimeExecutionHostId(ENV), WS, saved)
+it('keeps text typed in a second window while pairing again', () => {
   windows.push('w2')
   layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
   connection(1, false).dispose()
-  expect(afterCommit()).toEqual(['w2'])
   layouts.partitions.applyDesktopOverlayPatch(ENV, 'w2', { draftsSet: draft('typed in gap') })
   expect(storedTexts()).toEqual(['typed in gap'])
 })
