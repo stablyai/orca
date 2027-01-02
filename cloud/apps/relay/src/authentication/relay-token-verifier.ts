@@ -25,7 +25,8 @@ export function createRelayTokenVerifier(
         audience: config.authAudience,
         algorithms: ['ES256']
       })
-      return ClaimsSchema.parse(verified.payload)
+      const claims = ClaimsSchema.parse(verified.payload)
+      return config.allowedUsers && !config.allowedUsers.has(claims.sub) ? null : claims
     } catch {
       return null
     }
