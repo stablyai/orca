@@ -71,6 +71,50 @@ export type FileExplorerRowProps = {
   onNativeDragExpandDir: (dirPath: string) => void
 }
 
+function FileExplorerRowMarks({
+  isLinkedFolder,
+  showGitMark,
+  nodeStatus,
+  statusColor,
+  isIgnored
+}: Pick<FileExplorerRowProps, 'nodeStatus' | 'statusColor' | 'isIgnored'> & {
+  isLinkedFolder: boolean
+  showGitMark: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {isLinkedFolder ? (
+        <Link
+          aria-label={t('fileExplorer.row.symbolicLink', 'Symbolic link')}
+          className="ml-auto size-3 shrink-0 text-muted-foreground"
+          style={isIgnored && !nodeStatus ? { color: 'var(--git-decoration-ignored)' } : undefined}
+        />
+      ) : null}
+      {!showGitMark ? null : nodeStatus ? (
+        <span
+          className={cn(
+            'shrink-0 text-[10px] font-semibold tracking-wide',
+            !isLinkedFolder && 'ml-auto'
+          )}
+          style={{ color: statusColor ?? undefined }}
+        >
+          {STATUS_LABELS[nodeStatus]}
+        </span>
+      ) : isIgnored ? (
+        <CircleSlash
+          aria-label={t(
+            'auto.components.right.sidebar.FileExplorerRow.e26010014a',
+            'Ignored by .gitignore'
+          )}
+          className={cn('size-3 shrink-0', !isLinkedFolder && 'ml-auto')}
+          style={{ color: 'var(--git-decoration-ignored)' }}
+        />
+      ) : null}
+    </>
+  )
+}
+
 /** Offsets visual indentation for a scoped tree without changing the node paths passed to file actions. */
 export function FileExplorerRow({
   node,
@@ -116,7 +160,6 @@ export function FileExplorerRow({
   onNativeDragTargetChange,
   onNativeDragExpandDir
 }: FileExplorerRowProps): React.JSX.Element {
-  const t = useTranslate()
   const [menuOpen, setMenuOpen] = React.useState(false)
   const menuRowRef = React.useRef<HTMLButtonElement | null>(null)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -288,23 +331,13 @@ export function FileExplorerRow({
               {loadError}
             </span>
           ) : null}
-          {compactSegment && !compactSegment.last ? null : nodeStatus ? (
-            <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide"
-              style={{ color: statusColor ?? undefined }}
-            >
-              {STATUS_LABELS[nodeStatus]}
-            </span>
-          ) : isIgnored ? (
-            <CircleSlash
-              aria-label={t(
-                'auto.components.right.sidebar.FileExplorerRow.e26010014a',
-                'Ignored by .gitignore'
-              )}
-              className="ml-auto size-3 shrink-0"
-              style={{ color: 'var(--git-decoration-ignored)' }}
-            />
-          ) : null}
+          <FileExplorerRowMarks
+            isLinkedFolder={node.isDirectory && node.isSymlink === true}
+            showGitMark={!compactSegment || compactSegment.last}
+            nodeStatus={nodeStatus}
+            statusColor={statusColor}
+            isIgnored={isIgnored}
+          />
         </button>
       </ContextMenuTrigger>
       {hasOpenedMenu ? (
