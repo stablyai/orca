@@ -16,7 +16,10 @@ import {
   invalidateActiveGitStatusRefResolution,
   invalidateGitStatusRefResolutionForPaths
 } from '../git-directory/worktree-git-status-ref-watch'
-import type { WorktreeBaseSubscription } from './worktree-base-directory-poller'
+import type {
+  WorktreeBasePollEvent,
+  WorktreeBaseSubscription
+} from './worktree-base-directory-poller'
 import type { WorktreeWatcherFailureRefreshCooldown } from './worktree-watcher-failure-refresh-cooldown'
 import { invalidateSparseCheckoutCacheForRepoId } from '../../catalog/register-sparse-checkout-cache-invalidation'
 import { runWorktreeChangeInvalidators } from '../../catalog/worktree-change-invalidators'
@@ -141,7 +144,7 @@ function recordWindowlessEventLoss(
 export function handleLocalWatchEvents(
   watch: ActiveWatch,
   error: Error | null,
-  events: { type: 'create' | 'update' | 'delete'; path: string }[],
+  events: WorktreeBasePollEvent[],
   getActiveWatches: () => Iterable<ActiveWatch>
 ): void {
   if (watch.disposed) {

@@ -1,3 +1,4 @@
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
@@ -55,11 +56,11 @@ export async function runManagedHookReconcile(args: {
   hermesOnly: boolean
   heldProof: Promise<void> | null
   isCurrent: () => boolean
-}): Promise<void> {
+}): Promise<AgentHookInstallStatus[] | undefined> {
   const { owner, store, hermesOnly, heldProof, isCurrent } = args
   const settings = store?.getSettings?.()
   if (!isCurrent() || !settings) {
-    return
+    return undefined
   }
   const enabled = settings.agentStatusHooksEnabled !== false
   const cleanupOnly = Boolean(heldProof && isHookStartupQuitting(store ?? undefined))
@@ -69,7 +70,7 @@ export async function runManagedHookReconcile(args: {
     hermesOnly &&
     ((enabled && cleanupOnly) || !claimHeldHermesRepair(heldProof, claimOwner, settings))
   ) {
-    return
+    return undefined
   }
   const { applyAgentStatusHooksEnabled } =
     await import('../../../agent-hooks/installation/managed-agent-hook-controls')
@@ -94,6 +95,7 @@ export async function runManagedHookReconcile(args: {
   if (heldProof && hermesOnly) {
     releaseHeldHermesRepair(heldProof, claimOwner, statuses)
   }
+  return statuses
 }
 
 export function reconcileAgentView(

@@ -364,6 +364,9 @@ function transformFileLinks(
   insideAnchor = false
 ): boolean {
   if (node.type === 'link') {
+    if (isDetectedNativeChatPathLink(node) || authoredNativeChatLinkUrl(node) !== undefined) {
+      return false
+    }
     const route = keepHeadings
       ? routeNativeChatHrefWithAnchor(node.url)
       : routeNativeChatHref(node.url)

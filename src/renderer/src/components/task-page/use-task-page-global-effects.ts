@@ -83,7 +83,8 @@ export function useTaskPageGlobalEffects(
     }
     let fieldEscape: KeyboardEvent | null = null
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
+      // A held Escape that blurred a field or closed an overlay must not also leave the page.
+      if (event.key !== 'Escape' || event.repeat || isImeOwnedKeyboardEvent(event)) {
         return
       }
       const target = event.target

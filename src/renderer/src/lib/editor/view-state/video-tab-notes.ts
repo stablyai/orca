@@ -1,4 +1,4 @@
-import type { NativeChatMediaNote } from '@/components/native-chat/media/notes/native-chat-media-notes'
+import type { NativeChatMediaNote } from '@/lib/native-chat/native-chat-media-note'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 
 type Notes = readonly NativeChatMediaNote[]

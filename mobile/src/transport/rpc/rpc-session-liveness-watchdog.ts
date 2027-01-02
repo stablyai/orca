@@ -272,6 +272,8 @@ export class RpcSessionLivenessWatchdog {
     // Frames heard within the window prove the link alive; on a slow link the reply queues behind them (#42588).
     if (decisiveTimeoutMs !== null && this.lastInboundAt > sentAt) {
       const heardAt = this.lastInboundAt
+      // A slow relay pauses between frames; a direct path that stutters is better redialed soon.
+      this.missedProbes = this.options.transport === 'relay' ? 0 : this.missedProbes
       this.timer = this.setTimer(
         () => this.handleProbeTimeout(identity, heardAt, decisiveTimeoutMs),
         Math.max(1, heardAt + decisiveTimeoutMs - this.now())
