@@ -13,6 +13,7 @@ import type { RuntimeStore } from '../runtime/construction/runtime-store-contrac
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { endsInClaudeDialog } from '../runtime/terminal/wait/claude-open-dialog-hold'
 import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
+import { bindActiveWorkspaceLiveness } from '../runtime/workspaces/removal/active-workspace-liveness-binding'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
@@ -134,6 +135,7 @@ export function createSharedOrcaRuntime(
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
   }
+  bindActiveWorkspaceLiveness(runtime, options.ptyHost?.awaitLocalPtyProviderStartup)
   void runtime.parts.output.restorePersonTyping()
   return { runtime, observedPaneIdentities }
 }

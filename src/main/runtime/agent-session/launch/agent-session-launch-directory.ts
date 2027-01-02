@@ -13,6 +13,7 @@ import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projec
 import { wslMovedChatSource } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
+import { isMissingFolderWorkspace } from '../../../workspaces/removal/active-workspace-liveness'
 import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -85,6 +86,15 @@ export async function resolveAgentSessionLaunchDirectory(
       : error
   })
   await assertLaunchFolderOnline(record, resolved)
+  if (
+    executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    record.location.wslDistro === null &&
+    isMissingFolderWorkspace(workspaceId) &&
+    !(await isChatFolder(resolved)) &&
+    (await providerRelayRunLiveness(record, { observe: true })) === 'gone'
+  ) {
+    throw agentSessionLaunchFolderMissing(resolved)
+  }
   const shouldPin =
     record.launchDirectory === undefined &&
     (isFloatingWorkspaceId(record.location.workspaceId) ||

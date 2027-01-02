@@ -21,6 +21,14 @@ import { getLocalWorktreeScanGeneration } from '../catalog/local-worktree-scan-g
 import { pruneLineageForMissingRepoWorktrees } from '../catalog/worktree-lineage-pruning'
 import { keptUnlistedLineageIds, keptUnlistedWorktreeIds } from './kept-unlisted-worktrees'
 import {
+  notifyWorkspaceActivityAnswered,
+  recheckMissingFolderWorkspaces,
+  registerActiveWorkspaceRelist,
+  registerTerminalActivitySource,
+  resetActiveWorkspaceLivenessForTests
+} from './active-workspace-liveness'
+import { withUnregisteredRemovalCheckouts } from './worktree-removal-listing'
+import {
   forgetWorkspacesRemovedInOrca,
   noteWorkspaceRemovedInOrca
 } from './workspaces-removed-in-orca'
@@ -104,6 +112,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  resetActiveWorkspaceLivenessForTests()
   vi.restoreAllMocks()
   rmSync(root, { recursive: true, force: true })
 })
@@ -350,4 +359,90 @@ it('keeps the parent/child link of an unreadable worktree', async () => {
   rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
   await prune()
   expect(removed).toEqual([id(DISTRO)])
+})
+
+it('keeps unlisted tabs while activity is unknown, then drops them once answered no and respects Orca removals', async () => {
+  for (const name of ['on-drive', 'in-distro']) {
+    rmSync(join(repo.path, '.git', 'worktrees', name), { recursive: true })
+  }
+  drive.present = new Set(['C:/qamix', 'C:/qamix/sibling'])
+  let ready = false
+  const relisted: string[] = []
+  registerTerminalActivitySource({
+    isReady: () => ready,
+    hasLive: () => false,
+    listActiveForRepo: () => []
+  })
+  registerActiveWorkspaceRelist((repoId) => relisted.push(repoId))
+
+  // While terminals have not answered yet: saved tabs stay kept, no folderMissing row is added yet.
+  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
+  await expect(withUnregisteredRemovalCheckouts(repo.id, [main()], { repo })).resolves.toEqual([
+    main()
+  ])
+  // Explicit removal in Orca still wins even while activity is unknown.
+  noteWorkspaceRemovedInOrca(id(DRIVE))
+  await expect(kept(DRIVE)).resolves.toEqual([])
+  forgetWorkspacesRemovedInOrca('local', [id(DRIVE)])
+
+  // Once terminals answer nothing runs, the awaiting project relists and tabs drop cleanly.
+  ready = true
+  notifyWorkspaceActivityAnswered()
+  expect(relisted).toEqual([repo.id])
+  await expect(kept(DRIVE)).resolves.toEqual([])
+})
+
+it('lists active missing-folder checkouts (removed with git or prunable) and drops them when the last one ends', async () => {
+  for (const name of ['on-drive', 'in-distro']) {
+    rmSync(join(repo.path, '.git', 'worktrees', name), { recursive: true })
+  }
+  const gone = 'C:/qamix/gone'
+  const prunablePath = 'C:/qamix/pruned'
+  drive.present = new Set(['C:/qamix', 'C:/qamix/sibling'])
+  const live = new Set([id(gone), id(prunablePath)])
+  const relisted: string[] = []
+  registerTerminalActivitySource({
+    isReady: () => true,
+    hasLive: (worktreeId) => live.has(worktreeId),
+    listActiveForRepo: (repoId) => (repoId === repo.id ? [...live] : [])
+  })
+  registerActiveWorkspaceRelist((repoId) => relisted.push(repoId))
+
+  const prunableRow: GitWorktreeInfo = {
+    path: prunablePath,
+    head: 'b',
+    branch: 'refs/heads/pruned',
+    isBare: false,
+    isMainWorktree: false,
+    prunable: true
+  }
+  const rows = await withUnregisteredRemovalCheckouts(repo.id, [main(), prunableRow], { repo })
+  expect(rows).toEqual([
+    main(),
+    { ...prunableRow, folderMissing: true },
+    { path: gone, head: '', branch: '', isBare: false, isMainWorktree: false, folderMissing: true }
+  ])
+  // Open-window teardown skips workspaces with running terminals.
+  const part = new WorkspaceRemovalPart({
+    host: {
+      service: { parts: { stops: { stopTerminalsForWorktree: async () => ({ stopped: 1 }) } } },
+      getLocalProvider: () => null,
+      inputs: {}
+    },
+    catalog: {
+      resolveRepoSelectorForConnection: async () => repo,
+      invalidateWorktreeScanCacheForRepo: () => {},
+      listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
+    }
+  } as never)
+  await expect(part.teardownMissingManagedWorktreeTerminals(repo.id, [id(gone)])).resolves.toEqual({
+    stoppedWorktreeIds: []
+  })
+
+  // When the last terminal ends, the project relists and the row disappears.
+  live.delete(id(gone))
+  recheckMissingFolderWorkspaces()
+  expect(relisted).toEqual([repo.id])
+  const after = await withUnregisteredRemovalCheckouts(repo.id, [main(), prunableRow], { repo })
+  expect(after.some((row) => row.path === gone)).toBe(false)
 })

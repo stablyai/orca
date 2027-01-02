@@ -52,6 +52,46 @@ const idleStoppedRelays = new Map<string, Set<string>>()
 const relayIdFilterSupport = new Map<string, RelayIdFilterSupport>()
 /** Latest `closesFinishedRelays` observed for each daemon start. */
 const reportsOutputEndedByInstance = new Map<string, boolean>()
+/** Latest answered relay map per daemon start, retained past the 2s freshness TTL for in-memory checks. */
+const latestAnsweredRelaysByInstance = new Map<string, Map<string, ProviderRelayInfo>>()
+const listingChangedListeners = new Set<() => void>()
+
+function notifyListingChanged(): void {
+  for (const listener of listingChangedListeners) {
+    try {
+      listener()
+    } catch {}
+  }
+}
+
+export function onProviderRelayListingChanged(listener: () => void): () => void {
+  listingChangedListeners.add(listener)
+  return () => void listingChangedListeners.delete(listener)
+}
+
+export function hasAnyAnsweredProviderRelays(): boolean {
+  for (const relays of latestAnsweredRelaysByInstance.values()) {
+    if (relays.size > 0) {
+      return true
+    }
+  }
+  return false
+}
+
+/** In-memory lookup against a daemon start's latest answered relay listing; undefined if unanswered. */
+export function peekAnsweredProviderRelay(
+  instance: string,
+  relayId: string
+): { info: ProviderRelayInfo | null; reportsOutputEnded: boolean } | undefined {
+  const relays = latestAnsweredRelaysByInstance.get(instance)
+  if (!relays) {
+    return undefined
+  }
+  return {
+    info: relays.get(relayId) ?? null,
+    reportsOutputEnded: reportsOutputEndedByInstance.get(instance) ?? false
+  }
+}
 
 function isExpiredListing(entry: InstanceListing, now: number): boolean {
   return !entry.cleaning && now - entry.settledAt >= INSTANCE_LISTING_FRESH_MS
@@ -143,6 +183,15 @@ export function noteTargetedProviderRelayObservation(
         idleStoppedRelays.delete(instance)
       }
     }
+  }
+  const latest = latestAnsweredRelaysByInstance.get(instance)
+  if (latest) {
+    if (info) {
+      latest.set(relayId, info)
+    } else {
+      latest.delete(relayId)
+    }
+    notifyListingChanged()
   }
   if (
     current &&
@@ -254,6 +303,8 @@ export function startProviderRelayInstanceListing(
       noteReportsOutputEnded(instance, entry.reportsOutputEnded)
       replaceIdleStoppedRelays(instance, result.relays)
       entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
+      touchBoundedEntry(latestAnsweredRelaysByInstance, instance, new Map(entry.answer))
+      notifyListingChanged()
       return entry.answer
     })
     .finally(() => {
@@ -299,6 +350,8 @@ export function adoptProviderRelayFullListing(
   if (!invalidated && current === listingBefore) {
     pruneExpiredInstanceListings(instance)
     instanceListings.set(instance, entry)
+    touchBoundedEntry(latestAnsweredRelaysByInstance, instance, new Map(answer))
+    notifyListingChanged()
   }
   return entry
 }
@@ -332,6 +385,7 @@ export function providerRelayInstanceReportsOutputEnded(instance: string): boole
 
 export function forgetProviderRelayListingEntry(instance: string, relayId: string): void {
   instanceListings.get(instance)?.answer?.delete(relayId)
+  const dropped = latestAnsweredRelaysByInstance.get(instance)?.delete(relayId) === true
   forgetProviderRelayOutputEnded(instance, relayId)
   const set = idleStoppedRelays.get(instance)
   if (set) {
@@ -339,5 +393,8 @@ export function forgetProviderRelayListingEntry(instance: string, relayId: strin
     if (set.size === 0) {
       idleStoppedRelays.delete(instance)
     }
+  }
+  if (dropped) {
+    notifyListingChanged()
   }
 }

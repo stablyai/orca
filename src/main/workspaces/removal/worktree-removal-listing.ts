@@ -2,11 +2,24 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { composeWorktreeId, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   canonicalWorktreePath
 } from '../../git/worktrees/catalog/worktree-path-comparison'
+import {
+  forgetMissingFolderWorkspace,
+  hasMissingFolderWorkspaces,
+  listActiveLocalWorkspaceIdsForRepo,
+  noteMissingFolderWorkspace,
+  noteRepoAwaitingActivityAnswer,
+  workspaceActivityVerdict
+} from './active-workspace-liveness'
+import { unlistedWorktreesNeedProof } from './unlisted-worktree-proof'
+import { wasWorkspaceRemovedInOrca } from './workspaces-removed-in-orca'
 import { isRecordedCheckout, isUnregisteredRemovalLeftover } from './worktree-removal-leftover'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRecord } from './worktree-removal-records'
@@ -41,10 +54,15 @@ async function matchesRecordedMarker(
   }
 }
 
-/** Keep unregistered removal leftovers visible until the folder disappears or a different checkout replaces it. */
+type MissingFolderMetaReader = {
+  getWorktreeMeta?: (worktreeId: string) => Pick<WorktreeMeta, 'archivedCheckout'> | undefined
+}
+
+/** Keep unregistered removal leftovers and active missing-folder workspaces visible. */
 export async function withUnregisteredRemovalCheckouts(
   repoId: string,
-  gitWorktrees: GitWorktreeInfo[]
+  gitWorktrees: GitWorktreeInfo[],
+  context?: { repo?: Repo; store?: MissingFolderMetaReader }
 ): Promise<GitWorktreeInfo[]> {
   let droppedFailure = false
   const failures = new Map(
@@ -101,7 +119,88 @@ export async function withUnregisteredRemovalCheckouts(
   if (droppedFailure) {
     void persistWorktreeRemovalRecords()
   }
-  return leftovers.length === 0 ? gitWorktrees : [...gitWorktrees, ...leftovers]
+  const withRemovals = leftovers.length === 0 ? gitWorktrees : [...gitWorktrees, ...leftovers]
+  const repo = context?.repo
+  if (!repo || !unlistedWorktreesNeedProof(repo)) {
+    return withRemovals
+  }
+  return withActiveMissingFolderRows(repo, withRemovals, context?.store)
+}
+
+function withActiveMissingFolderRows(
+  repo: Repo,
+  rows: GitWorktreeInfo[],
+  store?: MissingFolderMetaReader
+): GitWorktreeInfo[] {
+  const isArchived = (worktreeId: string): boolean =>
+    Boolean(store?.getWorktreeMeta?.(worktreeId)?.archivedCheckout)
+  const trackingMissing = hasMissingFolderWorkspaces()
+  let updated: GitWorktreeInfo[] | null = null
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i]
+    if (!row.prunable) {
+      if (trackingMissing && !row.folderMissing) {
+        forgetMissingFolderWorkspace(composeWorktreeId(repo.id, row.path))
+      }
+      continue
+    }
+    const worktreeId = composeWorktreeId(repo.id, row.path)
+    if (
+      row.removalError ||
+      row.uncheckedInWslDistro ||
+      wasWorkspaceRemovedInOrca(LOCAL_EXECUTION_HOST_ID, worktreeId) ||
+      pendingWorktreeRemovals.has(worktreeId) ||
+      isArchived(worktreeId)
+    ) {
+      forgetMissingFolderWorkspace(worktreeId)
+      continue
+    }
+    const verdict = workspaceActivityVerdict(worktreeId)
+    if (verdict === 'yes') {
+      noteMissingFolderWorkspace(worktreeId)
+      updated ??= [...rows]
+      updated[i] = { ...row, folderMissing: true }
+    } else if (verdict === 'unknown') {
+      noteRepoAwaitingActivityAnswer(repo.id)
+    } else {
+      forgetMissingFolderWorkspace(worktreeId)
+    }
+  }
+  const baseRows = updated ?? rows
+  const activeIds = listActiveLocalWorkspaceIdsForRepo(repo.id)
+  if (activeIds.length === 0) {
+    return baseRows
+  }
+  const exactPaths = new Set<string>()
+  for (let i = 0; i < baseRows.length; i += 1) {
+    exactPaths.add(baseRows[i].path)
+  }
+  const extra: GitWorktreeInfo[] = []
+  for (const worktreeId of activeIds) {
+    const parsed = splitWorktreeId(worktreeId)
+    if (
+      parsed?.repoId !== repo.id ||
+      exactPaths.has(parsed.worktreePath) ||
+      areWorktreePathsEqual(parsed.worktreePath, repo.path) ||
+      wasWorkspaceRemovedInOrca(LOCAL_EXECUTION_HOST_ID, worktreeId) ||
+      pendingWorktreeRemovals.has(worktreeId) ||
+      isArchived(worktreeId) ||
+      baseRows.some((row) => areWorktreePathsEqual(row.path, parsed.worktreePath)) ||
+      extra.some((row) => areWorktreePathsEqual(row.path, parsed.worktreePath))
+    ) {
+      continue
+    }
+    noteMissingFolderWorkspace(worktreeId)
+    extra.push({
+      path: parsed.worktreePath,
+      head: '',
+      branch: '',
+      isBare: false,
+      isMainWorktree: false,
+      folderMissing: true
+    })
+  }
+  return extra.length === 0 ? baseRows : [...baseRows, ...extra]
 }
 
 /** Capture before reading Git so completed deletes cannot reappear from stale rows. */

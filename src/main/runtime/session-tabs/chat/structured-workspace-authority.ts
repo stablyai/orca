@@ -14,6 +14,8 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
+import { workspaceActivityVerdict } from '../../../workspaces/removal/active-workspace-liveness'
+import { wasWorkspaceRemovedInOrca } from '../../../workspaces/removal/workspaces-removed-in-orca'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
@@ -235,7 +237,9 @@ export async function prepareStructuredWorkspaceAuthority(
           if (
             exists === 'missing' &&
             repoPresent === 'directory' &&
-            parentPresent === 'directory'
+            parentPresent === 'directory' &&
+            (wasWorkspaceRemovedInOrca(LOCAL_EXECUTION_HOST_ID, workspaceId) ||
+              workspaceActivityVerdict(workspaceId) === 'no')
           ) {
             throw new StructuredWorkspaceUnavailable('removed', 'git-worktree')
           }

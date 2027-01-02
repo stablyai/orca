@@ -207,10 +207,13 @@ export function buildDetectedCatalogWorktrees(
     }
     return getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
   }
-  // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
+  // Keep failed removals and active missing-folder rows; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(
     repo,
-    gitWorktrees.filter((gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError),
+    gitWorktrees.filter(
+      (gitWorktree) =>
+        !gitWorktree.prunable || !!gitWorktree.removalError || !!gitWorktree.folderMissing
+    ),
     (worktreeId) => readOwnedMeta(worktreeId) !== undefined
   )
   const visibilityPaths: string[] = [repo.path]

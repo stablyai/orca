@@ -58,7 +58,7 @@ export function createWorktreeCatalogWorkerProcessor() {
     }
     const { repo, settings, gitWorktrees, metaFlagsById } = request
     const nonPrunable = (await preserveFolderUpgradeWorktreePathAsync(repo, gitWorktrees)).filter(
-      (w) => !w.prunable || !!w.removalError
+      (w) => !w.prunable || !!w.removalError || !!w.folderMissing
     )
     const liveWorktrees = collapsePathEqualWorktreeRows(
       repo,

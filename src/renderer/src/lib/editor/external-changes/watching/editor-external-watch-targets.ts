@@ -287,7 +287,11 @@ function canSourceControlConsumeWatch(
   const activeWorktree =
     resolveEditorExternalWatchTargetRows(state, activeWorktreeId, sidebarConsumer.hostId)
       ?.worktree ?? findFirstIndexedWorktree(selectWorktreesByRepo(state), activeWorktreeId)
-  if (!activeWorktree || state.gitStatusHugeByWorktree[activeWorktreeId]) {
+  if (
+    !activeWorktree ||
+    activeWorktree.folderMissing ||
+    state.gitStatusHugeByWorktree[activeWorktreeId]
+  ) {
     return false
   }
   const activeRepo =
@@ -322,6 +326,9 @@ function resolveWatchTargets(
         continue
       }
       const { worktree, folderWorkspace, connectionId } = rows
+      if (worktree?.folderMissing) {
+        continue
+      }
       const target = {
         worktreeId: id,
         worktreePath: worktree?.path ?? folderWorkspace!.folderPath,

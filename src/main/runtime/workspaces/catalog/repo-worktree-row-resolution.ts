@@ -314,9 +314,10 @@ export function stampRepoWorktreeRows(
     const owned =
       readWorktreeMetaForHost(deps.store, id, hostId) ??
       getRepoOwnedWorktreeMeta(repo, id, metaById, repoOwnerCount)
-    const localCheckout = localScan && !git.isBare && !git.removalError && !scan.removals?.has(id)
+    const localCheckout =
+      localScan && !git.isBare && !git.removalError && !git.folderMissing && !scan.removals?.has(id)
     // A prunable registration can be another host's checkout sharing this .git (#21764).
-    const unseen = git.prunable || git.uncheckedInWslDistro
+    const unseen = git.prunable || git.uncheckedInWslDistro || git.folderMissing
     const canStamp =
       owned || (!unseen && ((!metaById[id] && repoOwnerCount === 1) || localCheckout))
     if (!owned?.instanceId && canStamp) {

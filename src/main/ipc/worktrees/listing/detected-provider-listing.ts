@@ -165,7 +165,8 @@ export async function listDetectedWorktreesForCapturedRepo(
         } = scan
         const localRows = await withUnregisteredRemovalCheckouts(
           activeRepo.id,
-          withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees)
+          withoutInFlightWorktreeCreates(activeRepo.id, gitWorktrees),
+          { repo: activeRepo, store }
         )
         const keptWorktreeIds = await keptUnlistedWorktreeIds(store, activeRepo, localRows)
         const aborted = abortedResult()

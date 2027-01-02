@@ -111,6 +111,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       worktreeCount: worktrees.length,
       folderWorkspaceDeleteCount: countFolderWorkspaceDeletes(repos, worktrees),
       isFolderWorkspaceDelete,
+      isFolderMissing: !isBatchDelete && worktree?.folderMissing === true,
+      isPrunable: !isBatchDelete && worktree?.prunable === true,
       hasTaskFolder: worktrees.some((target) => target.taskFolderRoot)
     },
     t
@@ -198,9 +200,20 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
     deleteState,
     t
   })
+  const checkTargets = useMemo(
+    () => deleteTargets.filter((target) => target.folderMissing !== true),
+    [deleteTargets]
+  )
+  const missingFolderIdentities = useMemo(
+    () =>
+      new Set(
+        deleteTargets.filter((target) => target.folderMissing === true).map(getWorktreeHostIdentity)
+      ),
+    [deleteTargets]
+  )
   const statuses = useDeleteWorktreeStatusHydration({
     isOpen,
-    deleteTargets,
+    deleteTargets: checkTargets,
     visibleTargets: worktrees,
     repos
   })
@@ -210,11 +223,11 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   )
   const atRiskLocalFilesByIdentity = useDeleteWorktreeAtRiskLocalFiles({
     isOpen,
-    deleteTargets,
+    deleteTargets: checkTargets,
     repos
   })
   const dirtyChanges = useDeleteWorktreeDirtyChanges({
-    deleteTargets,
+    deleteTargets: checkTargets,
     gitStatusByWorktreeIdentity: statuses,
     deleteStateByWorktreeId,
     repos
@@ -272,7 +285,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
         // This modal already confirms destructive removal; dirty files it showed must not require a second Force Delete confirmation.
         const deletePromise = runWorktreeDeletesInParallel(currentWorktrees, {
           force: forceOnConfirm,
-          mayForce: (target) => confirmsForcedDelete(repos, target, dirtyChanges),
+          mayForce: (target) =>
+            missingFolderIdentities.has(getWorktreeHostIdentity(target)) ||
+            confirmsForcedDelete(repos, target, dirtyChanges),
           onForceDeleted: handleForceDeletedFromToast,
           confirmedDiscards
         })
@@ -297,6 +312,7 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       resolveConfirmedTargets,
       discardTargets,
       dirtyChanges,
+      missingFolderIdentities,
       repos
     ]
   )
@@ -308,7 +324,9 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
       lineageParentIdentityByIdentity: lineageDelete.lineageParentIdentityByIdentity,
       resolveConfirmedTargets,
       forceOnConfirm,
-      mayForce: (target) => confirmsForcedDelete(repos, target, dirtyChanges),
+      mayForce: (target) =>
+        missingFolderIdentities.has(getWorktreeHostIdentity(target)) ||
+        confirmsForcedDelete(repos, target, dirtyChanges),
       onForceDeleted: handleForceDeletedFromToast,
       closeModal,
       onDeleted,
