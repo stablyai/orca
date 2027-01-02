@@ -8,7 +8,10 @@ const browser = {
   browserPageId: 'page',
   title: 'Example Domain',
   url: 'https://example.com/',
-  loaded: false
+  loading: false,
+  canGoBack: false,
+  canGoForward: false,
+  isActive: false
 }
 
 describe('withMainRowFacts', () => {
@@ -29,12 +32,12 @@ describe('withMainRowFacts', () => {
           activeGroupId: 'group',
           activeTabId: browser.id,
           activeTabType: 'browser',
-          tabGroups: [{ id: 'group', tabOrder: [browser.id] }],
+          tabGroups: [{ id: 'group', tabOrder: [browser.id], activeTabId: browser.id }],
           tabs: [browser]
         },
         keepsRuntimePage: () => true,
         runtimePageIds: () => new Set(),
-        livePage: () => ({})
+        livePage: () => ({ certificateFailure: null })
       }
     )
 
