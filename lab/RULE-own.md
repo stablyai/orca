@@ -23,3 +23,6 @@ One short trial (one round of replaced and killed per build, x64, not counted) m
 Added 2 January after the first trial (53320674741, replaced and killed only) and before any counted run: a second trial, also not counted, one round of each of the 6 pairs and the one without a copy, both chips. The rest of the driver had never run. No limit changes.
 
 Third trial, not counted, after the counted run had started: the fix rebased on main with the new registration lock (#103953), one round of each of the 6 pairs, the one without a copy, and one more: the first app is killed while it unpacks, so that the next one has to clear the dead lock, then replaced and killed. Fix build only, both chips. Expected: all kept, except without a copy.
+
+Added 2 January, before the repeat of the counted run: the fix no longer blocks the app (file checks asynchronous, on the usual path too), and sits on main with #103953. So the fix build is counted again: 3 rounds of each of the 6 pairs, 18 per chip, same driver, same judge, same pass rule, no limit changed.
+The base is not run again: the 18 rounds per chip of 53323696638 stay the comparison. That base lacks #103953, and the PR says so. After the rounds: blocking time again (lab/sync.sh), which must show 0 synchronous file calls on the new path.
