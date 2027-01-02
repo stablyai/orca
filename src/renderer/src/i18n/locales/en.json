@@ -26040,8 +26040,7 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered",
-        "count": "Needs you · {{count}}"
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",

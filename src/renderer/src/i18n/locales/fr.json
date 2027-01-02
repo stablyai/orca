@@ -25808,8 +25808,7 @@
       },
       "needsYou": {
         "tag": "Vous attend",
-        "answered": "Répondue",
-        "count": "Vous attend · {{count}}"
+        "answered": "Répondue"
       },
       "botFold": {
         "count": "{{count}} mises à jour",

@@ -26087,8 +26087,7 @@
       },
       "needsYou": {
         "tag": "Braucht dich",
-        "answered": "Beantwortet",
-        "count": "Braucht dich · {{count}}"
+        "answered": "Beantwortet"
       },
       "botFold": {
         "count": "{{count}} Updates",
