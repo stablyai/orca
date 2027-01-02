@@ -10763,6 +10763,7 @@
       "backToBots": "Volver a bots",
       "newChat": "Nuevo chat",
       "yourChats": "Tus chats",
+      "backLabel": "Bots",
       "reconnecting": "Reconectando con el equipo de {{owner}}…"
     },
     "newAgentChatUnavailable": "No disponible",

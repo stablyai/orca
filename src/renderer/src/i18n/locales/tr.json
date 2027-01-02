@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "Ajanların çalıştığını, beklediğini veya tamamladığını gösterin. Kapatmak bu WSL ana bilgisayarındaki Orca durum kancalarını durdurur; Windows köprüsüyle paylaşılan kanca girdileri yerinde kalır."
       },
+      "codexAppVisibility": {
+        "title": "Codex sohbetlerini ChatGPT uygulamasında gizle",
+        "description": "Bot ve worker sohbetleri gibi yeni Codex sohbetleri de Codex ve ChatGPT uygulamalarının sohbet listelerinde görünmez. Codex 0.169 veya sonrası gerekir."
+      },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",
         "description": "~/.codex dahil, Codex hesapları arasında sohbetleri sürdürün. Kapatmak, paylaşılan geçmişi silmez.",
