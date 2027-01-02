@@ -1,6 +1,8 @@
-// Whether this computer is signed in to the tools a bot works as its owner with: gh, and a Linear key.
+// Whether this computer is signed in to the tools a bot works as its owner with: gh, git, and a Linear key.
 import { createHash } from 'node:crypto'
+import { runProcess } from '@orca/process-host'
 import type { LocalSignIns } from '#shared/bots/connectors/bot-connectors-view'
+import { personsGit } from '#shared/bots/connectors/persons-git-login'
 import {
   GH_NOT_LOGGED_IN,
   isHostCommandMissing
@@ -9,6 +11,7 @@ import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-fil
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 
 const GH_TOKEN_TIMEOUT_MS = 5_000
+const GIT_LOGIN_TIMEOUT_MS = 5_000
 // Every connector surface shown at once reads it; an owner back from `gh auth login` sees it soon.
 const GH_SIGN_IN_FRESH_MS = 15_000
 
@@ -84,4 +87,30 @@ export function readGhSignIn(): Promise<LocalSignIns['gh']> {
     ghSignIn = { read: askGhSignIn().then((gh) => (lastRead = gh)), at: now }
   }
   return ghSignIn.read
+}
+
+let gitLogin: { read: Promise<boolean>; at: number } | null = null
+
+/** Whether git here has a login for GitHub of its own: a helper's, or an SSH key it has used there.
+ *  Asks nobody and not GitHub, so a login that no longer works counts too. */
+export function hasGitLogin(): Promise<boolean> {
+  const now = Date.now()
+  if (!gitLogin || now - gitLogin.at >= GH_SIGN_IN_FRESH_MS) {
+    gitLogin = { read: askGitLogin().catch(() => false), at: now }
+  }
+  return gitLogin.read
+}
+
+async function askGitLogin(): Promise<boolean> {
+  const request = 'protocol=https\nhost=github.com\n\n'
+  if (await personsGit('fill', request, GIT_LOGIN_TIMEOUT_MS)) {
+    return true
+  }
+  // Its known hosts name GitHub once SSH has been there; the keys themselves may sit in any agent.
+  const known = await runProcess({
+    program: 'ssh-keygen',
+    args: ['-F', 'github.com'],
+    timeoutMs: GIT_LOGIN_TIMEOUT_MS
+  })
+  return known.code === 0
 }

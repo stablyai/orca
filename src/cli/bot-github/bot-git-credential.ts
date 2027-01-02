@@ -1,23 +1,17 @@
 // Git's credential helper in a bot's chat that doesn't work with the computer's own gh. An account
-// connected to the bot is the only one it uses, and otherwise it has the Orca app's. The person's own
-// helpers answer only in a chat that is theirs again: after a worker's task, or once gh is signed in.
+// connected to the bot is the only one it uses, and a team's bot has the Orca app's. Otherwise the
+// person's own helpers answer first, so a git that works today goes on as it is; only then the app.
 import { runProcess } from '@orca/process-host'
 import { readFileSync } from 'node:fs'
 import type { BotGitHubSignIn } from '#shared/bots/connectors/bot-github-sign-in'
-import {
-  BOT_GIT_PARAMETERS,
-  NEVER_PERSON_GIT_PARAMETERS,
-  PERSONS_SSH_ENV
-} from '#shared/bots/connectors/bot-github-stand-in-env'
+import { PERSONS_SSH_ENV } from '#shared/bots/connectors/bot-github-stand-in-env'
+import { personsGit } from '#shared/bots/connectors/persons-git-login'
 import { errorMessage } from '#shared/errors/error-message'
 import type { AskSignIn } from './bot-gh'
 import { repositoryNamed } from './gh-command'
 
 // What GitHub takes as the user name beside a token.
 const TOKEN_USER_NAME = 'x-access-token'
-
-// A chat older than this Orca has other parameters than the ones taken out below: never ask in a circle.
-const ASKS_PERSONS_GIT = 'ORCA_BOT_ASKS_PERSONS_GIT'
 
 export async function runBotGitCredential(
   operation: string,
@@ -132,33 +126,6 @@ function answer(token: string): void {
 function refuse(message: string): void {
   process.stderr.write(`${message}\n`)
   process.stdout.write('quit=1\n')
-}
-
-async function personsGit(
-  operation: 'fill' | 'approve' | 'reject',
-  request: string
-): Promise<string | null> {
-  if (process.env[ASKS_PERSONS_GIT]) {
-    return null
-  }
-  const { GIT_CONFIG_PARAMETERS: parameters = '', ...env } = process.env
-  const own = [BOT_GIT_PARAMETERS, NEVER_PERSON_GIT_PARAMETERS]
-    .reduce((all, ours) => all.replaceAll(ours, ''), parameters)
-    .trim()
-  const asked = await runProcess({
-    program: 'git',
-    args: ['credential', operation],
-    input: request,
-    // A person's helper may wait for them, as it does without Orca.
-    timeoutMs: null,
-    env: {
-      ...env,
-      ...(own ? { GIT_CONFIG_PARAMETERS: own } : {}),
-      [ASKS_PERSONS_GIT]: '1',
-      GIT_TERMINAL_PROMPT: '0'
-    }
-  })
-  return asked.code === 0 && /^password=./m.test(asked.stdout) ? asked.stdout : null
 }
 
 /** A commit here that no remote has yet touches a workflow file. */

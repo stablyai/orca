@@ -14,8 +14,7 @@ import {
   BOT_GITHUB_DIR_ENV,
   GITHUB_ADDRESSES_OVER_HTTPS,
   NEVER_PERSON_GIT_PARAMETERS,
-  neverPersonSshEnv,
-  UNSIGNED_GIT_PARAMETERS
+  neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 
 // ORCA_CLI_COMMAND is this Orca's own launcher, by its full path.
@@ -42,8 +41,8 @@ async function putInPlace(path: string, contents: string, mode: number): Promise
   await rename(written, path)
 }
 
-/** What the session's environment gains, over `env`; the files are written first. Its person's own way to
- *  GitHub, as their SSH key, is not for this bot. `neverPerson`: nor is their name on its commits. */
+/** What the session's environment gains, over `env`; the files are written first. `neverPerson`: its
+ *  person's own way to GitHub, as their SSH key, is not for this bot; otherwise that goes on as it is. */
 export async function prepareBotGitHubStandIn(
   root: string,
   env: Env,
@@ -54,12 +53,13 @@ export async function prepareBotGitHubStandIn(
   await Promise.all([bin, join(root, 'gh')].map((dir) => mkdir(dir, { recursive: true })))
   await putInPlace(join(bin, 'gh'), GH_STAND_IN, 0o755)
   const path = (env.PATH ?? '').split(delimiter).filter((entry) => entry && entry !== bin)
-  const named = neverPerson || (appUser && (await gitRefusesCommits(env)))
-  const settingsFile = await writeGitSettingsFile(root, named ? appUser : null, env)
+  const settingsFile =
+    neverPerson || (appUser && (await gitRefusesCommits(env)))
+      ? await writeGitSettingsFile(root, appUser, env, neverPerson)
+      : null
   const parameters = [
     BOT_GIT_PARAMETERS,
-    NEVER_PERSON_GIT_PARAMETERS,
-    ...(neverPerson ? [UNSIGNED_GIT_PARAMETERS] : [])
+    ...(neverPerson ? [NEVER_PERSON_GIT_PARAMETERS] : [])
   ].reduce(
     (all, one) => (all.includes(one) ? all : `${all} ${one}`.trim()),
     env.GIT_CONFIG_PARAMETERS ?? ''
@@ -68,7 +68,7 @@ export async function prepareBotGitHubStandIn(
     PATH: [bin, ...path].join(delimiter),
     [BOT_GITHUB_DIR_ENV]: root,
     GIT_CONFIG_PARAMETERS: parameters,
-    ...neverPersonSshEnv(env),
+    ...(neverPerson ? neverPersonSshEnv(env) : {}),
     ...(settingsFile ? { GIT_CONFIG_SYSTEM: settingsFile } : {})
   }
 }
@@ -90,13 +90,14 @@ async function gitRefusesCommits(env: Env): Promise<boolean> {
   return asked.some((name) => name?.code === 128)
 }
 
-/** What Git reads first: the app's name in the lowest rank, if given, and GitHub's addresses over https,
- *  before any rule of the person's. The computer's system settings come after it, then the person's and
- *  the repository's. Null where Git can't say which file it replaces (before 2.41). */
+/** What Git reads first: the app's name in the lowest rank and, with `neverPerson`, GitHub's addresses
+ *  over https, before any rule of the person's. The computer's system settings come after it, then the
+ *  person's and the repository's. Null where Git can't say which file it replaces (before 2.41). */
 async function writeGitSettingsFile(
   root: string,
   appUser: GitHubAppUser | null,
-  env: Env
+  env: Env,
+  neverPerson: boolean
 ): Promise<string | null> {
   const asked = await askGit('GIT_CONFIG_SYSTEM', env)
   const system = asked?.code === 0 ? asked.stdout.trim() : ''
@@ -112,11 +113,15 @@ async function writeGitSettingsFile(
           ...(env.EMAIL ? [] : [`\temail = ${quoted(gitHubAppUserAddress(appUser))}`])
         ]
       : []),
-    '[url "https://github.com/"]',
-    ...GITHUB_ADDRESSES_OVER_HTTPS.flatMap((address) => [
-      `\tinsteadOf = ${address}`,
-      `\tpushInsteadOf = ${address}`
-    ]),
+    ...(neverPerson
+      ? [
+          '[url "https://github.com/"]',
+          ...GITHUB_ADDRESSES_OVER_HTTPS.flatMap((address) => [
+            `\tinsteadOf = ${address}`,
+            `\tpushInsteadOf = ${address}`
+          ])
+        ]
+      : []),
     '[include]',
     `\tpath = ${quoted(system)}`,
     ''

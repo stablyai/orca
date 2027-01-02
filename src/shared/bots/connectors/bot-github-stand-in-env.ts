@@ -20,7 +20,7 @@ const asParameters = (settings: readonly string[]): string =>
 // As `git -c` hands settings to its children: read last, so no repository's own helper comes after
 // Orca's and is given the app's sign-in to keep. One variable whose name agents don't drop, unlike
 // GIT_CONFIG_KEY_0 (#26594).
-/** Orca's helper asks the person's only in a chat that is theirs again. */
+/** Orca's helper asks the person's first. */
 export const BOT_GIT_PARAMETERS = asParameters(loginHelper('https://github.com', ORCAS_HELPER))
 
 /** An https address of GitHub stands for itself, against a rule of the person's that turns it into SSH;
@@ -39,17 +39,16 @@ const OTHER_GITHUB_HOSTS = ['https://*.github.com', 'http://github.com', 'http:/
 const NO_PERSONS_HEADERS = ['https://github.com', ...OTHER_GITHUB_HOSTS].map(
   (host) => `http.${host}.extraHeader=`
 )
+// The person's key would sign a commit that isn't theirs, or ask them for it.
 const UNSIGNED = ['commit.gpgSign=false', 'tag.gpgSign=false']
 
-/** Beside BOT_GIT_PARAMETERS: no other way to GitHub than Orca's helper. */
+/** Beside BOT_GIT_PARAMETERS, for a bot that is never its person. */
 export const NEVER_PERSON_GIT_PARAMETERS = asParameters([
   ...OTHER_GITHUB_HOSTS.flatMap((host) => loginHelper(host, ORCAS_HELPER)),
   ...NO_PERSONS_HEADERS,
-  ...OVER_HTTPS
+  ...OVER_HTTPS,
+  ...UNSIGNED
 ])
-
-/** For commits that don't carry the person's name: their key would sign them, or ask them for it. */
-export const UNSIGNED_GIT_PARAMETERS = asParameters(UNSIGNED)
 
 /** Where a team's bot has no GitHub yet: git says so and stops, and gh takes this token, which GitHub
  *  refuses, before whoever is signed in there. */
@@ -64,7 +63,7 @@ export const NO_GITHUB_GIT_PARAMETERS = asParameters([
 ])
 
 /** The person's own SSH command, which the one below runs for every other host. Set for every bot that
- *  doesn't work on GitHub as its person. */
+ *  is never its person. */
 export const PERSONS_SSH_ENV = 'ORCA_PERSONS_GIT_SSH_COMMAND'
 
 // Asked where the person's own command would really connect, so no spelling, rule or alias of an address
@@ -75,12 +74,12 @@ const NO_KEY_FOR_GITHUB = [
   'if [ -n "$c" ]; then eval "$c \\"\\$@\\""; else "${GIT_SSH:-ssh}" "$@"; fi; }',
   'f() { if { s -G "$@" || ssh -G "$@"; } 2>/dev/null </dev/null | grep -qiE "^hostname (.*[.])?github[.]com[.]?[[:space:]]*$"',
   'then if [ "$1" = -G ]; then return 0; fi',
-  'echo "This bot never uses the SSH key of this computer for GitHub. Use the https address. After its task, start this chat again to go on with your own key. In a chat with your own bot, run gh auth login first." >&2; return 1; fi',
+  'echo "This bot never uses the SSH key of this computer for GitHub. Use the https address. After its task, start this chat again to go on with your own key." >&2; return 1; fi',
   's "$@"; }',
   'f'
 ].join('; ')
 
-/** Git's way to SSH for a bot that doesn't work on GitHub as its person; in `env`, the chat's own. */
+/** Git's way to SSH for a bot that is never its person; in `env`, the chat's own. */
 export function neverPersonSshEnv(
   env: Readonly<Record<string, string | undefined>>
 ): Record<string, string> {
