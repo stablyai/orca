@@ -1,7 +1,7 @@
-// Bound output to avoid V8 string overflow; match the relay's MAX_GIT_BUFFER.
+// Keeps git output far below V8's maximum string length, past which building the string throws.
 export const DEFAULT_GIT_MAX_BUFFER = 10 * 1024 * 1024
 
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type GitExecOptions = {
   cwd: string
@@ -36,6 +36,8 @@ export type GitExecOptions = {
   preferWslDirectGit?: boolean
   useConfiguredSshCommandForNetwork?: boolean
   terminationBarrier?: boolean | 'wait-for-posix-group'
+  /** POSIX, without terminationBarrier: wait between SIGTERM and SIGKILL, for a writer that must remove its lock files. */
+  terminationGraceMs?: number
   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
   /** Resolves only when the full process tree is proven exited (never on Windows root-only fallback). */
   observeTreeTermination?: (verified: Promise<void>) => void
@@ -43,6 +45,12 @@ export type GitExecOptions = {
   observeGitRuntime?: (runsIn: string) => void
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
+  /** gitExecFileAsync only. Excludes scheduler waits from a shared deadline. */
+  observeQueueWait?: (ms: number) => void
+  /** gitExecFileAsync only. Recompute the budget after preparation, before each spawn. */
+  timeoutForAttempt?: () => number
+  /** Keeps the repo's own core.fsmonitor on a background read; only once its daemon is known to run. */
+  useConfiguredFsmonitor?: true
   /** File materialization during worktree creation has a separate concurrency budget. */
   admissionClass?: 'checkout'
   /** Skips general admission; only for a caller that bounds its own concurrency (worktree deletes). */
@@ -67,7 +75,7 @@ export type GitBufferExecOptions = {
 }
 
 /** Result of a streamed git command; `stoppedEarly` is true when onStdout asked to stop before the child exited. */
-export type GitStreamResult = { stoppedEarly: boolean }
+export type GitStreamResult = { stoppedEarly: boolean; stderr: string }
 
 export type GitStreamOptions = {
   cwd: string
@@ -88,6 +96,8 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
+  /** See `GitExecOptions.useConfiguredFsmonitor`. */
+  useConfiguredFsmonitor?: true
   /** Settle only once the child has exited, also after a cancel or an early stop. */
   terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */

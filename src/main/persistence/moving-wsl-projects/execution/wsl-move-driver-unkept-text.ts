@@ -1,12 +1,14 @@
 import {
   WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
   type WslMoveRefusal
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import { wslMoveWindowUnsavedFiles } from '../quiescence/wsl-move-window-write-hold'
-import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
-
-export const WSL_MOVE_TEXT_NOT_KEPT_DETAIL = 'unsaved-text-not-kept'
+import {
+  unsavedFilesNotKept,
+  unsavedFilesReloadLoses
+} from '../terminal-state/wsl-move-unsaved-text'
 
 export function unsavedTextRefusal(
   lost: readonly WslMoveUnsavedFile[],
@@ -26,7 +28,7 @@ export function unsavedTextRefusal(
 
 /** Before anything pauses: text no save keeps would only stop the move after the whole copy. */
 export async function refuseForUnkeptText(): Promise<WslMoveRefusal | null> {
-  const lost = (await wslMoveWindowUnsavedFiles('move')).filter((file) => !file.inSession)
+  const lost = unsavedFilesNotKept(await wslMoveWindowUnsavedFiles('move'))
   return lost.length > 0 ? unsavedTextRefusal(lost) : null
 }
 

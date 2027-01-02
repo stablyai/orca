@@ -6,7 +6,7 @@ import {
   clearPaneSleepingInView,
   isPaneSleepingInView
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { createProjectMovePauseFollower } from './project-move-pause-follower'
 
 const WT = 'repo-1::/work/wt'
@@ -95,4 +95,22 @@ it('wakes the terminals a tab window kept showing asleep', async () => {
   await follower.request({ phase: 'resume', worktreeIds: [WT], when: 'now' })
   expect(isPaneSleepingInView(PANE)).toBe(false)
   expect(generation()).toBeGreaterThan(asleep)
+})
+
+it('leaves asleep, in a tab window, a workspace the user put to sleep since', async () => {
+  vi.stubGlobal('window', { api: { ownership: { windowKey: 'win-tabs', windowKind: 'tab' } } })
+  const follower = await pauseTwice()
+  const asleep = generation()
+  follower.follow({ worktreeId: WT, phase: 'started' })
+  await follower.request({ phase: 'resume', worktreeIds: [WT], when: 'now' })
+  expect(isPaneSleepingInView(PANE)).toBe(true)
+  expect(generation()).toBe(asleep)
+})
+
+it('keeps waiting for the user after a pause that ended with the distro stopped', async () => {
+  const follower = await pauseTwice()
+  vi.stubGlobal('window', new EventTarget())
+  await follower.request({ phase: 'resume', worktreeIds: [WT], when: 'user-input' })
+  await follower.request({ phase: 'resume', worktreeIds: [WT], when: 'now' })
+  expect(useAppStore.getState().activeWorktreeId).toBeNull()
 })

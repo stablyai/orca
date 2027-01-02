@@ -104,6 +104,31 @@ describe('extractLarkMessageText post mentions', () => {
 describe('formatLarkListedMessage interactive card mentions and Card 2.0 payloads', () => {
   const names = new Map([['ou_maya', 'Maya']])
 
+  it('counts each person in a grouped mention before resolving the next card tag', () => {
+    const content = 'Review: <at ids=ou_a,ou_b></at> Lead: <at id=ou_c></at>'
+    const bodyContent = JSON.stringify({
+      schema: '2.0',
+      body: { elements: [{ tag: 'markdown', content }] }
+    })
+    const mentions = ['Lin', 'Rui', 'Alex'].map((name, i) => ({
+      key: `@_user_${i + 1}`,
+      openId: `ou_reader_${i}`,
+      name
+    }))
+    const message = { msgType: 'interactive', bodyContent, mentions }
+    expect(formatLarkListedMessage(message)).toBe('Review: @Lin @Rui Lead: @Alex')
+    expect(formatLarkListedMessage({ ...message, mentions: mentions.slice(0, 1) })).toBe(content)
+
+    const partial = mentions.map((mention, i) => (i === 1 ? { ...mention, name: '' } : mention))
+    expect(
+      formatLarkListedMessage({
+        ...message,
+        bodyContent: bodyContent.replace('></at>', '>Team</at>'),
+        mentions: partial
+      })
+    ).toBe('Review: <at ids=ou_a,ou_b>Team</at> Lead: @Alex')
+  })
+
   it('resolves <at id=ou_...> mentions to names in local cached and raw Card 2.0 markdown', () => {
     expect(
       formatLarkListedMessage(
@@ -149,6 +174,46 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     )
   })
 
+  it('escapes a pipe in a resolved name only inside the table', () => {
+    const tag = '<at id=ou_sender></at>'
+    const table = {
+      tag: 'table',
+      columns: [
+        { name: 'owner', display_name: 'Owner', data_type: 'markdown' },
+        { name: 'score', display_name: 'Score', data_type: 'number' }
+      ],
+      rows: [{ owner: tag, score: 92 }]
+    }
+    const body = { elements: [{ tag: 'markdown', content: tag }, table] }
+    const bodyContent = JSON.stringify({ schema: '2.0', body })
+    const mentions = [1, 2].map((i) => ({
+      key: `@_user_${i}`,
+      openId: 'ou_reader',
+      name: 'Maya | Ops'
+    }))
+    expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent, mentions })).toBe(
+      '@Maya | Ops\nOwner | Score\n@Maya \\| Ops | 92'
+    )
+  })
+
+  it('removes the receiving bot tag without erasing a literal mention key in a table', () => {
+    const body = {
+      elements: [
+        { tag: 'markdown', content: '<at id=ou_sender mention_key=@_user_1></at> Compare' },
+        {
+          tag: 'table',
+          columns: [{ name: 'sample', data_type: 'text' }],
+          rows: [{ sample: '@_user_1' }]
+        }
+      ]
+    }
+    const content = JSON.stringify({ user_dsl: JSON.stringify({ schema: '2.0', body }) })
+    const mentions = [{ key: '@_user_1', openId: 'ou_scout', name: 'Scout' }]
+    expect(extractLarkMessageText('interactive', content, mentions, 'ou_scout')).toBe(
+      'Compare\n@_user_1'
+    )
+  })
+
   it('keeps the address a link hides in a card Lark returns in its normal form, once', () => {
     const bodyContent = JSON.stringify({
       title: 'Release',
@@ -164,6 +229,45 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     })
     expect(formatLarkListedMessage({ msgType: 'interactive', bodyContent })).toBe(
       'Release\nRead the guide (https://docs.acme.example/guide) or https://acme.example/faq, then ask'
+    )
+  })
+
+  it('keeps Card 2.0 container, column set and column links in reading order and skips callbacks', () => {
+    const card = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'interactive_container',
+            behaviors: [{ type: 'open_url', default_url: 'https://a.test/guide' }],
+            elements: [{ tag: 'markdown', content: 'Guide' }]
+          },
+          {
+            tag: 'interactive_container',
+            behaviors: [{ type: 'callback', value: { url: 'https://a.test/hidden' } }],
+            elements: [{ tag: 'markdown', content: 'Approve' }]
+          },
+          {
+            tag: 'column_set',
+            action: { multi_url: { url: 'https://a.test/overview' } },
+            columns: [
+              {
+                tag: 'column',
+                action: { multi_url: { url: 'https://a.test/status' } },
+                elements: [{ tag: 'markdown', content: 'Status' }]
+              },
+              {
+                tag: 'column',
+                action: { multi_url: { url: 'https://a.test/logs' } },
+                elements: [{ tag: 'markdown', content: 'Logs' }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    expect(extractLarkCardText(card)).toBe(
+      'https://a.test/guide\nGuide\nApprove\nhttps://a.test/overview\nhttps://a.test/status\nStatus\nhttps://a.test/logs\nLogs'
     )
   })
 

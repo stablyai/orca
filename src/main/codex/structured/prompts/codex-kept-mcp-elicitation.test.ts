@@ -36,16 +36,16 @@ import { noteProviderRelayRunPlacement } from '../../../provider-relay/provider-
 import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
 import * as runtimeAttribution from '../../../runtime/agent-session/records/agent-session-runtime-attribution'
 import { SqlAgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-sql-store'
-import { computeAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
-} from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import {
   structuredAgentSessionMessageSendMutation,
   structuredAgentSessionSendBody
-} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { CODEX_MCP_ELICITATION_METHOD } from './codex-prompt-registry'
 import { codexPromptIdentity } from './codex-structured-prompt-items'
 
@@ -58,6 +58,7 @@ type FakeCodexServer = {
   relayId: string | undefined
   pending: CodexAppServerServerRequest[]
   replies: PendingReply[]
+  turnStarted: Promise<void>
   prepareNextConnect: () => void
   waitForReleased: () => Promise<void>
   connect: (
@@ -75,6 +76,7 @@ function createFakeCodexServer(options: {
   let activeHandlers: CodexAppServerConnectionHandlers = {}
   let resolveReleased: (() => void) | null = null
   let releasedPromise: Promise<void> = Promise.resolve()
+  const turnStarted = Promise.withResolvers<void>()
   const resetReleased = () => {
     releasedPromise = new Promise<void>((resolve) => {
       resolveReleased = resolve
@@ -84,6 +86,7 @@ function createFakeCodexServer(options: {
     relayId: options.relayId,
     pending: [],
     replies,
+    turnStarted: turnStarted.promise,
     prepareNextConnect: resetReleased,
     waitForReleased: () => releasedPromise,
     connect: async (handlers, reattached) => {
@@ -130,6 +133,7 @@ function createFakeCodexServer(options: {
                   threadId: THREAD,
                   turn: { id: TURN, status: 'inProgress' }
                 })
+                turnStarted.resolve()
                 if (options.emitOnTurnStart !== false) {
                   server.pending = [options.elicitation]
                   if (outputReleased) {
@@ -463,7 +467,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
 
   function answerApproval(itemId: string, expectedRevision: number, optionId = 'accept') {
     const fields = { itemId, expectedRevision, optionId }
-    return host.respondToPrompt(caller(), {
+    return host.mutations.respondToPrompt(caller(), {
       envelope: promptEnvelope('approval', fields),
       kind: 'approval',
       ...fields
@@ -476,7 +480,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
       expectedRevision,
       answers: [{ questionId: 'q1', optionIds: [], other: text }]
     }
-    return host.respondToPrompt(caller(), {
+    return host.mutations.respondToPrompt(caller(), {
       envelope: promptEnvelope('question', fields),
       kind: 'question',
       ...fields
@@ -486,7 +490,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
   function waitForActionable(count = 1) {
     return vi.waitFor(
       async () => {
-        const work = await host.currentWorkAtRest(sessionId)
+        const work = await host.reads.currentWorkAtRest(sessionId)
         const prompts = work?.actionablePrompts() ?? []
         expect(prompts.length).toBeGreaterThanOrEqual(count)
         return prompts
@@ -587,11 +591,13 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect(before[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-gmail-1%3A101')
 
     await rig.restartOrcaKeepingRelay()
-    const afterFirst = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const afterFirst =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterFirst.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
     await rig.restartOrcaKeepingRelay()
-    const afterSecond = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const afterSecond =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(afterSecond.map((item) => item.itemId)).toEqual([before[0]!.itemId])
 
     const read = await rig.host.reads.agentReadPage(sessionId, 30)
@@ -606,7 +612,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect(server.replies).toEqual([
       { id: 101, result: { action: 'accept', content: null, _meta: null } }
     ])
-    expect((await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
+    expect((await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
   })
 
   it('heals a chat already holding 3 legacy UUID copies into 1 working card with no Cancelled receipts', async () => {
@@ -616,10 +622,8 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       relayId: 'r-codex-heal-1',
       emitOnTurnStart: false
     })
-    await vi.waitFor(async () => {
-      const work = await rig.host.currentWorkAtRest(sessionId)
-      expect(work?.working()).toBe(true)
-    })
+    // A queued send already reads as working; the turn starts only after the thread handle is saved.
+    await server.turnStarted
     await rig.host.flushStreamedEvents(sessionId)
 
     // Seed 3 stuck legacy copies exactly as Orca 1.4.290 / 1.4.291 wrote them before upgrade.
@@ -637,7 +641,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
       }
     })
 
-    const prompts = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const prompts = (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(prompts).toHaveLength(1)
     expect(prompts[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-heal-1%3A101')
 
@@ -669,7 +673,8 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     secondServer.pending = [gmailApprovalRequest(101)]
     await rig.restartOrcaKeepingRelay({ nextServer: secondServer })
 
-    const secondPrompts = (await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
+    const secondPrompts =
+      (await rig.host.reads.currentWorkAtRest(sessionId))?.actionablePrompts() ?? []
     expect(secondPrompts).toHaveLength(1)
     expect(secondPrompts[0]!.itemId).toContain('mcp-elicitation%3Arelay%3Ar-codex-second%3A101')
     expect(secondPrompts[0]!.itemId).not.toBe(firstPrompt.itemId)

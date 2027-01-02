@@ -1,3 +1,8 @@
+import { settleRejectedInput } from '../operations/structured-agent-session-operation-settlement'
+import {
+  staleUsageLimitRefusal,
+  staleUsageLimitRejection
+} from '../recovery/structured-agent-session-usage-limit-target'
 import { isUnsettledQueuedMessage } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { JournalWriterPublication } from '../../agent-session-journal/writing/journal-writer-changes'
 import { replayAccountIdentityCurrent } from '../startup/structured-agent-session-replay-identity'
@@ -8,7 +13,10 @@ import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
-import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-session-delivery-loop-deps'
+import {
+  structuredAgentSessionPermissionRequiresAcquisition,
+  type StructuredAgentSessionDeliveryLoopDeps
+} from './structured-agent-session-delivery-loop-deps'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import { structuredAgentSessionStartFailure } from '../startup/structured-agent-session-failure-text'
 import { isBoundProviderChildExitedError } from '../startup/structured-agent-session-acquire-aborts'
@@ -59,8 +67,9 @@ export function settlePublishedRestartSelection(
   session: StructuredAgentSessionHostSession,
   publication: JournalWriterPublication
 ): void {
+  const selection = session.restartSelection
   const dispatch = publication.promptDispatches?.find(
-    (entry) => entry.clientMessageId === session.restartSelection?.messageId
+    (entry) => entry.clientMessageId === selection?.messageId
   )
   if (!dispatch) {
     return
@@ -69,6 +78,7 @@ export function settlePublishedRestartSelection(
   const cardId = dispatch.queuedMessageId ?? dispatch.clientMessageId
   if (
     dispatch.state === 'accepted' ||
+    (dispatch.state === 'unknown' && selection && 'targetAccount' in selection) ||
     (dispatch.state === 'rejected' &&
       !publication.cards.some(
         (card) => card.messageId === cardId && isUnsettledQueuedMessage(card)
@@ -88,10 +98,17 @@ export async function rejectUnreadyInput(
   outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>,
   quitting: boolean
 ): Promise<null> {
-  if (!quitting || outcome.rejection?.kind === 'accountSwitchInProgress') {
+  if (
+    outcome.rejection?.kind === 'accountSwitchInProgress' ||
+    outcome.rejection === staleUsageLimitRefusal
+  ) {
     await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
-    settleRestartSelection(session, clientMessageId)
+  } else if (quitting) {
+    return null
+  } else {
+    await settleRejectedInput(session.journal, clientMessageId, fence, outcome, false)
   }
+  settleRestartSelection(session, clientMessageId)
   return null
 }
 
@@ -148,6 +165,20 @@ export async function assertStructuredAgentSessionInputReady(input: {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
   if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
+  const immediateMode = deps.immediatePermission?.(sessionId)
+  if (
+    immediateMode &&
+    (next.liveTurnId !== undefined
+      ? deps.adapter.permissionModeRequiresAcquisition?.(sessionId, immediateMode) === true
+      : structuredAgentSessionPermissionRequiresAcquisition(
+          deps.adapter,
+          sessionId,
+          binding.permissionMode,
+          immediateMode
+        ) && deps.adapter.permissionReplacementUnverifiable?.(sessionId) === true)
+  ) {
     refuseLiveInput()
   }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
@@ -213,10 +244,11 @@ export async function assertStructuredAgentSessionInputReady(input: {
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
-        { surface: 'rejection' }
-      )
+      ...(staleUsageLimitRejection(selection, next.clientMessageId) ??
+        agentSessionFailureWords(
+          agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+          { surface: 'rejection' }
+        ))
     })
   }
   if (waits) {

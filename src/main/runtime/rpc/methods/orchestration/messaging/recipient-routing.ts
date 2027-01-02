@@ -8,7 +8,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 import type { OrchestrationCoordinatorKey } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   readSessionRecipient,
@@ -19,13 +19,13 @@ import {
 import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
 import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { reportFollowUpAction } from '../../../../orchestration/workers/reports/report-follow-up-action'
-import { formatReportFollowUpNext } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import { formatReportFollowUpNext } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
   legacyAttachedRecipient,
   refusedRecipient as refused,
   type LegacyAttachmentRefusal
 } from './legacy-attachment-recipient-refusal'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
 
 /** Reject settled or stopped Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
@@ -72,8 +72,8 @@ export function currentDispatchAssigneeRun(
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
     () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
-    (handle) => runtime.getLiveTerminalPaneKey(handle),
-    (handle) => runtime.getTerminalProcessIncarnation(handle)
+    (handle) => runtime.parts.records.getLiveTerminalPaneKey(handle),
+    (handle) => runtime.parts.records.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
@@ -122,13 +122,22 @@ export function dispatchAssigneeCoordinatorKey(
   return { terminalHandle: dispatch.assignee_handle, paneKey, orcaSessionId: null }
 }
 
+type ResolvedRecipient = {
+  to: string
+  runId: string | undefined
+  redirectedDispatchId?: string
+  warning?: SendRecipientWarning
+}
+
+type RunBoundRecipient = Required<ResolvedRecipient> & { runId: string }
+
 // Nested coordinators receive new mail where their current Run check waits.
 export function resolveRunBoundDispatchRecipient(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
+): RunBoundRecipient | undefined {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || !dispatchReadsMail(dispatch)) {
     return undefined
@@ -141,7 +150,7 @@ export function selectRunBoundDispatchRecipient(
   dispatch: Pick<DispatchContextRow, 'id' | 'run_id'>,
   boundRun: { id: string } | undefined,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
+): RunBoundRecipient | undefined {
   if (!boundRun || boundRun.id === dispatch.run_id) {
     return undefined
   }
@@ -157,6 +166,7 @@ export function selectRunBoundDispatchRecipient(
   return {
     to: `run:${boundRun.id}`,
     runId: boundRun.id,
+    redirectedDispatchId: dispatch.id,
     warning: {
       code: 'recipient_run_bound_redirect',
       recipient,
@@ -174,7 +184,7 @@ export function resolveReplyRecipient(params: {
   senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
   noSenderToRefuse?: true
-}): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
+}): ResolvedRecipient {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
   if (originalFrom.startsWith('run:')) {
@@ -187,8 +197,7 @@ export function resolveReplyRecipient(params: {
       return unchanged
     }
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
-    const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId)
-    return runBound ?? unchanged
+    return resolveRunBoundDispatchRecipient(runtime, db, dispatchId) ?? unchanged
   }
   const recipient = resolveBareOrchestrationRecipient({
     runtime,
@@ -204,25 +213,18 @@ export function resolveReplyRecipient(params: {
       effectsApplied: false
     })
   }
-  return {
-    to: recipient.to,
-    // Unset for a hand-back; the original's Run would route the reply back to its coordinator.
-    runId: recipient.runId,
-    ...(recipient.warning ? { warning: recipient.warning } : {})
-  }
+  // Keep runId unset for a hand-back or the reply would route back to its coordinator.
+  const { to, runId, redirectedDispatchId, warning } = recipient
+  return { to, runId, redirectedDispatchId, warning }
 }
 
 export type { SendRecipientWarning }
 
 export type BareRecipientResolution =
-  | {
-      ok: true
-      to: string
-      runId: string | undefined
-      warning?: SendRecipientWarning
-    }
+  | (ResolvedRecipient & { ok: true })
   | {
       ok: false
+      chatMove?: true
       code:
         | 'terminal_not_found'
         | 'recipient_ambiguous'
@@ -258,7 +260,7 @@ export function resolveBareOrchestrationRecipient(params: {
   const paneKey =
     party.terminalHandle === null
       ? undefined
-      : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
+      : (runtime.parts.records.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
   const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,

@@ -1,10 +1,10 @@
-import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { ConversationInOtherTerminal } from '../../terminal/launch/conversation-in-other-terminal'
 import { MobileChatForkCreation } from '../../terminal/launch/mobile-terminal-chat-fork-create'
 import type { ChatTabsDeps } from './chat-tabs-contract'
 import { ModelCatalogWorkspaceFolder } from './model-catalog-workspace-folder'
 
-export type ChatLaunchControls = {
+type ChatLaunchControls = {
   modelCatalogWorkspaceFolder: ModelCatalogWorkspaceFolder
   conversationInOtherTerminal: ConversationInOtherTerminal
   mobileChatForks: MobileChatForkCreation
@@ -34,6 +34,7 @@ function createModelCatalogFolder({
       folderConnectionId: (folder) => workspaceSelection.folderConnectionId(folder),
       explicitWorktreeId: (selector) => catalog.getValidatedExplicitWorktreeIdSelector(selector),
       selectRepos: (selector) => catalog.workspaceSelectors.selectRepos(selector),
+      resolveScopedId: (id) => catalog.worktreeCatalog.resolveScopedId(id, LOCAL_EXECUTION_HOST_ID),
       buildWorktree: (worktreeId) => catalog.worktreeCatalog.fromId(worktreeId)
     },
     chatHost.structuredSessionLocations
@@ -41,6 +42,7 @@ function createModelCatalogFolder({
 }
 
 function createConversationInOtherTerminal({
+  mainSurfaces,
   host,
   records,
   ptyHost,
@@ -51,7 +53,7 @@ function createConversationInOtherTerminal({
     getAgentRowsForProviderSession: (agent, session) =>
       agents.getAgentRowsForProviderSession(agent, session),
     getPtyForPane: (paneKey) => records.getPtyRecordForPaneKey(paneKey),
-    getSavedLayoutPtys: (paneKey) => mainSurfacesPtysForPane(host.service, paneKey),
+    getSavedLayoutPtys: (paneKey) => mainSurfaces.ptysForPane(paneKey),
     readProcessStartedAt: (ptyId, incarnationId) =>
       records.terminalRunFacts.readProcessStartedAt(ptyId, incarnationId),
     getLaunchResult: (ptyId) => launches().getTerminalLaunchResult(ptyId),

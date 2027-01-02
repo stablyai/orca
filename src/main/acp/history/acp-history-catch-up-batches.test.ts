@@ -2,17 +2,17 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalTurnBody,
   readAgentJournalTurn
-} from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readTestJournalItems } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
@@ -25,7 +25,7 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { ACP_HANDLE_TRANSPORT } from '../session/acp-structured-agent-definitions'
 import { acpNamedTextKey } from '../timeline/acp-turn-messages'
 import { catchUpAcpHistory } from './acp-history-catch-up'
@@ -283,6 +283,54 @@ describe('ACP history catch-up batch splitting', () => {
       `${SOUL_UPDATE}Ask me first.\nList the open TODOs`,
       'Keep going'
     ])
+  })
+
+  it('does not rewrite a tool row whose end an earlier import saw', async () => {
+    const { journal, sink, warnings, logger } = await openHarness()
+    const importTool = async (status: 'in_progress' | 'completed') => {
+      await catchUpAcpHistory({
+        sessionId: SESSION,
+        agent: 'opencode',
+        providerSessionId: PROVIDER_SESSION,
+        dialect: OPENCODE_DIALECT,
+        identity: 'user-message-id',
+        frames: [
+          chunkFrame('user', 'msg_u1', 'Initial prompt'),
+          chunkFrame('agent', 'msg_initial', 'Initial reply'),
+          chunkFrame('user', 'msg_outside', 'List the files'),
+          {
+            method: 'session/update',
+            params: {
+              sessionId: PROVIDER_SESSION,
+              update: {
+                sessionUpdate: 'tool_call',
+                toolCallId: 'call-1',
+                title: 'ls',
+                kind: 'execute',
+                status,
+                rawInput: { command: 'ls' }
+              }
+            }
+          }
+        ],
+        sink,
+        assertCurrent: () => {},
+        logger
+      })
+      return (await readTestJournalItems(journal)).find(({ body }) => body.kind === 'tool-call')
+    }
+
+    expect(await importTool('in_progress')).toMatchObject({
+      revision: 1,
+      body: { state: 'running' }
+    })
+    const ended = await importTool('completed')
+    expect(ended).toMatchObject({
+      revision: 2,
+      body: { state: 'completed', completedAt: 1_700_000_000 }
+    })
+    expect(await importTool('completed')).toEqual(ended)
+    expect(warnings).toEqual([])
   })
 
   it('splits >1,024 mixed native follow-ups, tombstones, and outside turns in order and stays idempotent', async () => {

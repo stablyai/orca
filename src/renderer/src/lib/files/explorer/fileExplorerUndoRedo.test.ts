@@ -7,9 +7,10 @@ import {
   fileExplorerHasUndo,
   getFileExplorerHistoryMark,
   redoFileExplorer,
+  startFileExplorerOp,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
-import { FileWriteRefusedError } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 
 function gate(): { wait: Promise<void>; open: () => void } {
   let open = (): void => {}
@@ -21,6 +22,24 @@ function gate(): { wait: Promise<void>; open: () => void } {
 
 beforeEach(() => {
   clearFileExplorerUndoHistory()
+})
+
+it('keeps Redo when an import from the previous worktree finishes', async () => {
+  const importMark = getFileExplorerHistoryMark()
+  clearFileExplorerUndoHistory()
+  let redone = false
+  commitFileExplorerOp(getFileExplorerHistoryMark(), {
+    undo: async () => {},
+    redo: async () => {
+      redone = true
+    }
+  })
+  await undoFileExplorer()
+
+  dropFileExplorerHistoryThrough(importMark)
+
+  await redoFileExplorer()
+  expect(redone).toBe(true)
 })
 
 it('does not put back a Redo that was still finishing when an unrestorable delete reset history', async () => {
@@ -141,4 +160,55 @@ it('leaves out an op that finished after a worktree switch cleared history', asy
   await expect(undoFileExplorer()).resolves.toBe(true)
   await expect(undoFileExplorer()).resolves.toBe(false)
   expect(undone).toEqual(['new worktree'])
+})
+
+function startOp(name: string, undone: string[]): { commit: () => void; end: () => void } {
+  const started = startFileExplorerOp()
+  return {
+    commit: () =>
+      commitFileExplorerOp(started, {
+        undo: async () => void undone.push(name),
+        redo: async () => {}
+      }),
+    end: started.end
+  }
+}
+
+it('undoes a later-started op at once while an earlier one still runs', async () => {
+  const undone: string[] = []
+  startOp('earlier', undone)
+  const later = startOp('later', undone)
+  later.commit()
+  later.end()
+
+  await expect(undoFileExplorer()).resolves.toBe(true)
+  expect(undone).toEqual(['later'])
+})
+
+it('undoes nothing when the awaited op fails after another op finished meanwhile', async () => {
+  const undone: string[] = []
+  const failing = startOp('failing', undone)
+  const undo = undoFileExplorer()
+  const meanwhile = startOp('meanwhile', undone)
+  meanwhile.commit()
+  meanwhile.end()
+  failing.end()
+
+  await expect(undo).resolves.toBe(false)
+  expect(undone).toEqual([])
+})
+
+it('waits for the later-started op when an earlier one finishes first', async () => {
+  const undone: string[] = []
+  const earlier = startOp('earlier', undone)
+  const later = startOp('later', undone)
+  earlier.commit()
+  earlier.end()
+
+  const undo = undoFileExplorer()
+  later.commit()
+  later.end()
+
+  await expect(undo).resolves.toBe(true)
+  expect(undone).toEqual(['later'])
 })

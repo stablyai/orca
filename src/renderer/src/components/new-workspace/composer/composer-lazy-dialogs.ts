@@ -9,12 +9,11 @@ export const DirectWorkItemSetupDialog = lazyWithRetry(
 )
 
 export const AgentSettingsDialog = lazyWithRetry(
-  () => import('@/components/agent/AgentSettingsDialog'),
+  () => import('@/components/agent/settings-dialog/AgentSettingsDialog'),
   { reloadKey: 'composer-agent-settings' }
 )
 
 // Keep Add Project’s clone/SSH machinery outside the composer entry render, matching App loading.
-export const HostedAddRepoDialog = lazyWithRetry(
-  () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
-  { reloadKey: 'composer-add-repo' }
-)
+export const ComposerAddProjectDialog = lazyWithRetry(() => import('./ComposerAddProjectDialog'), {
+  reloadKey: 'composer-add-repo'
+})

@@ -1,17 +1,21 @@
+import { structuredAgentSessionHandoverPrepared } from './structured-agent-session-handing-over'
 import { queuedSendAnswer } from './structured-agent-session-queued-send-answer'
 import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type {
   SqlAgentSessionJournal,
   SqlAgentSessionJournal as AgentSessionJournal
 } from '../../agent-session-journal/store/journal-sql-store'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { isStructuredAgentSessionCommandTurnId } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 
 /** Scope active turns to the live generation so ended commands cannot hold delivery waits. */
 export type SendSettlementJournal = Pick<AgentSessionJournal['reads'], 'submission' | 'cursor'> & {
   attemptEnded?: (clientMessageId: string) => boolean | Promise<boolean>
+  /** This queued send's owner read what it carries and is taking it to the agent. */
+  handoverPrepared?: (clientMessageId: string) => boolean
   activeTurnId: () => string | null | Promise<string | null>
   queuedSend?: (
     clientMessageId: string
@@ -26,7 +30,7 @@ type SettledSend = {
 type SendSettlement = SettledSend | 'pending' | 'missing'
 
 /** `dispatched` ignores attempt-end evidence: a send handed over during a turn that ends without it can still open the next one. */
-export type SendSettlementPoint =
+type SendSettlementPoint =
   | 'answered'
   | 'dispatched'
   | 'handed-over'
@@ -83,7 +87,11 @@ async function settledSend(
       : until === 'dispatched'
         ? submission.dispatchState === 'pending'
         : isQueuedAgentJournalSubmission(submission) &&
-          !(until === 'handed-over-or-behind-command' && (await runningCommand(journal)))
+          !(
+            until === 'handed-over-or-behind-command' &&
+            (journal.handoverPrepared?.(submission.clientMessageId) ||
+              (await runningCommand(journal)))
+          )
   return waiting
     ? 'pending'
     : { cursor: await journal.cursor(), value: { clientMessageId, submission: observed } }
@@ -174,6 +182,23 @@ export class StructuredAgentSessionSendSettlement {
     }
   }
 
+  /** Wakes only the waits that this send's hand-over answers; a wait can name its queued card. */
+  handoverBegan(
+    sessionId: string,
+    send: Pick<AgentJournalSubmission, 'clientMessageId' | 'queuedMessageId'>,
+    journal: () => SendSettlementJournal
+  ): void {
+    for (const waiter of this.waiters.get(sessionId) ?? []) {
+      if (
+        waiter.until === 'handed-over-or-behind-command' &&
+        (waiter.clientMessageId === send.clientMessageId ||
+          waiter.clientMessageId === send.queuedMessageId)
+      ) {
+        void this.settle(sessionId, waiter, journal())
+      }
+    }
+  }
+
   private async settle(
     sessionId: string,
     waiter: SendSettlementWaiter,
@@ -237,6 +262,7 @@ export function sendSettlementReading(
 ): SendSettlementJournal {
   return {
     submission: (id) => journal.reads.submission(id),
+    handoverPrepared: (id) => structuredAgentSessionHandoverPrepared(journal, id),
     attemptEnded: async (id) =>
       (await readWork({ kind: 'attempt-ended', clientMessageId: id })).ended,
     cursor: () => journal.reads.cursor(),

@@ -10,6 +10,7 @@ import type {
   AgentLaunchPrompt,
   AgentLaunchMode
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionFirstMessage } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
@@ -56,6 +57,8 @@ export type AgentLaunchSurfaceFactory = {
     viewMode?: 'terminal' | 'chat'
     /** Account routing overrides merged over the agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
     /** The launch's caller gave up: the terminal does not spawn. */
     signal?: AbortSignal
   }): Promise<{
@@ -89,14 +92,14 @@ export type AgentLaunchStructuredSurface = {
   tabId?: string
 }
 
-/** Proves no session was committed, permitting terminal fallback. */
+/** A refusal of this attempt alone never authorizes a terminal fallback. */
 export class AgentLaunchStructuredSessionRefusedError extends Error {
   readonly code: string
 
-  constructor(code: string, message: string) {
-    super(message)
+  constructor(readonly refusal: AgentSessionWireRefusal) {
+    super(refusal.message)
     this.name = 'AgentLaunchStructuredSessionRefusedError'
-    this.code = code
+    this.code = refusal.code
   }
 }
 
@@ -121,6 +124,8 @@ export type AgentLaunchWorkspaceFactory = {
     options?: Readonly<Record<string, unknown>>
     /** Account routing overrides merged over the startup agent environment. */
     accountEnv?: Readonly<Record<string, string>>
+    /** Host-only: efforts this host's own listing offers this launch's model. */
+    listedEfforts?: readonly string[]
   }): Promise<{
     worktreeId: string
     /** Host-resolved root, available only after creation. */
@@ -187,6 +192,7 @@ export function terminalLaunchInputs(intent: AgentLaunchIntent) {
     ...(intent.cwd ? { cwd: intent.cwd } : {}),
     ...(intent.launchSource ? { launchSource: intent.launchSource } : {}),
     ...(intent.paneKey ? { paneKey: intent.paneKey } : {}),
-    ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {})
+    ...(intent.accountEnv ? { accountEnv: intent.accountEnv } : {}),
+    ...(intent.listedEfforts ? { listedEfforts: intent.listedEfforts } : {})
   }
 }

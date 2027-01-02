@@ -1,3 +1,18 @@
+import { BrowserWindow } from 'electron'
+
+function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
+  if (typeof BrowserWindow?.getAllWindows !== 'function') {
+    return null
+  }
+  let count = 0
+  for (const candidate of BrowserWindow.getAllWindows()) {
+    if (candidate !== window && !candidate.isDestroyed()) {
+      count += 1
+    }
+  }
+  return count
+}
+
 export function shouldQuitWhenAllWindowsClosed(options: {
   platform: NodeJS.Platform
   isQuitting: boolean
@@ -18,15 +33,14 @@ export function closingWindowQuitsApp(options: {
   platform: NodeJS.Platform
   isServeMode: boolean
   hasOpenedMainWindow: boolean
-  otherOpenWindowCount: number
+  closingWindow: BrowserWindow
 }): boolean {
   return (
-    options.otherOpenWindowCount === 0 &&
     shouldQuitWhenAllWindowsClosed({
       platform: options.platform,
       isQuitting: false,
       isServeMode: options.isServeMode,
       hasOpenedMainWindow: options.hasOpenedMainWindow
-    })
+    }) && countOtherOpenBrowserWindows(options.closingWindow) === 0
   )
 }

@@ -12,7 +12,7 @@ import {
   collectSnapshotPasswordCandidates
 } from './external-chromium-snapshot-line-mask'
 import { runExternalChromiumWithinBudget } from './external-chromium-command-budget'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const MAX_REF_CHECKS = 128
 const PASSWORD_PROBE_TIMEOUT_MS = 2_000
@@ -20,10 +20,7 @@ const EMPTY_REFS = new Set<string>()
 
 type SnapshotMaskSession = Pick<ExternalChromiumBrowserSession, 'runSteps'>
 
-export type ExternalChromiumSnapshotPayload =
-  | string
-  | { kind: string; [key: string]: unknown }
-  | undefined
+type ExternalChromiumSnapshotPayload = string | { kind: string; [key: string]: unknown } | undefined
 
 type SnapshotMaskOptions = {
   expectedTab?: AgentBrowserTab

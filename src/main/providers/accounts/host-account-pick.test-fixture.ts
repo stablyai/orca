@@ -1,12 +1,12 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { expect, vi } from 'vitest'
-import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ClaudeManagedAccount,
   ClaudeManagedAccountRuntimeSelection,
   CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import { ClaudeAccountService } from '../../claude-accounts/service'
 import { CodexAccountService } from '../../codex-accounts/service'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
@@ -78,14 +78,32 @@ export function makeClaude(store: ReturnType<typeof createStore>, sync = vi.fn(a
   )
 }
 
-export function makeCodex(store: ReturnType<typeof createStore>) {
+const codexRuntimeHomes: CodexRuntimeHomeService[] = []
+
+/** Selecting an account links its history in the background; asking for it again joins that pass. */
+export async function finishCodexHistoryPasses(): Promise<void> {
+  for (const runtimeHome of codexRuntimeHomes.splice(0)) {
+    await Promise.all(
+      runtimeHome
+        .getManagedHostAccountHomesForSessionDiscovery()
+        .map((home) => runtimeHome.prepareAccountHistory(home))
+    )
+  }
+}
+
+export function makeCodex(
+  store: ReturnType<typeof createStore>,
+  resets: Partial<Pick<RateLimitService, 'getState' | 'consumeCodexRateLimitResetCredit'>> = {}
+) {
   const rateLimits = {
+    ...resets,
     refreshForCodexAccountChange: vi.fn(async () => createEmptyRateLimitState()),
     evictInactiveCodexCache: vi.fn(),
     deleteAccountReadings: vi.fn()
   }
   const runtimeHome = new CodexRuntimeHomeService(store)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these three stubbed methods during selection/add/remove; RateLimitService is a class.
+  codexRuntimeHomes.push(runtimeHome)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CodexAccountService only calls these stubbed methods during selection/add/remove and resets; RateLimitService is a class.
   const typedRateLimits = rateLimits as unknown as RateLimitService
   return { service: new CodexAccountService(store, typedRateLimits, runtimeHome), runtimeHome }
 }

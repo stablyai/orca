@@ -23,7 +23,8 @@ vi.mock('electron', () => ({
   },
   BrowserWindow: {
     fromWebContents: (sender: object) => windowBySender.get(sender) ?? null,
-    getAllWindows: () => []
+    getAllWindows: () => [],
+    getFocusedWindow: () => null
   },
   dialog: { showSaveDialog },
   ipcMain: {
@@ -34,10 +35,13 @@ vi.mock('electron', () => ({
       ipcHandles.delete(channel)
     }),
     on: vi.fn(),
+    off: vi.fn(),
+    removeListener: vi.fn(),
     removeAllListeners: vi.fn()
   },
   powerMonitor: { on: vi.fn(), off: vi.fn() },
   powerSaveBlocker: { start: vi.fn(() => 1), stop: vi.fn(), isStarted: vi.fn(() => false) },
+  session: { defaultSession: { webRequest: { onBeforeSendHeaders: vi.fn() } } },
   systemPreferences: { subscribeNotification: vi.fn(() => 1), unsubscribeNotification: vi.fn() }
 }))
 

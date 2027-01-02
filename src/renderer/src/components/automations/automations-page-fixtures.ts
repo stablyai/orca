@@ -1,14 +1,8 @@
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../../../shared/automations/automation-definition'
-import { mascotAvatar } from '../../../../shared/bot-avatar'
-import type { Bot } from '../../../../shared/bot-types'
-import type {
-  AutomationRun,
-  AutomationRunUsage
-} from '../../../../shared/automations/history/automation-run'
-import { hostStableKey } from '../../../../shared/automations/ownership/automation-owner-key'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import type { AutomationRun, AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { hostStableKey } from '#shared/automations/ownership/automation-owner-key'
 import {
   automationListRowKey,
   type AutomationListRow
@@ -45,7 +39,7 @@ export function makeAutomation(overrides: Partial<Automation> = {}): Automation 
   }
 }
 
-export const FIXTURE_BOT_ID = 'bot-ops'
+const FIXTURE_BOT_ID = 'bot-ops'
 
 /** A bot with nothing connected, on this computer. */
 export function makeBot(overrides: Partial<Bot> = {}): Bot {

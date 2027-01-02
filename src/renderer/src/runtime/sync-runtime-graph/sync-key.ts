@@ -16,7 +16,7 @@ import {
   buildRuntimeMobileTabsProjection,
   buildRuntimeMobileUnifiedTabsProjection
 } from './mobile-tabs-projection'
-import { resolveMobileTerminalTheme } from '../../../../shared/terminal-themes/mobile-terminal-theme'
+import { resolveMobileTerminalTheme } from '#shared/terminal-themes/mobile-terminal-theme'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionSyncKey } from './types'

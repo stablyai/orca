@@ -1,6 +1,8 @@
 import { hashKey, useQueries, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { githubSearchFieldText } from '../screen/github-task-search-field'
@@ -17,7 +19,6 @@ import { useTaskStreamServerReposSync } from './use-task-stream-server-repos-syn
 import {
   activeTaskStreamEntries,
   combineHeldTaskStreams,
-  mergeGitHubRepoSources,
   persistedTaskStreamKeys,
   serializedTaskStreams,
   taskStreamQueryOptions,
@@ -69,7 +70,11 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
 
   const held = useQueries({
     queries: taskStreamQueryOptions(hostId, streams),
-    combine: combineHeldTaskStreams
+    combine: useCallback(
+      (results: Parameters<typeof combineHeldTaskStreams>[0]) =>
+        combineHeldTaskStreams(results, model.githubRepoSources),
+      [model.githubRepoSources]
+    )
   })
   useEffect(() => {
     void restoreStoredHostQueries(queryClient, persistedTaskStreamKeys(hostId, streams)).catch(
@@ -209,10 +214,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
             const read = entry.start()
             reads.set(entry.key, read)
             const failure = await read
+            const dropped = failure !== '' && (await failedWithConnection(client))
             if (reads.get(entry.key) === read) {
               reads.delete(entry.key)
-              // A read that a newer one or a mutation replaced has nothing to say.
+              // A read that a newer one or a mutation replaced, or a drop cut short, has nothing to say.
               if (
+                !dropped &&
                 getStreamInvalidationEpoch(entry.provider, entry.gitlabView, entry.key) ===
                   entry.startedEpoch &&
                 clientRef.current === client
@@ -276,13 +283,22 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     }
   }, [pagination.resetLoadMoreState, readStreams])
 
+  const jiraRefused = isJiraAccessRefused(
+    model.jiraConnection.sites,
+    model.jiraConnection.selection
+  )
+  const wasJiraRefusedRef = useRef(jiraRefused)
+  useEffect(() => {
+    // A new login for the same site leaves the streams equal, so the failed one is read again here.
+    if (wasJiraRefusedRef.current && !jiraRefused) {
+      void readStreamsRef.current?.({ join: true })
+    }
+    wasJiraRefusedRef.current = jiraRefused
+  }, [jiraRefused])
+
   const streamRows = useMemo<TaskStreamRows[]>(
     () => streams.map((stream, index) => ({ ...stream, items: held.rows[index] ?? [] })),
     [held.rows, streams]
-  )
-  const githubRepoSources = useMemo(
-    () => mergeGitHubRepoSources(model.githubRepoSources, held.githubRepoSources),
-    [held.githubRepoSources, model.githubRepoSources]
   )
   const failureOf = (stream: TaskStream): string | undefined =>
     failures[hashKey(taskStreamKey(hostId, stream.params))]
@@ -296,12 +312,15 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     /** Whether the tab lists GitHub's own pages; For you and a hidden GitHub don't. */
     listsGitHub:
       tasksView === 'board' || (tasksView !== 'for-you' && shownSources.includes('github')),
-    githubRepoSources,
+    githubRepoSources: held.githubRepoSources,
     searchText,
     streamRows,
     /** Every source has rows or an error, so a tab with none is empty rather than unread. */
     streamsSettled: tasksView === 'board' || settled,
     streamsReading: reading,
+    githubStreamFailed: streams.some(
+      (stream) => stream.provider === 'github' && failureOf(stream) !== undefined
+    ),
     streamNotice: pagination.streamLoadMoreNotice || (streams.map(failureOf).find(Boolean) ?? ''),
     lastServerRepoSyncRef,
     refreshTaskStreams,

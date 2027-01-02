@@ -3,7 +3,6 @@ import type { RuntimeTerminalCreate } from '../../../../../../../../shared/termi
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
  * Structured create refusals fail start through the worker error contract instead of silently downgrading. */
 
-import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { executeAgentLaunch } from '../../../../../../../agent-launch/agent-launch-executor'
@@ -20,12 +19,17 @@ import {
   type SameNameWorker
 } from '../../../../../../orchestration/db/worker-dispatch/same-name-worker-start'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
-import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
+import {
+  createWorkerChat,
+  workerSurfaceFactory,
+  type WorkerStructuredSession
+} from './worker-surface-factory'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   joinWorkerStartWarnings,
   structuredWorkerLaunchReceipt,
-  type OrchestrationWorkerLaunchReceipt
+  type OrchestrationWorkerLaunchReceipt,
+  type ResolvedWorkerLaunch
 } from '../launch/worker-launch-preferences'
 import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
@@ -49,7 +53,7 @@ export type WorkerAgentPlacement = {
   reopened?: ReopenedWorker
   /** Context the fresh agent's Task carries in place of the conversation it could not reopen. */
   extraSpec?: string
-  /** True when the Windows brief pointer rode the fresh terminal's launch command line. */
+  /** True when the brief pointer rode the launch command line. */
   startupPromptCarried?: boolean
   /** True when the agent runs in its new worktree's startup terminal, the only one wait-for-setup wraps. */
   inStartupTerminal?: boolean
@@ -72,10 +76,7 @@ type WorkerAgentPlacementArgs = {
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
   agent: TuiAgent | undefined
-  launch: {
-    preferences: AgentLaunchPreferences | undefined
-    receipt: OrchestrationWorkerLaunchReceipt
-  }
+  launch: ResolvedWorkerLaunch
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
@@ -116,6 +117,9 @@ export async function placeWorkerAgent(
   const reopened =
     existing && (await args.followUp?.reopen?.(args.dispatchId, args.launch.preferences))
   if (existing && reopened) {
+    if (reopened.startupPromptCarried) {
+      args.db.dispatchBriefs.recordDispatchBriefContext(args.dispatchId, { briefOnResume: true })
+    }
     args.effects.push({
       kind: 'terminal',
       role: 'agent',
@@ -130,6 +134,7 @@ export async function placeWorkerAgent(
       terminalHandle: reopened.handle,
       structuredSession: null,
       setupReceipt: EXISTING_WORKTREE_SETUP,
+      startupPromptCarried: reopened.startupPromptCarried,
       reopened
     }
   }
@@ -149,6 +154,19 @@ async function launchWorkerAgent(
   existing: PlacedWorktree | undefined,
   startupPrompt: string | undefined
 ): Promise<WorkerAgentPlacement> {
+  if (args.launch.customAcpAgent) {
+    const worktree = requirePlacement(existing)
+    args.onStage('terminal_create')
+    const session = await createWorkerChat(args, worktree.id, args.launch.customAcpAgent)
+    return {
+      mode: args.mode,
+      launch: chatWorkerReceipt(args, session.options),
+      worktree,
+      terminalHandle: session.identity.handle,
+      structuredSession: session,
+      setupReceipt: EXISTING_WORKTREE_SETUP
+    }
+  }
   const agent = requireAgent(args.agent)
   let created: Awaited<ReturnType<typeof createWorkerWorktree>> | undefined
   let sameNameWorker: SameNameWorker | undefined
@@ -168,7 +186,10 @@ async function launchWorkerAgent(
         target: existing
           ? { kind: 'existing', worktree: existing.id }
           : { kind: 'create-worktree', create: {} },
-        ...(args.launch.preferences ? { sessionOptions: args.launch.preferences } : {}),
+        // The executor refuses options a terminal cannot take; our factory drops inherited ones.
+        ...(args.launch.preferences && !args.launch.terminalRefusal
+          ? { sessionOptions: args.launch.preferences }
+          : {}),
         launchSource: 'orchestration'
       },
       decidedMode: args.mode,
@@ -177,7 +198,7 @@ async function launchWorkerAgent(
         args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
       workspaces: {
         createRecoveryShell: async (worktreeId) => {
-          const shell = await args.runtime.createTerminal(`id:${worktreeId}`, {
+          const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
             surfaceOwner: false
           })
           args.effects.push({

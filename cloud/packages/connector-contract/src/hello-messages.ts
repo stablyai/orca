@@ -43,6 +43,13 @@ const CapabilityList = z.array(z.string().min(1))
 // Display strings are capped so a hello's size is predictable; the machine shortens longer ones.
 const DisplayText = z.string().min(1).max(CONNECTOR_LIMITS.maxDisplayTextLength)
 
+// Sources where each bot has an app of its own, and the most rows each takes: one per workspace the
+// app is in, counted apart from the shared-app rows and together holding at most maxBotMembers people.
+const OWN_APP_ROWS = {
+  slack: CONNECTOR_LIMITS.maxBotSlackWorkspaces,
+  teams: CONNECTOR_LIMITS.maxBotTeamsCompanies
+}
+
 // A workspace of a source with one shared app for every bot (Linear, GitHub) where the owner turned
 // the bot on, and the people there (that source's user ids) the owner lets ask it.
 export const ConnectorBotWorkspaceSchema = z
@@ -53,14 +60,12 @@ export const ConnectorBotWorkspaceSchema = z
       .array(z.string().min(1).max(CONNECTOR_LIMITS.maxBotWorkspaceMemberIdLength))
       .max(CONNECTOR_LIMITS.maxBotMembers)
   })
-  // A Slack row splits the bot's Slack list by workspace, so it takes as many as that list.
+  // An own-app row holds part of the bot's one list for that source, so it takes as many as the list.
   .refine(
     (workspace) =>
-      workspace.source === 'slack' ||
+      workspace.source in OWN_APP_ROWS ||
       workspace.members.length <= CONNECTOR_LIMITS.maxBotWorkspaceMembers
   )
-
-const isSlackRow = (workspace: { source: string }) => workspace.source === 'slack'
 
 // A string source with no workspaces this cloud knows (a newer machine's, or a hook or Orca).
 const isNotPlaceSource = (entry: unknown) =>
@@ -77,16 +82,19 @@ const BotWorkspacesSchema = z.preprocess(
     Array.isArray(entries) ? entries.filter((entry: unknown) => !isNotPlaceSource(entry)) : entries,
   z
     .array(ConnectorBotWorkspaceSchema)
-    .max(CONNECTOR_LIMITS.maxBotWorkspaces + CONNECTOR_LIMITS.maxBotSlackWorkspaces)
-    .refine((workspaces) => {
-      const slack = workspaces.filter(isSlackRow)
-      return (
-        slack.length <= CONNECTOR_LIMITS.maxBotSlackWorkspaces &&
-        workspaces.length - slack.length <= CONNECTOR_LIMITS.maxBotWorkspaces &&
-        slack.reduce((count, workspace) => count + workspace.members.length, 0) <=
-          CONNECTOR_LIMITS.maxBotMembers
-      )
-    })
+    .refine(
+      (workspaces) =>
+        workspaces.filter((workspace) => !(workspace.source in OWN_APP_ROWS)).length <=
+          CONNECTOR_LIMITS.maxBotWorkspaces &&
+        Object.entries(OWN_APP_ROWS).every(([source, maxRows]) => {
+          const rows = workspaces.filter((workspace) => workspace.source === source)
+          return (
+            rows.length <= maxRows &&
+            rows.reduce((count, row) => count + row.members.length, 0) <=
+              CONNECTOR_LIMITS.maxBotMembers
+          )
+        })
+    )
     .optional()
 )
 
@@ -108,6 +116,13 @@ export const ConnectorBotSchema = z.object({
   // The Orca accounts and invited emails the owner shared the bot with, to a cloud listing
   // bots.shares. Replaces the cloud's list for the bot; absent, it isn't shared.
   sharedWith: z.array(ConnectorBotShareSchema).max(CONNECTOR_LIMITS.maxBotShares).optional(),
+  // The team whose every member has the bot, by the id auth gives it. Gives nobody access; anything
+  // that is no team id counts as absent.
+  sharedWithEveryoneOf: z
+    .string()
+    .regex(/^org_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+    .optional()
+    .catch(undefined),
   // What the owner says the bot is for, shown to the people it is shared with (botPurpose on
   // `${shares}/mine`). Absent from an older machine, and when the owner wrote none.
   botPurpose: BotPurposeSchema.optional(),
@@ -249,6 +264,8 @@ export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
 export const CONNECTOR_REPLIES_PAUSED_FEATURE = 'replies.paused'
 // The cloud takes a reply's stop_covered outcome: told by its stopped turn's own notice.
 export const CONNECTOR_REPLIES_STOP_COVERED_FEATURE = 'replies.stopCovered'
+// This cloud reads an answered prompt's `closed`; a machine sends it only to one that lists this.
+export const CONNECTOR_CLOUD_PROMPTS_CLOSED_FEATURE = 'prompts.closed'
 // A machine feature: it answers a byReply prompt from an answer delivery's text.
 export const CONNECTOR_ANSWER_TEXT_FEATURE = 'answer.text'
 // A machine feature: it takes a send's `resume`, which continues a chat whose newest turn failed.

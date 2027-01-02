@@ -4,6 +4,11 @@ export type ScrollAnchorItemRect = Pick<DOMRectReadOnly, 'top' | 'bottom' | 'hei
   isSticky?: boolean
 }
 
+type AnchorOffsetOptions = {
+  /** Keep the real offset of a first row that starts below the viewport top, under other content. */
+  allowNegativeOffset?: boolean
+}
+
 type VirtualScrollItem = {
   end: number
   index: number
@@ -11,12 +16,13 @@ type VirtualScrollItem = {
 }
 
 export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
+  allowNegativeOffset = false,
   getItemElementKey,
   getItemElementRect,
   itemElementSelector,
   rowIndexByKey,
   scrollElement
-}: {
+}: AnchorOffsetOptions & {
   getItemElementKey: (element: TItemElement) => string | null
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
   itemElementSelector: string
@@ -53,18 +59,42 @@ export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
 
   return {
     fallbackKeys: [...visibleItems.slice(1), ...stickyFallbacks].map((item) => item.key),
+    fallbackOffsets: visibleItems.slice(1).map((item) => scrollRect.top - item.rect.top),
     key: firstVisible.key,
-    offset: Math.min(firstVisible.rect.height, Math.max(0, scrollRect.top - firstVisible.rect.top)),
+    offset: Math.min(
+      firstVisible.rect.height,
+      Math.max(allowNegativeOffset ? -Infinity : 0, scrollRect.top - firstVisible.rect.top)
+    ),
     scrollTop: scrollElement.scrollTop
   }
 }
 
+/** The same view held by another row that is in it; the rows above that one come next, nearest first. */
+export function anchorToVisibleRow(
+  anchor: NonNullable<VirtualizedScrollAnchor>,
+  key: string | null
+): NonNullable<VirtualizedScrollAnchor> {
+  const { fallbackKeys = [], fallbackOffsets = [] } = anchor
+  const position = key === null ? -1 : fallbackKeys.indexOf(key)
+  const offset = fallbackOffsets[position]
+  return key === null || offset === undefined
+    ? anchor
+    : {
+        fallbackKeys: [anchor.key, ...fallbackKeys.slice(0, position)].toReversed(),
+        fallbackOffsets: [anchor.offset, ...fallbackOffsets.slice(0, position)].toReversed(),
+        key,
+        offset,
+        scrollTop: anchor.scrollTop
+      }
+}
+
 export function getVirtualizedScrollAnchorForOffset<TRow>({
+  allowNegativeOffset = false,
   getRowKey,
   rows,
   scrollTop,
   virtualItems
-}: {
+}: AnchorOffsetOptions & {
   getRowKey: (row: TRow) => string
   rows: readonly TRow[]
   scrollTop: number
@@ -76,14 +106,14 @@ export function getVirtualizedScrollAnchorForOffset<TRow>({
     return null
   }
 
+  const following = virtualItems
+    .slice(virtualItems.indexOf(firstVisible) + 1)
+    .filter((item) => rows[item.index] != null)
   return {
-    fallbackKeys: virtualItems
-      .slice(virtualItems.indexOf(firstVisible) + 1)
-      .map((item) => rows[item.index])
-      .filter((row): row is TRow => row != null)
-      .map(getRowKey),
+    fallbackKeys: following.map((item) => getRowKey(rows[item.index])),
+    fallbackOffsets: following.map((item) => scrollTop - item.start),
     key: getRowKey(row),
-    offset: Math.max(0, scrollTop - firstVisible.start),
+    offset: Math.max(allowNegativeOffset ? -Infinity : 0, scrollTop - firstVisible.start),
     scrollTop
   }
 }

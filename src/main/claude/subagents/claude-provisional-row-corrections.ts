@@ -4,14 +4,14 @@ import type {
 } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 // Publish before task_started using the spawn ID; correct attribution later without replacing content.
 
-import { agentJournalLinkageFields } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalProducerLinkage
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { ClaudeSubagentLinkageSource } from './claude-subagent-linkage'
 
 export type ClaudeRowStamp = (
@@ -34,7 +34,7 @@ type OutstandingCorrection = {
   stamped: StructuredAgentSessionItemAppendOptions
 }
 
-export type ClaudeProvisionalRowCorrectionsDeps = ClaudeSubagentLinkageSource & {
+type ClaudeProvisionalRowCorrectionsDeps = ClaudeSubagentLinkageSource & {
   turnScope: () => AgentJournalTurnScope
   /** Revise in place; false means backpressure refused the correction and it still needs retrying. */
   rewrite: (

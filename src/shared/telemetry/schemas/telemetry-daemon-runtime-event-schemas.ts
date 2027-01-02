@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { AGENT_HOOK_TARGETS } from '../../agent-hook-listener/configuration/agent-hook-types'
+import { AGENT_HOOK_SOURCES } from '../../agent-hook-listener/transport/agent-hook-relay'
 import { ERRNO_CODE_PATTERN } from '../../errors/errno-code'
+import { DAEMON_START_FAILURE_CAUSES, DAEMON_START_STAGES } from './daemon-start-failure'
 import { errorClassSchema, settingsChangedKeySchema } from './telemetry-property-schemas'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { RUST_NATIVE_DAEMON_LAUNCH_DETAILS } from './rust-native-daemon-launch-details'
@@ -8,7 +10,17 @@ export type { RustNativeDaemonLaunchDetail } from './rust-native-daemon-launch-d
 
 // Enum-only start-failure signals diagnose fleet outages without sending raw stderr (v1.4.129-rc.1).
 export const daemonStartFailedSchema = lazyZodSchema(() =>
-  z.object({ error_class: errorClassSchema }).strict()
+  z
+    .object({
+      error_class: errorClassSchema,
+      cause: z.enum(DAEMON_START_FAILURE_CAUSES).optional(),
+      // What the start was doing when it failed.
+      stage: z.enum(DAEMON_START_STAGES).optional(),
+      // False for the start that runs with the app; true when a first terminal or Restart asked for it.
+      on_demand: z.boolean().optional(),
+      duration_ms: z.number().int().nonnegative().optional()
+    })
+    .strict()
 )
 
 const runtimeRpcStartErrorClassSchema = lazyZodSchema(() =>
@@ -249,7 +261,8 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
   z
     .object({
       agent: hookInstallAgentSchema,
-      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)])
+      error_message: z.union([z.literal('unknown'), z.string().regex(ERRNO_CODE_PATTERN)]),
+      step: z.enum(['folder', 'temp', 'backup', 'replace', 'unknown']).optional()
     })
     .strict()
 )
@@ -265,14 +278,42 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
+const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
+export type AgentHookLateStage = (typeof AGENT_HOOK_LATE_STAGES)[number]
+const AGENT_HOOK_LATE_STAGE_SET: ReadonlySet<string> = new Set(AGENT_HOOK_LATE_STAGES)
+
+export function isAgentHookLateStage(value: unknown): value is AgentHookLateStage {
+  return typeof value === 'string' && AGENT_HOOK_LATE_STAGE_SET.has(value)
+}
+
+// Closed enums only; the helper sends no pane identifiers, paths or payloads.
+const agentHookRanLongSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent: z.enum(AGENT_HOOK_SOURCES),
+      stage: z.enum(AGENT_HOOK_LATE_STAGES)
+    })
+    .strict()
+)
+
 export const agentHookEventSchemas = {
   agent_hook_install_failed: agentHookInstallFailedSchema,
   agent_hook_unattributed: agentHookUnattributedSchema,
   agent_hook_transport_blocked: agentHookTransportBlockedSchema,
+  agent_hook_ran_long: agentHookRanLongSchema,
   windows_claude_hook_helper_checked: lazyZodSchema(() =>
     z
       .object({
-        reason: z.enum(['missing', 'denied', 'failed_to_start', 'timeout', 'bad_result'])
+        program: z.enum(['claude', 'post']),
+        reason: z.enum([
+          'missing',
+          'denied',
+          'failed_to_start',
+          'timeout',
+          'bad_result',
+          'copy_failed',
+          'rename_failed'
+        ])
       })
       .strict()
   )
@@ -280,6 +321,9 @@ export const agentHookEventSchemas = {
 export type WindowsClaudeHookHelperCheckReason = z.infer<
   typeof agentHookEventSchemas.windows_claude_hook_helper_checked
 >['reason']
+export type WindowsHookHelperCheckProgram = z.infer<
+  typeof agentHookEventSchemas.windows_claude_hook_helper_checked
+>['program']
 
 // Tracks Rust native daemon launches and Node fallback reasons so Node fallbacks can be retired safely.
 export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
@@ -299,6 +343,28 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
         'disabled_after_failure'
       ]),
       detail: z.enum(RUST_NATIVE_DAEMON_LAUNCH_DETAILS).optional()
+    })
+    .strict()
+)
+
+const APPIMAGE_COPY_PROBLEMS = ['too_slow', 'disk_space', 'cannot_run_programs', 'other'] as const
+export type AppImageCopyProblem = (typeof APPIMAGE_COPY_PROBLEMS)[number]
+
+// Records once per session why the terminal service started without the unpacked AppImage copy.
+export const appImageCopyMissingSchema = lazyZodSchema(() =>
+  z.object({ problem: z.enum(APPIMAGE_COPY_PROBLEMS) }).strict()
+)
+
+const SLOW_PROCESS_START_DURATION_BUCKETS = ['4s_10s', '10s_30s', '30s_60s', 'gte_60s'] as const
+
+// Records process creations that took 4 s or more, once per session per program kind.
+export const slowProcessStartSchema = lazyZodSchema(() =>
+  z
+    .object({
+      program: z.enum(['chat_reader', 'heavy_worker', 'runtime_other', 'agent']),
+      thread: z.enum(['worker', 'main']),
+      outcome: z.enum(['used', 'moved_in_process', 'replaced', 'failed']),
+      duration: z.enum(SLOW_PROCESS_START_DURATION_BUCKETS)
     })
     .strict()
 )

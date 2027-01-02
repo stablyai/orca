@@ -1,9 +1,9 @@
-import type { SkillInstallResult } from '../../../../../shared/skills/installation/skill-install-contract'
+import type { SkillInstallResult } from '#shared/skills/installation/skill-install-contract'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 export function skillInstallResultLabel(
-  result: SkillInstallResult,
+  result: Pick<SkillInstallResult, 'status'>,
   t: Translate = translate
 ): string {
   switch (result.status) {

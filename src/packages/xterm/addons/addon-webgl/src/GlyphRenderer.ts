@@ -130,13 +130,18 @@ export class GlyphRenderer extends Disposable {
   private _atlas: ITextureAtlas | undefined;
   private _lastSeenPageLayoutVersion: number = -1;
   private _pageOverflowWarned: boolean = false;
+  // High-water mark (max uploaded slot + 1) because atlas pages are uploaded on demand.
   private _uploadedTextureCount: number = 0;
+  // Orca: bit per atlas page that may still be drawn. May keep pages no longer used, never misses one.
+  private _usedPages: number = 0;
   private _firstDirtyRow = 0;
   private _lastDirtyRow = 0;
   private _gapStart = 0;
   private _gapEnd = 0;
   private _uploadedLength = 0;
   #staging = new UploadStaging(0);
+  // Orca: vertex index, room, advance and room if a space of each glyph in the current Indic phrase.
+  private readonly _phrase: number[] = [];
   private readonly _vertices: IVertices = {
     count: 0,
     attributes: new Float32Array(0)
@@ -263,17 +268,17 @@ export class GlyphRenderer extends Disposable {
   }
 
   private _rebindMovedPages(atlas: ITextureAtlas): void {
-    // Removing merged pages shifts surviving pages left. Their pixels are already on the GPU.
+    // Removing merged pages shifts surviving pages left; match live slots by generation for texSubImage2D reuse.
     const gl = this._gl;
     const textures = this._atlasTextures;
     const count = Math.min(atlas.pages.length, this._uploadedTextureCount);
     for (let i = 0; i < count; i++) {
-      const version = atlas.pages[i].version;
-      if (textures[i].version === version) {
+      const generation = atlas.pages[i].generation;
+      if (textures[i].version !== -1 && textures[i].pageGeneration === generation) {
         continue;
       }
       for (let j = i + 1; j < this._uploadedTextureCount; j++) {
-        if (textures[j].version !== version) {
+        if (textures[j].version === -1 || textures[j].pageGeneration !== generation) {
           continue;
         }
         const previous = textures[i];
@@ -301,6 +306,39 @@ export class GlyphRenderer extends Disposable {
     // slight slowdown is acceptable for the developer ergonomics provided as it's a one-off for
     // each glyph.
     this._updateCell(this._vertices.attributes, x, y, code, bg, fg, ext, chars, width, lastBg);
+  }
+
+  // Orca: add the glyph that updateCell just placed to the current Indic phrase.
+  public addToPhrase(x: number, y: number, width: number, isSpace: boolean): void {
+    const room = width * this._dimensions.device.cell.width;
+    this._phrase.push((y * this._terminal.cols + x) * Constants.INDICES_PER_CELL, room, $glyph?.advance ?? room, isSpace ? room : 0);
+  }
+
+  // Orca: set the phrase's glyphs side by side. One that needs more than its cells is narrowed
+  // evenly, and one that needs less leaves the rest to its space, or empty at its end if it has none.
+  public fitPhrase(): void {
+    const phrase = this._phrase;
+    const array = this._vertices.attributes;
+    const left = this._dimensions.device.char.left;
+    let room = 0;
+    let advance = 0;
+    let spaces = 0;
+    for (let k = 0; k < phrase.length; k += 4) {
+      room += phrase[k + 1];
+      advance += phrase[k + 2];
+      spaces += phrase[k + 3];
+    }
+    const letterScale = Math.min(1, room / advance);
+    const spaceScale = letterScale + Math.max(0, room - advance) / spaces;
+    let shift = left;
+    for (let k = 0; k < phrase.length; k += 4) {
+      const scale = phrase[k + 3] ? spaceScale : letterScale;
+      // Unscaled letters stay sharp on whole pixels.
+      array[phrase[k]] = (array[phrase[k]] - left) * scale + (scale === 1 ? Math.round(shift) : shift);
+      array[phrase[k] + 2] *= scale;
+      shift += phrase[k + 2] * scale - phrase[k + 1];
+    }
+    phrase.length = 0;
   }
 
   private _updateCell(array: Float32Array, x: number, y: number, code: number | undefined, bg: number, fg: number, ext: number, chars: string, width: number, lastBg: number): void {
@@ -358,10 +396,13 @@ export class GlyphRenderer extends Disposable {
       array[$i + 8] = $glyph.sizeClipSpace.y;
     }
     // a_cellpos only changes on resize
+    if ($glyph.size.x !== 0) {
+      this._usedPages |= 1 << $glyph.texturePage;
+    }
 
     // Reduce scale horizontally for wide glyphs printed in cells that would overlap with the
-    // following cell (ie. the width is not 2).
-    if (this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
+    // following cell (ie. the width is not 2). Orca: fitPhrase narrows Indic glyphs instead.
+    if ($glyph.advance === undefined && this._optionsService.rawOptions.rescaleOverlappingGlyphs) {
       if (allowRescaling(code, width, $glyph.size.x, this._dimensions.device.cell.width, this._dimensions.device.char.left - $glyph.offset.x)) {
         array[$i + 2] = (this._dimensions.device.cell.width - 1) / this._dimensions.device.canvas.width; // - 1 to improve readability
         array[$i] = Math.min(Math.max(array[$i], 0), 1);
@@ -376,6 +417,7 @@ export class GlyphRenderer extends Disposable {
     this._firstDirtyRow = 0;
     this._lastDirtyRow = terminal.rows - 1;
     this._gapStart = this._gapEnd = 0;
+    this._usedPages = 0;
 
     // Clear vertices
     if (this._vertices.count !== newCount) {
@@ -418,29 +460,40 @@ export class GlyphRenderer extends Disposable {
 
     this._uploadVertices(renderModel.lineLengths);
 
-    // Bind the atlas page texture if they have changed. AtlasPage.version is globally
-    // monotonic, so a page object swap at the same index (which happens after a page merge)
-    // is detected by the same comparison.
+    // Upload only the atlas pages that cells use (_usedPages), when their version changed.
+    // AtlasPage.version is globally monotonic, so this also detects a page swap at the same index.
+    // Unused slots that still hold a replaced page are released to 1x1.
     // Clamp defensively in case the atlas unexpectedly exceeds texture capacity.
     const pageCount = Math.min(this._atlas.pages.length, this._atlasTextures.length);
     if (this._atlas.pages.length > this._atlasTextures.length && !this._pageOverflowWarned) {
       this._pageOverflowWarned = true;
       this._logService.warn(`Atlas page count (${this._atlas.pages.length}) exceeds the renderer's texture capacity (${this._atlasTextures.length}), some glyphs will not render correctly`);
     }
+    let usedPagesExact = false;
     for (let i = 0; i < pageCount; i++) {
-      if (this._atlas.pages[i].version !== this._atlasTextures[i].version) {
-        this._bindAtlasPageTexture(gl, this._atlas, i);
+      const page = this._atlas.pages[i];
+      const texture = this._atlasTextures[i];
+      if (!usedPagesExact && page.version !== texture.version && (this._usedPages & (1 << i)) !== 0) {
+        this._usedPages = this._findUsedPages();
+        usedPagesExact = true;
+      }
+      if ((this._usedPages & (1 << i)) !== 0) {
+        if (page.version !== texture.version) {
+          this._bindAtlasPageTexture(gl, this._atlas, i);
+          this._uploadedTextureCount = Math.max(this._uploadedTextureCount, i + 1);
+        }
+      } else if (i < this._uploadedTextureCount && texture.pageGeneration !== -1 && texture.pageGeneration !== page.generation) {
+        this._releaseAtlasTexture(gl, i);
       }
     }
     // Merging or evicting pages shrinks the page list, release the textures of pages that no
     // longer exist as they would otherwise keep their full size in GPU memory until reused.
     for (let i = pageCount; i < this._uploadedTextureCount; i++) {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, this._atlasTextures[i].texture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255]));
-      this._atlasTextures[i].version = -1;
+      this._releaseAtlasTexture(gl, i);
     }
-    this._uploadedTextureCount = pageCount;
+    if (pageCount < this._uploadedTextureCount) {
+      this._uploadedTextureCount = pageCount;
+    }
 
     // Draw the viewport
     gl.drawElementsInstanced(gl.TRIANGLE_STRIP, 4, gl.UNSIGNED_BYTE, 0, this._uploadedLength / Constants.INDICES_PER_CELL);
@@ -528,6 +581,27 @@ export class GlyphRenderer extends Disposable {
     for (const glTexture of this._atlasTextures) {
       glTexture.version = -1;
     }
+  }
+
+  private _findUsedPages(): number {
+    const attributes = this._vertices.attributes;
+    let usedPages = 0;
+    for (let i = 0; i < attributes.length; i += Constants.INDICES_PER_CELL) {
+      if (attributes[i + 2] !== 0 && attributes[i + 3] !== 0) {
+        usedPages |= 1 << attributes[i + 4];
+      }
+    }
+    return usedPages;
+  }
+
+  private _releaseAtlasTexture(gl: IWebGL2RenderingContext, i: number): void {
+    const texture = this._atlasTextures[i];
+    gl.activeTexture(gl.TEXTURE0 + i);
+    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 0, 0, 255]));
+    texture.version = -1;
+    texture.pageGeneration = -1;
+    texture.uploadedGlyphs = 0;
   }
 
   private _bindAtlasPageTexture(gl: IWebGL2RenderingContext, atlas: ITextureAtlas, i: number): void {

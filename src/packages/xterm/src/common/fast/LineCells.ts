@@ -28,9 +28,6 @@ let $runBits = 0;
 
 /** Last cell that is not blank, or -1. */
 export function lastUsedCell(data: Uint32Array, cols: number): number {
-  if (!isFastPathOn) {
-    return cols - 1;
-  }
   let i = cols * 3 - 3;
   while (i >= 0 && ((data[i] ^ EMPTY_CONTENT) | data[i + 1] | data[i + 2]) === 0) {
     i -= 3;
@@ -56,38 +53,8 @@ function utf16Text(data: Uint32Array, cols: number): string {
   return $utf16.ucs2Slice(0, cols * 2);
 }
 
-/** Fills `codes` with the UTF-16 code unit of every cell and returns how many it read. */
-export function readCellCodes(data: Uint32Array, codes: number[]): number {
-  if (!isFastPathOn) {
-    return 0;
-  }
-  const cols = codes.length;
-  for (let i = 0, at = 0; i < cols; i++, at += 3) {
-    codes[i] = data[at] & 0xFFFF;
-  }
-  return cols;
-}
-
-/** The same, and fills `indices` with the palette entry of every cell. */
-export function readStyledCells(data: Uint32Array, codes: number[], palette: Uint32Array, indices: Uint8Array): number {
-  const cols = readCellCodes(data, codes);
-  let current = 0;
-  let fg = palette[0];
-  let bg = palette[1];
-  for (let i = 0, at = 0; i < cols; i++, at += 3) {
-    const cellFg = data[at + 1];
-    const cellBg = data[at + 2];
-    if (cellFg !== fg || cellBg !== bg) {
-      fg = cellFg;
-      bg = cellBg;
-      current = 0;
-      while (palette[current * 2] !== fg || palette[current * 2 + 1] !== bg) {
-        current++;
-      }
-    }
-    indices[i] = current;
-  }
-  return cols;
+export function packedText(data: Uint32Array, cols: number, wide: boolean): string | null {
+  return isFastPathOn && cols <= MAX_TEXT_COLS ? (wide ? utf16Text(data, cols) : latin1Text(data, cols)) : null;
 }
 
 /** End of the packable run that shares the colors of cell `from`. */
@@ -112,25 +79,25 @@ export function isWideRun(): boolean {
   return ($runBits & 0xFF00) !== 0;
 }
 
-/** compact() for the common line in one style; false leaves the line untouched. */
-export function packUniform(line: BufferLine, cols: number): boolean {
+/** Pack a uniform row, or return the length of its packable prefix without changing the line. */
+export function packUniform(line: BufferLine, cols: number, noData: Uint32Array): number {
   const data = line._data;
-  if (
-    !isFastPathOn
-    || cols === 0
-    || cols > MAX_TEXT_COLS
-    || (data[2] & BgFlags.HAS_EXTENDED) !== 0
-    || sameStyleEnd(data, 0, cols) !== cols
-  ) {
-    return false;
+  if (!isFastPathOn || cols > MAX_TEXT_COLS || (data[2] & BgFlags.HAS_EXTENDED)) {
+    return 0;
+  }
+  const end = sameStyleEnd(data, 0, cols);
+  if (end < cols) {
+    return end;
   }
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
   line._compactFg = data[1];
   line._compactBg = data[2];
-  line._releaseCells();
+  line._data = noData;
+  line._combined = undefined;
+  line._extendedAttrs = undefined;
   line._cache = '';
   line._cacheValid = false;
-  return true;
+  return cols;
 }
 
 /** Repeats a cell without extras; returns the first cell left to setCell(). */
@@ -141,7 +108,7 @@ export function fillCells(line: BufferLine, from: number, to: number, cell: ICel
     return from;
   }
   line._ensureUnpacked();
-  fillPlainCells(line._data, from * 3, to * 3, content, cell.fg, bg);
+  fillPlainCells(line._data, from * 3, to * 3, content | 0, cell.fg | 0, bg | 0);
   return to;
 }
 
@@ -155,8 +122,8 @@ function fillPlainCells(data: Uint32Array, from: number, to: number, content: nu
 }
 
 /** Moves cells that have no combined text or extended attributes; false leaves the line untouched. */
-export function movePlainCells(line: BufferLine, to: number, from: number, count: number, noCombined: BufferLine['_combined'], noExtended: BufferLine['_extendedAttrs']): boolean {
-  if (!isFastPathOn || line._combined !== noCombined || line._extendedAttrs !== noExtended) {
+export function movePlainCells(line: BufferLine, to: number, from: number, count: number): boolean {
+  if (!isFastPathOn || line._combined !== undefined || line._extendedAttrs !== undefined) {
     return false;
   }
   line._ensureUnpacked();

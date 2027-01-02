@@ -21,6 +21,24 @@ import {
 } from './bot-run-background-work.test-fixture'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
+it('ends the queued automation run when group Stop returns the unsent card', async () => {
+  const member = 'bot-group-member-scout'
+  const chat = await createQueuedMessageTestRig({ sessionId: member })
+  onTestFinished(() => chat.dispose())
+  await chat.workingSend()
+  const { id, result } = chat.send('Weekly report', 'queue-if-active', {
+    internal: true,
+    origin: 'automation-run'
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  const queue = chat.journal().queuedMessages
+  const { fingerprint } = (await queue.get(id))!
+  const watch = watchBotTurnEnds(chat.host, { waitForBackgroundWork: true })
+  const run = watch.next({ sessionId: member, clientMessageId: id, fingerprint })
+  await queue.returnStopped([id])
+  expect(await run).toEqual({ unavailable: 'stopped' })
+})
+
 const taskLine = (id: string, origin: Record<string, unknown> = {}) => ({
   type: 'user',
   uuid: `line-${id}`,
@@ -84,7 +102,7 @@ async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
       { type: 'user', uuid, message: { role: 'user', content: 'work on this' } },
       clientMessageId
     )
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId,
       clientMessageId,
       providerIdentity: { provider: 'claude', sessionId: thread, uuid }
@@ -162,6 +180,16 @@ it('keeps the agent between queued replies and waits for the last answer to be s
   expect(host.hasChildWorkOpen(sessionId)).toBe(true)
   expect(await run).toEqual({ outcome: 'success', message: 'Second.' })
   expect(host.hasChildWorkOpen(sessionId)).toBe(false)
+})
+
+it('keeps the page a last answer without words wrote', async () => {
+  const { run, answer } = await queuedAnswer()
+  answer('b', '::orca-visual{file="report.html"}')
+  expect(await run).toEqual({
+    outcome: 'success',
+    message: 'Checking.\n\nFirst.',
+    messageWithPages: 'Checking.\n\nFirst.\n\n::orca-visual{file="report.html"}'
+  })
 })
 
 it('keeps the later answer when tasks from the same request join it', async () => {

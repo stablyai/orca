@@ -1,14 +1,11 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getRepoKind, isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult
-} from '../../../../shared/worktree/types'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import type { DetectedWorktree, DetectedWorktreeListResult } from '#shared/worktree/types'
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -54,7 +51,11 @@ export function listKnownLocalWorktrees(
     return hasConflictingStoredWorktreeOwner(store, repo, ids)
       ? null
       : projectPendingWorktreeRemovals(
-          buildDetectedCatalogWorktrees(store, repo, rows, { allMeta, persist: false }),
+          buildDetectedCatalogWorktrees(store, repo, rows, {
+            allMeta,
+            persist: false,
+            selectedCheckoutCanonicalPath: last.observation.selectedCheckoutCanonicalPath
+          }),
           (worktree) => worktree.id,
           true,
           pendingRemovals

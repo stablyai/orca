@@ -98,7 +98,7 @@ export function isWorkspaceInProjectWindow(
 }
 
 /** Resolve a worktree row's canonical workspace identity using its resolved execution host. */
-export function worktreeOwnershipIdentity(
+function worktreeOwnershipIdentity(
   worktree: Worktree,
   repoOf: RepoOfWorktree,
   defaultHostId: ExecutionHostId
@@ -195,9 +195,9 @@ export function filterRepoCandidateMapForProjectWindow<T extends { readonly repo
     return new Map()
   }
   const next = new Map<string, T>()
-  for (const [repoId, candidate] of map) {
-    if (matchesScopedRepoTarget(repoId, getRepoExecutionHostId(candidate.repo), scope)) {
-      next.set(repoId, candidate)
+  for (const [key, candidate] of map) {
+    if (matchesScopedRepoTarget(candidate.repo.id, getRepoExecutionHostId(candidate.repo), scope)) {
+      next.set(key, candidate)
     }
   }
   return next

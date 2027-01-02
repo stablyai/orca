@@ -1,6 +1,6 @@
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { translateMain } from '../../i18n/main-i18n'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   AgentSessionAttachmentPathUploadResult,
   AgentSessionAttachmentUploadProgressEvent,
@@ -15,7 +15,10 @@ import { createSenderScopedRequestCancellations } from '../renderer-requests/sen
 
 const UPLOAD_PROGRESS_THROTTLE_MS = 250
 
-export function registerAgentSessionAttachmentUploadHandlers(ipc: IpcHandleRegistrar): void {
+export function registerAgentSessionAttachmentUploadHandlers(
+  ipc: IpcHandleRegistrar,
+  isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
+): void {
   const cancellations = createSenderScopedRequestCancellations()
 
   ipc.handle(
@@ -25,6 +28,7 @@ export function registerAgentSessionAttachmentUploadHandlers(ipc: IpcHandleRegis
       args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ): Promise<AgentSessionAttachmentPathUploadResult> => {
       const userDataPath = getAppEnvironment().getPath('userData')
+      const fromWindow = isHostWindowDocument(event)
       // Abort on reload/close or explicit chip removal; the server sweeps abandoned part files.
       const requestController = cancellations.begin(event, args.requestId)
       const lifetime = requestController ? null : abortWhenRendererGone(event.sender)
@@ -55,6 +59,7 @@ export function registerAgentSessionAttachmentUploadHandlers(ipc: IpcHandleRegis
             ...args,
             environmentId: await resolveAttachmentEnvironmentId(userDataPath, args.environmentId),
             userDataPath,
+            fromWindow,
             signal: requestController?.signal ?? lifetime?.signal,
             translate: translateMain,
             onProgress: emitProgress

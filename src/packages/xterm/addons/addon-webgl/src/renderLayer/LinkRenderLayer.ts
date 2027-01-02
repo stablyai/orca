@@ -14,7 +14,6 @@ import { BaseRenderLayer } from './BaseRenderLayer';
 
 export class LinkRenderLayer extends BaseRenderLayer {
   private _dimensions: IRenderDimensions | undefined;
-  private _state: ILinkifierEvent | undefined;
 
   constructor(
     container: HTMLElement,
@@ -26,67 +25,79 @@ export class LinkRenderLayer extends BaseRenderLayer {
     themeService: IThemeService
   ) {
     super(terminal, container, 'link', zIndex, true, coreBrowserService, optionsService, themeService);
+    // Detaching a pressed canvas would swallow its click and auxclick.
+    this._ctx.canvas.style.pointerEvents = 'none';
+    this._releaseBacking();
 
     this._register(linkifier2.onShowLinkUnderline(e => this._handleShowLinkUnderline(e)));
     this._register(linkifier2.onHideLinkUnderline(e => this._handleHideLinkUnderline(e)));
   }
 
-  public resize(terminal: Terminal, dim: IRenderDimensions): void {
-    super.resize(terminal, dim);
+  public resize(_terminal: Terminal, dim: IRenderDimensions): void {
+    this._updateDimensions(dim);
+    this._dimensions = dim;
+    this._releaseBacking();
+  }
+
+  public reset(_terminal: Terminal): void {
+    this._releaseBacking();
+  }
+
+  private _releaseBacking(): void {
     const canvas = this._ctx.canvas;
-    const { device, css } = dim;
-    // Fitting to the width preserves vertical scale only when rounding affects both axes equally.
-    if (device.canvas.width * css.canvas.height === device.canvas.height * css.canvas.width && device.canvas.height > 0) {
-      this._dimensions = dim;
-      canvas.height = Math.min(device.canvas.height, 2 * device.cell.height);
-      canvas.style.objectFit = 'contain';
-    } else {
-      this._dimensions = undefined;
-      canvas.style.objectFit = '';
+    if (canvas.width !== 0) {
+      canvas.width = 0;
     }
-    canvas.style.objectPosition = '';
-    // Resizing the canvas discards the contents of the canvas so clear state
-    this._state = undefined;
-  }
-
-  public reset(terminal: Terminal): void {
-    this._clearCurrentLink();
-  }
-
-  private _clearCurrentLink(): void {
-    if (this._state) {
-      this._clearCells(this._state.x1, this._state.y1, this._state.cols - this._state.x1, 1);
-      const middleRowCount = this._state.y2 - this._state.y1 - 1;
-      if (middleRowCount > 0) {
-        this._clearCells(0, this._state.y1 + 1, this._state.cols, middleRowCount);
-      }
-      this._clearCells(0, this._state.y2, this._state.x2, 1);
-      this._state = undefined;
+    if (canvas.height !== 0) {
+      canvas.height = 0;
     }
+    canvas.style.width = '0px';
+    canvas.style.top = '0px';
+    canvas.style.height = '0px';
+    canvas.remove();
   }
 
-  private _positionUnderline(e: ILinkifierEvent): void {
+  private _positionUnderline(e: ILinkifierEvent): boolean {
     if (!this._dimensions) {
-      return;
+      return false;
     }
     const { device, css } = this._dimensions;
-    const canvas = this._ctx.canvas;
-    const bounds = canvas.getBoundingClientRect();
-    // Scaled screens need the full texture for identical edge filtering.
-    const unscaled = bounds.width === css.canvas.width && bounds.height === css.canvas.height;
-    const height = unscaled ? Math.min(device.canvas.height, (e.y2 - e.y1 + 1) * device.cell.height) : device.canvas.height;
-    // Grow only for longer wraps, so moving between links reuses the backing.
-    if (height > canvas.height) {
-      canvas.height = height;
+    if (device.canvas.width <= 0 || device.canvas.height <= 0 || device.cell.height <= 0) {
+      this._releaseBacking();
+      return false;
     }
-    // The full CSS box remains the hit target even when only a few rows have pixels.
-    const top = Math.min(Math.max(0, e.y1 * device.cell.height), device.canvas.height - canvas.height);
-    canvas.style.objectPosition = `0 ${top * css.canvas.height / device.canvas.height}px`;
+    const siblingRows = e.siblings?.map(({ y }) => y) ?? [];
+    const y1 = Math.min(e.y1, e.y2, ...siblingRows);
+    const y2 = Math.max(e.y1, e.y2, ...siblingRows);
+    const top = Math.min(Math.max(0, y1 * device.cell.height), device.canvas.height);
+    const bottom = Math.min(device.canvas.height, Math.max(top, (y2 + 1) * device.cell.height));
+    const height = bottom - top;
+    if (height <= 0) {
+      this._releaseBacking();
+      return false;
+    }
+    const canvas = this._ctx.canvas;
+    if (canvas.width !== device.canvas.width || canvas.height !== height) {
+      canvas.width = device.canvas.width;
+      canvas.height = height;
+    } else {
+      this._ctx.setTransform(1, 0, 0, 1, 0, 0);
+      this._ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    canvas.style.width = `${css.canvas.width}px`;
+    canvas.style.top = `${top * css.canvas.height / device.canvas.height}px`;
+    canvas.style.height = `${height * css.canvas.height / device.canvas.height}px`;
+    if (canvas.parentElement !== this._container) {
+      this._container.appendChild(canvas);
+    }
     this._ctx.setTransform(1, 0, 0, 1, 0, -top);
+    return true;
   }
 
   private _handleShowLinkUnderline(e: ILinkifierEvent): void {
-    this._positionUnderline(e);
+    if (!this._positionUnderline(e)) {
+      return;
+    }
     if (e.fg === INVERTED_DEFAULT_COLOR) {
       this._ctx.fillStyle = this._themeService.colors.background.css;
     } else if (e.fg !== undefined && is256Color(e.fg)) {
@@ -107,10 +118,12 @@ export class LinkRenderLayer extends BaseRenderLayer {
       }
       this._fillBottomLineAtCells(0, e.y2, e.x2);
     }
-    this._state = e;
+    for (const { y, x1, x2 } of e.siblings ?? []) {
+      this._fillBottomLineAtCells(x1, y, x2 - x1);
+    }
   }
 
-  private _handleHideLinkUnderline(e: ILinkifierEvent): void {
-    this._clearCurrentLink();
+  private _handleHideLinkUnderline(_e: ILinkifierEvent): void {
+    this._releaseBacking();
   }
 }

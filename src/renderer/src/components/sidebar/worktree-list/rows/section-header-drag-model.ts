@@ -1,15 +1,12 @@
 import type React from 'react'
-import {
-  getHeaderDragRepo,
-  type GroupHeaderRow
-} from '../../../../../../shared/sidebar-list/row-types'
+import { getHeaderDragRepo, type GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import {
   getRootProjectHeaderKey,
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 
-type SectionHeaderDragModel = {
+export type SectionHeaderDragModel = {
   isDraggable: boolean
   isDragging: boolean
   /** The drag code finds and measures headers by these. */
@@ -68,13 +65,13 @@ export function sectionHeaderDragModel({
   const groupBucket =
     groupId === undefined ? undefined : headerDrag.projectGroupHeaderBucketByGroupId.get(groupId)
   const isGroupDraggable = Boolean(
-    headerDrag.canReorderProjectGroupHeaders &&
     groupId &&
     groupBucket &&
     (windowsAcceptDrops ||
-      (rootSiblingCount ??
-        headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(groupBucket)?.length ??
-        0) > 1)
+      (headerDrag.canReorderProjectGroupHeaders &&
+        (rootSiblingCount ??
+          headerDrag.sidebarProjectGroupHeaderIdsByBucket.get(groupBucket)?.length ??
+          0) > 1))
   )
 
   const handleAttributes = {
@@ -85,8 +82,7 @@ export function sectionHeaderDragModel({
     isDraggable: isRepoDraggable || isGroupDraggable,
     isDragging:
       headerDrag.repoDrag.state.draggingRepoId === repo?.id ||
-      (headerDrag.canReorderProjectGroupHeaders &&
-        headerDrag.projectGroupDrag.state.draggingGroupId === groupId),
+      headerDrag.projectGroupDrag.state.draggingGroupId === groupId,
     headerAttributes: {
       'data-root-project-header-key': rootKey,
       'data-root-project-header-host': rootKey ? (row.hostId ?? '') : undefined,

@@ -17,7 +17,7 @@ import {
   createMobileE2EEOutboundMemoryBudget,
   laneOutboundMemoryBudget
 } from './e2ee/mobile-e2ee-outbound-memory-budget'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type {
   AuthenticatedMobileSocket,
   MobileSocketPayload,
@@ -127,6 +127,7 @@ export class MobileSocketWiring {
     })
   ): () => void {
     this.transports.add(transport)
+    transport.setPreAuthProgressCheck?.((ws) => this.channels.get(ws)?.awaitingAuth === true)
     transport.onMessage((message, _reply, ws) => {
       this.handleRawMessage(transport, ws, message, getMetadata(ws))
     })
@@ -210,6 +211,8 @@ export class MobileSocketWiring {
         metadata.transport === 'relay'
           ? { transport: 'relay', relayHostId: metadata.relayHostId }
           : { transport: 'direct' },
+      transportOwnsHandshakeDeadline:
+        metadata.transport === 'direct' && !!transport.setPreAuthProgressCheck,
       requireV2: metadata.transport === 'relay',
       outboundMemoryBudget:
         metadata.transport === 'relay' && metadata.carrier

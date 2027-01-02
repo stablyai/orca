@@ -14,6 +14,7 @@ import {
   type GroupJournal
 } from './bot-group-turn-takeovers'
 
+import { botGroupTurnRows } from './bot-group-agent-switch-line'
 import { botGroupOrcaContinue, indexAnsweredTurns } from './bot-group-turn-operations'
 
 export { botGroupSendOperation } from './bot-group-turn-takeovers'
@@ -60,7 +61,7 @@ function buildBotGroupJournalIndex(
   const openedBy = new Map<string, string>()
   turnAnchors.forEach((anchor, turn) => openedBy.set(anchor, turn))
   const items = new Map<string, AgentJournalRenderItem>()
-  const byTurn = new Map<string, AgentJournalRenderItem[]>()
+  const { byTurn, addRow } = botGroupTurnRows()
   const workers = new Map<string, AgentJournalRenderItem>()
   let scopedTurnRecords: Set<string> | undefined
   let clearFloor = 0
@@ -78,14 +79,7 @@ function buildBotGroupJournalIndex(
       workers.set(item.body.dispatchId, item)
     }
     const turnId = item.body.kind === 'turn' ? item.itemId : scope
-    if (turnId) {
-      const rows = byTurn.get(turnId)
-      if (rows) {
-        rows.push(item)
-      } else {
-        byTurn.set(turnId, [item])
-      }
-    }
+    addRow(turnId, item)
   }
   const readOperation = (operationId: string) => {
     const submission = readSubmission(snapshot, operationId)
@@ -97,7 +91,8 @@ function buildBotGroupJournalIndex(
     const turnId =
       (sitsInTurnItDidNotOpen ? undefined : rowTurn) ??
       openedBy.get(promptKey) ??
-      rowTurn ??
+      // A follow-up still waiting to be read must not show the running turn as its own.
+      (submission?.dispatchState === 'pending' ? undefined : rowTurn) ??
       (providerId ? openedBy.get(providerId) : undefined) ??
       submission?.answeredInTurn?.turnItemId
     return { submission, prompt, turnId }
@@ -122,7 +117,9 @@ function buildBotGroupJournalIndex(
     return recorded
   }
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const answeredTurns = continues.length
+    ? indexAnsweredTurns(turnAnchors, openers, items)
+    : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
     const answered = turnId && answeredTurns?.get(turnId)
@@ -301,7 +298,8 @@ export function createBotGroupJournalIndexer() {
     }
     const itemsForOperation = (id: string, workers?: readonly string[]) =>
       stretch(id, workers).items
-    return Object.assign(itemsForOperation, lookup, { stretch })
+    // `readTurn` skips the retained rows, so a check without workers never replaces a drawn turn's.
+    return Object.assign(itemsForOperation, lookup, { stretch, readTurn })
   }
 }
 
@@ -321,3 +319,6 @@ export function botGroupTurnItems(
 export type BotGroupLiveReader = ReturnType<typeof indexBotGroupJournal> & {
   stretch?: (operationId: string, workers?: readonly string[]) => BotGroupTurnStretch
 }
+
+/** A mounted session's reader, which also finds a message's latest attempt. */
+export type BotGroupSessionTurnReader = ReturnType<ReturnType<typeof createBotGroupJournalIndexer>>

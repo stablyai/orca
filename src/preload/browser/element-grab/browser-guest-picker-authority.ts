@@ -1,20 +1,20 @@
 import {
   BROWSER_GRAB_HOVER_ATTRIBUTE,
   BROWSER_GRAB_SELECTED_ATTRIBUTE
-} from '../../../shared/browser/annotations/browser-annotation-viewport-bridge'
+} from '#shared/browser/annotations/browser-annotation-viewport-bridge'
 import {
   createDomNavigationTracker,
   type BrowserDomNavDirection
-} from '../../../shared/browser/element-grab/browser-dom-navigation'
-import { guestFocusTakesTyping } from '../../../shared/browser/element-grab/browser-grab-native-keys'
-import { BrowserPickerFrameDom } from '../../../shared/browser/element-grab/browser-picker-frame-dom'
+} from '#shared/browser/element-grab/browser-dom-navigation'
+import { guestFocusTakesTyping } from '#shared/browser/element-grab/browser-grab-native-keys'
+import { BrowserPickerFrameDom } from '#shared/browser/element-grab/browser-picker-frame-dom'
 
 const HOST_ID = '__orca-grab-host'
 
 /** The page world's description of a picked element's target, as the overlay script built it. */
-export type PageTargetDescription = Record<string, unknown>
+type PageTargetDescription = Record<string, unknown>
 
-export type PickedSnapshot = {
+type PickedSnapshot = {
   x: number
   y: number
   width: number
@@ -28,7 +28,7 @@ export type PickedSnapshot = {
  * picked one, whether it is still attached, or whether the picker's overlay is really gone.
  */
 /** `host` is the one overlay host the arm added; null when it added none or more than one. */
-export type ArmObservation<T> =
+type ArmObservation<T> =
   | { ok: true; value: T; host: Element | null; added: Element[] }
   | { ok: false; added: Element[] }
 

@@ -9,10 +9,11 @@
  * retained row (as SSH's delta does; see `planOrcadDeltaMove`). The same goes for a project the
  * host still holds after its move was dropped from the journal.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isOrcadMigrationLocalWslSource } from '../../../../shared/orcad-migration/orcad-migration-source-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
+import { isOrcadMigrationLocalWslSource } from '#shared/orcad-migration/orcad-migration-source-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
@@ -20,12 +21,12 @@ import {
   type WslMoveCutover,
   type WslMoveFocusBeforePause,
   type WslMoveInitiator
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive,
   type WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import {
   wslMoveLocalRowIdentity,
@@ -46,19 +47,22 @@ import {
   type WslMoveDriveWorkspaces
 } from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
-import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+import { wslMoveHostPathConflicts } from '#shared/wsl-move/wsl-move-host-path-conflicts'
+import type { WslMovePathConflictWith } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
 export type WslMoveHostHolding = {
   repoIds: readonly string[]
   folderWorkspaceIds: readonly string[]
+  /** Its own project groups. */
+  projectGroupIds?: readonly string[]
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
   /** Its own repositories' folders: a project whose folder is another one there stays here. */
   repos: readonly { id: string; path: string }[]
 }
 
-export type WslMovePlanRefusal =
+type WslMovePlanRefusal =
   /** Another move of this distro has not finished; it resumes or resets first. */
   | 'wsl_move_already_in_flight'
   /** Every selected project is already on the host, unchanged or not. */
@@ -74,6 +78,8 @@ export type WslMovePlan = {
   generation: number
   repoIds: string[]
   folderWorkspaceIds: string[]
+  /** Groups the host already has: its copy stands, and a differing one sent along is refused. */
+  hostProjectGroupIds?: readonly string[]
   /** Taken earlier, then changed by an older build: listed for the user, not moved again. */
   changed: WslMoveRowRef[]
   /** Taken earlier, and no longer in this profile; the host keeps its copy. */
@@ -81,6 +87,8 @@ export type WslMovePlan = {
   /** On the host with no move to show for it, e.g. after "Use on this computer again". */
   heldByHost: WslMoveRowRef[]
   refused: WslMoveScope['refused']
+  /** Too much for one move with the others: they stay for the next one. */
+  later?: WslMoveRowRef[]
   /** The drives mapped into the distro this plan read; journaled with the move. */
   mappedDrives?: WslMappedDrive[]
   /** The moving workspaces on a Windows drive; journaled with the move. */
@@ -90,9 +98,14 @@ export type WslMovePlan = {
   stayingFolders?: WslMoveStayingFolder[]
 }
 
-export type WslMovePlanResult =
+type WslMovePlanResult =
   | { outcome: 'ready'; plan: WslMovePlan }
-  | { outcome: 'refused'; code: WslMovePlanRefusal; refused?: WslMoveScope['refused'] }
+  | {
+      outcome: 'refused'
+      code: WslMovePlanRefusal
+      refused?: WslMoveScope['refused']
+      heldByHost?: WslMoveRowRef[]
+    }
 
 /** Throws only when the journal cannot be read. */
 export function planWslMove(
@@ -103,7 +116,9 @@ export function planWslMove(
   /** The projects the user ticked; absent means the whole distro. */
   selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] },
   drives: WslMoveScopeDrives = {},
-  driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+  driveWorkspaces: WslMoveDriveWorkspaces = new Map(),
+  /** `wslMoveRowKey`s of projects whose folder the distro lacks; they stay. */
+  missingFolders: ReadonlySet<string> = new Set()
 ): WslMovePlanResult {
   const journalKey = wslMoveJournalKey(distro)
   const { head, taken, scope, untaken, ownedElsewhere } = readWslMoveUntakenProjects(
@@ -151,7 +166,8 @@ export function planWslMove(
   }
   const changed: WslMoveRowRef[] = [...ownedElsewhere]
   const heldByHost = untaken.filter((ref) => held.has(wslMoveRowKey(ref)))
-  const fresh = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
+  const wanted = untaken.filter((ref) => !held.has(wslMoveRowKey(ref)) && selected(ref))
+  const fresh = wanted.filter((ref) => !missingFolders.has(wslMoveRowKey(ref)))
   const driveRefusalOf = (ref: WslMoveRowRef) => {
     const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
     return project && 'refusal' in project ? project.refusal : undefined
@@ -161,6 +177,16 @@ export function planWslMove(
     return row && 'path' in row
       ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
       : null
+  }
+  const conflictWith = (hostPath: string): WslMovePathConflictWith => {
+    const folder = normalizeRuntimePathForComparison(hostPath)
+    return host.repos.some(
+      ({ id, path }) =>
+        normalizeRuntimePathForComparison(path) === folder &&
+        taken.has(wslMoveRowKey({ kind: 'repo', id }))
+    )
+      ? 'moved_by_this_orca'
+      : 'other'
   }
   const movable = fresh.filter((ref) => !driveRefusalOf(ref))
   const conflicts = wslMoveHostPathConflicts(
@@ -175,6 +201,13 @@ export function planWslMove(
   const moving = movable.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
+    ...wanted
+      .filter((ref) => missingFolders.has(wslMoveRowKey(ref)))
+      .map(({ kind, id }) => ({
+        kind: kind === 'repo' ? ('repo' as const) : ('folder-workspace' as const),
+        id,
+        reason: 'folder-not-in-distro' as const
+      })),
     ...fresh.flatMap((ref) => {
       const why = driveRefusalOf(ref)
       // The host reads the folder whatever its tabs do, so it can hold a project of its own there.
@@ -185,7 +218,12 @@ export function planWslMove(
     }),
     ...[...conflicts].map(([id, reason]) => {
       const hostPath = reason === 'host-path-conflict' && hostPathOf(id)
-      return { kind: 'repo' as const, id, reason, ...(hostPath ? { hostPath } : {}) }
+      return {
+        kind: 'repo' as const,
+        id,
+        reason,
+        ...(hostPath ? { hostPath, conflictWith: conflictWith(hostPath) } : {})
+      }
     })
   ]
   const removed: WslMoveRowRef[] = []
@@ -204,7 +242,7 @@ export function planWslMove(
   }
   if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused, heldByHost }
   }
   const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {
@@ -222,6 +260,7 @@ export function planWslMove(
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
       repoIds,
       folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+      ...(host.projectGroupIds?.length ? { hostProjectGroupIds: host.projectGroupIds } : {}),
       changed,
       removed,
       heldByHost,

@@ -1,7 +1,7 @@
 import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
@@ -10,6 +10,7 @@ import type {
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { journalKeyBatches } from './history/journal-key-batches'
 import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
@@ -75,6 +76,8 @@ export function journalSqlReads(
       (await read({ kind: 'naming-prompt', hostStartedAt })).prompt,
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
+    turnContinuation: async (turnItemIds) =>
+      (await read({ kind: 'turn-continuation', turnItemIds })).submission,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     botAsks: async (limit) => (await read({ kind: 'bot-asks', limit })).asks,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
@@ -91,6 +94,7 @@ export function journalSqlReads(
       return { items, sent }
     },
     turnRanSince: async (openedAt) => (await read({ kind: 'turn-ran-since', openedAt })).ran,
+    usageLimitedWorkflows: async () => (await read({ kind: 'usage-limited-workflows' })).runs,
     latestPersonAcceptedAt: async () => (await read({ kind: 'latest-person-accepted-at' })).at,
     endedTurnCount: async () => (await read({ kind: 'ended-turn-count' })).count,
     sendFingerprints: async () => (await read({ kind: 'send-fingerprints' })).sends,
@@ -164,7 +168,8 @@ export function journalSqlReads(
     input,
     terminalUsageLimitStatus: async (turnItemId) =>
       (await read({ kind: 'terminal-usage-limit-status', turnItemId })).status,
-    usageLimitCut: async (options) => (await read({ kind: 'usage-limit-cut' }, options)).cut,
+    usageLimitCut: async ({ switchingFrom, ...options } = {}) =>
+      (await read({ kind: 'usage-limit-cut', switchingFrom }, options)).cut,
     usageLimitSweepCut: async (options) =>
       (await read({ kind: 'usage-limit-sweep-cut' }, options)).cut,
     usageLimitCutBounded: (maxRows, options) =>
@@ -175,6 +180,8 @@ export function journalSqlReads(
     namedTurn: async (turnId) => (await read({ kind: 'named-turn', turnId })).turn,
     messageOptions: async (clientMessageId) =>
       (await read({ kind: 'message-options', clientMessageId })).options,
+    continuationTranscript: async (input) =>
+      (await read({ kind: 'continuation-transcript', input })).transcript,
     continuationContext: async (boundary, signal) =>
       (await read({ kind: 'continuation-context', boundary }, { signal })).context,
     continuationExcerpts: async (epoch, parts, signal) =>
@@ -183,6 +190,7 @@ export function journalSqlReads(
     restartCut: async () => (await read({ kind: 'restart-cut' })).cut,
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
+    claudeUpdate: async () => (await read({ kind: 'claude-update' })).target,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
     executionOutputMatches: async (probe, signal) =>
       (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
@@ -213,8 +221,24 @@ export function journalSqlReads(
         const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
         return { items, bytes }
       }),
+    hasClaudeHistoryItems: async (itemIds, blockPrefixes, signal) => {
+      for (const [prefixes, values] of [
+        [false, itemIds],
+        [true, blockPrefixes]
+      ] as const) {
+        for (const keys of journalKeyBatches(values)) {
+          if (
+            (await read({ kind: 'has-claude-history-items', keys, prefixes }, { signal })).found
+          ) {
+            return true
+          }
+        }
+      }
+      return false
+    },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
+    handoffCarrier: (clientMessageId) => read({ kind: 'handoff-carrier', clientMessageId }),
     submission: async (clientMessageId) =>
       (await read({ kind: 'submission', clientMessageId })).submission,
     submissionBody: async (clientMessageId, options) =>

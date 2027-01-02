@@ -1,4 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../../../../session-tabs/chat/structured-chat-host-contract'
+import type { TerminalQueriesPart } from '../../../../../../terminal/query/terminal-queries-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
 import { isPeerCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
@@ -121,6 +123,31 @@ function buildExplicitTerminalAgentUnconfiguredError(
   )
 }
 
+/** Whether an agent runs in a terminal. A cached shell foreground can outlive agent startup, so a miss is read again fresh. */
+export async function confirmTerminalAgent(
+  runtime: OrcaRuntimeService,
+  terminal: string,
+  expectedIncarnationId?: string | null
+): Promise<{ running: boolean; inspected: TerminalProcessInspection | null }> {
+  const { agents, queries } = runtime.parts
+  if (await agents.isTerminalRunningAgent(terminal)) {
+    return { running: true, inspected: null }
+  }
+  const inspected = await queries
+    .inspectTerminalProcess(terminal, {
+      ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
+      scanChildProcesses: true
+    })
+    .catch(() => null)
+  const running =
+    !!inspected?.foregroundProcess &&
+    (await agents.isTerminalRunningAgent(terminal, {
+      foregroundProcess: inspected.foregroundProcess,
+      retryForegroundWrappers: false
+    }))
+  return { running, inspected }
+}
+
 /** Before any effects, refuse coordinator self-assignment, foreign-workspace panes and terminals without agents. */
 export async function assertExplicitWorkerTerminalUsable(args: {
   runtime: OrcaRuntimeService
@@ -132,10 +159,10 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   const { runtime, terminal, from, coordinator, resolvedWorktreeId } = args
   const explicitTerminal = await refuseUnmatchedWorkerSelector(
     { flag: '--terminal', value: terminal },
-    () => runtime.showTerminal(terminal)
+    () => runtime.parts.queries.showTerminal(terminal)
   )
-  const targetPane = runtime.getTerminalPaneKey(terminal)
-  const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
+  const targetPane = runtime.parts.records.getTerminalPaneKey(terminal)
+  const callerPane = coordinator?.paneKey ?? runtime.parts.records.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
   // A paired Orca's coordinator has no terminal here either; its address is its handle.
   const coordinatorHandle =
@@ -145,7 +172,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
         ? from
         : (
             await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
-              runtime.showTerminal(from)
+              runtime.parts.queries.showTerminal(from)
             )
           ).handle
   if (
@@ -165,34 +192,21 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       expectedWorktreeId: resolvedWorktreeId
     })
   }
-  if (!(await runtime.isTerminalRunningAgent(terminal))) {
-    // A cached shell foreground can outlive agent startup; confirm before refusing reuse.
-    const inspected =
-      typeof runtime.inspectTerminalProcess === 'function'
-        ? await runtime
-            .inspectTerminalProcess(terminal, {
-              ...(explicitTerminal.incarnationId
-                ? { expectedIncarnationId: explicitTerminal.incarnationId }
-                : {}),
-              scanChildProcesses: true
-            })
-            .catch(() => null)
-        : null
-    if (
-      !inspected?.foregroundProcess ||
-      !(await runtime.isTerminalRunningAgent(terminal, {
-        foregroundProcess: inspected.foregroundProcess,
-        retryForegroundWrappers: false
-      }))
-    ) {
-      throw buildExplicitTerminalAgentUnconfiguredError(terminal, explicitTerminal, inspected)
-    }
+  const { running, inspected } = await confirmTerminalAgent(
+    runtime,
+    terminal,
+    explicitTerminal.incarnationId
+  )
+  if (!running) {
+    throw buildExplicitTerminalAgentUnconfiguredError(terminal, explicitTerminal, inspected)
   }
 }
 
 /** `--terminal` without `--worktree` starts where that terminal or chat already is, not in the caller's workspace. */
 export async function explicitWorkerWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'showTerminal' | 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime & {
+    parts: { queries: Pick<TerminalQueriesPart, 'showTerminal'> }
+  },
   db: OrchestrationDb,
   terminal: OrchestrationParty | '' | undefined,
   origin: string | undefined
@@ -206,7 +220,7 @@ export async function explicitWorkerWorkspace(
         .workspaceId
     : (
         await refuseUnmatchedWorkerSelector({ flag: '--terminal', value: terminal.address }, () =>
-          runtime.showTerminal(terminal.address)
+          runtime.parts.queries.showTerminal(terminal.address)
         )
       ).worktreeId
   return workspaceId ? `id:${workspaceId}` : 'current'
@@ -230,7 +244,7 @@ export async function assertExplicitWorkerUsable(args: {
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */
 async function assertExplicitWorkerChatUsable(args: {
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  runtime: ChatHostRuntime
   db: OrchestrationDb
   chat: OrcaSessionId
   terminal: OrchestrationParty

@@ -1,14 +1,14 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   gitListingDrivePathSpelling,
@@ -63,6 +63,12 @@ export async function readCommonDirMarker(gitDir: string): Promise<string> {
     }
     return gitDir
   }
+}
+
+/** Git writes `commondir` once, when it adds the worktree. */
+export async function readRecordId(gitDir: string): Promise<string | undefined> {
+  const file = await stat(join(gitDir, 'commondir'), { bigint: true }).catch(() => null)
+  return file ? `${basename(gitDir)}@${file.mtimeNs}` : undefined
 }
 
 /** Git and disk witnesses may differ through symlinks or WSL path spelling; accept any matching candidate. */
@@ -144,7 +150,11 @@ export async function tryDescribeCreatedWorktreeFromDisk(
       canonicalWorktreeTopLevel
     )
     const refPath = join(createdCommonDir, ...expectedRef.split('/'))
-    const head = (await withDeadline(readFile(refPath, 'utf8'), remainingMs(), signal)).trim()
+    const [headText, checkoutId] = await Promise.all([
+      withDeadline(readFile(refPath, 'utf8'), remainingMs(), signal),
+      withDeadline(readRecordId(gitDir), remainingMs(), signal).catch(() => undefined)
+    ])
+    const head = headText.trim()
     if (!LOOSE_REF_OID_PATTERN.test(head)) {
       return undefined
     }
@@ -153,7 +163,8 @@ export async function tryDescribeCreatedWorktreeFromDisk(
       head,
       branch: expectedRef,
       isBare: false,
-      isMainWorktree: false
+      isMainWorktree: false,
+      ...(checkoutId ? { checkoutId } : {})
     }
   } catch (error) {
     if (signal?.aborted) {

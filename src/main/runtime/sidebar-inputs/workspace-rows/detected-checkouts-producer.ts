@@ -1,12 +1,12 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { DetectedWorktreeListResult } from '../../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
 import { CachedScan } from '../cached-scan'
 import { ProducerRevision } from '../producer-revision'
 
-export type DetectedCheckoutsSources = {
+type DetectedCheckoutsSources = {
   /** The git repos to list, as worktree.detectedList resolves them. */
   repos: () => readonly Repo[]
   /** worktree.detectedList's own listing for one repo. */

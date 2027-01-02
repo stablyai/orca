@@ -4,9 +4,12 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { classifyError } from '../../../telemetry/classify-error'
 import { track } from '../../../telemetry/client'
 import { getCohortAtEmit } from '../../../telemetry/cohort-classifier'
-import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import { agentKindSchema } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { normalizeNodePtySpawnError } from '../provider/liveness'
-import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-size-seed'
+import {
+  restoreProvisionalPtySize,
+  type PtySpawnSizeSeed
+} from '../../../pty/delivery/spawn-size-seed'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
@@ -24,7 +27,7 @@ type PtySpawnExecuteState = {
 
 export function cancelRegistration(ctx: PtySpawnExecuteState): void {
   if (ctx.pendingRegistrationPtyId) {
-    ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+    ctx.deps.runtime?.parts.registry.cancelPendingPtyRegistration(
       ctx.pendingRegistrationPtyId,
       ctx.rejectedRegistrationCandidate?.incarnationId,
       ctx.pendingRegistrationClaim
@@ -50,7 +53,7 @@ export function failPtySpawnExecute(
     (lane.ownsNewSession || ctx.preparedProvisionalExecutionContext) &&
     ctx.effectiveSessionAppId
   ) {
-    runtime?.preparePtyExecutionContext?.(ctx.effectiveSessionAppId, null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.effectiveSessionAppId, null, {
       resetIncarnation: true
     })
   }

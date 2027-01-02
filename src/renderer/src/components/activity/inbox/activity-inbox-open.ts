@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Whether the inbox is mounted: it prunes bot item marks itself, so the rail's pruner stands down meanwhile.
 let openCount = 0

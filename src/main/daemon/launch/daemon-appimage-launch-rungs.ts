@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { resolveTerminalDaemonJitRuntimePath } from './daemon-aot-runtime-relocation'
 import type { DaemonChildSpawnOptions } from './daemon-launched-child-spawn'
 

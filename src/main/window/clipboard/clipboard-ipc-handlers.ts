@@ -3,7 +3,7 @@ import {
   writeClipboardBuffer,
   writeClipboardPng
 } from './clipboard-formats'
-import { app, clipboard, ipcMain, nativeImage } from 'electron'
+import { app, clipboard, ipcMain, nativeImage, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
@@ -63,22 +63,28 @@ import { clearSecretFromClipboard } from './clipboard-secret-clear'
 import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-chat-paste-files'
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
 import { agentSessionPastedImageName } from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 
 type ClipboardWriteFileRequest = {
   filePath: string
   connectionId?: string
 }
 
+export type LocalChatAttachmentFileStore = {
+  storeFile(name: string, bytes: Buffer): Promise<string | null>
+}
+
 export type ClipboardHandlerOptions = {
+  /** Whether an invoke came from a window's own document; without it, no teammate view takes a paste. */
+  isHostWindowDocument?: (event: IpcMainInvokeEvent) => boolean
   /** This machine's chat attachment store, after starting its chat host; null when it can't. */
-  localChatAttachmentStore?: () => Promise<AgentSessionAttachmentStore | null>
+  localChatAttachmentStore?: () => Promise<LocalChatAttachmentFileStore | null>
 }
 
 async function saveClipboardImageBufferForTarget(
   buffer: Buffer,
   args: SaveClipboardImageAsTempFileArgs | undefined,
-  options: ClipboardHandlerOptions
+  options: ClipboardHandlerOptions,
+  fromWindow: boolean
 ): Promise<string> {
   assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
   const runtimeEnvironmentId = args?.runtimeEnvironmentId?.trim()
@@ -92,6 +98,7 @@ async function saveClipboardImageBufferForTarget(
       args.agentSessionAttachment,
       runtimeEnvironmentId,
       app.getPath('userData'),
+      fromWindow,
       buffer,
       named,
       translateMain
@@ -102,6 +109,7 @@ async function saveClipboardImageBufferForTarget(
     return saveClipboardImageBufferInRuntime(
       app.getPath('userData'),
       runtimeEnvironmentId,
+      fromWindow,
       buffer,
       args?.connectionId ?? null,
       named
@@ -110,9 +118,10 @@ async function saveClipboardImageBufferForTarget(
   // Local structured-chat sends claim store-owned pastes; only unclaimed images are swept. Other composers keep the paste folder.
   if (args?.forNativeChatDraft === true && args.forStructuredChat === true && !args.connectionId) {
     const store = await options.localChatAttachmentStore?.().catch(() => null)
-    if (store) {
-      // Each stored file has its own folder, so a kept name never collides.
-      return store.storeFile(named ?? agentSessionPastedImageName(Date.now(), randomUUID()), buffer)
+    const name = named ?? agentSessionPastedImageName(Date.now(), randomUUID())
+    const stored = store ? await store.storeFile(name, buffer) : null
+    if (stored !== null) {
+      return stored
     }
   }
   return saveClipboardImageBufferAsTempFile(buffer, args)
@@ -197,14 +206,19 @@ export function registerClipboardHandlers(
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
       const { eventImageBytes: _eventImageBytes, png: _png, ...target } = args ?? {}
+      const fromWindow = handlerOptions.isHostWindowDocument?.(event) ?? false
       return saveRequestedClipboardImage(args, (png) =>
-        saveClipboardImageBufferForTarget(png, target, handlerOptions)
+        saveClipboardImageBufferForTarget(png, target, handlerOptions, fromWindow)
       )
     }
   )
   ipc.handle('clipboard:savePastedTextAsFile', (event, args: SavePastedTextAsFileArgs) => {
     assertTrustedClipboardSender(event)
-    return savePastedTextAsFile(args, handlerOptions.localChatAttachmentStore)
+    return savePastedTextAsFile(
+      args,
+      handlerOptions.isHostWindowDocument?.(event) ?? false,
+      handlerOptions.localChatAttachmentStore
+    )
   })
   // Publish OS file references for Finder/Explorer paste.
   ipc.handle(

@@ -1,12 +1,21 @@
 // One item as its page shows it, read by uid (so any item opens, however old): the item, its newest
 // Activity page with older pages on demand, and each change after appended, never re-read whole. Re-read
-// with the route's other reads.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+// with the route's other reads. Opened from a list, the row it was tapped on is drawn until that read lands.
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import {
   botItemRefreshCursor,
   type BotItemShowRead
 } from '../../../../src/shared/bots/items/bot-item-schema'
+import { botItemEarlyQuestion } from '../../../../src/shared/bots/items/bot-item-question-view'
 import { mergeBotItemEvents } from '../../../../src/shared/bots/items/bot-item-merge'
 import { addBotItemViewReread } from '../../../../src/shared/bots/items/bot-item-view-rereads'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -16,22 +25,86 @@ export type PhoneBotItemView = {
   item: BotItem | null
   events: BotItemEvent[]
   hasEarlier: boolean
+  /** The last ask for older events failed; they still wait. */
+  earlierFailed: boolean
   /** The latest read failed; `item` is the last good read, if any. */
   failed: boolean
   /** The host doesn't have this item. */
   notFound: boolean
+  /** `item` is its list's row, and `events` only its question: its page isn't read yet. */
+  fromRow: boolean
+  /** Newest event on the item, read or not; null before anything is known of it. */
+  lastEventId: string | null
+  /** False for a row whose question is partly answered: only its page's events can tell which part. */
+  askKnown: boolean
   loadEarlier: () => void
   retry: () => void
 }
 
-type Loaded = { uid: string; item: BotItem; events: BotItemEvent[]; earlierCursor: string | null }
+type Loaded = {
+  uid: string
+  item: BotItem
+  events: BotItemEvent[]
+  earlierCursor: string | null
+  earlierFailed: boolean
+}
 
 const loadedFrom = (uid: string, page: BotItemShowRead): Loaded => ({
   uid,
   item: page.item,
   events: page.events,
-  earlierCursor: page.earlierCursor ?? null
+  earlierCursor: page.earlierCursor ?? null,
+  earlierFailed: false
 })
+
+const NO_EVENTS: BotItemEvent[] = []
+
+/** Pages read lately and ahead, by item key: a step or a reopen draws the whole page at once. */
+const RECENT_PAGES = 12
+const recent = new Map<string, Loaded>()
+
+function keepPage(itemKey: string, page: Loaded): void {
+  recent.delete(itemKey)
+  recent.set(itemKey, page)
+  for (const oldest of recent.keys()) {
+    if (recent.size <= RECENT_PAGES) {
+      break
+    }
+    recent.delete(oldest)
+  }
+}
+
+/** Every change to an item moves its version, so a kept page of the row's own version is still whole. */
+const keptPage = (itemKey: string, row: BotItem | null): Loaded | null => {
+  const page = recent.get(itemKey)
+  return page && row && page.item.version === row.version ? page : null
+}
+
+/** Reads the pages of the items one step away, so a step has one to draw; `client` is null until it may. */
+export function useReadBotItemsAhead(
+  client: RpcClient | null,
+  near: readonly string[],
+  keyOf: (row: BotItem) => string,
+  rowOf: (uid: string) => BotItem | null
+): void {
+  const read = useEffectEvent((from: RpcClient, uid: string) => {
+    const row = rowOf(uid)
+    const itemKey = row && keyOf(row)
+    if (itemKey && !keptPage(itemKey, row)) {
+      void readBotItem(from, uid, { newest: true }).then((page) => {
+        if (page.kind === 'read') {
+          keepPage(itemKey, loadedFrom(uid, page.value))
+        }
+      })
+    }
+  })
+  const uids = near.join('\n')
+  useEffect(() => {
+    if (client && uids) {
+      uids.split('\n').forEach((uid) => read(client, uid))
+    }
+  }, [client, uids])
+}
 
 let seed: { itemKey: string; page: BotItemShowRead } | null = null
 
@@ -45,16 +118,24 @@ export function usePhoneBotItemView({
   client,
   itemKey,
   uid,
-  reads
+  row,
+  reads,
+  isNew,
+  onRead
 }: {
   client: RpcClient | null
   /** One item on one host, which `rereadBotItemViews` re-reads by. */
   itemKey: string
   uid: string
+  /** The item as the list it opened from shows it; null when it opened from elsewhere. */
+  row: BotItem | null
   reads: number
+  isNew: (item: BotItem) => boolean
+  /** Called while the list marks the item new, with the item as of its newest activity read here. */
+  onRead: (item: BotItem) => void
 }): PhoneBotItemView {
   const [loaded, setLoaded] = useState<Loaded | null>(() =>
-    seed?.itemKey === itemKey ? loadedFrom(uid, seed.page) : null
+    seed?.itemKey === itemKey ? loadedFrom(uid, seed.page) : keptPage(itemKey, row)
   )
   const [failure, setFailure] = useState<{ uid: string; notFound: boolean } | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -67,7 +148,10 @@ export function usePhoneBotItemView({
   })
   useLayoutEffect(() => {
     current.current = loaded?.uid === uid ? loaded : null
-  }, [loaded, uid])
+    if (current.current) {
+      keepPage(itemKey, current.current)
+    }
+  }, [itemKey, loaded, uid])
 
   useEffect(() => {
     if (!client) {
@@ -146,10 +230,12 @@ export function usePhoneBotItemView({
     }
     void readBotItemEvents(client, uid, { newest: true, before }).then((page) => {
       if (page.kind !== 'read') {
-        // Only while the view is still on this item and cursor: another item's read owns its failure.
-        if (current.current?.uid === uid && current.current.earlierCursor === before) {
-          setFailure({ uid, notFound: page.notFound })
-        }
+        // Only while the view is still on this item and cursor: a later page owns its own failure.
+        setLoaded((prev) =>
+          prev?.uid === uid && prev.earlierCursor === before
+            ? { ...prev, earlierFailed: true }
+            : prev
+        )
         return
       }
       // A page asked for from a cursor the view has since moved past (a second ask, or a retry) is stale.
@@ -161,7 +247,8 @@ export function usePhoneBotItemView({
                 page.value.events.length > 0
                   ? mergeBotItemEvents(page.value.events, prev.events)
                   : prev.events,
-              earlierCursor: page.value.earlierCursor ?? null
+              earlierCursor: page.value.earlierCursor ?? null,
+              earlierFailed: false
             }
           : prev
       )
@@ -169,6 +256,12 @@ export function usePhoneBotItemView({
   }, [client, uid])
 
   const own = loaded?.uid === uid ? loaded : null
+  const unread = own && isNew(own.item) ? own.item : null
+  useEffect(() => {
+    if (unread) {
+      onRead(unread)
+    }
+  }, [unread, onRead])
   // The waiting question is read even when older than the loaded page (later comments can push it
   // back): earlier pages load until it shows.
   const waitingOn = own ? (own.item.waitingAsk ?? own.item.question?.eventId) : undefined
@@ -182,12 +275,18 @@ export function usePhoneBotItemView({
     // A retry reads again from the newest page, so it starts paging back again too.
   }, [waitingUnread, earlierCursor, loadEarlier, attempt])
   const failed = failure?.uid === uid ? failure : null
+  const notFound = failed?.notFound === true && own === null
+  const rowQuestion = useMemo(() => (row ? botItemEarlyQuestion(row) : null) ?? NO_EVENTS, [row])
   return {
-    item: own?.item ?? null,
-    events: own?.events ?? [],
+    item: own?.item ?? (notFound ? null : row),
+    events: own?.events ?? rowQuestion,
+    fromRow: own === null && row !== null && !notFound,
+    lastEventId: (own ? own.events.at(-1)?.id : row?.lastEventId) ?? null,
+    askKnown: own !== null || rowQuestion.length > 0,
     hasEarlier: Boolean(own?.earlierCursor),
+    earlierFailed: own?.earlierFailed ?? false,
     failed: failed !== null,
-    notFound: failed?.notFound === true && own === null,
+    notFound,
     loadEarlier,
     retry: () => setAttempt((value) => value + 1)
   }

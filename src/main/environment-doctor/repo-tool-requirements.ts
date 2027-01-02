@@ -1,6 +1,6 @@
-import { inspectPackageManagerSetupCandidate } from '../../shared/workspace-setup/setup-script-package-manager-suggestion'
+import { inspectPackageManagerSetupCandidate } from '#shared/workspace-setup/setup-script-package-manager-suggestion'
 
-export type RepoToolRequirement = {
+type RepoToolRequirement = {
   command: string
   /** Repo file that implies the tool, shown so the user can see why it is required. */
   reason: string

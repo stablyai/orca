@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { isCodexSubscriptionAuth } from '../credentials/codex-account-identity'
 import { readCodexAuthIdentity } from '../credentials/codex-auth-identity'
 
@@ -24,6 +24,21 @@ export function loginAuthChanged(
 ): boolean {
   // Compare credential bytes so metadata-only touches cannot prematurely end reauthentication.
   return initial !== undefined && current !== undefined && current !== null && current !== initial
+}
+
+// The browser may close after credentials are saved but before Codex finishes its callback.
+export function watchWindowsLoginAuth(authenticated: () => boolean, finish: () => void) {
+  let grace: ReturnType<typeof setTimeout> | undefined
+  const poll = setInterval(() => {
+    if (authenticated()) {
+      clearInterval(poll)
+      grace = setTimeout(finish, 5_000)
+    }
+  }, 500)
+  return () => {
+    clearInterval(poll)
+    clearTimeout(grace)
+  }
 }
 
 type CodexLoginCredentialCheck =
@@ -89,15 +104,16 @@ export async function resolveCodexLoginCloseError(args: {
         '[codex-accounts] Codex sign-in ended without valid credentials:',
         authCheck.kind === 'absent' ? authCheck.error : authCheck.kind
       )
-      return new Error(CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE)
+      return new HostCopyError('codexSignInClosedEarly')
     }
     // The CLI genuinely exited 0 and wrote auth.json, so let registration report the specific identity error.
     return null
   }
   const trimmedOutput = args.output.trim()
-  return new Error(
-    trimmedOutput
-      ? `Codex login failed: ${trimmedOutput}`
-      : `Codex login exited with code ${code ?? 'unknown'}.`
-  )
+  if (trimmedOutput) {
+    return new Error(`Codex login failed: ${trimmedOutput}`)
+  }
+  return code === null
+    ? new HostCopyError('codexLoginExitedWithoutCode')
+    : new HostCopyError('codexLoginExited', { code: String(code) })
 }

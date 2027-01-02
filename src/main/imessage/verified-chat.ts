@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { SelfChat } from './imessage-state'
-import { canonicalEmail, canonicalPeer } from '../../shared/imessage-address'
+import { canonicalEmail, canonicalPeer } from '#shared/imessage-address'
 
 export function verifyChat(db: DatabaseSync, target: SelfChat): number {
   const { address, accountId, chatGuid } = target

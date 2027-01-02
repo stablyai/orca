@@ -2,6 +2,7 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { createLazyRuntimeBrowserEngineSessionTabsReader } from '../../browser/installation/runtime-browser-commands-factory'
@@ -17,12 +18,11 @@ import { titledSessionTabs } from '../../session-lifecycle/projection/titled-ses
 import type { HeldTabLists } from './held-tab-lists'
 import { listedBrowserTabsByPageId } from './listed-browser-tabs'
 import { MobileTabAgentStatus } from './mobile-tab-agent-status'
-import { pruneTabGroupLayout } from './pruned-tab-group-layout'
 import {
   collectReturnedSessionTabIds,
   sanitizeMobileSessionTabGroups
 } from './returned-session-tab-groups'
-import type { SessionTabListsDeps } from './session-tab-lists-contract'
+import type { SessionTabLists, SessionTabListsDeps } from './session-tab-lists-contract'
 import type { SessionTabsFrameCacheInputs } from './session-tabs-inventory-frame-coalescer'
 import type { SessionTitlePublishers } from './session-title-publisher'
 
@@ -30,6 +30,8 @@ type ProjectionSources = {
   readonly lists: HeldTabLists
   readonly titles: SessionTitlePublishers
   readonly theme: HostMobileTerminalTheme
+  /** Where a finished tab icon republishes. */
+  readonly tabs: Pick<SessionTabLists, 'touchSessionTabList'>
   captureMainOwnership(): (worktreeId: string) => boolean
 }
 
@@ -94,8 +96,9 @@ export class SessionTabProjection {
     return {
       ...this.providerRowReaders(),
       ...this.terminalReaders(ptyLookup),
+      withLimitSwitch: agents.agentTransitions.withLimitSwitch,
       getRendererStatus: (paneKey) => agents.paneAgentStatuses.windowStatus(paneKey),
-      tabs: records.tabs,
+      tabs: records.windowTabs,
       leaves: records.leaves,
       ptysById: records.ptysById,
       getLeafKey: (tabId, leafId) => records.getLeafKey(tabId, leafId),
@@ -105,6 +108,7 @@ export class SessionTabProjection {
         listedBrowserTabsByPageId(this.deps, worktreeId, engineTabs),
       isRendererOwnedMobileBrowserTab: (...row) =>
         browser.mobileBrowserTabs.isRendererOwned(...row),
+      withShownQuestion: (...pane) => agents.askedPrompts.overStatus(...pane),
       paneResumeRetired: (paneKey) => endedByUser(agents.readPaneAgentIdentity(paneKey)),
       sanitizeGroups: sanitizeMobileSessionTabGroups,
       pruneGroupLayout: pruneTabGroupLayout,
@@ -117,10 +121,10 @@ export class SessionTabProjection {
     rows: RuntimeMobileSessionTabsSnapshot,
     projectionHost?: RuntimeMobileSessionProjectionHost
   ): RuntimeMobileSessionTabsResult {
-    const { store, service } = this.deps.host
+    const { store } = this.deps.host
     return titledSessionTabs(
       store,
-      inlineRuntimeBrowserTabFavicons(service, rows),
+      inlineRuntimeBrowserTabFavicons(this.sources.tabs, rows),
       this.savedWorkspaceTabs(rows.worktree),
       () => projectionHost ?? this.captureHost()
     )

@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi, type TestContext } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { providerSpawnAbsence } from '../../provider-process/provider-executable-missing'
+import { copyCodexLoginLink } from '../../codex-accounts/login/codex-copy-login'
+import { signInReason } from '../../telemetry/sign-in-failure'
+import { runCodexAppServerSession } from './codex-app-server-session'
 import {
   runCodexHookTrustGrantSession,
   type CodexHookTrustGrantRequest
@@ -150,6 +154,82 @@ const MANAGED_COMMAND = "/bin/sh '/tmp/orca/codex-hook.sh'"
 function managedHook(key: string, trustStatus = 'untrusted'): StubHook {
   return { key, command: MANAGED_COMMAND, currentHash: `sha256:hash-of-${key}`, trustStatus }
 }
+
+it('recognizes a Windows bare command without blaming a missing working folder or another program', () => {
+  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const error = { code: 'ENOENT', path: 'C:\\WINDOWS\\System32\\CoDeX.EXE' }
+  const root = mkdtempSync(join(tmpdir(), 'codex-cwd-'))
+  tempRoots.push(root)
+  const missing = join(root, 'missing')
+  expect(providerSpawnAbsence(error, 'codex')).toBe('executable')
+  expect(providerSpawnAbsence(error, 'codex', missing)).toBe('launchFolder')
+  const folderError = Object.assign(new Error('spawn codex ENOENT'), error, {
+    providerLaunchFolderMissing: true
+  })
+  expect(providerSpawnAbsence(folderError, 'codex')).toBe('launchFolder')
+  expect(providerSpawnAbsence(error, 'node')).toBeNull()
+  expect(providerSpawnAbsence(error, 'D:\\bin\\codex.exe')).toBeNull()
+  expect(providerSpawnAbsence({ ...error, path: 'C:\\bin\\codex.txt' }, 'codex')).toBeNull()
+  const program = join(root, 'codex.exe')
+  writeFileSync(program, '')
+  expect(providerSpawnAbsence({ ...error, path: program }, 'codex', program)).toBeNull()
+  platform.mockReturnValue('linux')
+  expect(providerSpawnAbsence(error, 'codex')).toBeNull()
+})
+
+it.each(['absolute path', 'Windows bare name'])(
+  'reports a missing login program even if the pipe closes first (%s)',
+  async (target) => {
+    const home = mkdtempSync(join(tmpdir(), 'codex-missing-'))
+    tempRoots.push(home)
+    if (target === 'Windows bare name') {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    }
+    const failure = await copyCodexLoginLink({
+      command: target === 'Windows bare name' ? basename(home) : join(home, 'missing'),
+      hostEnv: { CODEX_HOME: home },
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {}
+    }).catch((error: unknown) => error)
+    expect(failure).toMatchObject({ message: 'Codex CLI not found.' })
+    expect(signInReason(failure)).toBe('cli_missing')
+  }
+)
+
+it('leaves a Windows Codex that is only a codex.ps1 to the sign-in console', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'codex-ps1-'))
+  tempRoots.push(home)
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  const signIn = () =>
+    copyCodexLoginLink({
+      command: 'codex',
+      hostEnv: { CODEX_HOME: home, PATH: home },
+      wsl: null,
+      timeoutMs: 5000,
+      cancellation: { isCancelled: () => false, setSpawnedCancel: () => {} },
+      authenticated: () => false,
+      onAuthUrl: () => {},
+      openAuthUrl: () => {}
+    })
+  await expect(signIn()).rejects.toThrow('Codex CLI not found.')
+  writeFileSync(join(home, 'codex.ps1'), '')
+  await expect(signIn()).resolves.toBe('console')
+})
+
+it('keeps the startup diagnostic when the server exits before initialization', async () => {
+  const { request } = createStubRequest({
+    scenario: 'transient-stderr',
+    hooks: [],
+    expectedTrustKeys: [],
+    managedCommand: MANAGED_COMMAND
+  })
+  await expect(runCodexAppServerSession(request.invocation, async () => {})).rejects.toThrow(
+    'config loader: unexpected argument in value'
+  )
+})
 
 describe('runCodexHookTrustGrantSession', () => {
   it('rejects duplicate normalized aliases that conceal a missing expected key', async () => {

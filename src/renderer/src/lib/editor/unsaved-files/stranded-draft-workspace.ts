@@ -1,15 +1,15 @@
 import type { AppState } from '@/store/types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { buildValidWorktreeIdsForSessionHydration } from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId, splitWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
+import { buildValidWorktreeIdsForSessionHydration } from '#shared/worktree/catalog/degraded-repo-worktree-validity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import {
   awaitsListing,
   isOfferedInNotice
@@ -20,23 +20,27 @@ import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-se
 import { isLiveEnvironment } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { isHostCatalogIdentityCurrent } from '@/store/host-catalog/host-catalog-fence'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isKeptWorktree } from '@/store/slices/worktrees/listing/kept-worktree-ids-by-host'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
 import {
   currentWindowKey,
+  isCurrentTabWindowWorkspace,
   isWorkspaceOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
-import type { WindowOwnershipSnapshot } from '../../../../../shared/window-ownership/window-claims'
+import type { WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isOnlyInThisWindow } from '@/store/slices/editor/hydration/moved-project-edits'
 import { recoveredDraftPlace, siblingOfGoneWorkspace } from './gone-workspace-drafts'
 import {
   isDisconnectedRuntimeHostState,
   runtimeHostConnectionStateForEntry
 } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import type { RuntimeHostConnectionState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
@@ -82,7 +86,9 @@ export function strandedDraftWorkspace(
         ? !isRemovedServer(state, environmentId) &&
           (!isRuntimeConnected(state, environmentId) ||
             !serverListsConfirmAbsence(state, worktreeId, draftHostId))
-        : isFloating || !startupListsConfirm(state, worktreeId) || validWorktrees().has(worktreeId)
+        : isFloating ||
+          !startupListsConfirm(state, worktreeId) ||
+          (!isKeptWorktree(state, worktreeId) && validWorktrees().has(worktreeId))
     if (mayExist) {
       return 'wait'
     }
@@ -107,7 +113,9 @@ export function strandedDraftWorkspace(
     return 'wait'
   }
   // Its window recovers it; main refuses a tab from this one.
-  return isWorkspaceOwnedByThisWindow(worktreeId, host.id)
+  // A popped-out group's window owns no workspace, yet only it has the text of its closed tab.
+  return isWorkspaceOwnedByThisWindow(worktreeId, host.id) ||
+    (isOnlyInThisWindow(draft) && isCurrentTabWindowWorkspace(worktreeId, host.id))
     ? { worktreeId, executionHostId: host.id }
     : 'wait'
 }
@@ -144,7 +152,12 @@ export function isServerOff(state: AppState, environmentId: string): boolean {
   const environment = runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
   if (environment && isWslHostRuntimeEnvironment(environment)) {
     const hostState = state.wslHostStatuses[environmentId]?.state
-    return hostState === 'distro-stopped' || hostState === 'failed'
+    // With WSL hosts off, nothing connects a host the user has not.
+    return (
+      hostState === 'distro-stopped' ||
+      hostState === 'failed' ||
+      selectWslHostAwaitingUserConnect(state, environmentId)
+    )
   }
   return isDisconnectedRuntimeHostState(serverConnectionState(state, environmentId))
 }
@@ -165,7 +178,8 @@ export function reopenPlaces(
   return [
     ...(sibling && isReachable(state, sibling.executionHostId) ? [sibling] : []),
     ...(state.activeWorktreeId &&
-    state.activeWorktreeId !== sibling?.worktreeId &&
+    (state.activeWorktreeId !== sibling?.worktreeId ||
+      (activeHostId ?? sibling.executionHostId) !== sibling.executionHostId) &&
     isReachable(state, activeHostId)
       ? (['active'] as const)
       : [])

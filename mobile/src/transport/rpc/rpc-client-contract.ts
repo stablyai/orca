@@ -26,6 +26,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   onInbound?: (listener: () => void) => () => void
   // Optional logical authority epoch for scoping cached work across migrateTo; physical clients need no counter.
   getGeneration?: () => number
+  /** Canonical paired-host / execution-host cache scope this client targets. */
+  getHostScope?: () => string | undefined
   // Logical clients name the path they use and the one they are dialing; physical clients have one path.
   getActivePath?: () => MobileConnectionPath
   getPendingPath?: () => MobileConnectionPath | null
@@ -37,6 +39,8 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   isShellHostStatusComplete?: () => boolean
   /** False when this transport would refuse an `envelope`; absent means it carries one. */
   carriesRpcEnvelope?: () => boolean
+  /** Older web shells may forward RPC envelopes but drop the peer on navigation. */
+  supportsWorkspacePeerRoutes?: () => boolean
   /** Current E2EE v2 session transcript hash when authenticated over v2; null on legacy or before ready. */
   getTranscriptHashB64?: () => string | null
   /** True when the current physical socket authenticated with an Ed25519 device key. */

@@ -3,7 +3,7 @@ import {
   AGENT_SESSION_FAILURE_COPY as COPY,
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues
-} from '../../../../../shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 
 export const PROVIDER_FAILURE_PIECES = {
   permissionCheckUnavailable: (values) =>
@@ -24,6 +24,18 @@ export const PROVIDER_FAILURE_PIECES = {
     translate(
       'components.native-chat.failureWords.providerSafetyStopped',
       COPY.providerSafetyStopped,
+      values
+    ),
+  providerSafetyStoppedInChat: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerSafetyStoppedInChat',
+      COPY.providerSafetyStoppedInChat,
+      values
+    ),
+  providerSafetyStoppedInGroup: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerSafetyStoppedInGroup',
+      COPY.providerSafetyStoppedInGroup,
       values
     ),
   providerResponseFailed: (values) =>

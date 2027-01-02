@@ -1,6 +1,6 @@
 import { isLazyChunkLoadError, loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { activateAiVaultStructuredSession } from './activate-ai-vault-structured-session'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
 import { watchChatOpenIntent } from './chat-open-intent'
 

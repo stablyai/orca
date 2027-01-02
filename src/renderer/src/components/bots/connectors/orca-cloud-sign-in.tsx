@@ -9,7 +9,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
 
@@ -81,7 +81,9 @@ export function OrcaCloudSignInButton({
 }
 
 /** "<what> connects through Orca Cloud. Sign in to Orca to continue." */
-export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'discord'): string {
+export function orcaCloudSignInReason(
+  what: 'slack' | 'github' | 'linear' | 'discord' | 'teams'
+): string {
   switch (what) {
     case 'slack':
       return translate(
@@ -102,6 +104,11 @@ export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'dis
       return translate(
         'bots.cloudSignIn.discord',
         'Discord connects through Orca Cloud. Sign in to Orca to continue.'
+      )
+    case 'teams':
+      return translate(
+        'bots.cloudSignIn.teams',
+        'Microsoft Teams connects through Orca Cloud. Sign in to Orca to continue.'
       )
   }
 }

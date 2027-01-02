@@ -155,6 +155,7 @@ export type PluginMarketplaceHostInstallPreview = {
 }
 
 export type PluginsApi = {
+  readonly backendOwned?: boolean
   list: () => Promise<PluginHostListEntry[]>
   listLanguagePacks: () => Promise<PluginLanguagePackRegistration[]>
   listThemes: () => Promise<PluginThemeRegistration[]>
@@ -242,7 +243,7 @@ export type PluginsApi = {
   installMarketplacePlugin: (
     preview: Pick<
       PluginMarketplaceHostInstallPreview,
-      'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
+      'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit' | 'source'
     > & {
       enableIfData?: true
       /** The preview's consentFingerprint; with it, main approves only those exact bytes. */

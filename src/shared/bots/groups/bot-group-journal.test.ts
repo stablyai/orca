@@ -7,13 +7,14 @@ import type {
 import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import { createBotGroupJournalIndexer, indexBotGroupJournal } from './bot-group-journal'
+import { structuredAgentTurnAnchors } from '../../native-chat/transcript/turns/native-chat-turn-membership'
 import {
   botGroupAnsweredOperation,
   botGroupLatestOperation,
   botGroupTurnContinued,
-  botGroupTurnOpenedBy,
   botGroupTurnOperation
 } from './bot-group-turn-operations'
+import { botGroupSendOperation, indexTurnTakeovers } from './bot-group-turn-takeovers'
 
 /** One turn `open` started, with `steer` joining it before a tool call and the room reply. */
 function steeredTurn() {
@@ -70,6 +71,28 @@ function steeredTurn() {
   }
   return { turnItemId, opener, turn, steer, tool, reply, snapshot }
 }
+
+it('draws an agent switch with the first room turn after it, and no other', () => {
+  const { opener, turn, steer, tool, reply, snapshot } = steeredTurn()
+  const agentSwitch: AgentJournalRenderItem = {
+    itemId: 'switch',
+    sequence: 0,
+    revision: 1,
+    observedAt: 0,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'status',
+      presentation: 'harness-switched',
+      text: 'Switched from Claude to Codex',
+      harnessSwitch: { fromAgent: 'claude', toAgent: 'codex' }
+    }
+  }
+  const later = { ...turn, itemId: 'turn-2', sequence: 6, turnScope: undefined }
+  const items = [agentSwitch, ...snapshot.items, later]
+  const read = indexBotGroupJournal({ ...snapshot, items })
+  expect(read('open')).toEqual([agentSwitch, opener, turn, steer, tool, reply])
+  expect(read('steer')).toEqual([turn])
+})
 
 it('keeps the reply under the operation that opened the turn when another wake steers into it', () => {
   const { turnItemId, opener, turn, steer, tool, reply, snapshot } = steeredTurn()
@@ -162,6 +185,175 @@ it('reads a message sent mid-turn from the turn it opened, not the turn it sits 
   expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
 })
 
+it('does not borrow another running turn for a follow-up until it is settled', () => {
+  const first = agentJournalSubmissionKey('first')
+  const second = agentJournalSubmissionKey('second')
+  const row = (
+    itemId: string,
+    sequence: number,
+    turnItemId: string,
+    body: AgentJournalRenderItem['body']
+  ): AgentJournalRenderItem => ({
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    turnScope: { kind: 'turn', turnItemId },
+    body
+  })
+  const running = (
+    turnId: string,
+    userItemId: string,
+    startedAt: number
+  ): AgentJournalRenderItem['body'] => ({
+    kind: 'turn',
+    turnId,
+    state: 'running',
+    userItemId,
+    startedAt
+  })
+  const firstItems: AgentJournalRenderItem[] = [
+    row(first, 1, 'turn-1', said('user', 'First prompt')),
+    row('turn-1', 2, 'turn-1', running('1', first, 1000)),
+    row('tool-1', 3, 'turn-1', { kind: 'tool-call', name: 'Read', input: {}, state: 'running' }),
+    row(second, 4, 'turn-1', said('user', 'Second prompt'))
+  ]
+  const submissions: AgentJournalSubmission[] = [
+    {
+      clientMessageId: 'first',
+      fence: 1,
+      payloadFingerprint: 'first',
+      dispatchState: 'accepted',
+      providerItemId: null,
+      reason: null,
+      submittedAt: 1000,
+      resolvedAt: 1001,
+      answeredInTurn: { turnItemId: 'turn-1', via: 'start' }
+    },
+    {
+      clientMessageId: 'second',
+      fence: 1,
+      payloadFingerprint: 'second',
+      dispatchState: 'pending',
+      providerItemId: null,
+      reason: null,
+      submittedAt: 1500,
+      resolvedAt: null
+    }
+  ]
+
+  const indexBefore = createBotGroupJournalIndexer()({ items: firstItems, submissions }, [
+    'first',
+    'second'
+  ])
+  expect(indexBefore.readOperation('first').turnId).toBe('turn-1')
+  expect(indexBefore.readOperation('second').turnId).toBeUndefined()
+  expect(indexBefore.readTurn('second')).toEqual({ items: [] })
+  expect(indexBefore('first').map((item) => item.itemId)).toEqual([
+    first,
+    'turn-1',
+    'tool-1',
+    second
+  ])
+  expect(indexBefore('second')).toEqual([])
+
+  const secondItems: AgentJournalRenderItem[] = [
+    ...firstItems,
+    row('turn-2', 5, 'turn-2', running('2', second, 2000)),
+    row('reply-2', 6, 'turn-2', said('assistant', 'Second reply'))
+  ]
+  const indexAfter = createBotGroupJournalIndexer()({ items: secondItems, submissions }, [
+    'first',
+    'second'
+  ])
+  expect(indexAfter.readOperation('second').turnId).toBe('turn-2')
+  expect(indexAfter.readTurn('second').items.map((item) => item.itemId)).toEqual([
+    'turn-2',
+    'reply-2'
+  ])
+
+  const stoppedItems = firstItems.map((item) =>
+    item.itemId === 'turn-1' ? { ...item, body: ended('1', first) } : item
+  )
+  const stopped = createBotGroupJournalIndexer()(
+    {
+      items: stoppedItems,
+      submissions: [
+        submissions[0]!,
+        { ...submissions[1]!, dispatchState: 'accepted', notAnswered: 'stop', resolvedAt: 1600 }
+      ]
+    },
+    ['first', 'second']
+  )
+  expect(stopped.readOperation('second').turnId).toBe('turn-1')
+  expect(stopped('second')).toEqual(stoppedItems)
+})
+
+it('resolves provider-anchored turns and keeps unanchored turnScope fallbacks intact', () => {
+  const row = (
+    itemId: string,
+    sequence: number,
+    turnItemId: string,
+    body: AgentJournalRenderItem['body']
+  ): AgentJournalRenderItem => ({
+    itemId,
+    sequence,
+    revision: 1,
+    observedAt: sequence,
+    turnScope: { kind: 'turn', turnItemId },
+    body
+  })
+  const submission = (
+    clientMessageId: string,
+    providerItemId: string | null = null
+  ): AgentJournalSubmission => ({
+    clientMessageId,
+    fence: 1,
+    payloadFingerprint: clientMessageId,
+    dispatchState: 'accepted',
+    providerItemId,
+    reason: null,
+    submittedAt: 1,
+    resolvedAt: 2
+  })
+
+  // Provider-anchored opener sitting in its own turn resolves directly via providerItemId.
+  const ownProviderTurn = createBotGroupJournalIndexer()(
+    {
+      items: [
+        row('prov-own', 1, 'turn-own', said('user', 'Own provider turn')),
+        row('turn-own', 2, 'turn-own', ended('own', 'prov-own')),
+        row('reply-own', 3, 'turn-own', said('assistant', 'Own provider answer'))
+      ],
+      submissions: [submission('own-op', 'prov-own')]
+    },
+    ['own-op']
+  )
+  expect(ownProviderTurn.readOperation('own-op').turnId).toBe('turn-own')
+  expect(botGroupCompletedText(ownProviderTurn('own-op'))).toBe('Own provider answer')
+
+  // When a turn record is unloaded (no anchor for rowTurn), rowTurn still resolves unless the prompt opened a loaded turn.
+  const pagedKey = agentJournalSubmissionKey('paged')
+  const movedKey = agentJournalSubmissionKey('moved')
+  const unanchored = createBotGroupJournalIndexer()(
+    {
+      items: [
+        row(pagedKey, 1, 'turn-old', said('user', 'Earlier')),
+        row('reply-old', 2, 'turn-old', said('assistant', 'Still here')),
+        row(movedKey, 3, 'turn-old', said('user', 'Opened newer')),
+        row('turn-new', 4, 'turn-new', ended('new', movedKey)),
+        row('reply-new', 5, 'turn-new', said('assistant', 'Newer answer'))
+      ],
+      submissions: []
+    },
+    ['paged', 'moved']
+  )
+  expect(unanchored.readOperation('paged').turnId).toBe('turn-old')
+  expect(unanchored('paged').map((item) => item.itemId)).toEqual([pagedKey, 'reply-old', movedKey])
+  expect(unanchored.readOperation('moved').turnId).toBe('turn-new')
+  expect(botGroupCompletedText(unanchored('moved'))).toBe('Newer answer')
+})
+
 it("gives a cut answer the turns Orca's own continue carries it on in", () => {
   const chain = botGroupTurnChain(['room', 'continue-1', 'continue-2', 'next'])
   const continued = new Set(['continue-1', 'continue-2'])
@@ -237,11 +429,12 @@ it('finds the turn an operation opened, whichever way its send names it', () => 
     shared: 'turn-3',
     'taken-back': 'turn-4'
   }
+  const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+  const { openers } = indexTurnTakeovers(snapshot, anchors, undefined, true)
+  expect([...openers].map(([turn, send]) => [botGroupSendOperation(send), turn])).toEqual(
+    Object.entries(opened)
+  )
   for (const [operationId, turnItemId] of Object.entries(opened)) {
-    expect(botGroupTurnOpenedBy(snapshot, operationId)?.itemId).toBe(turnItemId)
     expect(botGroupTurnOperation(snapshot, turnItemId)).toBe(operationId)
-  }
-  for (const operationId of ['card-send', 'steer', 'shared-steer', 'unknown']) {
-    expect(botGroupTurnOpenedBy(snapshot, operationId)).toBeUndefined()
   }
 })

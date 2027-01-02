@@ -2,8 +2,8 @@ import { linkBrowserExtensionsToRouteSession } from './profile-sessions/browser-
 import { browserExtensionSourceProfileId } from './profile-sessions/browser-extension-route-profiles'
 import { app, ipcMain, webContents } from 'electron'
 import { isHiddenHelperContents } from '../hidden-helper-window'
-import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '../../../shared/browser/extensions/browser-extension-types'
-import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '../../../shared/browser/extensions/browser-extension-webstore'
+import { BROWSER_EXTENSIONS_CHANGED_CHANNEL } from '#shared/browser/extensions/browser-extension-types'
+import { BROWSER_EXTENSION_WEB_STORE_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import {
   installBrowserExtensionApiHost,
   getBrowserExtensionProfileIdForSession
@@ -11,6 +11,7 @@ import {
 import { setBrowserExtensionActiveTabsReader } from './api-runtime/browser-extension-contexts'
 import {
   clearBrowserExtensionStartupDeferred,
+  getConfiguredBrowserExtensionSupport,
   isBrowserExtensionSupportEnabled,
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
@@ -154,11 +155,17 @@ async function attachExtensionsToOpenPage(
  * The extensions setting changed while Orca runs. Off unloads every profile's extensions and
  * keeps their data; on loads them into each profile that has a page open.
  */
-export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
+export function switchBrowserExtensionSupport(
+  enabled: boolean,
+  stillCurrent?: () => boolean
+): Promise<void> {
   // Why chained: an unload still in flight must finish before a load reuses the same sessions.
   switching = switching
     .then(async () => {
-      if (enabled === isBrowserExtensionSupportEnabled()) {
+      if (stillCurrent && !stillCurrent()) {
+        return
+      }
+      if (enabled === getConfiguredBrowserExtensionSupport()) {
         if (enabled && !initialized) {
           ensureBrowserExtensionSupportLoaded({
             savedBrowserTabs: takePendingSavedBrowserTabs() ?? undefined
@@ -222,10 +229,10 @@ function installBrowserExtensionSupport(): void {
     (profileId) =>
       browserSessionRegistry.getProfile(browserExtensionSourceProfileId(profileId)) !== null
   )
-  setBrowserExtensionGrantedPermissionsLookup((extension, session) => {
+  setBrowserExtensionGrantedPermissionsLookup((extension, session, perRequest) => {
     const profileId = getBrowserExtensionProfileIdForSession(session)
     return profileId
-      ? readBrowserExtensionProfileGrants(profileId, extension.id).grantedPermissions
+      ? readBrowserExtensionProfileGrants(profileId, extension.id, perRequest).grantedPermissions
       : []
   })
   setBrowserExtensionNamespaceLoader(async () => {

@@ -1,14 +1,17 @@
 import type {
   GitStageWorktreeScope,
   GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import {
   normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
-import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
-import type { BulkDiscardReply } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
+import {
+  keepDiscardDirectoryMarker,
+  type BulkDiscardReply
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 export class RuntimeGitStagingCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -82,8 +85,14 @@ export class RuntimeGitStagingCommands {
       const result = await provider.discardStagedChanges(target.worktree.path, relativeStagedPaths)
       return { ok: true, discardedStaged: true, ...result }
     }
-    const relativePaths = filePaths.map((path) => normalizeRuntimeGitRelativePath(path, target))
-    const { refused } = await provider.bulkDiscardChanges(target.worktree.path, relativePaths)
+    const relativePaths = filePaths.map((path) =>
+      keepDiscardDirectoryMarker(path, normalizeRuntimeGitRelativePath(path, target))
+    )
+    const { refused } = await provider.bulkDiscardChanges(
+      target.worktree.path,
+      relativePaths,
+      await this.host.getOtherProjectsInside?.(target.worktree)
+    )
     return {
       ok: true,
       refused: refused.map(({ path, reason }) => ({
@@ -95,8 +104,15 @@ export class RuntimeGitStagingCommands {
 
   async discardRuntimeGitPath(worktreeSelector: string, filePath: string): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeGitRelativePath(filePath, target)
-    await requireRuntimeGitProvider(target).discardChanges(target.worktree.path, relativePath)
+    const relativePath = keepDiscardDirectoryMarker(
+      filePath,
+      normalizeRuntimeGitRelativePath(filePath, target)
+    )
+    await requireRuntimeGitProvider(target).discardChanges(
+      target.worktree.path,
+      relativePath,
+      await this.host.getOtherProjectsInside?.(target.worktree)
+    )
     return { ok: true }
   }
 }

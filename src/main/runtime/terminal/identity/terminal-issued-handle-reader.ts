@@ -1,6 +1,5 @@
 import type { PtyIncarnationHandleRecord, TerminalHandleRecord } from './terminal-handle-records'
 import type { AgentSenderHandleReads } from '../../agent-senders/runtime-agent-sender-associations'
-import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { runtimeLeafKey } from '../records/runtime-leaf-record-projection'
 import type {
   RuntimeLeafRecord,
@@ -19,6 +18,21 @@ type IssuedHandleSource = {
   mainSurfacesRevision?: () => unknown
 }
 
+const surfaceRevisions = new WeakMap<object, object>()
+
+/** Stands in for a surfaces object: holding an old one keeps its map's undo history alive. */
+function surfacesRevision(surfaces: object | undefined): object | undefined {
+  if (!surfaces) {
+    return undefined
+  }
+  let revision = surfaceRevisions.get(surfaces)
+  if (!revision) {
+    revision = {}
+    surfaceRevisions.set(surfaces, revision)
+  }
+  return revision
+}
+
 export function readIssuedTerminalHandlesFromIdentity(
   getIdentity: () => {
     readonly leafHandles: ReadonlyMap<string, string>
@@ -31,7 +45,7 @@ export function readIssuedTerminalHandlesFromIdentity(
     readonly bindingRevision: number
   },
   runtimeId: () => string,
-  runtime: object
+  mainSurfaces: () => object | undefined
 ): AgentSenderHandleReads & { terminalBindingRevision(): number } {
   const reads = readIssuedTerminalHandles({
     leafHandle: (leaf) => getIdentity().leafHandles.get(runtimeLeafKey(leaf.tabId, leaf.leafId)),
@@ -42,7 +56,7 @@ export function readIssuedTerminalHandlesFromIdentity(
     runtimeId,
     rendererGraphEpoch: () => getIdentity().rendererGraphEpoch,
     revision: () => getIdentity().revision,
-    mainSurfacesRevision: () => startedMainTerminalSurfaces(runtime)?.surfaces()
+    mainSurfacesRevision: () => surfacesRevision(mainSurfaces())
   })
   return { ...reads, terminalBindingRevision: () => getIdentity().bindingRevision }
 }
@@ -58,8 +72,8 @@ export function readIssuedTerminalHandles(source: IssuedHandleSource): AgentSend
       if (
         existing &&
         record?.rendererGraphEpoch === source.rendererGraphEpoch() &&
-        record.ptyId === leaf.ptyId &&
-        record.ptyGeneration === leaf.ptyGeneration
+        (record.ptyId === leaf.ptyId || !leaf.ptyId) &&
+        (record.ptyGeneration === leaf.ptyGeneration || !leaf.ptyId)
       ) {
         return existing
       }

@@ -7,13 +7,10 @@ import {
   type BotRequestRecord
 } from '../../../../../bots/requests/bot-request-view'
 import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
-import {
-  botRequestCardBody,
-  type BotRequestCard
-} from '../../../../../../shared/bots/requests/bot-request-card'
+import { botRequestCardBody, type BotRequestCard } from '#shared/bots/requests/bot-request-card'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { toOtherChat, type ActingSender, type ReceivingBot } from './bot-recipient'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export function ownerChatCard(
   acting: ActingSender,

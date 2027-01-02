@@ -1,22 +1,19 @@
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 // Stream and final frames have different UUIDs; reconcile by message.id and block order to avoid duplicate rows.
 
-export type ClaudeStreamedTextDelta = {
+type ClaudeStreamedTextDelta = {
   identity: AgentJournalItemIdentity
   text: string
   /** Carry producer scope with deltas because checkpoint writes have no envelope. */
   parentToolUseId: string | null
-  /** Host time of block start, or first delta if absent; text may arrive seconds later. */
-  startedAt: number
 }
 
-export type StreamedBlock = {
+type StreamedBlock = {
   /** Absent when another message carries the block's message id: the final keeps its own row. */
   identity?: AgentJournalItemIdentity
-  startedAt: number
   index: number
   /** The streamed row its final frame retires (see `reconcile`). */
   retired?: AgentJournalItemIdentity
@@ -45,7 +42,7 @@ type StreamedMessage = {
 }
 
 export type ClaudeStreamedBlockRegistry = {
-  observe: (frame: Record<string, unknown>, observedAt: number) => ClaudeStreamedTextDelta | null
+  observe: (frame: Record<string, unknown>) => ClaudeStreamedTextDelta | null
   reconcile: (frame: {
     sessionId: string
     parentToolUseId: string | null
@@ -119,8 +116,7 @@ export function createClaudeStreamedBlockRegistry(
     streamed: StreamedMessage,
     sessionId: string,
     index: number,
-    uuid: string,
-    startedAt: number
+    uuid: string
   ): OpenBlock => {
     const identity: AgentJournalItemIdentity = {
       provider: 'claude',
@@ -130,7 +126,7 @@ export function createClaudeStreamedBlockRegistry(
           ? claudeSourceBlockId(streamed.messageId, index)
           : uuid
     }
-    const block = { identity, startedAt, index, awaited: false, blank: '' }
+    const block = { identity, index, awaited: false, blank: '' }
     streamed.blocks.set(index, block)
     return block
   }
@@ -154,7 +150,7 @@ export function createClaudeStreamedBlockRegistry(
   }
 
   return {
-    observe: (frame, observedAt) => {
+    observe: (frame) => {
       const event = claudeRecord(frame.event)
       const sessionId = claudeText(frame.session_id)
       const uuid = claudeText(frame.uuid)
@@ -195,11 +191,9 @@ export function createClaudeStreamedBlockRegistry(
           return null
         }
         const streamed = messageFor(scope, frame)
-        const started = mint(streamed, sessionId, index, uuid, observedAt)
+        const started = mint(streamed, sessionId, index, uuid)
         const text = shownText(streamed, started, claudeText(block[blockType]) ?? '')
-        return text
-          ? { identity: started.identity, startedAt: started.startedAt, text, parentToolUseId }
-          : null
+        return text ? { identity: started.identity, text, parentToolUseId } : null
       }
       if (event.type !== 'content_block_delta') {
         return null
@@ -210,12 +204,9 @@ export function createClaudeStreamedBlockRegistry(
         return null
       }
       const streamed = messageFor(scope, frame)
-      const started =
-        streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid, observedAt)
+      const started = streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid)
       const shown = shownText(streamed, started, text)
-      return shown
-        ? { identity: started.identity, startedAt: started.startedAt, text: shown, parentToolUseId }
-        : null
+      return shown ? { identity: started.identity, text: shown, parentToolUseId } : null
     },
     reconcile: (frame) => {
       const scope = scopeKey(frame.sessionId, frame.parentToolUseId)
@@ -234,8 +225,8 @@ export function createClaudeStreamedBlockRegistry(
       const shifted = streamed.awaitingFinal.shift() ?? null
       let block: StreamedBlock | null = shifted
       if (shifted && frame.messageId && (continued || streamed.reused)) {
-        const { startedAt, index } = shifted
-        block = { startedAt, index, retired: shifted.identity }
+        const { index } = shifted
+        block = { index, retired: shifted.identity }
         if (continued && claimSourceBlock(frame.messageId, index)) {
           block.identity = {
             provider: 'claude',

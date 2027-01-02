@@ -4,7 +4,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { parseEmulatorUrl } from '../../../../../shared/emulator/emulator-url'
+import { parseEmulatorUrl } from '#shared/emulator/emulator-url'
 import {
   clearRecentEmulatorUrls,
   readRecentEmulatorUrls,
@@ -21,6 +21,7 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
   const t = useTranslate()
   const inputId = useId()
   const [draft, setDraft] = useState('')
+  const draftRevisionRef = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [opening, setOpening] = useState(false)
   const [recent, setRecent] = useState(readRecentEmulatorUrls)
@@ -32,6 +33,12 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
       mountedRef.current = false
     }
   }, [])
+
+  const changeDraft = (value: string): void => {
+    draftRevisionRef.current += 1
+    setDraft(value)
+    setError(null)
+  }
 
   const open = (raw: string): void => {
     const url = parseEmulatorUrl(raw)
@@ -46,16 +53,21 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
     }
     setError(null)
     setOpening(true)
+    const submittedRevision = draftRevisionRef.current
     void onOpenUrl(url).then((failure) => {
       setOpening(false)
+      const isCurrentDraft = mountedRef.current && draftRevisionRef.current === submittedRevision
       if (failure) {
-        setError(failure)
+        if (isCurrentDraft) {
+          setError(failure)
+        }
         return
       }
       rememberEmulatorUrl(url)
-      // A dismissed form must not close one opened since.
-      if (mountedRef.current) {
+      if (isCurrentDraft) {
         onOpened()
+      } else {
+        setRecent(readRecentEmulatorUrls())
       }
     })
   }
@@ -73,10 +85,7 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
         <Input
           id={inputId}
           value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value)
-            setError(null)
-          }}
+          onChange={(event) => changeDraft(event.target.value)}
           placeholder="myapp://path"
           spellCheck={false}
           autoComplete="off"
@@ -115,7 +124,7 @@ export function EmulatorOpenUrlForm({ onOpenUrl, onOpened }: EmulatorOpenUrlForm
               title={url}
               disabled={opening}
               onClick={() => {
-                setDraft(url)
+                changeDraft(url)
                 open(url)
               }}
             >

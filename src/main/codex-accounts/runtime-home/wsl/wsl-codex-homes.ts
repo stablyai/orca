@@ -1,5 +1,5 @@
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   findCodexAccount,

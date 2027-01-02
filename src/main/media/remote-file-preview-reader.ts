@@ -1,11 +1,13 @@
-import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
-import { remoteFileRequest } from '../../shared/file-access/remote-file-locator'
-import { isRenewableTerminalFileGrantRefusal } from '../../shared/file-access/terminal-file-grant-refusal'
-import type { RuntimeFileReadChunkResult } from '../../shared/file-content/runtime-file-read'
-import { callRuntimeEnvironment } from '../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { getRuntimeEnvironmentRegistryRoot } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { desktopServerCalls } from '../runtime/environments/requests/desktop-server-calls'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
+import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
+import { isRenewableTerminalFileGrantRefusal } from '#shared/file-access/terminal-file-grant-refusal'
+import type { RuntimeFileReadChunkResult } from '#shared/file-content/runtime-file-read'
+import { callRuntimeEnvironment } from '../runtime/environments/requests/runtime-environment-transport-routing'
+import { getRuntimeEnvironmentRegistryRoot } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import { isRecord } from '#shared/validation/record'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const STAT_TIMEOUT_MS = 15_000
 // Why: previews share a two-call lane; a stalled chunk must free it well before a download's minute.
@@ -36,7 +38,7 @@ async function callRemote(
   intent?: RemotePreviewCallIntent
 ): Promise<unknown> {
   const { method, params } = remoteFileRequest(address.worktree, address, operation)
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     // The registry the pairing IPC writes; the canonical path can differ in casing.
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
@@ -56,7 +58,7 @@ async function callRemote(
     }
     // Why: a host without these stat/readChunk methods can only be updated, never retried.
     throw new Error(
-      response.error.code === 'method_not_found'
+      isMethodMissing(response.error, HOSTS_BEFORE.v1_4_252)
         ? REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE
         : response.error.message
     )
@@ -90,10 +92,14 @@ export async function statRemotePreviewFile(
   }
 }
 
-function isReadChunkResult(value: unknown): value is RuntimeFileReadChunkResult {
+function isReadChunkResult(
+  value: unknown
+): value is RuntimeFileReadChunkResult | { bytes: Uint8Array; bytesRead: number } {
   return (
     isRecord(value) &&
-    typeof value.contentBase64 === 'string' &&
+    (desktopServerCalls
+      ? value.bytes instanceof Uint8Array
+      : typeof value.contentBase64 === 'string') &&
     typeof value.bytesRead === 'number' &&
     typeof value.eof === 'boolean'
   )
@@ -117,7 +123,10 @@ export async function readRemotePreviewChunk(
   if (!isReadChunkResult(result)) {
     throw new Error('The paired machine returned an unreadable file chunk.')
   }
-  const bytes = new Uint8Array(Buffer.from(result.contentBase64, 'base64'))
+  const bytes =
+    'contentBase64' in result
+      ? new Uint8Array(Buffer.from(result.contentBase64, 'base64'))
+      : result.bytes
   if (bytes.length !== result.bytesRead || bytes.length > length) {
     throw new Error('The paired machine returned a corrupted file chunk.')
   }
@@ -128,8 +137,8 @@ const MAX_CHUNK_READ_VERDICTS = 64
 const chunkReadVerdicts = new Set<string>()
 
 /**
- * Hosts from v1.4.5 answer files.stat but only v1.4.111 and later answer files.readChunk, and no
- * capability names it, so one byte proves it; cached per pairing, since a re-pair can change hosts.
+ * A host can lack chunk reads of granted files, and no capability names them, so one byte proves it;
+ * cached per pairing, since a re-pair can change hosts.
  */
 export async function assertRemoteChunkReadsSupported(
   address: RemoteFilePreviewAddress,
@@ -206,11 +215,11 @@ export async function renewRemotePreviewGrant(
   address: GrantedRemoteFilePreviewAddress,
   signal: AbortSignal
 ): Promise<GrantedRemoteFilePreviewAddress> {
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     'files.resolveTerminalPath',
-    { worktree: address.worktree, pathText: address.absolutePath },
+    { worktree: address.worktree, pathText: address.absolutePath, forSave: false },
     STAT_TIMEOUT_MS,
     address.expectedEnvironmentPairingRevision,
     undefined,

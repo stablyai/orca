@@ -8,10 +8,10 @@ import { listWorktreesSharedStrict } from '../../git/worktrees/catalog/worktree-
 // Import directly because suites mock the worktree barrel wholesale.
 import { WORKTREE_LIST_TIMEOUT_MS } from '../../git/worktrees/worktree-operation-options'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 
-export function findCreatedWorktree<T extends { path: string; branch?: string }>(
+function findCreatedWorktree<T extends { path: string; branch?: string }>(
   worktrees: readonly T[],
   requestedPath: string,
   branchName: string,
@@ -52,7 +52,7 @@ async function findCreatedWorktreeByPhysicalPath(
   return undefined
 }
 
-export type CreatedWorktreeResolution = {
+type CreatedWorktreeResolution = {
   created: GitWorktreeInfo
   /** Rows `git worktree list` returned; empty when the direct read found the worktree. */
   worktrees: readonly GitWorktreeInfo[]
@@ -61,7 +61,7 @@ export type CreatedWorktreeResolution = {
 }
 
 /** Preserve this wording for classifyWorkspaceCreateError. */
-export function createdWorktreeNotFoundError(worktreePath: string, branchName: string): Error {
+function createdWorktreeNotFoundError(worktreePath: string, branchName: string): Error {
   return new Error(
     `Worktree created but not found in listing: ${worktreePath} (branch ${branchName})`
   )

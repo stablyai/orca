@@ -1,15 +1,15 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { AgentCliVersionCheck } from '../../../agent-launch/preflight/agent-cli-version-probe'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
 import { writePiExtensionFile } from '../launch/pi-extension-file'
 import { piSessionlessToolLimit } from '../launch/rpc-launch'
 
-export const PI_BACKGROUND_COMPACTION_EXTENSION_FILE = 'orca-background-compaction.ts'
+const PI_BACKGROUND_COMPACTION_EXTENSION_FILE = 'orca-background-compaction.ts'
 export const PI_PREPARED_COMPACTION_FILENAME = 'prepared-compaction.json'
 
-export function getPiBackgroundCompactionExtensionSource(): string {
+function getPiBackgroundCompactionExtensionSource(): string {
   return [
     `const DIR_ENV = ${JSON.stringify(PI_BACKGROUND_WORK_DIR_ENV)}`,
     `const PREPARED_FILE = ${JSON.stringify(PI_PREPARED_COMPACTION_FILENAME)}`,
@@ -70,7 +70,7 @@ export function getPiBackgroundCompactionExtensionSource(): string {
 }
 
 /** Write the Pi background-compaction hook once per content change; null skips the hook without blocking launch. */
-export async function ensurePiBackgroundCompactionExtension(
+async function ensurePiBackgroundCompactionExtension(
   onFailed: (error: unknown) => void,
   directory?: string
 ): Promise<string | null> {

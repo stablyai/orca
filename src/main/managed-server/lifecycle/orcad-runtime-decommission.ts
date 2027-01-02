@@ -3,15 +3,15 @@ import type {
   OrcadManagedCancelStopResult,
   OrcadManagedForgetResult,
   OrcadManagedStopResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { removeManagedOrcadEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { findManagedSshTwin } from '../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadDaemonRetirementVerdict } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { findManagedSshTwin } from '#shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
 import type {
   KnownRuntimeEnvironment,
   OrcadSshDeploymentLink
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
 import { withStaleOrcadActivationRecoveryLock } from '../activation/orcad-activation-lock'
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
@@ -23,12 +23,12 @@ import {
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
 import { closeOrcadManagedTunnel, ensureOrcadManagedTunnel } from './orcad-managed-tunnel'
-import { clearManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
+import { clearManagedOrcadUpdateDeferral } from './updates/orcad-managed-update-deferrals'
 import { removeOrcadMigrationJournalsForDestination } from '../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { decommissionRemoteOrcad } from '../install/orcad-remote-decommission'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
-import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { RemoteInstallLockBusyError } from '../install/install-lock/remote-install-lock'
 
 type ManagedOrcadStopPolicy = {
   isActiveEnvironment: (environmentId: string) => boolean

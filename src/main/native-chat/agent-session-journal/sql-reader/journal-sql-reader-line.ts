@@ -1,4 +1,4 @@
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { JOURNAL_READER_START_TIMEOUT_MS } from '../journal-sql-failure'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type {
@@ -78,7 +78,7 @@ export class JournalSqlReaderLine {
 
   pinSlot(exclude?: ReaderSlot): ReaderSlot {
     const slot = this.slots
-      .filter((s) => this.canServe(s) && s !== exclude)
+      .filter((s) => this.canServe(s) && s !== exclude && !s.exportingTranscript)
       .toSorted(
         (a, b) => Number(a.opening) - Number(b.opening) || a.pendingCount - b.pendingCount
       )[0]

@@ -1,4 +1,7 @@
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  getAutomationRunListedAt,
+  type AutomationRun
+} from '../../shared/automations/history/automation-run'
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -22,20 +25,20 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
   return output ? `${outcome}; ${output}` : outcome
 }
 
-export function formatAutomationRuns(result: { runs: AutomationRun[] }): string {
+export function formatAutomationRuns(result: { runs: readonly AutomationRun[] }): string {
   if (result.runs.length === 0) {
     return 'No automation runs found.'
   }
   return result.runs
     .map((run) => {
       const hidePrecheckError = run.status === 'skipped_precheck' && Boolean(run.precheckResult)
-      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error && !hidePrecheckError ? `\nerror: ${run.error}` : ''}`
+      return `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error && !hidePrecheckError ? `\nerror: ${run.error}` : ''}`
     })
     .join('\n\n')
 }
 
 export function formatAutomationRunsPage(
-  result: { runs: AutomationRun[]; nextCursor: string | null },
+  result: { runs: readonly AutomationRun[]; nextCursor: string | null },
   active: { automationId?: string; limit?: number } = {}
 ): string {
   const runs = formatAutomationRuns(result)

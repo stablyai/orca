@@ -87,6 +87,7 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
       title: z.string().nullable(),
       // A newer worker state reads as unknown: never claimed as finished.
       state: openEnum(WORKER_STATES, 'unknown'),
+      idle: salvagedOptional('idle', z.literal(true)),
       // Optional and salvaged so an older or newer host cannot drop dispatch rows.
       agent: salvagedOptional('agent', z.string()),
       host: z.string().nullable(),
@@ -119,6 +120,10 @@ const linkSchema: z.ZodType<BotItemLinkView, unknown> = lazyZodSchema(() =>
         )
       ),
       wakesAt: salvagedOptional('wakesAt', z.number().finite().positive())
+    }),
+    z.looseObject({
+      kind: z.literal('item'),
+      ref: z.string()
     })
   ])
 )
@@ -178,6 +183,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     question: z
       .looseObject({
         eventId: z.string(),
+        asked: salvagedOptional('asked', z.looseObject({ actor: actorSchema, at: z.number() })),
         text: z.string(),
         images: salvagedOptional(
           'images',
@@ -232,6 +238,7 @@ export type BotItemShowRead = {
   events: BotItemEvent[]
   nextCursor?: string
   earlierCursor?: string
+  workersTimedOut?: true
 }
 
 export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZodSchema(() =>
@@ -239,7 +246,8 @@ export const BotItemShowReadSchema: z.ZodType<BotItemShowRead, unknown> = lazyZo
     item: BotItemSchema,
     events: salvagingArray(BotItemEventSchema),
     nextCursor: salvagedOptional('nextCursor', z.string()),
-    earlierCursor: salvagedOptional('earlierCursor', z.string())
+    earlierCursor: salvagedOptional('earlierCursor', z.string()),
+    workersTimedOut: salvagedOptional('workersTimedOut', z.literal(true))
   })
 )
 
