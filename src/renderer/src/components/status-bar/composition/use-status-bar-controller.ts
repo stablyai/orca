@@ -1,3 +1,4 @@
+import { useTraeUsage } from '../usage/use-trae-usage'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
 import { useFloatingWorkspaceShortcutLabel } from '@/lib/keyboard/with-shortcut-hint'
@@ -12,6 +13,7 @@ import {
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
+import { useTraeStatusBarAvailability } from './use-trae-status-bar-availability'
 import {
   buildStatusBarUsageSettings,
   getVisibleUsageProvider,
@@ -102,6 +104,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       refreshLocal: refreshProviderUsage
     })
 
+  const traeItemEnabled = statusBarItems.includes('trae')
+  const { available: traeAvailable, canDetect: canDetectTrae } = useTraeStatusBarAvailability()
+  const trae = useTraeUsage(statusBarVisible && traeItemEnabled && traeAvailable)
+  const visibleTraeUsage = traeItemEnabled && traeAvailable ? trae.usage : null
+
   if (!statusBarVisible) {
     return null
   }
@@ -165,7 +172,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(visibleTraeUsage)
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -185,7 +192,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: isUsageEmptyState(rateLimits, usageSettings),
+    empty: !visibleTraeUsage && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -212,6 +219,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rosterProviders.some((entry) => entry.provider === provider)
     )
     setIsRefreshing(true)
+    // TRAE executable discovery runs independently so it cannot hold the shared refresh button.
+    void trae.refresh()
+    if (canDetectTrae && traeItemEnabled) {
+      void appStoreActions.refreshNativeDetectedAgents()
+    }
     await runWithFinally(
       () =>
         Promise.all([
@@ -262,6 +274,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
+    traeUsage: visibleTraeUsage,
     answeredUsageProviders,
     anyFetching,
     anyVisible,
@@ -301,6 +314,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    traeAvailable,
     usageLoading,
     usageMachine,
     usageSurface,

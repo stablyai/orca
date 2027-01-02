@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { StatusBarUsageArea } from '../../status-bar/StatusBarUsageArea'
+import { useTraeStatusBarAvailability } from '../../status-bar/composition/use-trae-status-bar-availability'
 import { USAGE_PROVIDER_KEYS } from '../../status-bar/usage/owner-usage-rate-limits'
 import { useStatusBarUsageView } from '../../status-bar/usage/status-bar-usage-view'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
@@ -88,7 +89,10 @@ export function AppearanceStatusBarSetting({
   const allToggles = getStatusBarToggles(t)
   const { providers, enabledProviders, isDetecting, noAgentsDetected } =
     useInstalledUsageProviders(allToggles)
-  const otherToggles = allToggles.filter((toggle) => !isUsageStatusBarProvider(toggle.id))
+  const { available: traeAvailable } = useTraeStatusBarAvailability()
+  const otherToggles = allToggles.filter(
+    (toggle) => !isUsageStatusBarProvider(toggle.id) && (toggle.id !== 'trae' || traeAvailable)
+  )
   const hasProvidersBlock = isDetecting || noAgentsDetected || providers.length > 0
   const percentageEntry = getUsagePercentageDisplayEntry(t)
   const usageFormatEntry = getStatusBarUsageFormatEntry(t)

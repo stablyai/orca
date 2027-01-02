@@ -1,4 +1,6 @@
 import React from 'react'
+import type { TraeUsage } from '#shared/agent-usage/trae-usage'
+import { TraeUsageMeter } from './TraeUsageMeter'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
@@ -233,6 +235,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
+  traeUsage,
   display,
   statusBarUsageMode,
   isRefreshing,
@@ -250,6 +253,7 @@ export function UsageRosterPanel({
   renderRow
 }: {
   providers: ProviderRateLimits[]
+  traeUsage?: TraeUsage
   display: UsagePercentageDisplay
   machine?: UsageMachineView
   loading?: UsageRosterLoading
@@ -305,7 +309,7 @@ export function UsageRosterPanel({
 
   const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
     loading,
-    order: sorted.map((p) => p.provider),
+    order: traeUsage ? [...sorted.map((p) => p.provider), 'trae'] : sorted.map((p) => p.provider),
     mode: statusBarUsageMode,
     machineKey: `${machine?.pickedHostId}|${machine?.shownHostId}`
   })
@@ -430,9 +434,14 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
+        {traeUsage ? (
+          <DropdownMenuItem key="trae" onSelect={(event) => event.preventDefault()}>
+            <TraeUsageMeter usage={traeUsage} display={display} roster />
+          </DropdownMenuItem>
+        ) : null}
         <UsageRosterRest
           isLoading={loading.isLoading}
-          isEmpty={sorted.length === 0}
+          isEmpty={!traeUsage && sorted.length === 0}
           rows={waitingRows}
           mode={statusBarUsageMode}
         />

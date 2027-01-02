@@ -46,7 +46,7 @@ function recordStatusBarToggleInteraction(
     recordFeatureInteraction('ports')
   } else if (id === 'ssh') {
     recordFeatureInteraction('ssh')
-  } else if (isUsageStatusBarProvider(id)) {
+  } else if (id === 'trae' || isUsageStatusBarProvider(id)) {
     recordFeatureInteraction('usage-tracking')
   }
 }

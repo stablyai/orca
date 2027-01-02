@@ -3,6 +3,7 @@ import type { StatusBarController } from '../composition/use-status-bar-controll
 
 export type StatusBarUsageView = Pick<
   StatusBarController,
+  | 'traeUsage'
   | 'answeredUsageProviders'
   | 'anyFetching'
   | 'anyVisible'
