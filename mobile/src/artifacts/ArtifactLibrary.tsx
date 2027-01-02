@@ -25,6 +25,10 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
 import type { HostProfile } from '../host-catalog/host-profile'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
@@ -32,7 +36,7 @@ import { useResponsiveLayout } from '../layout/responsive-layout'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { filterMobileArtifactsBySearch, type MobileArtifact } from './artifact-list'
+import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
 import { useArtifactLibrary } from './use-artifact-library'
 import { useOpenArtifact } from './use-open-artifact'
 import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
@@ -92,7 +96,10 @@ export function ArtifactLibrary({
   const { today, weekStart } = artifactDayBoundaries(now)
   const groups = useMemo(() => {
     if (needle) {
-      const matches = filterMobileArtifactsBySearch(items, needle)
+      const words = toSearchWords(foldArtifactSearchText(needle))
+      const matches = items.filter((item) =>
+        words.every((word) => includesComposedSearchText(item.searchText, word))
+      )
       return matches.length
         ? [{ key: 'results', title: t('artifacts.results', 'Search results'), data: matches }]
         : []
