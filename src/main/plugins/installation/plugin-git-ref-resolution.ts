@@ -76,6 +76,20 @@ function resolvePluginGitRefFromRemote(refs: RemoteRefs, ref: string): PluginGit
   return branchCommit ? { kind: 'branch', ref, commit: branchCommit } : null
 }
 
+/** Splits `main/some/folder` after the longest part that names a tag or branch; null when none does. */
+function folderUnderPluginGitRef(
+  refs: RemoteRefs,
+  ref: string
+): { ref: string; path: string } | null {
+  for (let end = ref.lastIndexOf('/'); end > 0; end = ref.lastIndexOf('/', end - 1)) {
+    const base = ref.slice(0, end)
+    if (resolvePluginGitRefFromRemote(refs, base)) {
+      return { ref: base, path: ref.slice(end + 1) }
+    }
+  }
+  return null
+}
+
 /** A bare name may be a tag or a branch; a full ref names only its own namespace, so it settles
  *  which one wins when a branch and tag share a name. */
 function shortRefName(ref: string, namespace: 'refs/tags/' | 'refs/heads/'): string | null {
@@ -189,7 +203,8 @@ export async function resolvePluginGitSource(input: {
       return { ok: true, url: input.url, ...resolved }
     }
     if (ref) {
-      return { ok: false, reason: 'ref-not-found', ref }
+      const folder = folderUnderPluginGitRef(refs, ref)
+      return { ok: false, reason: 'ref-not-found', ref, ...(folder ? { folder } : {}) }
     }
     const head =
       (await listRemote(pluginGitRemoteHeadArgs(parsedUrl.gitUrl))).split('\t')[0]?.trim() ?? ''

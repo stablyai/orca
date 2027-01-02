@@ -15674,6 +15674,7 @@
           "gitUrlCredentials": "Remove the username or token from the URL. Orca uses your Git sign-in.",
           "gitRefInvalid": "The version after # isn't a valid tag, branch, or commit name.",
           "gitRefNotFound": "This repository has no tag or branch named {{value0}}.",
+          "gitFolderLink": "This link points to the folder {{folder}} on {{ref}}. Orca can't install from a link to a folder.",
           "gitUnreachable": "Couldn't read this repository. Check the URL and that your Git account can access it.",
           "gitConnectionFailed": "Couldn't connect. Check the URL and your connection.",
           "resolvedLatestTag": "Installs {{value0}}, the latest version, at commit {{value1}}.",
