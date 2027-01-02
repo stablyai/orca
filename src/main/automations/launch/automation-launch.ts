@@ -19,6 +19,11 @@ import type {
 
 const MAX_HEADLESS_OUTPUT_SNAPSHOT_CHARS = 256 * 1024
 
+/** A deployment, say: nothing to answer in, so a run meant for its event's thread reports in the Chat. */
+export function eventHasNoThread(event: AutomationRun['event']): boolean {
+  return event !== undefined && !event.conversation && !event.subject
+}
+
 /** An event run meant for its thread that got none: an older cloud didn't bind it. */
 export function missedItsThread(
   automation: Pick<Automation, 'bot'>,

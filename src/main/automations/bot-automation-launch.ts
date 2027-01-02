@@ -17,7 +17,11 @@ import { automationActsFor, type BotHomeOf } from '../../shared/bots/chats/bot-h
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botForFreshRun } from './bot-run-target'
-import type { AutomationBotLauncher, AutomationLaunch } from './launch/automation-launch'
+import {
+  eventHasNoThread,
+  type AutomationBotLauncher,
+  type AutomationLaunch
+} from './launch/automation-launch'
 import type { BotRunCompletion, BotRunResult } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import {
@@ -167,7 +171,7 @@ function threadResults(
   if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
     return { linearIssue: event.subject }
   }
-  if (event && !event.conversation && !event.subject) {
+  if (eventHasNoThread(event)) {
     return 'chat'
   }
   const slackPlace = opaqueSlackPlaceFromEvent(event)

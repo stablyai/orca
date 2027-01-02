@@ -11,6 +11,7 @@ import {
 import { createAutomationLaunchGate } from '../../automations/launch/automation-launch-gate'
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { resolveReattachedBotRunDeliveryTarget } from '../../automations/observation/runtime-bot-run-observer'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,
@@ -158,60 +159,90 @@ describe('deliverBotRunResult status table', () => {
   })
 
   it.each([
-    { name: 'a deployment, which has no thread', subject: undefined, status: 'completed' },
+    {
+      name: 'a deployment, which has no thread',
+      kind: 'deploy_finished',
+      subject: undefined,
+      status: 'completed'
+    },
     {
       name: 'a pull request the cloud bound no thread for',
+      kind: 'pr_merged',
       subject: 'acme/web#8',
       status: 'dispatch_failed'
     }
-  ])('answers in the thread or in the Chat: $name', async ({ subject, status }) => {
-    const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
-    const h = harness()
-    const dispatch = createBotAutomationDispatcher(
-      {
-        startConversation: async () => send,
-        sendToBotChat: async () => send,
-        sendToSession: async () => send,
-        release: async () => {},
-        sendToChat: async () => send,
-        homeOf: () => 'owner'
-      },
-      {
-        watch: async () => ({
-          next: async () => ({ outcome: 'success', message: 'Deployed fine.' }),
-          dispose: () => {}
-        }),
-        deliver: (result) => deliverBotRunResult(h.deps, result),
-        couldNotStart: () => {}
-      },
-      undefined,
-      () => BOT_WORK_CHOICE_DEFAULTS
-    )
-    const event = {
-      triggerId: 't',
-      source: 'github',
-      event: 'deploy_finished',
-      key: 'k',
-      occurredAt: 1,
-      subject
-    }
-    const launched = await dispatch({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these automation fields.
-      automation: {
+  ])(
+    'answers in the thread or in the Chat, also after a restart: $name',
+    async ({ kind, subject, status }) => {
+      const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
+      const h = harness()
+      const dispatch = createBotAutomationDispatcher(
+        {
+          startConversation: async () => send,
+          sendToBotChat: async () => send,
+          sendToSession: async () => send,
+          release: async () => {},
+          sendToChat: async () => send,
+          homeOf: () => 'owner'
+        },
+        {
+          watch: async () => ({
+            next: async () => ({ outcome: 'success', message: 'Deployed fine.' }),
+            dispose: () => {}
+          }),
+          deliver: (result) => deliverBotRunResult(h.deps, result),
+          couldNotStart: () => {}
+        },
+        undefined,
+        () => BOT_WORK_CHOICE_DEFAULTS
+      )
+      const event = {
+        triggerId: 't',
+        source: 'github',
+        event: kind,
+        key: 'k',
+        occurredAt: 1,
+        subject
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher and the observer read only these automation fields.
+      const automation = {
         id: 'auto-1',
         name: 'Deploys',
         prompt: 'Check it.',
         dtstart: 1,
         bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'thread' }
-      } as Automation,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createBotAutomationDispatcher reads only these run fields.
-      run: { id: 'run-1', trigger: 'event', title: 'Deploys', event } as AutomationRun,
-      target: { ok: true, cwd: '/', bot: BOT, workspaceId: 'w1', runsIn: 'new' },
-      gate: createAutomationLaunchGate(() => true)
-    })
-    expect((await launched.completion)?.status).toBe(status)
-    expect(JSON.stringify(h.notes).includes('Deployed fine.')).toBe(status === 'completed')
-  })
+      } as Automation
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dispatcher and the observer read only these run fields.
+      const run = {
+        id: 'run-1',
+        trigger: 'event',
+        title: 'Deploys',
+        event,
+        resultsTo: 'thread'
+      } as AutomationRun
+      const launched = await dispatch({
+        automation,
+        run,
+        target: { ok: true, cwd: '/', bot: BOT, workspaceId: 'w1', runsIn: 'new' },
+        gate: createAutomationLaunchGate(() => true)
+      })
+      expect((await launched.completion)?.status).toBe(status)
+      const answers = () => h.notes.filter((note) => note.result === 'Deployed fine.').length
+      expect(answers()).toBe(status === 'completed' ? 1 : 0)
+
+      h.notes.length = 0
+      const pickedUp = await deliverBotRunResult(h.deps, {
+        ...makeResult({
+          automation,
+          run,
+          ended: { outcome: 'success', message: 'Deployed fine.' }
+        }),
+        target: resolveReattachedBotRunDeliveryTarget(automation, run, BOT, 's-1')
+      })
+      expect(pickedUp.status).toBe(status)
+      expect(answers()).toBe(status === 'completed' ? 1 : 0)
+    }
+  )
 
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
