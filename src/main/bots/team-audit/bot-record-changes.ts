@@ -28,6 +28,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   permissionMode: 'permissions',
   members: 'who_can_ask',
   projectId: 'project',
+  projectIds: 'project',
   projectSecretGrants: 'project_secrets',
   skillProjects: 'skills',
   hostMcpServers: 'computer_tools',

@@ -37,17 +37,22 @@ import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
-import type { Bot } from '../../../../shared/bot-types'
+import { botProjectIds, normalizeBotProjectIds, type Bot } from '#shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 
 type BotUpdateField = keyof BotUpdateParams['updates']
 
-const PROJECT_FIELDS: readonly BotUpdateField[] = [
+const PROJECT_FIELDS = new Set<BotUpdateField>([
   'projectId',
+  'projectIds',
   'projectSecretGrants',
   'skillProjects'
-]
+])
+
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((id, index) => id === right[index])
+}
 
 /** An edit made under another project than the bot has now. An older Orca of the owner's doesn't say which
  *  it was made under; that counts only once a teammate chose the project, which its window may not show yet. */
@@ -62,7 +67,12 @@ function refuseMisplacedEdit(
   if (forProjectId !== undefined && forProjectId !== (current.projectId ?? null)) {
     throw new InvalidArgumentError('This bot’s project just changed. Try again.')
   }
-  const project = updates.projectId === undefined ? forProjectId : updates.projectId
+  const project =
+    updates.projectId !== undefined
+      ? updates.projectId
+      : updates.projectIds !== undefined
+        ? (normalizeBotProjectIds(updates.projectIds ?? [])[0] ?? null)
+        : forProjectId
   if (
     updates.projectSecretGrants?.length &&
     !project &&
@@ -95,11 +105,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (NOT_FOR_AGENTS.some((field) => u[field] !== undefined)) {
+  // Projects have their own gate below, which also lets the owner's terminal through.
+  if (NOT_FOR_AGENTS.some((field) => !PROJECT_FIELDS.has(field) && u[field] !== undefined)) {
     ownerOnly(context, NOT_FOR_AGENTS_REFUSAL)
   }
   if (share) {
     refuseTeammateBotUpdate(share, u)
+  }
+  if (u.projectId !== undefined || u.projectIds !== undefined) {
+    const refusal =
+      'Only your owner changes which Projects your bot is bound to, from Orca or their terminal.'
+    // Never pass `shared`: only the owner, not a joined teammate asking in the bot's chat, may rebind it.
+    await ownersRequestOnly(context, refusal, { botToken: params.botToken })
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
@@ -130,7 +147,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     refuseMisplacedEdit(params, current, isTeammate)
     if (
       isTeammate &&
-      PROJECT_FIELDS.some((field) => u[field] !== undefined) &&
+      [...PROJECT_FIELDS].some((field) => u[field] !== undefined) &&
       !choosesOfferedProjects(u, current, teammateProjectChoices(context.runtime, current))
     ) {
       throw new InvalidArgumentError('This project can’t be chosen from your computer.')
@@ -143,10 +160,18 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ) {
       return null
     }
-    const nextUpdates = withoutOlderAppPeople({ ...persistedUpdates, ...setupFields })
-    const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
-    projectChanged =
-      nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
+    const nextUpdates = withoutOlderAppPeople({
+      ...persistedUpdates,
+      ...setupFields
+    })
+    const normalized = normalizeBotProjectUpdate(current, nextUpdates)
+    const nextProjectIds =
+      normalized.projectIds !== undefined
+        ? normalizeBotProjectIds(normalized.projectIds ?? [])
+        : normalized.projectId !== undefined
+          ? normalizeBotProjectIds(normalized.projectId ? [normalized.projectId] : [])
+          : null
+    projectChanged = nextProjectIds !== null && !sameIds(botProjectIds(current), nextProjectIds)
     // With the project itself: an edit coming right after it already sees whose choice it was.
     return projectChanged
       ? { ...normalized, projectByTeammate: isTeammate ? true : undefined }
@@ -176,7 +201,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
   }
-  if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
+  if (
+    params.updates.skillProjects !== undefined ||
+    params.updates.projectId !== undefined ||
+    params.updates.projectIds !== undefined
+  ) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
     const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {

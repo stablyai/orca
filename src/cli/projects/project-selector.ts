@@ -53,6 +53,14 @@ export async function findProjectSetups(
     : setups.filter((candidate) => candidate.projectId === matchedId)
 }
 
+/** An exact id wins; otherwise a name match (throwing if ambiguous); unknown selectors pass through. */
+export function resolveProjectId(projects: readonly Project[], projectSelector: string): string {
+  if (projects.some((project) => project.id === projectSelector)) {
+    return projectSelector
+  }
+  return findNamedProjects(projects, projectSelector)[0]?.id ?? projectSelector
+}
+
 /** Unknown selectors pass through for the server to resolve. */
 export async function resolveProjectIdSelector(
   client: RuntimeClient,
@@ -65,11 +73,7 @@ export async function resolveProjectIdSelector(
     // Failed name lookup must not prevent a valid id from reaching the server.
     return projectSelector
   }
-  if (projects.some((project) => project.id === projectSelector)) {
-    return projectSelector
-  }
-  const named = findNamedProjects(projects, projectSelector)
-  return named[0]?.id ?? projectSelector
+  return resolveProjectId(projects, projectSelector)
 }
 
 function assertProjectNameUnambiguous(named: readonly Project[], projectSelector: string): void {

@@ -1,4 +1,4 @@
-import type { Bot } from '#shared/bot-types'
+import { botProjectIds, type Bot } from '#shared/bot-types'
 import type { BotProjectChoices } from '#shared/bots/workspaces/bot-project-choices'
 import {
   getRepoExecutionHostId,
@@ -12,23 +12,24 @@ import type { Repo } from '#shared/repository/repo-types'
 /** What a teammate may choose, as the pickers draw it, field by field: this computer's projects, and the
  *  one the bot has. */
 export function botProjectChoices(
-  bot: Pick<Bot, 'projectId'>,
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
   projects: readonly Project[],
   setups: readonly ProjectHostSetup[],
   repos: readonly Repo[]
 ): BotProjectChoices {
+  const bound = new Set(botProjectIds(bot))
   return {
     projects: projects
       .filter(
         (project) =>
-          project.id === bot.projectId ||
+          bound.has(project.id) ||
           getProjectHostIds(project, setups, repos).has(LOCAL_EXECUTION_HOST_ID)
       )
       .map(({ id, displayName, badgeColor, config }) => ({
         id,
         displayName,
         badgeColor,
-        ...(id === bot.projectId && config?.secretDeclarations
+        ...(bound.has(id) && config?.secretDeclarations
           ? {
               config: {
                 secretDeclarations: config.secretDeclarations.map(({ name, description }) => ({
@@ -47,7 +48,7 @@ export function botProjectChoices(
 
 export const teammateProjectChoices = (
   runtime: OrcaRuntimeService,
-  bot: Pick<Bot, 'projectId'>
+  bot: Pick<Bot, 'projectId' | 'projectIds'>
 ): BotProjectChoices =>
   botProjectChoices(
     bot,
@@ -65,13 +66,22 @@ export const teammateSkillRepoIds = (
 
 /** Whether an update names only projects a teammate is offered, or ones the bot has already. */
 export function choosesOfferedProjects(
-  { projectId, skillProjects = [] }: { projectId?: string | null; skillProjects?: string[] },
+  {
+    projectId,
+    projectIds,
+    skillProjects = []
+  }: {
+    projectId?: string | null
+    projectIds?: string[] | null
+    skillProjects?: string[]
+  },
   bot: Pick<Bot, 'skillProjects'>,
   offered: BotProjectChoices
 ): boolean {
   const repoIds = teammateSkillRepoIds(offered, bot)
+  const offeredProjectIds = new Set(offered.projects.map(({ id }) => id))
+  const chosen = [...(projectId ? [projectId] : []), ...(projectIds ?? [])]
   return (
-    (!projectId || offered.projects.some(({ id }) => id === projectId)) &&
-    skillProjects.every((id) => repoIds.has(id))
+    chosen.every((id) => offeredProjectIds.has(id)) && skillProjects.every((id) => repoIds.has(id))
   )
 }

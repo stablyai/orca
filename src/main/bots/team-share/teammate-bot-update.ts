@@ -39,6 +39,7 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     removeMembers: 'owner',
     permissionMode: 'owner',
     projectId: 'settings',
+    projectIds: 'settings',
     projectSecretGrants: 'settings',
     skillProjects: 'settings',
     notifications: 'owner',
@@ -69,6 +70,7 @@ export const NOT_FOR_AGENTS: readonly (keyof BotUpdates)[] = [
   'removeMembers',
   'permissionMode',
   'projectId',
+  'projectIds',
   'projectSecretGrants',
   'skillProjects'
 ]

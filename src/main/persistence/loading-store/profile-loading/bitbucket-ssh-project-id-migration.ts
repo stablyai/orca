@@ -82,6 +82,13 @@ export function migrateLegacyRemoteProjectIds(
     ...(state.botsNewerAgents ?? []),
     ...(state.botsOverLimits ?? [])
   ]) {
+    if (bot.projectIds) {
+      const projectIds = bot.projectIds.map((id) => foldLegacyRemoteProjectId(id))
+      if (projectIds.some((id, index) => id !== bot.projectIds?.[index])) {
+        bot.projectIds = projectIds
+        changed = true
+      }
+    }
     const projectId = bot.projectId ? foldLegacyRemoteProjectId(bot.projectId) : bot.projectId
     if (projectId !== bot.projectId) {
       bot.projectId = projectId

@@ -6,7 +6,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BOTS_SHARE_PROJECTS_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { Bot } from '#shared/bot-types'
+import { botProjectIds, type Bot } from '#shared/bot-types'
 import type { BotProjectChoices } from '#shared/bots/workspaces/bot-project-choices'
 import {
   createBotHostRead,
@@ -51,8 +51,9 @@ export function useSharedBotProjects(
   }
   const kept = value ?? (offline ? choicesRead.snapshot(botRefKey(bot)) : null)
   // The bot may have a project newer than the last read.
-  const unread =
-    Boolean(bot.projectId) && !kept?.projects.some((project) => project.id === bot.projectId)
+  const unread = botProjectIds(bot).some(
+    (id) => !kept?.projects.some((project) => project.id === id)
+  )
   const waits = !kept || (unread && (offline || pending || !landed))
   return {
     ...(kept ?? NONE),

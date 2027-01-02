@@ -32478,7 +32478,8 @@
       "noProjectsOnHost": "No projects on this host",
       "addOrStandalone": "Add a project or leave this bot standalone.",
       "templateBack": "Back",
-      "useName": "Use {{name}}"
+      "useName": "Use {{name}}",
+      "multiProjectUnsupported": "This computer’s Orca is too old to bind several Projects. Update Orca there, or pick one Project."
     },
     "section": {
       "scrollLeft": "Scroll left · {{amount}} hidden",
@@ -35014,7 +35015,8 @@
       "nextAt": "Next {{when}}",
       "runsOn": "Runs on {{host}}",
       "disconnected": "Disconnected",
-      "projectSection": "Project"
+      "projectSection": "Project",
+      "moreProjects": "+{{count}}"
     },
     "needs": {
       "access": "{{person}} asked for access",
@@ -35351,7 +35353,8 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "secretGrantLimit": "This bot can use up to {{limit}} project secrets. Turn one off to allow another."
     },
     "items": {
       "activity": {

@@ -177,6 +177,10 @@ export const BOT_MAX_CONNECTOR_WORKSPACES = 8
 /** At most 7 Discord servers fit in the 8-row cap because the discord.com DM row takes 1 slot. */
 export const BOT_MAX_DISCORD_SERVERS = BOT_MAX_CONNECTOR_WORKSPACES - 1
 export const BOT_MAX_SKILL_PROJECTS = 20
+/** Most Projects one bot can be bound to. */
+export const BOT_MAX_BOUND_PROJECTS = 20
+/** Most Project secret grants one bot can hold. */
+export const BOT_MAX_PROJECT_SECRET_GRANTS = 100
 const BotSlackLinkSchema = lazyZodSchema(() => BotSlackAppSchema.extend(createBotLinkOwner()))
 const BotLinearLinkSchema = lazyZodSchema(() => BotLinearSchema.extend(createBotLinkOwner()))
 const BotDiscordLinkSchema = lazyZodSchema(() =>
@@ -288,14 +292,24 @@ export const BotSchema = lazyZodSchema(() =>
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
     skillProjects: z.array(z.string().min(1)).optional(),
-    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
+    /** The first of projectIds, kept for readers that know one Project (older Orcas, the phone). */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** Every Project the bot is bound to, first one first; absent on bots saved before several. Older hosts drop it. */
+    projectIds: z
+      .array(z.string().min(1).max(256))
+      .max(BOT_MAX_BOUND_PROJECTS)
+      .optional()
+      .catch(undefined),
     /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
      *  Gone once the owner chooses one. Older hosts drop it. */
     projectByTeammate: z.literal(true).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
-    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
+    projectSecretGrants: z
+      .array(z.string().min(1).max(128))
+      .max(BOT_MAX_PROJECT_SECRET_GRANTS)
+      .optional()
+      .catch([]),
     /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** The bot's Chat, its one ongoing conversation; null until first opened. */
@@ -379,3 +393,48 @@ export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
 export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>
+
+/** Projects a bot is bound to, in saved order, without blanks or repeats. */
+export function normalizeBotProjectIds(ids: readonly string[] | undefined): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const id of ids ?? []) {
+    const trimmed = id.trim()
+    if (!trimmed || seen.has(trimmed)) {
+      continue
+    }
+    seen.add(trimmed)
+    out.push(trimmed)
+    if (out.length >= BOT_MAX_BOUND_PROJECTS) {
+      break
+    }
+  }
+  return out
+}
+
+/** Every Project a bot is bound to, first one first. */
+export function botProjectIds(bot: Pick<Bot, 'projectId' | 'projectIds'>): string[] {
+  return normalizeBotProjectIds(
+    bot.projectIds?.length ? bot.projectIds : bot.projectId ? [bot.projectId] : []
+  )
+}
+
+/** Whether `projectId` is the first bound Project, the one host-MCP workspace selection uses. */
+export function isPrimaryBoundProject(
+  bot: Pick<Bot, 'projectId' | 'projectIds'>,
+  projectId: string
+): boolean {
+  return botProjectIds(bot)[0] === projectId
+}
+
+/** Create payload for bound Projects: legacy projectId for none or one, projectIds only for several. */
+export function botCreateProjectBindingParams(projectIds: readonly string[] | undefined): {
+  projectId?: string
+  projectIds?: string[]
+} {
+  const ids = normalizeBotProjectIds(projectIds)
+  if (ids.length === 0) {
+    return {}
+  }
+  return ids.length === 1 ? { projectId: ids[0] } : { projectIds: ids }
+}

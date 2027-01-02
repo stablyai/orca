@@ -1,6 +1,7 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
-import { BOT_AGENTS } from '../../shared/bot-types'
+import type { Project } from '#shared/project/project-types'
+import { BOT_AGENTS, BOT_MAX_BOUND_PROJECTS } from '../../shared/bot-types'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   BOT_WORK_CHOICE_NAMES,
@@ -9,10 +10,15 @@ import {
 } from '#shared/bots/settings/bot-work-choices'
 import { codexModelProviderKey } from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
-import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { resolveProjectId } from '../projects/project-selector'
 import { resolveBotAgentId } from './bot-agent-id'
 import { callBots, findBot } from './bot-client'
 import { readCallerBot } from './caller-bot'
@@ -71,7 +77,7 @@ async function onNewEnoughHost<T>(write: Promise<T>): Promise<T> {
     if (
       error instanceof RuntimeClientError &&
       error.code === 'invalid_argument' &&
-      /unrecognized key.*(setupEdit|codeWork|questions)/i.test(error.message)
+      /unrecognized key.*(setupEdit|codeWork|questions|projectIds)/i.test(error.message)
     ) {
       throw new RuntimeClientError(
         'incompatible_runtime',
@@ -127,9 +133,132 @@ async function setWorkChoices(
   printResult(result, json, (value) => savedChoices(value.bot.name, choices))
 }
 
+/** `--project <id>` repeated, or `--project none` to clear; null when the flag is absent. */
+function parseBotProjectBinding(flags: Map<string, string | boolean>): string[] | null {
+  if (!flags.has('project')) {
+    return null
+  }
+  for (const other of ['agent', 'model', 'effort', 'code-work', 'questions', 'all-bots']) {
+    if (flags.has(other)) {
+      invalid(
+        'Set --project on its own, not with --agent, --model, --effort, --code-work, --questions or --all-bots.'
+      )
+    }
+  }
+  const raw = getPresentNonBlankRepeatedStringFlag(flags, 'project').map((value) => value.trim())
+  if (raw.length === 0) {
+    invalid('Pass a Project id with --project, or --project none to clear it.')
+  }
+  const clearing = raw.filter((value) => value.toLowerCase() === 'none')
+  if (clearing.length > 0) {
+    if (raw.length > 1) {
+      invalid('--project none cannot be combined with Project ids.')
+    }
+    return []
+  }
+  const seen = new Set<string>()
+  for (const id of raw) {
+    if (seen.has(id)) {
+      continue
+    }
+    seen.add(id)
+  }
+  if (seen.size > BOT_MAX_BOUND_PROJECTS) {
+    invalid(`A bot can be bound to at most ${BOT_MAX_BOUND_PROJECTS} Projects.`)
+  }
+  return [...seen]
+}
+
+/** Resolves each `--project` value (id or name) on the connected host; anything it cannot resolve fails. */
+export async function resolveBotProjectBinding(
+  client: HandlerContext['client'],
+  projectIds: string[]
+): Promise<string[]> {
+  if (projectIds.length === 0) {
+    return projectIds
+  }
+  let projects: Project[]
+  try {
+    projects = (await client.call('project.list')).result.projects
+  } catch {
+    // Never guess a binding: an unvalidated id would save an invalid binding and clear secret grants.
+    invalid(`Could not list the host's Projects to check --project, so nothing was changed.`)
+  }
+  const listed = new Set(projects.map((project) => project.id))
+  return projectIds.map((value) => {
+    const id = resolveProjectId(projects, value)
+    if (!listed.has(id)) {
+      invalid(`No Project matches "${value}"; pass a Project id, or --project none to clear it.`)
+    }
+    return id
+  })
+}
+
+/** Sends the binding; an older host that cannot authorize the owner's terminal for it gets a clear "update" message. */
+async function saveBotProjectBinding(
+  client: HandlerContext['client'],
+  botId: string,
+  botToken: string | undefined,
+  updates: { projectId: string | null } | { projectIds: string[] }
+) {
+  try {
+    return await onNewEnoughHost(
+      callBots(client, 'bots.update', {
+        botId,
+        ...(botToken ? { botToken } : {}),
+        updates
+      })
+    )
+  } catch (error) {
+    if (
+      !client.isRemote &&
+      error instanceof RuntimeClientError &&
+      error.code === 'invalid_argument' &&
+      /Only your owner changes your Who can ask or permissions/i.test(error.message)
+    ) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'The host running this bot is on an older Orca build that cannot authorize Project binding from this terminal. Update Orca on that host and try again.'
+      )
+    }
+    throw error
+  }
+}
+
+async function setProjectBinding(
+  { flags, client, json }: HandlerContext,
+  projectIds: string[]
+): Promise<void> {
+  const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
+  const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+  const bound = await resolveBotProjectBinding(client, projectIds)
+  const updates =
+    bound.length === 0
+      ? { projectId: null }
+      : bound.length === 1
+        ? { projectId: bound[0] }
+        : { projectIds: bound }
+  const result = await saveBotProjectBinding(client, bot.id, botToken, updates)
+  printResult(result, json, ({ bot: updated }) => {
+    const boundProjects = updated.projectIds?.length
+      ? updated.projectIds
+      : updated.projectId
+        ? [updated.projectId]
+        : []
+    return boundProjects.length === 0
+      ? `Cleared ${updated.name}'s bound Project. It runs standalone in its home folder again.`
+      : `Bound ${updated.name} to ${boundProjects.length === 1 ? 'Project' : 'Projects'} ${boundProjects.join(', ')}.`
+  })
+}
+
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async (ctx) => {
     const { flags, client, json } = ctx
+    const projectIds = parseBotProjectBinding(flags)
+    if (projectIds !== null) {
+      await setProjectBinding(ctx, projectIds)
+      return
+    }
     const choices = parseWorkChoices(flags)
     if (choices) {
       await onNewEnoughHost(setWorkChoices(ctx, choices))
