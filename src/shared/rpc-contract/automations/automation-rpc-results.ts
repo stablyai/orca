@@ -1,3 +1,4 @@
+import type { AutomationMetadata } from '../../automations/automation-metadata'
 import type { Automation } from '../../automations/automation-definition'
 import type { ReadonlyAutomationRun } from '../../automations/history/automation-run'
 import type { AutomationListResult } from '../../automations/ownership/automation-list-scope'
@@ -33,6 +34,8 @@ export type AutomationRpcResults = {
   'automation.create': AutomationSaved
   'automation.delete': { removed: boolean; id: string }
   'automation.list': AutomationListed
+  'automation.listMetadata': { automations: AutomationMetadata[] }
+  'automation.showMetadata': { automation: AutomationMetadata }
   'automation.rerun': { run: ReadonlyAutomationRun }
   'automation.runNow': { run: ReadonlyAutomationRun }
   /** One run for a `runId`, else a list: hosts before v1.4.252 ignore `runId`, before v1.4.197 paging. */

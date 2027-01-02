@@ -92,6 +92,7 @@ type BotShareScopedView = EveryScopedMethod<{
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** The automations they made on the shared agent. */
   'automation.list': (listed: AutomationListResult) => AutomationListResult
+  'automation.listMetadata': (listed: AutomationListResult) => AutomationListResult
   /** By bot: the teammate's own Activity, built from their chats and automations alone. */
   'bots.activity': () => Promise<BotActivityRead>
   /** By bot: the shared bot's Slack and Composio, read as their allowlisted views. */
@@ -158,6 +159,12 @@ export function botShareScopedView(
   /** A name as this person may read it. */
   const nameFor = (name: string | undefined): string | undefined =>
     readsNoAddresses(scope) ? (nameForMember(name) ?? undefined) : name
+  const visibleAutomations = (listed: AutomationListResult) =>
+    teammateAutomationList(
+      scope,
+      listed,
+      runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
+    )
   return {
     'bots.list': (bots) => {
       const ownerName = hostOwnerName()
@@ -230,12 +237,8 @@ export function botShareScopedView(
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope),
-    'automation.list': (listed) =>
-      teammateAutomationList(
-        scope,
-        listed,
-        runtime.parts.bots.records.shareRoles.hasMembers(scope.botId)
-      ),
+    'automation.list': visibleAutomations,
+    'automation.listMetadata': visibleAutomations,
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': (state) => botShareSlackState(state, nameFor),
     'bots.teams.state': (state) =>
