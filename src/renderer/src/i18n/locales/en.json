@@ -26334,7 +26334,8 @@
           "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
           "detectsItself": "The language you speak. {{model}} detects it by itself.",
-          "cannotDetect": "Choose the language you speak. {{model}} can't detect it."
+          "cannotDetect": "Choose the language you speak. {{model}} can't detect it.",
+          "tinyAsrUnsupported": "This {{model}} model does not support {{language}} and will use {{fallback}}. Choose a model that supports your language."
         },
         "modelUnload": {
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
