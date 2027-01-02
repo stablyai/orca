@@ -1,4 +1,5 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
@@ -75,7 +76,9 @@ export function reconcileJiraConnection(
   next: MobileJiraConnection
 ): MobileJiraConnection {
   const selected = current.selection
-  return selected === 'all' || next.sites.some((site) => site.id === selected)
+  // A login saved in place of a refused one may be another site, which the host then selects.
+  return !isJiraAccessRefused(next.sites, selected) &&
+    (selected === 'all' || next.sites.some((site) => site.id === selected))
     ? { ...next, selection: selected }
     : next
 }

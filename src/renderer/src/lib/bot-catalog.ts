@@ -26,6 +26,8 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
+  confirmBotFields,
+  confirmNewBot,
   publishBots as publish,
   readBots,
   readBotThreadReplies,
@@ -47,6 +49,7 @@ import {
   readBotRoster,
   readPausedBots,
   readHostBots,
+  showConfirmedBotFields,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
@@ -56,6 +59,7 @@ import { withKeptBotHomes } from './bots/hosts/bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   beginBotHostUpdate,
+  botHostUpdating,
   followBotHostNotices,
   refreshBotHost,
   refreshBots
@@ -71,6 +75,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
@@ -345,6 +350,7 @@ export async function createBot(
   if (!listed.some((entry) => entry.id === bot.id)) {
     publish([...listed, bot], undefined, listedHostId)
   }
+  confirmNewBot(listedHostId, bot)
   await endUpdate()
   return stampBotHost(listedHostId, bot)
 }
@@ -357,45 +363,43 @@ export async function updateBot(
 ): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const after = before && reuseEqualJson(before, applyBotUpdates(before, updates))
   publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
+    readHostBots(hostId).map((entry) => (entry === before && after ? after : entry)),
     undefined,
     hostId
   )
+  const fields = before && after ? changedFields(before, after) : []
   markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
+  let failed = true
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
       botId: target.id,
       ...(forProjectId !== undefined ? { forProjectId } : {}),
       updates
     })
-    return stampBotHost(hostId, bot)
-  } catch (error) {
-    // The list isn't read again while its computer is away, so the refused answer would stay shown.
-    const refused = {
-      ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
-      ...(updates.questions !== undefined && { questions: before?.questions }),
-      ...(updates.paused !== undefined && before && { paused: before.paused }),
-      ...(updates.projectId !== undefined && { projectId: before?.projectId }),
-      ...(updates.projectSecretGrants && { projectSecretGrants: before?.projectSecretGrants }),
-      ...(updates.skillProjects && { skillProjects: before?.skillProjects })
-    }
-    publish(
-      readHostBots(hostId).map((entry) =>
-        entry.id === target.id ? { ...entry, ...refused } : entry
-      ),
-      undefined,
-      hostId
-    )
-    throw error
-  } finally {
+    failed = false
+    confirmBotFields(target, bot, fields)
     markBotWorkSaves(target, updates, false)
+    return stampBotHost(hostId, bot)
+  } finally {
+    // Reads the list first: a change that timed out may be saved.
     await endUpdate()
+    if (failed || !botHostUpdating(hostId)) {
+      showConfirmedBotFields(target, fields)
+    }
+    if (failed) {
+      markBotWorkSaves(target, updates, false)
+    }
   }
 }
+
+const changedFields = (before: Bot, after: Bot): (keyof Bot)[] =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of two bots.
+  (Object.keys({ ...before, ...after }) as (keyof Bot)[]).filter(
+    (key) => before[key] !== after[key]
+  )
 
 /** A teammate's change to one place the shared bot is in; the host applies it to the list it has now. */
 export async function setBotConnection(bot: BotRef, change: BotConnectionChange): Promise<void> {

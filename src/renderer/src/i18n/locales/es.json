@@ -5405,7 +5405,6 @@
         "48565a32bc": "Reintentar descargar",
         "933c6fdf5b": "Habilitar y reiniciar",
         "1339b82cee": "Descarga HTTP/2 bloqueada",
-        "7274ef6e59": "Descartar consejo",
         "a726967bd3": "Descartar",
         "e944c2de43": "Verificación de actualización bloqueada",
         "5b309b19f3": "La actualización no se instaló",
@@ -27924,6 +27923,7 @@
       "demoReply": "Añadí logos de pago al pie del checkout."
     },
     "eyebrowNew": "Nuevo",
+    "showMe": "Ver cómo",
     "eyebrowTip": "Consejo",
     "orcaCli": {
       "title": "Deja que los agentes controlen Orca con Orca CLI",
@@ -29145,8 +29145,7 @@
         "backTitle": "Vuelve atrás cuando quieras",
         "settingPath": "Ajustes › Experimental › Barra lateral unificada",
         "close": "Cerrar",
-        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
-        "laterTitle": "Prueba la vista Hilos cuando quieras"
+        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo."
       }
     },
     "agentElsewhere": "en {{workspace}}"
