@@ -37463,7 +37463,8 @@
       "everyone": "Tous ceux qui ont {{name}}",
       "note": "Ils peuvent tout lire et y écrire.",
       "share": "Partager le chat",
-      "failed": "Impossible de modifier le partage de ce chat"
+      "failed": "Impossible de modifier le partage de ce chat",
+      "ended": "« {{title}} » n’est plus partagé avec vous."
     }
   },
   "plugins": {
