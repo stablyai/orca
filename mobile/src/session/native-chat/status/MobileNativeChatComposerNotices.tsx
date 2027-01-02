@@ -1,50 +1,35 @@
-import { useEffect } from 'react'
+import { useContext, useEffect } from 'react'
 import { View } from 'react-native'
-import { AlertCircle, Clock, CloudOff } from 'lucide-react-native'
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { AlertCircle, Clock, CloudOff, Pause } from 'lucide-react-native'
 import { Presence } from '../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { MobileNativeChatInputLockReason } from '../MobileNativeChatView'
 import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
 import { MobileNativeChatNoticeRow } from '../transcript/notices/MobileNativeChatNoticeRow'
-import type { MobileNativeChatHostOutage } from './mobile-native-chat-host-outage'
-import { pickMobileNativeChatState } from './mobile-native-chat-state'
+import type { MobileNativeChatSendAgain } from '../composer/delivery/use-mobile-native-chat-send-again'
+import { MobileNativeChatShownStateContext } from './MobileNativeChatStateProvider'
 import {
   MobileNativeChatDockedContext,
   MobileNativeChatStateCard
 } from './MobileNativeChatStateCard'
 
-/** The one thing the chat says above its message box. */
+/** The card above the message box, for the state its provider picked. */
 export function MobileNativeChatComposerNotices({
-  lockReason,
-  waitingText = '',
-  hostOutage,
-  startFailure = null,
-  error = null,
   onDismissError,
+  sendAgain,
   onCoverError
 }: {
-  lockReason: MobileNativeChatInputLockReason | null
-  waitingText?: string
-  hostOutage: MobileNativeChatHostOutage | null
-  startFailure?: NativeChatMessage | null
-  error?: string | null
   onDismissError?: () => void
+  /** Sends the message that failed once more. */
+  sendAgain?: MobileNativeChatSendAgain
   /** Whether another state has the card, until which the error waits. */
   onCoverError?: (covered: boolean) => void
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const fontScale = useNativeChatFontScale()
-  const outage =
-    lockReason === 'disconnected' || lockReason === 'unreachable' || hostOutage?.holdsSends
-      ? hostOutage
-      : null
-  const state = pickMobileNativeChatState({
-    outage: outage !== null,
-    waiting: lockReason === 'waiting' && waitingText !== '',
-    startFailed: startFailure !== null,
-    notSent: error !== null
-  })
+  const { state, outage, waitingText, pausedBot, startFailure, limitRow, error } = useContext(
+    MobileNativeChatShownStateContext
+  )
+  const row = state === 'startFailed' ? startFailure : state === 'limit' ? limitRow : null
   const covered = error !== null && state !== 'notSent'
   useEffect(() => {
     if (!covered) {
@@ -64,29 +49,44 @@ export function MobileNativeChatComposerNotices({
           <MobileNativeChatDockedContext value>
             {state === 'outage' && outage ? (
               <MobileNativeChatStateCard
-                icon={CloudOff}
+                icon={outage.icon ?? CloudOff}
                 text={outage.text}
                 actions={
-                  outage.onReconnect && [
-                    {
-                      label: t('common.offline.reconnect', 'Reconnect'),
-                      onPress: outage.onReconnect
-                    }
-                  ]
+                  outage.action
+                    ? [outage.action]
+                    : outage.onReconnect && [
+                        {
+                          label: t('common.offline.reconnect', 'Reconnect'),
+                          onPress: outage.onReconnect
+                        }
+                      ]
                 }
               />
             ) : state === 'waiting' ? (
               <MobileNativeChatStateCard icon={Clock} text={waitingText} />
-            ) : state === 'startFailed' && startFailure ? (
+            ) : state === 'paused' && pausedBot ? (
+              <MobileNativeChatStateCard
+                icon={Pause}
+                text={t('chat.stateCard.paused', '{{bot}} takes no messages until you resume it.', {
+                  bot: pausedBot.name
+                })}
+                actions={[
+                  { label: t('bots.webhooks.resume', 'Resume'), onPress: pausedBot.resume }
+                ]}
+              />
+            ) : row ? (
               <MobileNativeChatNoticeRow
-                blocks={startFailure.blocks}
-                cardId={startFailure.id}
+                blocks={row.blocks}
+                cardId={row.id}
                 fontScale={fontScale}
               />
             ) : (
               <MobileNativeChatStateCard
                 icon={AlertCircle}
                 text={error ?? ''}
+                actions={
+                  sendAgain && [{ label: t('chat.install.tryAgain', 'Try again'), ...sendAgain }]
+                }
                 onDismiss={onDismissError}
               />
             )}

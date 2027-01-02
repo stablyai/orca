@@ -21,6 +21,8 @@ import {
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
 import { resolveAgentLaunchCommand } from '../../agent-launch/startup/tui-agent-launch-command'
+import { resolveAgentStartupPlanInputs } from '../../agent-launch/startup/agent-startup-plan-inputs'
+import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
 import {
   resolveStartupShell,
@@ -41,8 +43,7 @@ import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-referen
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
-> &
-  Partial<
+> & { fresh?: true } & Partial<
     Pick<
       AiVaultSession,
       | 'executionHostId'
@@ -273,6 +274,27 @@ export function buildAiVaultForkStartup(
   const { settings } = args
   const session = aiVaultSessionInNewFolder(args.session)
   const { platform, codexHome, liveShell } = args.host
+  if (session.fresh && isTuiAgent(session.agent)) {
+    const startup = buildAgentStartupPlan({
+      ...resolveAgentStartupPlanInputs({
+        agent: session.agent,
+        platform,
+        shell: liveShell,
+        isRemote: false,
+        settings: { ...settings, agentCmdOverrides: resumeCommandOverrides(args) }
+      }),
+      prompt: '',
+      allowEmptyPromptLaunch: true
+    })
+    return (
+      startup && {
+        command: startup.launchCommand,
+        launchConfig: startup.launchConfig,
+        ...(startup.env ? { env: startup.env } : {}),
+        ...(session.cwd ? { cwd: session.cwd } : {})
+      }
+    )
+  }
   const providerSession = getAiVaultAgentProviderSession({
     ...session,
     filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)

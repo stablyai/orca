@@ -25374,7 +25374,7 @@
         "promptSuggestionsPredictorDisabledNote": "{{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsPredictorDisabledRemoteNote": "{{host}}에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
-        "bareGitHubReferencesTitle": "채팅에서 #123을(를) GitHub에 연결",
+        "bareGitHubReferencesTitle": "채팅에서 #123을 GitHub에 연결",
         "bareGitHubReferencesCopy": "프로젝트의 이슈와 PR을 엽니다. owner/repo#123 및 전체 URL은 항상 링크로 유지됩니다.",
         "bareGitHubReferencesSearchNumber": "이슈 번호",
         "bareGitHubReferencesSearchAutolink": "autolink",
@@ -32572,9 +32572,9 @@
         "account": "이 컴퓨터의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "accountOnHost": "{{host}}의 Linear 로그인 계정인 {{name}}(으)로 작업합니다.",
         "stopped": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다.",
-        "bot": "{{bot}} (via Orca)(으)로 작업합니다.",
+        "bot": "{{bot}} (via Orca)로 작업합니다.",
         "stoppedConnect": "{{name}}의 로그인이 더 이상 작동하지 않습니다. 다시 연결할 때까지 {{bot}}은(는) Linear에서 작업하지 않습니다. <action>다시 연결</action>",
-        "botSignIn": "{{bot}} (via Orca)(으)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
+        "botSignIn": "{{bot}} (via Orca)로 작업합니다. 내 계정으로 작업하게 하려면 <action>Linear에 로그인</action>하세요."
       }
     },
     "github": {
@@ -32704,7 +32704,7 @@
       "worksAs": {
         "account": "{{host}}의 gh에 로그인된 @{{name}} 계정으로 작업합니다.",
         "app": "orca-bots 계정으로 작업합니다. 내 계정으로 작업하게 하려면 {{host}}에서 <code>gh auth login</code>을 실행하세요.",
-        "appNoGh": "orca-bots 계정으로 작업합니다. 풀 리퀘스트를 열려면 {{host}}에 gh가 필요합니다.",
+        "appNoGh": "orca-bots 계정으로 작업합니다. PR을 열려면 {{host}}에 gh가 필요합니다.",
         "copy": "{{text}} 복사",
         "thisComputer": "이 컴퓨터",
         "connected": "@{{name}} 계정으로 작업합니다.",
@@ -34799,7 +34799,7 @@
       "hostNeedsUpdate": "{{bot}}이(가) 이 작업을 하려면 Orca를 업데이트해야 합니다.",
       "errors": {
         "notFound": "이 웹훅은 삭제되었습니다.",
-        "goneOrNotShared": "이 웹훅은 삭제되었거나 귀하와 공유되지 않았습니다.",
+        "goneOrNotShared": "이 웹훅은 삭제되었거나 나와 공유되지 않았습니다.",
         "unavailable": "지금은 웹훅을 사용할 수 없습니다.",
         "signedOut": "Orca에서 로그아웃되어 일시 중지되었습니다."
       },

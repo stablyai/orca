@@ -250,12 +250,13 @@ export function createStructuredAgentSessionOptionsReadOwner(
                 sessionNeverStarted: undefined
               }
             : context.seed()
-        // Support stays tagged with its session; consumers filter by session, so it bridges a re-pair.
-        snapshot = {
-          ...snapshot,
-          optionState: sameOwner ? { ...kept, permissionMode: current.permissionMode } : kept
+        const optionState = sameOwner ? { ...kept, permissionMode: current.permissionMode } : kept
+        // A new reader already shows this seed.
+        if (previous || JSON.stringify(optionState) !== JSON.stringify(current)) {
+          // Support stays tagged with its session; consumers filter by session, so it bridges a re-pair.
+          snapshot = { ...snapshot, optionState }
+          notify()
         }
-        notify()
       }
       previous = context
       const attached = { ...context, key: String(++leases) }
