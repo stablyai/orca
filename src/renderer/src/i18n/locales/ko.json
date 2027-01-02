@@ -42,6 +42,7 @@
     "range": {
       "branch": "브랜치 vs {{baseRef}}",
       "branchUnavailable": "브랜치(비교 기준 없음)",
+      "snapshot": "스냅샷 {{treeish}}",
       "uncommitted": "커밋하지 않은 변경"
     },
     "run": {

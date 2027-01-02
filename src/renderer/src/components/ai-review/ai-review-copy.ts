@@ -1,4 +1,5 @@
 import type {
+  AiReviewRange,
   AiReviewReviewerState,
   AiReviewRunState,
   AiReviewSeverity
@@ -28,6 +29,19 @@ export function aiReviewRunStateLabel(state: AiReviewRunState, t: Translate): st
       return t('aiReview.run.done', 'Review finished')
     case 'interrupted':
       return t('aiReview.run.interrupted', 'Review interrupted; findings already written stay')
+  }
+}
+
+export function aiReviewRangeText(range: AiReviewRange, t: Translate): string {
+  switch (range.kind) {
+    case 'uncommitted':
+      return t('aiReview.range.uncommitted', 'Uncommitted changes')
+    case 'branch':
+      return t('aiReview.range.branch', 'Branch vs {{baseRef}}', { baseRef: range.baseRef })
+    case 'snapshot':
+      return t('aiReview.range.snapshot', 'Snapshot {{treeish}}', {
+        treeish: range.treeish.slice(0, 12)
+      })
   }
 }
 

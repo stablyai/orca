@@ -12,7 +12,12 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { spacing, typography } from '../../theme/mobile-theme'
 import { useMobileAiReview } from './use-mobile-ai-review'
-import { mobileAiReviewerStateLabel, mobileAiReviewSeverityLabel } from './mobile-ai-review-copy'
+import {
+  mobileAiReviewerStateLabel,
+  mobileAiReviewRangeLabel,
+  mobileAiReviewReviewersLabel,
+  mobileAiReviewSeverityLabel
+} from './mobile-ai-review-copy'
 
 const FALLBACK_DEFAULTS = ['claude', 'codex']
 
@@ -69,11 +74,13 @@ export function MobileAiReviewSheet({
     <BottomDrawer visible={visible} onClose={onClose} contentScrollable>
       <ScrollView contentContainerStyle={styles.content} testID="ai-review-sheet">
         <Text style={styles.title}>{t('sourceControl.aiReview.title', 'Review with AI')}</Text>
-        {branchBaseRef ? (
+        {running ? (
+          // The running review's own range, which another device may have chosen; the pick waits for the next one.
+          <Text style={styles.muted}>{mobileAiReviewRangeLabel(run.range, t)}</Text>
+        ) : branchBaseRef ? (
           <MobileSegmentedControl
             onSheet
             fill
-            disabled={running}
             selected={rangeKind}
             onSelect={setRangeKind}
             segments={[
@@ -146,7 +153,7 @@ export function MobileAiReviewSheet({
                     { color: severityColor(finding.aiReview?.severity ?? 'note') }
                   ]}
                 >
-                  {`${mobileAiReviewSeverityLabel(finding.aiReview?.severity ?? 'note', t)} · ${finding.aiReview?.reviewerLabel ?? ''}`}
+                  {`${mobileAiReviewSeverityLabel(finding.aiReview?.severity ?? 'note', t)} · ${mobileAiReviewReviewersLabel(finding.aiReview, t)}`}
                 </Text>
                 <Text style={styles.rowLabel}>{finding.aiReview?.title ?? finding.body}</Text>
                 <Text style={styles.muted} numberOfLines={1}>

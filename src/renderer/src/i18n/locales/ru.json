@@ -42,6 +42,7 @@
     "range": {
       "branch": "Ветка против {{baseRef}}",
       "branchUnavailable": "Ветка (нет базы сравнения)",
+      "snapshot": "Снимок {{treeish}}",
       "uncommitted": "Незакоммиченные изменения"
     },
     "run": {

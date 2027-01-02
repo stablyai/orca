@@ -42,6 +42,7 @@
     "range": {
       "branch": "Branche vs {{baseRef}}",
       "branchUnavailable": "Branche (pas de base de comparaison)",
+      "snapshot": "Instantané {{treeish}}",
       "uncommitted": "Modifications non validées"
     },
     "run": {

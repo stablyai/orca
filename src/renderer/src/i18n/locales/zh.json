@@ -42,6 +42,7 @@
     "range": {
       "branch": "分支对比 {{baseRef}}",
       "branchUnavailable": "分支（没有比较基准）",
+      "snapshot": "快照 {{treeish}}",
       "uncommitted": "未提交的更改"
     },
     "run": {

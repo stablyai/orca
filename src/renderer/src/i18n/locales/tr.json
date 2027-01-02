@@ -42,6 +42,7 @@
     "range": {
       "branch": "Dal ve {{baseRef}}",
       "branchUnavailable": "Dal (karşılaştırma tabanı yok)",
+      "snapshot": "Anlık görüntü {{treeish}}",
       "uncommitted": "Commit edilmemiş değişiklikler"
     },
     "run": {

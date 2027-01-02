@@ -7,7 +7,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AiReviewRange, AiReviewReviewer } from '#shared/ai-review/ai-review-types'
 import type { AiReviewState } from './use-ai-review'
-import { aiReviewRunStateLabel, aiReviewerStateLabel } from './ai-review-copy'
+import { aiReviewRangeText, aiReviewRunStateLabel, aiReviewerStateLabel } from './ai-review-copy'
 
 const FALLBACK_DEFAULTS = ['claude', 'codex']
 
@@ -65,22 +65,26 @@ export function AiReviewPopoverBody({
       <div className="font-medium text-foreground">
         {t('aiReview.popover.title', 'Review with AI')}
       </div>
-      <RadioGroup
-        value={rangeKind}
-        onValueChange={(value) => setRangeKind(value === 'branch' ? 'branch' : 'uncommitted')}
-        disabled={running}
-      >
-        <label className="flex items-center gap-2 text-xs">
-          <RadioGroupItem value="uncommitted" />
-          {t('aiReview.range.uncommitted', 'Uncommitted changes')}
-        </label>
-        <label className="flex items-center gap-2 text-xs">
-          <RadioGroupItem value="branch" disabled={!branchBaseRef} />
-          {branchBaseRef
-            ? t('aiReview.range.branch', 'Branch vs {{baseRef}}', { baseRef: branchBaseRef })
-            : t('aiReview.range.branchUnavailable', 'Branch (no compare base)')}
-        </label>
-      </RadioGroup>
+      {running ? (
+        // The running review's own range, which another client may have chosen; the pick waits for the next one.
+        <div className="text-muted-foreground">{aiReviewRangeText(run.range, t)}</div>
+      ) : (
+        <RadioGroup
+          value={rangeKind}
+          onValueChange={(value) => setRangeKind(value === 'branch' ? 'branch' : 'uncommitted')}
+        >
+          <label className="flex items-center gap-2 text-xs">
+            <RadioGroupItem value="uncommitted" />
+            {t('aiReview.range.uncommitted', 'Uncommitted changes')}
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <RadioGroupItem value="branch" disabled={!branchBaseRef} />
+            {branchBaseRef
+              ? t('aiReview.range.branch', 'Branch vs {{baseRef}}', { baseRef: branchBaseRef })
+              : t('aiReview.range.branchUnavailable', 'Branch (no compare base)')}
+          </label>
+        </RadioGroup>
+      )}
       <div className="flex flex-col gap-1.5">
         <div className="text-muted-foreground">{t('aiReview.popover.reviewers', 'Reviewers')}</div>
         {reviewers === null ? (
