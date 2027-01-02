@@ -77,6 +77,23 @@ async function stateWritesSinceActivation(options: OrcadRollbackOptions): Promis
   return newest === null ? null : newest >= activatedAtSeconds
 }
 
+/** Copies the state root into, or back from, one snapshot directory. */
+function runSnapshotCommand(
+  options: OrcadRollbackOptions,
+  command: typeof captureOrcadStateSnapshotCommand | typeof restoreOrcadStateSnapshotCommand,
+  dirName: string
+): ReturnType<typeof execOrcadStateMutationOr> {
+  return execOrcadStateMutationOr(
+    options,
+    command(
+      options.host,
+      options.userDataDir,
+      orcadSnapshotPath(options, dirName),
+      orcadRemoteBaseDir(options.host, options.remoteHome)
+    )
+  )
+}
+
 export async function rollbackOrcadLocked(
   options: OrcadRollbackOptions,
   lock: OrcadActivationLockControl
@@ -197,15 +214,7 @@ export async function rollbackOrcadLocked(
   await writeOrcadActivationTransaction(options, transaction)
 
   const rescue = parseOrcadSnapshotCapture(
-    await execOrcadStateMutationOr(
-      options,
-      captureOrcadStateSnapshotCommand(
-        options.host,
-        options.userDataDir,
-        orcadSnapshotPath(options, transaction.rescue.dirName),
-        orcadRemoteBaseDir(options.host, options.remoteHome)
-      )
-    )
+    await runSnapshotCommand(options, captureOrcadStateSnapshotCommand, transaction.rescue.dirName)
   )
   if (rescue === 'failed') {
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)
@@ -222,15 +231,7 @@ export async function rollbackOrcadLocked(
 
   // Restore before launching: older builds must never load newer state.
   const restored = parseOrcadSnapshotRestore(
-    await execOrcadStateMutationOr(
-      options,
-      restoreOrcadStateSnapshotCommand(
-        options.host,
-        options.userDataDir,
-        orcadSnapshotPath(options, snapshot.dirName),
-        orcadRemoteBaseDir(options.host, options.remoteHome)
-      )
-    )
+    await runSnapshotCommand(options, restoreOrcadStateSnapshotCommand, snapshot.dirName)
   )
   if (restored !== 'restored') {
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)

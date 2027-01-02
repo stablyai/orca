@@ -218,6 +218,27 @@ async function fenceOrResume(
   if (result.outcome === 'fenced') {
     return result.cutover
   }
+  return fenceRefusal(result, {
+    store,
+    target,
+    terminalProof,
+    isBridgedPaneLease: args.isBridgedPaneLease
+  })
+}
+
+type MigrationSource = ReturnType<typeof createSshRelayMigrationSource>
+
+/** Why the source could not be fenced, and whether leaving its blockers behind would help. */
+function fenceRefusal(
+  result: Exclude<Awaited<ReturnType<MigrationSource['acquireFence']>>, { outcome: 'fenced' }>,
+  source: {
+    store: Parameters<typeof leaveBehindClearsOrcadMigrationBlockers>[0]
+    target: SshTarget
+    terminalProof: Awaited<ReturnType<MigrationSource['assessTerminals']>>
+    isBridgedPaneLease?: OrcadMigrationPaneLeasePredicate
+  }
+): Extract<OrcadManagedConversionResult, { outcome: 'refused' }> {
+  const { store, target, terminalProof, isBridgedPaneLease } = source
   if (result.blockers?.length) {
     // Surface blocked state in logs because connect shows only the summary reason.
     console.warn(
@@ -241,7 +262,7 @@ async function fenceOrResume(
       store,
       target.id,
       terminalProof.verdict === 'bridged' ? terminalProof.bridgedPtyIds : [],
-      args.isBridgedPaneLease
+      isBridgedPaneLease
     )
   if (leavable && terminalProof.verdict !== 'exited' && !canLeaveBehind) {
     // Leaving tabs behind would strand terminals still served by the legacy bridge.
