@@ -92,7 +92,8 @@ export const piLaunchKey = (l: PiRpcResolvedLaunch, managedExt = false): string 
     botTools?.servers,
     managedExt,
     Boolean(l.backgroundCompactionExtension),
-    ...(l.rosterExtension ? ['roster'] : [])
+    ...(l.rosterExtension ? ['roster'] : []),
+    ...(l.externalReplyOnly ? ['external-reply-only'] : [])
   ])
   return createHash('sha256').update(raw).digest('hex').slice(0, 24)
 }

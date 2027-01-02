@@ -1,3 +1,7 @@
+import type { OrcaRuntimeService } from '../orca-runtime'
+import { activeBotA2aSession } from '../../bots/a2a/bot-a2a-session-authority'
+import { hasKnownBotA2aSession } from '../../bots/a2a/bot-a2a-services'
+import { createChatOrcaSessionIdResolver } from '../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   LOOK_AROUND_REFUSAL,
   lookAroundOrchestrationAllowed,
@@ -18,7 +22,12 @@ const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
 export function assertLookAroundMayCall(
   // Runtime test fakes may omit the store.
   runtime: {
-    parts?: { bots?: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> } }
+    parts?: {
+      bots?: { lookAround?: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'> }
+      orchestration?: Partial<
+        Pick<OrcaRuntimeService['parts']['orchestration'], 'getExistingOrchestrationDbForReceipts'>
+      >
+    }
   },
   request: { method: string; orchestrationCompatibilityEvidence?: { agentSessionId?: string } },
   pairedDeviceId: string | undefined,
@@ -35,6 +44,17 @@ export function assertLookAroundMayCall(
   for (const id of [sessionId, caller]) {
     if (typeof id !== 'string' || !id) {
       continue
+    }
+    const root = createChatOrcaSessionIdResolver()(id)
+    if (
+      activeBotA2aSession(runtime, root) ||
+      hasKnownBotA2aSession(runtime, root) ||
+      runtime.parts?.orchestration
+        ?.getExistingOrchestrationDbForReceipts?.()
+        ?.botConversationActsFor.getBotConversationActsFor(root)
+        ?.actsFor.some((asker) => asker.kind === 'external')
+    ) {
+      throw new InvalidArgumentError('External A2A sessions cannot call Orca tools')
     }
     if (runtime.parts?.bots?.lookAround?.botOfTidyUp(id)) {
       throw new InvalidArgumentError(REPLY_ONLY_REFUSAL)

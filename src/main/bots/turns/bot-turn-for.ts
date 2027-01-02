@@ -110,6 +110,9 @@ export function whomPeopleAreFor(
   /** For what a bot's team lets them change: a person added by hand counts by their account too. */
   changesOnTeam = false
 ): BotRequestAsker {
+  if (people.some((asker) => asker.kind === 'external')) {
+    return { kind: 'unknown', notOwner: true }
+  }
   const [person, another] = people.filter((asker): asker is BotRequestPerson => {
     if (asker.kind !== 'person' || asker.role === 'owner') {
       return false

@@ -704,6 +704,10 @@ describe('whom a turn is for, in its reads and its posts', () => {
     expect(await whom([OWNER], { opens: requestMail, asks: [ROWAN] })).toEqual({ kind: 'owner' })
     expect(await whom([DANA], { opens: requestMail, asks: [OWNER] })).toEqual(DANA)
     const notOwner = { kind: 'unknown', notOwner: true }
+    const external = { kind: 'external', source: 'a2a', clientId: 'fixture-client' }
+    for (const asks of [[external], [OWNER, external]]) {
+      expect.soft(await whom(asks, { opens: requestMail, asks })).toEqual(notOwner)
+    }
     expect(await whom([DANA], { opens: requestMail, asks: [SOL] })).toEqual(notOwner)
     expect(await whom([DANA], { opens: requestMail, asks: [NOBODY] })).toEqual(notOwner)
     expect(await whom([NOBODY], { opens: requestMail, asks: [NOBODY] })).toEqual(NOBODY)
@@ -712,8 +716,7 @@ describe('whom a turn is for, in its reads and its posts', () => {
 
 describe('the person a read names', () => {
   beforeEach(() => {
-    postConnectorAction.mockReset()
-    postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
+    postConnectorAction.mockReset().mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
   })
 
   const DANA_THERE = { source: 'slack', workspaceId: 'T1', userId: 'U_DANA' }
@@ -785,11 +788,10 @@ describe('the person a read names', () => {
   })
 
   it('counts a teammate with full access as the owner where a passed-on request names them too', async () => {
-    const asks = mailOf('req-1')
     // The request comes without the Orca account their login is linked to; the chat has it.
     journal.request = { askers: [DANA], askedBy: [DANA] }
     onTestFinished(() => void (journal.request = null))
-    runningTurn(asks, false, [], typed)
+    runningTurn(mailOf('req-1'), false, [], typed)
     journal.actsFor = [{ ...DANA, viaAccount: ROWAN.userId }]
     expect(await says('read')).toEqual([undefined, undefined])
     expect(postConnectorAction).toHaveBeenCalledTimes(1)

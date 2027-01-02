@@ -187,6 +187,7 @@ export const storedWaitEnded = {
 const createStoredAsker = () =>
   z.object({
     kind: z.string(),
+    clientId: text,
     source: text,
     userId: text,
     name: text,

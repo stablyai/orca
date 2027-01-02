@@ -343,6 +343,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   // Reads a Drive PDF's text off the event loop for `orca drive read`.
   { filename: 'google-pdf-text-worker-entry.js' },
   { filename: ORCAD_PDF_CHARACTER_MAPS_FILENAME },
+  { filename: 'claude-external-policy-worker-entry.js' },
   // Lists sites with cookies in a source browser profile off the event loop.
   { filename: 'browser-cookie-source-sites-worker-entry.js' },
   // The forked computer sidecar finds platform runtimes beside itself (#31777).

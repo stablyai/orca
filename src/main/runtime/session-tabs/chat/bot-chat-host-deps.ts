@@ -1,6 +1,8 @@
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { botA2aLaunchPolicy } from '../../../bots/a2a/bot-a2a-launch-policy'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { knownBotOwnNames } from '../../../bots/access/bot-own-names'
 import { botGitHubOf, noGitHubEnv } from '../../../bots/github/bot-github-runtime'
@@ -45,6 +47,7 @@ export function botChatHostDeps(
   const { host, orchestration, bots, mail, chats } = deps
   const wired = wireBotSessions(deps, store, wire)
   const gitHub = botGitHubOf(bots)
+  const canFollowGitHub = (sessionId: string) => wired.readOnlySession(sessionId) !== 'external-a2a'
   const botOfChat = async (sessionId: string) => {
     const { botOfWorkerChat } = await import('../../../bots/github/bot-of-worker-chat')
     const worker = botOfWorkerChat(bots, orchestration, sessionId)
@@ -65,19 +68,28 @@ export function botChatHostDeps(
     launchTools: {
       ...wired.launchTools,
       changed: async (sessionId: string) =>
-        outlivedTask(sessionId) ||
-        (await gitHub.hasOtherAccount(sessionId, () => botOfChat(sessionId))) ||
+        (canFollowGitHub(sessionId) &&
+          (outlivedTask(sessionId) ||
+            (await gitHub.hasOtherAccount(sessionId, () => botOfChat(sessionId))))) ||
         (await wired.launchTools.changed(sessionId)),
       outdated: (sessionId: string) =>
-        mayOutliveTask(sessionId) ||
-        gitHub.mayHaveOtherAccount(sessionId) ||
+        (canFollowGitHub(sessionId) &&
+          (mayOutliveTask(sessionId) || gitHub.mayHaveOtherAccount(sessionId))) ||
         wired.launchTools.outdated(sessionId)
     },
     suggestFromLook: (sessionId: string, input: SuggestInput) =>
       suggestFromLook(bots.lookAround, sessionId, input),
-    resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
-      if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
-        return wired.resolveSessionEnv(record, launch)
+    resolveSessionEnv: async (
+      record: AgentSessionRecord,
+      launch?: SessionEnvLaunch,
+      readOnly?: ReadOnlySessionMode | null
+    ) => {
+      if (
+        readOnly ||
+        wired.isBotHome(record.location.workspaceId) ||
+        wired.readOnlySession(record.sessionId)
+      ) {
+        return wired.resolveSessionEnv(record, launch, readOnly)
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
@@ -141,6 +153,11 @@ function wireBotSessions(
 ): ReturnType<BotWiring> {
   return wire({
     store,
+    a2a: botA2aLaunchPolicy(host.key, (sessionId) =>
+      orchestration
+        .getExistingOrchestrationDbForReceipts()
+        ?.botConversationActsFor.getBotConversationActsFor(sessionId)
+    ),
     botsAtInstall: host.store?.getBots() ?? [],
     bots: bots.records,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),

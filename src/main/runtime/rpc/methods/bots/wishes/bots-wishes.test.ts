@@ -247,7 +247,7 @@ const press = async (id: string, yes = true, who: string | null = null) =>
   call(who, 'decide', { id, yes, mark: (await show(id, who)).mark })
 
 /** Lea through her linked login, in a chat somebody else only reads. */
-const LEA_IN_SLACK: StoredWish['people'] = [
+const LEA_IN_SLACK = [
   {
     kind: 'person',
     source: 'slack',
@@ -258,7 +258,7 @@ const LEA_IN_SLACK: StoredWish['people'] = [
     asked: true
   },
   { kind: 'person', source: 'slack', userId: 'U2', workspaceId: 'T1', role: 'member' }
-]
+] satisfies StoredWish['people']
 
 describe('a wish for the soul or memory', () => {
   it.each([

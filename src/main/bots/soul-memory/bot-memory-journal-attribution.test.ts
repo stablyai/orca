@@ -12,7 +12,11 @@ const CLOSED = new Date(2026, 10, 21, 15, 0).getTime()
 const FILE = join('/home', 'memory', 'journal', '2026-11.md')
 const HOME: BotItemBotActor = { kind: 'bot', botId: 'b1', chatId: 'home' }
 const OWNER: BotRequestAsker[] = [{ kind: 'owner' }]
-const person = (userId: string, name: string, role: 'owner' | 'member'): BotRequestAsker => ({
+const person = (
+  userId: string,
+  name: string,
+  role: 'owner' | 'member'
+): Extract<BotRequestAsker, { kind: 'person' }> => ({
   kind: 'person',
   source: 'slack',
   userId,

@@ -33,6 +33,7 @@ export type BotRequestAsker =
   | { kind: 'owner' }
   | BotRequestPerson
   | { kind: 'unknown'; notOwner?: true }
+  | { kind: 'external'; source: 'a2a'; clientId: string }
 
 /** An asker as a Dispatch keeps them. `as`: the teammate with full access whose work counts as the
  *  owner's. `withOthers`: others wrote in the turn that started it too. */
@@ -42,7 +43,7 @@ export type DispatchAsker = BotRequestAsker & { as?: BotRequestPerson; withOther
 export const whoAsked = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
   people.flatMap((one): BotRequestAsker[] => {
     if (one.kind !== 'person') {
-      return one.kind === 'owner' ? [one] : []
+      return one.kind === 'owner' || one.kind === 'external' ? [one] : []
     }
     const { asked, ...person } = one
     return asked ? [person] : []
@@ -55,7 +56,7 @@ export const askedBy = (one: BotRequestAsker): BotRequestAsker =>
 export const passedOn = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
   people.map((one) => (one.kind === 'person' ? { ...one, relayed: true } : one))
 
-export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
+export const OWNER_ACTS_FOR = [{ kind: 'owner' }] as const satisfies readonly BotRequestAsker[]
 
 /** Whether every person named is the bots' owner, by Orca's record or the cloud's verdict. */
 export function actsForOwner(askers: readonly BotRequestAsker[]): boolean {
@@ -131,7 +132,9 @@ export function distinctAskers(askers: readonly DispatchAsker[]): DispatchAsker[
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
         : asker.kind === 'owner'
           ? `owner:${personKeys(asker)[0]}`
-          : `unknown${asker.notOwner ? ':not-owner' : ''}`
+          : asker.kind === 'external'
+            ? externalAskerKey(asker)
+            : `unknown${asker.notOwner ? ':not-owner' : ''}`
     const known = seen.get(key)
     const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
     const one: BotRequestAsker =
@@ -142,11 +145,17 @@ export function distinctAskers(askers: readonly DispatchAsker[]): DispatchAsker[
   return [...seen.values()]
 }
 
+const externalAskerKey = (asker: Extract<BotRequestAsker, { kind: 'external' }>): string =>
+  `external:${asker.source}:${asker.clientId}`
+
 /** One of these is the same for one person wherever they write: the owner and a teammate in an app or in
  *  Orca, and that teammate where their work counts as the owner's; none for someone Orca can't name. */
 function personKeys(asker: DispatchAsker): string[] {
   if (asker.kind === 'unknown') {
     return []
+  }
+  if (asker.kind === 'external') {
+    return [externalAskerKey(asker)]
   }
   const person = asker.kind === 'owner' ? asker.as : asker
   if (!person || person.role === 'owner') {

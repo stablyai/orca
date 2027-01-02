@@ -11,7 +11,8 @@ import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-t
 import { providerRelayRunOutlivesQuit } from '../../../provider-relay/app-provider-relays'
 import { settleRelayedReplay } from '../../../provider-relay/relayed-provider-replay-settle'
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
-import { piRpcProviderLink, type PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
+import { piRpcProviderLink } from '../launch/pi-provider-link'
+import type { PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { piModelOptionId } from '../options/rpc-model-options'
 import {
   piRpcIdle,

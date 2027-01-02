@@ -9,6 +9,7 @@ import {
   writeWsFallbackPort,
   wsFallbackPortLadder
 } from '../transports/websocket/ws-fallback-port-store'
+import type { HttpInterceptor } from '../transports/websocket/static-web-client-handler'
 import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import type { ClientAdmission } from './client-admission'
 import type { ClientSockets } from './client-sockets'
@@ -56,6 +57,7 @@ export class WebSocketListener {
       sockets: Pick<ClientSockets, 'ensureWiring'>
       transports: Pick<LiveTransports, 'findWebSocket' | 'replaceWebSocket' | 'dropWebSocket'>
       metadata: Pick<RuntimeMetadataPublication, 'write'>
+      handleHttp: HttpInterceptor
     }
   ) {}
 
@@ -238,6 +240,7 @@ export class WebSocketListener {
       host: options.host,
       port: options.port,
       staticRoot: this.options.webClientRoot,
+      handleHttp: this.host.handleHttp,
       ...this.host.admission.guardSources(this.sourceGuard),
       ...(options.fallbackPort !== undefined ? { fallbackPort: options.fallbackPort } : {}),
       ...(options.preferPinnedPort ? { preferPinnedPort: true } : {}),

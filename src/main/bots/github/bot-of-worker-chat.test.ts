@@ -66,7 +66,10 @@ it('finds the bot of a worker, and whether its task is still open', async () => 
   sessionsOf.docs = sessionsOf.docs.filter((one) => one !== WORKER)
 
   // Its agent starts again for its person, and never while it works for the bot.
-  const wired = { launchTools: { changed: async () => false, outdated: () => false } }
+  const wired = {
+    readOnlySession: () => null,
+    launchTools: { changed: async () => false, outdated: () => false }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `launchTools` reads only these parts.
   const [deps, wire] = [runtime.parts, () => wired] as unknown as [
     Parameters<typeof botChatHostDeps>[0],

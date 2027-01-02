@@ -1,3 +1,4 @@
+import type { BotA2aStatus } from '../bots/bot-a2a'
 import type { BotWish, BotWishAsked, BotWishPage } from '../bots/wishes/bot-wish'
 import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
 import type {
@@ -140,6 +141,11 @@ type BotGoogleSetupAnswer = {
 }
 
 export type BotRpcResults = {
+  'bots.a2a.createClient': { id: string; token: string }
+  'bots.a2a.publish': { ok: boolean }
+  'bots.a2a.revokeClient': { ok: boolean }
+  'bots.a2a.status': BotA2aStatus
+  'bots.a2a.unpublish': { ok: boolean }
   'bots.access.decide': BotSlackResult<undefined>
   'bots.access.list': BotSlackResult<ConnectorAccessRequest[]>
   'bots.access.redeem': BotAccessRedeemOutcome

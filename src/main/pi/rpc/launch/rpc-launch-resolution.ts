@@ -6,7 +6,6 @@ import {
   agentSessionProviderHandleChainHead,
   type AgentSessionProviderHandleLink
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { agentSessionProviderHandleKey } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
@@ -80,8 +79,6 @@ export type PiRpcLaunchPartDeps = {
 
 // RPC turns require agent_settled (Pi 0.84+); older versions remain terminal-only.
 export const PI_RPC_MINIMUM_VERSIONS = ['0.84.0'] as const
-// Before 1.5.1 Pi shrinks prompt images but sends steered and follow-up ones as given.
-const PI_SHRINKS_EVERY_IMAGE_VERSION = '1.5.1'
 
 export async function resolvePiRpcCommandAsync(
   env: Readonly<Record<string, string>>,
@@ -151,6 +148,7 @@ export function piRpcLaunchPart(
 ): StructuredAgentLaunchPartResolver<PiRpcResolvedLaunch> {
   return async (basis, identity) => {
     const { record } = basis
+    const external = basis.readOnly === 'external-a2a'
     if (process.platform === 'win32' && !isWindowsProcessStartTimeAvailable()) {
       throw new Error('Pi structured sessions require Windows process creation-time proof')
     }
@@ -177,7 +175,7 @@ export function piRpcLaunchPart(
         throw new Error('Pi resume handle is not a host session file')
       }
       const source = previous.handle.nativeId
-      const header = await readPiSessionHeader(source)
+      const header = await readPiSessionHeader(source, external && previous.origin !== 'adopted')
       if (
         previous.origin === 'adopted' &&
         (!header ||
@@ -204,7 +202,17 @@ export function piRpcLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld('pi', launchVersion)
     }
-    const visuals = await basis.visuals()
+    if (
+      external &&
+      (launchVersion.status !== 'ready' ||
+        !hasReachedAppVersion(launchVersion.version, '1.0.4') ||
+        prefixArgs.length > 0)
+    ) {
+      throw new Error(
+        'External Bot execution requires verified Pi 1.0.4 or later without prefix arguments'
+      )
+    }
+    const visuals = external ? null : await basis.visuals()
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
@@ -225,18 +233,20 @@ export function piRpcLaunchPart(
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
     const botServers = piBotToolsConfig(botTools)
-    const roster = preparePiChatRoster(deps, accountHome.path)
+    const roster = external ? undefined : preparePiChatRoster(deps, accountHome.path)
     const rosterExtension = roster && (await roster)
-    const backgroundWork = await (
-      deps.ensureBackgroundWorkBridge ??
-      (() =>
-        ensurePiBackgroundWorkBridge((error) =>
-          deps.logger?.warn('Pi chat starts without its background-work bridge', {
-            scope: 'pi-background-work',
-            error
-          })
-        ))
-    )()
+    const backgroundWork = external
+      ? null
+      : await (
+          deps.ensureBackgroundWorkBridge ??
+          (() =>
+            ensurePiBackgroundWorkBridge((error) =>
+              deps.logger?.warn('Pi chat starts without its background-work bridge', {
+                scope: 'pi-background-work',
+                error
+              })
+            ))
+        )()
     const bgCompaction = await piBackgroundCompactionLaunchFields({
       tools,
       hasBackgroundWork: backgroundWork !== null,
@@ -248,7 +258,8 @@ export function piRpcLaunchPart(
       launch: {
         command,
         prefixArgs,
-        fullAccess: deps.resolveFullAccess?.() ?? true,
+        fullAccess: external || (deps.resolveFullAccess?.() ?? true),
+        ...(external ? { externalReplyOnly: true } : {}),
         previous,
         ...(sessionFile || forkFile
           ? { lineage: piConversationFiles(record.providerHandleChain) }
@@ -274,46 +285,12 @@ export function piRpcLaunchPart(
               }
             }
           : {}),
-        ...(launchVersion.status === 'ready' &&
-        hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
+        // Before 1.5.1 Pi shrinks only prompt images.
+        ...(launchVersion.status === 'ready' && hasReachedAppVersion(launchVersion.version, '1.5.1')
           ? { shrinksImages: true as const }
           : {})
       },
       ...withPiVisualsEnv(withSessionMcpToolsEnv(withoutPiCallerEnv(env), botTools), visuals)
     }
-  }
-}
-
-export function piRpcProviderLink(
-  launch: PiRpcResolvedLaunch,
-  file: string,
-  fence: number,
-  linkId: string,
-  at: number
-): AgentSessionProviderHandleLink {
-  if (!isAbsolute(file)) {
-    throw new Error('Pi did not return an absolute session file')
-  }
-  const previous = launch.previous
-  if (launch.sessionFile && file !== launch.sessionFile) {
-    throw new Error('Pi resumed a different session file')
-  }
-  if (launch.forkFile && file === launch.forkFile) {
-    throw new Error('Pi did not fork the session for its new directory')
-  }
-  const key = previous ? agentSessionProviderHandleKey(previous.handle) : undefined
-  return {
-    linkId,
-    handle: { transport: 'jsonl-rpc', agent: 'pi', nativeId: file },
-    origin: launch.forkFile ? 'forked' : launch.sessionFile ? 'resumed' : 'created',
-    mintedAtFence: fence,
-    observedAt: at,
-    ...(launch.forkFile && key ? { forkedFromKey: key } : {}),
-    ...(launch.replacement === 'unsaved' && key
-      ? { supersedesKey: key, ...(previous?.replaces ? { replaces: previous.replaces } : {}) }
-      : {}),
-    ...(launch.replacement === 'restore-failed' && key
-      ? { replaces: { key, reason: 'restore-failed', replacedAt: at } }
-      : {})
   }
 }

@@ -16,6 +16,7 @@ import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-direc
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
+import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import {
   sealStructuredLaunchChildAsync,
   STRUCTURED_CHILD_ENV_TO_DELETE
@@ -23,6 +24,14 @@ import {
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
 import type { GitHubEnvResolver, SessionEnvResolver } from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+
+const EXTERNAL_A2A_ENV_TO_DELETE = [
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'GH_ENTERPRISE_TOKEN',
+  'GITHUB_ENTERPRISE_TOKEN'
+] as const
 
 /** Where a launch's shared inputs come from. */
 export type StructuredAgentLaunchSources = {
@@ -46,14 +55,7 @@ export type StructuredAgentLaunchSources = {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: visuals.PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
-  resolveInstructions?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
-    linkedSkills: string | null,
-    /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean
-  ) => Promise<string | null>
+  resolveInstructions?: StructuredAgentSessionRuntimeDeps['resolveSessionInstructions']
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
@@ -62,15 +64,9 @@ export type StructuredAgentLaunchSources = {
   /** Saves a look-around run's suggestion; it refuses any other session. */
   suggestFromLook?: (sessionId: string, input: SuggestInput) => SuggestOutcome
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
-  prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
+  prepareLaunch?: StructuredAgentSessionRuntimeDeps['prepareSessionLaunch']
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
-  resolveToolServers?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** The launch's agent runs under the terminal daemon, so its tools may reach a daemon front. */
-    relays: boolean,
-    spawnToken?: string
-  ) => Promise<SessionMcpTools>
+  resolveToolServers?: StructuredAgentSessionRuntimeDeps['resolveSessionToolServers']
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
@@ -176,9 +172,7 @@ async function composedPart<L>(
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
   input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string }
-): Promise<
-  StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
-> {
+) {
   const { identity, permissionMode, spawnToken, start, accountFence } = input
   const read = spawnToken === undefined
   await sources.awaitHostAccount?.()
@@ -195,7 +189,11 @@ async function composedPart<L>(
   })
   let environments = readEnvironments()
   const refresh = sources.refreshAfterMissingProgram
+  const { resolveSessionEnv } = sources
   const readOnly = sources.readOnlySession?.(record.sessionId) ?? null
+  if (readOnly === 'external-a2a' && input.targetAccount) {
+    throw launchAccountFencedError()
+  }
   const toolFree = toolFreeSession(readOnly)
   const { suggestFromLook } = sources
   const basis: StructuredAgentLaunchBasis = {
@@ -206,7 +204,8 @@ async function composedPart<L>(
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
-    sessionEnv: sources.resolveSessionEnv,
+    sessionEnv:
+      resolveSessionEnv && ((session, launch) => resolveSessionEnv(session, launch, readOnly)),
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
     visuals: once(async () =>
@@ -222,7 +221,8 @@ async function composedPart<L>(
                 record,
                 await launchDirectory(),
                 linkedSkills,
-                definition.instructionsEachStart
+                definition.instructionsEachStart,
+                readOnly
               )
             : linkedSkills)())
     })(),
@@ -266,14 +266,15 @@ async function composedPart<L>(
   }
   // A launch that resolves no tools leaves no earlier launch's pin behind.
   pin(null)
-  await sources.prepareLaunch?.(record, await launchDirectory())
+  await sources.prepareLaunch?.(record, await launchDirectory(), readOnly)
   const composed = await part(basis, identity)
   return {
     ...composed,
     // Why: applied once here so no agent can opt out of stripping the launching pane's identity.
     inheritedEnvToDelete: [...STRUCTURED_CHILD_ENV_TO_DELETE, ...composed.inheritedEnvToDelete],
     cwd: await basis.launchDirectory(),
-    explicitLaunchEnv: launchEnv()
+    explicitLaunchEnv: launchEnv(),
+    readOnly
   }
 }
 
@@ -294,7 +295,8 @@ export function composeStructuredLaunch<L>(
     const resolved = await composedPart(definition, sources, part, input)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
-      const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
+      const sessionEnv =
+        (await sources.resolveSessionEnv?.(record, resolved, resolved.readOnly)) ?? null
       const child = await sealStructuredLaunchChildAsync({
         agent: definition.agent,
         sessionId: identity.sessionId,
@@ -308,9 +310,12 @@ export function composeStructuredLaunch<L>(
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger
       })
-      const gitHubEnv = (await sources.resolveGitHubEnv?.(record, child.env)) ?? {}
+      const external = resolved.readOnly === 'external-a2a'
+      const gitHubEnv = external
+        ? {}
+        : ((await sources.resolveGitHubEnv?.(record, child.env)) ?? {})
       admittedRecord(definition, sources.store, identity.sessionId)
-      return {
+      const launch = {
         ...resolved.launch,
         cwd: resolved.cwd,
         env: { ...child.env, ...gitHubEnv },
@@ -318,6 +323,12 @@ export function composeStructuredLaunch<L>(
         // PATH too: Codex starts each command from the login shell's, which puts the real gh first.
         commandEnv: { ...resolved.commandEnv, ...child.commandEnv, ...gitHubEnv }
       }
+      if (external) {
+        deleteEnvKeys(launch.env, EXTERNAL_A2A_ENV_TO_DELETE)
+        deleteEnvKeys(launch.commandEnv, EXTERNAL_A2A_ENV_TO_DELETE)
+        launch.envToDelete.push(...EXTERNAL_A2A_ENV_TO_DELETE)
+      }
+      return launch
     } catch (error) {
       await resolved.launch.release?.().catch(() => undefined)
       throw error

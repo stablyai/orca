@@ -6,7 +6,11 @@ import {
 } from './bot-provider-switch-sync'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from '../hosts/paired-bot-rosters'
-import type { StructuredAgentSessionRuntimeDeps } from '../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
+import {
+  withBotA2aSessionPolicy,
+  type BotA2aSessionPolicy,
+  type BotSessionWiring
+} from '../a2a/bot-a2a-session-policy'
 import { botHomeFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { createBotContextClearedHook } from '../workspaces/bot-home-clear'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
@@ -72,6 +76,7 @@ export type WiredBot = Bot
 
 export function botStructuredSessionWiring(
   deps: BotProviderSwitchSyncOptions & {
+    a2a?: BotA2aSessionPolicy
     /** The host's bots, and its projects, which bots link for skills. */
     store: () => {
       getBots: () => readonly Bot[]
@@ -117,28 +122,7 @@ export function botStructuredSessionWiring(
     /** The orchestration database, once one exists: it names the workers started in a bot's home. */
     orchestrationDb?: () => SessionPartyReader | null
   }
-): Required<
-  Pick<
-    StructuredAgentSessionRuntimeDeps,
-    | 'resolveSessionInstructions'
-    | 'resolveSessionEnv'
-    | 'resolveSessionToolServers'
-    | 'launchTools'
-    | 'resolveSessionLinkedSkills'
-    | 'resolveSessionOwnSkills'
-    | 'prepareSessionLinkedSkills'
-    | 'reportSessionLinkedSkills'
-    | 'prepareSessionLaunch'
-    | 'onProviderSwitched'
-    | 'onContextCleared'
-    | 'resolveDefaultTargetSelection'
-    | 'configuredPermissionMode'
-    | 'turnContext'
-    | 'readOnlySession'
-    | 'quietTurnEnd'
-    | 'isBotHome'
-  >
-> {
+): BotSessionWiring {
   const lookup = createBotLookupIndex(() => deps.store().getBots())
   const botById = (botId: string) => lookup.byId(botId)
   const withChoices = (bot: Bot, sessionId?: string) => ({
@@ -268,12 +252,18 @@ export function botStructuredSessionWiring(
   }
   const mentions = createBotSessionMentions({ botById, ...deps })
   const sessionInstructions = createBotSessionInstructionsResolver(turnContext, deps)
-  return {
-    resolveSessionInstructions: (record, ...launch) => {
+  const wiring: BotSessionWiring = {
+    resolveSessionInstructions: (record, directory, linkedSkills, eachStart) => {
       deps.writerLines?.forget(record.sessionId)
       turnContext.starting(record.sessionId)
       const bot = ownSkills.noteSession(record)
-      return sessionInstructions(bot ? withChoices(bot) : null, record, ...launch)
+      return sessionInstructions(
+        bot ? withChoices(bot) : null,
+        record,
+        directory,
+        linkedSkills,
+        eachStart
+      )
     },
     resolveSessionEnv: (record, launch) =>
       resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, launch),
@@ -402,4 +392,5 @@ export function botStructuredSessionWiring(
       deps.lookAround.lookTurnIsQuiet(id, outcome, usageLimited === true),
     isBotHome: (workspaceId) => lookup.byHome(workspaceId) !== null
   }
+  return withBotA2aSessionPolicy(wiring, deps.a2a, botOfRecord)
 }

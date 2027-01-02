@@ -5,6 +5,7 @@ export type WorkerThreadRole =
   | 'orca-bots-db'
   | 'orca-browser-extension-manifest'
   | 'orca-child-process-spawner'
+  | 'orca-claude-external-policy'
   | 'orca-claude-profile-setup'
   | 'orca-claude-rewind-transcript'
   | 'orca-codex-account-copies'

@@ -117,14 +117,19 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     record: AgentSessionRecord,
     launchDirectory: string,
     linkedSkills: string | null,
-    eachStart: boolean
+    eachStart: boolean,
+    readOnly?: ReadOnlySessionMode | null
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
   /** See `StructuredAgentLaunchSources.suggestFromLook`. */
   suggestFromLook?: StructuredAgentLaunchSources['suggestFromLook']
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
-  prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
+  prepareSessionLaunch?: (
+    record: AgentSessionRecord,
+    launchDirectory: string,
+    readOnly?: ReadOnlySessionMode | null
+  ) => Promise<void>
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */
   resolveSessionToolServers?: (
     record: AgentSessionRecord,

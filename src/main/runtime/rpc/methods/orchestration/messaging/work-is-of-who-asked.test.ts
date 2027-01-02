@@ -246,9 +246,9 @@ describe.each(['slack', 'plugin'])('whose work a turn is, asked in %s', (app) =>
     const nameOf = (one?: BotRequestAsker) =>
       !one || one.kind === 'owner'
         ? 'owner'
-        : one.kind === 'unknown'
-          ? 'nobody'
-          : `${one.name}${one.relayed ? '*' : ''}`
+        : one.kind === 'person'
+          ? `${one.name}${one.relayed ? '*' : ''}`
+          : 'nobody'
     const may = (bot: AutomationBotTarget) =>
       editedFor({ runtime: mail.runtime }, from, { bot, prompt: 'Old' }, { prompt: 'New' }).then(
         () => '+',

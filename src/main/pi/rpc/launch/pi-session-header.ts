@@ -3,6 +3,7 @@ import { normalize } from 'node:path'
 import { z } from 'zod'
 import type { AgentSessionProviderHandleChain } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 const headerSchema = lazyZodSchema(() =>
   z.object({
@@ -13,13 +14,17 @@ const headerSchema = lazyZodSchema(() =>
 )
 
 export async function readPiSessionHeader(
-  file: string
+  file: string,
+  requireTranscript = false
 ): Promise<{ cwd: string; id?: string } | null> {
   let descriptor
   try {
     descriptor = await open(file, 'r')
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      if (requireTranscript) {
+        throw new AgentSessionPreSpawnError(error, { reason: 'savedConversationMissing' })
+      }
       return null
     }
     throw error

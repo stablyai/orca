@@ -15,6 +15,7 @@ import type { ScriptedAgentChild } from '../../runtime/agent-session/installatio
 import type { PiRpcConnection } from './rpc-session'
 
 type PiScriptOptions = {
+  sessionDirectory?: string
   spawned?: PiRpcConnection['spawned']
   signedOut?: boolean
   model?: {
@@ -62,11 +63,9 @@ class ScriptedPiConnection implements PiRpcConnection {
   ) {
     this.model = options.model ?? { provider: 'scripted', id: 'model-1', reasoning: true }
     this.pid = 42_000 + number
-    const sessionIndex = launch.args.indexOf('--session')
-    this.file =
-      sessionIndex !== -1
-        ? launch.args[sessionIndex + 1]
-        : join(tmpdir(), 'orca-scripted-pi', `session-${number}.jsonl`)
+    const index = launch.args.indexOf('--session')
+    const directory = options.sessionDirectory ?? join(tmpdir(), 'orca-scripted-pi')
+    this.file = index === -1 ? join(directory, `session-${number}.jsonl`) : launch.args[index + 1]
     void this.handshake.promise.catch(() => undefined)
   }
 
