@@ -51,4 +51,31 @@ describe('thread-list-filter', () => {
     expect(pinned.map((r) => r.paneKey)).toEqual(['b'])
     expect(rest.map((r) => r.paneKey)).toEqual(['a'])
   })
+
+  it('matches derived titles, GitLab MRs, and resolved review numbers', () => {
+    const gitlabRow = thread({
+      paneKey: 'gl',
+      paneTitle: 'Terminal 1',
+      worktree: {
+        id: 'wt-gl',
+        repoId: 'repo-1',
+        displayName: 'mr-branch',
+        branch: 'refs/heads/fix/gl',
+        linkedPR: null,
+        linkedGitLabMR: 418
+      } as SidebarThread['worktree']
+    })
+    expect(filterListedThreads([gitlabRow], '!418', false).map((r) => r.paneKey)).toEqual(['gl'])
+    expect(
+      filterListedThreads([gitlabRow], 'authentication', false, {
+        titleOf: () => 'Fix authentication',
+        reviewOf: () => ({ number: 999, provider: 'github' })
+      }).map((r) => r.paneKey)
+    ).toEqual(['gl'])
+    expect(
+      filterListedThreads([gitlabRow], '#999', false, {
+        reviewOf: () => ({ number: 999, provider: 'github' })
+      }).map((r) => r.paneKey)
+    ).toEqual(['gl'])
+  })
 })

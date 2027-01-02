@@ -46,7 +46,9 @@ export const threadListRowHeightEstimate =
       return LINE_HEIGHT_PX[row.kind]
     }
     const { worktree, repo } = row.thread
-    const above = projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed)
+    const above = Boolean(
+      projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed || row.pinned)
+    )
     const below =
       (workspaceName && !isThreadHomeWorktree(worktree)) ||
       getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID

@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -157,6 +158,10 @@ function Threads({
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [filterQuery, setFilterQuery] = useState('')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const clearFilters = useCallback(() => {
+    setFilterQuery('')
+    setUnreadOnly(false)
+  }, [])
   useThreadsViewTelemetry(visible && !view.workspaces ? scroller : null)
   const [snoozedScroller, setSnoozedScroller] = useState<HTMLDivElement | null>(null)
   const [doneScroller, setDoneScroller] = useState<HTMLDivElement | null>(null)
@@ -208,7 +213,9 @@ function Threads({
     scroller,
     snoozedScroller,
     doneScroller,
-    list
+    list,
+    filtering,
+    onClearFilters: clearFilters
   })
   // Only a list that is listening may take a reveal asked for before it loaded.
   useEffect(() => onRevealReady?.(), [onRevealReady])
@@ -333,6 +340,7 @@ function Threads({
             thread={row.thread}
             archived={row.archived}
             snoozed={row.snoozed}
+            pinned={row.pinned}
             namesHomeHosts={namesHomeHosts}
             actions={rowActions}
             selected={row.key === frontKey && marksCurrent}
@@ -484,12 +492,7 @@ function Threads({
             >
               {rows.length === 0 ? (
                 filtering ? (
-                  <ThreadListNoMatchesLine
-                    onClear={() => {
-                      setFilterQuery('')
-                      setUnreadOnly(false)
-                    }}
-                  />
+                  <ThreadListNoMatchesLine onClear={clearFilters} />
                 ) : (
                   <ThreadListEmptyLine />
                 )

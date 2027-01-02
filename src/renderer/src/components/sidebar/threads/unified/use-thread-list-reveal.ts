@@ -194,7 +194,9 @@ export function useThreadListReveal({
   scroller,
   snoozedScroller,
   doneScroller,
-  list
+  list,
+  filtering,
+  onClearFilters
 }: {
   visibleRows: readonly ThreadListRow[]
   build: ThreadListRowsBuilder
@@ -205,6 +207,8 @@ export function useThreadListReveal({
   snoozedScroller: HTMLElement | null
   doneScroller: HTMLElement | null
   list: ReturnType<typeof useListedThreads>
+  filtering?: boolean
+  onClearFilters?: () => void
 }): { revealedKey: string | null; mountedKey: string | undefined } {
   const { repoOf } = list
   const revealFilteredWorkspace = useCallback(
@@ -297,6 +301,10 @@ export function useThreadListReveal({
       index = findRow(rows, request, frontKey, repoOf)
     }
     if (index === -1) {
+      if (filtering && onClearFilters) {
+        onClearFilters()
+        return
+      }
       finishWorkspace()
       return
     }
@@ -347,7 +355,9 @@ export function useThreadListReveal({
     folded,
     frontKey,
     repoOf,
-    flashRevealedRow
+    flashRevealedRow,
+    filtering,
+    onClearFilters
   ])
   return { revealedKey: highlightedRevealRowKey, mountedKey }
 }

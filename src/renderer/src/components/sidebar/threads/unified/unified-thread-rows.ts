@@ -27,7 +27,14 @@ export type ThreadListHeader = ThreadListHeading & {
 type ThreadListLine =
   /** The space above a heading, apart from it so a pinned heading sits flush. */
   | { kind: 'gap'; key: string }
-  | { kind: 'thread'; key: string; thread: SidebarThread; archived: boolean; snoozed: boolean }
+  | {
+      kind: 'thread'
+      key: string
+      thread: SidebarThread
+      archived: boolean
+      snoozed: boolean
+      pinned?: boolean
+    }
   | { kind: 'more'; key: string; open: boolean }
   | { kind: 'workspace'; key: string; worktree: Worktree }
   | ({ kind: 'pending'; key: string } & PendingCreationRef)
@@ -163,10 +170,17 @@ export function buildThreadListRows(
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
   const addThreads = (
     threads: readonly SidebarThread[],
-    { archived = false, snoozed = false } = {}
+    { archived = false, snoozed = false, pinned = false } = {}
   ): void => {
     for (const thread of threads) {
-      addLine({ kind: 'thread', key: thread.paneKey, thread, archived, snoozed })
+      addLine({
+        kind: 'thread',
+        key: thread.paneKey,
+        thread,
+        archived,
+        snoozed,
+        ...(pinned ? { pinned: true } : {})
+      })
     }
   }
   const addPending = (creations: readonly PendingCreationRef[] = []): void => {
@@ -224,7 +238,7 @@ export function buildThreadListRows(
     return true
   }
 
-  const { pinned, rest: threads } = splitPinnedThreads(args.threads, args.pinnedKeys)
+  const { pinned, rest: threads } = splitPinnedThreads(args.threads, args.pinnedKeys, records)
   if (!args.arranged) {
     addPending(args.pending)
   }
@@ -240,7 +254,7 @@ export function buildThreadListRows(
       mark: folded ? worstThreadMark(pinned.map(current), wakes) : undefined
     })
     if (!folded) {
-      addThreads(pinned.map(current))
+      addThreads(pinned.map(current), { pinned: true })
     }
   }
   if (lanes) {

@@ -1,9 +1,12 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import type { SidebarThread } from '../thread-record'
 import {
   getPinnedThreadKeys,
+  isSidebarThreadPinned,
   isThreadPinned,
   resetPinnedThreadsCacheForTest,
-  togglePinnedThread
+  togglePinnedThread,
+  toggleSidebarThreadPin
 } from './pinned-threads'
 
 describe('pinned-threads', () => {
@@ -38,5 +41,36 @@ describe('pinned-threads', () => {
     globalThis.localStorage.setItem('orca:unifiedThreads:pinned', '{bad json')
     resetPinnedThreadsCacheForTest()
     expect(getPinnedThreadKeys().size).toBe(0)
+  })
+
+  it('keeps in-memory pins when localStorage setItem throws', () => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: () => '[]',
+        setItem: () => {
+          throw new Error('QuotaExceededError')
+        },
+        removeItem: () => {}
+      }
+    })
+    resetPinnedThreadsCacheForTest()
+    expect(togglePinnedThread('pane-a')).toBe(true)
+    expect([...getPinnedThreadKeys()]).toEqual(['pane-a'])
+  })
+
+  it('keeps a live-pinned thread pinned across pane close and restore', () => {
+    const live = { paneKey: 'pane-1' } as SidebarThread
+    const records = new Map([
+      ['pane-1', { key: 'saved-1', pane: 'pane-1' }]
+    ]) as unknown as Parameters<typeof toggleSidebarThreadPin>[1]
+    expect(toggleSidebarThreadPin(live, records)).toBe(true)
+    const closed = {
+      paneKey: 'history:saved-1',
+      saved: { key: 'saved-1', pane: 'pane-1' }
+    } as SidebarThread
+    expect(isSidebarThreadPinned(closed, getPinnedThreadKeys())).toBe(true)
+    expect(toggleSidebarThreadPin(closed)).toBe(false)
+    expect(isSidebarThreadPinned(live, getPinnedThreadKeys(), records)).toBe(false)
   })
 })

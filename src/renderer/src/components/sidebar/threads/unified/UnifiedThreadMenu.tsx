@@ -25,11 +25,15 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
-import { isThreadPinned, togglePinnedThread } from './pinned-threads'
+import {
+  getPinnedThreadKeys,
+  isSidebarThreadPinned,
+  toggleSidebarThreadPin
+} from './pinned-threads'
+import { useUnifiedThreads, type UnifiedThreadActions } from './unified-threads-store'
 import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { readTerminalBell } from './read-terminal-bell'
 import { captureThreadMenuTarget } from './thread-menu-target'
-import type { UnifiedThreadActions } from './unified-threads-store'
 
 // The enclosing hover card tries to cancel touchstart, which React registers as passive.
 const keepTouchFromHoverCard = (event: TouchEvent) => event.stopPropagation()
@@ -126,9 +130,25 @@ export function UnifiedThreadMenu({
           </ContextMenuItem>
         ))}
         {!archived && !thread.saved ? (
-          <ContextMenuItem onSelect={select(() => togglePinnedThread(thread.paneKey))}>
-            {isThreadPinned(thread.paneKey) ? <PinOff /> : <Pin />}
-            {isThreadPinned(thread.paneKey)
+          <ContextMenuItem
+            onSelect={select(() =>
+              toggleSidebarThreadPin(thread, useUnifiedThreads.getState().records)
+            )}
+          >
+            {isSidebarThreadPinned(
+              thread,
+              getPinnedThreadKeys(),
+              useUnifiedThreads.getState().records
+            ) ? (
+              <PinOff />
+            ) : (
+              <Pin />
+            )}
+            {isSidebarThreadPinned(
+              thread,
+              getPinnedThreadKeys(),
+              useUnifiedThreads.getState().records
+            )
               ? t('threads.unpin', 'Unpin thread')
               : t('threads.pin', 'Pin thread')}
           </ContextMenuItem>

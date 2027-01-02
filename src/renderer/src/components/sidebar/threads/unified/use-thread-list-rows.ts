@@ -1,29 +1,46 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
+import type { PendingCreationRef } from '#shared/sidebar-list/row-types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
+import type { Worktree } from '#shared/worktree/types'
 import {
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
 } from '../../worktree-list/listing/pending-worktree-creation-keys'
+import {
+  getWorktreeCardReviewCacheKeys,
+  resolveWorktreeCardReview
+} from '../../workspace-card/review/worktree-card-review-resolution'
 import { useFrontThreadKey } from '../use-front-thread-key'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { usePinnedThreadKeys } from './pinned-threads'
-import { filterListedThreads } from './thread-list-filter'
+import {
+  filterListedThreads,
+  splitPinnedThreads,
+  type ThreadFilterOptions
+} from './thread-list-filter'
 import { arrangeThreadListProjects } from './thread-list-projects'
+import { threadRowTitle } from './thread-list-title'
 import { createThreadOrder, threadSortTime } from './thread-sort'
 import {
   buildThreadListRows,
   createThreadListRowsBuilder,
   type ThreadListRowsBuilder
 } from './unified-thread-rows'
+import { useUnifiedThreads } from './unified-threads-store'
 import type { useListedThreads } from './use-listed-threads'
 import { useThreadListLanes } from './use-thread-list-lanes'
+
+const EMPTY_REPO_IDS: ReadonlySet<string> = new Set()
+const EMPTY_WORKSPACES: readonly Worktree[] = []
+const EMPTY_PENDING: readonly PendingCreationRef[] = []
 
 /** The thread list's rows, and `build` for the same rows under other folds. */
 export function useThreadListRows(
@@ -39,19 +56,60 @@ export function useThreadListRows(
   const { threadGroupBy } = view
   const query = filter?.query ?? ''
   const unreadOnly = filter?.unreadOnly ?? false
-  const filtering = query.trim() !== '' || unreadOnly
-  const visibleActive = useMemo(
-    () => (filtering ? filterListedThreads(active, query, unreadOnly) : active),
-    [active, filtering, query, unreadOnly]
+  const hasQuery = query.trim() !== ''
+  const filtering = hasQuery || unreadOnly
+  const liveThreads = useUnifiedThreads((state) => (filtering ? state.threads : null))
+  const livePresent = useUnifiedThreads((state) => (filtering ? state.present : null))
+  const unreadCount = useUnifiedThreads((state) =>
+    active.reduce((count, row) => count + (state.present(row).unread ? 1 : 0), 0)
   )
-  const visibleSnoozed = useMemo(
-    () => (filtering ? { ...snoozed, length: 0, visible: [], rows: () => [] } : snoozed),
-    [filtering, snoozed]
+  const hostedReviewCache = useAppStore((state) => (hasQuery ? state.hostedReviewCache : null))
+  const prCache = useAppStore((state) => (hasQuery ? state.prCache : null))
+  const filterOptions = useMemo<ThreadFilterOptions>(
+    () => ({
+      titleOf: (thread) => threadRowTitle(thread, thread.worktree.displayName?.trim(), t),
+      reviewOf: (thread) => {
+        if (!hasQuery || !hostedReviewCache || !prCache || !thread.repo) {
+          return null
+        }
+        const keys = getWorktreeCardReviewCacheKeys(thread.worktree, thread.repo, null)
+        const { prDisplay } = resolveWorktreeCardReview(
+          thread.worktree,
+          hostedReviewCache[keys.hostedReviewCacheKey],
+          prCache[keys.prCacheKey],
+          t
+        )
+        return prDisplay ? { number: prDisplay.number, provider: prDisplay.provider } : null
+      }
+    }),
+    [hasQuery, hostedReviewCache, prCache, t]
   )
-  const visibleArchived = useMemo(
-    () => (filtering ? filterListedThreads(archived, query, unreadOnly) : archived),
-    [archived, filtering, query, unreadOnly]
-  )
+  const refreshRow = livePresent ?? present
+  const visibleActive = useMemo(() => {
+    void liveThreads
+    return filtering
+      ? filterListedThreads(active.map(refreshRow), query, unreadOnly, filterOptions)
+      : active
+  }, [active, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly])
+  const visibleSnoozed = useMemo(() => {
+    if (!filtering) {
+      return snoozed
+    }
+    void liveThreads
+    const matched = filterListedThreads(
+      snoozed.rows().map(refreshRow),
+      query,
+      unreadOnly,
+      filterOptions
+    )
+    return { ...snoozed, length: matched.length, visible: matched, rows: () => matched }
+  }, [filterOptions, filtering, liveThreads, query, refreshRow, snoozed, unreadOnly])
+  const visibleArchived = useMemo(() => {
+    void liveThreads
+    return filtering
+      ? filterListedThreads(archived.map(refreshRow), query, unreadOnly, filterOptions)
+      : archived
+  }, [archived, filterOptions, filtering, liveThreads, query, refreshRow, unreadOnly])
   const lanes = useThreadListLanes(threadGroupBy, repoMap, visibleActive, shownWorkspaces)
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set())
   const toggleMore = (key: string): void =>
@@ -108,8 +166,8 @@ export function useThreadListRows(
       ),
       projectGrouping,
       projectOrderBy,
-      emptyRepoIds,
-      hideEmptyGroups: projectFilter
+      emptyRepoIds: filtering ? EMPTY_REPO_IDS : emptyRepoIds,
+      hideEmptyGroups: projectFilter || filtering
     }),
     [
       repos,
@@ -119,19 +177,26 @@ export function useThreadListRows(
       projectGrouping,
       projectOrderBy,
       emptyRepoIds,
-      projectFilter
+      projectFilter,
+      filtering
     ]
   )
   const arranged = useMemo(
     () =>
       threadGroupBy === 'repo'
         ? arrangeThreadListProjects(
-            { threads: ordered.sorted, workspaces, pending },
+            {
+              threads: filtering
+                ? splitPinnedThreads(ordered.sorted, pinnedKeys, records).rest
+                : ordered.sorted,
+              workspaces: filtering ? EMPTY_WORKSPACES : workspaces,
+              pending: filtering ? EMPTY_PENDING : pending
+            },
             catalog,
             ordered.timeOf
           )
         : null,
-    [ordered, workspaces, pending, catalog, threadGroupBy]
+    [ordered, workspaces, pending, catalog, threadGroupBy, filtering, pinnedKeys, records]
   )
   const build = useMemo<ThreadListRowsBuilder>(
     () =>
@@ -188,10 +253,6 @@ export function useThreadListRows(
       shownWorkspaces,
       offlineCopies
     ]
-  )
-  const unreadCount = useMemo(
-    () => active.reduce((count, row) => count + (row.unread ? 1 : 0), 0),
-    [active]
   )
   const rows = useMemo(() => build(folded), [build, folded])
   return { rows, build, folded, frontKey, toggleMore, pinnedKeys, unreadCount, filtering }

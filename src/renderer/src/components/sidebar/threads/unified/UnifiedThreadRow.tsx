@@ -8,7 +8,11 @@ import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
-import { usePinnedThreadKeys } from './pinned-threads'
+import {
+  isSidebarThreadPinned,
+  toggleSidebarThreadPin,
+  usePinnedThreadKeys
+} from './pinned-threads'
 import { RowHoverControls } from './RowHoverControls'
 import { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadRunning } from './use-thread-running'
@@ -62,6 +66,7 @@ export function UnifiedThreadRow({
   thread: listed,
   archived,
   snoozed,
+  pinned = false,
   namesHomeHosts,
   actions,
   selected,
@@ -72,6 +77,7 @@ export function UnifiedThreadRow({
   thread: SidebarThread
   archived: boolean
   snoozed: boolean
+  pinned?: boolean
   namesHomeHosts: boolean
   actions: UnifiedThreadActions
   selected: boolean
@@ -127,7 +133,7 @@ export function UnifiedThreadRow({
   const receded = quiet && (isSettled(facts.mark) || thread.saved || archived || snoozed)
   const recedingBusy =
     quiet && !archived && (facts.mark === 'working' || facts.mark === 'monitoring')
-  const namesProject = archived || snoozed || view.threadGroupBy !== 'repo'
+  const namesProject = archived || snoozed || pinned || view.threadGroupBy !== 'repo'
   const mark = archived || snoozed ? undefined : rowMark(thread, facts.mark, view.status)
   // Without statuses, unread is the only mark, and it does not stand in for the time.
   const state = (
@@ -140,7 +146,8 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
-  const isPinned = pinnedKeys.has(paneKey)
+  const isPinned =
+    pinned || isSidebarThreadPinned(thread, pinnedKeys, useUnifiedThreads.getState().records)
   const waitingWorkers = !archived && !snoozed ? (thread.waitingWorkers ?? []) : []
   const waitingPill =
     waitingWorkers.length > 0 ? (
@@ -150,7 +157,7 @@ export function UnifiedThreadRow({
           event.stopPropagation()
           actions.open(waitingWorkers[0])
         }}
-        className="inline-flex h-4.5 max-w-full items-center gap-1 rounded-full bg-amber-500/15 px-1.5 text-[11px] leading-none font-medium text-amber-700 hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring dark:text-amber-300"
+        className="pointer-events-auto relative z-10 inline-flex h-4.5 max-w-full items-center gap-1 rounded-full bg-amber-500/15 px-1.5 text-[11px] leading-none font-medium text-amber-700 hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring dark:text-amber-300"
       >
         <span className="truncate">
           {waitingWorkers.length === 1
@@ -201,6 +208,9 @@ export function UnifiedThreadRow({
                     snoozed={snoozed}
                     snoozable={snoozable}
                     pinned={isPinned}
+                    onTogglePin={() =>
+                      toggleSidebarThreadPin(thread, useUnifiedThreads.getState().records)
+                    }
                     running={busy}
                     woke={mark === 'woke'}
                     actions={actions}
