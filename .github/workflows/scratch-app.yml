@@ -5,7 +5,13 @@ on:
     branches: [nwparker/scratch-bun-linux-pages]
     paths: [lab/app.json]
 permissions: { contents: read, actions: read }
-env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', GH_TOKEN: '${{ github.token }}' }
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    GH_TOKEN: '${{ github.token }}'
+  }
 jobs:
   plan:
     runs-on: ubuntu-slim
@@ -17,11 +23,26 @@ jobs:
         run: echo "j=$(jq -c . lab/app.json)" >> "$GITHUB_OUTPUT"
   app:
     needs: [plan]
-    strategy: { fail-fast: false, max-parallel: 8, matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' } }
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 8,
+        matrix: { job: '${{ fromJSON(needs.plan.outputs.j).jobs }}' }
+      }
     name: ${{ matrix.job.what }} ${{ matrix.job.kind }} ${{ matrix.job.arch }} ${{ matrix.job.round }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 300
-    env: { ARCH: '${{ matrix.job.arch }}', KIND: '${{ matrix.job.kind }}', WHAT: '${{ matrix.job.what }}', ORDER: '${{ matrix.job.order }}', TRIAL: '${{ fromJSON(needs.plan.outputs.j).trial }}', V: '${{ fromJSON(needs.plan.outputs.j).version }}', BUILD: '${{ fromJSON(needs.plan.outputs.j).build }}', OLDV: '${{ fromJSON(needs.plan.outputs.j).old }}' }
+    env:
+      {
+        ARCH: '${{ matrix.job.arch }}',
+        KIND: '${{ matrix.job.kind }}',
+        WHAT: '${{ matrix.job.what }}',
+        ORDER: '${{ matrix.job.order }}',
+        TRIAL: '${{ fromJSON(needs.plan.outputs.j).trial }}',
+        V: '${{ fromJSON(needs.plan.outputs.j).version }}',
+        BUILD: '${{ fromJSON(needs.plan.outputs.j).build }}',
+        OLDV: '${{ fromJSON(needs.plan.outputs.j).old }}'
+      }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
@@ -37,7 +58,7 @@ jobs:
           if [ $WHAT = user ]; then gh release download v$OLDV -R stablyai/orca -p $I -D ~/pkg/old; chmod +x ~/pkg/old/$I; echo "OLD=$HOME/pkg/old/$I" >> $GITHUB_ENV; echo "NEW=$HOME/pkg/$I" >> $GITHUB_ENV; fi
           [ $KIND = appimage ] && echo "APPFILE=$HOME/keep/Orca.AppImage" >> $GITHUB_ENV
           { sha256sum $(find ~/pkg -type f); lscpu; free -m; uname -r; df -h /; } | tee ~/out/host.txt
-          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          echo '127.0.0.1 raw.githubusercontent.com github.com api.github.com objects.githubusercontent.com release-assets.githubusercontent.com' | sudo tee -a /etc/hosts; sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           sudo loginctl enable-linger runner; sleep 3
           (cd lab/app; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1); node lab/app/history.mjs /tmp/corpus
           (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
@@ -45,7 +66,14 @@ jobs:
         run: |
           red=0; i=0
           if [ $WHAT = app ]; then for a in $ORDER; do i=$((i+1)); lab/app/session.sh app $i-$a $a || red=1; done
-          else for s in $ORDER; do for a in node bun; do SCEN=$s lab/app/session.sh user $s-$a $a || red=1; done; done; fi; exit $red
+          else for s in $ORDER; do for a in node bun; do SCEN=$s lab/app/session.sh user $s-$a $a || red=1; done; done; fi
+          # An app that updated itself would have measured another release.
+          if [ $KIND = appimage ] && grep -rq 'Unpacking the update' ~/out --include='app-*.log'; then echo 'INVALID: the app updated itself' | tee ~/out/INVALID; red=1; fi; exit $red
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: '${{ matrix.job.what }}-${{ matrix.job.kind }}-${{ matrix.job.arch }}-${{ matrix.job.round }}', path: ~/out, retention-days: 14 }
+        with:
+          {
+            name: '${{ matrix.job.what }}-${{ matrix.job.kind }}-${{ matrix.job.arch }}-${{ matrix.job.round }}',
+            path: ~/out,
+            retention-days: 14
+          }
