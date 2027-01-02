@@ -20,11 +20,14 @@ import { isNativeChatSideChatCommand } from '#shared/native-chat/input/commands/
 type PickerArgs = Parameters<typeof useNativeChatPickerState>[0]
 type ResumeArgs = Parameters<typeof useNativeChatResumeCommand>[0]
 
+const NO_REPORTS = [] as const
+
 export function useNativeChatComposerCommandPicker(
   args: Omit<
     PickerArgs,
     | 'agentCommands'
     | 'sessionSkills'
+    | 'scanReports'
     | 'onPickerOpened'
     | 'onPickerDemand'
     | 'skillsChecking'
@@ -102,6 +105,7 @@ export function useNativeChatComposerCommandPicker(
     // Not wrapped in a closure here: its scope would keep every earlier chat's picker reachable.
     acceptsCommandText: mode === undefined ? undefined : acceptsText,
     sessionSkills,
+    scanReports: sessionSkills === undefined ? (reported ?? NO_REPORTS) : undefined,
     mentionNameMatches: useNativeChatMentionNameMatches(room),
     onPickerDemand,
     onPickerOpened: onPickerDemand ? undefined : structuredTransport?.refreshCommands,

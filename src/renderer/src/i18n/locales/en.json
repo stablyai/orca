@@ -24059,6 +24059,7 @@
         "retrySkills": "Retry",
         "skillCommandCollision": "Also a skill name - agent decides",
         "skillMultipleSources": "{{sourceCount}} sources - agent resolves",
+        "skillUnverified": "Unverified",
         "skillScopeProject": "Project",
         "skillScopePersonal": "Personal",
         "skillScopeBuiltIn": "Built-in",

@@ -208,6 +208,11 @@ function PickerOption({
               {item.token}
             </span>
           ) : null}
+          {item.kind === 'skill' && item.unverified ? (
+            <span className="shrink-0 text-2xs text-muted-foreground">
+              {t('components.native-chat.composer.skillUnverified', 'Unverified')}
+            </span>
+          ) : null}
           {item.argumentHint ? (
             <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">
               {item.argumentHint}

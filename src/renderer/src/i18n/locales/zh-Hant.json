@@ -24038,6 +24038,7 @@
         "retrySkills": "重試",
         "skillCommandCollision": "也是技能名稱 - 由代理程式決定",
         "skillMultipleSources": "{{sourceCount}} 個來源 - 由代理程式處理",
+        "skillUnverified": "未經驗證",
         "skillScopeProject": "專案",
         "skillScopePersonal": "個人",
         "skillScopeBuiltIn": "內建",

@@ -24043,6 +24043,7 @@
         "retrySkills": "Erneut versuchen",
         "skillCommandCollision": "Auch ein Skill-Name – der Agent entscheidet",
         "skillMultipleSources": "{{sourceCount}} Quellen – der Agent klärt die Zuordnung",
+        "skillUnverified": "Unbestätigt",
         "skillScopeProject": "Projekt",
         "skillScopePersonal": "Persönlich",
         "skillScopeBuiltIn": "Integriert",

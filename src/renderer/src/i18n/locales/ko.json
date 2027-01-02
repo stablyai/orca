@@ -22647,6 +22647,7 @@
         "retrySkills": "다시 시도",
         "skillCommandCollision": "스킬 이름이기도 합니다 - 에이전트가 결정합니다",
         "skillMultipleSources": "{{sourceCount}}개 소스 - 에이전트가 해결합니다",
+        "skillUnverified": "미확인",
         "skillScopeProject": "프로젝트",
         "skillScopePersonal": "개인",
         "skillScopeBuiltIn": "내장",

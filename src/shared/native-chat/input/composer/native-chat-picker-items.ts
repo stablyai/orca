@@ -48,6 +48,7 @@ export type NativeChatPickerItem =
       location?: string
       /** Shown with this reason instead of its description; picking it does nothing. */
       unavailableReason?: string
+      unverified?: true
     }
 
 export type ScannedPickerSkill = DiscoveredSkill & { displayName?: string }

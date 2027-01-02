@@ -22546,6 +22546,7 @@
         "retrySkills": "重试",
         "skillCommandCollision": "也是技能名称 - 由智能体决定",
         "skillMultipleSources": "{{sourceCount}} 个来源 - 由智能体解析",
+        "skillUnverified": "未经验证",
         "skillScopeProject": "项目",
         "skillScopePersonal": "个人",
         "skillScopeBuiltIn": "内置",

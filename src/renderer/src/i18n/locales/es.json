@@ -22888,6 +22888,7 @@
         "retrySkills": "Reintentar",
         "skillCommandCollision": "También es un nombre de habilidad - el agente decide",
         "skillMultipleSources": "{{sourceCount}} fuentes - el agente resuelve",
+        "skillUnverified": "Sin verificar",
         "skillScopeProject": "Proyecto",
         "skillScopePersonal": "Personal",
         "skillScopeBuiltIn": "Integrado",

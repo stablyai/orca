@@ -15,6 +15,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
@@ -77,6 +78,8 @@ export function useNativeChatPickerState(args: {
   /** Skill names the running session reports; undefined keeps the host disk scan. */
   acceptsCommandText?: (text: string) => boolean
   sessionSkills?: readonly NativeChatSessionSkill[]
+  /** Reports that can confirm scanned rows without restricting the list. */
+  scanReports?: readonly AgentSessionSlashCommand[]
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
   /** Refresh host catalogs on every / or $ menu opening, even in resting chats. */
@@ -104,6 +107,7 @@ export function useNativeChatPickerState(args: {
     disabled,
     isComposing,
     sessionSkills,
+    scanReports,
     acceptsCommandText,
     mentionNameMatches,
     onPickerOpened,
@@ -177,13 +181,36 @@ export function useNativeChatPickerState(args: {
       sessionSkills
     ]
   )
-  const autocomplete = useMemo(
-    () =>
-      skillsChecking && derivedAutocomplete.mode === 'slash'
-        ? { ...derivedAutocomplete, skillsChecking }
-        : derivedAutocomplete,
-    [derivedAutocomplete, skillsChecking]
-  )
+  const autocomplete = useMemo<ComposerAutocomplete>(() => {
+    if (derivedAutocomplete.mode !== 'slash') {
+      return derivedAutocomplete
+    }
+    if (!scanReports) {
+      return skillsChecking ? { ...derivedAutocomplete, skillsChecking } : derivedAutocomplete
+    }
+    const confirmed = new Set(
+      pickerCommands.filter((command) => command.kindUnspecified).map((command) => command.name)
+    )
+    const confirmedFiles = new Set<string>()
+    for (const entry of scanReports) {
+      if (entry.kind === 'skill') {
+        if (entry.path) {
+          confirmedFiles.add(`${entry.name}\0${entry.path}`)
+        } else {
+          confirmed.add(entry.name)
+        }
+      }
+    }
+    const items = derivedAutocomplete.items.map((item) =>
+      item.kind === 'skill' &&
+      !item.unavailableReason &&
+      !confirmed.has(item.name) &&
+      !item.sources.some((source) => confirmedFiles.has(`${item.name}\0${source.skillFilePath}`))
+        ? { ...item, unverified: true as const }
+        : item
+    )
+    return { ...derivedAutocomplete, items, skillsChecking }
+  }, [derivedAutocomplete, pickerCommands, scanReports, skillsChecking])
 
   useEffect(() => {
     if (autocomplete.mode !== 'slash') {

@@ -22643,6 +22643,7 @@
         "retrySkills": "再試行",
         "skillCommandCollision": "スキル名でもあります - Agent が判断します",
         "skillMultipleSources": "{{sourceCount}} 件のソース - Agent が解決します",
+        "skillUnverified": "未確認",
         "skillScopeProject": "プロジェクト",
         "skillScopePersonal": "個人",
         "skillScopeBuiltIn": "組み込み",

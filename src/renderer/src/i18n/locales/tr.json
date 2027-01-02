@@ -24037,6 +24037,7 @@
         "retrySkills": "Yeniden dene",
         "skillCommandCollision": "Aynı zamanda bir beceri adı, ajan karar verir",
         "skillMultipleSources": "{{sourceCount}} kaynak, ajan çözümler",
+        "skillUnverified": "Doğrulanmadı",
         "skillScopeProject": "Proje",
         "skillScopePersonal": "Kişisel",
         "skillScopeBuiltIn": "Yerleşik",

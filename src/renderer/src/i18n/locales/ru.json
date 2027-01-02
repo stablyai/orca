@@ -24849,6 +24849,7 @@
         "retrySkills": "Повторить",
         "skillCommandCollision": "Так называется и навык — агент выберет сам",
         "skillMultipleSources": "Источников: {{sourceCount}} — агент выберет сам",
+        "skillUnverified": "Не подтверждено",
         "skillScopeProject": "Проект",
         "skillScopePersonal": "Личные",
         "skillScopeBuiltIn": "Встроенные",
