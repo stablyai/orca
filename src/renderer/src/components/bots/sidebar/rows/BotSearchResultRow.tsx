@@ -5,6 +5,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { useBotWorkspaceActivityStatus } from '../../home-chat/use-bot-home-status'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from './BotSidebarRow'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
@@ -127,6 +128,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const boldBotNames = useAppStoreKey('settings', (s) => s?.boldBotNames === true)
   const markerWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
@@ -204,7 +206,8 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
         <span className="flex min-w-0 items-center gap-1.5">
           <span
             className={cn(
-              'min-w-0 text-[13px] leading-5 font-medium',
+              'min-w-0 text-[13px] leading-5',
+              entry.kind === 'bot' && boldBotNames ? 'font-semibold' : 'font-medium',
               nameRanges.length > 0 ? 'line-clamp-2 wrap-anywhere' : 'truncate',
               paused ? 'text-muted-foreground' : 'text-foreground'
             )}

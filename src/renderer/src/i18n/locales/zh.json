@@ -68,6 +68,7 @@
       "keyboardShortcuts": "键盘快捷键",
       "privacySecurity": "隐私与安全"
     },
+    "boldBotNames": "加粗机器人名称",
     "sidebarSections": {
       "title": "侧边栏分区",
       "hide": "隐藏此分区",

@@ -19,6 +19,15 @@ export const getSidebarSectionsEntry = createLocalizedCatalog((): SettingsSearch
   ])
 }))
 
+export const getBoldBotNamesEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  targetSectionId: 'sidebar-bold-bot-names',
+  title: translate('settings.boldBotNames', 'Bold bot names'),
+  keywords: searchKeywords([
+    ['bots.section.title', 'Bots'],
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar']
+  ])
+}))
+
 export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.leftSidebarAppearance.0a5d3677f0',

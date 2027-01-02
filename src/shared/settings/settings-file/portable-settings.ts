@@ -95,6 +95,7 @@ const PORTABLE_SETTINGS = {
   showSkillsButton: setting('sidebar.showSkills', bool),
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
+  boldBotNames: setting('sidebar.boldBotNames', bool),
 
   // Terminal
   terminalFontSize: setting('terminal.fontSize', range(4, 100)),

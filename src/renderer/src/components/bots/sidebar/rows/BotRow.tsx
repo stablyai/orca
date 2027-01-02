@@ -16,6 +16,7 @@ import {
   isPersonWorkspaceKey
 } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -98,6 +99,7 @@ export function BotRow({
   onReview
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
+  const boldBotNames = useAppStoreKey('settings', (s) => s?.boldBotNames === true)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
@@ -150,6 +152,7 @@ export function BotRow({
         entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
+        boldName={boldBotNames}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={
           isMarker && windowMarkerKey ? (

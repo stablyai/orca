@@ -2647,6 +2647,7 @@
       "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
       "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
     },
+    "boldBotNames": "봇 이름을 굵게 표시",
     "sidebarSections": {
       "title": "사이드바 섹션",
       "hide": "이 섹션 숨기기",

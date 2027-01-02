@@ -1394,6 +1394,7 @@
       "keyboardShortcuts": "Klavye kısayolları",
       "privacySecurity": "Gizlilik ve güvenlik"
     },
+    "boldBotNames": "Bot adlarını kalın göster",
     "sidebarSections": {
       "title": "Kenar çubuğu bölümleri",
       "hide": "Bu bölümü gizle",

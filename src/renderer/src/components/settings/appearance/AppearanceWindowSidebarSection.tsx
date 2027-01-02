@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getLayoutEntries } from './appearance-search'
-import { getSidebarEntries } from './appearance-sidebar-search'
+import { getBoldBotNamesEntry, getSidebarEntries } from './appearance-sidebar-search'
 
 import { LeftSidebarAppearanceSetting } from './LeftSidebarAppearanceSetting'
 import { AppearanceFileExplorerSettings } from './AppearanceFileExplorerSettings'
@@ -50,6 +50,7 @@ export function AppearanceWindowSidebarSection({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const sidebarEntries = getSidebarEntries(t)
+  const boldBotNamesEntry = getBoldBotNamesEntry(t)
   const layoutEntries = getLayoutEntries(t)
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
@@ -98,6 +99,19 @@ export function AppearanceWindowSidebarSection({
         updateSettings={updateSettings}
         forceVisible={forceVisiblePrimary}
       />
+
+      <SearchableSetting
+        id={boldBotNamesEntry.targetSectionId}
+        {...boldBotNamesEntry}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsSwitchRow
+          setting="boldBotNames"
+          label={boldBotNamesEntry.title}
+          checked={settings.boldBotNames === true}
+          onChange={(boldBotNames) => updateSettings({ boldBotNames })}
+        />
+      </SearchableSetting>
 
       <AppRailExperimentalSetting
         settings={settings}
