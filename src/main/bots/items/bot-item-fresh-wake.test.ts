@@ -342,6 +342,7 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
   ])(
     'dedupes without starting a second chat or scheduling retry when prior submission is $label',
     async ({ lookup }) => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const dbPath = join(dir, 'dedup.sqlite')
       let firstDb: OrchestrationDb | null = new OrchestrationDb(dbPath)
       let secondDb: OrchestrationDb | null = null
@@ -383,14 +384,17 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           mail,
           messageId,
           isFor: OWNER_ACTS_FOR,
+          retryBaseMs: 500,
           readSubmission: async () => lookup,
           startConversation: duplicateStarter,
           triggerDrain
         })
         expect(replayed).toBe(true)
+        expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
+        // Advance past retry delays BEFORE disposal cancels any erroneously scheduled timer.
+        await vi.advanceTimersByTimeAsync(65_000)
         expect(duplicateStarter).not.toHaveBeenCalled()
         expect(triggerDrain).not.toHaveBeenCalled()
-        expect(wasFreshItemWakeSent(secondDb, messageId)).toBe(true)
       } finally {
         if (firstDb) {
           disposeFreshItemWakes(firstDb)
@@ -400,6 +404,7 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
           disposeFreshItemWakes(secondDb)
           secondDb.close()
         }
+        vi.useRealTimers()
       }
     }
   )
@@ -593,6 +598,156 @@ describe('fresh-context routine item check-back delivery and crash recovery', ()
     } finally {
       disposeFreshItemWakes(db)
       db.close()
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps observing queued openings past the 20-cycle pass, retries on late rejection, and cancels continuation on dispose', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const db = new OrchestrationDb(':memory:')
+    const disposeDb = new OrchestrationDb(':memory:')
+    try {
+      const bot = makeBot()
+      const { owed } = makeOwed(80)
+      const mail = { subject: 'Orca checked back', body: '- Item 1' }
+      const messageId = 'msg_item_80'
+
+      let attempt = 0
+      let waitCalls = 0
+      const markedSent: number[][] = []
+      const runDrain = async (): Promise<void> => {
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          observeDelayMs: 10,
+          retryBaseMs: 500,
+          startConversation: async (_t, input) => {
+            attempt += 1
+            return {
+              sessionId: input.sessionId ?? '',
+              clientMessageId: messageId,
+              fingerprint: 'fp'
+            }
+          },
+          waitForHandover: async () => {
+            waitCalls += 1
+            if (attempt === 1) {
+              // First 22 checks stay queued (past the 20-cycle pass limit); check 23 is rejected.
+              if (waitCalls <= 22) {
+                return {
+                  kind: 'found',
+                  submission: { dispatchState: 'pending', handoverRecorded: true }
+                }
+              }
+              return {
+                kind: 'found',
+                submission: {
+                  dispatchState: 'rejected',
+                  handoverRecorded: true,
+                  answeredInTurn: null,
+                  rejection: agentSessionFailureFact('providerStartFailed', {
+                    neverReachedAgent: true
+                  })
+                }
+              }
+            }
+            return {
+              kind: 'found',
+              submission: {
+                dispatchState: 'accepted',
+                handoverRecorded: true,
+                handedOverAt: T0 + 100
+              }
+            }
+          },
+          markMailSent: async (ids) => {
+            markedSent.push([...ids])
+          },
+          triggerDrain: runDrain
+        })
+      }
+
+      await runDrain()
+      // Complete pass 1 (20 pending checks).
+      await vi.advanceTimersByTimeAsync(250)
+      expect(waitCalls).toBe(20)
+      expect(attempt).toBe(1)
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(false)
+
+      // While awaiting the continuation pass, a repeated drain must NOT launch a duplicate chat.
+      const duplicateStarter = vi.fn(async () => {
+        throw new Error('must not start duplicate chat during continuation')
+      })
+      expect(
+        await sendRoutineItemWakeInFreshContext({
+          runtime: makeRuntime(),
+          db,
+          bot,
+          owed,
+          mail,
+          messageId,
+          isFor: OWNER_ACTS_FOR,
+          readSubmission: async () => ({
+            kind: 'found',
+            submission: { dispatchState: 'pending', handoverRecorded: true }
+          }),
+          startConversation: duplicateStarter
+        })
+      ).toBe(false)
+      expect(duplicateStarter).not.toHaveBeenCalled()
+
+      // Advance into continuation pass 2: cycle 23 detects late rejection and schedules retry.
+      await vi.advanceTimersByTimeAsync(30_200)
+      expect(waitCalls).toBe(23)
+      expect(attempt).toBe(1)
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(false)
+
+      // Backoff retry runs attempt 2 and delivers cleanly.
+      await vi.advanceTimersByTimeAsync(550)
+      expect(attempt).toBe(2)
+      expect(markedSent).toEqual([[owed.id]])
+      expect(wasFreshItemWakeSent(db, messageId)).toBe(true)
+
+      // Disposal cancels any scheduled continuation timer with zero post-dispose checks.
+      const { owed: owedDispose } = makeOwed(81)
+      let disposeWaitCalls = 0
+      await sendRoutineItemWakeInFreshContext({
+        runtime: makeRuntime(),
+        db: disposeDb,
+        bot,
+        owed: owedDispose,
+        mail,
+        messageId: 'msg_item_81',
+        isFor: OWNER_ACTS_FOR,
+        observeDelayMs: 10,
+        startConversation: async (_t, input) => ({
+          sessionId: input.sessionId ?? '',
+          clientMessageId: 'msg_item_81',
+          fingerprint: 'fp'
+        }),
+        waitForHandover: async () => {
+          disposeWaitCalls += 1
+          return {
+            kind: 'found',
+            submission: { dispatchState: 'pending', handoverRecorded: true }
+          }
+        }
+      })
+      await vi.advanceTimersByTimeAsync(250)
+      expect(disposeWaitCalls).toBe(20)
+      disposeFreshItemWakes(disposeDb)
+      await vi.advanceTimersByTimeAsync(65_000)
+      expect(disposeWaitCalls).toBe(20)
+    } finally {
+      disposeFreshItemWakes(db)
+      disposeFreshItemWakes(disposeDb)
+      db.close()
+      disposeDb.close()
       vi.useRealTimers()
     }
   })

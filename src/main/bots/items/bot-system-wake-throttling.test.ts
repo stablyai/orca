@@ -18,7 +18,8 @@ import { botContextSizeHint, extractContextTokens } from '../turns/bot-context-s
 import { createBotTurnContext } from '../turns/bot-turn-context'
 import {
   type BotPersonTurnsState,
-  botUnansweredQuestionNote
+  botUnansweredQuestionNote,
+  parsePersonTurnsState
 } from '../turns/bot-unanswered-question-note'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import type { BotIdleDigestState } from './bot-idle-items-digest'
@@ -684,6 +685,69 @@ describe('SOUL/MEMORY/topic/skill folding, unanswered reminders, context hint, a
       { now: T0 + 4 * HOUR_MS + 10_000, cooldownMs: 4 * HOUR_MS }
     )
     expect(afterCooldown?.text).toBe('[Orca: still unanswered]')
+  })
+
+  it('preserves the 5-turn cadence for legacy plain-integer receipts without inventing reminders for never-throttled chats', () => {
+    expect(parsePersonTurnsState('5')).toEqual({
+      turns: 5,
+      lastRemindedAt: null,
+      lastRemindedTurn: 5
+    })
+
+    // Upgrading from legacy "5" keeps turns 6..9 quiet (even across restarts) and reminds at turn 10.
+    let legacySaved: string | undefined = '5'
+    for (let turn = 6; turn <= 9; turn += 1) {
+      const note = botUnansweredQuestionNote(
+        new Map(),
+        CHAT_A,
+        true,
+        legacySaved,
+        '[Orca: still unanswered]',
+        { now: T0 + turn * 1_000, cooldownMs: 4 * HOUR_MS }
+      )
+      expect(note?.text).toBe('')
+      note?.given()
+      legacySaved = note?.turns
+      expect(legacySaved).toBe(`${turn}:5`)
+    }
+    const turn10 = botUnansweredQuestionNote(
+      new Map(),
+      CHAT_A,
+      true,
+      legacySaved,
+      '[Orca: still unanswered]',
+      { now: T0 + 10_000, cooldownMs: 4 * HOUR_MS }
+    )
+    expect(turn10?.text).toBe('[Orca: still unanswered]')
+
+    // New chat with throttle set to 'never' writes explicit "5:0" so re-enabling throttling does not invent a reminder.
+    const neverCounts = new Map<string, BotPersonTurnsState>()
+    let neverSaved: string | undefined
+    for (let turn = 1; turn <= 5; turn += 1) {
+      const note = botUnansweredQuestionNote(
+        neverCounts,
+        CHAT_B,
+        true,
+        neverSaved,
+        '[Orca: still unanswered]',
+        { now: T0 + turn * 1_000, cooldownMs: null }
+      )
+      expect(note?.text).toBe('')
+      note?.given()
+      neverSaved = note?.turns
+    }
+    expect(neverSaved).toBe('5:0')
+
+    // After restart with throttle switched back to 4h, turn 6 emits immediately.
+    const afterEnable = botUnansweredQuestionNote(
+      new Map(),
+      CHAT_B,
+      true,
+      neverSaved,
+      '[Orca: still unanswered]',
+      { now: T0 + 6_000, cooldownMs: 4 * HOUR_MS }
+    )
+    expect(afterEnable?.text).toBe('[Orca: still unanswered]')
   })
 
   it('emits context-size hint once per 50K boundary >= 100K and resets after compaction', () => {

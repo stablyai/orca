@@ -1,22 +1,25 @@
 // Optional fresh-context routing for routine Orca item check-backs so long Home Chats are not woken.
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
-import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { Bot } from '#shared/bot-types'
 import { botSystemWakeContext } from '#shared/bots/settings/bot-system-wake-policy'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
+import {
+  type ReadFreshWakeSubmission,
+  type WaitFreshWakeHandover,
+  classifyFreshWakeSubmission,
+  readDefaultFreshWakeSubmission,
+  waitDefaultFreshWakeHandover
+} from './bot-item-fresh-wake-submission'
 import { BOT_ITEM_WAITING_CHECK_BACK_WHY } from './bot-item-waiting-check-back'
 import type { BotItemMail } from './bot-items-schema'
 
 const FRESH_WAKE_CALLER = 'orca:bot-item-fresh-wake'
 const FRESH_WAKE_METHOD = 'bot.itemFreshWake'
-const FRESH_WAKE_HANDOVER_WAIT_MS = 30_000
 const FRESH_WAKE_OBSERVE_DELAY_MS = 1_000
+const FRESH_WAKE_OBSERVE_CONTINUE_MS = 30_000
 const FRESH_WAKE_MAX_OBSERVE_CYCLES = 20
 const FRESH_WAKE_RETRY_BASE_MS = 5_000
 const FRESH_WAKE_RETRY_MAX_MS = 60_000
@@ -24,23 +27,6 @@ const FRESH_WAKE_MAX_RETRIES = 5
 
 type FreshWakeDb = Pick<OrchestrationDb, 'mutationReceipts'>
 type StartFreshConversation = ReturnType<typeof runtimeBotAutomationSessions>['startConversation']
-type FreshWakeSubmission = Pick<
-  AgentJournalSubmission,
-  'dispatchState' | 'handoverRecorded' | 'handedOverAt' | 'answeredInTurn' | 'rejection'
->
-type FreshWakeSubmissionLookup =
-  | { kind: 'found'; submission: FreshWakeSubmission }
-  | { kind: 'missing' }
-  | { kind: 'unreadable' }
-type ReadFreshWakeSubmission = (
-  sessionId: string,
-  messageId: string
-) => Promise<FreshWakeSubmissionLookup>
-type WaitFreshWakeHandover = (
-  sessionId: string,
-  messageId: string,
-  signal: AbortSignal
-) => Promise<FreshWakeSubmissionLookup>
 type FreshWakeReceiptParams = {
   callerFingerprint: string
   requestId: string
@@ -125,84 +111,6 @@ export function disposeFreshItemWakes(hostOrDb: object): void {
     }
     linked.clear()
   }
-}
-
-/** Classifies a fresh check-back's opening submission: retry only when non-delivery is proven. */
-function classifyFreshWakeSubmission(
-  lookup: FreshWakeSubmissionLookup,
-  { fromPriorProcess }: { fromPriorProcess: boolean }
-): 'sent' | 'retry' | 'pending' {
-  if (lookup.kind === 'missing') {
-    return 'retry'
-  }
-  if (lookup.kind === 'unreadable') {
-    return 'sent'
-  }
-  const { submission } = lookup
-  if (submission.dispatchState === 'rejected' && !submission.answeredInTurn) {
-    return 'retry'
-  }
-  if (isQueuedAgentJournalSubmission(submission)) {
-    // Restart never hands over an opening prompt left queued by an earlier process.
-    return fromPriorProcess ? 'retry' : 'pending'
-  }
-  return 'sent'
-}
-
-async function readDefaultFreshWakeSubmission(
-  runtime: OrcaRuntimeService,
-  sessionId: string,
-  messageId: string
-): Promise<FreshWakeSubmissionLookup> {
-  try {
-    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
-  } catch {
-    return { kind: 'unreadable' }
-  }
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return { kind: 'unreadable' }
-  }
-  const known =
-    host.deps.store.getConversation(sessionId) !== undefined ||
-    readAgentSessionRecordStore()?.getRecord(sessionId) !== undefined
-  if (!known) {
-    return { kind: 'missing' }
-  }
-  try {
-    const submission = await host.readJournal(sessionId, (reads) => reads.submission(messageId))
-    return submission ? { kind: 'found', submission } : { kind: 'missing' }
-  } catch {
-    return { kind: 'unreadable' }
-  }
-}
-
-async function waitDefaultFreshWakeHandover(
-  sessionId: string,
-  messageId: string,
-  readSubmission: ReadFreshWakeSubmission,
-  signal: AbortSignal
-): Promise<FreshWakeSubmissionLookup> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return readSubmission(sessionId, messageId)
-  }
-  try {
-    const settled = await host.waitForSendSettlement(sessionId, messageId, {
-      until: 'handed-over',
-      budgetMs: FRESH_WAKE_HANDOVER_WAIT_MS,
-      signal
-    })
-    if (settled && 'submission' in settled.value) {
-      return { kind: 'found', submission: settled.value.submission }
-    }
-  } catch {
-    // Fall back to reading the durable journal submission state unless cancelled.
-    if (signal.aborted) {
-      return { kind: 'found', submission: { dispatchState: 'pending', handoverRecorded: true } }
-    }
-  }
-  return readSubmission(sessionId, messageId)
 }
 
 function dbState(runtime: OrcaRuntimeService, db: FreshWakeDb): FreshWakeDbState {
@@ -334,25 +242,43 @@ function ensureFreshWakeObserver(sessionId: string, hooks: FreshWakeBackgroundHo
     return
   }
   const controller = new AbortController()
-  const cancel = (): void => controller.abort()
+  let continueTimer: ReturnType<typeof setTimeout> | null = null
+  const cancel = (): void => {
+    controller.abort()
+    if (continueTimer !== null) {
+      clearTimeout(continueTimer)
+      continueTimer = null
+    }
+  }
+  const isStillPending = (): boolean =>
+    !controller.signal.aborted && !state.disposed && state.livePending.get(messageId) === sessionId
   state.observers.set(messageId, cancel)
 
   void (async () => {
+    let rescheduled = false
+    const scheduleContinuation = (): void => {
+      if (!isStillPending() || state.observers.get(messageId) !== cancel) {
+        return
+      }
+      rescheduled = true
+      continueTimer = setTimeout(() => {
+        continueTimer = null
+        if (state.observers.get(messageId) === cancel) {
+          state.observers.delete(messageId)
+        }
+        if (!state.disposed && state.livePending.get(messageId) === sessionId) {
+          ensureFreshWakeObserver(sessionId, hooks)
+        }
+      }, FRESH_WAKE_OBSERVE_CONTINUE_MS)
+      continueTimer.unref?.()
+    }
     try {
       for (let cycle = 0; cycle < FRESH_WAKE_MAX_OBSERVE_CYCLES; cycle += 1) {
-        if (
-          controller.signal.aborted ||
-          state.disposed ||
-          state.livePending.get(messageId) !== sessionId
-        ) {
+        if (!isStillPending()) {
           return
         }
         const lookup = await waitSub(sessionId, messageId, controller.signal)
-        if (
-          controller.signal.aborted ||
-          state.disposed ||
-          state.livePending.get(messageId) !== sessionId
-        ) {
+        if (!isStillPending()) {
           return
         }
         const verdict = classifyFreshWakeSubmission(lookup, { fromPriorProcess: false })
@@ -368,16 +294,22 @@ function ensureFreshWakeObserver(sessionId: string, hooks: FreshWakeBackgroundHo
           scheduleFreshWakeRetry(hooks)
           return
         }
-        if (!(await waitAbortableDelay(observeDelayMs, controller.signal))) {
+        if (
+          cycle + 1 < FRESH_WAKE_MAX_OBSERVE_CYCLES &&
+          !(await waitAbortableDelay(observeDelayMs, controller.signal))
+        ) {
           return
         }
       }
+      // Keep observing queued openings across bounded passes while preserving the pending receipt.
+      scheduleContinuation()
     } catch (error) {
       if (!controller.signal.aborted && !state.disposed) {
         console.warn('[bots] fresh-context check-back handover observer failed', error)
+        scheduleContinuation()
       }
     } finally {
-      if (state.observers.get(messageId) === cancel) {
+      if (!rescheduled && state.observers.get(messageId) === cancel) {
         state.observers.delete(messageId)
       }
     }

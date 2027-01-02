@@ -13,6 +13,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
+import type { BotIdleDigestState } from '../items/bot-idle-items-digest'
 import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
 import { readStoppedItem } from '../items/bot-stopped-item'
@@ -261,14 +262,31 @@ it('batches stale In progress items once per cooldown window, excluding Waiting 
       backAt
     )
   }
+  const digestMemo = new Map<string, BotIdleDigestState>()
   const digestAt = backAt + 5 * hour
-  const digest = await noteAfter(first?.idleKey, digestAt)
+  const digest = await botIdleItemsNote(digestMemo, OWNER_CHAT, first?.idleKey, readAt(digestAt), {
+    now: digestAt
+  })
   expect(digest?.text).toContain('3 items are In progress')
   expect(digest?.text).toContain('Part 1')
   expect(digest?.text).toContain('Part 2')
+  digest?.given()
+  // Committed in-memory memo throttles another digest even when persisted receipt is still stale.
+  expect(
+    await botIdleItemsNote(digestMemo, OWNER_CHAT, first?.idleKey, readAt(digestAt), {
+      now: digestAt
+    })
+  ).toBeNull()
   const unsaid = digest?.unsay?.()
   const unsaidIdle = typeof unsaid === 'string' ? unsaid : unsaid?.idleItems
-  expect((await noteAfter(unsaidIdle, digestAt))?.text).toContain('3 items are In progress')
+  expect(unsaidIdle).toBe(first?.idleKey)
+  expect(
+    (
+      await botIdleItemsNote(digestMemo, OWNER_CHAT, unsaidIdle, readAt(digestAt), {
+        now: digestAt
+      })
+    )?.text
+  ).toContain('3 items are In progress')
   expect(await noteAfter(digest?.idleKey, digestAt + hour)).toBeNull()
 })
 
@@ -645,6 +663,59 @@ it('clears the reminder cooldown when an earlier silent turn and its following r
   expect(counts.get(OWNER_CHAT)?.lastRemindedAt).toBeNull()
   expect(counts.get(OWNER_CHAT)?.lastRemindedTurn).toBe(0)
   expect(unsaid5?.personTurns).toBe('3')
+})
+
+it('shifts lastRemindedTurn consistently when multiple silent turns before a reminder are withdrawn in ascending order', () => {
+  const hour = 60 * 60 * 1000
+  const counts = new Map<string, BotPersonTurnsState>()
+  const notes = []
+  let saved: string | undefined
+  for (let turn = 1; turn <= 5; turn += 1) {
+    const note = botUnansweredQuestionNote(counts, OWNER_CHAT, true, saved, '[Orca: unanswered]', {
+      now: NOW + turn * 1_000,
+      cooldownMs: 4 * hour
+    })
+    note?.given()
+    saved = note?.turns
+    notes.push(note)
+  }
+  expect(notes[4]?.text).toBe('[Orca: unanswered]')
+
+  // Withdraw silent turns 2, 3, and 4 in ascending order (2 -> 3 -> 4).
+  notes[1]?.unsay?.()
+  notes[2]?.unsay?.()
+  const unsaid4 = notes[3]?.unsay?.()
+  expect(counts.get(OWNER_CHAT)).toMatchObject({
+    turns: 2,
+    lastRemindedAt: NOW + 5_000,
+    lastRemindedTurn: 2
+  })
+  expect(unsaid4?.personTurns).toBe(`2@${(NOW + 5_000).toString(36)}`)
+
+  // After cooldown, 4 more turns stay quiet (turns 3..6) and turn 7 (5 turns after 2) reminds.
+  saved = unsaid4?.personTurns
+  for (let step = 1; step <= 4; step += 1) {
+    const silent = botUnansweredQuestionNote(
+      counts,
+      OWNER_CHAT,
+      true,
+      saved,
+      '[Orca: unanswered]',
+      { now: NOW + 5 * hour + step * 1_000, cooldownMs: 4 * hour }
+    )
+    expect(silent?.text).toBe('')
+    silent?.given()
+    saved = silent?.turns
+  }
+  const fifthAfter = botUnansweredQuestionNote(
+    counts,
+    OWNER_CHAT,
+    true,
+    saved,
+    '[Orca: unanswered]',
+    { now: NOW + 5 * hour + 10_000, cooldownMs: 4 * hour }
+  )
+  expect(fifthAfter?.text).toBe('[Orca: unanswered]')
 })
 
 it.each(['worker', 'automation'])(
