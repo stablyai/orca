@@ -14,7 +14,7 @@ export type BotSoulAuthor =
 /** A save that ended; `text` is absent where only its author is known. */
 type Save = { by: BotSoulAuthor; audit: BotAuditCall; text?: { before: string; after: string } }
 
-/** Without `by`: nobody knows who. Exported for the team's audit log, which comes next. */
+/** Without `by`: nobody knows who. */
 export type BotSoulChange = { botId: string; before: string; after: string } & Pick<Save, 'audit'> &
   Partial<Pick<Save, 'by'>>
 

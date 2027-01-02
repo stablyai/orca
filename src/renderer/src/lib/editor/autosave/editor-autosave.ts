@@ -11,6 +11,7 @@ import {
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isAutosavePausedForNonUtf8File, type PausedFile } from './editor-non-utf8-autosave-pause'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 
@@ -32,6 +33,12 @@ export function notifyEditorFileCacheStale(fileId: string, savedContent?: string
 export const ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT = 'orca:editor-request-cmd-save'
 export const ORCA_EDITOR_REQUEST_FILE_CLOSE_EVENT = 'orca:editor-request-file-close'
 
+/** The text a file holds on the host it was saved to; another host can have the same workspace id and path. */
+export type SavedFileText = {
+  content: string
+  context: Pick<RuntimeFileOperationArgs, 'target' | 'expectedExecutionHostId'>
+}
+
 export type EditorPathMutationTarget = {
   worktreeId: string
   worktreePath: string
@@ -40,6 +47,8 @@ export type EditorPathMutationTarget = {
   allowLocalWindowsWslAliases?: true
   /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
   documentPath?: string
+  /** Set after a save in Orca; unset when only a read can tell what the file holds. */
+  saved?: SavedFileText
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }

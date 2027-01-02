@@ -157,6 +157,8 @@ export async function connect(
     }
     await inSiteRegistryOrder(async () => {
       clearAttachmentImagesForSite(id)
+      // Read first: a connect that fails here has replaced nothing.
+      await getSiteFile()
       await saveToken(id, apiToken)
       const file = await getSiteFile()
       await writeSiteFile({

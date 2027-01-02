@@ -548,6 +548,45 @@ describe('Hermes at-rest history refresh', () => {
     ])
   })
 
+  it('keeps failed Hermes tool results even when the exit code follows a clipped log', async () => {
+    const chat = await adoptedChat('tool-status', [['1', 'Run checks']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const tool = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, display_order, message_uid)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    const results = [
+      { output: 'x'.repeat(70000), exit_code: 7 },
+      { exit_code: 0, returncode: 1 },
+      { ok: false },
+      [
+        { type: 'image_url' },
+        { type: 'text', text: JSON.stringify({ output: 'x'.repeat(70000), exit_code: 7 }) }
+      ]
+    ]
+    results.forEach((result, i) => {
+      tool.run(
+        chat.providerSessionId,
+        (Array.isArray(result) ? '\u0000json:' : '') + JSON.stringify(result),
+        `call-${i}`,
+        BASE_TS + i + 2,
+        i + 2,
+        `result-${i}`
+      )
+    })
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    const blocks = bodies.flatMap((body) =>
+      body.kind === 'message' && body.role === 'tool' ? body.blocks : []
+    )
+    expect(blocks.map((block) => block.type === 'tool-result' && !!block.isError)).toEqual([
+      true,
+      false,
+      true,
+      true
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)
@@ -564,6 +603,30 @@ describe('Hermes at-rest history refresh', () => {
     const bodies = await listAllJournalBodies(chat.opened.journal)
     expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
       { blocks: [{ type: 'tool-result', callId: 'check', output: 'All checks passed' }] }
+    ])
+  })
+
+  it('keeps simultaneous legacy tool results separate when a carried copy is removed', async () => {
+    const chat = await adoptedChat('parallel-results', [['1', 'message 1']])
+    insertRow(chat.db, chat.providerSessionId, 1)
+    const result = chat.db.prepare(
+      `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp, active, compacted)
+       VALUES (?, 'tool', ?, ?, ?, ?, ?)`
+    )
+    // Older rows have neither a display slot nor a message UID.
+    const add = (id: string, active: number, compacted: number) =>
+      result.run(chat.providerSessionId, 'ok', id, BASE_TS + 2, active, compacted)
+    add('left', 1, 0)
+    add('right', 0, 1)
+    add('right', 1, 0)
+    add('rewound', 0, 1)
+    add('rewound', 0, 0)
+
+    await chat.refresh()
+    const bodies = await listAllJournalBodies(chat.opened.journal)
+    expect(bodies.filter((body) => body.kind === 'message' && body.role === 'tool')).toMatchObject([
+      { blocks: [{ type: 'tool-result', callId: 'left', output: 'ok' }] },
+      { blocks: [{ type: 'tool-result', callId: 'right', output: 'ok' }] }
     ])
   })
 

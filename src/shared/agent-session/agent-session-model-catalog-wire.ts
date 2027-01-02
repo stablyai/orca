@@ -20,6 +20,8 @@ export type AgentSessionModelCatalogResult = {
   /** Why no chat can start under the account, as the host's probe last found it. Absent is
    *  unknown, which shows nothing; an older host never sends it. */
   unavailable?: AgentSessionUnavailable
+  /** The latest probe failed and `unavailable` doesn't say why: a chat may not start. */
+  probeFailed?: true
 } & (
   | { origin: 'unknown' }
   | {

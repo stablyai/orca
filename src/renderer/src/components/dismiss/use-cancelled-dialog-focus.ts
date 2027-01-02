@@ -6,6 +6,7 @@ import { focusFrontPane } from '@/components/tab-group/front-pane-focus'
 import { isTerminalImeInputContextRefocusPending } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { getFrontOpenDialog, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
+import { isFloatingWorkspaceInUse } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 
 /** Back to `opener`; a dialog picked in search has none left on the page, so the front tab gets the keyboard. */
@@ -42,6 +43,7 @@ export function useCancelledDialogFocus(getOpener: () => HTMLElement | null = cu
   focusProps: { onOpenAutoFocus: () => void; onCloseAutoFocus: () => void }
 } {
   const openerRef = useRef<HTMLElement | null>(null)
+  const fromFloatingWorkspaceRef = useRef(false)
   const cancelledRef = useRef(false)
   return useMemo(
     () => ({
@@ -52,10 +54,11 @@ export function useCancelledDialogFocus(getOpener: () => HTMLElement | null = cu
         onOpenAutoFocus: () => {
           cancelledRef.current = false
           openerRef.current = getOpener()
+          fromFloatingWorkspaceRef.current = isFloatingWorkspaceInUse()
         },
         onCloseAutoFocus: () => {
           if (cancelledRef.current) {
-            returnFocusAfterCancel(openerRef.current)
+            returnFocusAfterCancel(openerRef.current, fromFloatingWorkspaceRef.current)
           }
         }
       }

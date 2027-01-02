@@ -5,6 +5,7 @@ import {
 } from '#shared/markdown/markdown-fence-scanner'
 import {
   createMarkdownCodeSpanScanner,
+  getMarkdownInlineBlockStarts,
   skipMarkdownBacktickRun
 } from '#shared/markdown/markdown-code-span-scanner'
 import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
@@ -248,6 +249,21 @@ function replaceReferenceLinks(
   const blockStarts = new Set<number>()
   const codeSpans = createMarkdownCodeSpanScanner(markdown, blockStarts)
   const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
+  let inlineBlockStarts: ReadonlySet<number> | null = null
+  // The editor splits blocks and cells before links, so a target cannot cross one.
+  const findTargetEnd = (start: number): number | null => {
+    const end = findLinkTargetEnd(markdown, start)
+    if (end === null || !/[\n|]/.test(markdown.slice(start, end))) {
+      return end
+    }
+    inlineBlockStarts ??= getMarkdownInlineBlockStarts(markdown)
+    for (let cursor = start + 1; cursor < end; cursor += 1) {
+      if (inlineBlockStarts.has(cursor)) {
+        return null
+      }
+    }
+    return end
+  }
   let tableRowStarts: Set<number> | null = null
   const getTableRowStarts = (): Set<number> =>
     (tableRowStarts ??= collectPipeTableRowStarts(
@@ -266,11 +282,11 @@ function replaceReferenceLinks(
     }
     const canStartInline = !isInsideFence(index) && index >= literalEnd
     if (canStartInline && char === '<' && !isEscaped(markdown, index)) {
-      literalEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+      literalEnd = findInlineHtmlEnd(index) ?? findTargetEnd(index) ?? index
     }
     if (canStartInline && char === ']' && openBrackets && !isEscaped(markdown, index)) {
       openBrackets -= 1
-      literalEnd = findLinkTargetEnd(markdown, index) ?? index
+      literalEnd = findTargetEnd(index) ?? index
     }
     if (canStartInline && char === '`') {
       const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
