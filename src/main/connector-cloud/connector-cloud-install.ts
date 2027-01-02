@@ -344,7 +344,10 @@ export function createConnectorCloud({
         }
         onHelloAnswered?.()
       },
-      wantsConnection: () => hostNeedsConnector(sharedBots(), ourTriggers()),
+      wantsConnection: () =>
+        // The cloud lets a bot go only from a computer that it hears from.
+        runtime.parts.bots.records.departures.moving().size > 0 ||
+        hostNeedsConnector(sharedBots(), ourTriggers()),
       onHelloInputsChanged: (listener) => {
         // One hello per write, once Google's read has what it changed.
         runtime.parts.bots.onBotsWritten(() => void google.botsWritten(listener))

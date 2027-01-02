@@ -45,7 +45,8 @@ function start() {
     account: string | null
     answer: ConnectorResult<unknown>
     asked: [string, unknown][]
-  } = { account: 'maya', answer: no(409, 'not_yet'), asked: [] }
+    sharing: boolean
+  } = { account: 'maya', answer: no(409, 'not_yet'), asked: [], sharing: true }
   const call = async (path: string, body: unknown) => {
     cloud.asked.push([path, body])
     return cloud.answer
@@ -56,10 +57,7 @@ function start() {
     signedInAccount: () => cloud.account,
     withConnection: async (run: () => Promise<unknown>) => await run()
   } as unknown as TakeOverCloud
-  const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeBotForOldOwner']>>(
-    async () => {}
-  )
-  const closeHost = vi.fn<NonNullable<BotControllerDependencies['closeForOldOwner']>>(
+  const closeOldOwner = vi.fn<NonNullable<BotControllerDependencies['closeOldOwner']>>(
     async () => {}
   )
   const deps: BotControllerDependencies = {
@@ -74,8 +72,8 @@ function start() {
     filesystem: { ...localBotHomeFilesystem },
     accountUserId: () => cloud.account,
     connectorCloud: () => reached,
-    closeForOldOwner: closeHost,
-    closeBotForOldOwner: closeOldOwner
+    closeOldOwner,
+    sharingOn: () => cloud.sharing
   }
   const bots = new BotController(deps)
   // Asking again waits until the test says so.
@@ -85,7 +83,15 @@ function start() {
     (work) => work(store),
     () => new Promise((done) => again.push(done))
   )
-  return { store, bots, owners, cloud, again, closeHost, closeOldOwner }
+  return { store, bots, owners, cloud, again, closeOldOwner }
+}
+
+/** Once what the steps before have begun is done. */
+const here = async (owners: ReturnType<typeof start>['owners']) => {
+  owners.settle()
+  for (let tick = 0; tick < 5; tick += 1) {
+    await new Promise((done) => setTimeout(done, 0))
+  }
 }
 
 async function office() {
@@ -96,41 +102,50 @@ async function office() {
   await here.bots.update(id, () => ({ github }) as never)
   const holder = () => Reflect.get(here.store.getBots()[0]?.github ?? {}, 'ownerUserId')
   expect(holder()).toBe('maya')
-  await here.owners.begin(MAYA)
+  const signedIn = await here.owners.begin(MAYA, [id])
+  /** Somebody else is signed in now. */
+  const signIn = async (account = 'lea') => {
+    here.cloud.account = account
+    await signedIn(true)
+  }
   const rests = (on = here) => on.bots.departures.leaving().has(id)
-  return { ...here, id, holder, rests }
+  return { ...here, id, holder, rests, signIn }
 }
 
 // A bot that works as its old owner for somebody else, or for two people at once.
 describe('a bot that gets a new owner on the same computer', () => {
   it('rests until the cloud has given it and what was open for the old owner is closed', async () => {
-    const { id, cloud, owners, again, holder, rests, closeOldOwner, store } = await office()
-    cloud.account = 'lea'
-    owners.settle()
+    const { id, cloud, owners, again, holder, rests, closeOldOwner, store, bots, signIn } =
+      await office()
+    await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
     const { moveId } = owners.of(id)!
     const asked = [
       `/v1/connector/bots/${id}/take-overs/${moveId}`,
       { v: 1, orgId: 'org_acme', ownerId: 'maya' }
     ]
-    expect([cloud.asked, rests(), holder()]).toEqual([[asked], true, 'maya'])
+    expect([cloud.asked, holder(), rests()]).toEqual([[asked], 'maya', true])
+    expect(closeOldOwner).not.toHaveBeenCalled()
 
     cloud.answer = YES
     let close = () => {}
-    closeOldOwner.mockImplementationOnce(() => new Promise((done) => (close = done)))
+    closeOldOwner.mockImplementationOnce(() => new Promise<void>((done) => (close = done)))
     again.shift()!()
     await vi.waitFor(() => expect(closeOldOwner).toHaveBeenCalledOnce())
-    expect([rests(), holder(), owners.of(id)?.taken]).toEqual([true, 'lea', true])
+    expect([rests(), holder(), owners.of(id)?.phase]).toEqual([true, 'lea', 'given'])
     close()
     await vi.waitFor(() => expect(rests()).toBe(false))
     expect(store.parts.bots.getBotMarks()).toEqual([[id, { account: 'lea', mark: 'lea-1' }]])
+    expect(bots.list()[0]?.pastOwners).toEqual([
+      { accountId: 'maya', name: 'Maya Lind', until: expect.any(Number) }
+    ])
   })
 
   it('finishes after a restart, without asking the cloud for what it has', async () => {
-    const { id, cloud, owners, again, closeOldOwner, store } = await office()
-    Object.assign(cloud, { account: 'lea', answer: YES })
+    const { id, cloud, again, closeOldOwner, store, signIn } = await office()
+    cloud.answer = YES
     closeOldOwner.mockRejectedValue(new Error('disk full'))
-    owners.settle()
+    await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
@@ -143,53 +158,35 @@ describe('a bot that gets a new owner on the same computer', () => {
     expect([next.cloud.asked, next.closeOldOwner.mock.calls.length]).toEqual([[], 1])
   })
 
-  it('stays its old owner’s where the cloud says no, and is at work again once they are back', async () => {
-    const { id, cloud, owners, again, holder, rests, closeOldOwner } = await office()
-    Object.assign(cloud, { account: 'lea', answer: no(409, 'not_offered') })
+  // Given later, a refused bot would change hands without anybody saying so again.
+  it.each([
+    no(403, 'owner_on_team'),
+    no(400, 'invalid_request'),
+    // A server from before this.
+    no(404, null)
+  ])('stays its old owner’s after %o, and is at work again once they are back', async (answer) => {
+    const { id, cloud, owners, holder, rests, signIn } = await office()
+    cloud.answer = answer
+    await signIn()
+    await vi.waitFor(() => expect(owners.of(id)?.phase).toBe('rests'))
+    cloud.answer = YES
     owners.settle()
-    await vi.waitFor(() => expect(cloud.asked).toHaveLength(1))
-    cloud.account = null
-    owners.settle()
-    expect([again.length, rests(), holder()]).toEqual([0, true, 'maya'])
-    // Asked for once more, and refused again.
-    await owners.begin(MAYA)
-    expect(owners.of(id)?.accountId).toBe('maya')
     cloud.account = 'maya'
     owners.settle()
     await vi.waitFor(() => expect(rests()).toBe(false))
-    expect([holder(), cloud.asked.length, closeOldOwner.mock.calls.length]).toEqual(['maya', 1, 0])
+    expect([holder(), cloud.asked.length]).toEqual(['maya', 1])
   })
 
-  it('closes what the computer had of them before it asks for a bot, and once', async () => {
-    const { id, cloud, owners, again, closeHost, rests } = await office()
-    cloud.account = 'lea'
-    closeHost.mockRejectedValueOnce(new Error('keychain locked'))
-    owners.settle()
-    await vi.waitFor(() => expect(again).toHaveLength(1))
-    expect([cloud.asked, rests(), owners.of(id)?.closed]).toEqual([[], true, undefined])
-    again.shift()!()
-    await vi.waitFor(() => expect(again).toHaveLength(1))
-    again.shift()!()
-    await vi.waitFor(() => expect(cloud.asked).toHaveLength(2))
-    expect([closeHost.mock.calls.length, owners.of(id)?.closed]).toEqual([2, true])
+  it('only rests if the page did not name it', async () => {
+    const here = start()
+    const { id } = await here.bots.create({ name: 'Diary', agent: 'claude' })
+    const signedIn = await here.owners.begin(MAYA, ['another'])
+    here.cloud.account = 'lea'
+    await signedIn(true)
+    await vi.waitFor(() => expect(here.owners.of(id)?.phase).toBe('rests'))
+    expect(here.cloud.asked).toEqual([])
   })
 
-  it('does not go to work for somebody who signs in while the cloud gives it', async () => {
-    const { id, cloud, owners, holder, rests, closeOldOwner } = await office()
-    cloud.account = 'lea'
-    Object.defineProperty(cloud, 'answer', {
-      get: () => {
-        cloud.account = 'cleo'
-        return YES
-      }
-    })
-    owners.settle()
-    await vi.waitFor(() => expect(owners.of(id)?.taken).toBe(true))
-    owners.settle()
-    expect([holder(), rests(), closeOldOwner.mock.calls.length]).toEqual(['lea', true, 0])
-  })
-
-  // The cloud would keep the bot and its rules for both, and refuse the hand-over.
   it('is not named to the cloud as the new account’s before', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'http://127.0.0.1:9')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'test')
@@ -248,10 +245,10 @@ describe('a bot that gets a new owner on the same computer', () => {
     const cancel = new AbortController()
     const seen: unknown[] = []
     const begin = async (...old: Parameters<NonNullable<typeof links.takeOver>['begin']>) => {
-      const undo = await links.takeOver!.begin(...old)
+      const over = await links.takeOver!.begin(...old)
       seen.push(here.bots.oldOwners.of(id)?.to, refusal())
       cancel.abort()
-      return undo
+      return over
     }
     const service = new OrcaAccountService({
       openBrowser: async () => {},
@@ -265,7 +262,8 @@ describe('a bot that gets a new owner on the same computer', () => {
       expiresAt: 4_000_000_000_000,
       organizations: [],
       capabilities: { flags: {}, refreshedAt: 1 },
-      cloud
+      cloud,
+      takeOver: { ownerId: 'maya', owner: 'Maya Lind', orgId: 'org_acme', botIds: [id] }
     }
     vi.stubGlobal('fetch', async () => Response.json(session))
     const origin = 'https://login.example.test'
@@ -284,67 +282,70 @@ describe('a bot that gets a new owner on the same computer', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the exchange reads only these.
     const reached = config as never
     const guards = { signal: cancel.signal }
-    const signedIn = service.signInWithCode(reached, code, guards, 'org_acme')
+    const signedIn = service.signInWithCode(reached, code, guards)
     await expect(signedIn).resolves.toMatchObject({ status: 'cancelled' })
     expect(seen).toEqual(['lea', null])
     expect(here.bots.oldOwners.of(id)).toBeUndefined()
     expect(refusal()).toContain('Scout')
   })
 
-  it('is for nobody else than who said they take it, before the cloud gave it and after', async () => {
-    const { id, cloud, owners, again, holder, rests, closeOldOwner } = await office()
-    cloud.account = 'ben'
-    owners.settle()
-    await vi.waitFor(() => expect(again).toHaveLength(0))
-    // Nor does another yes change whose it is.
-    await owners.begin({ ...MAYA, accountId: 'ben', to: 'cleo' })
-    expect([cloud.asked.length, owners.of(id)?.accountId, rests()]).toEqual([0, 'maya', true])
-    cloud.account = 'lea'
-    cloud.answer = YES
-    closeOldOwner.mockImplementationOnce(async () => {
-      throw new Error('offline')
-    })
-    owners.settle()
-    await vi.waitFor(() => expect(again).toHaveLength(1))
-    expect([holder(), owners.of(id)?.taken]).toEqual(['lea', true])
-    for (const account of ['ben', 'maya']) {
-      cloud.account = account
-      owners.settle()
-      again.splice(0).forEach((ask) => ask())
-      await owners.begin({ ...MAYA, to: account })
-      expect([rests(), closeOldOwner.mock.calls.length]).toEqual([true, 1])
-    }
-    cloud.account = 'lea'
-    owners.settle()
-    await vi.waitFor(() => expect(rests()).toBe(false))
-    expect(closeOldOwner).toHaveBeenCalledTimes(2)
+  // A refresh of the old owner's sign-in comes at any time, and a cut too.
+  it('outlives what happens during its sign-in, and no yes outlives a sign-in that never was', async () => {
+    const here = start()
+    const { id } = await here.bots.create({ name: 'Scout', agent: 'claude' })
+    await here.owners.begin(MAYA, [id])
+    here.owners.settle()
+    await here.store.flushPendingOrThrowAsync()
+    expect(here.owners.of(id)?.phase).toBe('said')
+    await closeTestStores()
+
+    const next = start()
+    next.owners.settle()
+    await vi.waitFor(() => expect(next.owners.of(id)).toBeUndefined())
+    next.cloud.account = 'lea'
+    next.owners.settle()
+    expect(next.cloud.asked).toEqual([])
   })
 
-  it('stays at rest for its old owner while nobody knows whether the cloud gave it', async () => {
-    const { id, cloud, owners, again, holder, rests } = await office()
-    cloud.account = 'lea'
+  it('is for nobody else than who said they take it, before the cloud gave it and after', async () => {
+    const { id, cloud, owners, again, holder, rests, closeOldOwner, signIn } = await office()
     cloud.answer = no(null, null)
-    owners.settle()
+    await signIn()
     await vi.waitFor(() => expect(again).toHaveLength(1))
-    cloud.account = 'maya'
-    // After a restart too.
-    const next = start()
-    next.cloud.account = 'maya'
-    next.owners.settle()
-    await next.owners.begin(MAYA)
-    await next.owners.begin({ ...MAYA, accountId: 'ben', to: 'cleo' })
-    expect([next.owners.of(id)?.moveId, rests(next)]).toEqual([owners.of(id)?.moveId, true])
-    expect(next.store.parts.bots.hasCutMove()).toBe(true)
-    cloud.account = 'lea'
+    for (const account of ['ben', 'maya', null]) {
+      cloud.account = account
+      again.splice(0).forEach((ask) => ask())
+      // Nor does another yes change whose it is.
+      await (
+        await owners.begin({ ...MAYA, to: 'cleo' }, [id])
+      )(false)
+      expect([cloud.asked.length, owners.of(id)?.to, rests()]).toEqual([1, 'lea', true])
+    }
+    // Somebody else signs in as what was open is being closed.
     cloud.answer = YES
-    again.shift()!()
+    let close = () => {}
+    closeOldOwner.mockImplementationOnce(() => new Promise<void>((done) => (close = done)))
+    cloud.account = 'lea'
+    owners.settle()
+    await vi.waitFor(() => expect(closeOldOwner).toHaveBeenCalledOnce())
+    cloud.account = 'cleo'
+    owners.settle()
+    close()
+    cloud.account = 'maya'
+    owners.settle()
+    await here(owners)
+    expect([holder(), rests()]).toEqual(['lea', true])
+    cloud.account = 'lea'
+    owners.settle()
     await vi.waitFor(() => expect(rests()).toBe(false))
-    expect([holder(), new Set(cloud.asked.map(([path]) => path)).size]).toEqual(['lea', 1])
+    expect([
+      closeOldOwner.mock.calls.length,
+      new Set(cloud.asked.map(([path]) => path)).size
+    ]).toEqual([2, 1])
   })
 
   it('goes on resting when a change can’t be saved, and tries that again', async () => {
-    const { id, store, cloud, owners, again, holder, rests } = await office()
-    cloud.account = 'lea'
+    const { id, store, cloud, owners, again, holder, rests, signIn } = await office()
     cloud.answer = YES
     const flush = store.flushPendingOrThrowAsync.bind(store)
     const saves = vi.spyOn(store, 'flushPendingOrThrowAsync')
@@ -358,22 +359,29 @@ describe('a bot that gets a new owner on the same computer', () => {
         return await flush(...args)
       })
     }
-    // That the cloud gave it, then that it goes to work.
-    for (const [at, owner] of [
-      [3, 'maya'],
-      [2, 'lea']
-    ] as const) {
-      failing(at)
-      again.splice(0).forEach((ask) => ask())
-      if (at === 3) {
-        owners.settle()
-      }
-      await vi.waitFor(() => expect(again).toHaveLength(1))
-      expect([holder(), rests(), owners.of(id) !== undefined]).toEqual([owner, true, true])
-    }
+    // That the cloud gave it, after that it is asked; then that it goes to work.
+    failing(2)
+    await signIn()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect([holder(), rests(), owners.of(id)?.phase]).toEqual(['maya', true, 'asked'])
+    failing(2)
+    again.shift()!()
+    await vi.waitFor(() => expect(again).toHaveLength(1))
+    expect([holder(), rests(), owners.of(id)?.phase]).toEqual(['lea', true, 'given'])
     saves.mockRestore()
     again.shift()!()
     await vi.waitFor(() => expect(rests()).toBe(false))
-    expect(holder()).toBe('lea')
+  })
+
+  it('rests and asks nothing while sharing with teams is off', async () => {
+    const { id, cloud, owners, rests, signIn } = await office()
+    cloud.sharing = false
+    cloud.answer = YES
+    await signIn()
+    await here(owners)
+    expect([cloud.asked, owners.of(id)?.phase, rests()]).toEqual([[], 'said', true])
+    cloud.sharing = true
+    owners.settle()
+    await vi.waitFor(() => expect(rests()).toBe(false))
   })
 })

@@ -73,6 +73,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   chatStartedAt: 'no',
   chatAgent: 'no',
   workChoiceDefaults: 'no',
+  pastOwners: 'no',
   itemsSeen: 'no',
   itemsCleared: 'no',
   itemsSeenBy: 'no',

@@ -76,7 +76,8 @@ const DECLARED = Object.fromEntries(
  * A key missing from the file means Orca's default, so do not list a setting that:
  * - names a path, command, environment variable, account, permission or secret (dotfiles are public,
  *   and whoever controls the file must not be able to run code);
- * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS);
+ * - starts differently for new and existing profiles (NEW_PROFILE_COHORT_SEEDS). agents.openAs shipped
+ *   first, so a new profile writes its Chat start into the file;
  * - Orca itself changes (such as a last-used choice), or that changes a setting not listed here.
  */
 const PORTABLE_SETTINGS = {

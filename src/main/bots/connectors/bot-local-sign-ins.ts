@@ -89,6 +89,12 @@ export function readGhSignIn(): Promise<LocalSignIns['gh']> {
   return ghSignIn.read
 }
 
+/** The login gh is signed in with here now: null for none, '' where it can't be read. */
+export async function ghLoginNow(): Promise<string | null> {
+  const gh = await readGhSignIn()
+  return gh === 'signed-out' || gh === 'missing' ? null : ((await readGhLogin()) ?? '')
+}
+
 let gitLogin: { read: Promise<boolean>; at: number } | null = null
 
 /** Whether git here has a login for GitHub of its own: a helper's, or an SSH key it has used there.

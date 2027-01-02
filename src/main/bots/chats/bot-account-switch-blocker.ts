@@ -9,15 +9,15 @@ export function botAccountSwitchBlocker(args: {
   /** The profile whose bots `bots` lists. */
   profileId: () => string | null
 }): AccountBoundLinks {
-  // One that rests as its old owner's keeps nobody else from signing in.
-  const atWork = () => {
+  // None that was handed over, or is by this sign-in.
+  const atWork = (nextUserId?: string) => {
     const bots = args.bots()
-    return (bots?.list() ?? []).filter(({ id }) => !bots?.oldOwners?.of(id))
+    return (bots?.list() ?? []).filter(({ id }) => !bots?.oldOwners?.letsIn(id, nextUserId))
   }
   return {
     profileId: args.profileId,
     refusal: (nextUserId, profileUserId) => {
-      const blocked = atWork().filter((bot) =>
+      const blocked = atWork(nextUserId).filter((bot) =>
         botLinkOwners(bot).some((owner) => (owner ?? profileUserId) !== nextUserId)
       )
       if (blocked.length === 0) {
@@ -38,12 +38,12 @@ export function botAccountSwitchBlocker(args: {
     },
     takeOver: {
       bots: () => atWork().map(({ id, name }) => ({ id, name })),
-      begin: async (old) => {
+      begin: async (...yes) => {
         const owners = args.bots()?.oldOwners
         if (!owners) {
           throw new Error('runtime_unavailable')
         }
-        return await owners.begin(old)
+        return await owners.begin(...yes)
       }
     }
   }

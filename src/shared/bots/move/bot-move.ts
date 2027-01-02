@@ -35,10 +35,12 @@ export type BotDeparture = {
   bot?: Bot
   /** The locks of its chats are over. */
   chatsEnded?: true
+  /** What was changed here after the last copy, so the other computer doesn't have it. Null: nobody could
+   *  compare. */
+  left?: BotMoveLeft | null
 }
 
-/** Whose a bot still is on a computer that somebody else signed in to, who said they take its bots over. It
- *  rests until that is done. */
+/** Whose a bot still is on a computer that somebody else signed in to, who said they take its bots over. */
 export type BotOldOwner = {
   accountId: string
   name: string
@@ -46,17 +48,20 @@ export type BotOldOwner = {
   orgId: string
   /** The account that said so. */
   to: string
+  /** The page they said it on named this bot. One it didn't name only rests. */
+  named: boolean
   /** Names this one hand-over, so asking again gets the same answer. */
   moveId: string
-  /** When they said so: what was connected on this computer until then is the old owner's. */
-  at: number
-  /** That is closed. */
-  closed?: true
-  /** The cloud was asked for it, and may have given it. */
-  asked?: true
-  /** The cloud has given it to the account signed in here; what Orca holds for its old owner is still open. */
-  taken?: true
+  /** `said`: the cloud surely hasn't given it. `asked`: it may have. `given`: it has; what Orca holds for the
+   *  old owner is still open. `rests`: it doesn't give it. */
+  phase: 'said' | 'asked' | 'given' | 'rests'
 }
+
+/** Paths in the bot's home, and the names of its records. */
+export const BotMoveLeft = lazyZodSchema(() =>
+  z.strictObject({ files: z.array(z.string()), records: z.array(z.string()) })
+)
+export type BotMoveLeft = z.infer<typeof BotMoveLeft>
 
 export function departureOf(state: object, botId: string): BotDeparture | undefined {
   return Reflect.get(state, `botDeparture:${botId}`)

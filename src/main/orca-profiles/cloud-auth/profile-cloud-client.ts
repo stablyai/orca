@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
 import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
@@ -149,6 +151,15 @@ function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
   }
 }
 
+const TakeOver = lazyZodSchema(() =>
+  z.object({
+    ownerId: z.string().min(1),
+    owner: z.string(),
+    orgId: z.string().min(1),
+    botIds: z.array(z.string())
+  })
+)
+
 function normalizeSessionResponse(
   value: unknown,
   previous?: OrcaCloudCapabilities
@@ -158,7 +169,9 @@ function normalizeSessionResponse(
   }
   const record = value as Record<string, unknown>
   const wakeToken = readWakeToken(record.wakeToken)
+  const takeOver = TakeOver.safeParse(record.takeOver).data
   return {
+    ...(takeOver ? { takeOver } : {}),
     ...(wakeToken ? { wakeToken } : {}),
     accessToken: assertString(record.accessToken, 'access_token'),
     refreshToken: assertString(record.refreshToken, 'refresh_token'),

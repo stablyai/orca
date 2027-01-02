@@ -22,8 +22,6 @@ export type OrcaCloudAuthorizationCode = {
   nonce: string
   redirectUri: string
   state: string
-  /** They also take over the bots here that were this team's. */
-  takeOverFor?: string
 }
 
 export type OrcaCloudBrowserReturn = OrcaCloudAuthorizationCode & {
@@ -120,10 +118,8 @@ export function beginOrcaCloudPkceFlow(
         }
       }
       const code = url.searchParams.get('code')
-      const takeOverFor = url.searchParams.get('take_over_for')
-      const taking = takeOverFor && options.move?.takeOver ? { takeOverFor } : {}
       return code
-        ? { kind: 'accept', value: { code, codeVerifier, nonce, redirectUri, state, ...taking } }
+        ? { kind: 'accept', value: { code, codeVerifier, nonce, redirectUri, state } }
         : invalid
     },
     onListening: async (port) => {
@@ -142,9 +138,10 @@ export function beginOrcaCloudPkceFlow(
       if (managedPolicy?.ssoDomainHint) {
         authorizeUrl.searchParams.set('domain_hint', managedPolicy.ssoDomainHint)
       }
-      const signal = options.signal ?? new AbortController().signal
+      // That page knows no company's sign-in hint.
       const page =
         options.move?.takeOver &&
+        !managedPolicy?.ssoDomainHint &&
         (await startDesktopMoveRequest(
           config,
           {
@@ -160,7 +157,7 @@ export function beginOrcaCloudPkceFlow(
             machinePlatform: machinePlatform(process.platform)
           },
           options.move,
-          signal
+          options.signal ?? new AbortController().signal
         ))
       const address = page || authorizeUrl.toString()
       options.onAuthorizeUrl?.(address)

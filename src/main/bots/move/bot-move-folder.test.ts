@@ -21,7 +21,12 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { packBotFolder, unpackBotFolder, type PackedHome } from './bot-move-folder'
+import {
+  changedSinceCopy,
+  packBotFolder,
+  unpackBotFolder,
+  type PackedHome
+} from './bot-move-folder'
 
 let root: string
 let home: string
@@ -343,6 +348,36 @@ describe('a second copy of the folder', () => {
     ])
     expect(existsSync(join(there, 'memory', 'gone.md'))).toBe(false)
     expect(JSON.parse(readFileSync(records(), 'utf8'))).toEqual({ items: 'newer' })
+  })
+
+  // What this doesn't name, nobody knows is missing on the other computer.
+  it('names what changed since the copy, whatever its size and date, and nothing else', async () => {
+    write('notes/same.md', 'one')
+    write('notes/gone.md', 'one')
+    write('notes/touched.md', 'one')
+    mkdirSync(join(home, 'empty'))
+    const before = { items: 'of Scout', work: [1] }
+    const { packed } = await packBotFolder(home, packedAt(), before)
+    const changed = (records = before) => changedSinceCopy(home, records, packed)
+    expect(await changed()).toEqual({ files: [], records: [] })
+    const at = lstatSync(join(home, 'notes/same.md')).mtime
+    utimesSync(write('notes/same.md', 'two'), at, at)
+    write('notes/touched.md', 'one')
+    rmSync(join(home, 'notes/gone.md'))
+    rmSync(join(home, 'empty'), { recursive: true })
+    write('notes/new.md', 'new')
+    expect(await changed({ ...before, work: [2] })).toEqual({
+      files: ['empty', 'notes/gone.md', 'notes/new.md', 'notes/same.md'],
+      records: ['work']
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
+    const script = write('run.sh', 'one')
+    chmodSync(script, 0o644)
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    chmodSync(script, 0o755)
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['run.sh'])
   })
 
   it('sends a file again that was written just before it was listed', async () => {
