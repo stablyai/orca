@@ -35986,6 +35986,8 @@
       "moveBackFailed": "Could not move bot back to main window.",
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",
       "openCountInNewWindow_other": "Open {{count}} Bots in New Window",
+      "openWithProject": "Open with Project Workspaces",
+      "projectMoveFailed": "The bot opened, but its project workspaces could not move.",
       "openItemsInNewWindow": "Open {{count}} in New Window"
     },
     "batchMenu": {
