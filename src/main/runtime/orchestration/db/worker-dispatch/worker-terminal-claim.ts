@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../orchestration-db'
 import type { DispatchContextRow } from '../orchestration-records'
 import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import { workerFollowUpClaimed } from '../dispatch-context/worker-follow-up-lineage'
 import { DISPATCH_CONTEXT_COLUMNS } from '../row-column-lists'
 
 // A starting Dispatch names its terminal only in its start options until its authority attaches.
@@ -23,7 +24,7 @@ const STARTING_ON_TERMINAL_SQL = `SELECT ${DISPATCH_CONTEXT_COLUMNS.map((column)
     AND (${START_TERMINAL_SQL}) = ?
   ORDER BY d.rowid LIMIT 1`
 
-export type WorkerTerminalClaimRuntime = {
+type ClaimRuntime = {
   parts: {
     records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
     host: Pick<RuntimeHostPart, 'getRuntimeId'>
@@ -50,8 +51,8 @@ const startingRemoteAttachments = new WeakMap<
 export function refuseClaimedWorkerTerminal(
   db: OrchestrationDb,
   handle: string | undefined,
-  runtime: WorkerTerminalClaimRuntime,
-  /** A racing follow-up of the same settled Dispatch is left to `follow_up_claimed`, which steers the send into it. */
+  runtime: ClaimRuntime,
+  /** A racing follow-up of the same settled Dispatch answers `follow_up_claimed`, which steers the send into it. */
   followUpOf: string | undefined,
   knownPaneKey?: string
 ): void {
@@ -59,16 +60,25 @@ export function refuseClaimedWorkerTerminal(
     return
   }
   const claim = findWorkerTerminalClaim(db, handle, runtime, knownPaneKey)
-  if (claim && !(followUpOf && claim.followUpOf === followUpOf)) {
-    throw terminalBusyError(db, handle, claim)
+  if (claim) {
+    throw followUpOf && claim.followUpOf === followUpOf
+      ? workerFollowUpClaimed(followUpOf, claim.dispatchId)
+      : terminalBusyError(db, handle, claim)
   }
+}
+
+/** A follow-up about to close its worker's terminal, and the handle it read there. */
+export type WorkerTerminalReplacement = {
+  followUpOf: string
+  handle: string | undefined
+  runtime: ClaimRuntime
 }
 
 /** Claim a paired-server attach's reused terminal; call the returned release once the attach returns. */
 export function claimTerminalForRemoteAttach(
   db: OrchestrationDb,
   handle: string | undefined,
-  runtime: WorkerTerminalClaimRuntime,
+  runtime: ClaimRuntime,
   attachment: { dispatchId: string; taskId: string }
 ): () => void {
   refuseClaimedWorkerTerminal(db, handle, runtime, undefined)
@@ -91,7 +101,7 @@ export function claimTerminalForRemoteAttach(
 function findWorkerTerminalClaim(
   db: OrchestrationDb,
   handle: string,
-  runtime: WorkerTerminalClaimRuntime,
+  runtime: ClaimRuntime,
   knownPaneKey: string | undefined
 ): TerminalClaim | undefined {
   const paneKey = knownPaneKey ?? runtime.parts.records.getTerminalPaneKey(handle) ?? undefined

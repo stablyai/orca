@@ -28,7 +28,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import type { WorkerTerminalReleaseOptions } from '../../../../../orchestration/db/worker-terminal/worker-terminal-release-request'
+import type { WorkerTerminalReplacement } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { refuseUnsettledWorkerTerminalRelease } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { earlierWork, parseStartOptions } from './worker-earlier-work'
 import {
@@ -280,7 +280,7 @@ async function releaseLeftoverShell(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
-  replacedFor: WorkerTerminalReleaseOptions['replacedFor'],
+  replacedFor: WorkerTerminalReplacement,
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
