@@ -123,10 +123,6 @@ export function installMainWindowStateLifecycle(args: {
     })
   }
   const saveBounds = (): void => {
-    // A save armed during teardown would be picked up by the close that follows.
-    if (windowClosing) {
-      return
-    }
     if (boundsTimer) {
       clearTimeout(boundsTimer)
     }

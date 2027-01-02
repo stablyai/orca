@@ -32,7 +32,7 @@ export type TrackedWindowState = {
   closingRecord: PersistedWindowRecord | null
   disposeListeners: () => void
   clearBoundsTimer: () => void
-  refreshLiveBounds: () => boolean
+  refreshLiveBounds: () => void
 }
 
 export function resolvePrimaryFullScreenDisplayId(
@@ -240,17 +240,16 @@ export function createTrackedWindowState(options: {
         safeReadWindowFlag(() => window.isMinimized()) ||
         safeReadWindowFlag(() => window.isFullScreen())
       ) {
-        return false
+        return
       }
       if (safeReadWindowFlag(() => window.isMaximized())) {
-        return followMaximizedDisplay()
+        followMaximizedDisplay()
+        return
       }
       const bounds = readValidWindowBounds(window, kind)
-      if (!bounds) {
-        return false
+      if (bounds) {
+        saveNormalPlace(bounds)
       }
-      saveNormalPlace(bounds)
-      return true
     },
     disposeListeners: () => {
       window.off('ready-to-show', markPainted)
@@ -278,14 +277,19 @@ export function createTrackedWindowState(options: {
     clearBoundsTimer()
     boundsTimer = setTimeout(() => {
       boundsTimer = null
-      if (!isFrozen() && tracked.refreshLiveBounds()) {
+      if (isFrozen()) {
+        return
+      }
+      const previous = tracked.bounds
+      tracked.refreshLiveBounds()
+      if (tracked.bounds !== previous) {
         onChanged()
       }
     }, saveDebounceMs)
     boundsTimer.unref?.()
   }
 
-  const followMaximizedDisplay = (): boolean => {
+  const followMaximizedDisplay = (): void => {
     // A move debounced just before maximizing never lands; macOS getNormalBounds() can be stale here.
     const display = readDisplayOfWindow(window)
     if (
@@ -301,9 +305,7 @@ export function createTrackedWindowState(options: {
         kind
       )
       tracked.display = display
-      return true
     }
-    return false
   }
 
   const onMaximize = (): void => {
