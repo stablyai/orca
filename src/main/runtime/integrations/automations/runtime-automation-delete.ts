@@ -11,6 +11,7 @@ import type {
   AutomationQueuedCard,
   AutomationQueuedPrompts
 } from '../../../native-chat/agent-session-journal/chat-reads/journal-message-chats'
+import type { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
@@ -22,6 +23,8 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 type PromptRun = Pick<ReadonlyAutomationRun, 'id' | 'createdAt'>
 
 export type PromptsWithdrawn = (sessionId: string, messageIds: readonly string[]) => Promise<void>
+
+export type LaneJournal = Pick<AgentSessionJournal, 'queuedMessages'>
 
 type AutomationRemoved = { removed: boolean; id: string }
 
@@ -85,12 +88,15 @@ export async function deleteWithdrawsRunPrompt(
   return cards.some(({ runId }) => runId === undefined || runs.some((run) => run.id === runId))
 }
 
-/** A retry sends its prompt anew, so the copies its failed starts left queued are withdrawn first. */
+/** A retry's prompt is in `sessionId` now, so the copies its failed starts left queued are withdrawn.
+ *  Copies in that chat go while the retry's send still holds its lane (`journal`), so its queue can't
+ *  send one first; other chats are not waited for, since their lanes can be busy. */
 export async function withdrawFailedStartPrompts(
-  host: () => Promise<StructuredAgentSessionHost>,
-  retry: Pick<ReadonlyAutomationRun, 'automationId' | 'trigger' | 'scheduledFor'>,
+  retry: Pick<ReadonlyAutomationRun, 'automationId' | 'trigger' | 'scheduledFor' | 'event'>,
   runs: readonly ReadonlyAutomationRun[],
-  withdrawn: PromptsWithdrawn
+  withdrawn: PromptsWithdrawn,
+  sessionId: string,
+  journal?: LaneJournal
 ): Promise<void> {
   const failed = new Set(
     runs
@@ -98,27 +104,51 @@ export async function withdrawFailedStartPrompts(
         (run) =>
           run.trigger === retry.trigger &&
           run.scheduledFor === retry.scheduledFor &&
+          // Two events can share a time; a retry passes on its own event.
+          run.event?.key === retry.event?.key &&
           isRetryableStartFailure(run)
       )
       .map((run) => run.id)
   )
-  if (failed.size > 0) {
-    await withdrawFromHost(
-      await host(),
-      { automationId: retry.automationId, reuseSendIds: [] },
-      withdrawn,
-      (card) => card.runId !== undefined && failed.has(card.runId)
+  if (failed.size === 0) {
+    return
+  }
+  const prompts = { automationId: retry.automationId, reuseSendIds: [] }
+  withdrawQueuedPrompts(
+    prompts,
+    withdrawn,
+    (card) => card.runId !== undefined && failed.has(card.runId)
+  )
+  if (!journal) {
+    return
+  }
+  const { withdrawUnsettledInLane } =
+    await import('../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-stop')
+  const taken = await withdrawUnsettledInLane(journal, ({ body }) =>
+    Boolean(body.automationRun && failed.has(body.automationRun.runId))
+  )
+  if (taken.length > 0) {
+    // Not awaited: it may need this lane.
+    void withdrawn(
+      sessionId,
+      taken.map((card) => card.messageId)
+    ).catch((error: unknown) =>
+      console.warn("[automations] could not settle a failed start's withdrawn prompt", {
+        sessionId,
+        error
+      })
     )
   }
 }
 
 function withdrawQueuedPrompts(
   prompts: AutomationQueuedPrompts,
-  withdrawn: PromptsWithdrawn
+  withdrawn: PromptsWithdrawn,
+  takes?: (card: AutomationQueuedCard) => boolean
 ): void {
   const host = getStructuredAgentSessionHost()
   if (host) {
-    void withdrawFromHost(host, prompts, withdrawn)
+    void withdrawFromHost(host, prompts, withdrawn, takes)
     return
   }
   // Nothing drains a chat before its host is installed, so the withdraw waits for it.
@@ -126,7 +156,7 @@ function withdrawQueuedPrompts(
     const installed = getStructuredAgentSessionHost()
     if (installed) {
       stop()
-      void withdrawFromHost(installed, prompts, withdrawn)
+      void withdrawFromHost(installed, prompts, withdrawn, takes)
     }
   })
 }

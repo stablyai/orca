@@ -300,13 +300,15 @@ export class RuntimeAutomationController {
 
   async withdrawFailedStarts(
     retry: AutomationRun,
-    host: Parameters<typeof AutomationDelete.withdrawFailedStartPrompts>[0]
+    sessionId: string,
+    journal?: AutomationDelete.LaneJournal
   ) {
     await AutomationDelete.withdrawFailedStartPrompts(
-      host,
       retry,
       this.listRuns(retry.automationId),
-      this.promptsWithdrawn
+      this.promptsWithdrawn,
+      sessionId,
+      journal
     )
   }
 
