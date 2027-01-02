@@ -14,7 +14,6 @@ import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import {
   LIST_FACE_INSET,
-  LIST_ROW_PADDING,
   LIST_FACE_SLOT,
   ListRow,
   SectionHeader
@@ -331,12 +330,11 @@ const libraryStyles = themedStyleSheet((colors) => ({
     paddingBottom: spacing.xl
   },
   row: { backgroundColor: colors.sheetGroup, overflow: 'hidden' },
-  first: { borderTopLeftRadius: radii.group, borderTopRightRadius: radii.group },
-  last: { borderBottomLeftRadius: radii.group, borderBottomRightRadius: radii.group },
+  first: { borderTopLeftRadius: radii.surface, borderTopRightRadius: radii.surface },
+  last: { borderBottomLeftRadius: radii.surface, borderBottomRightRadius: radii.surface },
   separator: {
     height: StyleSheet.hairlineWidth,
     marginLeft: LIST_FACE_INSET,
-    marginRight: LIST_ROW_PADDING,
     backgroundColor: colors.separator
   },
   tile: {

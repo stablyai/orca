@@ -863,6 +863,10 @@
       "agentStatusHooks": {
         "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
       },
+      "codexAppVisibility": {
+        "title": "Ocultar los chats de Codex en la app de ChatGPT",
+        "description": "Los nuevos chats de Codex no aparecen en las listas de chats de las apps de Codex y ChatGPT, como ya ocurre con los de bots y workers. Requiere Codex 0.169 o posterior."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
