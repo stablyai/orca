@@ -106,18 +106,42 @@ function emitHealthyUsage() {
   })
 }
 
+function currentAccountId() {
+  const configDir = process.env.CLAUDE_CONFIG_DIR
+  if (!configDir) return null
+  return path.basename(path.dirname(configDir))
+}
+
+function consumeAccountLimitHit(accountId) {
+  if (!accountId) return null
+  const controlPath = path.join(stateDir, 'claude-limit-control.json')
+  if (!fs.existsSync(controlPath)) return null
+  try {
+    const control = JSON.parse(fs.readFileSync(controlPath, 'utf8'))
+    const rule = control?.limitAccounts?.[accountId]
+    if (!rule || !(rule.remainingHits > 0)) return null
+    rule.remainingHits -= 1
+    fs.writeFileSync(controlPath, JSON.stringify(control, null, 2))
+    return Number(rule.offsetSec) || 120
+  } catch {
+    return null
+  }
+}
+
 function startTurn(frame) {
   ensureTranscript()
   const text = promptText(frame.message)
+  const accountId = currentAccountId()
   fs.appendFileSync(
     path.join(stateDir, 'claude-prompts.jsonl'),
-    `${JSON.stringify({ sessionId, configDir: process.env.CLAUDE_CONFIG_DIR ?? null, text })}\n`
+    `${JSON.stringify({ sessionId, accountId, configDir: process.env.CLAUDE_CONFIG_DIR ?? null, text })}\n`
   )
   write({ ...frame, isReplay: true })
 
+  const limitOffsetFromControl = consumeAccountLimitHit(accountId)
   const limitMatch = text.match(/emit-limit:(\d+)/)
-  if (limitMatch) {
-    const offsetSec = Number(limitMatch[1])
+  const offsetSec = limitOffsetFromControl ?? (limitMatch ? Number(limitMatch[1]) : null)
+  if (offsetSec !== null) {
     const resetsAtSec = Math.floor(Date.now() / 1000) + offsetSec
     const limitMsg = `Claude AI usage limit reached|${resetsAtSec}`
     setTimeout(() => {

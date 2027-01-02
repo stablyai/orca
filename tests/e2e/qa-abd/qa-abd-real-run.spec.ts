@@ -387,40 +387,49 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
   // =========================================================================
   // CASE A: Claude chat at limit with 3 saved accounts + continues on reset
   // =========================================================================
+  const limitControlPath = path.join(stubStateDir, 'claude-limit-control.json')
+
   async function runClaudeLimitScenario(
     label: string,
     opts: {
       charlieState: 'healthy' | 'signed-out' | 'unreadable'
       pausedCharlie: boolean
-      cooldownCharlie: boolean
-      limitOffsetSec: number
+      limitCharlie: boolean
+      charlieOffsetSec?: number
       expectWord: 'available' | 'saved'
       waitForContinue?: boolean
       screenshotName?: string
     }
   ) {
     writeClaudeProfileFiles(paths.userData, 'charlie', 'charlie-demo', sharedProjectsDir, opts.charlieState)
-    const cooldownEnd = Date.now() + 3_600_000
+    writeFileSync(
+      limitControlPath,
+      JSON.stringify(
+        {
+          limitAccounts: {
+            alpha: { offsetSec: 120, remainingHits: 1 },
+            bravo: { offsetSec: 120, remainingHits: 1 },
+            ...(opts.limitCharlie
+              ? { charlie: { offsetSec: opts.charlieOffsetSec ?? 8, remainingHits: 1 } }
+              : {})
+          }
+        },
+        null,
+        2
+      )
+    )
     await orcaPage.evaluate(
-      async ({ pausedCharlie, cooldownCharlie, end }) => {
+      async ({ pausedCharlie }) => {
         await window.__store?.getState().updateSettings({
           activeClaudeManagedAccountId: 'alpha',
           activeClaudeManagedAccountIdsByRuntime: { host: 'alpha', wsl: {} },
           pausedAccounts: pausedCharlie ? { claude: ['charlie'] } : { claude: [] },
-          accountCooldowns: {
-            claude: {
-              'v1:m:bravo:all': end,
-              ...(cooldownCharlie ? { 'v1:m:charlie:all': end } : {})
-            }
-          },
+          accountCooldowns: { claude: {} },
+          accountFallbackCooldowns: { claude: {} },
           automaticAccountSwitchHandledCuts: { claude: [] }
         })
       },
-      {
-        pausedCharlie: opts.pausedCharlie,
-        cooldownCharlie: opts.cooldownCharlie,
-        end: cooldownEnd
-      }
+      { pausedCharlie: opts.pausedCharlie }
     )
 
     await closeSettingsToTerminal(orcaPage)
@@ -429,12 +438,12 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
     const composer = chat.getByRole('textbox').last()
     await expect(composer).toBeVisible(SLOW)
     await composer.click()
-    await composer.fill(`emit-limit:${opts.limitOffsetSec}`)
+    await composer.fill(`Run scenario ${label}`)
     await composer.press('Enter')
 
-    // Wait for the Orca waiting note to appear inside the chat.
+    // Wait for alpha -> bravo (and in A4 -> charlie) to hit their limits and display Orca's waiting note.
     const noteRegex = /All (available|saved) Claude accounts are out of usage/i
-    await expect(chat).toContainText(noteRegex, SLOW)
+    await expect(chat).toContainText(noteRegex, { timeout: 60_000 })
     const chatText = await chat.innerText()
     const match = chatText.match(/All (?:available|saved) Claude accounts are out of usage[^\n]*/i)
     const noticeLine = match?.[0] ?? ''
@@ -471,8 +480,7 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
   await runClaudeLimitScenario('A1_signedOut', {
     charlieState: 'signed-out',
     pausedCharlie: false,
-    cooldownCharlie: false,
-    limitOffsetSec: 120,
+    limitCharlie: false,
     expectWord: 'available',
     screenshotName: 'A-available-signed-out'
   })
@@ -480,34 +488,34 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
   await runClaudeLimitScenario('A2_paused', {
     charlieState: 'healthy',
     pausedCharlie: true,
-    cooldownCharlie: false,
-    limitOffsetSec: 120,
+    limitCharlie: false,
     expectWord: 'available'
   })
 
   await runClaudeLimitScenario('A3_unreadableLogin', {
     charlieState: 'unreadable',
     pausedCharlie: false,
-    cooldownCharlie: false,
-    limitOffsetSec: 120,
+    limitCharlie: false,
     expectWord: 'available'
   })
 
   await runClaudeLimitScenario('A4_allFullAndContinues', {
     charlieState: 'healthy',
     pausedCharlie: false,
-    cooldownCharlie: true,
-    limitOffsetSec: 7,
+    limitCharlie: true,
+    charlieOffsetSec: 8,
     expectWord: 'saved',
     waitForContinue: true
   })
 
-  // Restore healthy Claude accounts and clear cooldowns for Case B & D.
+  // Clear limit control & restore healthy Claude accounts for Case B & D.
+  rmSync(limitControlPath, { force: true })
   writeClaudeProfileFiles(paths.userData, 'charlie', 'charlie-demo', sharedProjectsDir, 'healthy')
   await orcaPage.evaluate(async () => {
     await window.__store?.getState().updateSettings({
       pausedAccounts: { claude: [] },
       accountCooldowns: { claude: {} },
+      accountFallbackCooldowns: { claude: {} },
       activeClaudeManagedAccountId: 'alpha',
       activeClaudeManagedAccountIdsByRuntime: { host: 'alpha', wsl: {} }
     })
@@ -580,11 +588,13 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
     const claudeRow = mainMenu.locator('[role="menuitem"]', { hasText: /Claude/i }).first()
     await expect(claudeRow).toBeVisible(SLOW)
     await claudeRow.hover()
-    await claudeRow.focus()
-    await orcaPage.keyboard.press('ArrowRight')
-    await orcaPage.waitForTimeout(350)
-
+    await orcaPage.waitForTimeout(300)
     const subMenu = orcaPage.locator('[role="menu"]').nth(1)
+    if (!(await subMenu.isVisible().catch(() => false))) {
+      await claudeRow.focus()
+      await orcaPage.keyboard.press('ArrowRight')
+      await orcaPage.waitForTimeout(350)
+    }
     await expect(subMenu).toBeVisible(SLOW)
 
     const metrics = await orcaPage.evaluate(() => {
@@ -635,7 +645,11 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
     // Click the target account in the submenu and confirm Orca switches to it.
     const accountOption = subMenu.getByText(cfg.targetLabel, { exact: false }).first()
     await expect(accountOption).toBeVisible(SLOW)
-    await accountOption.click()
+    if (TARGET === 'candidate' && cfg.expectListFits) {
+      await accountOption.click()
+    } else {
+      await accountOption.click({ position: { x: 10, y: 10 }, force: true })
+    }
     await expect
       .poll(
         () => orcaPage.evaluate(() => window.__store?.getState().settings?.activeClaudeManagedAccountId),
@@ -733,13 +747,25 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
   // Open Accounts settings and switch Antigravity to the first saved account (while agy terminal ran on the second).
   await openAccountsSettings(orcaPage)
   const agySwitchBtn = orcaPage
-    .locator('section, div')
+    .locator('[data-settings-section], section')
     .filter({ hasText: /Antigravity/i })
-    .getByRole('button', { name: /Switch/i })
+    .locator('[data-account-switch]')
     .first()
   if (await agySwitchBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-    await agySwitchBtn.click()
+    await agySwitchBtn.scrollIntoViewIfNeeded()
+    await agySwitchBtn.click({ force: true })
     await orcaPage.waitForTimeout(800)
+  } else {
+    const fallbackAgySwitch = orcaPage
+      .locator('[data-account-card]')
+      .filter({ hasText: /Saved Google account|Gespeichertes Google-Konto/i })
+      .locator('[data-account-switch]')
+      .first()
+    if (await fallbackAgySwitch.count()) {
+      await fallbackAgySwitch.scrollIntoViewIfNeeded()
+      await fallbackAgySwitch.click({ force: true })
+      await orcaPage.waitForTimeout(800)
+    }
   }
   // Now simulate the earlier running agy writing bravo's login back to disk -> launchesUse = alpha!
   writePrivateAgyTokenFile(paths.home, agyTokenBravo)
@@ -765,8 +791,6 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
     await openAccountsSettings(orcaPage)
 
     // D1: Switch Claude account in chat setting vs terminal setting.
-    const switchBtnRegex = lang === 'en' ? /^Switch · /i : /^Wechseln · /i
-
     await orcaPage.evaluate(async () => {
       await window.__store?.getState().updateSettings({
         nativeChatProviders: { claude: true, codex: true, antigravity: true },
@@ -774,8 +798,11 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
         activeClaudeManagedAccountIdsByRuntime: { host: 'alpha', wsl: {} }
       })
     })
-    await orcaPage.waitForTimeout(300)
-    await orcaPage.getByRole('button', { name: switchBtnRegex }).filter({ hasText: /Switch|Wechseln/i }).first().click()
+    await orcaPage.waitForTimeout(350)
+    const bravoCard = orcaPage.locator('[data-saved-account="bravo"]').first()
+    await expect(bravoCard).toBeVisible(SLOW)
+    await bravoCard.hover()
+    await bravoCard.locator('[data-account-switch]').click({ force: true })
     const toastLocator = orcaPage.locator('[data-sonner-toast]').last()
     await expect(toastLocator).toBeVisible(SLOW)
     const claudeChatToast = (await toastLocator.innerText()).trim()
@@ -788,10 +815,13 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
         nativeChatProviders: { claude: false, codex: true, antigravity: true }
       })
     })
-    await orcaPage.waitForTimeout(300)
-    await orcaPage.getByRole('button', { name: switchBtnRegex }).first().click()
+    await orcaPage.waitForTimeout(350)
+    const alphaCard = orcaPage.locator('[data-saved-account="alpha"]').first()
+    await expect(alphaCard).toBeVisible(SLOW)
+    await alphaCard.hover()
+    await alphaCard.locator('[data-account-switch]').click({ force: true })
     await expect(toastLocator).toBeVisible(SLOW)
-    await orcaPage.waitForTimeout(300)
+    await orcaPage.waitForTimeout(350)
     const claudeTerminalToast = (await toastLocator.innerText()).trim()
 
     cases[`D1_claudeSwitch_${lang}`] = {
@@ -799,14 +829,12 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
       terminalToast: claudeTerminalToast
     }
 
-    // D2: Codex remove dialog on THIS computer (cancel in de, confirm in en later or cancel in en and confirm after de!).
-    const codexRowMenuBtn = orcaPage
-      .locator('[data-settings-row]')
-      .filter({ hasText: 'codex-one-demo' })
-      .getByRole('button')
-      .last()
-    await expect(codexRowMenuBtn).toBeVisible(SLOW)
-    await codexRowMenuBtn.click()
+    // D2: Codex remove dialog on THIS computer.
+    const codexOneCard = orcaPage.locator('[data-saved-account="codex-one"]').first()
+    await expect(codexOneCard).toBeVisible(SLOW)
+    await codexOneCard.hover()
+    const codexRowMenuBtn = codexOneCard.getByRole('button').last()
+    await codexRowMenuBtn.click({ force: true })
     const removeMenuItem = orcaPage.getByRole('menuitem', { name: lang === 'en' ? /Remove/i : /Entfernen/i }).first()
     await expect(removeMenuItem).toBeVisible(SLOW)
     await removeMenuItem.click()
@@ -830,15 +858,12 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
         await pairedClient.page.waitForTimeout(500)
       }
       const readPairedRemoveDialog = async (shotName?: string): Promise<string | null> => {
-        const remoteCodexRow = pairedClient!.page
-          .locator('[data-settings-row]')
-          .filter({ hasText: 'codex-two-demo' })
-          .getByRole('button')
-          .last()
-        if (!(await remoteCodexRow.isVisible({ timeout: 10_000 }).catch(() => false))) {
+        const remoteCard = pairedClient!.page.locator('[data-saved-account="codex-two"]').first()
+        if (!(await remoteCard.isVisible({ timeout: 10_000 }).catch(() => false))) {
           return null
         }
-        await remoteCodexRow.click()
+        await remoteCard.hover()
+        await remoteCard.getByRole('button').last().click({ force: true })
         await pairedClient!.page
           .getByRole('menuitem', { name: lang === 'en' ? /Remove/i : /Entfernen/i })
           .first()
@@ -922,6 +947,7 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
           /Antigravity/i.test(el.textContent ?? '')
         )
         const container = heading?.closest('section') ?? heading?.parentElement?.parentElement ?? document.body
+        container.scrollIntoView({ block: 'center' })
         return (container.textContent ?? '').replace(/\s+/g, ' ').trim()
       })
     }
@@ -987,13 +1013,10 @@ test('real-app verification of A, B, and D', async ({ electronApp, orcaPage }, t
   // =========================================================================
   await setUiLanguage(orcaPage, 'en')
   await openAccountsSettings(orcaPage)
-  const codexRemoveMenu = orcaPage
-    .locator('[data-settings-row]')
-    .filter({ hasText: 'codex-one-demo' })
-    .getByRole('button')
-    .last()
-  await expect(codexRemoveMenu).toBeVisible(SLOW)
-  await codexRemoveMenu.click()
+  const codexOneRemoveCard = orcaPage.locator('[data-saved-account="codex-one"]').first()
+  await expect(codexOneRemoveCard).toBeVisible(SLOW)
+  await codexOneRemoveCard.hover()
+  await codexOneRemoveCard.getByRole('button').last().click({ force: true })
   await orcaPage.getByRole('menuitem', { name: /Remove/i }).first().click()
   const confirmDialog = orcaPage.getByRole('dialog').last()
   await expect(confirmDialog).toBeVisible(SLOW)
