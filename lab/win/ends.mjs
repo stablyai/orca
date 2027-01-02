@@ -76,8 +76,10 @@ const setup = async (o) => {
 }
 const log = (o, k) => JSON.parse(fs.readFileSync(join(o.ud, k + '.json'), 'utf8'))
 const after = async (o, t, v) => {
-  const all = (await o.rpc('terminal.list', {})).terminals.map((x) => x.handle), by = {}
+  const by = {}; let listed = -1
   await until('the terminals answer', async () => {
+    // Asked again each time: they come back one after the other, and a handle can change until then.
+    const all = (await o.rpc('terminal.list', {})).terminals.map((x) => x.handle); if (listed < 0) v.listedAtFirst = listed = all.length; for (const k of Object.keys(by)) if (!all.includes(by[k])) delete by[k]
     for (const h of all) { const s = (await tail(o, h)).join('\n'), sc = (await tail(o, h, { screen: true })).join('\n'); for (const [k, re] of [['hist', /HIST 300 \./], ['slow', /SLOW \d+ \./], ['fast', /FAST \d+ \./], ['full', /FULLTOP/], ['half', /"HAL"/]]) if (re.test(k === 'full' ? sc : s)) by[k] = h }
     return ['hist', 'slow', 'fast', 'full', 'half'].every((k) => by[k])
   }, 30000).catch(() => {}); v.found = Object.keys(by); v.foundMs = Date.now() - v.openedAt
