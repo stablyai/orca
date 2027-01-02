@@ -4,14 +4,27 @@ import { describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { translate as t } from '../../../../i18n/mobile-i18n'
 import {
+  useLimitTimes,
   useMobileNativeChatLimitReached,
   type MobileNativeChatUsageLimit
 } from '../../status/use-mobile-native-chat-usage-limit'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 
+const appState = vi.hoisted(() => ({ active: 0 }))
+
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
+  AppState: {
+    currentState: 'active',
+    addEventListener: () => {
+      appState.active++
+      return {
+        remove: () => {
+          appState.active--
+        }
+      }
+    }
+  }
 }))
 
 describe('nativeChatNoticeSignIn', () => {
@@ -128,6 +141,59 @@ describe('useMobileNativeChatLimitReached', () => {
         false
       )
       expect(read({ ...base, picked: null })).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('arms only the planned-try deadline for a picked account, and none when no try is planned', () => {
+    const now = 1_800_000_000_000
+    vi.useFakeTimers()
+    vi.setSystemTime(now)
+    try {
+      const measure = (
+        actions: Pick<
+          MobileNativeChatUsageLimit,
+          'continueAt' | 'limitedAccount' | 'picked' | 'switchAt'
+        >,
+        resetsAt: number
+      ) => {
+        function Probe() {
+          useLimitTimes(actions, resetsAt)
+          return null
+        }
+        let renderer: ReactTestRenderer | undefined
+        act(() => {
+          renderer = create(createElement(Probe))
+        })
+        const counts = { timers: vi.getTimerCount(), listeners: appState.active }
+        act(() => renderer?.unmount())
+        return counts
+      }
+      expect(
+        measure(
+          {
+            continueAt: now + 60_000,
+            limitedAccount: undefined,
+            picked: { autoAt: now + 60_000 },
+            switchAt: now + 30_000
+          },
+          now + 120_000
+        )
+      ).toEqual({ timers: 1, listeners: 1 })
+      expect(
+        measure(
+          {
+            continueAt: now + 60_000,
+            limitedAccount: undefined,
+            picked: { autoAt: undefined },
+            switchAt: now + 30_000
+          },
+          now + 120_000
+        )
+      ).toEqual({ timers: 0, listeners: 0 })
+      expect(vi.getTimerCount()).toBe(0)
+      expect(appState.active).toBe(0)
     } finally {
       vi.useRealTimers()
     }

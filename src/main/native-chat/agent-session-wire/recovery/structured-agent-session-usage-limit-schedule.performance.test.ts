@@ -1,7 +1,13 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { continuesAfterUsageLimit } from '#shared/native-chat/settings/native-chat-usage-limit-auto-continue'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as SESSION
+} from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { manualPickChat } from '../host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import { reading } from '../host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import {
   subscribeUsageLimitSettings,
@@ -117,4 +123,19 @@ it('wakes no unlimited chat on the first pass', async () => {
   } finally {
     await rig.dispose()
   }
+})
+
+// #98737: a picked account that already shows room must not scan saved accounts for a label.
+it('looks up no picked account when the moved account already shows room', async () => {
+  const hour = 60 * 60_000
+  const chat = await manualPickChat({ reset: NOW + 48 * hour })
+  const auto = chat.host.deps.usageLimitAutoContinue!
+  const pickedSpy = vi.spyOn(auto, 'pickedAccount')
+  const room = reading(10, NOW + 3_000, NOW + 90 * hour)
+  await chat.pickB(2_000)
+  pickedSpy.mockClear()
+  await chat.pass(3_000, room)
+  await chat.pass(13_000, room)
+  expect(chat.host.readStatusSummary(SESSION)?.usageLimitPick).toBeUndefined()
+  expect(pickedSpy).toHaveBeenCalledTimes(0)
 })

@@ -119,16 +119,19 @@ export function useLimitTimes(
         ? actions.continueAt
         : Math.min(resetsAt, actions.continueAt)
       : (resetsAt ?? actions?.continueAt)
-  const resetPassed = useUsageLimitTimePassed(resetAt, live)
+  const resetPassed = useUsageLimitTimePassed(picked ? undefined : resetAt, live)
   // The card names the time the host waits for.
   const shownAt = actions?.continueAt ?? resetsAt
   const sameTime = shownAt === resetAt
-  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownLaterPassed = useUsageLimitTimePassed(picked || sameTime ? undefined : shownAt, live)
   const shownPassed = sameTime ? resetPassed : shownLaterPassed
   // Continue can apply before this limit's own reset; only past both has the limit reset.
-  const ownResetPassed = useUsageLimitTimePassed(shownAt === resetsAt ? undefined : resetsAt, live)
+  const ownResetPassed = useUsageLimitTimePassed(
+    picked || shownAt === resetsAt ? undefined : resetsAt,
+    live
+  )
   const pickedTryDue = useUsageLimitTimePassed(picked?.autoAt, live)
-  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  const switchPassed = useUsageLimitTimePassed(picked ? undefined : actions?.switchAt, live)
   if (picked) {
     return {
       resetPassed: true,

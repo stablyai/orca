@@ -91,11 +91,19 @@ function useUsageLimitCardPhase(
   view: Pick<NativeChatOrcaStopView, 'usageLimitPick' | 'usageLimitLimitedAccount'>,
   manualAt: number | undefined,
   passed: boolean,
-  scheduled: ScheduledAutoContinue | null
+  scheduled: ScheduledAutoContinue | null,
+  secondaryWakeAt: number | undefined,
+  resetPassedAlone: boolean
 ) {
   const pick = view.usageLimitPick ?? null
+  const pickAt = pick ? scheduled?.resetsAt : undefined
+  const reuseManual = pickAt !== undefined && pickAt === manualAt
+  const reuseSecondary = !reuseManual && pickAt !== undefined && pickAt === secondaryWakeAt
   // A picked account's try that is due goes out any moment, so its time is no longer news.
-  const pickedTryDue = useUsageLimitContinueClock(pick ? scheduled?.resetsAt : undefined)
+  const pickClockPassed = useUsageLimitContinueClock(
+    reuseManual || reuseSecondary ? undefined : pickAt
+  )
+  const pickedTryDue = reuseManual ? passed : reuseSecondary ? resetPassedAlone : pickClockPassed
   const timed: UsageLimitPhase = manualAt === undefined ? 'unknown' : passed ? 'ready' : 'waiting'
   const phase: UsageLimitPhase = pick ? 'picked' : timed
   return {
@@ -168,7 +176,9 @@ export function NativeChatUsageLimitCard({
     view,
     manualAt,
     passed,
-    scheduled
+    scheduled,
+    secondaryWakeAt,
+    resetPassedAlone
   )
   // Only a waiting card, or a schedule without a known reset, shows a day-relative time.
   useUsageLimitLocalDay(showsDay)
