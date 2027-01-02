@@ -68,6 +68,12 @@ export function voidClaimsOfReplacedClaudeSession(
   if (previousOwner === undefined || previousOwner === sessionId) {
     return
   }
+  // The replacement writes its own cache; the setting applies until it reports a lifetime.
+  const lead = state.claudeLeadStateByPaneKey.get(paneKey)
+  if (lead?.promptCacheTtlMs !== undefined) {
+    const { promptCacheTtlMs: _replaced, ...rest } = lead
+    state.claudeLeadStateByPaneKey.set(paneKey, rest)
+  }
   // Compact restarts stay in-turn. If more compact-capable owner events are added, give them equivalent guards.
   if (eventName === 'SessionStart') {
     return

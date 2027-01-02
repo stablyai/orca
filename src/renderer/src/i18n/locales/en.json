@@ -11640,11 +11640,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 hour",
           "54395ecd7c": "5 minutes",
-          "8b9e202e0a": "Match your provider’s cache duration. Defaults to 5 minutes.",
+          "8b9e202e0a": "Used only when a session doesn’t report its own cache duration. Defaults to 5 minutes.",
           "487b176240": "Show a sidebar countdown when Claude goes idle.",
           "9c20253679": "Show a countdown after a Claude agent becomes idle.",
           "fe590653c1": "After Claude’s cache expires, your next message resends the full conversation and may cost more.",
-          "80c454e8a6": "Match this to your provider's cache TTL.",
+          "80c454e8a6": "Used when a session doesn't report its cache TTL.",
           "915265188a": "Prompt cache timer",
           "988e060497": "Cache timer",
           "eec81ddfee": "Timer duration"

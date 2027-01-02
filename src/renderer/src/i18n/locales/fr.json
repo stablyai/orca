@@ -11277,11 +11277,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 heure",
           "54395ecd7c": "5 minutes",
-          "8b9e202e0a": "Alignez cette durée sur celle du cache de votre fournisseur. Par défaut : 5 minutes.",
+          "8b9e202e0a": "Utilisé uniquement lorsqu’une session n’indique pas sa durée de cache. Par défaut : 5 minutes.",
           "487b176240": "Affichez un compte à rebours dans la barre latérale quand Claude devient inactif.",
           "9c20253679": "Afficher un compte à rebours quand un agent Claude devient inactif.",
           "fe590653c1": "Après expiration du cache de Claude, votre prochain message renvoie toute la conversation et peut coûter plus cher.",
-          "80c454e8a6": "Alignez cette durée sur le TTL de cache de votre fournisseur.",
+          "80c454e8a6": "Utilisé lorsqu’une session n’indique pas son TTL de cache.",
           "915265188a": "Minuteur de cache de prompt",
           "988e060497": "Minuteur de cache",
           "eec81ddfee": "Durée du minuteur"

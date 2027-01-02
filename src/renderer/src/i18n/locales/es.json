@@ -10493,11 +10493,11 @@
         "AgentCacheTimerSection": {
           "05de84a104": "1 hora",
           "54395ecd7c": "5 minutos",
-          "8b9e202e0a": "Usa la duración de caché de tu proveedor. El valor predeterminado es 5 minutos.",
+          "8b9e202e0a": "Solo se usa cuando una sesión no informa su duración de caché. El valor predeterminado es 5 minutos.",
           "487b176240": "Muestra una cuenta regresiva en la barra lateral cuando Claude queda inactivo.",
           "9c20253679": "Muestra una cuenta regresiva después de que un agente de Claude quede inactivo.",
           "fe590653c1": "Cuando caduca la caché de Claude, tu próximo mensaje reenvía toda la conversación y puede costar más.",
-          "80c454e8a6": "Haz que esto coincida con el TTL de caché de tu proveedor.",
+          "80c454e8a6": "Se usa cuando una sesión no informa su TTL de caché.",
           "915265188a": "Temporizador de caché de prompts",
           "988e060497": "Temporizador de caché",
           "eec81ddfee": "Duración del temporizador"
