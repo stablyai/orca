@@ -11,7 +11,7 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import { DaemonStartError } from '../../launch/daemon-start-error'
 import { buildMacDaemonLaunchJob, type MacDaemonLaunchOptions } from './macos-daemon-launch-job'
-import { macDaemonJobLabel } from './macos-daemon-job-label'
+import { isMacPrimaryStandbySlot, macDaemonJobLabel } from './macos-daemon-job-label'
 import {
   fallBackToFork,
   setLastMacDaemonForkReason,
@@ -32,7 +32,10 @@ import {
   hasMacPrimaryMovedAside,
   RetiredMacPrimaryBlockedError
 } from './macos-retired-primary'
-import { recoverBlockingMacDaemonJob } from './macos-daemon-slot-recovery'
+import {
+  recoverBlockingMacDaemonJob,
+  recoverBlockingMacDaemonSlot
+} from './macos-daemon-slot-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { markDaemonReady, startDaemonHealthProbe } from '../../observability/daemon-runtime-health'
 import type { BunAotDaemonLaunch } from '../../../bun-runtime/bun-aot-runtime-health'
@@ -110,26 +113,17 @@ export async function launchMacDaemonJob(
   if (options.stagedMacHandover) {
     const picked = await jobState.pickStagedMacDaemonLabelSuffix(
       options.userDataPath,
-      PROTOCOL_VERSION,
       options.macLaunchdLabelSuffix
     )
-    if (picked) {
-      labelSuffix = picked.suffix
-    } else {
-      const primarySuffix = options.macLaunchdLabelSuffix
-      const standbySuffix = primarySuffix ? `${primarySuffix}-ho` : 'primary-ho'
-      if (await recoverBlockingMacDaemonJob(options, standbySuffix)) {
-        labelSuffix = standbySuffix
-      } else if (await recoverBlockingMacDaemonJob(options, primarySuffix)) {
-        labelSuffix = primarySuffix
-      } else {
-        return fallBackToFork(
-          'bootstrap-refused',
-          new Error('No free macOS launchd slot available for staged handover'),
-          deadlineMs
-        )
-      }
+    const usable = picked ?? (await recoverBlockingMacDaemonSlot(options))
+    if (!usable) {
+      return fallBackToFork(
+        'bootstrap-refused',
+        new Error('No free macOS launchd slot available for staged handover'),
+        deadlineMs
+      )
     }
+    labelSuffix = usable.suffix
   }
   signal?.throwIfAborted()
   let label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, labelSuffix)
@@ -208,7 +202,8 @@ export async function launchMacDaemonJob(
     deadlineMs - BOOTSTRAP_TIMEOUT_MS - STARTUP_TIMEOUT_MS
   )
   const releaseStartedAt = performance.now()
-  const canRecoverSlot = !labelSuffix || labelSuffix.endsWith('-ho')
+  const canRecoverSlot =
+    !labelSuffix || labelSuffix.endsWith('-ho') || isMacPrimaryStandbySlot(labelSuffix)
   const canceled = () => signal?.aborted || options.recovery?.isCanceled() === true
   // A daemon that moved aside keeps the slot until its chats end, so waiting for it gains nothing.
   const isHeldForChats =
@@ -226,8 +221,7 @@ export async function launchMacDaemonJob(
     )) &&
       (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix))))
   ) {
-    // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.
-    const standby = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, 'primary-ho')
+    // Leave unconfirmed descendants intact. A proven-retired primary can coexist with a standby slot.
     const blocked =
       'A macOS terminal service from an earlier launch is still registered. Restart terminals from Settings → Manage Sessions.'
     if (
@@ -238,13 +232,18 @@ export async function launchMacDaemonJob(
     ) {
       throw new DaemonStartError('launchd_slot_busy', blocked)
     }
-    // Without the wait above, the standby's previous daemon may still be exiting.
+    // Without the wait above, a standby's previous daemon may still be exiting.
     const standbyByMs = isHeldForChats ? releaseByMs : Date.now()
-    if (!(await jobState.releaseMacDaemonJob(`${domain}/${standby}`, standbyByMs, canceled))) {
+    const standby = await jobState.releaseMacStandbySlot(
+      options.userDataPath,
+      standbyByMs,
+      canceled
+    )
+    if (!standby) {
       throw new RetiredMacPrimaryBlockedError(blocked)
     }
-    labelSuffix = 'primary-ho'
-    label = standby
+    labelSuffix = standby
+    label = macDaemonJobLabel(options.userDataPath, PROTOCOL_VERSION, standby)
     service = `${domain}/${label}`
   }
   bunLaunch.previous_job_wait = waitBucket(performance.now() - releaseStartedAt)
