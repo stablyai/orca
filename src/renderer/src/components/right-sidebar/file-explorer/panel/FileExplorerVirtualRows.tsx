@@ -6,6 +6,7 @@ import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { FileExplorerRow, type FileExplorerRowProps } from './FileExplorerRow'
+import { FileExplorerIndentGuides } from './FileExplorerIndentGuides'
 import { InlineInputRow, type InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
 import {
@@ -246,6 +247,10 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
         const inlineDepth = isInlineRow ? inlineInput!.depth : (node?.depth ?? 0)
 
         if (showInline) {
+          const inlineRowDepth =
+            inlineDepth -
+            displayDepthOffset -
+            rowProjection.getCompactedLevels(inlineInput!.parentPath)
           return (
             <div
               key={vItem.key}
@@ -253,12 +258,9 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               className="absolute left-0 right-0"
               style={{ height: vItem.size, transform: `translateY(${vItem.start}px)` }}
             >
+              <FileExplorerIndentGuides depth={inlineRowDepth} />
               <InlineInputRow
-                depth={
-                  inlineDepth -
-                  displayDepthOffset -
-                  rowProjection.getCompactedLevels(inlineInput!.parentPath)
-                }
+                depth={inlineRowDepth}
                 inlineInput={inlineInput!}
                 onSubmit={handleInlineSubmit}
                 onCancel={dismissInlineInput}
@@ -355,6 +357,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               paddingLeft: segments ? fileExplorerIndent(row.depth - offset) : undefined
             }}
           >
+            <FileExplorerIndentGuides depth={row.depth - offset} />
             {segments ? segments.map(renderRow) : renderRow(row, 0)}
           </div>
         )
