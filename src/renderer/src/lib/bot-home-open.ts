@@ -10,7 +10,10 @@ import { useAppStore } from '@/store'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
-import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
+import {
+  readChatOpenView,
+  watchChatOpenPickFence
+} from './agent-session/open/chat-open-still-wanted'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import {
   dialSharedBotHostNow,
@@ -30,6 +33,8 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { waitForShownTerminalPane } from './workspace/activation/shown-terminal-pane'
+import { selectWorkspaceShown } from './workspace/creation/worktree-creation-surface'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -172,6 +177,29 @@ export async function openBotWorkspace(
             readSharedBotPendingOpenRevision() === handoffRevision
         }
       : options
+  )
+}
+
+async function activateMissingHomeTab(
+  worktreeId: string,
+  sessionId: string,
+  requireChat?: boolean
+): Promise<boolean> {
+  await activateStructuredAgentSessionTabOnOwner(worktreeId, sessionId)
+  if (!requireChat) {
+    return true
+  }
+  // 宿主确认接收时，当前窗口可能还没有显示主聊天。
+  const shown = await waitForShownTerminalPane({
+    worktreeId,
+    tabId: structuredAgentSessionTabId(sessionId),
+    leafId: null
+  })
+  const state = useAppStore.getState()
+  return (
+    shown &&
+    selectWorkspaceShown(state, worktreeId) &&
+    readChatOpenView(state).focusedSessionId === sessionId
   )
 }
 
@@ -319,8 +347,8 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         )
       ) {
         pickFence.resetBaseline()
-        await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
-        if (!stillWanted(chatSessionId)) {
+        const shown = await activateMissingHomeTab(worktreeId, chatSessionId, options?.requireChat)
+        if (!shown || !stillWanted(chatSessionId)) {
           return stopQuietly()
         }
       }
