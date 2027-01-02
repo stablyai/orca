@@ -128,7 +128,8 @@ export const CLIENT_UI_METHODS = [
     name: 'settings.mutateAgentLaunch',
     permission: 'settings-write',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Default agent, arguments and environment on the host that launches them; gated by AGENT_LAUNCH_SETTINGS_MOBILE_CAPABILITY.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
     handler: async (
       params,

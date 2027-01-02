@@ -31,6 +31,10 @@ type SheetProps = {
   /** A name gets capitals and spell check; code (a file, a link, a pairing code) is left as typed. */
   kind?: 'name' | 'code'
   keyboardType?: KeyboardTypeOptions
+  /** Hides what is typed, e.g. a secret value. */
+  secureTextEntry?: boolean
+  /** Submits the text as typed instead of trimmed, e.g. an environment value. */
+  keepWhitespace?: boolean
   /** A control in the field, after the text. */
   trailing?: ReactNode
   /** Shown under the field; the text stays so the user can retry. */
@@ -47,10 +51,7 @@ type SheetProps = {
   onCancel: () => void
 }
 
-type Props = Omit<
-  SheetProps,
-  'value' | 'onChangeText' | 'error' | 'busy' | 'notice' | 'readFirst'
-> & {
+type Props = Omit<SheetProps, 'value' | 'onChangeText' | 'busy' | 'notice' | 'readFirst'> & {
   visible: boolean
   defaultValue?: string
   /** Called once the drawer has gone, which is when the field stops holding the focus. */
@@ -110,6 +111,8 @@ export function TextInputSheetContent({
   allowEmpty = false,
   kind = 'code',
   keyboardType,
+  secureTextEntry = false,
+  keepWhitespace = false,
   trailing,
   error,
   busy = false,
@@ -133,7 +136,7 @@ export function TextInputSheetContent({
 
   function handleSubmit() {
     if (canSubmit) {
-      onSubmit(value.trim())
+      onSubmit(keepWhitespace ? value : value.trim())
     }
   }
 
@@ -168,6 +171,7 @@ export function TextInputSheetContent({
         selection={selection}
         onSelectionChange={selection ? () => setSelection(undefined) : undefined}
         keyboardType={keyboardType}
+        secureTextEntry={secureTextEntry}
         trailing={trailing}
         returnKeyType="done"
         onSubmitEditing={handleSubmit}

@@ -1417,7 +1417,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'settings.get': CALLERS_3,
   'settings.getAgentLaunch': CALLERS_28,
   'settings.getTerminalQuickCommands': CALLERS_3,
-  'settings.mutateAgentLaunch': CALLERS_0,
+  'settings.mutateAgentLaunch': CALLERS_1,
   'settings.mutateNativeChatSessionOptions': CALLERS_2,
   'settings.update': CALLERS_2,
   'settings.updatePRBotAuthorOverride': CALLERS_0,
