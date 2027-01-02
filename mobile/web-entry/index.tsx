@@ -69,6 +69,7 @@ import {
 import { startPageLocaleCatalogs } from '../src/i18n/page-locale-catalog-source'
 import { getUiIntlLocale } from '../src/i18n/ui-intl-locale'
 import { readDeviceUiLocaleTags, resolveUiLocaleFromTags } from '../src/i18n/system-ui-locale'
+import { savedMentionLists } from '../src/bots/hosts/kept-bots-fence'
 import { publishPageHostProfile } from '../src/mobile-web-shell/bridge/page-lifecycle/page-host-profile'
 import {
   iosTooOldCopy,
@@ -247,6 +248,8 @@ bootstrapShellPage({
               .pressed
         : null
     )
+    // The app sends its settings again each time this page comes back to view; another page may have saved meanwhile.
+    client.onStorageUpdate(() => savedMentionLists.clear())
     const deviceStore = createPageDeviceStore(client)
     if (computers === null) {
       publishPageDeviceStore(deviceStore)

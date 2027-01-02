@@ -21,6 +21,7 @@ import {
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { serveDeviceStoreVerb } from '../../mobile-web-shell/native-capabilities/device-store-verb-server'
 import { NO_APP_FACTS } from '../../mobile-web-shell/bridge/app-page/bridge-app-page'
 import * as pageComputers from '../../mobile-web-shell/bridge/app-page/page-computers'
 import { publishPageHostProfile } from '../../mobile-web-shell/bridge/page-lifecycle/page-host-profile'
@@ -55,6 +56,7 @@ import {
   readKeptMentionBotListings
 } from './kept-mention-bot-listings'
 import { forgetKeptBots, setKeptBotsRevoked } from './kept-server-bot-listings'
+import { savedMentionLists } from './kept-bots-fence'
 import { mobilePairedServerHostStore } from './paired-server-host-query'
 import { useMobileCrossHostMentions } from './use-mobile-cross-host-mentions'
 
@@ -410,6 +412,56 @@ describe('bots a paired server last listed, kept for @', () => {
     expect(storedMac()).toEqual(rec([]))
   })
 
+  it.each(['a page comes back to view', 'the app serves another page its save'])(
+    'leaves no deleted bot and loses no new one after two screens took turns saving, once %s',
+    async (how) => {
+      const [devex, fox] = [testBot('bot-devex', 'Devex'), testBot('fox', 'Fox')]
+      for (const [first, second] of [
+        [[], [devex]],
+        [[devex, fox], [devex]]
+      ]) {
+        void (resetHost(), keepMac(first), await flushAct())
+        const ops = [{ key: MAC_STORE_KEY, value: encM(second.map((b) => row(b.id, b.name))) }]
+        if (how.startsWith('a page')) {
+          void (await mem.store.write('cache', ops), savedMentionLists.clear())
+        } else {
+          const phone = {
+            write: (_id: string, ...a: Parameters<typeof mem.store.write>) => mem.store.write(...a)
+          }
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a write only calls write.
+          await serveDeviceStoreVerb(phone as never, 'host-linux', {
+            action: 'write',
+            table: 'cache',
+            ops
+          })
+        }
+        void (keepMac(first), await flushAct(), resetHost())
+        expect(await offlineIds()).toEqual(first.map((b) => b.id))
+      }
+    }
+  )
+
+  it('offers the saved list of a server listed as ready that does not answer, until it does', async () => {
+    const rpc = onlineMac(() => [testBot('bot-live', 'Live')])
+    const answer = rpc.client.sendRequest
+    let down = true
+    rpc.client.sendRequest = async (method, params, options) => {
+      if (down && method === 'status.get' && options?.envelope?.executionHost === MAC_EXEC) {
+        throw new Error('no answer')
+      }
+      return answer(method, params, options)
+    }
+    void (seedMac(), clr())
+    const m = await mountMentions({ client: rpc.client })
+    const shown = () => m.latest().bots.map((b) => [b.id, b.hostOffline])
+    expect([shown(), rw()]).toEqual([[['bot-devex', true]], [1, 0]])
+    void (await reconnect(rpc.client))
+    expect(shown()).toEqual([['bot-devex', true]])
+    void ((down = false), await reconnect(rpc.client))
+    expect(shown()).toEqual([['bot-live', false]])
+    await m.unmount()
+  })
+
   it('keeps each paired computer to its own store, on a single-computer page and the app page', async () => {
     const bot = testBot('b1', 'Bot 1')
     void (keepMac([bot]), keepMac([bot], 'host-other'), await flushAct())
@@ -553,6 +605,9 @@ describe('bots a paired server last listed, kept for @', () => {
     ])
     // A new page compares each saved row once and writes none.
     void (resetHost(), clr(), await readAll(), await readAll())
+    expect([rowsIn(mem.readCalls), mem.writeCalls.length]).toEqual([count, 0])
+    // So does a page that comes back to view, and nothing more while it stays there.
+    void (savedMentionLists.clear(), clr(), await readAll(), await readAll(), await readAll())
     expect([rowsIn(mem.readCalls), mem.writeCalls.length]).toEqual([count, 0])
 
     // Away: nothing while `@` is closed, one batched read on open, none on reopening or reconnecting during it.

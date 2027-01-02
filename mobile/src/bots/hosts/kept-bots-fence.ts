@@ -6,6 +6,9 @@ const generations = new Map<string, number>()
 // Paired hosts that definitely revoked this phone: their kept bots go until it is accepted again.
 const revokedHosts = new Set<string>()
 const fenceListeners = createListenerSet()
+/** Each server's mention list as this world last saved it, by `keptSlot` of its row. An entry goes once another
+ *  page may have saved over it, so that server's next list is compared with the phone again. */
+export const savedMentionLists = new Map<string, { readonly text: string }>()
 
 export function keptSlot(pairedHostId: string, key: string): string {
   return `${pairedHostId}\n${key}`

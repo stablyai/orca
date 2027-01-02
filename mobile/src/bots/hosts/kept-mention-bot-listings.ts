@@ -16,6 +16,7 @@ import {
   keptBotsGeneration,
   keptBotsUsable,
   keptSlot,
+  savedMentionLists as saved,
   subscribeKeptBotsFence
 } from './kept-bots-fence'
 
@@ -84,8 +85,6 @@ const mentionDeviceStore = async (hostId: string): Promise<KeptServerBotStore | 
     : keptServerBotStore()
 
 type Kept = { record: ReturnType<typeof recordOf>; text: string; generation: number }
-// What this page last saved for each server, or found already saved.
-const saved = new Map<string, Kept>()
 const pending = new Map<string, Map<string, Kept>>()
 const flushing = new Map<string, Promise<void>>()
 // A computer unpaired or revoked: every server is compared with the phone's copy again.
@@ -124,7 +123,7 @@ async function flush(pairedHostId: string): Promise<void> {
     if (!(await saveChanged(pairedHostId, batch).catch(() => false))) {
       // Not saved, so each server's next read tries again.
       batch.forEach((kept, exec) => {
-        const at = keptSlot(pairedHostId, exec)
+        const at = keptSlot(pairedHostId, mentionListingStoreKey(exec))
         void (saved.get(at) === kept && saved.delete(at))
       })
     }
@@ -139,7 +138,8 @@ export function keepMentionBotListing(
   installationId: string,
   bots: readonly KeptMentionBot[]
 ): void {
-  const [at, generation] = [keptSlot(pairedHostId, exec), keptBotsGeneration(pairedHostId)]
+  const at = keptSlot(pairedHostId, mentionListingStoreKey(exec))
+  const generation = keptBotsGeneration(pairedHostId)
   const record = recordOf(installationId, bots)
   const kept = { record, text: JSON.stringify(record), generation }
   if (saved.get(at)?.text === kept.text || !keptBotsUsable(pairedHostId, generation)) {

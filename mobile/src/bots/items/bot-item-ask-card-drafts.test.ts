@@ -1,6 +1,12 @@
 import { createElement, useEffect } from 'react'
 import { act, create } from 'react-test-renderer'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
+}))
+
 import type { BotItemQuestionShape } from '#shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswer,

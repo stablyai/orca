@@ -158,11 +158,11 @@ export function stageRestoredHost(
   bots: readonly KeptMentionBot[],
   t: Translate
 ): boolean {
-  if (!s.offline || !s.restorableOffline || !s.server || s.exec === L || !s.installationId) {
-    return false
-  }
-  const [k, [src, inst]] = [s.hostKey, hostMeta(s, feed)]
-  if (!inst || staged.has(k) || store.readListedHostBotsForSource(k, src, inst) !== undefined) {
+  const [k, [src, inst, ep]] = [s.hostKey, hostMeta(s, feed)]
+  const live = s.offline
+    ? store.readListedHostBotsForSource(k, src, inst)
+    : curBots(k, src, inst, ep)
+  if (!s.server || !inst || staged.has(k) || live !== undefined) {
     return false
   }
   staged.set(k, projectHost(undefined, s, [bots, NO_P, t, [src, inst, RESTORED_EPOCH]], true))
@@ -206,7 +206,7 @@ export function syncCachedHost(staged: Staged, s: Target, feed: Feed, t: Transla
 type GetT = () => Translate
 export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT, w: BoolFn) {
   const [k, [src, rawInst, ep]] = [s.hostKey, hostMeta(s, f)]
-  const run = async (): Promise<'staged' | 'flush' | 'empty' | 'skip'> => {
+  const run = async (): Promise<'staged' | 'flush' | 'empty' | 'skip' | 'unread'> => {
     let inst = verifiedInst(k, src, rawInst, ep, false)
     let bots = w() ? curBots(k, src, inst, ep) : undefined
     if (w() && !bots) {
@@ -214,6 +214,9 @@ export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT
       const res = await hRead.readHostBots(s.rpcClient, k, undefined, w)
       if (w() && res.kind === 'no-capability' && st.get(k)?.restored) {
         return (dropHost(st, k), 'flush')
+      }
+      if (res.kind === 'unreadable') {
+        return 'unread'
       }
       inst = res.kind === 'bots' ? verifiedInst(k, src, rawInst, ep, false) : null
       bots = inst ? curBots(k, src, inst, ep) : undefined

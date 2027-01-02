@@ -26,10 +26,12 @@ import * as h from './mobile-cross-host-purposes'
 import { mergeCrossHostMentionSources, type HostTarget } from './paired-server-host-query'
 
 type Feed = RelayHostsFeed | null
-const isUncheckedOffline = (st: h.ScopeState, s: HostTarget) =>
+// `unread`: listed as ready, but its last read got no answer.
+const isAway = (s: HostTarget, unread: ReadonlySet<string>) =>
+  s.offline ? s.restorableOffline : unread.has(s.hostKey)
+const isUncheckedAway = (st: h.ScopeState, s: HostTarget, unread: ReadonlySet<string>) =>
   Boolean(
-    s.offline &&
-    s.restorableOffline &&
+    isAway(s, unread) &&
     s.server &&
     s.exec !== L &&
     s.installationId &&
@@ -114,6 +116,7 @@ export function useMobileCrossHostMentions(p: {
     const [env, dk] = [botMentionServer(exec), exec === L ? client : (inter ?? fb ?? null)]
     let [alive, seq, inFlight] = [true, 0, 0]
     const [busy, started, dirty] = [new Set<string>(), new Set<string>(), new Set<string>()]
+    const unread = new Set<string>()
     const publish = () => void (alive && publishSt(st))
     const gT = () => refs.current.t
     const okS = (s: HostTarget, f = feedOf()) =>
@@ -133,7 +136,7 @@ export function useMobileCrossHostMentions(p: {
       ) {
         return
       }
-      const targets = [...st.byKey.values()].filter((s) => isUncheckedOffline(st, s))
+      const targets = [...st.byKey.values()].filter((s) => isUncheckedAway(st, s, unread))
       if (!targets.length) {
         return
       }
@@ -162,8 +165,7 @@ export function useMobileCrossHostMentions(p: {
             if (
               !cur?.installationId ||
               cur.installationId !== s.installationId ||
-              !cur.offline ||
-              !cur.restorableOffline
+              !isAway(cur, unread)
             ) {
               continue
             }
@@ -178,7 +180,8 @@ export function useMobileCrossHostMentions(p: {
           if (
             [...st.byKey.values()].some(
               (cur) =>
-                isUncheckedOffline(st, cur) && !asked.has(`${cur.hostKey}\0${cur.installationId}`)
+                isUncheckedAway(st, cur, unread) &&
+                !asked.has(`${cur.hostKey}\0${cur.installationId}`)
             )
           ) {
             startColdRestore()
@@ -253,6 +256,7 @@ export function useMobileCrossHostMentions(p: {
           const a = o === 'staged' || o === 'empty'
           const rep = dirty.delete(s.hostKey) && okS(s, feed)
           void ((o === 'flush' || rep) && publish())
+          void (o === 'unread' && (unread.add(s.hostKey), startColdRestore()))
           void (a ? c.noteArrival(inFlight, o === 'staged' ? 1 : 0) : !inFlight && c.drain())
         })
       }
@@ -262,7 +266,7 @@ export function useMobileCrossHostMentions(p: {
     const runTopology = async () => {
       const [run, feed] = [++seq, feedOf()]
       const wanted = () => alive && seq === run
-      void (busy.clear(), started.clear(), dirty.clear(), (inFlight = 0), c.reset())
+      void (busy.clear(), started.clear(), dirty.clear(), unread.clear(), (inFlight = 0), c.reset())
       const clients = rpcCtx?.getAllClients() ?? []
       const peerFp =
         clients.find(

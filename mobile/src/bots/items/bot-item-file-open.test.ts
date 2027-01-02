@@ -1,4 +1,10 @@
 import { expect, it, vi } from 'vitest'
+
+vi.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
+}))
+
 import type { Bot } from '#shared/bot-types'
 import { SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE } from '#shared/terminal/runtime-terminal-file-path'
 import type { MobileFilePreviewRpcSender } from '../../files/preview/mobile-file-preview-operations'
