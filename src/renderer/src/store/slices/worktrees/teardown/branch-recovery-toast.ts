@@ -1,7 +1,8 @@
 // @protected-copy scope=file
 import { createElement, Fragment, type ReactNode } from 'react'
-import { toast } from 'sonner'
+import { toast, type Action } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   preservedBranchCleanupScopeKey,
   type PreservedBranchCleanup
@@ -13,6 +14,23 @@ export type BranchRecoveryScope = Pick<
   PreservedBranchCleanup,
   'worktreeId' | 'hostId' | 'runtimeEnvironmentId'
 >
+
+/** Sonner closes a notice when its button is clicked; this one keeps the commit ID on screen until it is copied. */
+export function copyCommitIdAction(toastId: string, head: string): Action {
+  return {
+    label: translate('workspaceDeletion.copyCommitId', 'Copy commit ID'),
+    onClick: async (event) => {
+      event.preventDefault()
+      const copied = await copyClipboardText({
+        text: head,
+        failureMessage: translate('browser.grabToast.copyFailed', "Couldn't copy")
+      })
+      if (copied) {
+        toast.dismiss(toastId)
+      }
+    }
+  }
+}
 
 export function warnIfWorktreeBranchRecovery(
   result: RemoveWorktreeResult,
@@ -84,10 +102,7 @@ export function warnIfBranchRecovery(
         { head }
       ),
       duration: Infinity,
-      action: {
-        label: translate('workspaceDeletion.copyCommitId', 'Copy commit ID'),
-        onClick: () => void window.api.ui.writeClipboardText(head)
-      }
+      action: copyCommitIdAction(id, head)
     }
   )
   return true
