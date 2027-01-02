@@ -24,6 +24,7 @@ import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../workspaces/removal/registered-local-worktree-preflight'
+import { readMountPoints } from '../../../filesystem/undeletable-folder'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -137,7 +138,10 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   let archiveHookRan = false
   let archiveHookSkipped: ArchiveHookSkipped | undefined
   const hostId = getRepoExecutionHostId(repo)
-  const assertCompanionsClean = (beforeArchive = false): Promise<void> =>
+  const assertCompanionsClean = (
+    beforeArchive = false,
+    mounts?: Promise<string[]>
+  ): Promise<void> =>
     assertStoredWorktreeCompanionsClean(
       args.store,
       args.target.id,
@@ -145,7 +149,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       args.force,
       hostId,
       args.allowUnverifiedPtyStop,
-      { checkForcedChanges: args.keepCompanionChanges, beforeArchive }
+      { checkForcedChanges: args.keepCompanionChanges, beforeArchive, mounts }
     )
   const isCheckoutMissing = async (): Promise<boolean> =>
     (await nativeWindowsMarkerMissing(canonicalPath, localOptions)) ||
@@ -200,7 +204,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     archiveHookSkipped = { reason: 'checkout-only' }
   }
 
-  await assertCompanionsClean()
+  const mounts = readMountPoints()
+  await assertCompanionsClean(false, mounts)
   const linkedPaths =
     archiveHookRan || archiveHookOverride
       ? await getWorktreeSharedLinkPathsAsync(repo, 'remove')
@@ -220,6 +225,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
+    mounts,
     prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
     canSkipLocked: !archiveHookRan && !archiveHookOverride,
     beforeUnlockCheck: archiveHookRan || archiveHookOverride ? args.assertShown : undefined

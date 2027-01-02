@@ -515,6 +515,30 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     }
   )
 
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(['replaced', 'linked'])(
+    'removes nothing from a %s companion while checking it',
+    async (kind) => {
+      const { taskRoot, member } = await materializeApiCompanion()
+      const other = kind === 'linked' ? await createTempDir('orca-other-') : member.checkoutPath
+      await fs.rm(member.checkoutPath, { recursive: true })
+      await fs.mkdir(path.join(other, 'unreadable'), { recursive: true })
+      await fs.writeFile(path.join(other, '.git'), 'gitdir: /elsewhere')
+      if (kind === 'linked') {
+        await fs.symlink(other, member.checkoutPath)
+      }
+      await fs.chmod(path.join(other, 'unreadable'), 0)
+      try {
+        const meta = { taskFolderRoot: taskRoot, taskFolderMembers: [member] }
+        const check = ensureCompanionsDeletable(meta)
+        // The cleanup after it keeps a linked companion, so the check lets the rest go.
+        await (kind === 'linked' ? check : expect(check).rejects.toThrow('could not be read'))
+        expect((await fs.lstat(path.join(other, 'unreadable'))).isDirectory()).toBe(true)
+      } finally {
+        await fs.chmod(path.join(other, 'unreadable'), 0o755)
+      }
+    }
+  )
+
   it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
     const anchor = path.join(os.tmpdir(), 'orca-anchor')
     const nested = resolvePlainFolderMemberRelativePath(

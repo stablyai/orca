@@ -66,7 +66,11 @@ export async function assertStoredWorktreeCompanionsClean(
   force?: boolean,
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
   discardSubmoduleWork = false,
-  options: { checkForcedChanges?: boolean; beforeArchive?: boolean } = {}
+  options: {
+    checkForcedChanges?: boolean
+    beforeArchive?: boolean
+    mounts?: Promise<string[]>
+  } = {}
 ): Promise<void> {
   if (!store) {
     return
@@ -74,6 +78,10 @@ export async function assertStoredWorktreeCompanionsClean(
   const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
   if (!meta?.taskFolderMembers) {
     return
+  }
+  // Before Git, whose status would wait on a drive that no longer answers.
+  if (!options.beforeArchive) {
+    await ensureCompanionsDeletable(meta, anchorCheckoutPath, options.mounts)
   }
   await assertCompanionMembersCleanForRemoval({
     members: meta.taskFolderMembers,
@@ -84,9 +92,6 @@ export async function assertStoredWorktreeCompanionsClean(
     discardSubmoduleWork,
     checkForcedChanges: options.checkForcedChanges
   })
-  if (!options.beforeArchive) {
-    await ensureCompanionsDeletable(meta, anchorCheckoutPath)
-  }
 }
 
 export async function cleanupStoredWorktreeCompanions(

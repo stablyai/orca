@@ -27,6 +27,9 @@ const REPLACED_RE =
   /^A different checkout is now at [\s\S]+; Orca left it in place\. Delete it again to remove it\.$/
 const UNCONFIRMED_RE =
   /^Orca cannot confirm the checkout at [\s\S]+, so it left the folder in place\. Inspect the folder before removing it\.$/
+const MOUNT_INSIDE_RE = / is a mounted drive, so Orca deleted nothing\. /
+const CHECKOUT_LINKED_RE = / is a link to another checkout, so Orca deleted nothing\. /
+const FOLDER_UNREADABLE_RE = / could not be read \([^)]*\), so Orca deleted nothing\. /
 
 type GitP = Parameters<typeof track<'git_remote_outcome'>>[1]
 type DelP = Parameters<typeof track<'workspace_delete_outcome'>>[1]
@@ -220,6 +223,9 @@ export function recordDeleteCatch(t: Tel, o: DelOpts, p: DelOpts, c: DelCtx) {
       (v.locked && 'locked') ||
       (error.includes(rm.SUBMODULE_REMOVAL_REFUSAL) && 'submodule_guard') ||
       v.forceDeleteReason ||
+      (MOUNT_INSIDE_RE.test(error) && 'mount_inside') ||
+      (CHECKOUT_LINKED_RE.test(error) && 'checkout_linked') ||
+      (FOLDER_UNREADABLE_RE.test(error) && 'folder_unreadable') ||
       (error.includes(rm.UNSAVED_DRAFTS_REMOVAL_REFUSAL) && 'unsaved_drafts') ||
       (unconf && 'checkout_unconfirmed') ||
       (REPLACED_RE.test(error) && 'checkout_replaced') ||

@@ -7,7 +7,7 @@ import {
   SUBMODULE_REMOVAL_REFUSAL
 } from '#shared/worktree/removal/removal'
 import type { WorktreeMeta } from '#shared/worktree/meta-types'
-import { ensureCheckoutDeletable } from '../../../filesystem/undeletable-folder'
+import { ensureCheckoutDeletable, readMountPoints } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import {
@@ -122,14 +122,17 @@ export async function assertNoWorktreeInsideCompanion({
 /** Call after the archive script, which may make protected folders deletable, and before terminals stop. */
 export async function ensureCompanionsDeletable(
   meta: Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | undefined,
-  anchorCheckoutPath = ''
+  anchorCheckoutPath = '',
+  mounts?: Promise<string[]>
 ): Promise<void> {
   if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
     return
   }
+  const mountPoints = mounts ?? readMountPoints()
   for (const { kind, checkoutPath } of meta.taskFolderMembers) {
     if (kind === 'git' && !areWorktreePathsEqual(checkoutPath, anchorCheckoutPath)) {
-      await ensureCheckoutDeletable(checkoutPath)
+      // The cleanup keeps a companion that became a link, and says so.
+      await ensureCheckoutDeletable(checkoutPath, { mounts: mountPoints, skipLink: true })
     }
   }
 }

@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import type { Repo } from '#shared/repository/repo-types'
@@ -34,7 +34,10 @@ import {
 import type { WorktreeRemovalContext } from './worktree-removal-request'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 import { createWorktreeSharedPaths } from '../../linked-paths/worktree-symlinks'
+import * as transparentFs from '../../../filesystem/asar-transparent-fs'
 import { runSerializedWorktreeRemovalAcceptance } from '../worktree-removal-acceptance-queue'
+
+vi.mock('../../../filesystem/asar-transparent-fs', { spy: true })
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -213,6 +216,34 @@ describe.skipIf(process.platform === 'win32')(
         message: `Refusing to delete worktree because it contains another registered worktree: ${inner}`
       })
     })
+
+    it.runIf(process.platform === 'linux')(
+      'deletes the next workspace while the first holds a drive that never answers',
+      async () => {
+        const [one, two] = await setupFixture('scripts: {}\n', ['one', 'two'])
+        const share = join(one, 'share')
+        await mkdir(share)
+        const { readdirWithFileTypes, readUtf8File } = await vi.importActual<typeof transparentFs>(
+          '../../../filesystem/asar-transparent-fs'
+        )
+        vi.mocked(transparentFs.readUtf8File).mockImplementation((path) =>
+          path === '/proc/self/mountinfo'
+            ? Promise.resolve(`36 21 0:50 / ${share} rw - fuse.sshfs host rw`)
+            : readUtf8File(path)
+        )
+        vi.mocked(transparentFs.readdirWithFileTypes).mockImplementation((path) =>
+          path === share ? new Promise(() => {}) : readdirWithFileTypes(path)
+        )
+        const queued = (wt: string) =>
+          runSerializedWorktreeRemovalAcceptance(repo.path, () => finishWt(wt, { force: true }))
+
+        const first = queued(one).catch((error: Error) => error.message)
+        await queued(two)
+        expect(existsSync(two)).toBe(false)
+        expect(await first).toContain(`${share} is a mounted drive, so Orca deleted nothing.`)
+        expect(existsSync(share)).toBe(true)
+      }
+    )
 
     it('runs only the approved archive script when it changes between two queued deletes', async () => {
       const log = join(scratchDir, 'ran.log')
