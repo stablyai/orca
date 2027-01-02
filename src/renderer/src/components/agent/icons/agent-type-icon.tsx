@@ -1,21 +1,12 @@
 import type React from 'react'
-import { useSyncExternalStore } from 'react'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasHostCustomAgent } from '@/lib/agent-catalog/agent-catalog'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentIcon } from './AgentIcon'
 import { AgentLetterIcon } from './agent-icon-glyphs'
 import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
-import {
-  customAgentLabelsVersion,
-  isRegisteredCustomAgentId,
-  subscribeCustomAgentLabels
-} from '#shared/agent-status/presentation/custom-agent-label-registry'
-import {
-  readHostStructuredAgents,
-  readRegisteredAgentIcon
-} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 
 /** Status-row icon: known and configured custom agents get their brand icon, any other OSC 7501 program its first letter. */
@@ -32,16 +23,23 @@ export function AgentTypeIcon({
   className?: string
   monochrome?: boolean
 }): React.JSX.Element {
-  const labelsVersion = useSyncExternalStore(subscribeCustomAgentLabels, customAgentLabelsVersion)
-  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
-  const isLocalCustomConfig = useAppStoreKey('settings', (settings) => {
-    if (!agentType || parseExecutionHostId(executionHostId)?.kind !== 'local') {
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, agentType)
+  const parsedHost =
+    executionHostId === undefined ? null : parseRoutableExecutionHostId(executionHostId)
+  const isDesktopCustomConfig = useAppStoreKey('settings', (settings) => {
+    if (!agentType) {
       return false
     }
-    return Boolean(
-      settings?.customAcpAgents?.some((entry) => entry.id === agentType) ||
-      settings?.customCliAgents?.some((entry) => entry.id === agentType)
-    )
+    if (executionHostId === undefined || parsedHost?.kind === 'local') {
+      return Boolean(
+        settings?.customAcpAgents?.some((entry) => entry.id === agentType) ||
+        settings?.customCliAgents?.some((entry) => entry.id === agentType)
+      )
+    }
+    if (parsedHost?.kind === 'ssh') {
+      return Boolean(settings?.customCliAgents?.some((entry) => entry.id === agentType))
+    }
+    return false
   })
   const iconAgent = agentTypeToIconAgent(agentType)
   if (iconAgent) {
@@ -60,20 +58,8 @@ export function AgentTypeIcon({
     return <AgentIcon agent={null} size={size} className={className} />
   }
   const hasCustomAgent = recomputeOn(
-    [labelsVersion, revision, agentType, executionHostId, statuses, isLocalCustomConfig],
-    () => {
-      if (executionHostId !== undefined) {
-        if (isLocalCustomConfig) {
-          return true
-        }
-        return (
-          readHostStructuredAgents(executionHostId, statuses)?.some(
-            (row) => row.agent === agentType
-          ) === true
-        )
-      }
-      return isRegisteredCustomAgentId(agentType) || readRegisteredAgentIcon(agentType) !== null
-    }
+    [revision, agentType, executionHostId, statuses, isDesktopCustomConfig],
+    () => isDesktopCustomConfig || hasHostCustomAgent(agentType, executionHostId, statuses)
   )
   if (hasCustomAgent) {
     return (

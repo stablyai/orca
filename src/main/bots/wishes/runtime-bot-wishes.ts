@@ -17,6 +17,7 @@ export function runtimeBotWishes(
     bots: () => records.list(),
     fs: localBotHomeFilesystem,
     memory: records.memory,
+    soul: records.soul,
     changed,
     onTeam: (botId) => records.shareRoles.hasMembers(botId),
     ownerName: hostOwnerName,

@@ -96,8 +96,12 @@
     },
     "nativeChatText": {
       "heading": "Text",
-      "footer": "Pinch to resize text in chat.",
+      "footer": "Text size is also in each chat’s menu.",
       "size": "Text size",
+      "smaller": "Smaller text",
+      "larger": "Larger text",
+      "sizeReset": "Reset",
+      "sizeEverywhere": "Applies to all your chats.",
       "sizeDefault": "Default",
       "sizePoints": "{{size}} pt",
       "sizeSpoken": "{{size}} points",
@@ -3849,7 +3853,10 @@
       "chooseClaudeAccountThenRunCommand": "Choose or add one in Claude Accounts settings, then run /{{command}} again.",
       "chooseClaudeAccountThenSend": "Choose or add one in Claude Accounts settings, then send your message again.",
       "unconfirmed": "Couldn't confirm whether this was sent. It hasn't been resent.",
-      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat."
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
+      "promptAnswerInvalidDate": "\"{{field}}\" needs a valid date (YYYY-MM-DD).",
+      "promptAnswerInvalidDateTime": "\"{{field}}\" needs a valid date and time with a time-zone offset (YYYY-MM-DDTHH:MM:SSZ).",
+      "promptAnswerInvalidValue": "\"{{field}}\" isn't a valid answer."
     },
     "writeNotice": {
       "notDoneReadHistory": "This chat's history couldn't be loaded.",
@@ -3938,7 +3945,8 @@
       "chatNotFound": "Orca can't find this chat.",
       "startNewChat": "Start a new chat to continue.",
       "tryAgain": "Try again.",
-      "requestLimit": "Orca hit a request limit."
+      "requestLimit": "Orca hit a request limit.",
+      "promptAnswerInvalid": "This answer isn't valid."
     },
     "workerAutoClose": {
       "changeFailed": "Couldn't change auto-close. Try again.",

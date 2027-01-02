@@ -158,7 +158,6 @@ async function deletedBotChat() {
   const current = rig!
   await current.workingSend()
   const now = { inUse: false, unsaved: false }
-  const told = vi.fn()
   const store = {
     getSettings: () => ({}),
     getWorkspaceSession: () => ({}),
@@ -177,8 +176,7 @@ async function deletedBotChat() {
       tabClose: { closeChatTabs: async () => ({ hostList: true }) },
       threads: { dropDeletedChats: () => {} },
       events: { mobileNotifications: { reconcileStructuredQuestionAttention: () => {} } },
-      orchestration: { getExistingOrchestrationDb: () => null, getOrchestrationDb: () => null },
-      bots: { notifyCopiesLeft: told }
+      orchestration: { getExistingOrchestrationDb: () => null, getOrchestrationDb: () => null }
     }
   } as unknown as OrcaRuntimeService
   setStructuredAgentSessionHost(current.host)
@@ -186,31 +184,28 @@ async function deletedBotChat() {
     host: current.host,
     chats: [{ root: SESSION, records: [current.store.getRecord(SESSION)!] }]
   })
-  const deleteCopies = (keep = false) =>
-    deleteBotCopies(runtime, current.store, 'old', [SESSION], keep)
-  return { first, now, told, deleteCopies }
+  const deleteCopies = (keep = false) => deleteBotCopies(runtime, current.store, [SESSION], keep)
+  return { first, now, deleteCopies }
 }
 
 it("deletes a deleted bot's copies, but none of a new bot in the same folder", async () => {
-  const { first, told, deleteCopies } = await deletedBotChat()
+  const { first, deleteCopies } = await deletedBotChat()
   // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
   const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
   writeFileSync(sameName, '{}\n')
 
   await deleteCopies()
   expect([first, sameName].map(existsSync)).toEqual([false, true])
-  expect(told.mock.calls).toEqual([['old', []]])
 })
 
 it.each([
   ['another terminal runs the chat', { inUse: true }, false],
   ["the bot's removal can't be saved", { unsaved: true }, false],
   ['a quit had cut the delete', {}, true]
-])('leaves the copies and says so when %s', async (_why, state, keep) => {
-  const { first, now, told, deleteCopies } = await deletedBotChat()
+])('leaves the copies when %s', async (_why, state, keep) => {
+  const { first, now, deleteCopies } = await deletedBotChat()
   Object.assign(now, state)
 
   await deleteCopies(keep)
   expect(existsSync(first)).toBe(true)
-  expect(told.mock.calls).toEqual([['old', ['claude']]])
 })

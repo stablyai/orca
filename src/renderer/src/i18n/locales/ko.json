@@ -6016,8 +6016,8 @@
             "b4cdd9314e": "화면 지우기",
             "resetTerminal": "터미널 초기화",
             "8c17d6786d": "창 닫기",
-            "copyTerminalId": "터미널 ID 복사",
-            "2cf85a6a55": "창 ID 복사",
+            "copyTerminalId": "터미널 ID",
+            "2cf85a6a55": "창 ID",
             "06c2b0f043": "창 크기 균등화",
             "98bccf4fa2": "창을 아래로 분할",
             "20e565d865": "창 오른쪽 분할",
@@ -6429,9 +6429,7 @@
             "cb3eadefd2": "파란색",
             "20baa43c05": "없음",
             "60f958ec75": "탭 고정",
-            "417722e9c2": "탭 고정 해제",
-            "splitTerminalRight": "창을 오른쪽으로 분할",
-            "splitTerminalDown": "창을 아래로 분할"
+            "417722e9c2": "탭 고정 해제"
           },
           "TabBar": {
             "b1a132357f": "새 탭",
@@ -6534,13 +6532,10 @@
             "left": "왼쪽",
             "down": "아래",
             "up": "위",
-            "moveToPaneColumn": "탭을 분할로 이동"
+            "moveToPaneColumn": "분할"
           },
           "EditorFileTabCloseButton": {
             "4655cf570e": "탭 닫기"
-          },
-          "TerminalTabSplitMenuSection": {
-            "splitTerminal": "터미널 분할"
           },
           "TerminalTabLeadingIcon": {
             "7ab2964bea": "읽지 않은 에이전트 작업 완료"
@@ -22469,7 +22464,10 @@
         "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
         "antigravityAuthUnreachable": "Antigravity가 Google에 연결하지 못해 로그인을 확인할 수 없습니다.",
         "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
-        "hostDiskFull": "이 채팅을 실행하는 컴퓨터의 디스크가 가득 차서 {{agent}}이(가) 중지되었습니다."
+        "hostDiskFull": "이 채팅을 실행하는 컴퓨터의 디스크가 가득 차서 {{agent}}이(가) 중지되었습니다.",
+        "promptAnswerInvalidDate": "\"{{field}}\"에는 유효한 날짜(YYYY-MM-DD)가 필요합니다.",
+        "promptAnswerInvalidDateTime": "\"{{field}}\"에는 시간대 오프셋이 포함된 유효한 날짜와 시간(YYYY-MM-DDTHH:MM:SSZ)이 필요합니다.",
+        "promptAnswerInvalidValue": "\"{{field}}\"은(는) 유효한 답변이 아닙니다."
       },
       "writeNotice": {
         "notDoneReadHistory": "이 채팅의 기록을 불러오지 못했습니다.",
@@ -22557,7 +22555,8 @@
         "pendingWork": "이 명령을 사용하기 전에 보류 중인 작업과 메시지가 완료될 때까지 기다리세요.",
         "notDoneGoalChangeIncomplete": "목표 변경을 완료하지 못했습니다. 채팅을 확인하세요.",
         "pickDropsApprovals": "해당 에이전트는 작업 전에 승인을 요청할 수 없으며 이 채팅은 승인을 요청하므로 현재 에이전트를 계속 사용합니다.",
-        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
+        "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요.",
+        "promptAnswerInvalid": "이 답변은 유효하지 않습니다."
       },
       "composer": {
         "planMode": "계획",
@@ -24864,8 +24863,7 @@
         "BrowserTab": {
           "closeOthers": "다른 탭 닫기",
           "muteTab": "음소거",
-          "unmuteTab": "음소거 해제",
-          "moveToSplit": "분할로 이동"
+          "unmuteTab": "음소거 해제"
         },
         "EditorFileTabContextMenu": {
           "closeOthers": "다른 탭 닫기"
@@ -25130,11 +25128,11 @@
     },
     "terminalPane": {
       "TerminalContextMenu": {
-        "copySessionId": "세션 ID 복사",
+        "copySessionId": "세션 ID",
         "copySessionIdSuccess": "세션 ID를 복사했습니다",
         "copySessionIdError": "세션 ID를 복사하지 못했습니다",
         "copySessionIdUnavailable": "복사할 세션 ID가 없습니다",
-        "copyOrcaSessionId": "Orca 세션 ID 복사",
+        "copyOrcaSessionId": "Orca 세션 ID",
         "orcaSessionIdTooltip": "이 에이전트의 Orca ID입니다. 에이전트 CLI 자체의 세션 ID와는 별개입니다. 에이전트는 Orca를 통해 서로를 가리킬 때 이 ID를 사용합니다.",
         "orcaSessionIdCopied": "Orca 세션 ID를 복사했습니다",
         "orcaSessionIdCopyFailed": "Orca 세션 ID를 복사하지 못했습니다",
@@ -36796,8 +36794,7 @@
       "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
       "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "copiesLeft": "일부 채팅이 아직 {{agents}}에 남아 있을 수 있습니다."
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     },
     "wish": {
       "you": "나",
@@ -37697,8 +37694,8 @@
     "claimFailed": "플로팅 터미널을 이 창으로 이동할 수 없습니다."
   },
   "tabWindow": {
-    "moveToNewWindow": "새 창으로 이동",
-    "moveToWindow": "창으로 이동",
+    "moveToNewWindow": "새 창",
+    "moveToWindow": "창",
     "moveGroupToNewWindow": "그룹을 새 창으로 이동",
     "moveGroupToWindow": "그룹을 창으로 이동",
     "busy": "이 워크스페이스는 이미 창 간에 이동 중입니다.",
@@ -38265,13 +38262,14 @@
     }
   },
   "tabMove": {
+    "moveTo": "다음으로 이동…",
     "busy": "이 탭은 아직 시작 중입니다. 잠시 후 다시 시도하세요.",
     "stays": "이 탭은 해당 워크스페이스에 속해 있어 옮길 수 없습니다.",
     "unsaved": "다른 창으로 옮기기 전에 이 파일을 저장하세요.",
     "alreadyOpen": "이 파일은 해당 워크스페이스에 이미 열려 있습니다.",
     "failed": "탭을 해당 워크스페이스로 옮기지 못했습니다.",
     "otherHost": "탭은 같은 호스트의 워크스페이스 간에만 옮길 수 있습니다.",
-    "menuItem": "워크스페이스로 이동"
+    "menuItem": "워크스페이스"
   },
   "pullRequestSidebar": {
     "changes": "변경 사항",
