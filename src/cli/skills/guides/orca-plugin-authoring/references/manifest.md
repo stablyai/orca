@@ -120,7 +120,7 @@ A titled theme file.
 
 ## FontContribution
 
-A font family the user can pick for the terminal, editor or interface. It applies only once picked.
+A font family the user can pick for the terminal, editor or interface. On desktop, Orca also tries the plugin’s own fonts in declaration order for Unicode private-use characters in its status bar text.
 
 - `family` (string, required, since 1.4.253): Family name shown in the font pickers. Orca adds the plugin id, so a plugin font never replaces an installed or built-in font of the same name.
 - `faces` (FontFaceContribution[], required, since 1.4.253): The family's files, at most 8. All of a plugin's font files together may be at most 8 MB.

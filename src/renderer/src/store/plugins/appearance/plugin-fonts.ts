@@ -45,12 +45,12 @@ function collectActivePluginFonts(plugins: readonly PluginHostListEntry[]): Acti
   )
 }
 
-const collectFamilies = (plugins: readonly PluginHostListEntry[]): string[] =>
+export const collectPluginFontFamilies = (plugins: readonly PluginHostListEntry[]): string[] =>
   collectActivePluginFonts(plugins).map((font) => font.family)
 
 /** Families of enabled plugins' fonts, for the font pickers. */
 export function usePluginFontFamilies(): string[] {
-  return usePluginListDerived(collectFamilies)
+  return usePluginListDerived(collectPluginFontFamilies)
 }
 
 // Why a store: xterm and the code editor measure glyphs once per font change, so both re-measure
@@ -114,7 +114,7 @@ function loadFamily(family: string): void {
 }
 
 /** Registers enabled plugins' faces and removes those of disabled or uninstalled ones. Faces
- *  load only when text uses them, so registering costs nothing until a font is picked. */
+ *  load only when text uses them. */
 function syncPluginFontFaces(fonts: readonly ActivePluginFont[]): void {
   if (typeof document === 'undefined' || !document.fonts) {
     return

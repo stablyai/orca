@@ -121,7 +121,7 @@ export const pluginFontContributionSchema = z
   .meta({
     id: 'FontContribution',
     description:
-      'A font family the user can pick for the terminal, editor or interface. It applies only once picked.'
+      'A font family the user can pick for the terminal, editor or interface. On desktop, Orca also tries the plugin’s own fonts in declaration order for Unicode private-use characters in its status bar text.'
   })
 
 /** For clients re-checking a host's list: the same rules the manifest enforces. */
