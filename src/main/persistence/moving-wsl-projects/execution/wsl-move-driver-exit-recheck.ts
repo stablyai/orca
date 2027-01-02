@@ -40,8 +40,8 @@ export async function proveStillExited(
       detail,
       refusal('wsl_move_pause_failed', {
         detail,
-        pauseReason: 'terminals_live',
-        ...wslMovePauseFacts(proof)
+        ...wslMovePauseFacts(proof),
+        pauseReason: 'terminals_live'
       })
     )
   }
