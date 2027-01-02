@@ -96,6 +96,8 @@ async function awaitOwnerScopePreparation(
     | undefined,
   hostCapMs = HOST_COLD_START_BUDGET_MS
 ): Promise<ProviderOwnerScope | undefined> {
+  // Observe late or immediate rejections even if we throw early on an already-expired budget.
+  void scopeReady.catch(() => {})
   const remainingAdmissionMs = guard
     ? Math.max(0, guard.decision.monotonicExpiresAtMs - performance.now())
     : Infinity

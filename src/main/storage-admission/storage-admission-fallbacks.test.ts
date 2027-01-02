@@ -261,4 +261,120 @@ describe('storage admission denial suppresses every fallback branch', () => {
       })
     ).rejects.toMatchObject({ code: 'invalid_root_path' })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'signals POSIX -pgid at most once, treats EPERM as alive, and fails verification at wait bound',
+    async () => {
+      const { terminateStorageAdmissionHelperGroup } =
+        await import('./helper-storage-admission-process')
+      vi.useFakeTimers()
+      const sigkillTargets: number[] = []
+      const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+        if (signal === 'SIGKILL') {
+          sigkillTargets.push(pid)
+          return true
+        }
+        if (signal === 0) {
+          throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+        }
+        return true
+      })
+      try {
+        const pending = terminateStorageAdmissionHelperGroup(999_999)
+        await vi.advanceTimersByTimeAsync(600)
+        expect(await pending).toBe(false)
+        expect(sigkillTargets).toEqual([-999_999])
+
+        // Control: ESRCH establishes absence cleanly with one SIGKILL.
+        sigkillTargets.length = 0
+        killSpy.mockImplementation((pid, signal) => {
+          if (signal === 'SIGKILL') {
+            sigkillTargets.push(pid)
+            return true
+          }
+          throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+        })
+        expect(await terminateStorageAdmissionHelperGroup(999_998)).toBe(true)
+        expect(sigkillTargets).toEqual([-999_998])
+      } finally {
+        killSpy.mockRestore()
+        vi.useRealTimers()
+      }
+    }
+  )
+
+  it('consumes rejected prepareOwnerScope promise when admission is already expired (zero unhandledRejection)', async () => {
+    const { StorageAdmissionAttemptCache, currentExecutionIdentity: _unused } =
+      await import('./index')
+    void _unused
+    const { installProviderOwnerScope, spawnProviderProcess } =
+      await import('../provider-process/provider-process-spawn')
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    const basePerfNow = performance.now()
+    let expireNow = false
+    const perfSpy = vi
+      .spyOn(performance, 'now')
+      .mockImplementation(() => (expireNow ? basePerfNow + 60_000 : basePerfNow))
+    const spawnImpl = vi.fn()
+    try {
+      installProviderOwnerScope(null, () => {
+        expireNow = true
+        return Promise.reject(new Error('expired-prep-rejection'))
+      })
+      const child = spawnProviderProcess(makeProviderSpec(), spawnImpl, false, undefined, {
+        attemptId: 'scope-already-expired-1',
+        deadlineMs: 5_000,
+        evaluateOptions: {
+          policy: {
+            schemaVersion: 1,
+            enabled: true,
+            deadlineMs: 5_000,
+            allowControlRecoveryBypass: true,
+            adapter: {
+              kind: 'native',
+              roots: {
+                workspace: '/mnt/ext/workspace',
+                build: '/mnt/ext/build',
+                cache: '/mnt/ext/cache',
+                scratch: '/mnt/ext/scratch',
+                render: '/mnt/ext/render',
+                vm: '/mnt/ext/vm'
+              }
+            }
+          },
+          cache: new StorageAdmissionAttemptCache(),
+          logger: () => {},
+          adapter: {
+            async evaluate() {
+              return {
+                status: 'admitted',
+                canonicalRoots: {
+                  workspace: '/mnt/ext/workspace',
+                  build: '/mnt/ext/build',
+                  cache: '/mnt/ext/cache',
+                  scratch: '/mnt/ext/scratch',
+                  render: '/mnt/ext/render',
+                  vm: '/mnt/ext/vm'
+                }
+              }
+            }
+          }
+        }
+      })
+      const err = await new Promise<Error>((resolve) => child.once('error', resolve))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(err).toBeInstanceOf(StorageAdmissionError)
+      expect(err.message).toContain('deadline_exceeded')
+      expect(spawnImpl).not.toHaveBeenCalled()
+      expect(unhandled).toEqual([])
+    } finally {
+      installProviderOwnerScope(null)
+      perfSpy.mockRestore()
+      process.off('unhandledRejection', onUnhandled)
+    }
+  })
 })

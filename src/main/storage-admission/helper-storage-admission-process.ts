@@ -10,8 +10,8 @@ function isProcessAlive(pid: number, group: boolean): boolean {
   try {
     process.kill(group ? -pid : pid, 0)
     return true
-  } catch {
-    return false
+  } catch (error) {
+    return !(error && typeof error === 'object' && 'code' in error && error.code === 'ESRCH')
   }
 }
 
@@ -27,16 +27,8 @@ function killPosixTarget(pid: number, group: boolean): boolean {
 async function waitForPosixExit(pid: number): Promise<boolean> {
   const deadline = performance.now() + POSIX_KILL_WAIT_MS
   while (performance.now() < deadline) {
-    const groupAlive = isProcessAlive(pid, true)
-    const leaderAlive = isProcessAlive(pid, false)
-    if (!groupAlive && !leaderAlive) {
+    if (!isProcessAlive(pid, true) && !isProcessAlive(pid, false)) {
       return true
-    }
-    // Re-signal while live: a descendant spawned as the leader died can enter the pgid after the first SIGKILL.
-    if (groupAlive) {
-      killPosixTarget(pid, true)
-    } else {
-      killPosixTarget(pid, false)
     }
     await new Promise((resolve) => {
       const t = setTimeout(resolve, POSIX_KILL_POLL_MS)
