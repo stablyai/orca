@@ -1,3 +1,4 @@
+import { isOthersBot } from '@/lib/bots/others-bot'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, GitBranch } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -87,7 +88,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   onReview?: (bot: Bot) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
-  const offline = useBotHostOffline(bot.hostId)
+  const hostOffline = useBotHostOffline(bot.hostId)
+  const offline = hostOffline || isOthersBot(bot)
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
