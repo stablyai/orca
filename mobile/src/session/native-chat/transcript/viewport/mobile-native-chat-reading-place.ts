@@ -281,7 +281,7 @@ export function measureMobileNativeChatRowHeightsFrom(
 }
 
 // Older history can add inline padding above the first message without moving its content.
-function rowContentTop(node: Tagged, box: Box): number {
+export function rowContentTop(node: Tagged, box: Pick<Box, 'top'>): number {
   const gap = node.style?.paddingTop
   return gap?.endsWith('px') ? box.top + Number.parseFloat(gap) : box.top
 }
