@@ -1,8 +1,9 @@
 import { isPrintModeHeadlessOneShotCommand, optionName } from './print-mode-headless-command'
 
-// Why: `--` ends option parsing and `--prompt-interactive` carries flattened prompt text in ps, so later flags are prompt text.
+// ps flattens the interactive prompt, so later flags may be words in the prompt.
 function isPromptBoundary(token: string): boolean {
-  return token === '--' || optionName(token) === '--prompt-interactive'
+  const name = optionName(token)
+  return token === '--' || name === '-i' || name === '--prompt-interactive'
 }
 
 export function isQoderHeadlessCommand(tokens: readonly string[]): boolean {

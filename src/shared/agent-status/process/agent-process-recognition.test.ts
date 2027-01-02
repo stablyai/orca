@@ -67,6 +67,7 @@ it.each([
 const native = '/Users/me/.local/share/claude/versions/2.1.358'
 const front = { pid: 72, ppid: 68, pgid: 72, tpgid: 72, depth: 1, stat: 'S+', tty: 'ttys005' }
 it.each([
+  ['qodercli -i Add -o json output to our CLI', 'qodercli'],
   [`${native} --resume session`, 'claude'],
   ['/home/me/.local/share/claude/versions/2.1.354 --model opus', 'claude'],
   ['/Users/me/.local/bin/claude', 'claude'],
