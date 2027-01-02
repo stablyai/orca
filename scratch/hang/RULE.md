@@ -487,6 +487,14 @@ In run 53319944023 the updating desktop stopped with the new server running and 
 
 Changed in the script: the desktop stops itself when the command before the record's has ended, so SSH's time limit for the next one has not started.
 
+Changed after seeing pilot 53328629998, x64, not counted. `finish_stop`, `finish_kill` and `publish_drop` FAIL there on one line only: what the daemon still held of the fast terminal did not reach back before the daemon changed. It keeps about 1000 lines, some 21 s of that terminal, and the look came 29 to 70 s after the change. Nothing was seen to be lost, but nothing was shown either. Script and judge only:
+
+- One more look right after the update has stopped, before its lock is lost and before the new server is ended. All five rows have it.
+- This look must reach back before the daemon changed, for both terminals, without a gap. The later looks need not, if they came too late for it. Every other line of "the terminals survive" stays.
+- New, and also needed: from this look to the next the daemon and the programs are the same processes with the same start times, and the slow terminal's lines, all looks taken together, have no gap from line 1 to the last look.
+- Lines of the fast terminal that are in no look are written in the result as UNPROVEN, with their numbers and seconds.
+- INVALID: that look is missing, came too late, or the old daemon still ran.
+
 If the pilot passes, all five rows are counted in a run of their own on both chips, 4 cases each for `publish_*` and 2 each for `finish_*`, with this rule unchanged.
 
 # Counted run 53322773851: not passed
@@ -525,3 +533,20 @@ Added before any of these rows ran, after a review of the change: a start that f
 - The same rows with the desktop code before this change, x64, two cases each: `overlap`, `busy` and `gone` must FAIL, or they prove nothing. `idle` may fail there too. `stop` is not run there, since nothing may start.
 - The pilot uses the servers of run 53322773851: the change is in the desktop only. The counted run gets new ones.
 - The rows for an unfinished update run in the same pilot, with the new desktop code, in place of run 53323570439.
+
+Changed after seeing pilot 53328629998, arm64, not counted: `handover_stop` and `handover_idle` are INVALID in all four cases, a fault of the script. Both desktops try to move the host, only `a` was told to stop itself after it, and `b` was faster each time. Now whichever moves the host stops itself, as in `handover_gone`, and the user clicks Stop in the other one. What must follow is unchanged.
+
+The repeat, not counted: the five rows of an unfinished update once per chip, `handover_stop` and `handover_idle` twice per chip, with the servers of run 53335755517. Together with the rest of pilot 53328629998 and the proof of the reused number it must be clean before the counted run starts.
+
+Servers of run 53335755517, built from commit `b1bf92c07b5c`, whose product code is that of `ce00500b46ad`. SHA-256 of each package as uploaded:
+
+| Package | SHA-256 |
+| --- | --- |
+| `server-bun1-arm64` | `9a2977f8d00b292ba056ee5d380de0a209770149cd8ca1e9f1cb2a353ca07d1b` |
+| `server-bun1-x64` | `cb73f18432638403444ab1ede3d88414dd07ada4584146ffcb1041e98adced78` |
+| `server-bun2-arm64` | `1d681702d4aaabd4fe3c69a7756b2f1f737b3068cae0e17fd8444e04c6de70ea` |
+| `server-bun2-x64` | `b8eb249b4827acc8a4c0f7456fc5adfa2ff8aaea25894c4d8ff666d16b278b5b` |
+| `server-node1-arm64` | `df0288e4e7087b3ec369ad5ef8fa7f754e44ae5e5771ccbd71876efb94219729` |
+| `server-node1-x64` | `c19270fedf4b6c2248cc7928370d5fe015d88836fd3b8b75071f74c231e88875` |
+| `server-node2-arm64` | `9f05ae13a173c083556f7975bda126037877ffae14e840fa6fc7a54060d4a2ab` |
+| `server-node2-x64` | `73d978370d069754a1bb73dcbe625e5b929a05f0939595027c9e94d97734d78c` |

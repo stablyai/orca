@@ -585,7 +585,17 @@ def active_server(case):
     except (OSError, StopIteration, ValueError, KeyError, TypeError):
         return None
 
-def lose_lock(case, other, limit, drop=False, quits=False):
+def looked(case, name):
+    """One look at the terminals, with the daemon and the programs they belong to, read before and after it."""
+    def who(): return {'daemons': [[p, started(p)] for p in case.daemons()], 'programs': case.processes()}
+    # The old daemon may take a moment to end after it handed the terminals over.
+    wait(lambda: len(case.daemons()) == 1, 8)
+    was = who()
+    shot = case.terminals('look')
+    case.note(name, look=shot, before=was, after=who())
+    return shot
+
+def lose_lock(case, other, limit, drop=False, quits=False, look=False):
     """Waits until `other` has stopped itself and its start lock has no holder left."""
     if not wait(lambda: other.last('paused-at') or other.last('one-start') or other.last('outcome'), limit, 0.02) or not other.last('paused-at'):
         raise RuntimeError(f"the other desktop never came to that point: {other.last('one-start') or other.last('outcome')}")
@@ -593,6 +603,7 @@ def lose_lock(case, other, limit, drop=False, quits=False):
     token, holder = read(f'{root}/.orca-fence-owner').strip(), int(read(f'{root}/.holder-pid'))
     case.note('asleep', cause='drop' if drop else 'holder', token=token, holder=holder, holder_alive=bool(started(holder)), marked=read(f'{root}/.holder-flock'),
               state=read(f'/proc/{other.process.pid}/stat').rpartition(') ')[2][0], running=[s for s in case.servers() if s[3]])
+    if look: looked(case, 'between')
     case.fence = []
     helper(case, lambda: follow_fence(case))
     if quits:
@@ -698,7 +709,7 @@ def updating(case, cause, how='stop'):
             case.procs.append(who.process)
             return who
         other = updater('starter', port, 'publish', 'update-anyway')
-        lose_lock(case, other, 300, cause == 'drop', cause == 'quits')
+        lose_lock(case, other, 300, cause == 'drop', cause == 'quits', look=True)
         case.note('left', **update_state(case))
         if how == 'running':
             for action in ('update-anyway', 'recheck'):
@@ -712,7 +723,7 @@ def updating(case, cause, how='stop'):
                 raise RuntimeError('the new server did not stop')
             case.note('ended', pid=new, how=how)
         back = bring_up(case, d)
-        soon = case.terminals('look') if active_server(case) else {'error': 'no server'}
+        soon = looked(case, 'again') if active_server(case) else {'error': 'no server'}
         time.sleep(5)
         was, servers, at = on_host(case), case.servers(), time.time()
         state = update_state(case)
@@ -922,7 +933,7 @@ def slow(case, how):
         case.note('slow', how=how, slow_for=slow_for, alive=alive, ended_early=ended, published_early=early, published=case.published(), same=started(case.pid) == case.ticks, up=done, servers=len(case.servers()), answer=d.ask())
     guarded(case, body)
 
-STEPS = {'overlap': {'a': 'take,lock', 'b': 'take,moved'}, 'gone': {'a': 'moved', 'b': 'moved'}, 'busy': {'a': 'moved'}, 'stop': {'a': 'moved', 'b': ''}, 'idle': {'a': 'moved', 'b': ''}}
+STEPS = {'overlap': {'a': 'take,lock', 'b': 'take,moved'}, 'gone': {'a': 'moved', 'b': 'moved'}, 'busy': {'a': 'moved'}, 'stop': {'a': 'moved', 'b': 'moved'}, 'idle': {'a': 'moved', 'b': 'moved'}}
 QUIET_FOR = 300
 def handover(case, how):
     """A Bun server gave up. One desktop moves the host to the Node server and stops itself before it starts that server.
@@ -956,6 +967,14 @@ def handover(case, how):
             lock = f'{case.home}/{FENCE}/.install-lock'
             stops.append([d.name, point, time.time(), json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active') == NODE, os.path.exists(lock)])
         def go(d): d.process.send_signal(signal.SIGCONT)
+        def mover():
+            """Both desktops try; whoever moves the host stops itself, and nobody after that."""
+            if not wait(lambda: any(d.last('paused-at') for d in case.desktops), 90, 0.005):
+                raise RuntimeError('nobody moved the host')
+            first = next(d for d in case.desktops if d.last('paused-at'))
+            os.remove(arm)
+            frozen(first, 'moved', 5)
+            return first
         more = {}
         if how == 'overlap':
             frozen(a, 'take'); frozen(b, 'take')
@@ -978,16 +997,13 @@ def handover(case, how):
             wait(lambda: held, 60)
             more['held'], more['asked'] = held[0], any(e['kind'] == 'exec' and at <= e['t'] <= held[0]['ended'] and (e.get('takes') or 'install-lock' in (e.get('head') or '')) for e in list(a.events))
         elif how == 'gone':
-            if not wait(lambda: any(d.last('paused-at') for d in case.desktops), 90, 0.005):
-                raise RuntimeError('nobody moved the host')
-            first = next(d for d in case.desktops if d.last('paused-at'))
-            os.remove(arm)
-            frozen(first, 'moved', 5)
+            first = mover()
             first.process.kill()
             case.desktops.remove(first)
             more['left'] = [d.name for d in case.desktops]
         elif how == 'stop':
-            frozen(a, 'moved')
+            a = mover()
+            b = next(d for d in case.desktops if d is not a)
             clicks = []
             for _ in range(3):
                 clicked = time.time()
@@ -998,7 +1014,7 @@ def handover(case, how):
                 time.sleep(5)
             more['clicks'] = clicks
         else:
-            frozen(a, 'moved')
+            a = mover()
             more['woke'] = case.drive('wake', '1')['wakes'][0]['outcome']
             if not wait(lambda: case.node(), 120):
                 raise RuntimeError('the Node server never was ready')

@@ -1,6 +1,6 @@
 """Applies the part "The desktop's own retry" of RULE.md to the raw files. Usage: judge_retry.py <dir> [--json]"""
 import glob, json, os, re, sys
-from judge import finish, rows, terminals
+from judge import finish, plain_text, rows, terminals
 
 def one(events, kind):
     return next((e for e in events if e['kind'] == kind), None)
@@ -8,6 +8,40 @@ def one(events, kind):
 def ended(sent, done):
     """Whether `done` is the end of the command `sent`."""
     return sent['what'] == done['what'] and abs(sent['t'] - done['began']) < 0.02
+
+def numbers(shot, name):
+    return [int(x) for x in re.findall(r'N(\d{7})', plain_text(shot['shots'][name]['snapshotAnsi']))]
+
+def two_looks(up, events, shells):
+    """Lines across the daemon change from a look right after it. Returns what the case failed to show; puts losses and unproven stretches into `shells`."""
+    between, again, seen, printed = (one(events, k) for k in ('between', 'again', 'terminals', 'printed'))
+    if not between or 'shots' not in between['look']:
+        for name in ('fast', 'slow'): shells.pop(f'{name}: lines reach back before the change', None)
+        return ['no look right after the daemon changed']
+    if not again or shells.get('read at all') is False: return []
+    times = {n: {int(a): float(b) for a, b in (l.split() for l in printed[n])} for n in ('fast', 'slow')}
+    changed = next((s[0] for s in up['seen'] if any(p not in up['daemons_before'] for p in s[4])), None)
+    first, short = between['after']['daemons'], []
+    if changed is None or len(first) != 1 or first[0][0] in up['daemons_before'] or between['before']['daemons'] != first: short.append('the look after the change did not read the new daemon alone')
+    if len(first) == 1: shells['same daemon and programs from look to look'] = all(w['daemons'] == first and w['programs'] == up['programs_before'] for w in (between['after'], again['before'], again['after'])) and first[0][0] == up['daemons_after'][0]
+    shells['held by it'] = shells['held by it'] and sum(s['isAlive'] for s in between['look']['sessions']) == 4
+    shots, unseen = [between['look'], *(seen[k] for k in ('soon', 'later', 'typed'))], {}
+    for name in ('fast', 'slow'):
+        key, late = f'{name}: lines reach back before the change', shells.pop(f'{name}: lines reach back before the change', None)
+        got = [numbers(shot, name) for shot in shots]
+        shells[f'{name}: no line lost or doubled'] = shells[f'{name}: no line lost or doubled'] and got[0] == list(range(got[0][0], got[0][0] + len(got[0]))) if len(got[0]) > 20 else False
+        if got[0] and changed is not None:
+            if times[name][got[0][0]] < changed - 1: shells[key] = f'yes, by {round(changed - times[name][got[0][0]], 1)} s' + ('' if late else '; not in the later look')
+            else: short.append(f'{name}: the look after the change came too late')
+        last = 0
+        for lines in got:
+            if lines and lines[0] > last + 1:
+                unseen.setdefault(name, []).append([last + 1, lines[0] - 1, round(times[name][lines[0]] - times[name][last + 1], 1)])
+            last = max([last, *lines])
+    shells['slow: every line from the first to the last look'] = 'slow' not in unseen
+    # Printed by the program, but in no look: nothing shows what became of them on the screen.
+    shells['UNPROVEN: fast lines in no look [from, to, s]'] = unseen.get('fast', [])
+    return short
 
 def checks(desktop):
     """Every run of the check that took more than its first look, with what it said."""
@@ -183,6 +217,7 @@ def judge(directory):
         owners = [f[1] for f in woken['fence'] if f[0] < waking['at']]
         alive = lambda servers: [s[:2] for s in servers if s[3]]
         shells = terminals(up, events, up['health'] or {})
+        if kind.startswith(('publish', 'finish')): bad += two_looks(up, events, shells)
         refused = next((e for e in after if e['kind'] == 'exec-done' and e.get('lost')), None)
         facts |= {'paused at': (one(other, 'paused-at') or {}).get('head', '')[:80], 'lock hands': len(set(owners) - {None}), 'refused on the host': refused and refused['what'], 'its answer': woken.get('answer'),
                   'changed': [len(woken['changed']), woken['changed'][:6]], 'servers': woken['servers'], 'terminals': {k: v for k, v in shells.items() if v is not True}}
