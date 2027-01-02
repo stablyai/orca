@@ -18,6 +18,7 @@ import { resolveRuntimeGitLabForkMrBase } from './runtime-gitlab-fork-mr-base'
 import { resolveRuntimeGitLabIssueSourceRemote } from './runtime-gitlab-issue-source-remote'
 import { reviewStartPointFailure } from '#shared/worktree/hosted-review/review-start-point-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
+import { getForkMergeRequestPushTarget } from '../../../gitlab/merge-requests/merge-request-push-target'
 import { resolvePrStartPointUnlessWslStopped } from '../../../github/pull-requests/start-points/pr-start-point-wsl-gate'
 
 export type RuntimeGitLabWorktreeBaseArgs = {
@@ -125,6 +126,12 @@ async function resolveGitLabMrBaseInRepo(
   }
   const pushTarget = { remoteName: remote, branchName: sourceBranch }
   const resolveMrHead = async (): Promise<RuntimeGitLabWorktreeBaseResult> => {
+    const findingForkTarget = isCrossRepository
+      ? getForkMergeRequestPushTarget(
+          { repoPath: repo.path, remote, mrIid: args.mrIid, branchName: sourceBranch },
+          localWorktreeGitOptions
+        )
+      : undefined
     const result = await resolveRuntimeGitLabForkMrBase({
       repo,
       remote,
@@ -136,11 +143,12 @@ async function resolveGitLabMrBaseInRepo(
     if ('error' in result) {
       return result
     }
+    const headTarget = isCrossRepository === false ? pushTarget : await findingForkTarget
     return {
       ...result,
       branchNameOverride: sourceBranch,
       // Lets the create keep the name when a stale tracking ref outlives the deleted branch.
-      ...(isCrossRepository === false ? { pushTarget } : {})
+      ...(headTarget ? { pushTarget: headTarget } : {})
     }
   }
   if (isCrossRepository) {
