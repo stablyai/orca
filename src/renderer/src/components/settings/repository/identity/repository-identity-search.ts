@@ -1,12 +1,18 @@
 import type { Repo } from '#shared/repository/repo-types'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { foldSettingsSearchText, normalizeSettingsSearchQuery } from '../../search/settings-search'
 
 export function matchesRepositoryIdentitySearch(query: string, repo: Repo): boolean {
-  const normalizedQuery = normalizeSettingsSearchQuery(query)
-  if (!normalizedQuery) {
+  const searchWords = toSearchWords(normalizeSettingsSearchQuery(query))
+  if (searchWords.length === 0) {
     return false
   }
-  return [repo.displayName, repo.path].some((value) =>
-    foldSettingsSearchText(value).includes(normalizedQuery)
-  )
+  const haystack = [repo.displayName, repo.path]
+    .filter(Boolean)
+    .map(foldSettingsSearchText)
+    .join('\n')
+  return searchWords.every((word) => includesComposedSearchText(haystack, word))
 }
