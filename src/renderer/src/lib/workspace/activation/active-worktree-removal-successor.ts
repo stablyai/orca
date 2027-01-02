@@ -14,6 +14,7 @@ import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-w
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
 import { getSidebarSleepingSweepRetainedIds } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
@@ -24,6 +25,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
@@ -73,6 +75,36 @@ function isHostedOnRuntimeOwnedSshTarget(
   })
 }
 
+/** Cloud VMs this removal empties. Orca destroys such a VM, and its main checkout with it. */
+function findEmptiedVmHostIds(state: AppState, removed: RemovedActiveRow): ExecutionHostId[] {
+  const vmHostIds = removed.ownerHostIds.filter((hostId) => {
+    const host = parseExecutionHostId(hostId)
+    return (
+      host?.kind === 'runtime' &&
+      state.runtimeEnvironments.some(
+        (environment) =>
+          environment.id === host.environmentId && isEphemeralVmRuntimeEnvironment(environment)
+      )
+    )
+  })
+  if (vmHostIds.length === 0) {
+    return []
+  }
+  const keptHostIds = new Set(
+    getIndexedAllWorktrees(selectWorktreesByRepo(state))
+      .filter(
+        (worktree) =>
+          worktree.id !== removed.id &&
+          // A recipe can make the VM's main checkout the workspace itself.
+          (!worktree.isMainWorktree || worktree.ephemeralVmCheckoutMode === 'provisioned-root') &&
+          !isWorktreeRetiredByRemoval(worktree) &&
+          !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting
+      )
+      .flatMap(worktreeOwnerHostIds)
+  )
+  return vmHostIds.filter((hostId) => !keptHostIds.has(hostId))
+}
+
 // Like closing a tab: the most recently visited other workspace of the project, else its main one.
 function pickActiveWorktreeSuccessor(
   state: AppState,
@@ -89,11 +121,13 @@ function pickActiveWorktreeSuccessor(
     (hasWorktreeSleepIntent(worktree.id) ||
       (hidesSleeping &&
         !isSleepingSweepExempt(worktree.isMainWorktree, state.alwaysShowDefaultBranchWorkspace)))
+  const emptiedVmHostIds = findEmptiedVmHostIds(state, removed)
   const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
     (worktree) =>
       mayBePickedAutomatically(state, worktree) &&
       opensInThisWindow(worktree.id, worktree.hostId) &&
       !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
+      !worktreeOwnerHostIds(worktree).some((hostId) => emptiedVmHostIds.includes(hostId)) &&
       !wouldWake(worktree)
   )
   const others = siblings.filter((worktree) => !worktree.isMainWorktree)
