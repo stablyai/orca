@@ -49,6 +49,7 @@ Set `ORCA_MOBILE_PUSH_MODE` in the environment of each desktop or remote runtime
 that sends mobile push, then restart that host:
 
 - `full` (default): existing notification titles, bodies and navigation identifiers.
+  Secrets that Orca's redactor recognizes are masked in titles and bodies, best effort.
 - `disabled`: no alert or test sends and no new push registration from that host.
   Existing registration deletion and queued cleanup still run. This does not
   itself erase historical gateway/provider records or disable live in-app events.

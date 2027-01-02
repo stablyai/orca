@@ -214,4 +214,27 @@ describe('PushDispatcher', () => {
     expect(sent[1].notificationId).toBe(sent[0].notificationId)
     expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
+
+  it('masks secrets in the text a full push sends to the gateway', () => {
+    const { dispatcher, sent } = start('full')
+    const token = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_')
+    dispatcher.enqueue({
+      type: 'notification',
+      source: 'agent-task-complete',
+      title: 'web / fix-login - Claude finished',
+      body: `Done. .env has API_SECRET=fake-value-7f3a and ${token}, see src/config.ts on fix/login.`,
+      worktreeId: 'repo-1::/Users/alice/web',
+      agentState: 'done',
+      emittedAt: NOW,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    })
+
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      title: 'web / fix-login - Claude finished',
+      body: 'Done. .env has API_SECRET=[redacted:labeled-kv] and [redacted:github-token], see src/config.ts on fix/login.',
+      worktreeId: 'repo-1::/Users/alice/web'
+    })
+  })
 })
