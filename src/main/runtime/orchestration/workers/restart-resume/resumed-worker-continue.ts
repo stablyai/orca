@@ -22,6 +22,8 @@ type ResumedWorker = {
   agentReady: boolean
   /** True when the worker's terminal was lost across an Orca restart rather than within this run. */
   orcaRestarted: boolean
+  /** The prompt is being sent. */
+  onSend: () => void
 }
 
 /** Sends the continue prompt; a worker that does not take it is reported resting, so mail continues it. */
@@ -65,7 +67,7 @@ export async function continueResumedWorker(
 /** A pane started again in place takes input only once its new process is attached and its agent up. */
 async function continueWhenReady(
   deps: Parameters<typeof continueResumedWorker>[0],
-  { dispatchId, handle, agent, agentReady, orcaRestarted }: ResumedWorker
+  { dispatchId, handle, agent, agentReady, orcaRestarted, onSend }: ResumedWorker
 ): ReturnType<typeof deps.sendPrompt> {
   const deadline = Date.now() + RESTART_CONTINUE_BUDGET_MS
   while (!agentReady && !(await deps.waitForAgentReady(handle, agent))) {
@@ -81,6 +83,7 @@ async function continueWhenReady(
   }
   // Sent once, even when it fails: a send can fail after writing, and a second paste could stack
   // a duplicate turn or double the composer text.
+  onSend()
   return deps.sendPrompt(
     handle,
     orcaRestarted

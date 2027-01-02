@@ -92,6 +92,8 @@ export type HeldWorker = {
   answer?: Promise<boolean>
 }
 
+type WorkerLoss = { orcaRestarted: boolean }
+
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
   protected readonly heldByPaneKey = new Map<string, { paneKey: string; ids: Set<string> }>()
@@ -100,9 +102,9 @@ export abstract class RestartResumeHolds {
   private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
-  /** Whether an Orca restart cut each lost worker. The first loss stands until the worker is told;
-   *  an offer keeps its entry until it is answered. */
-  private readonly cutByOrcaRestart = new Map<string, boolean>()
+  /** Why each lost worker stopped. An Orca restart stands through later losses until the worker is
+   *  told; an offer keeps its entry until it is answered. */
+  protected readonly losses = new Map<string, WorkerLoss>()
 
   holdsPane(paneKey: string): boolean {
     return !!this.heldForPane(paneKey)
@@ -184,7 +186,7 @@ export abstract class RestartResumeHolds {
   /** A person dismissed this worker: no resume of it settles later. */
   forget(dispatchId: string): void {
     const worker = this.removeHeld(dispatchId)
-    this.forgetLoss(dispatchId)
+    this.losses.delete(dispatchId)
     worker?.inPlace?.timer.cancel()
     worker?.settled?.(false)
   }
@@ -308,7 +310,8 @@ export abstract class RestartResumeHolds {
       return true
     }
     // No entry: offered by an earlier run, so Orca has restarted since.
-    const orcaRestarted = this.cutByOrcaRestart.get(dispatchId) ?? true
+    const loss = this.losses.get(dispatchId) ?? { orcaRestarted: true }
+    const { orcaRestarted } = loss
     if (!worker.replaced) {
       this.resumed.add(dispatchId)
     }
@@ -331,10 +334,14 @@ export abstract class RestartResumeHolds {
       paneKey: authority.paneKey,
       agent: worker.claim.session.agent,
       agentReady,
-      orcaRestarted
+      orcaRestarted,
+      // Told now, so a later loss gives its own reason.
+      onSend: () => {
+        loss.orcaRestarted = false
+      }
     })
-    // Lost again before it was told: the new hold still owes it the first reason.
-    if (!this.held.has(dispatchId)) {
+    // Lost again meanwhile: the new loss is its own hold's to forget.
+    if (this.losses.get(dispatchId) === loss) {
       this.forgetLoss(dispatchId)
     }
     return true
@@ -357,15 +364,14 @@ export abstract class RestartResumeHolds {
   }
 
   protected noteLoss(dispatchId: string, orcaRestarted: boolean): void {
-    if (!this.cutByOrcaRestart.has(dispatchId)) {
-      this.cutByOrcaRestart.set(dispatchId, orcaRestarted)
-    }
+    const earlier = this.losses.get(dispatchId)
+    this.losses.set(dispatchId, { orcaRestarted: earlier?.orcaRestarted ?? orcaRestarted })
   }
 
   /** An offer still open needs the reason when a person resumes it. */
   private forgetLoss(dispatchId: string): void {
-    if (this.cutByOrcaRestart.has(dispatchId) && !this.isOffered(dispatchId)) {
-      this.cutByOrcaRestart.delete(dispatchId)
+    if (this.losses.has(dispatchId) && !this.isOffered(dispatchId)) {
+      this.losses.delete(dispatchId)
     }
   }
 

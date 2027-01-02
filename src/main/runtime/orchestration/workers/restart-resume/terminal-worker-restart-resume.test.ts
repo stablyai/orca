@@ -359,18 +359,21 @@ describe('TerminalWorkerRestartResume', () => {
       }
     },
     {
-      name: 'a pane restart while a restart offer is open, and the Resume after it',
-      expected: ORCA_RESTARTED_PROMPT,
+      name: 'each pane restart while a restart offer is open',
+      expected: TERMINAL_RESTARTED_PROMPT,
       run: async (dispatchId: string) => {
-        const ctx = owner({ resumeWorkOnRestart: false, paneConversation: 'own' })
+        const ctx = owner({ resumeWorkOnRestart: false })
         ctx.resume.holdForReopen(dispatchId, vi.fn())
-        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
-        ctx.resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
-        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
-        expect(await ctx.resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+        for (const [index, stopped] of ['pty-a:a', 'pty-b:b'].entries()) {
+          ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', stopped, vi.fn())
+          ctx.resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
+          await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(index + 1))
+          await new Promise((resolve) => setImmediate(resolve))
+        }
+        // Told of the Orca restart once; the second stop was the pane's own.
         expect(ctx.sendPrompt.mock.calls.map((call: unknown[]) => call[1])).toEqual([
           ORCA_RESTARTED_PROMPT,
-          ORCA_RESTARTED_PROMPT
+          TERMINAL_RESTARTED_PROMPT
         ])
         return ctx.sendPrompt
       }
@@ -396,7 +399,57 @@ describe('TerminalWorkerRestartResume', () => {
         ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
         ctx.resume.observePaneAgents(agent)
         await vi.waitFor(() => expect(ctx.resume.isHeld(dispatchId)).toBe(false))
+        // One restart whose stop never lands, then one that does.
+        ctx.resume.holdAcrossPaneRestart(
+          dispatchId,
+          'tab_lost:leaf_lost',
+          'pty-mid:mid',
+          vi.fn()
+        )?.()
         isReady = true
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a third loss after the first continue gave up while the second still waits',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const waits: PromiseWithResolvers<boolean>[] = []
+        const ctx = owner({
+          waitForAgentReady: () => {
+            const wait = Promise.withResolvers<boolean>()
+            waits.push(wait)
+            return wait.promise
+          }
+        })
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(waits).toHaveLength(1))
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-a:a', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(waits).toHaveLength(2))
+        waits[0].reject(new Error('terminal_gone'))
+        await new Promise((resolve) => setImmediate(resolve))
+        ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-b:b', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(waits).toHaveLength(3))
+        waits[2].resolve(true)
+        return ctx.sendPrompt
+      }
+    },
+    {
+      name: 'a pane restart while the first prompt is still being confirmed',
+      expected: TERMINAL_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ sendPrompt: () => new Promise(() => {}) })
+        const agent = [{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }]
+        ctx.resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+        ctx.resume.observePaneAgents(agent)
+        await vi.waitFor(() => expect(ctx.sendPrompt).toHaveBeenCalledTimes(1))
+        ctx.sendPrompt.mockClear()
         ctx.resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-mid:mid', vi.fn())
         ctx.resume.observePaneAgents(agent)
         return ctx.sendPrompt
