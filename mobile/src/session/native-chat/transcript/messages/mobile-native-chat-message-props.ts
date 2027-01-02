@@ -43,6 +43,7 @@ export type MobileNativeChatMessageProps = {
   workRun?: readonly Chat.NativeChatMessage[]
   joinsWorkRun?: boolean
   foldedAway?: boolean
+  toolsFolded?: boolean
   /** Shown past its turn's end for a reader still in it, so it stays grouped as they saw it. */
   keptOpen?: true
   openReasoning?: ReadonlySet<string>

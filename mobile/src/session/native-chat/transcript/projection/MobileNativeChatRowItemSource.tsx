@@ -168,6 +168,7 @@ const MobileNativeChatRowContent = memo(function MobileNativeChatRowContent({
                     : 'below',
               receipt: props.receipt !== undefined,
               workRun: props.workRun,
+              toolsFolded: props.toolsFolded,
               actions: message.role === 'assistant' && !props.withoutMeta,
               liveReasoning: props.reasoningIsLive === true
             })
