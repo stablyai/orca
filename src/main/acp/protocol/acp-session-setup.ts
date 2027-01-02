@@ -25,17 +25,17 @@ import { isStdioMcpServer } from '../launch/acp-mcp-server'
 
 const newSessionSchema = lazyZodSchema(() =>
   NewSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const loadSessionSchema = lazyZodSchema(() =>
   LoadSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 const resumeSessionSchema = lazyZodSchema(() =>
   ResumeSessionResponseSchema.extend({
-    models: SessionModelStateSchema.optional()
+    models: SessionModelStateSchema.nullish()
   })
 )
 

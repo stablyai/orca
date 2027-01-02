@@ -26,7 +26,12 @@ import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { scannedSkillSourceCount, summarizeSkillSources } from './catalog/skill-source-inventory'
 import { useSkillDiscoveryHostLabel } from './catalog/use-skill-discovery-host-label'
-import { countSkillsBySource, filterSkills, type SkillsFilterState } from './catalog/skills-filter'
+import {
+  activeSkillsFilters,
+  countSkillsBySource,
+  filterSkills,
+  type SkillsFilterState
+} from './catalog/skills-filter'
 import { skillAgentByRootPath, skillAgentOptions } from './catalog/skill-agent-filter'
 import { SkillSharedLinksView } from './sharing/SkillSharedLinksView'
 import { useOwnedSkillShares } from './sharing/use-owned-skill-shares'
@@ -91,6 +96,7 @@ export default function SkillsPage(): React.JSX.Element {
   const [managementOpen, setManagementOpen] = useState(false)
   const [filters, setFilters] = useState<SkillsFilterState>(NO_FILTERS)
   const [view, setView] = useState<SkillsPageView>('skills')
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const ownedShares = useOwnedSkillShares()
   const mountedRef = useMountedRef()
   const scanGenerationRef = useRef(0)
@@ -172,13 +178,13 @@ export default function SkillsPage(): React.JSX.Element {
   }, [clearPendingSkillsSharedView, exitSelection, pendingSkillsSharedView])
 
   useEffect(() => {
-    if (!pendingSkillShareId) {
+    if (!pendingSkillShareId || installOpen) {
       return
     }
     setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
     setInstallOpen(true)
     clearPendingSkillShare()
-  }, [clearPendingSkillShare, pendingSkillShareId])
+  }, [clearPendingSkillShare, installOpen, pendingSkillShareId])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()
@@ -211,10 +217,14 @@ export default function SkillsPage(): React.JSX.Element {
   const local = runtimeTarget?.kind === 'local'
   const agentByRootPath = useMemo(() => skillAgentByRootPath(result), [result])
   const agentOptions = useMemo(() => skillAgentOptions(result), [result])
+  const activeFilters = useMemo(
+    () => activeSkillsFilters(filters, agentOptions),
+    [agentOptions, filters]
+  )
   const sourceLabels = useMemo(() => skillSourceLabelsByEnglish(result?.sources, t), [result, t])
   const visibleSkills = useMemo(
-    () => filterSkills(skills, filters, agentByRootPath, sourceLabels),
-    [agentByRootPath, filters, skills, sourceLabels]
+    () => filterSkills(skills, activeFilters, agentByRootPath, sourceLabels),
+    [activeFilters, agentByRootPath, skills, sourceLabels]
   )
   const sourceCounts = useMemo(() => countSkillsBySource(skills), [skills])
   const sourceEntries = useMemo(() => summarizeSkillSources(result), [result])
@@ -334,7 +344,7 @@ export default function SkillsPage(): React.JSX.Element {
       )}
       <SkillsFilterToolbar
         view={view}
-        filters={filters}
+        filters={activeFilters}
         agentOptions={agentOptions}
         sourceCounts={sourceCounts}
         totalCount={totalCount}
@@ -346,7 +356,7 @@ export default function SkillsPage(): React.JSX.Element {
           if (view === 'shared') {
             exitSharedLinks()
           }
-          setFilters((current) => ({ ...current, sourceKind }))
+          setFilters((current) => ({ ...activeSkillsFilters(current, agentOptions), sourceKind }))
         }}
         onFiltersChange={setFilters}
       />
@@ -361,7 +371,11 @@ export default function SkillsPage(): React.JSX.Element {
         <SkillsRemoteShareNotice hostLabel={hostLabel} />
       ) : null}
 
-      <RailPageScroll as="section" className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+      <RailPageScroll
+        ref={setScrollElement}
+        as="section"
+        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto"
+      >
         <div className="py-2" data-skills-page-list="true">
           {view === 'shared' ? (
             <div className="rail-page-row-gutter">
@@ -383,6 +397,7 @@ export default function SkillsPage(): React.JSX.Element {
                   sourceLabels={sourceLabels}
                   selectedIds={selectedSkillIds}
                   selectionMode={selectionMode}
+                  scrollElement={scrollElement}
                   deleteSupported={deleteFlow.supported}
                   deleteUnsupportedReason={deleteFlow.unsupportedReason}
                   onSelectedChange={(skillId, selected) =>

@@ -27,6 +27,7 @@ import {
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
 } from '#shared/connector-bot-github-contract'
+import { ConnectorGitHubBotSignIn } from '#shared/bots/connectors/bot-github-sign-in'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
 import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
 import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
@@ -311,6 +312,15 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           undefined,
           ConnectorGitHubUsersResponse,
           { method: 'GET' }
+        )
+      ),
+    /** The Orca app's one-hour sign-in for this bot and repository, also where it may not change code. */
+    gitHubBotSignIn: async (botId: string, repository: string) =>
+      gitHubAnswer(
+        await cloud.call(
+          `${CONNECTOR_PATHS.github}/bots/${encodeURIComponent(botId)}/sign-in?withoutCode=1`,
+          { repository },
+          ConnectorGitHubBotSignIn
         )
       ),
     /** Null clears it, so a comment naming none asks which one; `userId` picks the linked user. */

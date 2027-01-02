@@ -13,7 +13,7 @@ import type {
   ConnectorTurnOrigin
 } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { PendingPromptsRead } from './external-conversation-answered-prompts'
 import type { ChatNews } from './external-conversation-chat'
@@ -140,7 +140,7 @@ export type ConversationEventsDeps = {
   /** Whether the cloud routes a bot's prompts by who raised them (prompts.audience). */
   promptsAudience: () => boolean
   /** The ended turn's owner posts to its Slack thread, taken once; null when none posted. */
-  mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
+  mirrorTurn?: (sessionId: string, continued?: string[]) => SlackMirrorTurn | null
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   slackNotice?: SlackNotice

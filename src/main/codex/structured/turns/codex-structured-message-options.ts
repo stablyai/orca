@@ -16,6 +16,7 @@ import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-cont
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
+  commitInputDecision,
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -93,27 +94,35 @@ function withPickedSkillRefresh(
       let refresh = false
       const write: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (mode, inherit, body) => {
         const picks = (body ?? input.body).skills
-        const generation = skillReport.pendingGeneration(picks)
-        if (
-          budget > 0 &&
-          generation !== undefined &&
-          generation > 0 &&
-          generation !== attempted &&
-          picks?.length
-        ) {
+        if (!picks?.length || budget <= 0) {
+          return enqueue(mode, inherit, body)
+        }
+        const skillsReady = () => {
+          const generation = skillReport.pendingGeneration(picks)
+          if (!generation || generation === attempted) {
+            return true
+          }
           refresh = true
           attempted = generation
+          return false
+        }
+        if (!skillsReady()) {
           return { kind: 'prepare' }
         }
-        return enqueue(mode, inherit, body)
+        const decision = enqueue(mode, inherit, body)
+        return decision.kind === 'write'
+          ? { ...decision, canWrite: () => skillsReady() && decision.canWrite?.() !== false }
+          : decision
       }
       const admission = input.admitFreshInput
         ? await input.admitFreshInput(write, signal, kind)
-        : write(
-            (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
-              session.permissions?.acquiredMode ??
-              'ask',
-            false
+        : commitInputDecision(
+            write(
+              (kind === 'steer' ? session.permissions?.appliedMode : undefined) ??
+                session.permissions?.acquiredMode ??
+                'ask',
+              false
+            )
           )
       if (!refresh || admission.kind !== 'prepare') {
         return admission
@@ -184,26 +193,35 @@ export function codexTurnParams(
   const version = host.launchedCli?.runningVersion
   const mail = codexTurnContext(host, body)
   const apart = version && hasReachedAppVersion(version, STANDING.minVersion) ? standing : undefined
-  const fits = apart && Buffer.byteLength(apart.text) <= STANDING.maxBytes
+  const fits = apart && Buffer.byteLength(apart.text ?? '') <= STANDING.maxBytes
+  const earlier =
+    host.sentStanding?.threadId === host.threadId ? host.sentStanding.entries : undefined
   if (apart) {
     // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
-    const value = `${fits ? apart.text : STANDING_IN_MESSAGE}\n\n[Sent ${new Date().toISOString()}]`
-    host.sentSoul = {
+    const entry = (text: string) =>
+      ({ value: `${text}\n\n[Sent ${new Date().toISOString()}]`, kind: 'application' }) as const
+    host.sentStanding = {
       threadId: host.threadId,
-      entry: { orca_soul: { value, kind: 'application' } }
+      entries: {
+        ...earlier,
+        ...(apart.text ? { orca_soul: entry(fits ? apart.text : STANDING_IN_MESSAGE) } : {}),
+        ...(apart.rules ? { orca_rules: entry(apart.rules) } : {})
+      }
     }
   }
-  const blocks = (fits ? apart.blocks : mail && body.beside?.blocks) ?? body.blocks
-  // A set replaces the last one, so mail carries the last soul entry along; Codex skips the repeat.
-  const soul = host.sentSoul?.threadId === host.threadId ? host.sentSoul.entry : null
-  const additionalContext: typeof mail = apart || mail ? { ...mail, ...soul } : null
+  const words = (mail && body.beside?.blocks) ?? apart?.blocks ?? body.blocks
+  const blocks =
+    apart && !fits ? [{ type: 'text' as const, text: apart.text ?? '' }, ...words] : words
+  // A set replaces the last one, so each carries the last standing entries along; Codex skips a repeat.
+  const kept = apart ? host.sentStanding?.entries : earlier
+  const additionalContext: typeof mail = apart || mail ? { ...mail, ...kept } : null
   return {
     input: turnInputFor(host, { ...body, blocks }, mcpAppContext),
     ...(additionalContext ? { additionalContext } : {})
   }
 }
 
-/** Writes the turn. A soul entry Codex refused is forgotten, so later mail never carries it along. */
+/** Writes the turn. A standing entry Codex refused is forgotten, so later mail never carries it along. */
 export async function requestCodexTurn(
   host: CodexTurnHost,
   method: 'turn/start' | 'turn/steer',
@@ -211,15 +229,15 @@ export async function requestCodexTurn(
   params: Record<string, unknown>,
   options: Parameters<CodexTurnHost['connection']['request']>[2]
 ): Promise<unknown> {
-  const before = host.sentSoul
+  const before = host.sentStanding
   const turn = codexTurnParams(host, message.body, message.mcpAppContext)
-  const { sentSoul } = host
+  const { sentStanding } = host
   try {
     return await host.connection.request(method, { ...params, ...turn }, options)
   } catch (error) {
     const refused = isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)
-    if (refused && host.sentSoul === sentSoul) {
-      host.sentSoul = before
+    if (refused && host.sentStanding === sentStanding) {
+      host.sentStanding = before
     }
     throw error
   }

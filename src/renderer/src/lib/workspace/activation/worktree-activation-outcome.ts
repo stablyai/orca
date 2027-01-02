@@ -1,6 +1,5 @@
 import type { WorktreeSetupLaunch } from '#shared/worktree/creation/launch-types'
 import { toast } from 'sonner'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 import type { WorktreeStartupPayload } from '../creation/worktree-startup-payload'
@@ -56,7 +55,7 @@ export function workspaceActivationResult(
 
 export function reportAgentWorkspaceActivation(
   outcome: WorkspaceActivationOutcome,
-  agent: TuiAgent,
+  agent: string | null | undefined,
   failureMessage?: string
 ): boolean {
   if ('opened' in outcome) {
@@ -65,7 +64,10 @@ export function reportAgentWorkspaceActivation(
   if (!outcome.refused.failureNotified) {
     toast.error(
       failureMessage ??
-        agentLaunchPaneNoticeText({ kind: 'not-started', code: 'worktree_not_found' }, agent)
+        agentLaunchPaneNoticeText(
+          { kind: 'not-started', code: 'worktree_not_found' },
+          agent ?? null
+        )
     )
   }
   return false

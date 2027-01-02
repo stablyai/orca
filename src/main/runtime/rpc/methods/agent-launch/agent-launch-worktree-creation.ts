@@ -200,11 +200,18 @@ export async function waitForStructuredSetup(
   ) {
     return
   }
+  await waitForSetupTerminal(workspaceCreation, receipt.terminalHandle)
+}
+
+export async function waitForSetupTerminal(
+  workspaceCreation: Pick<WorkspaceCreationsPart, 'waitForSetupTerminalCompletion'>,
+  terminalHandle: string
+): Promise<void> {
   const abort = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      workspaceCreation.waitForSetupTerminalCompletion(receipt.terminalHandle, abort.signal),
+      workspaceCreation.waitForSetupTerminalCompletion(terminalHandle, abort.signal),
       new Promise<void>((resolve) => {
         timer = setTimeout(() => {
           abort.abort(new Error('structured_setup_wait_timeout'))

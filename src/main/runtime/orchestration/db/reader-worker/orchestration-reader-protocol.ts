@@ -12,7 +12,10 @@ import type {
   DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
-import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
+import type {
+  CreatedDispatch,
+  DispatchCreators
+} from '../dispatch-context/dispatches-created-by-any-read'
 import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
 import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries'
 import type {
@@ -26,7 +29,10 @@ import type {
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
 import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
-import type { readWorkerHandoffs } from '../bot-requests/worker-handoff-reports'
+import type {
+  readRemoteWorkPending,
+  readWorkerHandoffs
+} from '../bot-requests/worker-handoff-reports'
 import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 import type {
   readAutomationRunsDailyOutcomes,
@@ -65,7 +71,7 @@ export type OrchestrationReads = {
   }
   dispatchesCreatedByAny: {
     args: {
-      creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+      creators: DispatchCreators
       recentLimit: number
     }
     value: CreatedDispatch[]
@@ -82,9 +88,18 @@ export type OrchestrationReads = {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
   }
+  followUpLineageIds: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
+  }
+  unsettledDispatchChains: { args: { limit: number }; value: string[] }
   serverOwnedWorkerRows: {
     args: { dispatchIds: readonly string[] }
     value: ServerOwnedWorkerRow[]
+  }
+  unreadReportDispatches: {
+    args: { dispatchIds: readonly string[] }
+    value: string[]
   }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
@@ -116,6 +131,10 @@ export type OrchestrationReads = {
   workerHandoffs: {
     args: Parameters<typeof readWorkerHandoffs>[1]
     value: ReturnType<typeof readWorkerHandoffs>
+  }
+  remoteWorkPending: {
+    args: Parameters<typeof readRemoteWorkPending>[1]
+    value: boolean
   }
   mailboxesHoldingMail: {
     args: Parameters<typeof readMailboxesHoldingMail>[1]

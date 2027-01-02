@@ -70,6 +70,7 @@ export async function removeFolderWorkspace(
     displayName: existingMeta?.displayName ?? repo.displayName,
     ...(existingMeta?.taskFolderRoot ? { workspacePath: existingMeta.taskFolderRoot } : {}),
     runArchive: !args.skipArchive,
+    approvedArchiveHash: args.approvedArchiveHash,
     allowFailure: args.allowFailedArchiveHook === true,
     runtimeTarget: () => getLocalProjectWorktreeGitOptions(store, repo)
   })

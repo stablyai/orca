@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Dimensions, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Dimensions, StyleSheet, View, type HostInstance } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -12,12 +12,14 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
-import { feedback, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
-import type { SwipeRowAction } from './SwipeRowActions'
 import {
-  ACTION_WIDTH,
+  actionsWidth,
+  SwipeActionButton,
+  useSwipedCard,
+  type SwipeRowAction
+} from './SwipeActionButton'
+import {
   COMMIT_EXIT_MS,
   COMMIT_RESTORE_MS,
   DRAG_CLICK_WINDOW_MS,
@@ -34,6 +36,8 @@ export type FullSwipeAction = SwipeRowAction & { id: string; leaves?: boolean }
 
 // How much of the row a left drag covers before letting go runs the last action, as Mail does.
 const FULL_SHARE = 0.58
+/** On a narrow row, how far past its resting place that must be. */
+const FULL_PAST_PX = 42
 const FULL_MS = 200
 
 /** A row with actions behind a left swipe; dragging on past them fills the row with the last one, which
@@ -49,33 +53,45 @@ export function SwipeFullActions({
    *  taken the touch, so the row no longer looks pressed. */
   children: (guardPress: (onPress: () => void) => () => void, dragged: boolean) => ReactNode
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const swipe = useFullSwipe(leading !== undefined, trailing)
   const { filled, offset, run } = swipe
   return (
     <Animated.View style={swipe.collapseStyle}>
       {leading ? (
-        <Animated.View style={[styles.leading, swipe.leadingStyle]}>
-          <ActionFace action={leading} onPress={() => run(leading)} />
+        <Animated.View pointerEvents="box-none" style={[styles.actions, swipe.leadingStyle]}>
+          <SwipeActionButton
+            action={leading}
+            offset={offset}
+            side="leading"
+            edge="left"
+            place={0}
+            count={1}
+            onPress={() => run(leading)}
+          />
         </Animated.View>
       ) : null}
-      {trailing.map((action, index) => (
-        <TrailingAction
-          key={action.id}
-          offset={offset}
-          filled={filled}
-          index={index}
-          count={trailing.length}
-        >
-          <ActionFace action={action} onPress={() => run(action)} />
-        </TrailingAction>
-      ))}
+      <Animated.View pointerEvents="box-none" style={[styles.actions, swipe.trailingStyle]}>
+        {trailing.map((action, index) => (
+          <SwipeActionButton
+            key={action.id}
+            action={action}
+            offset={offset}
+            filled={filled}
+            side="trailing"
+            edge="right"
+            place={trailing.length - 1 - index}
+            count={trailing.length}
+            onPress={() => run(action)}
+          />
+        ))}
+      </Animated.View>
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={swipe.pan} touchAction="pan-y">
         <Animated.View style={swipe.rowStyle}>
           <View ref={swipe.box} collapsable={false}>
             {children(swipe.guardPress, swipe.dragged)}
           </View>
+          <Animated.View pointerEvents="none" style={swipe.cardStyle} />
         </Animated.View>
       </GestureDetector>
     </Animated.View>
@@ -102,8 +118,8 @@ function useFullSwipe(hasLeading: boolean, trailing: readonly FullSwipeAction[])
   const filled = useSharedValue(0)
   const dragEndedAt = useSharedValue(0)
   const [dragged, setDragged] = useState(false)
-  const maxRight = hasLeading ? ACTION_WIDTH : 0
-  const maxLeft = -ACTION_WIDTH * trailing.length
+  const maxRight = actionsWidth(hasLeading ? 1 : 0)
+  const maxLeft = -actionsWidth(trailing.length)
   const settle = useCallback(
     (to: number, velocity = 0, flicked = false) => {
       'worklet'
@@ -181,8 +197,7 @@ function useFullSwipe(hasLeading: boolean, trailing: readonly FullSwipeAction[])
   const pan = useMemo(() => {
     const sideOf = (x: number) => {
       'worklet'
-      // On a narrow row, still well past where the row rests with its actions showing.
-      const full = Math.min(-rowWidth.value * FULL_SHARE, maxLeft - ACTION_WIDTH / 2)
+      const full = Math.min(-rowWidth.value * FULL_SHARE, maxLeft - FULL_PAST_PX)
       if (maxLeft < 0 && x < full) {
         return -2
       }
@@ -287,8 +302,8 @@ function useFullSwipe(hasLeading: boolean, trailing: readonly FullSwipeAction[])
 }
 
 function useSwipeStyles(offset: SharedValue<number>, collapsed: SharedValue<number>) {
+  const { rowStyle, cardStyle } = useSwipedCard(offset)
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   const collapseStyle = useAnimatedStyle(
     () =>
       collapsed.value < 0
@@ -296,66 +311,11 @@ function useSwipeStyles(offset: SharedValue<number>, collapsed: SharedValue<numb
         : { height: collapsed.value, overflow: 'hidden' as const },
     [collapsed]
   )
-  const leadingStyle = useAnimatedStyle(
-    () => ({
-      ...uncoveredStyle(offset.value > 0, true),
-      width: Math.max(ACTION_WIDTH, offset.value)
-    }),
-    [offset]
-  )
-  return { rowStyle, collapseStyle, leadingStyle }
+  const leadingStyle = useAnimatedStyle(() => uncoveredStyle(offset.value > 0, true), [offset])
+  const trailingStyle = useAnimatedStyle(() => uncoveredStyle(offset.value < 0, true), [offset])
+  return { rowStyle, cardStyle, collapseStyle, leadingStyle, trailingStyle }
 }
 
-/** One action, an even share of what the swipe uncovers until the last one takes it all. */
-function TrailingAction(props: {
-  offset: SharedValue<number>
-  filled: SharedValue<number>
-  index: number
-  count: number
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const { offset, filled, index, count } = props
-  const style = useAnimatedStyle(() => {
-    const open = Math.max(0, -offset.value)
-    const share = Math.max(ACTION_WIDTH, open / count)
-    const last = index === count - 1
-    return {
-      ...uncoveredStyle(open > 0, true),
-      right: (count - 1 - index) * share,
-      // A pixel over its neighbour, so no seam shows while they move.
-      width: 1 + (last ? share + (Math.max(share, open) - share) * filled.value : share)
-    }
-  }, [offset, filled, index, count])
-  return <Animated.View style={[styles.trailing, style]}>{props.children}</Animated.View>
-}
-
-function ActionFace({ action, onPress }: { action: SwipeRowAction; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
-  const Icon = action.icon
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.face,
-        { backgroundColor: action.background },
-        pressed && styles.facePressed
-      ]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={action.accessibilityLabel}
-    >
-      <Icon size={17} color={action.foreground} strokeWidth={2.2} />
-      <Text style={[styles.faceText, { color: action.foreground }]} numberOfLines={1}>
-        {action.label}
-      </Text>
-    </Pressable>
-  )
-}
-
-const stylesSheet = themedStyleSheet(() => ({
-  leading: { position: 'absolute', top: 0, bottom: 0, left: 0 },
-  trailing: { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden' },
-  face: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  facePressed: { opacity: feedback.pressedOpacity },
-  faceText: { fontSize: typography.metaSize, fontWeight: '600' }
-}))
+const styles = StyleSheet.create({
+  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }
+})

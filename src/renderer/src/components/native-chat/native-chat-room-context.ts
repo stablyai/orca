@@ -32,8 +32,13 @@ export type NativeChatBotChatRoom = NativeChatComposerRoom & {
 }
 
 /** A bot a draft names, as the chat can reach it now: its current name, its picture sized for a
- *  pill, and whether it is paused. */
-export type NativeChatBotMentionTarget = { name: string; avatar: ReactNode; paused: boolean }
+ *  pill, whether it is paused, and its remote host label only when its name collides across hosts. */
+export type NativeChatBotMentionTarget = {
+  name: string
+  avatar: ReactNode
+  paused: boolean
+  hostLabel?: string
+}
 
 /** Looks a picked bot up by id, on the paired server `server` or paired computer `client` names
  *  if any: null once its computer has listed its bots without it (deleted), undefined while that

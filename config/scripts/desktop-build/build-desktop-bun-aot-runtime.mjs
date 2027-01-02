@@ -22,7 +22,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 import {
@@ -31,9 +30,14 @@ import {
 } from '../../bundled-bun-aot-runtime.cjs'
 import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-sqlite-macos.mjs'
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
+import { smokeWorkerHost } from './worker-host-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
-import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { runBunAotBuild } from './bun-aot-compile.mjs'
+import {
+  assertUsableDesktopOrder,
+  mergePortableAotOrderFiles,
+  supportsBunAotOrder
+} from './bun-aot-order-file.mjs'
+import { BUN_AOT_UNSHIPPED_MODULES, runBunAotBuild } from './bun-aot-compile.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -82,6 +86,9 @@ if (
 }
 const useAotOrder =
   !recordOrder && !disableAotOrder && existsSync(orderFilePath) && bunSupportsOrder
+if (useAotOrder && explicitOrderFilePath) {
+  assertUsableDesktopOrder(explicitOrderFilePath)
+}
 if (recordOrder && process.platform !== 'linux') {
   throw new Error('--record-order is only supported on Linux (Bun --aot-record-order limitation).')
 }
@@ -131,14 +138,6 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = [
-  'electron',
-  'node-pty',
-  '@parcel/watcher',
-  'fsevents',
-  'cpu-features',
-  ...core.externalModules
-]
 const bunBuildConfig = {
   entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
   minify: true,
@@ -152,7 +151,8 @@ const bunBuildConfig = {
     __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
     ...core.defines
   },
-  external: externalModules,
+  external: core.externalModules,
+  externalIfImported: BUN_AOT_UNSHIPPED_MODULES,
   compile: {
     outfile: buildBinPath,
     aot: true,
@@ -335,121 +335,22 @@ try {
         buildBinPath,
         isolatedCwd,
         cliVersion,
+        recordOrder,
         orderEnv: orderEnv('backend'),
         probeTimeoutMs,
         waitForChildExit
       })
       const backendMs = (performance.now() - backendStart).toFixed(1)
       const utilityStart = performance.now()
-      const smokeJournalDb = join(isolatedCwd, 'smoke-journal.db')
-      const smokeDb = new DatabaseSync(smokeJournalDb)
-      try {
-        smokeDb.exec('PRAGMA journal_mode = WAL')
-      } finally {
-        smokeDb.close()
-      }
-      await new Promise((resolveUtility, rejectUtility) => {
-        const child = spawn(buildBinPath, ['--orca-internal-child', 'utility-worker-host-entry'], {
-          cwd: isolatedCwd,
-          stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-          env: { ...process.env, ...orderEnv('utility') }
-        })
-        let stderr = ''
-        let settled = false
-        const settle = (signal, error) => {
-          if (settled) {
-            return
-          }
-          settled = true
-          clearTimeout(timer)
-          void waitForChildExit(child, signal).then(() => {
-            if (error) {
-              rejectUtility(error)
-            } else {
-              resolveUtility()
-            }
-          })
-        }
-        const timer = setTimeout(() => {
-          settle(
-            'SIGKILL',
-            new Error(`utility-worker-host-entry smoke timed out. stderr=${stderr}`)
-          )
-        }, probeTimeoutMs)
-        child.once('error', (error) => {
-          settle('SIGKILL', new Error(`utility-worker-host-entry spawn error: ${error.message}`))
-        })
-        child.stderr.on('data', (chunk) => {
-          stderr += chunk.toString('utf8')
-        })
-        const loadedPorts = new Set()
-        let lastWorkerMessage = ''
-        child.on('message', (raw) => {
-          if (settled || !raw || typeof raw !== 'object') {
-            return
-          }
-          if (raw.__orcaBackendIpc === 'child' && raw.data?.type === 'ready') {
-            child.send({
-              __orcaBackendIpc: 'parent',
-              portIds: [1],
-              data: {
-                type: 'spawn',
-                id: 1,
-                name: 'orca-worktree-catalog',
-                filename: '/nonexistent/worktree-catalog-worker-entry.js'
-              }
-            })
-            child.send({
-              __orcaBackendIpc: 'parent',
-              portIds: [2],
-              data: {
-                type: 'spawn',
-                id: 2,
-                name: 'orca-journal-sql-reader',
-                filename: '/nonexistent/journal-sql-reader-entry.js',
-                workerData: {
-                  filename: smokeJournalDb,
-                  originalFilename: smokeJournalDb
-                }
-              }
-            })
-          } else if (raw.__orcaBackendIpc === 'port-msg' && raw.data?.type === 'loaded') {
-            loadedPorts.add(raw.portId)
-            if (loadedPorts.has(1) && loadedPorts.has(2)) {
-              settle('SIGTERM')
-            }
-          } else if (
-            raw.__orcaBackendIpc === 'port-msg' &&
-            raw.data?.type === 'json-message' &&
-            typeof raw.data.json === 'string'
-          ) {
-            lastWorkerMessage = raw.data.json
-            if (raw.data.json.includes('"type":"failed"')) {
-              settle(
-                'SIGKILL',
-                new Error(
-                  `utility-worker-host-entry worker (portId=${raw.portId}) reported failure: ${raw.data.json} stderr=${stderr}`
-                )
-              )
-            }
-          } else if (
-            raw.__orcaBackendIpc === 'port-msg' &&
-            (raw.data?.type === 'error' || raw.data?.type === 'exit')
-          ) {
-            settle(
-              'SIGKILL',
-              new Error(
-                `utility-worker-host-entry worker (portId=${raw.portId}) failed: ${JSON.stringify(raw.data)} lastMessage=${lastWorkerMessage} stderr=${stderr}`
-              )
-            )
-          }
-        })
-        child.once('exit', (code) => {
-          settle(
-            'SIGKILL',
-            new Error(`utility-worker-host-entry exited early (code=${code}). stderr=${stderr}`)
-          )
-        })
+      await smokeWorkerHost({
+        buildBinPath,
+        bunExecutable,
+        root: ROOT,
+        isolatedCwd,
+        recordOrder,
+        orderEnv: orderEnv('utility'),
+        probeTimeoutMs,
+        waitForChildExit
       })
       const utilityMs = (performance.now() - utilityStart).toFixed(1)
       const scannerStart = performance.now()
@@ -467,6 +368,20 @@ try {
         let stderr = ''
         let settled = false
         let querySent = false
+        const sendRecordedRequest = () => {
+          const request = fixture.recordedRequests.shift()
+          if (request) {
+            child.send({ type: 'request', id: 2, ...request })
+            return
+          }
+          try {
+            child.send({ type: 'shutdown' })
+          } catch {
+            settle('SIGTERM')
+            return
+          }
+          settle(null)
+        }
         const settle = (signal, error) => {
           if (settled) {
             return
@@ -532,14 +447,10 @@ try {
               )
               return
             }
-            try {
-              child.send({ type: 'shutdown' })
-            } catch {
-              settle('SIGTERM')
-              return
-            }
-            settle(null)
-          } else if (raw.type === 'error' && raw.id === 1) {
+            sendRecordedRequest()
+          } else if (raw.type === 'result' && raw.id === 2) {
+            sendRecordedRequest()
+          } else if (raw.type === 'error' && (raw.id === 1 || raw.id === 2)) {
             settle(
               'SIGKILL',
               new Error(
@@ -582,6 +493,7 @@ try {
           )
         }
         const summary = mergePortableAotOrderFiles(orderInputs, orderFilePath)
+        assertUsableDesktopOrder(orderFilePath)
         console.log(
           `[build-desktop-bun-aot] Recorded portable AOT order profile ${orderFilePath} (${summary.lineCount} lines, ${summary.moduleCount} modules, ${summary.functionCount} functions)`
         )

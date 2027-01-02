@@ -59,6 +59,9 @@ export type BotChatPerson = { accountId: string; name: string }
 /** Whose work a chat or worker is: one teammate's, else the owner's (whose workspace runs it). */
 export type BotChatWhose = 'owner' | BotChatPerson
 
+/** Whom its person shared a chat with: these people, or whoever has the bot. */
+export type BotChatSharedWith = { everyone?: true; people: BotChatPerson[] }
+
 export type BotChatTreeChat = {
   delegations?: { target: string; at: number }[]
   chatId: string
@@ -86,7 +89,8 @@ export type BotChatTreeChat = {
    *  it from its own tabs (`withViewerChatTabs`), since the host never sends its tabs to them. Absent
    *  from an older host. */
   tab?: boolean
-  /** A thread the bot started on its own that the owner has not opened yet. */
+  /** A thread the bot started on its own that the owner has not opened yet, or a chat shared with its
+   *  viewer that they have not. */
   unseen?: boolean
   /** A terminal-only automation run, listed as a chat of its own: opening it reveals its terminal. */
   run?: { automationId: string; runId: string; worktreeId?: string; paneKey?: string }
@@ -97,6 +101,8 @@ export type BotChatTreeChat = {
   preview?: string
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
   person?: BotChatPerson
+  /** Absent for a chat shared with nobody, and from an older host. */
+  sharedWith?: BotChatSharedWith
   /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out
    *  included. Absent from older hosts and when there is no one else. */
   workPeople?: BotChatWhose[]

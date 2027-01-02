@@ -36,7 +36,7 @@ import {
 import { repoGitUsernameCacheKey } from './repo-hydration'
 
 export type ProjectHostMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   gitUsernameCache: Map<string, string>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   hydrateRepo: (repo: Repo) => Repo
@@ -130,7 +130,7 @@ export class ProjectHostPersistenceOperations {
   }
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   private get gitUsernameCache(): Map<string, string> {
@@ -332,7 +332,8 @@ export class ProjectHostPersistenceOperations {
     } else {
       delete repo.gitUsername
     }
-    this.scheduleSave(['repos'])
+    // Probed git usernames do not affect workspace-to-partition routing.
+    this.operations.scheduleSave(['repos'], { preservesRoutingCatalog: true })
     return true
   }
 }

@@ -1,3 +1,9 @@
+import type {
+  BotGitHubConnectStart,
+  BotGitHubConnectUsed,
+  BotGitHubConnectState
+} from '../../bots/connectors/bot-github-connect'
+import type { BotGitHubSignIn } from '../../bots/connectors/bot-github-sign-in'
 import type { BotResultPlaces } from '../../bots/connectors/bot-result-places'
 import type {
   ConnectorPluginClaim,
@@ -112,9 +118,15 @@ export type ConnectorRpcResults = {
   'bots.discord.people': BotSlackResult<ConnectorDiscordPeopleResponse>
   'bots.discord.setDefaultBot': BotSlackResult<undefined>
   'bots.discord.unlink': BotSlackResult<undefined>
+  'bots.github.cancelConnect': null
+  'bots.github.connectAccount': BotGitHubConnectStart
+  'bots.github.connectState': BotGitHubConnectState
+  'bots.github.disconnectAccount': null
   'bots.github.setDefaultBot': BotSlackResult<undefined>
+  'bots.github.signIn': BotGitHubSignIn
   'bots.github.state': BotSlackResult<ConnectorGitHubState>
   'bots.github.unlink': BotSlackResult<undefined>
+  'bots.github.useAccount': BotGitHubConnectUsed
   'bots.github.users': BotSlackResult<ConnectorGitHubUsersResponse>
   'bots.imessage.setup': BotSlackResult<IMessageSetupAnswer>
   'bots.lark.cancelQr': BotSlackResult<undefined>

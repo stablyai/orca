@@ -19,8 +19,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
+import { installBackendServerCalls } from '../ipc/runtime-client/backend-server-calls'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
 import {
+  registerLazyServerDownloadCopyHandlers,
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
@@ -58,6 +60,7 @@ import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { installBackendPluginHost } from '../backend-desktop/backend-plugin-host'
 import { registerBackendNativeIpc } from './backend-native-ipc'
 import { startBackendBrowserStartup } from './backend-browser-startup'
+import { scheduleBackendUpdates } from './backend-updates'
 import { startBackendTeamCapabilities } from './backend-team-capabilities'
 import { installBackendTrayAndQuit } from './backend-tray-and-quit'
 import { clearDesktopCoreOwnerPendingBootOnCleanQuit } from './desktop-core-owner-store'
@@ -98,7 +101,8 @@ export async function initializeBackendOwnedMainProcessReady(
   preservePreviousHangDetection(canonicalUserDataPath)
   const hangWatchdog = installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   installBackendAppIdentityAndCertificates()
-  const profile = await startBackendDesktop(canonicalUserDataPath)
+  const firstWindowOpen = Promise.withResolvers<void>()
+  const profile = await startBackendDesktop(canonicalUserDataPath, firstWindowOpen.promise)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -170,7 +174,7 @@ export async function initializeBackendOwnedMainProcessReady(
     nativeSettings,
     backend
   })
-  const browserRows = installBackendBrowserRows(backend)
+  const browserRows = installBackendBrowserRows(backend, () => state.agentBrowserBridge)
   void sweepOrphanedAgentBrowserSessionsIfPresent(app.getPath('userData'), async () =>
     (await import('../backend-desktop/backend-browser-command-host')).ensureDesktopBrowserBridge()
   )
@@ -209,12 +213,13 @@ export async function initializeBackendOwnedMainProcessReady(
     onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   readWindowRestore = windowHostBridge.readWindowRestore
+  const snapshot = Promise.withResolvers<void>()
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
     backendCheckpoints,
-    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+    () => recovery.deferRestart() || backend.hasGivenUp()
   )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
@@ -223,7 +228,8 @@ export async function initializeBackendOwnedMainProcessReady(
     ])
     return checkpoint
   }
-  handleRuntimeControl = forwarder.handleRuntimeControl
+  handleRuntimeControl = installBackendServerCalls(backend, forwarder.handleRuntimeControl)
+  registerLazyServerDownloadCopyHandlers()
   forwarder.register()
   registerLazyMobileHandlers()
   coreIpcForwarder.register()
@@ -243,8 +249,12 @@ export async function initializeBackendOwnedMainProcessReady(
       readPluginShortcuts = read
     },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
-      setDesktopSettingsSnapshotHandler((next) => {
+      setDesktopSettingsSnapshotHandler((next, updateUi) => {
         nativeSettings.applySettings(next)
+        if (updateUi) {
+          nativeUiWrites.applyIncomingUi({ ...nativeSettings.getUI(), ...updateUi })
+          snapshot.resolve()
+        }
         stopHttp1Sync ??= followHttp1CompatibilityMode(
           nativeSettings,
           canonicalUserDataPath,
@@ -374,7 +384,22 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
+    ])
+      .then(async () => {
+        if (quitTeardownStartGate.hasStarted()) {
+          return null
+        }
+        const window = await options.openMainWindow()
+        scheduleBackendUpdates(window, {
+          backend,
+          nativeSettings,
+          nativeUiWrites,
+          backendCheckpoints,
+          snapshotReady: snapshot.promise
+        })
+        return window
+      })
+      .finally(firstWindowOpen.resolve)
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason

@@ -15,10 +15,10 @@ import { ChevronRight } from 'lucide-react-native'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
-import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../../components/motion/sheet-motion-values'
+import { CONTENT_RESIZE_MS } from '../../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { stretchDoubleTap } from '../../platform/repeat-tap'
+import { noteRowsMoving } from '../../platform/repeat-tap'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -131,8 +131,8 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         onStopTabs(stop)
         return
       }
-      // The row below lands under the finger, its own X on the same spot.
-      stretchDoubleTap(CONTENT_RESIZE_MS + SECOND_TAP_MS)
+      // From now, not from the fold's first frame: a slow phone may drop the row before it has folded.
+      noteRowsMoving(CONTENT_RESIZE_MS)
       closingKeysRef.current.add(key)
       const ids = closing.map((row) => row.tab.id)
       const keys = [key, ...ids]

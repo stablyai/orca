@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { Image, Pressable, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { runOnJS } from 'react-native-reanimated'
+import { SHEET_FLOAT_GAP } from '../components/bottom-drawer/bottom-drawer-constants'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -134,7 +135,7 @@ function useHeroSize(wordsHeight: number): { width: number; height: number; scal
   const screen = useWindowDimensions()
   const insets = useWindowSafeAreaInsets()
   const { isWideLayout, modalMaxWidth } = useResponsiveLayout()
-  const across = screen.width - insets.left - insets.right
+  const across = screen.width - insets.left - insets.right - SHEET_FLOAT_GAP * 2
   const width = isWideLayout ? Math.min(across, modalMaxWidth) : across
   const room = screen.height - insets.top - insets.bottom - spacing.lg * 2 - wordsHeight
   const height = Math.min(room, (STAGE_HEIGHT * Math.min(width, 460)) / STAGE_WIDTH)

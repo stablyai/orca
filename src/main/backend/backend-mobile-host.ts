@@ -35,10 +35,10 @@ export function installBackendMobileHost({
         callHost({ op: 'mobile', action: { kind: 'refused' } })
       )
     },
-    publishRelayStatus(status, cellUrl, clockOffsetMs) {
+    publishRelayStatus(status, cellUrl, clockOffsetMs, reason) {
       void notifyHost({
         op: 'mobile',
-        action: { kind: 'status', status, cellUrl, clockOffsetMs }
+        action: { kind: 'status', status, cellUrl, clockOffsetMs, reason }
       })
     }
   }

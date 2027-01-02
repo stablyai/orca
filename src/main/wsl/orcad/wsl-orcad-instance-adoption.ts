@@ -24,7 +24,7 @@ import { ORCAD_PID_FILENAME } from '../../managed-server/install/orcad-remote-ho
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
-} from '../../managed-server/install/orcad-remote-readiness-wait'
+} from '../../managed-server/install/launch/orcad-remote-readiness-wait'
 import { readBoundedOrcadRemoteRecord } from '../../managed-server/install/orcad-remote-record-file'
 import {
   execOrcadRemote,
@@ -35,12 +35,6 @@ import {
   remoteInstallDirName,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
-import {
-  wslHostUnrecordedServerText,
-  type WslHostCodedText
-} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { WslHostFailedStep } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
-import { noteWslHostFailedStep } from '../host-lifecycle/wsl-host-failure-note'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -49,35 +43,17 @@ import {
   type WslGuestIdentity
 } from '../execution/wsl-guest-process-identity'
 import type { WslOrcadInstanceLockRead } from './connection/wsl-orcad-connect-state-snapshot'
+import {
+  WslOrcadUnrecordedInstanceError,
+  type WslOrcadAdoptionStep as AdoptionStep
+} from './wsl-orcad-unrecorded-instance-error'
+export { WslOrcadUnrecordedInstanceError } from './wsl-orcad-unrecorded-instance-error'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
-const UNRECORDED_ORCAD_CODE = 'wsl_orcad_unrecorded_instance_unverifiable'
 
 type WslOrcadAdoption =
   | { outcome: 'none' }
   | { outcome: 'adopted'; version: string; pid: number; record: OrcadActivationRecord }
-
-export class WslOrcadUnrecordedInstanceError extends Error {
-  readonly code = UNRECORDED_ORCAD_CODE
-  readonly coded: WslHostCodedText
-  constructor(distro: string, step: AdoptionStep, detail: string) {
-    const coded = wslHostUnrecordedServerText(distro, PASSING_STEPS.has(step))
-    super(coded.text)
-    this.name = 'WslOrcadUnrecordedInstanceError'
-    this.coded = coded
-    noteWslHostFailedStep(this, step)
-    console.warn(`[wsl-orcad] ${distro}: ${detail}`)
-  }
-}
-
-type AdoptionStep = Extract<WslHostFailedStep, `adopt_${string}`>
-
-const PASSING_STEPS: ReadonlySet<AdoptionStep> = new Set([
-  'adopt_record_changed',
-  'adopt_pending',
-  'adopt_server_changed',
-  'adopt_locked'
-])
 
 function unidentifiedStep(code: string | null): AdoptionStep {
   if (code === 'orcad_managed_stop_readiness_unverifiable') {

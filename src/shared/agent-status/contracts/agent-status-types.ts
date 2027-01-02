@@ -1,3 +1,4 @@
+import { AGENT_SESSION_TURN_RETRY_KINDS } from '../../agent-session/agent-session-turn-activity-wire'
 import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
@@ -116,7 +117,10 @@ export type AgentStatusEntry = {
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
   turnEndDisposition?: TurnEndDisposition
+  /** Whose agent this row belongs to (name, icon, account, launch, resume); behavior rules read statusHarnessOf(row). */
   agentType?: AgentType
+  /** Underlying harness dialect when a custom CLI agent uses a built-in hook preset; omitted for built-ins and HTTP-status webhooks. */
+  harness?: AgentStatusHarness
   /** Provider model currently used by this session. */
   model?: string
   /** Command installed by the running OMP extension; absent on older hosts. */
@@ -197,6 +201,15 @@ export type AgentStatusEntry = {
 // ─── Agent status payload shape (what hook receivers send via IPC) ──────────
 // Hook integrations provide only normalized state fields; the renderer fills the rest (updatedAt, paneKey, …) on IPC receipt.
 
+export type AgentStatusHarness = 'claude'
+
+/** Returns the harness dialect for runtime behavior rules, falling back to `agentType` for built-in agents. */
+export function statusHarnessOf(
+  row: { agentType?: AgentType; harness?: AgentStatusHarness } | null | undefined
+): AgentType | undefined {
+  return row?.harness ?? row?.agentType
+}
+
 export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
@@ -204,7 +217,9 @@ export type AgentStatusPayload = {
   /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
   commandOnly?: true
   prompt?: string
+  /** Whose agent this row belongs to (name, icon, account, launch, resume); behavior rules read statusHarnessOf(row). */
   agentType?: AgentType
+  harness?: AgentStatusHarness
   model?: string
   modelSwitchCommand?: 'orca-model'
   toolName?: string
@@ -231,6 +246,8 @@ export type AgentStatusPayload = {
   subagents?: AgentSubagentSnapshot[]
   /** While the lead's turn is over and only its background shells keep the row `working`: what they run. */
   backgroundCommands?: string[]
+  /** The entire live inventory consists of commands or monitors, with no session cron. */
+  claudeCommandsOnly?: true
   /** The main agent's own state and last-turn verdict. See AgentMainAgentStatus. Producers publish it
    *  beside the combined `state`; a reader that predates it keeps reading `state`. */
   mainAgent?: AgentMainAgentStatus
@@ -257,6 +274,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.workingMode !== undefined ? { workingMode: row.workingMode } : {}),
     prompt: row.prompt,
     ...(row.agentType !== undefined ? { agentType: row.agentType } : {}),
+    ...(row.harness !== undefined ? { harness: row.harness } : {}),
     ...(row.model !== undefined ? { model: row.model } : {}),
     ...(row.modelSwitchCommand ? { modelSwitchCommand: row.modelSwitchCommand } : {}),
     ...(row.toolName !== undefined ? { toolName: row.toolName } : {}),
@@ -274,6 +292,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
     ...(row.attentionTurnAt !== undefined ? { attentionTurnAt: row.attentionTurnAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
+    ...(row.claudeCommandsOnly && { claudeCommandsOnly: true as const }),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
@@ -360,12 +379,14 @@ export function normalizeMainAgentStatusField(value: unknown): AgentMainAgentSta
     state === 'done' && obj.outcome === 'failure'
       ? normalizeAgentTurnFailure(obj.failure)
       : undefined
+  const retrying = AGENT_SESSION_TURN_RETRY_KINDS.find((kind) => kind === obj.retrying)
   return {
     state,
     // Why: a verdict belongs to a finished turn; anything riding on a live state is stale.
     ...(state === 'done' && isAgentTurnOutcome(obj.outcome) ? { outcome: obj.outcome } : {}),
     ...(failure ? { failure } : {}),
     ...(state === 'working' && obj.stopping === true ? { stopping: true as const } : {}),
+    ...(state === 'working' && retrying ? { retrying } : {}),
     ...(state === 'done' && obj.shellEndWatched === true ? { shellEndWatched: true as const } : {}),
     stateStartedAt: obj.stateStartedAt
   }
@@ -385,12 +406,14 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
   if (!VALID_STATES.has(state)) {
     return null
   }
+  const harness: AgentStatusHarness | undefined = obj.harness === 'claude' ? 'claude' : undefined
   return {
     state: state as AgentStatusState,
     workingMode: state === 'working' && obj.workingMode === 'monitoring' ? 'monitoring' : undefined,
     prompt: normalizeStatusPromptField(obj.prompt),
     // Why: normalize like the other single-line fields so embedded newlines (e.g. `agentType: "claude\nrogue"`) can't break single-line UI and equality checks.
     agentType: normalizeOptionalField(obj.agentType, AGENT_TYPE_MAX_LENGTH),
+    ...(harness ? { harness } : {}),
     model: normalizeOptionalField(obj.model, AGENT_MODEL_MAX_LENGTH),
     ...(obj.modelSwitchCommand === 'orca-model'
       ? { modelSwitchCommand: 'orca-model' as const }
@@ -422,6 +445,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       ? { attentionTurnAt: obj.attentionTurnAt }
       : {}),
     subagents: normalizeAgentSubagentsField(obj.subagents),
+    ...(obj.claudeCommandsOnly === true &&
+      obj.agentType === 'claude' &&
+      state === 'working' && { claudeCommandsOnly: true as const }),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
     mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
     ...(obj.agentType === 'claude' &&

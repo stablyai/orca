@@ -129,7 +129,7 @@ export function shouldMountBackgroundWorktreeTab(
 
 // Defer hidden panes to avoid synchronous scrollback/WebGL/IPC fan-out; parked watchers own side effects until reveal.
 // Mount only visible panes on the switch path; idle admission later restores the capped warm set.
-export const COLD_ACTIVATION_TAB_DEFER_THRESHOLD = 0
+const COLD_ACTIVATION_TAB_DEFER_THRESHOLD = 0
 
 /** Gate PTY-binding panes until provider/SSH/ownership restoration settles, or mount can duplicate shells; hydrated tab/chat/browser/editor surfaces may render earlier. */
 export function canAdmitTerminalTabsForStartup(args: {

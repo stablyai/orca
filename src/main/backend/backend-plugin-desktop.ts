@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { PluginService } from '../plugins/plugin-service'
@@ -7,9 +8,12 @@ import type {
   PluginDesktopRequest
 } from '../plugins/plugin-desktop-snapshot'
 
-export type PluginDesktopCall = (action: PluginDesktopAction) => Promise<unknown>
+export type PluginDesktopCall = (
+  action: PluginDesktopAction,
+  signal?: AbortSignal
+) => Promise<unknown>
 
-export function createPluginDesktop(call: PluginDesktopCall) {
+export function createPluginDesktop(call: PluginDesktopCall, runtime: OrcaRuntimeService) {
   let previous: PluginDesktopSnapshot | undefined
   let imageHandler: ((request: Request) => Promise<Response>) | undefined
   const publish = (
@@ -34,6 +38,7 @@ export function createPluginDesktop(call: PluginDesktopCall) {
   }
   return {
     publish,
+    call,
     registerImageHandler(handler: (request: Request) => Promise<Response>) {
       imageHandler = handler
       return () => {
@@ -81,6 +86,14 @@ export function createPluginDesktop(call: PluginDesktopCall) {
       const plugin = service?.findApprovedPlugin(req.pluginKey, true)
       if (!plugin) {
         throw new Error('Plugin unavailable')
+      }
+      if (req.kind === 'logs') {
+        const logs = service?.getLogsSince(req.pluginKey, req.cursor)
+        return logs && !req.cursor ? { cursor: logs.cursor, lines: [] } : logs
+      }
+      if (req.kind === 'editorOwner') {
+        const { pluginEditorWindowKey } = await import('../plugins/view/plugin-host-window-key')
+        return pluginEditorWindowKey(runtime, req.filePath, req.alias)
       }
       if (req.kind === 'log') {
         service?.captureLog(req.pluginKey)(req.level, req.line)

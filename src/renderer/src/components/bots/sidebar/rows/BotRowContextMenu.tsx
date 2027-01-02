@@ -30,13 +30,11 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
@@ -70,6 +68,8 @@ function BotSidebarRowMenuItems({
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
+  // Read marks on a shared bot's computer are its owner's.
+  const shared = useSharedBotHostOf(hostId) !== null
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
     <>
@@ -80,7 +80,7 @@ function BotSidebarRowMenuItems({
       </ContextMenuItem>
       <MoveToBotFolder keys={[entryKey]} />
       {menuItems}
-      <ContextMenuItem disabled={actionsDisabled} onSelect={toggleUnread}>
+      <ContextMenuItem disabled={actionsDisabled || shared} onSelect={toggleUnread}>
         {isUnread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
         {isUnread ? t('bots.row.markRead', 'Mark Read') : t('bots.row.markUnread', 'Mark Unread')}
       </ContextMenuItem>
@@ -115,6 +115,8 @@ export function BotRowMenuItems({
   onShare?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Its folder is on its owner's computer.
+  const owner = useBotAccess(bot) === 'owner'
   const run = (work: Promise<unknown>): void => {
     work.catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
@@ -138,11 +140,15 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
-      <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
-        <Copy className="size-3.5" />
-        {t('bots.row.copyPath', 'Copy Path')}
-      </ContextMenuItem>
+      {owner ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
+            <Copy className="size-3.5" />
+            {t('bots.row.copyPath', 'Copy Path')}
+          </ContextMenuItem>
+        </>
+      ) : null}
     </>
   )
 }
@@ -171,6 +177,25 @@ export function BotRowMenuFooter({
   )
 }
 
+/** A teammate's agent is only its owner's to manage; one no longer shared can be removed from here. */
+export function SharedBotRowMenuFooter({ bot }: { bot: Bot }): React.JSX.Element | null {
+  const t = useTranslate()
+  const host = useSharedBotHostOf(bot.hostId)
+  return host?.ended ? (
+    <>
+      <ContextMenuSeparator />
+      <ContextMenuItem
+        onSelect={() =>
+          void window.api.sharedBotHosts.removeEnded?.({ environmentId: host.environmentId })
+        }
+      >
+        <Trash2 className="size-3.5" />
+        {t('bots.sharedAgents.removeEnded', 'Remove {{bot}}', { bot: bot.name })}
+      </ContextMenuItem>
+    </>
+  ) : null
+}
+
 /** Mounted inside ContextMenuContent so closed rows hold zero menu subscriptions. */
 export function BotRowContextMenuBody({
   bot,
@@ -186,24 +211,35 @@ export function BotRowContextMenuBody({
   onShare?: () => void
 }): React.JSX.Element {
   const offline = useBotHostOffline(bot.hostId)
-  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const access = useBotAccess(bot)
   return (
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(bot)}
       workspaceId={folderWorkspaceKey(home.id)}
       hostId={bot.hostId}
       isUnread={home.isUnread && !offline}
-      actionsDisabled={offline || shared}
+      actionsDisabled={offline || access === 'use'}
       onRename={onRename}
       menuHeader={
         <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
       }
       menuItems={
-        shared ? null : (
-          <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
+        access === 'use' ? null : (
+          <BotRowMenuItems
+            bot={bot}
+            home={home}
+            offline={offline}
+            onShare={access === 'owner' ? onShare : undefined}
+          />
         )
       }
-      menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+      menuFooter={
+        access === 'owner' ? (
+          <BotRowMenuFooter bot={bot} offline={offline} />
+        ) : (
+          <SharedBotRowMenuFooter bot={bot} />
+        )
+      }
     />
   )
 }
@@ -228,7 +264,7 @@ export function BotGroupContextMenuBody({
     <BotSidebarRowMenuItems
       entryKey={botSidebarEntryKey(group)}
       workspaceId={folderWorkspaceKey(home.id)}
-      hostId={LOCAL_EXECUTION_HOST_ID}
+      hostId={group.hostId}
       isUnread={home.isUnread}
       onRename={onRename}
       menuHeader={

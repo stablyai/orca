@@ -1,3 +1,5 @@
+import { isInsideNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { getAdjacentPaneFocus } from '@/components/tab-group/focus-adjacent-pane'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -227,6 +229,19 @@ export function handleTerminalWorkspaceKeyDown(
     event.stopImmediatePropagation()
     return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
   }
+  // A focused xterm walks its own shell splits before leaving the group.
+  if (
+    context !== 'terminal' &&
+    !event.isComposing &&
+    handlePaneNavigation(
+      event.target,
+      floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId,
+      matchShortcut,
+      claimTabSwitch
+    )
+  ) {
+    return
+  }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {
       dispatchWorkspaceTabCommand({
@@ -292,4 +307,25 @@ export function handleTerminalWorkspaceKeyDown(
       floatingPanelOwned: floatingWorkspaceFocused
     })
   }
+}
+
+function handlePaneNavigation(
+  target: EventTarget | null,
+  worktreeId: string,
+  matches: (action: KeybindingActionId) => boolean,
+  claim: () => boolean
+): boolean {
+  const direction = matches('tab.focusNextPane')
+    ? 'next'
+    : matches('tab.focusPreviousPane')
+      ? 'previous'
+      : null
+  if (!direction || isInsideNativeChatCover(target)) {
+    return false
+  }
+  const groupId = useAppStore.getState().activeGroupIdByWorktree[worktreeId]
+  if (groupId && claim()) {
+    getAdjacentPaneFocus(worktreeId, { groupId }, direction, true)?.()
+  }
+  return true
 }

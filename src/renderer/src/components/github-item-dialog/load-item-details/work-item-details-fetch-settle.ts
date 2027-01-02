@@ -113,11 +113,13 @@ export async function settleWorkItemDetailsFetch(
   let result: GitHubWorkItemDetails | null = null
   let error: string | undefined
   let targetError = false
+  let emptyAnswer = false
   try {
     result = await inflight
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
   }
   const prev = workItemDetailsCache.get(detailsCacheKey)
   if (prev?.pending !== inflight) {
@@ -138,14 +140,22 @@ export async function settleWorkItemDetailsFetch(
   } catch (err) {
     error = readIpcErrorDetail(err) ?? 'Failed to load details'
     targetError = err instanceof GitHubWorkItemTargetError
+    emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
     result = null
+  }
+  // Offline and gone answer alike, so a loaded item stays shown.
+  if (emptyAnswer && args.target && matchesGitHubWorkItemTarget(prev.details?.item, args.target)) {
+    targetError = false
+    error = undefined
   }
   if (error || result === null) {
     // An ordinary unavailable response keeps existing detail without introducing an error.
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
       pending: undefined,
-      ...(targetError ? { details: null, fetchedAt: 0 } : {}),
+      fetchedAt: 0,
+      failedReads: (prev.failedReads ?? 0) + 1,
+      ...(targetError ? { details: null } : {}),
       ...(args.userAction
         ? {}
         : error
@@ -168,6 +178,7 @@ export async function settleWorkItemDetailsFetch(
     error: undefined,
     errorCode: undefined,
     rereadOwed: undefined,
+    failedReads: undefined,
     fetchedAt: Date.now()
   })
   args.onAccepted?.(details)
@@ -213,7 +224,8 @@ export function startWorkItemDetailsFetch(
     fetchedAt: previous?.fetchedAt ?? 0,
     pending: inflight,
     error: previous?.error,
-    errorCode: previous?.errorCode
+    errorCode: previous?.errorCode,
+    failedReads: previous?.failedReads
   })
   const settled = settleWorkItemDetailsFetch({ ...options, detailsCacheKey: key, inflight })
   return {

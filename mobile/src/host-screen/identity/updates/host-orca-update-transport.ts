@@ -50,6 +50,12 @@ export function connectedClient(connections: RpcClientContextValue, key: string)
   return server ? scopeRpcClientToExecutionHost(client, server) : client
 }
 
+export function isUpdateTargetConnected(connections: RpcClientContextValue, key: string): boolean {
+  const { hostId } = hostOrcaUpdateTarget(key)
+  const entry = connections.getAllClients().find((one) => one.hostId === hostId)
+  return entry?.client.getState() === 'connected'
+}
+
 export async function readSnapshot(
   client: RpcClient,
   timeoutMs: number
