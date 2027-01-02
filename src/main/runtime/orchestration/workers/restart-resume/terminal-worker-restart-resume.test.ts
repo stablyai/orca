@@ -343,6 +343,22 @@ describe('TerminalWorkerRestartResume', () => {
       }
     },
     {
+      name: 'Resume on a restart offer whose pane restart did not land',
+      expected: ORCA_RESTARTED_PROMPT,
+      run: async (dispatchId: string) => {
+        const ctx = owner({ resumeWorkOnRestart: false })
+        ctx.resume.holdForReopen(dispatchId, vi.fn())
+        ctx.resume.holdAcrossPaneRestart(
+          dispatchId,
+          'tab_lost:leaf_lost',
+          'pty-lost:old',
+          vi.fn()
+        )?.()
+        expect(await ctx.resume.resumeOffered(dispatchId, vi.fn())).toBe(true)
+        return ctx.sendPrompt
+      }
+    },
+    {
       name: 'Resume on an offer from an earlier run',
       expected: ORCA_RESTARTED_PROMPT,
       run: async (dispatchId: string) => {
