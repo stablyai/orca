@@ -44,6 +44,15 @@ type DialRemoteRuntimeSubscriptionParams<TResult> = {
   options?: RemoteRuntimeSubscriptionOptions
 }
 
+// A throwing consumer callback must not escape the socket event or skip stream cleanup.
+function callStreamCallback(kind: 'error' | 'close', emit: () => void): void {
+  try {
+    emit()
+  } catch (error) {
+    console.warn(`[remote-runtime] a stream ${kind} handler failed`, error)
+  }
+}
+
 export function dialRemoteRuntimeSubscription<TResult>({
   connection,
   handshake,
@@ -181,16 +190,15 @@ export function dialRemoteRuntimeSubscription<TResult>({
       }
       terminalFailure = true
       requestChannel.rejectAll(error)
+      closeSocketAfterCleanup()
       if (!settled) {
         settled = true
         clearTimeout(timeout)
-        closeSocketAfterCleanup()
         reject(error)
         return
       }
-      callbacks.onError(error)
-      closeSocketAfterCleanup()
-      callbacks.onClose?.()
+      callStreamCallback('error', () => callbacks.onError(error))
+      callStreamCallback('close', () => callbacks.onClose?.())
     }
 
     const onAbort = (): void => {
@@ -253,7 +261,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
         reject(closeError)
         return
       }
-      callbacks.onClose?.(code, reason.toString())
+      callStreamCallback('close', () => callbacks.onClose?.(code, reason.toString()))
     }
 
     function onMessage(data: WebSocket.RawData, isBinary: boolean): void {
