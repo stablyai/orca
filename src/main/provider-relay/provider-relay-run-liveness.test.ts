@@ -208,7 +208,8 @@ describe('targeted provider relay liveness lookup', () => {
       const spawnChild = async () => {
         const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
           detached: true,
-          stdio: 'ignore'
+          stdio: 'ignore',
+          env: { ...process.env, ORCA_AGENT_SESSION_SPAWN_TOKEN: '' }
         })
         await once(child, 'spawn')
         spawnedPids.push(child.pid)
@@ -267,7 +268,7 @@ describe('targeted provider relay liveness lookup', () => {
               hostId: LOCAL_EXECUTION_HOST_ID,
               pid: agentPid,
               processStartTimeMs: agentStartMs,
-              spawnToken: ''
+              spawnToken: 'orphan-test-spawn-token'
             }
           }
         })

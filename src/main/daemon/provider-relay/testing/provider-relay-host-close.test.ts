@@ -566,10 +566,9 @@ describe('ProviderRelayHost.close', () => {
       exitPromise,
       ...(options.close ? { close: options.close } : {})
     })
+    const { waitForClaudeRefresh } = options
     Object.assign(proc.child, {
-      ...(options.waitForClaudeRefresh
-        ? { waitForClaudeRefresh: options.waitForClaudeRefresh }
-        : {}),
+      ...(waitForClaudeRefresh ? { waitForClaudeRefresh } : {}),
       kill: (signal?: NodeJS.Signals | number) => {
         options.onSignal?.(signal)
         if (options.exitOnSignal && signal === options.exitOnSignal) {
@@ -584,42 +583,37 @@ describe('ProviderRelayHost.close', () => {
     return proc
   }
 
-  it('stops supervised POSIX relays on SIGTERM without login wait, leaving unsupervised untouched', async () => {
+  it('stops supervised POSIX relays on SIGTERM, leaving unsupervised untouched', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-shutdown-term-'))
     tempDirs.push(dir)
 
+    const exited: ProviderProcessCloseResult = { root: 'exited', tree: 'exited' }
     const supervisedSignals: (NodeJS.Signals | number | undefined)[] = []
     const waitForClaudeRefresh = vi.fn(() => new Promise<void>(() => {}))
-    const supervisedClose = vi.fn(
-      async (): Promise<ProviderProcessCloseResult> => ({ root: 'exited', tree: 'exited' })
-    )
-    const unsupervisedClose = vi.fn(
-      async (): Promise<ProviderProcessCloseResult> => ({ root: 'exited', tree: 'exited' })
-    )
+    const supervisedClose = vi.fn(async () => exited)
+    const unsupervisedClose = vi.fn(async () => exited)
     const unsupervisedKill = vi.fn()
     const capture = vi.fn(async () => {})
     let spawnCount = 0
 
-    const host = makeShutdownRelayHost(
-      dir,
-      () => {
-        spawnCount += 1
-        return spawnCount === 1
-          ? makeSignalableProcess({
-              supervised: true,
-              exitOnSignal: 'SIGTERM',
-              onSignal: (signal) => supervisedSignals.push(signal),
-              close: supervisedClose,
-              waitForClaudeRefresh
-            })
-          : makeSignalableProcess({
-              supervised: false,
-              onSignal: unsupervisedKill,
-              close: unsupervisedClose
-            })
-      },
-      capture
-    )
+    const spawn = (): ManagedProviderProcess => {
+      spawnCount += 1
+      if (spawnCount === 1) {
+        return makeSignalableProcess({
+          supervised: true,
+          exitOnSignal: 'SIGTERM',
+          onSignal: (signal) => supervisedSignals.push(signal),
+          close: supervisedClose,
+          waitForClaudeRefresh
+        })
+      }
+      return makeSignalableProcess({
+        supervised: false,
+        onSignal: unsupervisedKill,
+        close: unsupervisedClose
+      })
+    }
+    const host = makeShutdownRelayHost(dir, spawn, capture)
 
     const spec = {
       command: '/usr/bin/claude',
@@ -642,18 +636,18 @@ describe('ProviderRelayHost.close', () => {
     expect(unsupervisedKill).not.toHaveBeenCalled()
   })
 
-  it('escalates supervised POSIX relays to SIGUSR2 reap during dispose when SIGTERM is ignored', async () => {
+  it('escalates supervised POSIX relays to SIGUSR2 reap when SIGTERM is ignored', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-shutdown-reap-'))
     tempDirs.push(dir)
 
     const signals: (NodeJS.Signals | number | undefined)[] = []
-    const host = makeShutdownRelayHost(dir, () =>
+    const spawn = (): ManagedProviderProcess =>
       makeSignalableProcess({
         supervised: true,
         exitOnSignal: PROVIDER_SUPERVISOR_REAP_NOW_SIGNAL,
         onSignal: (signal) => signals.push(signal)
       })
-    )
+    const host = makeShutdownRelayHost(dir, spawn)
     const spawned = await host.spawn(
       {
         command: '/usr/bin/claude',
