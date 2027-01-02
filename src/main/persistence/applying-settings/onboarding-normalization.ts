@@ -56,7 +56,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
   // Validate fields individually: spreading disk JSON can admit truthy strings and invalid paths.
   const booleanOr = (raw: unknown, fallback: boolean): boolean =>
     typeof raw === 'boolean' ? raw : fallback
-  const extras = splitKnownKeys(value, defaults)?.extras ?? {}
+  const extras = splitKnownKeys(value, { ...defaults, toastDuration })?.extras ?? {}
   return {
     ...extras,
     enabled: booleanOr(candidate.enabled, defaults.enabled),
