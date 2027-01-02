@@ -142,6 +142,14 @@ export type NextHostAccountResolution =
       cooldownRoom?: CooldownRoom
     }
 
+function knownRoomPick(
+  picked: Extract<NextHostAccountResolution, { candidate: AccountCandidate }>,
+  rank: number,
+  unread: ReadonlySet<string>
+) {
+  return rank === 4 && unread.size ? { ...picked, unread } : picked
+}
+
 /** First later saved signed-in account in order that can open history and is not cooling down.
  *  Accounts whose fresh reading shows room go first; unknown ones only when none has room. A spent
  *  window vetoes while fresh, or at any age until its known reset. A signed-out one vetoes until
@@ -365,7 +373,7 @@ export async function resolveNextHostAccount(input: {
     const picked = await admit(account, login, latest)
     if (picked && 'candidate' in picked) {
       if (!unknown) {
-        return rank === 4 && unread.size ? { ...picked, unread } : picked
+        return knownRoomPick(picked, rank, unread)
       }
       if (latest?.status === 'ok' && now - latest.updatedAt <= STALE_THRESHOLD_MS) {
         return picked
