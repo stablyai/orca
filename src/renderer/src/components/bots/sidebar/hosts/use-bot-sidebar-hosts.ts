@@ -231,6 +231,7 @@ export function useBotHostGroupedRows(args: {
   readonly hostBucketById: Map<string, string> | undefined
   readonly hostBucketIndexById: Map<string, number> | undefined
   readonly hostSectionById: Map<string, string> | undefined
+  readonly sectionedOrder: string[] | undefined
   readonly hostBadgeFor: (entry: BotSidebarSelectionEntry) => BotHostOriginBadgeInfo | null
   readonly suppressHostOriginFor: (entry: BotSidebarSelectionEntry) => boolean
 } {
@@ -281,6 +282,7 @@ export function useBotHostGroupedRows(args: {
     hostBucketById: hostSections?.hostBucketById,
     hostBucketIndexById: hostSections?.hostBucketIndexById,
     hostSectionById: hostSections?.hostSectionById,
+    sectionedOrder: hostSections?.sectionedIds,
     hostBadgeFor,
     suppressHostOriginFor
   }

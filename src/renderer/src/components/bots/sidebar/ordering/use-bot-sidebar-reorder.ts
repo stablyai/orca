@@ -26,6 +26,7 @@ import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
+import { spliceBotHostBucketOrder } from '#shared/bots/sidebar/bot-sidebar-host-grouping'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
@@ -39,12 +40,16 @@ export function useBotSidebarReorder(
   groupedDrag?: FolderListDrag,
   selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'> & {
     readonly hostBucketById?: ReadonlyMap<string, string>
+    readonly hostSectionById?: ReadonlyMap<string, string>
+    readonly sectionedOrder?: readonly string[]
   },
   /** In saved order, also what other windows hold, so a drop keeps their places. */
   everyEntry = entries,
   pins = NO_KEYS
 ) {
   const hostBucketById = selection?.hostBucketById
+  const hostSectionById = selection?.hostSectionById
+  const sectionedOrder = selection?.sectionedOrder
   // A pin holds no place among the loose rows, whose order is saved on their hosts.
   const botIdsByBucket = useMemo(() => {
     const own = pins.length ? new Set(pins) : null
@@ -90,11 +95,21 @@ export function useBotSidebarReorder(
       if (dragged && !canSaveBotOrder(dragged)) {
         return
       }
+      const bucketKey = dragged ? hostSectionById?.get(dragged.id) : undefined
+      const nextOrder =
+        !manual && bucketKey && hostSectionById && sectionedOrder
+          ? spliceBotHostBucketOrder({
+              bucketOrder: order,
+              fullSectionedOrder: sectionedOrder,
+              bucketKey,
+              hostSectionById
+            })
+          : order
       const sortGuard = captureBotSortSwitchGuard()
-      const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
-      startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
+      const saved = saveBotOrder(nextOrder, everyEntry, manual ? dragged?.id : undefined)
+      startTransition(() => previewBotOrder(nextOrder, saved, sortGuard, showOrder))
     },
-    [entries, everyEntry, manual, showOrder]
+    [entries, everyEntry, hostSectionById, manual, sectionedOrder, showOrder]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   // The list as it was let go over another window, held until that drop is answered.

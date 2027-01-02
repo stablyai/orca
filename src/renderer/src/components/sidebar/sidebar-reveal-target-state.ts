@@ -46,6 +46,7 @@ import {
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/sidebar/bot-sidebar-host-filter'
+import { readEffectiveBotsVisibleHostIds } from '@/components/bots/sidebar/hosts/bot-sidebar-host-state'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
@@ -190,7 +191,18 @@ function ownerInputs(
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
-  const visibleHostIds = state.botsVisibleHostIds ?? null
+  const visibleHostIds =
+    state.botsVisibleHostIds == null
+      ? null
+      : readEffectiveBotsVisibleHostIds({
+          state,
+          statuses,
+          entries: [
+            ...bots.map((bot) => ({ kind: 'bot' as const, bot })),
+            ...groups.map((group) => ({ kind: 'group' as const, group }))
+          ],
+          isShared: isSharedBotHost
+        })
   return {
     botsEnabled,
     hideBotCreatedWorkspaces,

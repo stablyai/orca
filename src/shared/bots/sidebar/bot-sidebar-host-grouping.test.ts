@@ -10,6 +10,7 @@ import {
   resolveCanonicalBotHostId,
   resolveEffectiveBotVisibleHostIds,
   selectBotHostFilterPill,
+  spliceBotHostBucketOrder,
   type BotSidebarHostItem
 } from './bot-sidebar-host-grouping'
 
@@ -333,5 +334,65 @@ describe('bot-sidebar-host-grouping', () => {
     expect(result.hostBucketById.get('ssh:m4/g1')).toBe('bot-host:runtime:m4')
     expect(result.hostBucketIndexById.get('runtime:m4/r1')).toBe(0)
     expect(result.hostBucketIndexById.get('ssh:m4/g1')).toBe(1)
+  })
+
+  it('splices a reordered host bucket into the full sectioned order including collapsed host sections', () => {
+    const hosts = [
+      host('local', 'Local Mac'),
+      host('runtime:m4', 'Work Mac'),
+      host('runtime:linux', 'Linux Box')
+    ]
+    // Entries arrive in Name sort order across all three hosts; Linux is collapsed.
+    const alpha = botEntry('alpha', 'local', 'Alpha')
+    const beta = botEntry('beta', 'local', 'Beta')
+    const gamma = botEntry('gamma', 'local', 'Gamma')
+    const aardvark = botEntry('aardvark', 'runtime:m4', 'Aardvark')
+    const zebra = botEntry('zebra', 'runtime:m4', 'Zebra')
+    const builder = botEntry('builder', 'runtime:linux', 'Builder')
+    const deploy = botEntry('deploy', 'runtime:linux', 'Deploy')
+
+    const arranged = arrangeBotHostSections<TestEntry, TestFolder>({
+      rows: [aardvark, alpha, beta, builder, deploy, gamma, zebra],
+      topCount: 0,
+      folderOf: () => undefined,
+      hosts,
+      collapsedGroups: new Set([getBotHostGroupKey('runtime:linux')])
+    })
+
+    // Visible omits collapsed Linux members, while sectionedIds preserves every section in order.
+    expect(arranged.visible.map((entry) => entry.id)).toEqual([
+      'local/alpha',
+      'local/beta',
+      'local/gamma',
+      'runtime:m4/aardvark',
+      'runtime:m4/zebra'
+    ])
+    expect(arranged.sectionedIds).toEqual([
+      'local/alpha',
+      'local/beta',
+      'local/gamma',
+      'runtime:m4/aardvark',
+      'runtime:m4/zebra',
+      'runtime:linux/builder',
+      'runtime:linux/deploy'
+    ])
+
+    // Drag Gamma to the top of Local while in Name sort: Work Mac and collapsed Linux stay in Name order.
+    const spliced = spliceBotHostBucketOrder({
+      bucketOrder: ['local/gamma', 'local/alpha', 'local/beta'],
+      fullSectionedOrder: arranged.sectionedIds,
+      bucketKey: getBotHostGroupKey('local'),
+      hostSectionById: arranged.hostSectionById
+    })
+
+    expect(spliced).toEqual([
+      'local/gamma',
+      'local/alpha',
+      'local/beta',
+      'runtime:m4/aardvark',
+      'runtime:m4/zebra',
+      'runtime:linux/builder',
+      'runtime:linux/deploy'
+    ])
   })
 })

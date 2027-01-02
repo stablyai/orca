@@ -280,6 +280,7 @@ export function arrangeBotHostSections<
   readonly hostBucketById: Map<string, string>
   readonly hostBucketIndexById: Map<string, number>
   readonly hostSectionById: Map<string, string>
+  readonly sectionedIds: string[]
 } {
   const isShared = args.isShared ?? NONE_SHARED
   const byHostId = indexExecutionHostsById(args.hosts)
@@ -325,9 +326,15 @@ export function arrangeBotHostSections<
 
   const rows: (E | F | BotHostHeaderRow<E>)[] = [...topRows, ...folderRows]
   const visible: E[] = []
+  const sectionedIds: string[] = []
   for (const row of rows) {
     if (row.kind !== 'folder' && row.kind !== 'host-header') {
       visible.push(row)
+    }
+  }
+  for (const row of folderRows) {
+    if (row.kind !== 'folder') {
+      sectionedIds.push(row.id)
     }
   }
   const hostBucketById = new Map<string, string>()
@@ -359,6 +366,9 @@ export function arrangeBotHostSections<
       collapsed,
       members
     })
+    for (const member of members) {
+      sectionedIds.push(member.id)
+    }
     if (!collapsed) {
       members.forEach((member, memberIndex) => {
         rows.push(member)
@@ -369,5 +379,38 @@ export function arrangeBotHostSections<
     }
   }
 
-  return { rows, visible, hostBucketById, hostBucketIndexById, hostSectionById }
+  return { rows, visible, hostBucketById, hostBucketIndexById, hostSectionById, sectionedIds }
+}
+
+/**
+ * Splices one host bucket's reordered IDs into the full sectioned order (including collapsed
+ * host sections) so saving from a non-Manual sort (e.g. Name) preserves every section's order.
+ */
+export function spliceBotHostBucketOrder(args: {
+  readonly bucketOrder: readonly string[]
+  readonly fullSectionedOrder: readonly string[]
+  readonly bucketKey: string
+  readonly hostSectionById: ReadonlyMap<string, string>
+}): string[] {
+  const { bucketOrder, fullSectionedOrder, bucketKey, hostSectionById } = args
+  const included = new Set(bucketOrder)
+  const missingFromBucket = fullSectionedOrder.filter(
+    (id) => hostSectionById.get(id) === bucketKey && !included.has(id)
+  )
+  const result: string[] = []
+  let inserted = false
+  for (const id of fullSectionedOrder) {
+    if (hostSectionById.get(id) !== bucketKey) {
+      result.push(id)
+      continue
+    }
+    if (!inserted) {
+      inserted = true
+      result.push(...bucketOrder, ...missingFromBucket)
+    }
+  }
+  if (!inserted) {
+    result.push(...bucketOrder)
+  }
+  return result
 }

@@ -169,7 +169,13 @@ export function SidebarBotsSectionContent({
     grouped
       ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
-    { selectedEntries, clearSelection, hostBucketById: list.hostBucketById },
+    {
+      selectedEntries,
+      clearSelection,
+      hostBucketById: list.hostBucketById,
+      hostSectionById: list.hostSectionById,
+      sectionedOrder: list.sectionedOrder
+    },
     windowScoped || list.pinned ? allEntries : undefined,
     list.pinned?.listed
   )

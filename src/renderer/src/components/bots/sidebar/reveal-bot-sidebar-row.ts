@@ -11,20 +11,18 @@ import {
 } from '@/components/sidebar/sidebar-section-visibility'
 import { botSidebarVirtualScrollers } from './rows/bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
-import {
-  BOT_SHARED_HOST_SECTION_ID,
-  getBotHostGroupKey
-} from '#shared/bots/sidebar/bot-sidebar-host-grouping'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   canHidePoppedOut,
   isSecondaryAppWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
-  normalizeExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+  readEffectiveBotsVisibleHostIds,
+  resolveBotHostSectionKeyForReveal
+} from './hosts/bot-sidebar-host-state'
 
 type RevealableEntry = {
   kind: 'bot' | 'group'
@@ -96,20 +94,20 @@ export function revealBotSidebarRow({
   if (botsFolded(store)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
-  const hostSeparator = sidebarKey.indexOf('/')
-  const rawHostId =
-    hostSeparator > 0 ? normalizeExecutionHostId(sidebarKey.slice(0, hostSeparator)) : null
-  if (rawHostId) {
-    const hostKey = getBotHostGroupKey(
-      isSharedBotHost(rawHostId) ? BOT_SHARED_HOST_SECTION_ID : rawHostId
-    )
-    if (store.collapsedGroups.has(hostKey)) {
-      store.toggleCollapsedGroup(hostKey)
-    }
+  const hostKey = resolveBotHostSectionKeyForReveal({
+    sidebarKey,
+    state: store,
+    statuses: readRuntimeStatuses(),
+    isShared: isSharedBotHost
+  })
+  const unfoldedHost = Boolean(hostKey && store.collapsedGroups.has(hostKey))
+  if (hostKey && unfoldedHost) {
+    store.toggleCollapsedGroup(hostKey)
   }
   let retries = defer ? 1 : 0
   let sought = false
-  let seekDeadline: number | null = unfolding ? performance.now() + READY_DEADLINE_MS : null
+  let seekDeadline: number | null =
+    unfolding || unfoldedHost ? performance.now() + READY_DEADLINE_MS : null
   const step = (): void => {
     frame = null
     if (cancelled || !isCurrent()) {
@@ -167,6 +165,11 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
 export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: string): boolean {
   const state = useAppStore.getState()
   const hidesPaused = state.botSidebarView.hidePausedBots && !isBotPin(sidebarKey)
+  const visibleHostIds = readEffectiveBotsVisibleHostIds({
+    state,
+    statuses: readRuntimeStatuses(),
+    isShared: isSharedBotHost
+  })
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
@@ -184,7 +187,7 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey: str
       entry.homeWorkspaceKey !== undefined &&
       getWorkspaceMarkerWindowKey(entry.homeWorkspaceKey, entry.hostId) !== null
     ) &&
-    botSidebarHostShown(entry.hostId, state.botsVisibleHostIds, isSharedBotHost) &&
+    botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost) &&
     !sidebarSearchHasQuery
   )
 }
