@@ -12,6 +12,7 @@ export const PHONE_CHAT_METHODS: ReadonlySet<string> = new Set([
   'bots.avatar.read',
   'bots.chatTree',
   'bots.chat.open',
+  'bots.teamShares.levelsSeen',
   'bots.session.start',
   // Reading a chat.
   'agentSession.subscribe',

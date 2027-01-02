@@ -11,7 +11,7 @@ import {
 } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-entry'
 import type { OrchestrationReaderRequest } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-protocol'
 import type { SessionDispatches } from '../../runtime/orchestration/db/remote-owned/remote-session-workers'
-import { matesComputer, rig, saveTeam, team } from './team-member-rig.test-support'
+import { matesComputer, rig, saveTeam, setLevel, team } from './team-member-rig.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { B, O } from './teammate-tabs.test-support'
 
@@ -23,17 +23,17 @@ afterEach(() => {
 
 it('reads the workers of the bot’s chats alone, and a Member of the chats they see', async () => {
   const r = await rig()
-  await saveTeam(r, team('admin'))
+  await saveTeam(r, team('member'))
   const mate = await matesComputer(r)
   // The records are read on another thread, which tests don't build: here a call let through ends at it.
   vi.spyOn(orchestrationReader(), 'read').mockRejectedValue(new Error('let through'))
   const letThrough = { ok: false, error: { message: 'let through' } }
   const notFound = { ok: false, error: { code: 'not_found' } }
-  for (const [saved, ofTheOwnersChat] of [
-    [team('admin'), letThrough],
-    [team('member'), notFound]
+  for (const [level, ofTheOwnersChat] of [
+    ['admin', letThrough],
+    ['member', notFound]
   ] as const) {
-    await saveTeam(r, saved)
+    await setLevel(r, level)
     const workersOf = (session: string) => mate.call('orchestration.sessionWorkers', { session })
     expect(await workersOf(B)).toMatchObject(letThrough)
     expect(await workersOf(O)).toMatchObject(ofTheOwnersChat)

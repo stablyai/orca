@@ -43,8 +43,8 @@ const AddedByField = lazyZodSchema(() =>
     .catch(undefined)
 )
 
-/** On somebody saved without a level: who has seen the card about levels. */
-const LevelsSeenField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
+/** On somebody saved without a level: the owner has seen the card about levels. */
+const OwnerSawLevelsField = lazyZodSchema(() => z.literal(true).optional().catch(undefined))
 
 // shareId is minted on Add and kept when the invite resolves, so the cloud's row and a teammate's
 // accept name the same share throughout.
@@ -59,10 +59,11 @@ const BotShareRowSchema = lazyZodSchema(() =>
       level: BotShareLevelField,
       addedAt: z.number(),
       addedBy: AddedByField,
-      /** The owner has. */
-      levelsSeen: LevelsSeenField,
-      /** Where they stand with it themselves; `joinedSince`: they took the bot after levels came. */
-      levelsKnown: lazyZodSchema(() => z.enum(['seen', 'joinedSince']).optional().catch(undefined)),
+      ownerSawLevels: OwnerSawLevelsField,
+      /** On one saved without a level: they saw their card, or took the bot only after levels came. */
+      personLevels: lazyZodSchema(() =>
+        z.enum(['seen', 'joinedSince']).optional().catch(undefined)
+      ),
       /** It became an account's before its invite email went out, so Resend may still send it; an
        *  older host's entry never says. */
       unemailed: z.literal(true).optional().catch(undefined),
@@ -87,7 +88,7 @@ const BotShareRowSchema = lazyZodSchema(() =>
       level: BotShareLevelField,
       addedAt: z.number(),
       addedBy: AddedByField,
-      levelsSeen: LevelsSeenField,
+      ownerSawLevels: OwnerSawLevelsField,
       /** When its invite email last went out; absent while none has (its hourly limit, signed out). */
       emailedAt: z.number().optional()
     })
@@ -254,7 +255,7 @@ const isFromBeforeLevels = (share: BotShare): boolean =>
 /** What the owner knows of levels by this list: nothing yet, or they have seen the card about them;
  *  absent where it is about nobody. */
 export function botLevelsNews(shares: readonly BotShare[] = []): 'new' | 'seen' | undefined {
-  if (shares.some((share) => share.levelsSeen)) {
+  if (shares.some((share) => share.ownerSawLevels)) {
     return 'seen'
   }
   return shares.some(
@@ -266,11 +267,18 @@ export function botLevelsNews(shares: readonly BotShare[] = []): 'new' | 'seen' 
 
 /** The same for one person the bot is shared with. */
 export function personLevelsNews(share: BotAccountShare | undefined): 'new' | 'seen' | undefined {
-  if (!share || !isFromBeforeLevels(share) || share.levelsKnown === 'joinedSince') {
+  if (!share || !isFromBeforeLevels(share) || share.personLevels === 'joinedSince') {
     return undefined
   }
-  return share.levelsKnown ?? 'new'
+  return share.personLevels ?? 'new'
 }
+
+/** What the viewer of a listed bot knows of levels, as its owner or as somebody it is shared with. */
+export const viewerLevelsNews = (bot: {
+  shares?: readonly BotShare[]
+  shareViewer?: { levelsNews?: 'new' | 'seen' }
+}): 'new' | 'seen' | undefined =>
+  bot.shareViewer ? bot.shareViewer.levelsNews : botLevelsNews(bot.shares)
 
 /** The list once its owner, or the person of `accountId`, has seen the card about levels. */
 export const withBotLevelsSeen = (shares: readonly BotShare[], accountId?: string): BotShare[] =>
@@ -278,9 +286,9 @@ export const withBotLevelsSeen = (shares: readonly BotShare[], accountId?: strin
     !isFromBeforeLevels(share)
       ? share
       : accountId === undefined
-        ? { ...share, levelsSeen: true }
+        ? { ...share, ownerSawLevels: true }
         : share.kind === 'account' && share.accountId === accountId
-          ? { ...share, levelsKnown: 'seen' }
+          ? { ...share, personLevels: 'seen' }
           : share
   )
 
@@ -357,7 +365,7 @@ export function withBotShareResolved(
     ...(share.level ? { level: share.level } : {}),
     addedAt: share.addedAt,
     ...(share.addedBy ? { addedBy: share.addedBy } : {}),
-    ...(share.levelsSeen ? { levelsSeen: true } : {}),
+    ...(share.ownerSawLevels ? { ownerSawLevels: true } : {}),
     ...(botShareUnemailed(share) ? { unemailed: true } : {}),
     ...(theirs?.homeSessionId
       ? {
@@ -435,7 +443,7 @@ export function withBotShareAnswer(
   const answered: BotShare = {
     ...share,
     [field]: at,
-    ...(known ? { levelsKnown: 'joinedSince' } : {})
+    ...(known ? { personLevels: 'joinedSince' } : {})
   }
   return shares.map((entry) => (entry === share ? answered : entry))
 }

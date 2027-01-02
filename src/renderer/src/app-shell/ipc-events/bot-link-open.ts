@@ -97,17 +97,23 @@ function botLinkHostAnswers(): BotLinkHostAnswer<Bot, ExecutionHostId>[] {
   ]
 }
 
-export const fetchBotHomeFolders = (bot: Bot): Promise<void> =>
-  useAppStore
-    .getState()
-    .fetchFolderWorkspaces({ runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)) })
+export const fetchBotHomeFolders = (bot: Bot, throwOnError = false): Promise<void> =>
+  useAppStore.getState().fetchFolderWorkspaces({
+    runtimeEnvironmentId: runtimeTargetEnvironmentId(botTarget(bot)),
+    throwOnError
+  })
 
-/** The chat a server bot's home linked to the thread, read fresh from the server's folders. */
+/** The chat a server bot's home linked to the thread, read fresh from the server's folders; undefined
+ *  when they couldn't be read. */
 async function serverThreadSession(
   bot: Bot,
   conversation: LinkConversation
-): Promise<string | null> {
-  await fetchBotHomeFolders(bot)
+): Promise<string | null | undefined> {
+  try {
+    await fetchBotHomeFolders(bot, true)
+  } catch {
+    return undefined
+  }
   const home = selectFolderWorkspaces(useAppStore.getState()).find((w) => isHome(w, [bot]))
   return (
     home?.externalConversations?.find(
@@ -178,6 +184,10 @@ async function resolveBotLinkHome(
         hostId === LOCAL_EXECUTION_HOST_ID ? null : await serverThreadSession(bot, conversation)
       if (signal.aborted || !currentPairing()) {
         return 'cancelled'
+      }
+      if (sessionId === undefined) {
+        sayUnreachable([hostId])
+        return 'failed'
       }
       if (!sessionId) {
         if (bot.shareViewer?.role === 'member') {

@@ -12,7 +12,7 @@ const VIOLET = 'from-violet-100 to-violet-300 text-violet-900'
 
 type PictureRow = { initial: string; tone: string; name: string; level: string }
 
-/** A small piece of the People list with made-up people, so it is nobody's real list. */
+/** Made-up people, so it is nobody's real list. */
 function PeoplePicture({
   rows,
   choosable
@@ -49,8 +49,7 @@ function PeoplePicture({
   )
 }
 
-/** Says once that shared bots have levels now. `onChoose`: for the owner, who picks them; without it,
- *  for a Member. */
+/** `onChoose`: the owner's card; without it, a Member's. */
 export function SharedBotsCard({
   onChoose,
   onDismiss

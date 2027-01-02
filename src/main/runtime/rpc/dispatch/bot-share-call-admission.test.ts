@@ -702,6 +702,7 @@ describe('the share guard', () => {
         'bots.plugin.state',
         'bots.roster',
         'bots.session.start',
+        'bots.teamShares.levelsSeen',
         'bots.wishes.decide',
         'bots.wishes.list',
         'bots.wishes.say',

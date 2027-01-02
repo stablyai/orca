@@ -1,9 +1,8 @@
-// The phone's one-time line about levels, for a Member who had a shared bot before them. As the
-// desktop's card: kept here and with each bot, and none for who owns such a bot.
+// As the desktop's card about levels: seen once, here or there, and never for who owns such a bot.
 import { createContext, useSyncExternalStore } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { z } from 'zod'
-import { botLevelsNews } from '#shared/bots/sharing/bot-team-shares'
+import { viewerLevelsNews } from '#shared/bots/sharing/bot-team-shares'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -54,9 +53,10 @@ export function useSharedBotsNotice(
   )
   const about = !closed && bot?.shareViewer?.levelsNews === 'new'
   const listed = [...useAllListedHostBots(about).values()].flat()
-  const elsewhere = listed.some(({ shareViewer, shares }) =>
-    shareViewer ? shareViewer.levelsNews === 'seen' : botLevelsNews(shares) !== undefined
-  )
+  const elsewhere = listed.some((other) => {
+    const news = viewerLevelsNews(other)
+    return other.shareViewer ? news === 'seen' : news !== undefined
+  })
   if (!about || elsewhere || !client) {
     return null
   }

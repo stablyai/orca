@@ -1,8 +1,11 @@
 import { useEffect, type RefObject } from 'react'
 import { setNotificationCardLayoutVar } from './notification-card-layout-vars'
+import { NOTIFICATION_CARD_STACK_BOTTOM } from './notification-card-stack-height'
 
-/** How far a message box at the window's bottom reaches up, for a card that must not cover it. */
-export const CHAT_COMPOSER_TOP_VAR = '--chat-composer-top'
+/** How far a message box at the window's bottom reaches up. */
+const CHAT_COMPOSER_TOP_VAR = '--chat-composer-top'
+/** The bottom margin of a card in the stack that must not cover the message box. */
+export const ABOVE_CHAT_COMPOSER = `max(0px, calc(var(${CHAT_COMPOSER_TOP_VAR}, 0px) + 0.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM}))`
 
 /** Higher up, a box belongs to a split above, where no card reaches. */
 const BOTTOM_ZONE_PX = 120

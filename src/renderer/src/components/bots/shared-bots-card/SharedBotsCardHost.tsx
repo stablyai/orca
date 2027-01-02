@@ -1,17 +1,17 @@
-// The one-time card about levels: for the owner of bots that others had before them, and for a Member
-// who had one. Who is both gets the owner's alone.
+// Who owns bots that others had before levels, and is also a Member of one, gets the owner's card alone.
 import { Suspense, useEffect, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { botHostHas } from '@/lib/bot-host-status'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import { CHAT_COMPOSER_TOP_VAR } from '@/lib/notifications/chat-composer-clearance'
+import { ABOVE_CHAT_COMPOSER } from '@/lib/notifications/chat-composer-clearance'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
-import { NOTIFICATION_CARD_STACK_BOTTOM } from '@/lib/notifications/notification-card-stack-height'
+import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '#shared/bot-types'
+import { BOTS_SHARE_LEVELS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { botLevelsNews } from '#shared/bots/sharing/bot-team-shares'
+import { viewerLevelsNews } from '#shared/bots/sharing/bot-team-shares'
 import { useBotShareLevels } from '../team-share/BotTeamShareLevels'
 import { markBotLevelsSeen } from '../team-share/bot-team-share-rpc'
 
@@ -38,16 +38,15 @@ function saveSeen(): void {
   }
 }
 
-/** What this person knows of levels by one bot: as its owner, or as somebody it is shared with. */
-const newsOf = (bot: Bot) =>
-  bot.shareViewer ? bot.shareViewer.levelsNews : botLevelsNews(bot.shares)
-
 /** Shows when one of these bots is opened, above its message box; once for all of them. */
 export function SharedBotsCardHost(): React.JSX.Element | null {
   const [seen, setSeen] = useState(readSeen)
   const bots = useBots(!seen)
-  const news = bots.map((bot) => ({ bot, own: !bot.shareViewer, news: newsOf(bot) }))
-  const owns = news.some((entry) => entry.own && entry.news)
+  const news = bots.map((bot) => ({ bot, own: !bot.shareViewer, news: viewerLevelsNews(bot) }))
+  // An older host of theirs can't show its card, so it keeps none of theirs away.
+  const owns = news.some(
+    ({ bot, own, news }) => own && news && botHostHas(bot.hostId, BOTS_SHARE_LEVELS_CAPABILITY)
+  )
   // Closed on another device: this one keeps it, as that bot may be gone later.
   const seenElsewhere = news.some((entry) => entry.own === owns && entry.news === 'seen')
   useEffect(() => {
@@ -61,8 +60,10 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   const open = useBotForWorkspace(workspaceId, hostId)
   const levels = useBotShareLevels({ hostId: open?.hostId ?? LOCAL_EXECUTION_HOST_ID })
   const ownOpen = open !== null && !open.shareViewer
-  const about = open !== null && ownOpen === owns && newsOf(open) === 'new'
-  const due = !seen && !seenElsewhere && onPage && about && (levels || !ownOpen)
+  const about = open !== null && ownOpen === owns && viewerLevelsNews(open) === 'new'
+  // Off, the host takes no mark.
+  const sharing = useTeamSharingOffered()
+  const due = sharing && !seen && !seenElsewhere && onPage && about && (levels || !ownOpen)
   if (!useCornerCardTurn('shared-bots', due)) {
     return null
   }
@@ -79,11 +80,7 @@ export function SharedBotsCardHost(): React.JSX.Element | null {
   }
   return (
     <Suspense fallback={null}>
-      <div
-        style={{
-          marginBottom: `max(0px, calc(var(${CHAT_COMPOSER_TOP_VAR}, 0px) + 0.5rem - ${NOTIFICATION_CARD_STACK_BOTTOM}))`
-        }}
-      >
+      <div style={{ marginBottom: ABOVE_CHAT_COMPOSER }}>
         <SharedBotsCard
           onDismiss={close}
           onChoose={
