@@ -17,6 +17,7 @@ import {
   CLEARED_HOSTED_REVIEW_LINK_UPDATES,
   HOSTED_REVIEW_LINK_KEYS,
   canonicalHostedReviewBranchIdentity,
+  hasHostedReviewLink,
   type HostedReviewLinkKey
 } from '#shared/worktree/hosted-review/hosted-review-links'
 import { deleteDetachedOwners, moveDetachedOwners } from './detached-hosted-review-owners'
@@ -42,12 +43,8 @@ export const hostedReviewLinkClearTombstonesByCopy = new Map<
 >()
 export const hostedReviewLinkWorktreeIdAliases = new Map<string, string>()
 
-export function hasHostedReviewLinks(worktree: Worktree): boolean {
-  return HOSTED_REVIEW_LINK_KEYS.some((key) => worktree[key] != null)
-}
-
 export function hasBranchScopedHostedReviewContext(worktree: Worktree): boolean {
-  return hasHostedReviewLinks(worktree) || worktree.pushTarget !== undefined
+  return hasHostedReviewLink(worktree) || worktree.pushTarget !== undefined
 }
 
 export function hasHostedReviewLinkUpdates(updates: Partial<WorktreeMeta>): boolean {
