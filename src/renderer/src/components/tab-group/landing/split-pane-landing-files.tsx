@@ -17,11 +17,13 @@ const MAX_FILE_RESULTS = 8
 
 /** Go to File's search, shown only once the user types; recent files stay in Go to File. */
 export function LandingFileResults({
+  groupId,
   worktreeId,
   worktreePath,
   query,
   onResultsChange
 }: {
+  groupId: string
   worktreeId: string
   worktreePath: string
   query: string
@@ -69,18 +71,30 @@ export function LandingFileResults({
             value={`file:${path}`}
             selection="palette"
             onSelect={() => {
-              void openQuickOpenFile(path, worktreeId, worktreePath, target, deferredQuery).catch(
-                (error: unknown) => toast.error(errorMessage(error))
-              )
+              // Why: the file check is async, so name this pane instead of whichever has focus later.
+              void openQuickOpenFile(
+                path,
+                worktreeId,
+                worktreePath,
+                target,
+                deferredQuery,
+                undefined,
+                {
+                  targetGroupId: groupId
+                }
+              ).catch((error: unknown) => toast.error(errorMessage(error)))
             }}
           >
-            <FileTypeIcon filePath={path} className="size-4 text-muted-foreground" />
-            <span className="min-w-0 max-w-full shrink-0 truncate">{filename}</span>
-            {directory ? (
-              <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
-                {directory}
-              </span>
-            ) : null}
+            <FileTypeIcon filePath={path} className="size-4 shrink-0 text-muted-foreground" />
+            {/* The filename's cap excludes the icon; the directory truncates first. */}
+            <span className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="min-w-0 max-w-full shrink-0 truncate">{filename}</span>
+              {directory ? (
+                <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground">
+                  {directory}
+                </span>
+              ) : null}
+            </span>
           </CommandItem>
         )
       })}

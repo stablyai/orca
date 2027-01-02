@@ -3,10 +3,10 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** A bot's row in the list: its entry key, its home, and the computer it runs on. */
-export type BotsCycleOwner = { entryKey: string; homeId: string; hostId: ExecutionHostId }
+type BotsCycleOwner = { entryKey: string; homeId: string; hostId: ExecutionHostId }
 
 /** One row the shortcut steps through: a bot's own row, which opens its home. */
-export type BotsCycleRow<O extends BotsCycleOwner = BotsCycleOwner> = {
+type BotsCycleRow<O extends BotsCycleOwner = BotsCycleOwner> = {
   owner: O
   worktreeId: string
   executionHostId: ExecutionHostId

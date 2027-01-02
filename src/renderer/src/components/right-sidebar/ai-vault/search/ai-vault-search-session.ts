@@ -19,11 +19,12 @@ export function aiVaultSearchHitToSession(
     sessionId: hit.sessionId,
     title: hit.title,
     cwd: hit.cwd,
+    ...(hit.movedTo === undefined ? {} : { movedTo: hit.movedTo }),
     branch: hit.branch,
     model: null,
     filePath,
     codexHome: hit.source.codexHome ?? null,
-    createdAt: null,
+    createdAt: hit.createdAt ?? null,
     updatedAt: hit.updatedAt,
     modifiedAt: timestamp,
     messageCount: hit.messageCount,
@@ -43,7 +44,7 @@ export function aiVaultSearchHitToSession(
 }
 
 /** Hits carry no turns and remote hosts cannot reparse a first prompt, so borrow the scanned row's preview. */
-export function withAiVaultHistoryPreviews(
+function withAiVaultHistoryPreviews(
   hitSessions: AiVaultSession[],
   history: readonly AiVaultSession[]
 ): AiVaultSession[] {
@@ -63,6 +64,10 @@ export function withAiVaultHistoryPreviews(
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
           subagentSource: row.subagentSource ?? hitSession.subagentSource,
+          // The index doesn't know where the chat last ran.
+          ...(row.latestCwd && hitSession.updatedAt === row.updatedAt
+            ? { latestCwd: row.latestCwd }
+            : {}),
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
             : {})

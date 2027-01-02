@@ -1,6 +1,6 @@
-import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
+import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
-import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import { compareDirEntries } from '#shared/file-listing/file-name-sort'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
@@ -24,6 +24,8 @@ export type TreeNode = {
   folder?: string
   /** Folders folded into this row, outermost first; actions target the last one. */
   folderChain?: readonly string[]
+  /** Open, and its first listing is still on the way. */
+  loading?: boolean
 }
 
 export type ToggleDirectory = (relativePath: string, folderChain?: readonly string[]) => void
@@ -40,12 +42,12 @@ export type DirectoryState = {
 
 export type DirectoryCache = Record<string, DirectoryState | undefined>
 
-type InlineStatusNode = {
+type FolderErrorNode = {
   id: string
   relativePath: string
   depth: number
-  kind: 'loading' | 'error'
-  message?: string
+  kind: 'error'
+  message: string
 }
 
 /** Ends a part-loaded folder with "Show more". */
@@ -78,7 +80,7 @@ export type ContentHitNode = {
 
 export type FileExplorerRow =
   | TreeNode
-  | InlineStatusNode
+  | FolderErrorNode
   | FolderPagingNode
   | SectionNode
   | ContentHitNode
@@ -137,7 +139,7 @@ export function nextCompactFolderPaths(
 }
 
 export function visibleDirectoryEntries(entries: readonly MobileDirEntry[]): MobileDirEntry[] {
-  return entries.filter(shouldIncludeMobileFileExplorerEntry).sort(compareDirectoryEntries)
+  return entries.filter(shouldIncludeMobileFileExplorerEntry).sort(compareDirEntries)
 }
 
 function visitDirectory(
@@ -168,12 +170,7 @@ function visitDirectory(
     }
     const childState = getDirectoryCacheState(cache, tail)
     if (childState?.loading || (chain && !childState)) {
-      rows.push({
-        id: `loading:${tail}`,
-        relativePath: tail,
-        depth: depth + 1,
-        kind: 'loading'
-      })
+      node.loading = true
     } else if (childState?.error) {
       rows.push({
         id: `error:${tail}`,
@@ -262,13 +259,6 @@ function toTreeNode(
     isSymlink: entry.isSymlink,
     ...(total !== undefined && total > DIRECTORY_PAGE_SIZE ? { entryCount: total } : {})
   }
-}
-
-function compareDirectoryEntries(a: MobileDirEntry, b: MobileDirEntry): number {
-  if (a.isDirectory !== b.isDirectory) {
-    return a.isDirectory ? -1 : 1
-  }
-  return compareFileNames(a.name, b.name)
 }
 
 export function shouldIncludeMobileFileExplorerEntry(entry: MobileDirEntry): boolean {

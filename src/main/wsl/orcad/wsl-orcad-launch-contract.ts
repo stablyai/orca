@@ -8,7 +8,7 @@ import type {
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
+import type { InstallLockWait } from '../../managed-server/install/install-lock/remote-install-lock'
 import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
@@ -43,6 +43,8 @@ export type WslOrcadLaunch =
       distro: string
       /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
+      /** `reason` quotes this error. */
+      quotedError?: Error
     } & WslHostDeferredUpdate)
 
 export type WslOrcadDeployOptions = {

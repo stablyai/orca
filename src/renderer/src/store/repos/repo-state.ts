@@ -43,6 +43,10 @@ export type FolderWorkspaceDeleteOptions = {
   executionHostId?: ExecutionHostId
   /** Retry after the Archive script failed, removing the folder anyway. */
   allowFailedArchiveHook?: boolean
+  /** Orca's own clean-up: nobody is there to delete again. */
+  automatic?: true
+  /** The group this delete is part of; its host refuses if any workspace of the group must stay. */
+  deletingGroupId?: string
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
   /** Unsaved texts the user confirmed discarding; the removal then closes them. */
@@ -51,6 +55,8 @@ export type FolderWorkspaceDeleteOptions = {
   threadDelete?: {
     blocked: () => Promise<boolean>
     stillValid: () => boolean
+    /** Skip-confirm deletes never discard unsent chat drafts that arrive after the final check. */
+    preserveUnsentChatDrafts?: boolean
   }
 }
 export const ERROR_TOAST_DURATION = 60_000

@@ -12,16 +12,18 @@ import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ShimmerText } from '../../components/text/ShimmerText'
 import {
   createdWorkspaceWarning,
-  hostNewWorktreeSessionRoute
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
 } from '../../host-new-worktree-session-route'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
-import { MobileNativeChatControlSwap } from '../../session/native-chat/input/mobile-native-chat-control-swap'
+import { ControlSwap } from '../../components/motion/ControlSwap'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useUiTheme } from '../../ui/theme/ui-theme'
+import { describeCreateError, newerHostFeature } from '../creation/create-error-words'
 import { dismissSentWorkspace, type SentWorkspace } from './sent-workspaces'
 
 const { toastIn, toastOut } = MOTION_ROLES
@@ -76,7 +78,7 @@ export function useSentWorkspaceSheet(
         {(shown) => (
           <>
             <View style={styles.header}>
-              <SheetHeader title={t('newWorkspace.sent.title', 'New workspaces')} />
+              <SheetHeader title={sheetTitle(t, shown)} />
             </View>
             <ListGroup separatorInset={LIST_LEADING_INSET}>
               {/* Last sent first. */}
@@ -126,19 +128,35 @@ export function useSentWorkspaceSheet(
   }
 }
 
-function readyHref({ hostId, executionHost, state }: SentWorkspace): string | null {
+function readyHref({ hostId, executionHost, state, thread }: SentWorkspace): string | null {
   return state.kind === 'ready'
     ? workspaceRouteHref(
-        hostNewWorktreeSessionRoute(
-          hostId,
-          state.worktreeId,
-          state.name,
-          createdWorkspaceWarning(state.warning)
-        ),
+        thread
+          ? startedThreadSessionRoute(hostId, state)
+          : hostNewWorktreeSessionRoute(
+              hostId,
+              state.worktreeId,
+              state.name,
+              createdWorkspaceWarning(state.warning)
+            ),
         executionHost
       )
     : null
 }
+
+function sheetTitle(t: Translate, sent: readonly SentWorkspace[]): string {
+  const chats = sent.filter(({ thread }) => thread).length
+  return chats === 0
+    ? t('newWorkspace.sent.title', 'New workspaces')
+    : chats === sent.length
+      ? t('newWorkspace.sent.titleChats', 'New chats')
+      : t('newWorkspace.sent.titleMixed', 'New workspaces and chats')
+}
+
+const creatingWords = (t: Translate, { thread }: SentWorkspace) =>
+  thread
+    ? t('bots.groups.starting', 'Starting…')
+    : t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
 
 /** What was sent leads, so the row is known by it until the workspace has its name. */
 function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: string } {
@@ -147,28 +165,40 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
   const place = joined(sent.project, sent.computer)
   const task = sent.task?.trim().split('\n')[0]
   if (state.kind === 'creating') {
-    const creating = t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
+    const creating = creatingWords(t, sent)
     return task
       ? { title: task, detail: joined(creating, place) }
       : { title: creating, detail: place }
   }
   if (state.kind === 'ready') {
+    // Several chats can be in one workspace, so each keeps what was sent.
+    const chat = sent.thread && task
+    const where = chat ? state.name : undefined
     return {
-      title: state.name,
-      detail: state.warning || joined(t('newWorkspace.sent.ready', 'Ready'), place)
+      title: chat || state.name,
+      detail: state.warning
+        ? joined(where, state.warning)
+        : joined(t('newWorkspace.sent.ready', 'Ready'), where, place)
     }
   }
-  const failed = failedWords(t, state.uncertain)
+  const failed = failedWords(t, sent, state.uncertain)
+  const why =
+    state.message &&
+    (newerHostFeature(state.message, t) ?? describeCreateError(state.message, t).message)
   // Several can fail, so each says which it was.
   return task
-    ? { title: task, detail: joined(failed, state.message || place) }
-    : { title: failed, detail: joined(state.message, place) }
+    ? { title: task, detail: joined(failed, why || place) }
+    : { title: failed, detail: joined(why, place) }
 }
 
-const failedWords = (t: Translate, uncertain: boolean) =>
-  uncertain
-    ? t('newWorkspace.sent.unconfirmed', 'Couldn’t confirm the workspace')
-    : t('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+const failedWords = (t: Translate, { thread }: SentWorkspace, uncertain: boolean) =>
+  thread
+    ? uncertain
+      ? t('newWorkspace.sent.unconfirmedStart', 'Couldn’t confirm it started')
+      : t('bots.chatStartFailed', 'Couldn’t start the chat')
+    : uncertain
+      ? t('newWorkspace.sent.unconfirmed', 'Couldn’t confirm the workspace')
+      : t('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
 
 /** One line for them all: what needs you first, then what is still being made. */
 function pillWords(
@@ -183,8 +213,8 @@ function pillWords(
       state.kind === 'ready'
         ? state.name
         : state.kind === 'failed'
-          ? failedWords(t, state.uncertain)
-          : t('hostScreen.hostPendingCreationRow.creatingWorkspace', 'Creating workspace…')
+          ? failedWords(t, only, state.uncertain)
+          : creatingWords(t, only)
     return { kind: state.kind, label, spoken: `${title}. ${detail}` }
   }
   // Several from here on, so only what needs attention can be one.
@@ -192,6 +222,28 @@ function pillWords(
   const count = (kind: StateKind) => sent.filter(({ state }) => state.kind === kind).length
   const failed = count('failed')
   const ready = count('ready')
+  if (sent.some(({ thread }) => thread)) {
+    return failed > 0
+      ? say(
+          'failed',
+          failed === 1
+            ? t('newWorkspace.sent.severalNeedAttention_one', '{{count}} needs attention', {
+                count: failed
+              })
+            : t('newWorkspace.sent.severalNeedAttention_other', '{{count}} need attention', {
+                count: failed
+              })
+        )
+      : say(
+          ready === sent.length ? 'ready' : 'creating',
+          ready > 0
+            ? t('newWorkspace.sent.readyOf', '{{ready}} of {{total}} ready', {
+                ready,
+                total: sent.length
+              })
+            : t('bots.groups.starting', 'Starting…')
+        )
+  }
   if (failed > 0) {
     return say(
       'failed',
@@ -338,7 +390,7 @@ function StateMark({ kind }: { kind: StateKind }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.indicator}>
-      <MobileNativeChatControlSwap swapKey={kind} icon>
+      <ControlSwap swapKey={kind} icon>
         {kind === 'failed' ? (
           <TriangleAlert size={18} color={colors.statusRed} strokeWidth={2} />
         ) : (
@@ -349,7 +401,7 @@ function StateMark({ kind }: { kind: StateKind }) {
             ) : null}
           </View>
         )}
-      </MobileNativeChatControlSwap>
+      </ControlSwap>
     </View>
   )
 }

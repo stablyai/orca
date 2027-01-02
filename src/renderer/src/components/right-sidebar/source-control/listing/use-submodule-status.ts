@@ -24,14 +24,14 @@ import {
   type SubmoduleStatusState
 } from './submodule-expansion'
 
-export type UseSourceControlSubmoduleStatusInput = {
+type UseSourceControlSubmoduleStatusInput = {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
   activeRepoTarget: RuntimeClientTarget | null
   entries: readonly GitStatusEntry[]
 }
 
-export type UseSourceControlSubmoduleStatusResult = {
+type UseSourceControlSubmoduleStatusResult = {
   expandedSubmoduleKeys: Set<string>
   submoduleStatusByKey: Record<string, SubmoduleStatusState>
   toggleSubmodule: (entry: Pick<GitStatusEntry, 'area' | 'path'>) => void

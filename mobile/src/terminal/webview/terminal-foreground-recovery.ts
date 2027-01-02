@@ -78,6 +78,9 @@ export function recoverActiveTerminalAfterForeground({
 }: TerminalForegroundRecoveryOptions): TerminalForegroundRecoveryOutcome {
   // A blanked WebView needs a snapshot: a resume would only append to it.
   terminalResume.forget()
+  for (const mountedHandle of terminalRefs.current.keys()) {
+    terminalResume.documentReloaded(mountedHandle)
+  }
   if (connStateRef.current !== 'connected') {
     return 'deferred'
   }

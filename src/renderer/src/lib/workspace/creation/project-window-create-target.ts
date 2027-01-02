@@ -23,7 +23,7 @@ import {
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type ScopedWindowComposerModalData = {
+type ScopedWindowComposerModalData = {
   initialRepoId?: string
   initialProjectGroupId?: string
   initialWorkspaceTarget?: ReturnType<

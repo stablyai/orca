@@ -1,6 +1,9 @@
+import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
+import { isBackendOutcomeUnknown, orLostAnswer } from '#shared/backend/backend-document-ipc'
 import type * as Owner from '../../../shared/backend/desktop-core-owner-switch'
 import type * as AppWindowRouting from '../../window/app-window-routing'
 import { EventEmitter } from 'node:events'
+import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const {
@@ -45,7 +48,21 @@ vi.mock('../../window/app-window-routing', async (importOriginal) => ({
   sendToAllFullWindows
 }))
 
+const pasteboard = vi.hoisted(() => ({ text: '', count: 0 }))
+vi.mock('../../emulator/simulator-host-clipboard', () => ({
+  readHostChangeCount: async () => pasteboard.count
+}))
+vi.mock('../../startup/linux-display/current-linux-wayland-session', () => ({
+  isCurrentLinuxWaylandSession: () => false
+}))
+
 vi.mock('electron', () => ({
+  clipboard: {
+    writeText(text: string) {
+      pasteboard.text = text
+      pasteboard.count++
+    }
+  },
   ipcRenderer: {
     on: (channel: string, listener: (...args: unknown[]) => void) => {
       ipcRendererListeners.set(channel, listener)
@@ -95,15 +112,18 @@ import { registerAppWindow, resetAppWindowRegistryForTests } from '../../window/
 import { createBackendCoreIpcForwarder } from './backend-core-ipc-forwarding'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
 
-function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame?: object }) {
+function createFakeSender(
+  id: number,
+  options?: { destroyed?: boolean; mainFrame?: object; registered?: boolean; type?: string }
+) {
   const emitter = new EventEmitter()
   const mainFrame = options?.mainFrame ?? { id: `main-${id}` }
   let destroyed = options?.destroyed ?? false
-  return {
+  const sender = {
     id,
     mainFrame,
     isDestroyed: () => destroyed,
-    getType: () => 'window',
+    getType: () => options?.type ?? 'window',
     getURL: () => 'file:///app/index.html',
     send: vi.fn(),
     on: emitter.on.bind(emitter),
@@ -115,6 +135,20 @@ function createFakeSender(id: number, options?: { destroyed?: boolean; mainFrame
       emitter.emit('destroyed')
     }
   }
+  if (options?.registered !== false) {
+    const win = Object.assign(new EventEmitter(), {
+      id,
+      isDestroyed: () => destroyed,
+      webContents: sender
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry reads only id, isDestroyed, once, and webContents.
+    registerAppWindow(win as unknown as BrowserWindow, {
+      kind: 'workspace',
+      restore: 'none',
+      windowKey: `win-${id}`
+    })
+  }
+  return sender
 }
 
 describe('backend core IPC forwarding and host', () => {
@@ -169,12 +203,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of [
-      'skills:list',
-      'plugins:list',
-      'sharedBotHosts:list',
-      'agentStatus:unknownChannel'
-    ]) {
+    for (const forbidden of ['skills:list', 'agentStatus:unknownChannel']) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -188,7 +217,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:changed',
+        channel: 'sharedBotHosts:unknownChannel',
         args: []
       }).success
     ).toBe(false)
@@ -271,6 +300,60 @@ describe('backend core IPC forwarding and host', () => {
     expect(signals.get('fs:readFile')?.aborted).toBe(true)
     release.resolve()
     await expect(Promise.all(calls)).resolves.toEqual(calls.map(() => ({ ok: true })))
+    forwarder.dispose()
+  })
+
+  it('marks a lost change by a field, which a Git hook printing the same words cannot reach', async () => {
+    const replies: (() => Promise<unknown>)[] = []
+    const callRuntimeControl = vi.fn(
+      async (
+        _method: string,
+        _params: unknown,
+        _signal?: AbortSignal,
+        options?: BackendPortRpcCallOptions
+      ) => {
+        options!.dispatch!.sent = true
+        return replies.shift()!()
+      }
+    )
+    const forwarder = createBackendCoreIpcForwarder(
+      { callRuntimeControl, readRuntimeControl: callRuntimeControl },
+      { trackSender: () => {}, getBackendIncarnation: () => 'runtime' }
+    )
+    forwarder.register()
+    const sender = createFakeSender(78)
+    const call = (channel: string, args = {}) =>
+      orLostAnswer(
+        Promise.resolve(ipcHandles.get(channel)!({ sender, senderFrame: sender.mainFrame }, args))
+      )
+    const lost = () =>
+      Promise.reject(new Error('Orca disconnected. Try again after it reconnects.'))
+    for (const text of [
+      'backend_outcome_unknown',
+      'Orca restarted before it could confirm this. It may have been done.'
+    ]) {
+      const hook = { success: false, error: text }
+      replies.push(
+        () => Promise.resolve(hook),
+        () => Promise.reject(new Error(text)),
+        lost
+      )
+      await expect(call('git:commit')).resolves.toEqual(hook)
+      expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(false)
+      expect(isBackendOutcomeUnknown(await call('git:push').catch((error) => error))).toBe(true)
+    }
+    for (const channel of ['projects:setSecretBinding', 'projects:deleteSecretBinding']) {
+      replies.push(lost)
+      expect(isBackendOutcomeUnknown(await call(channel).catch((error) => error))).toBe(true)
+    }
+    // One channel both reads and changes: only the change may have been done.
+    replies.push(lost, lost)
+    await expect(call('git:continueRebase', { action: 'inspect' })).rejects.toThrow(
+      'Orca disconnected.'
+    )
+    await expect(call('git:continueRebase', { action: 'continue' })).rejects.toThrow(
+      'It may have been done.'
+    )
     forwarder.dispose()
   })
 
@@ -374,6 +457,12 @@ describe('backend core IPC forwarding and host', () => {
         senderFrame: companionSender.mainFrame
       })
     ).rejects.toThrow('full Orca window')
+    await expect(
+      ipcHandles.get('app:bunAotRuntime:remove')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
     const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
     await expect(
       accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })
@@ -408,6 +497,27 @@ describe('backend core IPC forwarding and host', () => {
     )
     expect(broadcastToWindows).not.toHaveBeenCalled()
     forwarder.dispose()
+  })
+
+  it('keeps a newer host copy queued ahead of a simulator write and reports only its own count', async () => {
+    const { publishClipboardOperation } =
+      await import('../../window/clipboard/clipboard-text-publisher')
+    const gate = Promise.withResolvers<void>()
+    pasteboard.count = 7
+    const newer = publishClipboardOperation(0, async () => {
+      await gate.promise
+      pasteboard.text = 'newer'
+      pasteboard.count++
+    })
+    const copy = (expectedChangeCount: number) =>
+      handleDesktopHostAction({ op: 'deviceClipboard', text: 'simulator', expectedChangeCount })
+    const stale = copy(7)
+    gate.resolve()
+    await newer
+    await stale
+    expect(pasteboard.text).toBe('newer')
+    expect(await copy(8)).toBe(9)
+    expect(pasteboard.text).toBe('simulator')
   })
 
   it('validates WSL sign-in links in main before calling openExternal and omits query params from warnings', async () => {

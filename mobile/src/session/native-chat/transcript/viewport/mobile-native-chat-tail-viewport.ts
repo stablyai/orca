@@ -1,5 +1,5 @@
 import type { MobileScrollTailMetrics } from './use-mobile-native-chat-tail-follow'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** What part of a list's end is on screen: how far the view's bottom sits above the content's end,
  *  and the view's height. Null until the list first scrolls. */

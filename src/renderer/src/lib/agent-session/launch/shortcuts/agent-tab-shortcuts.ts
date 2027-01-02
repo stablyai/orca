@@ -20,7 +20,7 @@ import {
   readAgentLaunchPreferencesForWorktree
 } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 
-export type BoundAgentTabAction = {
+type BoundAgentTabAction = {
   agent: TuiAgent
   actionId: AgentTabActionId
 }
@@ -83,7 +83,8 @@ export function resolveDefaultAgentForWorkspace(args: {
 
 export async function resolveDefaultAgentForWorktreeNewTab(
   getState: () => AppState,
-  worktreeId: string
+  worktreeId: string,
+  terminalOnly = false
 ): Promise<TuiAgent | null> {
   const workspace = worktreeLaunchWorkspace(worktreeId)
   const [{ detected: detectedAgentIds }, preferences] = await Promise.all([
@@ -104,7 +105,7 @@ export async function resolveDefaultAgentForWorktreeNewTab(
   return resolveDefaultAgentForNewTab({
     ...preferences,
     detectedAgentIds,
-    chatIn: { store: getState(), worktreeId }
+    ...(terminalOnly ? {} : { chatIn: { store: getState(), worktreeId } })
   })
 }
 

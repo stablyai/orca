@@ -1,10 +1,10 @@
 import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 
 // Bound runtime/project keys accumulated across long renderer sessions to recent targets.
-export const INSTALLED_AGENT_SKILL_DISCOVERY_CACHE_MAX = 256
+const INSTALLED_AGENT_SKILL_DISCOVERY_CACHE_MAX = 256
 
 // Expire focus-read caches so externally installed skills appear; match freshness inventory’s focus cooldown.
-export const INSTALLED_AGENT_SKILL_DISCOVERY_FRESH_MS = 15_000
+const INSTALLED_AGENT_SKILL_DISCOVERY_FRESH_MS = 15_000
 
 type CachedDiscovery = { result: SkillDiscoveryResult; expiresAt: number }
 

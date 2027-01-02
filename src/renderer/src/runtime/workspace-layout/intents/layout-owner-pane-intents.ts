@@ -133,7 +133,7 @@ export function takePaneCloseIntent(tabId: string, leafId: string): PaneCloseKin
 }
 
 /** Row fields only this window knows, for a tab main's frame will create. */
-export type TabRowFields = Pick<TerminalTab, 'pendingActivationSpawn'>
+type TabRowFields = Pick<TerminalTab, 'pendingActivationSpawn'>
 
 const rowFields = new Map<string, TabRowFields>()
 
@@ -248,10 +248,10 @@ export function clearCreatedTabSelectionsForWorktree(
   }
 }
 
-export type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
+type PendingCreatedTabOutcome = 'main' | 'local' | 'dropped'
 
 /** A main-first terminal tab create still in flight so immediate follow-up mutations can route to it. */
-export type PendingCreatedTab = {
+type PendingCreatedTab = {
   worktreeId: string
   tabId: string
   settled: Promise<PendingCreatedTabOutcome>

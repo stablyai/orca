@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef } from 'react'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 
 type StreamEpochTracker = {

@@ -16,7 +16,7 @@ import { errorMessage } from '#shared/errors/error-message'
 export { serializeWorkspaceCleanupRulesForHost }
 
 /** `unsupported`: a host from before automatic cleanup, which neither reports nor accepts the rules. */
-export type WorkspaceCleanupHostRules =
+type WorkspaceCleanupHostRules =
   | { state: 'loading' }
   | { state: 'unsupported' }
   | { state: 'error'; message: string }

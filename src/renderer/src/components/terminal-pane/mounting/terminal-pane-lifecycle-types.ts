@@ -21,7 +21,7 @@ import type { TerminalLinkActionRequester } from '../links/terminal-link-action-
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 import type { DetachTerminalPaneToNewTab } from '../layout/detach/terminal-pane-tab-detach'
 
-export type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
+type TerminalPaneStartup = Exclude<PtyPaneStartup, null>
 
 export type TerminalPaneIssueCommandSplit = {
   command: string
@@ -72,6 +72,7 @@ export type UseTerminalPaneLifecycleDeps = {
     (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
+  onPaneStartedRef?: React.RefObject<(paneId: number) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
   /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
   clearPaneProcessExit?: (paneId: number, ptyId?: string) => void

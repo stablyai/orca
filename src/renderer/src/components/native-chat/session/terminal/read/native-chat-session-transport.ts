@@ -28,10 +28,10 @@ function runtimeTooOldMessage(): string {
   )
 }
 
-export const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
+const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
 
 /** Label only version blocks as update requirements; transient failures need generic copy (KTD-4). */
-export function toRuntimeNativeChatErrorMessage(err: unknown): string {
+function toRuntimeNativeChatErrorMessage(err: unknown): string {
   if (isRuntimeCompatBlockError(err)) {
     return runtimeTooOldMessage()
   }

@@ -4,7 +4,7 @@ import type {
   WslMoveRowRef
 } from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMoveRefsOf } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-untaken-projects'
-import { wslBridgeProjectsLeft } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+import { wslBridgeProjectsLeft } from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 
 /**
  * Whether a project is still on the bridge besides those this check would move and those it, or this

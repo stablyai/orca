@@ -1,10 +1,9 @@
 import type { Socket } from 'node:net'
-import { encodeNdjson } from '../../../../shared/json-stream/main-process-ndjson-framer'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
+import { errorMessage } from '#shared/errors/error-message'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
   DaemonConnectionLostError,
-  DaemonCreateCanceledError,
   DaemonRequestTimeoutError,
   isTerminalAttachCanceledMessage
 } from '../../protocol/daemon-errors'
@@ -19,7 +18,8 @@ type DaemonRpcRequestOptions = {
   id: string
   type: string
   payload: unknown
-  timeoutMs: number
+  /** Null waits for the reply: only a lost connection or the caller's signal ends the request. */
+  timeoutMs: number | null
   signal?: AbortSignal
   /** Bound late-response waits after unmatched cancellation, including attach-only requests with no reply coming. */
   unmatchedCancelGraceMs: number
@@ -32,12 +32,6 @@ type DaemonRpcRequestOptions = {
 function wedgedDaemonError(requestError: Error): Error {
   return requestError instanceof DaemonRequestTimeoutError
     ? new DaemonUnresponsiveError(requestError)
-    : requestError
-}
-
-function confirmedCancel(requestError: Error): Error {
-  return requestError instanceof DaemonRequestTimeoutError
-    ? new DaemonCreateCanceledError(requestError.message)
     : requestError
 }
 
@@ -57,7 +51,9 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     type === 'createOrAttach' && payload !== null && typeof payload === 'object'
       ? {
           ...payload,
-          cancelAfterMs: Math.max(1, opts.timeoutMs + opts.unmatchedCancelGraceMs)
+          ...(opts.timeoutMs === null
+            ? {}
+            : { cancelAfterMs: Math.max(1, opts.timeoutMs + opts.unmatchedCancelGraceMs) })
         }
       : payload
   const encoded = encodeNdjson({
@@ -65,7 +61,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     type,
     ...(requestPayload !== undefined ? { payload: requestPayload } : {})
   })
-  const clientDeadlineMs = performance.now() + opts.timeoutMs
+  const clientDeadlineMs = performance.now() + (opts.timeoutMs ?? Infinity)
 
   return new Promise<T>((resolve, reject) => {
     let sent = false
@@ -73,7 +69,6 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     let settled = false
     let cancelUnmatchedGrace: (() => void) | null = null
     let cancelAnswered = false
-    let createDropped = false
     let cancelOverdue = false
     // Preserve the caller's cancellation error over a racing daemon reply; real disconnects still win.
     let cancellationError: Error | null = null
@@ -117,13 +112,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       cancelUnmatchedGrace?.()
       cancelUnmatchedGrace = startResponsiveDeadline(
         opts.unmatchedCancelGraceMs,
-        () => {
-          if (createDropped) {
-            rejectAndDrop(confirmedCancel(error))
-            return
-          }
-          rejectAndDrop(cancelAnswered ? error : wedgedDaemonError(error))
-        },
+        () => rejectAndDrop(cancelAnswered ? error : wedgedDaemonError(error)),
         { unref: true }
       )
     }
@@ -146,13 +135,12 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
           cancelAnswered = true
-          createDropped = result.canceled
           if (cancelOverdue) {
             // The daemon works, so siblings keep the connection; an attach reply may still follow this one.
             return
           }
           if (result.canceled) {
-            rejectAndDrop(confirmedCancel(error))
+            rejectAndDrop(error)
             return
           }
           awaitLateResponseThenReject(error)
@@ -173,7 +161,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         })
     }
     // A reply that arrived while this process was frozen must settle before the timeout does.
-    const cancelDeadline = startResponsiveDeadline(opts.timeoutMs, () => {
+    const onDeadline = (): void => {
       const error = createTimeoutError()
       if (typeof createSessionId === 'string') {
         cancelCreate(error)
@@ -181,7 +169,9 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         cancelInspection()
         rejectAndDrop(error)
       }
-    })
+    }
+    const cancelDeadline =
+      opts.timeoutMs === null ? () => {} : startResponsiveDeadline(opts.timeoutMs, onDeadline)
     const onAbort = (): void => {
       removeAbortListener()
       cancelInspection()
@@ -201,12 +191,10 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         clearTimers()
         reject(
           isTerminalAttachCanceledMessage(error.message)
-            ? confirmedCancel(
-                cancellationError ??
-                  (type === 'createOrAttach' && performance.now() >= clientDeadlineMs
-                    ? createTimeoutError()
-                    : error)
-              )
+            ? (cancellationError ??
+                (type === 'createOrAttach' && performance.now() >= clientDeadlineMs
+                  ? createTimeoutError()
+                  : error))
             : error
         )
       },

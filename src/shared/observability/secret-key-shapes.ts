@@ -81,12 +81,23 @@ export type SecretKeyKind = keyof typeof SHAPES | 'jwt'
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a literal
 const KINDS = Object.keys(SHAPES) as (keyof typeof SHAPES)[]
 // One group per kind, so a match says which it is.
-const ANY_KEY = `(?<![A-Za-z0-9])(?:${KINDS.map((kind) => `(${SHAPES[kind]})`).join('|')})`
-const FIND = new RegExp(ANY_KEY)
-const FIND_ALL = new RegExp(ANY_KEY, 'g')
+const ANY_KEY = `(?:${KINDS.map((kind) => `(${SHAPES[kind]})`).join('|')})`
+const FIND_ALL = new RegExp(`(?<![A-Za-z0-9])${ANY_KEY}`, 'g')
+// The last character of a written-out `\n`, `\u0022`, `\x22`, `%2F` or `%252F` is not a word the key is part of.
+// Only JSON's letters count: after any other, a backslash is more likely a Windows path's.
+export const ESCAPE =
+  '(?:\\\\(?:[bfnrt]|u[\\dA-Fa-f]{4}|x[\\dA-Fa-f]{2})|%(?:25){0,3}[\\dA-Fa-f]{2})'
+const FIND_AFTER_ESCAPE = new RegExp(`(${ESCAPE})(${ANY_KEY})`, 'g')
+// Such a key stays when more is joined on. Its match may hold the start of the next key, address, label or path,
+// and the rules that run after this list would then miss those.
+const MORE_AFTER = /^(?:[-_]*[A-Za-z0-9]|:[\\/]|\/[\w.-]+\/)/
+const MORE_INSIDE =
+  /(?:key|token|secret|pass(?:word|wd|phrase)?|pwd|bearer|authorization)(?:=|$)|-----BEGIN$|(?:(?<![A-Za-z0-9./])\/[\w.-]+|\/(?:home|Users))\//i
 
 export const holdsSecretKey = (text: string): boolean =>
-  FIND.test(text) || replaceJwts(text, () => '') !== text
+  text.search(FIND_ALL) >= 0 ||
+  text.search(FIND_AFTER_ESCAPE) >= 0 ||
+  replaceJwts(text, () => '') !== text
 
 /** The text with each whole key replaced by its kind's marker, but for those `keep` leaves. */
 export function replaceSecretKeys(
@@ -94,9 +105,17 @@ export function replaceSecretKeys(
   marker: (kind: SecretKeyKind) => string,
   keep?: (key: string, kind: SecretKeyKind) => boolean
 ): string {
-  const out = text.replace(FIND_ALL, (key: string, ...groups) => {
+  const mark = (key: string, groups: unknown[]) => {
     const kind = KINDS[groups.findIndex((group) => group !== undefined)]!
     return keep?.(key, kind) ? key : marker(kind)
+  }
+  const out = replaceJwts(
+    text.replace(FIND_ALL, (key: string, ...groups) => mark(key, groups)),
+    (key) => (keep?.(key, 'jwt') ? key : marker('jwt'))
+  )
+  // Last, so it cannot cut short a key or JWT found without it.
+  return out.replace(FIND_AFTER_ESCAPE, (match: string, escape: string, key: string, ...groups) => {
+    const after = out.slice(groups.at(-2) + match.length)
+    return MORE_AFTER.test(after) || MORE_INSIDE.test(key) ? match : escape + mark(key, groups)
   })
-  return replaceJwts(out, (key) => (keep?.(key, 'jwt') ? key : marker('jwt')))
 }

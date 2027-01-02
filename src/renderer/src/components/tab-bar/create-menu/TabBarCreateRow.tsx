@@ -77,7 +77,8 @@ export function TabBarCreateRow({
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const pointerInside = useRef(false)
   const hoverTooltip = useCreateRowHoverTooltip()
-  const { scrollerRef, scroller, attachScroller, overflow, revealIcon } = useCreateRowScroller()
+  const { scrollerRef, scroller, attachScroller, overflow, subscribeToStripResize, revealIcon } =
+    useCreateRowScroller()
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const customizeIndex = visible.length
   const active =
@@ -189,12 +190,16 @@ export function TabBarCreateRow({
             highlightedIndex={keyboardActive ? active : hoveredIndex}
             tooltipIndex={keyboardActive ? active : hoverTooltip.tooltipIndex}
             overflow={overflow}
+            subscribeToStripResize={subscribeToStripResize}
             scrollerRef={scrollerRef}
             attachScroller={attachScroller}
             onEscape={closeMenu}
             onHover={(index, pressed) => {
               if (index !== null) {
                 handOffToPointer(pressed ?? false)
+                if (rowFocused && !pressed) {
+                  setActiveIndex(index)
+                }
               }
               setHoveredIndex(index)
               hoverTooltip.hover(index, pressed)
@@ -204,7 +209,19 @@ export function TabBarCreateRow({
           />
           <Tooltip open={keyboardActive && active === customizeIndex}>
             <TooltipTrigger asChild>
-              <span className="flex h-7 shrink-0 items-center self-start pl-1" aria-hidden="true">
+              <span
+                className="flex h-7 shrink-0 items-center self-start pl-1"
+                aria-hidden="true"
+                onPointerMove={(event) => {
+                  if (!isPressedPointer(event)) {
+                    handOffToPointer(false)
+                    // Radix focuses the row on this same move, but only for a mouse.
+                    if (rowFocused || event.pointerType === 'mouse') {
+                      setActiveIndex('customize')
+                    }
+                  }
+                }}
+              >
                 <span
                   className={cn(
                     'flex size-7 items-center justify-center rounded-[7px] text-muted-foreground/70 hover:bg-black/8 hover:text-foreground dark:hover:bg-white/14',

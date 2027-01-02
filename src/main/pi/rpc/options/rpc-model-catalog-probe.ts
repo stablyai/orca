@@ -4,12 +4,14 @@ import {
   type StructuredAgentResolutionOperation,
   type StructuredAgentCommandSettings
 } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
+import { createHash } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { resolveCliCommand } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { resolveCliCommand } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   readAgentCliVersion,
   type AgentCliVersionReader
@@ -36,7 +38,11 @@ import { piModelOptionId, readPiRpcModelOptions, type PiRpcRequester } from './r
 import { piRpcModelSchema } from './rpc-model-schema'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
 
-export type PiSessionlessProbeConnection = PiRpcRequester & { close(): Promise<unknown> }
+export type PiSessionlessProbeConnection = PiRpcRequester & {
+  close(): Promise<unknown>
+  readonly pid?: number | undefined
+  readonly spawned?: Promise<void>
+}
 
 const discoveryStateSchema = lazyZodSchema(() =>
   z.object({
@@ -44,6 +50,14 @@ const discoveryStateSchema = lazyZodSchema(() =>
     thinkingLevel: z.unknown().optional()
   })
 )
+
+/** Pi's background refresh, also during this probe, rewrites `checkedAt` without changing a model. */
+async function piStoredModelsStamp(accountDir: string): Promise<string> {
+  const store = await readFile(join(accountDir, 'models-store.json'), 'utf8').catch(() => '')
+  return createHash('sha256')
+    .update(store.replace(/"checkedAt":\s*\d+/g, ''))
+    .digest('hex')
+}
 
 export type PiModelCatalogProbeDeps = {
   resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
@@ -116,7 +130,8 @@ export function createPiModelCatalogProbe(deps: PiModelCatalogProbeDeps): AgentM
           }),
           // Pi rewrites auth.json on every token refresh, so only its providers count; missing equals
           // Pi's first-run `{}`, so the probe creating it does not expire its own listing.
-          piStoredCredentialProviders(accountDir)
+          piStoredCredentialProviders(accountDir),
+          piStoredModelsStamp(accountDir)
         ])
       ),
       run: async (

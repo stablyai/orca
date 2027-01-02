@@ -11,9 +11,7 @@ export type SessionAccountSource = Pick<
 >
 export type NativeAccountBinding = { kind: 'claude' | 'codex'; scope: string; path: string }
 export type AccountBinding = NativeAccountBinding | { kind: 'opencode'; id: string }
-export type SessionAccountBinding =
-  | { key: string; binding: AccountBinding }
-  | { value: string | null }
+type SessionAccountBinding = { key: string; binding: AccountBinding } | { value: string | null }
 
 export function accountRuntimeScope(runtime?: 'host' | 'wsl', distro?: string | null): string {
   return runtime === 'wsl' ? `wsl:${distro?.toLowerCase() ?? ''}` : 'host'

@@ -81,12 +81,13 @@ function sameBackgroundWait(
   )
 }
 
-export function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
+function sameWorker(a: OrchestrationSessionWorker, b: OrchestrationSessionWorker): boolean {
   return (
     a.dispatchId === b.dispatchId &&
     a.title === b.title &&
     a.agent === b.agent &&
     a.state === b.state &&
+    a.phase === b.phase &&
     a.activity === b.activity &&
     sameBackgroundWait(a.backgroundWait, b.backgroundWait) &&
     a.pendingQuestion === b.pendingQuestion &&

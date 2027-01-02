@@ -4,7 +4,7 @@ import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '#shared/connector-item-ask-contract'
+} from '#shared/connectors/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
@@ -16,14 +16,14 @@ const CONFIRM_MS = [2_000, 5_000, 10_000] as const
 const MAX_STATE_KEYS = 500
 
 export type TimerHandle = { cancel: () => void }
-export type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
+type RetryState = { attempts: number; nextAt: number; exhausted: boolean }
 export type SlackDrainUnlinkedBinding = { source: string; externalId: string; botId?: string }
 export type SlackDrainLiveLink = Pick<
   ExternalConversationLink,
   'source' | 'externalId' | 'bot' | 'muted'
 > &
   Partial<Pick<ExternalConversationLink, 'sessionId' | 'paneKey'>>
-export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
+type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
   existingStore: () => Promise<BotItemsRemote | null>
   /** Read fresh from the profile: checked before each send. */

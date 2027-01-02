@@ -4,8 +4,8 @@ import { useFocusEffect } from 'expo-router'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../src/shared/execution-host/execution-host'
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/execution-host/execution-host'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { botGroupRouteHref } from '../../../../bots/bot-group-room-host'
 import { useRouteHandoff } from '../../../../navigation/route-handoff'
 import { botHomeWorktreeId, hostBotsKey } from '../../../../bots/core/host-bots-read'

@@ -16,7 +16,7 @@ type SourceControlSuppressionWorktree = Pick<
   | 'suppressedGitHubPR'
 >
 
-export type SourceControlSuppressedGitHubPRState = {
+type SourceControlSuppressedGitHubPRState = {
   number: number
   status: 'matched' | 'pending'
 }

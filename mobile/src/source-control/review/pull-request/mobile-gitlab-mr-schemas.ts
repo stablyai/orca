@@ -11,9 +11,9 @@ import type {
   GitLabWorkItem,
   GitLabWorkItemDetails,
   MRComment
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import type { HostedReviewInfo } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/gitlab/gitlab-types'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   CHECK_STATUS,
   MERGEABLE_STATE,

@@ -127,7 +127,7 @@ export function getPRFileDiffResult(contents: GitHubPRFileContents): GitDiffResu
 const PATCH_CONTEXT_LINES = 3
 
 /** GitHub takes comments on large diffs whose patch it omits, so those hunks come from the editor's diff. */
-export function getPRFileCommentableLineNumbers(
+function getPRFileCommentableLineNumbers(
   file: GitHubPRFile | undefined,
   modifiedContent: string,
   lineChanges: readonly monacoEditor.ILineChange[] | null

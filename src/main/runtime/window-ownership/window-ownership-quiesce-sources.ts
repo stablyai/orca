@@ -17,7 +17,7 @@ export type QuiescedTransferRecord = {
   readonly workspaces: readonly WorkspaceIdentity[]
 }
 
-export type QuiesceFailureRecord = {
+type QuiesceFailureRecord = {
   readonly sourceKey: string
   readonly reason: 'release_timeout' | 'draft_flush_incomplete'
   readonly workspaces: readonly WorkspaceIdentity[]

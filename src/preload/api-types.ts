@@ -63,6 +63,7 @@ import type { RuntimeApi } from './api/runtime/runtime-api'
 import type { WslMoveApi } from './api/wsl/wsl-move-bridge'
 import type { WslDriveProjectApi } from './api/wsl/wsl-drive-project-bridge'
 import type { WslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bridge'
+import type { announcementsApi } from './api/diagnostics/announcements-bridge'
 import type { agentCliAutoUpdateApi } from './api/preferences/settings-bridge'
 import type { KeybindingsApi, SettingsApi } from './api/preferences/settings-api'
 import type { ShellApi } from './api/terminal/shell-api'
@@ -82,6 +83,7 @@ import type { HistorySwipeUiApi } from './api/window-ui/ui-history-swipe-api'
 import type { StartupDraftUiApi } from './api/window-ui/ui-startup-draft-api'
 import type { UiWindowApi } from './api/window-ui/ui-window-api'
 import type { WindowOwnershipApi } from './api/window-ui/ownership-api'
+import type { OrcaAwayApi } from './api/window-ui/orca-away-api'
 import type { BotLinkEventApi } from './api/bot-link-event-api'
 import type { UpdaterApi } from './api/updater/updater-api'
 import type { WorkspaceCleanupApi, WorkspaceSpaceApi } from './api/workspaces/workspace-cleanup-api'
@@ -115,6 +117,7 @@ export type PreloadApi = {
   workspacePorts: WorkspacePortsApi
   pty: PtyApi
   feedback: FeedbackApi
+  announcements: typeof announcementsApi
   crashReports: CrashReportsApi
   export: ExportApi
   gh: Merged<GithubPullRequestApi & GithubWorkItemApi & GithubAccountApi>
@@ -208,6 +211,8 @@ export type PreloadApi = {
   backgroundWorker?: BackgroundWorkerApi
   /** Desktop only: multi-window workspace ownership snapshot and cross-window selection. */
   ownership?: WindowOwnershipApi
+  /** Desktop backend mode only: since when Orca's backend is gone. */
+  orcaAway?: OrcaAwayApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi

@@ -27,6 +27,7 @@ export function structuredAgentSettingGates(
   | 'resolveAgentFullAccess'
   | 'nativeChatClaudeArtifactTool'
   | 'nativeChatBackgroundCompaction'
+  | 'hideCodexChatsFromCodexApp'
   | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
   | 'sidecarPromptSuggestions'
@@ -37,15 +38,15 @@ export function structuredAgentSettingGates(
       isTuiAgent(agent) && preModeChatGetsFullAccess(agent, getSettings(), process.platform),
     nativeChatClaudeArtifactTool: () => getSettings().nativeChatClaudeArtifactTool === true,
     nativeChatBackgroundCompaction: () => getSettings().nativeChatBackgroundCompaction === true,
+    hideCodexChatsFromCodexApp: () => getSettings().codexHideChatsFromCodexApp === true,
     piExtensionPolicy: () => {
       if (pendingAgentHookBirthProof()) {
-        return { managed: false, rosterFallback: true }
+        return { managed: false }
       }
       const settings = getSettings()
       const phase = readAgentHookAdmissionPhase(settings)
       return {
-        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi'),
-        rosterFallback: phase !== null
+        managed: phase !== 'waiting' && isAgentStatusHooksEnabledForAgent(settings, 'pi')
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),

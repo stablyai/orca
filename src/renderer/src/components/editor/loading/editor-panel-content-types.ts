@@ -45,7 +45,8 @@ export type FileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
-  /** Editor baseline of `content` as it was read, when the read already hashed it. */
+  contentByteLength?: number
+  /** Baseline of the full file, including any unfinished line omitted from a log snapshot. */
   diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */
   terminalArtifactGrantId?: string

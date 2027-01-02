@@ -66,7 +66,7 @@ export function showWslHostFileOpenFailedToast(error: unknown, name: string): vo
 }
 
 /** The Start offer for a refused open, the same one the stopped terminal and chat cards make. */
-export function wslHostFileOpenToastAction(
+function wslHostFileOpenToastAction(
   error: unknown
 ): { label: string; onClick: () => void } | undefined {
   if (!(error instanceof WslHostFileOpenStoppedError)) {
@@ -167,5 +167,5 @@ export async function openWslHostFileInPlace(source: RuntimeFileReadArgs): Promi
       { cause: error }
     )
   }
-  return window.api.shell.openFilePath(source.filePath, host.owner)
+  return (await window.api.shell.openFilePath(source.filePath, host.owner)) === true
 }

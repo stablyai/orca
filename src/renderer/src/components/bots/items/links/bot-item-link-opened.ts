@@ -85,7 +85,7 @@ function withLinkOpened(action: LinkAction, onLinkOpened: () => void): LinkActio
   }
 }
 
-export function withBotItemLinkActionOpened(
+function withBotItemLinkActionOpened(
   request: LinkActionRequest | null,
   onLinkOpened: (() => void) | null
 ): LinkActionRequest | null {
@@ -122,7 +122,7 @@ function isNativeAnchorNavigation(event: MouseEvent<HTMLElement>): boolean {
 
 /** Whether a click routed through `useNativeChatLinkClick` opened directly rather than opening the
  *  link-action chooser or doing nothing. `'defer'` lets a default `<a target="_blank">` navigate first. */
-export function botItemDirectLinkOpen(
+function botItemDirectLinkOpen(
   event: MouseEvent<HTMLElement>,
   href: string | undefined,
   fileLinkContext: NativeChatFileLinkContext | null

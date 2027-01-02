@@ -4,14 +4,11 @@ import {
   forgetSettledBotOfferRead,
   sharedBotOfferRead,
   type BotOfferReadEntry
-} from '../../../../src/shared/bots/requests/bot-offer-agent-read-cache'
-import type { BotNewChatAgent } from '../../../../src/shared/bots/settings/bot-agent-choices'
-import {
-  BOT_AGENTS,
-  BOT_NEW_AGENT_PRIORITY,
-  isBotAgent,
-  type BotAgent
-} from '../../../../src/shared/bot-types'
+} from '#shared/bots/requests/bot-offer-agent-read-cache'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
+import { BOT_AGENTS, BOT_NEW_AGENT_PRIORITY, isBotAgent, type BotAgent } from '#shared/bot-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { readMobileRegisteredAgents } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -98,7 +95,12 @@ export async function readNewBotAgentChoices(
     const response = signal
       ? await readAcrossReconnect(client, () => botAgentChoicesRead.request(client), signal)
       : await botAgentChoicesRead.request(client)
-    return botAgentChoicesRead.interpret(response)
+    const choices = botAgentChoicesRead.interpret(response)
+    if (choices.agents.some((agent) => !isTuiAgent(agent))) {
+      // Names the computer's custom agents before a list of them shows.
+      await readMobileRegisteredAgents(client)
+    }
+    return choices
   } catch (error) {
     if (signal?.aborted) {
       throw error
@@ -130,8 +132,11 @@ export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentCho
   forgetSettledBotOfferRead(offerChoiceReads, client, stale)
 }
 
-export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
-  return (await readNewBotAgentChoices(client)).agents
+export async function readBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<BotAgent[]> {
+  return (await readNewBotAgentChoices(client, signal)).agents
 }
 
 /** The agents the host's + menu offers a side chat with a bot on `ownAgent`; null when the host
@@ -140,9 +145,10 @@ export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]
  *  off; the oldest, which don't say why, give New bot's list. */
 export async function readHostNewChatAgents(
   client: RpcClient,
-  ownAgent: string
+  ownAgent: string,
+  signal?: AbortSignal
 ): Promise<BotNewChatAgent<string, string>[] | null> {
-  const choices = await readNewBotAgentChoices(client)
+  const choices = await readNewBotAgentChoices(client, signal)
   if (choices.newChatAgents) {
     return choices.newChatAgents
   }

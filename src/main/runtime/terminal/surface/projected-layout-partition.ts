@@ -60,7 +60,7 @@ export type ProjectionStore = Pick<
   | 'getHeldLayouts'
 >
 
-export function publishProjectedLayout(
+function publishProjectedLayout(
   workspace: WorkspaceLayout,
   hostId: WorkspaceSessionPartitionId
 ): ProjectedLayout {

@@ -113,7 +113,7 @@ function readEmbeddedErrorCode(text: string): string | null {
   }
 }
 
-export function isUpstreamNonAuthErrorText(text: string): boolean {
+function isUpstreamNonAuthErrorText(text: string): boolean {
   if (!text) {
     return false
   }

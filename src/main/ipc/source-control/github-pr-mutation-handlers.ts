@@ -1,15 +1,15 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
-import { OptionalGhAccountExpectation } from '../../../shared/rpc-contract/github/github-repo-target-params'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import { OptionalGhAccountExpectation } from '#shared/rpc-contract/github/github-repo-target-params'
 import { registerIpcHandlers, type IpcHandleRegistrar } from '../lazy-ipc-group'
-import type { GitHubPRMutationChannel } from '../../../shared/github/github-ipc-channels'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubPullRequestStateUpdate } from '../../../shared/work-items/issue-mutation-types'
+import type { GitHubPRMutationChannel } from '#shared/github/github-ipc-channels'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPullRequestStateUpdate } from '#shared/work-items/issue-mutation-types'
 import { markPRReadyForReview } from '../../github/client/update/pr-ready'
 import { mergePR } from '../../github/client/merge/merge-pr'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { removePRReviewers, requestPRReviewers } from '../../github/client/update/pr-reviewers'
 import { submitPRReview } from '../../github/client/create/submit-pr-review'
-import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
 import type { GitHubRerunPRCheckInput } from '#shared/github/checks/check-types'
 import { rerunPRCheck, rerunPRChecks } from '../../github/client/check/rerun-pr-checks'
 import { setPRAutoMerge } from '../../github/client/merge/pr-auto-merge'
@@ -77,7 +77,7 @@ export function registerGitHubPRMutationHandlers(
         args.method,
         getGitHubRepoConnectionId(repo),
         args.prRepo ?? null,
-        normalizePRCheckHeadSha(args.expectedHeadSha) ?? null,
+        { headSha: normalizePRCheckHeadSha(args.expectedHeadSha) },
         ...getGitHubLocalGitOptionArgs(store, repo)
       )
       broadcastSuccessfulPRMutation(result.ok, repo.path, repo.id, args.prNumber, event.sender.id)
@@ -171,6 +171,7 @@ export function registerGitHubPRMutationHandlers(
       args: GitHubRepoScopedArgs & {
         prNumber: number
         headSha?: string
+        expectedHeadSha?: string
         failedOnly?: boolean
         prRepo?: GitHubOwnerRepo | null
       }
@@ -186,7 +187,12 @@ export function registerGitHubPRMutationHandlers(
       return rerunPRChecks(
         repo.path,
         args.prNumber,
-        { headSha: args.headSha, failedOnly: args.failedOnly, prRepo: args.prRepo ?? null },
+        {
+          headSha: args.headSha,
+          expectedHeadSha: args.expectedHeadSha,
+          failedOnly: args.failedOnly,
+          prRepo: args.prRepo ?? null
+        },
         getGitHubRepoConnectionId(repo),
         ...getGitHubLocalGitOptionArgs(store, repo)
       )

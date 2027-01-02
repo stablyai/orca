@@ -6,7 +6,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { waitForClaudeKeychainRead } from '../../../claude-accounts/runtime-auth/keychain-approval-reads'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
+import {
+  readClaudeWindowsEntry,
+  type ClaudeWindowsLoginLocation
+} from '../../../claude-accounts/runtime-auth/claude-windows-credentials'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
 
@@ -14,6 +19,7 @@ export type ClaudeOAuthCredentialSource =
   | 'scoped-keychain'
   | 'legacy-keychain'
   | 'credentials-file'
+  | 'windows-credential-manager'
   | 'none'
 /** Non-secret identity of an MCP server Claude Code holds OAuth tokens for. */
 export type ClaudeMcpOAuthEntry = {
@@ -40,10 +46,10 @@ export type ClaudeOAuthCredentialReadResult = {
   source: ClaudeOAuthCredentialSource
   keychainUnavailable?: boolean
   unavailable?: boolean
+  /** A login may exist where it could not be read, so a helper run could renew it unseen. */
+  renewalUnknown?: boolean
 }
-type ClaudeOAuthCredentialReadOptions = {
-  credentialsFileConfigDir?: string
-  keychainConfigDir?: string
+type ClaudeOAuthCredentialReadOptions = ClaudeWindowsLoginLocation & {
   forRenewalCheck?: boolean
   /** System Default only: a managed profile never reads another login's item. */
   unsuffixedKeychainFallback?: boolean
@@ -144,57 +150,118 @@ function readClaudePlanType(subscription: unknown, tier: unknown): string | unde
 export function emptyClaudeOAuthCredentialReadResult(): ClaudeOAuthCredentialReadResult {
   return { token: null, hasRefreshableCredentials: false, source: 'none' }
 }
-export async function readClaudeCredentialsFromStrictKeychain(
+const keychainUnavailable = (): ClaudeOAuthCredentialReadResult => ({
+  ...emptyClaudeOAuthCredentialReadResult(),
+  unavailable: true,
+  keychainUnavailable: true
+})
+async function readClaudeCredentialsFromStrictKeychain(
   configDir: string | undefined,
   source: ClaudeOAuthCredentialSource,
+  signal: AbortSignal,
   renewalDir?: string
 ): Promise<ClaudeOAuthCredentialReadResult> {
   try {
-    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, renewalDir)
+    const contents = await readActiveClaudeKeychainCredentialsStrict(configDir, signal, renewalDir)
     return contents
       ? parseClaudeOAuthCredentialsJson(contents, source)
       : emptyClaudeOAuthCredentialReadResult()
   } catch {
-    return {
-      ...emptyClaudeOAuthCredentialReadResult(),
-      unavailable: true,
-      keychainUnavailable: true
-    }
+    return keychainUnavailable()
   }
 }
 async function readClaudeKeychainCredentials(
+  signal: AbortSignal,
   options?: ClaudeOAuthCredentialReadOptions
 ): Promise<ClaudeOAuthCredentialReadResult> {
   if (!options?.keychainConfigDir) {
-    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+    return readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   }
   const scoped = await readClaudeCredentialsFromStrictKeychain(
     options.keychainConfigDir,
     'scoped-keychain',
+    signal,
     options.forRenewalCheck ? options.credentialsFileConfigDir : undefined
   )
   if (scoped.token || !options.unsuffixedKeychainFallback) {
     return scoped
   }
-  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain')
+  const legacy = await readClaudeCredentialsFromStrictKeychain(undefined, 'legacy-keychain', signal)
   // A readable token takes precedence over an unavailable keychain item.
   const candidates = [scoped, legacy]
-  return (
+  const found =
     candidates.find((candidate) => candidate.token) ??
     candidates.find((candidate) => candidate.unavailable) ??
     candidates.find(
       (candidate) => candidate.hasRefreshableCredentials || candidate.hasSubscriptionRecord
     ) ??
     legacy
+  return options.forRenewalCheck && scoped.unavailable ? { ...found, unavailable: true } : found
+}
+async function readClaudeCredentialsFile(
+  options: ClaudeOAuthCredentialReadOptions | undefined,
+  signal: AbortSignal | undefined
+): Promise<ClaudeOAuthCredentialReadResult> {
+  return parseClaudeOAuthCredentialsJson(
+    await readFile(
+      path.join(
+        options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
+        '.credentials.json'
+      ),
+      { encoding: 'utf8', signal }
+    ),
+    'credentials-file'
   )
+}
+/** The login where Claude looks for it on Windows; undefined while Claude keeps it in the file only. */
+export async function readClaudeWindowsCredentials(
+  options?: ClaudeOAuthCredentialReadOptions,
+  signal?: AbortSignal
+): Promise<ClaudeOAuthCredentialReadResult | undefined> {
+  const none = emptyClaudeOAuthCredentialReadResult()
+  let entry = await readClaudeWindowsEntry(options)
+  if (entry.kind === 'off' || entry.kind === 'refused') {
+    return undefined
+  }
+  let file = none
+  if (entry.kind !== 'found' && entry.kind !== 'unreadable') {
+    file = await readClaudeCredentialsFile(options, signal).catch((error) =>
+      isDefinitiveAbsence(error) ? none : { ...none, unavailable: true }
+    )
+    if (entry.kind === 'none' && file.source === 'none') {
+      // Claude removes the file only after it saved the entry.
+      entry = await readClaudeWindowsEntry(options)
+    }
+  }
+  if (entry.kind === 'found') {
+    const login = parseClaudeOAuthCredentialsJson(entry.contents, 'windows-credential-manager')
+    return login.unavailable ? { ...login, renewalUnknown: true } : login
+  }
+  if (entry.kind === 'none' || entry.kind === 'off' || entry.kind === 'refused') {
+    return file
+  }
+  const holdsLogin = Boolean(file.token || file.hasRefreshableCredentials)
+  return {
+    ...file,
+    unavailable: true,
+    ...(holdsLogin ? {} : { renewalUnknown: true })
+  }
 }
 export async function readClaudeOAuthCredentials(
   options?: ClaudeOAuthCredentialReadOptions,
   signal?: AbortSignal
 ): Promise<ClaudeOAuthCredentialReadResult> {
+  if (process.platform === 'win32') {
+    const stored = await readClaudeWindowsCredentials(options, signal)
+    if (stored) {
+      return stored
+    }
+  }
   const keychain =
     process.platform === 'darwin'
-      ? await readClaudeKeychainCredentials(options)
+      ? await waitForClaudeKeychainRead((signal) =>
+          readClaudeKeychainCredentials(signal, options)
+        ).catch(keychainUnavailable)
       : emptyClaudeOAuthCredentialReadResult()
   const keychainExpired =
     keychain.accessTokenExpiresAt !== undefined && keychain.accessTokenExpiresAt <= Date.now()
@@ -202,16 +269,7 @@ export async function readClaudeOAuthCredentials(
     return keychain
   }
   try {
-    const file = parseClaudeOAuthCredentialsJson(
-      await readFile(
-        path.join(
-          options?.credentialsFileConfigDir ?? path.join(homedir(), '.claude'),
-          '.credentials.json'
-        ),
-        { encoding: 'utf8', signal }
-      ),
-      'credentials-file'
-    )
+    const file = await readClaudeCredentialsFile(options, signal)
     let result = file
     if (keychain.token) {
       const fileFresher =

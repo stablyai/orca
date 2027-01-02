@@ -46,7 +46,7 @@ const BUILT_IN_BRANCH_NAME_PROMPT = buildBranchNamePrompt({
   firstPrompt: '{first agent prompt}',
   assistantMessage: '{agent initial response, when available}'
 })
-export function shouldOpenAutoRenameBranchAdvanced(searchQuery: string): boolean {
+function shouldOpenAutoRenameBranchAdvanced(searchQuery: string): boolean {
   return (
     normalizeSettingsSearchQuery(searchQuery) !== '' &&
     matchesSettingsSearch(searchQuery, getAutoRenameBranchAdvancedSearchEntries())

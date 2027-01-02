@@ -5,7 +5,7 @@ import { useWindowStreamVisible } from '@/lib/window-activity/use-window-stream-
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { isHostTooOldError, sessionSearchPollIntervalMs } from './session-search-status'
 
-export type SessionSearchStatusRead = {
+type SessionSearchStatusRead = {
   status: AiVaultSearchStatus | null
   failed: boolean
   /** The host answered that it has no session search at all; polling stops. */
@@ -19,14 +19,17 @@ export function useSessionSearchStatus(args: {
   executionHostId: ExecutionHostId
   active: boolean
   refresh?: number
+  /** Ask until the host answers, then stop; for hosts with no row on screen. */
+  once?: boolean
 }): SessionSearchStatusRead {
   const { executionHostId, active } = args
   const refresh = args.refresh ?? 0
+  const once = args.once ?? false
   const visible = useWindowStreamVisible(0)
   const [status, setStatus] = useState<AiVaultSearchStatus | null>(null)
   const [failed, setFailed] = useState(false)
   const [hostTooOld, setHostTooOld] = useState(false)
-  const intervalMs = sessionSearchPollIntervalMs(status)
+  const intervalMs = sessionSearchPollIntervalMs(once ? null : status)
   const adopt = useCallback((next: AiVaultSearchStatus) => {
     setStatus(next)
     setFailed(false)
@@ -54,6 +57,9 @@ export function useSessionSearchStatus(args: {
         if (!disposed) {
           setStatus(next)
           setFailed(false)
+          if (once) {
+            stopPolling()
+          }
         }
       } catch (error) {
         if (!disposed) {
@@ -72,7 +78,7 @@ export function useSessionSearchStatus(args: {
       disposed = true
       stopPolling()
     }
-  }, [executionHostId, active, visible, refresh, intervalMs, hostTooOld])
+  }, [executionHostId, active, visible, refresh, intervalMs, hostTooOld, once])
 
   return { status, failed, hostTooOld, adopt }
 }

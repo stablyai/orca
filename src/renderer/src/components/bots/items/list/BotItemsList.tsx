@@ -14,15 +14,15 @@ import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
   BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT,
-  isBotItemUnseen,
   type BotItemGroupId,
-  type BotItemGroups
+  type BotItemGroups,
+  type BotItemReadMarks
 } from '#shared/bots/bot-item-groups'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { BotPanelSectionHeader } from '../../panel/BotPanelSection'
 import { useBotPanelFold, type BotPanelFoldId } from '@/lib/bots/panel/use-bot-panel-fold'
 import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
-import { botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
+import { botNeedWaits, botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { shownRowCount } from '#shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
@@ -54,6 +54,8 @@ type BotItemsListProps = {
   listKey?: string
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
+  /** What was read in the items opened since; their rows lose the dot until something newer. */
+  readMarks?: BotItemReadMarks
   /** Closed items on the host, past what is loaded; Show more reads them. */
   closedTotal: number
   onMoreClosed: (() => Promise<unknown>) | null
@@ -84,7 +86,7 @@ const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () =
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { groups, onOpen, scroller: panelScroller } = props
-  const owner = listOwner(props.bot, props.seenEventId, props.personMark)
+  const owner = listOwner(props.bot, props.seenEventId, props.personMark, props.readMarks)
   const { botOf } = owner
   const t = useTranslate()
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -276,6 +278,7 @@ function BotItemGroup({
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
   const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
+  const resting = needsYou ? activeAsks.needs.filter((need) => !botNeedWaits(need)).length : 0
   const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
   const revealTo = focusIndex < 0 ? 0 : askRows + focusIndex + 1
   const {
@@ -337,7 +340,7 @@ function BotItemGroup({
       stale={id === 'stale'}
       snoozed={id === 'snoozed'}
       snoozing={snoozing}
-      unseen={isBotItemUnseen(item, owner.seenOf(item))}
+      unseen={owner.isUnseen(item)}
       selected={selected.has(item.uid)}
       selecting={selected.size > 0}
       now={now}
@@ -353,7 +356,7 @@ function BotItemGroup({
       enterTarget={enterTargetUid === item.uid}
     />
   )
-  const fresh = closed ? items.filter((item) => isBotItemUnseen(item, owner.seenOf(item))) : []
+  const fresh = closed ? items.filter(owner.isUnseen) : []
   return (
     <section ref={section} className="flex flex-col">
       <BotPanelSectionHeader
@@ -365,7 +368,7 @@ function BotItemGroup({
             count
           ) : open ? null : (
             <>
-              {count}
+              {count - resting}
               {fresh.length > 0 ? (
                 <span className="text-foreground">
                   {' · '}
@@ -424,7 +427,6 @@ function BotItemGroup({
                 backUid={backItem?.uid ?? null}
                 onBackFocused={backFocused}
                 disabled={offline}
-                recoverFocus={searching}
                 searchArrows={searching}
               />
               {!searching ? (

@@ -11,7 +11,7 @@ import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-worksp
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { opensLinksAsTab } from '#shared/browser/navigation/browser-link-opening-settings'
 
-export type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
+type HttpLinkBrowserPlacement = { targetGroupId: string } | { split: TabSplitTarget }
 
 export type HttpLinkBrowserTabState = Partial<
   Pick<AppState, 'layoutByWorktree' | 'activeGroupIdByWorktree' | 'activeView' | 'setActiveView'>

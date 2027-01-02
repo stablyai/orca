@@ -62,6 +62,42 @@ const setBounded = <V>(map: Map<string, V>, key: string, value: V) => {
   map.set(key, value)
 }
 
+type WslHostProxyGateway = Awaited<ReturnType<typeof resolveWslHostProxyGateway>>
+
+/** Proxies in order, then loopback ones unchanged where NAT needed a rewrite, then without a proxy. */
+function orderWslRoutes(
+  attempts: readonly NodeJS.ProcessEnv[],
+  guestProxyEnv: Readonly<Record<string, string>> | undefined,
+  gateway: WslHostProxyGateway | null
+): { ordered: WslTaggedAttempt[]; allProxiedAreLoopback: boolean } {
+  const natGateway = gateway?.mode === 'nat' ? gateway.gateway : null
+  const primary: WslTaggedAttempt[] = []
+  const loopback: WslTaggedAttempt[] = []
+  const direct: WslTaggedAttempt[] = []
+  for (const attempt of attempts) {
+    const env = toWslAttemptEnv(attempt, guestProxyEnv)
+    if (!hasGoHttpsProxy(attempt)) {
+      direct.push({ kind: 'direct', env })
+    } else if (!envHasLoopbackHttpsProxyUrl(attempt)) {
+      primary.push({ kind: 'proxy', env })
+    } else {
+      const rewritten = natGateway ? rewriteEnvLoopbackProxyUrls(env, natGateway) : null
+      if (rewritten) {
+        primary.push({ kind: 'rewritten', env: rewritten })
+        loopback.push({ kind: 'loopback', env })
+      } else {
+        primary.push({ kind: 'loopback', env })
+      }
+    }
+  }
+  const allProxiedAreLoopback = primary.length > 0 && primary.every(({ kind }) => kind !== 'proxy')
+  // Preserve pre-fix direct reachability only when every proxied route is a Windows loopback proxy across NAT.
+  if (!direct.length && allProxiedAreLoopback && gateway?.mode !== 'mirrored') {
+    direct.push({ kind: 'direct', env: toWslAttemptEnv({}, guestProxyEnv) })
+  }
+  return { ordered: [...primary, ...loopback, ...direct], allProxiedAreLoopback }
+}
+
 export function prepareWslAntigravityRunner(options: {
   command: string
   distro: string
@@ -209,10 +245,7 @@ export function prepareWslAntigravityRunner(options: {
     if (!resolved.ok) {
       return resolved.result
     }
-    const proxiedAttempts = resolved.attempts.filter(hasGoHttpsProxy)
-    const allProxiedAreLoopback =
-      proxiedAttempts.length > 0 && proxiedAttempts.every(envHasLoopbackHttpsProxyUrl)
-    const gw = proxiedAttempts.some(envHasLoopbackHttpsProxyUrl)
+    const gw = resolved.attempts.some(envHasLoopbackHttpsProxyUrl)
       ? await resolveWslHostProxyGateway({
           distro,
           runWsl,
@@ -229,31 +262,7 @@ export function prepareWslAntigravityRunner(options: {
     }
     const natGateway = gw?.mode === 'nat' ? gw.gateway : null
 
-    const primary: WslTaggedAttempt[] = []
-    const loopback: WslTaggedAttempt[] = []
-    const direct: WslTaggedAttempt[] = []
-    for (const attempt of resolved.attempts) {
-      const normalized = toWslAttemptEnv(attempt, guestProxyEnv)
-      if (!hasGoHttpsProxy(attempt)) {
-        direct.push({ kind: 'direct', env: normalized })
-      } else {
-        const isLoopback = envHasLoopbackHttpsProxyUrl(attempt)
-        const rewritten =
-          isLoopback && natGateway ? rewriteEnvLoopbackProxyUrls(normalized, natGateway) : null
-        if (rewritten) {
-          primary.push({ kind: 'rewritten', env: rewritten })
-          loopback.push({ kind: 'loopback', env: normalized })
-        } else {
-          primary.push({ kind: isLoopback ? 'loopback' : 'proxy', env: normalized })
-        }
-      }
-    }
-    // Preserve pre-fix direct reachability only when every proxied route is a Windows loopback proxy across NAT.
-    if (!direct.length && allProxiedAreLoopback && gw?.mode !== 'mirrored') {
-      direct.push({ kind: 'direct', env: toWslAttemptEnv({}, guestProxyEnv) })
-    }
-
-    const ordered = [...primary, ...loopback, ...direct]
+    const { ordered, allProxiedAreLoopback } = orderWslRoutes(resolved.attempts, guestProxyEnv, gw)
     const useRouteHint = allProxiedAreLoopback && ordered.length > 1
     const raw = `${gw?.mode ?? 'none'}:${natGateway?.host ?? ''}|${resolved.attempts.map((a) => `${a.HTTPS_PROXY ?? ''}|${a.https_proxy ?? ''}`).join(';')}`
     const fp = createHash('sha256').update(raw).digest('hex')

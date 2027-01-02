@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
-import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalConnectorDelivery } from '#shared/agent-session/journal/agent-journal-bot-message-fields'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalTurnLifecycleState
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -35,7 +35,7 @@ import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { emptyTurnRetry, type EmptyRetrySend } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 
-// Phase 1 restart matrix harness, desktop side: a real journal file reopened on every "restart", the real
+// Restart matrix harness, desktop side: a real journal file reopened on every "restart", the real
 // admission writer, recovery and fill, a fake clock. Each case asserts the rows' durable outcome.
 
 export const NOW = 1_800_000_000_000
@@ -193,7 +193,11 @@ export function start(
   const fill = conversationReplyFill(
     () => journal,
     () => {},
-    usageLimitReplyPause(() => journal, options.usageLimitDisposition ?? (async () => 'ended')),
+    usageLimitReplyPause(
+      () => journal,
+      async (id, turn) =>
+        (await options.usageLimitDisposition?.(id, turn)) === 'pending' ? turn : undefined
+    ),
     undefined,
     retry
   )

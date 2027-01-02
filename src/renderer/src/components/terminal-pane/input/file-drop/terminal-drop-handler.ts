@@ -30,7 +30,7 @@ type InternalArgs = Omit<NativeTerminalFileDropArgs, 'paths' | 'pane'> & {
   paneLeafId?: string
 }
 
-export type InternalTerminalFileDropResult =
+type InternalTerminalFileDropResult =
   | { status: 'ignored'; reason: 'empty' | 'no-pane' | 'no-transport' | 'worktree-unavailable' }
   | {
       status: 'cancelled'

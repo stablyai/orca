@@ -17,6 +17,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
+import type { LookedDirtyFiles } from './git-checkpoint-capture-look'
 import {
   noLongerStaged,
   parseCaptureIndexMeta,
@@ -65,8 +66,7 @@ const shortHash = (value: string): string =>
 const scopeOf = (checkpointRef: string): string =>
   checkpointRef.slice(0, checkpointRef.lastIndexOf('/') + 1)
 
-export const scopeDirectoryPrefix = (scopeRefPrefix: string): string =>
-  `${shortHash(scopeRefPrefix)}-`
+const scopeDirectoryPrefix = (scopeRefPrefix: string): string => `${shortHash(scopeRefPrefix)}-`
 
 export const captureIndexStoreRoot = (gitCommonDir: string): string =>
   path.join(gitCommonDir, DIRECTORY)
@@ -121,6 +121,14 @@ export async function dropCaptureIndex(location: CaptureIndexLocation): Promise<
   await rm(path.join(location.directory, 'meta.json'), { force: true })
 }
 
+export type ClaimedCaptureIndex = {
+  tree: string
+  /** Whether entries were changed to follow HEAD, so an earlier look at the kept index no longer holds. */
+  updated: boolean
+  /** False when Git lost a blob the index needs; never rejects. */
+  blobsExist: true | Promise<boolean>
+}
+
 export async function claimCaptureIndex(input: {
   target: CheckpointGitTarget
   location: CaptureIndexLocation
@@ -131,7 +139,8 @@ export async function claimCaptureIndex(input: {
   head: string | undefined
   indexFile: string
   env: NodeJS.ProcessEnv
-}): Promise<string | undefined> {
+  looked: LookedDirtyFiles | undefined
+}): Promise<ClaimedCaptureIndex | undefined> {
   try {
     const { directory } = input.location
     const meta = await runKeyedSerializedOperation(queueByDirectory, directory, async () => {
@@ -151,11 +160,15 @@ export async function claimCaptureIndex(input: {
       return undefined
     }
     const head = input.head ?? emptyTreeOid(meta.tree)
-    const diff = await runCheckpointGit(
-      { ...input.target, cwd: input.topLevel },
-      ['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', meta.tree, head],
-      { maxBuffer: LIST_MAX_BUFFER }
-    )
+    const looked = input.looked?.tree === meta.tree ? input.looked : undefined
+    const diff =
+      looked?.headDiff !== undefined
+        ? { stdout: looked.headDiff }
+        : await runCheckpointGit(
+            { ...input.target, cwd: input.topLevel },
+            ['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', meta.tree, head],
+            { maxBuffer: LIST_MAX_BUFFER }
+          )
     const fields = diff.stdout.split('\0')
     const updates: string[] = []
     const candidates: { path: string; oid: string }[] = []
@@ -181,11 +194,9 @@ export async function claimCaptureIndex(input: {
       }
     }
     if (candidates.length > 0) {
-      const dropped = await noLongerStaged(
-        input.target,
-        input.topLevel,
-        candidates.map((entry) => entry.path)
-      )
+      const paths = candidates.map((entry) => entry.path)
+      const dropped = await (looked?.noLongerStaged ??
+        noLongerStaged(input.target, input.topLevel, paths))
       if (!dropped) {
         return undefined
       }
@@ -194,19 +205,6 @@ export async function claimCaptureIndex(input: {
           updates.push(`0 ${entry.oid}\t${entry.path}`)
         } else {
           kept.add(entry.oid)
-        }
-      }
-    }
-    if (kept.size > 0) {
-      const objects = await runCheckpointGit(
-        { ...input.target, cwd: input.topLevel },
-        ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
-        { stdin: `${[...kept].join('\n')}\n`, maxBuffer: Math.max(kept.size * 128, 65_536) }
-      )
-      const present = new Set(objects.stdout.split(/\r?\n/))
-      for (const oid of kept) {
-        if (!present.has(`${oid} blob`)) {
-          return undefined
         }
       }
     }
@@ -223,10 +221,26 @@ export async function claimCaptureIndex(input: {
       )
       await utimes(input.indexFile, indexTime, indexTime)
     }
-    return meta.tree
+    return {
+      tree: meta.tree,
+      updated: updates.length > 0,
+      blobsExist:
+        kept.size === 0 ||
+        blobsExist({ ...input.target, cwd: input.topLevel }, kept).catch(() => false)
+    }
   } catch {
     return undefined
   }
+}
+
+async function blobsExist(target: CheckpointGitTarget, oids: ReadonlySet<string>) {
+  const objects = await runCheckpointGit(
+    target,
+    ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+    { stdin: `${[...oids].join('\n')}\n`, maxBuffer: Math.max(oids.size * 128, 65_536) }
+  )
+  const present = new Set(objects.stdout.split(/\r?\n/))
+  return [...oids].every((oid) => present.has(`${oid} blob`))
 }
 
 type SavedCaptureIndex = {

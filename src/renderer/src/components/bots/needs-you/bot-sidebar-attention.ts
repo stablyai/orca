@@ -27,7 +27,7 @@ const NO_IDS: readonly string[] = []
 
 /** Any sign a workspace is not idle: its card's status (titles and permission prompts included) or any
  *  agent pane not done, read per pane so a failed pane can't mask a working one. */
-export function workspaceHasAttention(state: AppState, id: string): boolean {
+function workspaceHasAttention(state: AppState, id: string): boolean {
   return (
     !IDLE_STATUSES.has(selectWorktreeActivityStatus(state, id)) ||
     // A working or permission title counts even where the card's dot shows a failed hook.

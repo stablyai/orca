@@ -76,7 +76,7 @@ export function stringifyRedactedPayload(payload: Record<string, unknown>): stri
   )
 }
 
-export type LogicalTerminalLine = { startRow: number; endRow: number; text: string }
+type LogicalTerminalLine = { startRow: number; endRow: number; text: string }
 
 /** Joins emulator soft-wrapped rows into logical lines while recording each line's physical row span. */
 export function buildSoftWrappedLogicalLines(

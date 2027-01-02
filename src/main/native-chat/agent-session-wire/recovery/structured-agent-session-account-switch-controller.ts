@@ -32,7 +32,7 @@ import {
 
 /** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
  *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-export function switchBatches(
+function switchBatches(
   adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
   cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
 ) {
@@ -137,11 +137,16 @@ export function createAccountSwitchController(
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
       return current === true &&
         record.provider === 'antigravity' &&
-        context.deps.adapter?.usageLimitWork?.(id) === 'schedule-or-workflow'
-        ? 'defer'
+        context.deps.adapter?.usageLimitWork?.(id)?.schedule
+        ? verdicts.deferSchedule(id, cut)
         : current
     }
-    const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
+    let deferred = false
+    const isCurrent = (candidate: AutomaticAccountSwitchCut) => {
+      const current = check(candidate)
+      deferred ||= current === 'defer'
+      return current === true
+    }
     return {
       collect: (id: string, cut: HostUsageLimitCut) => {
         const entry = eligibleAccountSwitchCut(
@@ -158,7 +163,7 @@ export function createAccountSwitchController(
           // The old agent may be gone by the time the continuation starts.
           if (entry.record.provider === 'antigravity') {
             entry.commandsRunning =
-              context.deps.adapter?.usageLimitWork?.(id) === 'command' ||
+              context.deps.adapter?.usageLimitWork?.(id)?.command === true ||
               context.childWorkOpen(id, 'commands')
           }
           list.push(entry)
@@ -272,6 +277,7 @@ export function createAccountSwitchController(
             candidateKeys.forEach((key) => deferredKeys.add(key))
             continue
           }
+          deferred = false
           let stopped: AutomaticSwitchStop | undefined
           const stop = (reason: AutomaticSwitchStop): undefined => {
             stopped ??= reason
@@ -310,11 +316,22 @@ export function createAccountSwitchController(
               await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
-            if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {
+            if (
+              !deferred &&
+              wroteReasons &&
+              adapter.idle() &&
+              (failed || adapter.after() === currentAfter)
+            ) {
               skipped.set(provider, {
                 report,
                 stamp,
-                until: now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS)
+                until: Math.min(
+                  now + (failed ? FAILURE_SKIP_MS : UNCHANGED_SKIP_MS),
+                  ...candidates.map(
+                    ({ record }) =>
+                      (record && auto?.earliestSwitchResetAt?.(record, now)) ?? Infinity
+                  )
+                )
               })
             }
             record(decided, report)

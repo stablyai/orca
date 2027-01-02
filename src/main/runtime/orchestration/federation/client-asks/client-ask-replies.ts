@@ -3,14 +3,17 @@
 // or, when it names this Orca's own reply, to the ask that reply was about.
 // A decline or unpair notice comes back in the thread named after the ask instead, so both are read.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { HANDOFF } from '../peer-mail/peer-questions-out'
 import { CLIENT_ENVIRONMENT_PREFIX, isClientEnvironment } from './client-ask-environment'
 
-export type ClientAskReply = { id: string; body: string; payload: string | null }
+type ClientAskReply = { id: string; body: string; payload: string | null }
 
 type SentClientAsk = {
   threadId: string | null
   /** Only a question awaits word; `open` until it is settled. */
   question: { open: boolean } | null
+  /** Sent to a paired server, which took it at once (`send --on`). */
+  delivered: boolean
 }
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
@@ -20,10 +23,16 @@ type SentClientItem = SentClientAsk | { repliedTo: string | null }
 /** A question or handoff this Orca sent, the two that have cards, or its reply to returned mail. */
 function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem | null {
   const question = db.db
-    .prepare('SELECT thread_id, awaiting FROM peer_questions_out WHERE message_id = ?')
+    .prepare(
+      'SELECT thread_id, awaiting, environment_id FROM peer_questions_out WHERE message_id = ?'
+    )
     .get(messageId)
   if (question) {
-    return { threadId: text(question.thread_id), question: { open: question.awaiting === 1 } }
+    return {
+      threadId: text(question.thread_id),
+      question: question.awaiting === HANDOFF ? null : { open: question.awaiting === 1 },
+      delivered: !isClientEnvironment(text(question.environment_id))
+    }
   }
   // CROSS JOIN keeps the order: each conversation's index probe, never a scan of every relayed item.
   const item = db.db
@@ -43,7 +52,7 @@ function sentClientItem(db: OrchestrationDb, messageId: string): SentClientItem 
   }
   return item.kind === 'client_reply'
     ? { repliedTo: text(item.reply_to) }
-    : { threadId: text(item.thread_id), question: null }
+    : { threadId: text(item.thread_id), question: null, delivered: false }
 }
 
 /** The ask a named message is or continues, back through this Orca's replies and the mail each
@@ -94,7 +103,7 @@ export function requestNamed(replyTo: unknown, payload: string | null): string |
 export function clientAskReplies(
   db: OrchestrationDb,
   messageId: string
-): { question: { open: boolean } | null; replies: ClientAskReply[] } {
+): Pick<SentClientAsk, 'question' | 'delivered'> & { replies: ClientAskReply[] } {
   // A reset forgets handoffs but keeps their replies, so one without a record still reads its thread.
   const sent = sentClientItem(db, messageId)
   const ask = sent && !('repliedTo' in sent) ? sent : null
@@ -112,19 +121,18 @@ export function clientAskReplies(
     .all(messageId, ask?.threadId ?? messageId)
     .filter((row) => {
       // Orca's own notice that a question's pairing ended came over no conversation.
-      if (!question && !isClientEnvironment(text(row.environment_id))) {
+      if (!question && row.environment_id === null) {
         return false
       }
       const named = requestNamed(row.reply_to, text(row.payload))
       const about = named === null ? null : askContinued(db, named, known)
-      if (about === messageId) {
-        // A question's card shows its answer; what was said after it keeps its own row in the chat.
-        return named === messageId || !question
-      }
-      return about === null && row.thread_id === messageId
+      // A question's card shows its answer; what was said after it, and a reply that names no known
+      // ask, keep their own row in the chat: one seen twice is better than one not seen.
+      return about === messageId && (named === messageId || !question)
     })
   return {
     question,
+    delivered: ask?.delivered ?? false,
     replies: replies.map((row) => ({
       id: String(row.id),
       body: String(row.body),

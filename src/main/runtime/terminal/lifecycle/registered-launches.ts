@@ -33,7 +33,7 @@ export type PtyRegistrationBinding = {
   reattach?: { launchNote?: DaemonLaunchNote | null }
 }
 
-export type RegisteredLaunchesHost = {
+type RegisteredLaunchesHost = {
   paneOf(pty: RuntimePtyWorktreeRecord): { paneKey: string | null }
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 }
@@ -68,7 +68,10 @@ export class RegisteredLaunches {
       pty.launchAgent = launchAgent
       pty.foregroundAgent = null
       recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
-      this.daemonNotes.arm(pty)
+      if (binding.freshSpawn) {
+        // Window starts arm the daemon note here; main starts send theirs when recording the launch.
+        this.daemonNotes.arm(pty)
+      }
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
       pty.launchAgent = null

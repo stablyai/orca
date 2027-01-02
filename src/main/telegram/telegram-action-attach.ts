@@ -4,6 +4,7 @@ import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '#shared/connector-action-contract'
+import { botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import {
   abortedLocalAction,
   USE_REPLY_REFUSAL,
@@ -16,6 +17,7 @@ import {
   telegramActionPosted,
   type PostableTelegramRef
 } from './telegram-action-refs'
+import { fitsTelegramCaption, markdownToTelegramHtml, stripTelegramHtml } from './telegram-format'
 import { sendTelegramFile } from './telegram-outbound-files'
 
 export async function sendTelegramActionAttach(
@@ -52,8 +54,11 @@ export async function sendTelegramActionAttach(
     return before
   }
   const { item } = prepared
-  const comment = Boolean(args.text?.trim())
-  if (comment) {
+  const words = args.text?.trim() ?? ''
+  const html = markdownToTelegramHtml(words)
+  const caption = stripTelegramHtml(html).trim() && fitsTelegramCaption(html) ? html : undefined
+  const isApart = Boolean(words) && !caption
+  if (isApart) {
     const posted = await sendTelegramActionPost(stateStore, entry, dest, args, context)
     if (!posted.ok) {
       return posted.refusal === 'post_uncertain'
@@ -69,21 +74,28 @@ export async function sendTelegramActionAttach(
         ? { messageThreadId: dest.threadId, replyToMessageId: dest.messageId, explicitReply: true }
         : {})
     },
-    item,
+    { ...item, caption },
     () => stopped('') !== null
   )
   if ('failed' in sent) {
-    const nothing = comment ? `The text was posted; ${item.name} was not.` : 'Nothing sent.'
+    const nothing = isApart ? `The text was posted; ${item.name} was not.` : 'Nothing sent.'
     const halted = sent.failed === 'unreachable' ? stopped(nothing) : null
     if (halted) {
       return halted
     }
-    const text = comment ? 'posted' : 'none'
-    throw outboundFileRefusal('Telegram', item.name, sent.failed, text, [], sent.failedDetail)
+    const text = isApart ? 'posted' : 'none'
+    const name =
+      caption && sent.failed === 'unknown_outcome' ? `${item.name} with the text` : item.name
+    throw outboundFileRefusal('Telegram', name, sent.failed, text, [], sent.failedDetail)
   }
   const { chatId } = sent.place
   // A group that moved numbers its messages anew, so the old reply chain is not there.
   const at: PostableTelegramRef =
     chatId === dest.chatId ? dest : { kind: 'chat', telegramBotId: dest.telegramBotId, chatId }
-  return telegramActionPosted(stateStore, entry, at, sent.message)
+  return telegramActionPosted(stateStore, entry, at, sent.message, {
+    botId: context.bot.id,
+    text: botSentFilesText([item], caption && stripTelegramHtml(caption)),
+    at: Date.now(),
+    from: context.sessionId
+  })
 }

@@ -17,6 +17,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { createProjectIconRepoLookup } from '#shared/sidebar-list/sections/project-icon-repo'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import {
   buildProjectGroupingIndex,
   getProjectGroupingForRepo,
@@ -31,7 +32,7 @@ export const NEW_WORKSPACE_PROJECT_GROUP_OPTION_PREFIX = 'project-group:'
 const NEW_WORKSPACE_PROJECT_CHECKOUT_OPTION_PREFIX = 'project-checkout:'
 
 /** One of several same-host checkouts of a project; the sidebar shows each as its own section. */
-export type NewWorkspaceProjectCheckout = {
+type NewWorkspaceProjectCheckout = {
   projectHostSetupId: string
   hostId: ExecutionHostId
   repoId: string
@@ -61,7 +62,7 @@ export type NewWorkspaceProjectOption =
       connectionId: string | null
     }
 
-export const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
+const NEW_WORKSPACE_PROJECT_OPTION_QUERY_MAX_BYTES = 2 * 1024
 
 export function isNewWorkspaceProjectOptionQueryTooLarge(
   query: string,
@@ -215,7 +216,9 @@ export function buildNewWorkspaceProjectOptions(
       return directoryDetail ? { ...option, detail: directoryDetail } : option
     }),
     ...checkoutOptions
-  ].sort((a, b) => a.displayName.localeCompare(b.displayName) || a.detail.localeCompare(b.detail))
+  ].sort(
+    (a, b) => compareDisplayName(a.displayName, b.displayName) || a.detail.localeCompare(b.detail)
+  )
 }
 
 // Why: a remote host's checkouts can share a name and path with this Mac's, so name the host.
@@ -335,7 +338,7 @@ export function buildNewWorkspaceCreateTargetOptions({
 
   return [...projectOptions, ...groupOptions].sort(
     (a, b) =>
-      a.displayName.localeCompare(b.displayName) ||
+      compareDisplayName(a.displayName, b.displayName) ||
       a.detail.localeCompare(b.detail) ||
       a.id.localeCompare(b.id)
   )

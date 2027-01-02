@@ -6,7 +6,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
-import { DaemonCreateCanceledError } from '../daemon/protocol/daemon-errors'
 import { AgentTerminalLaunches } from '../runtime/terminal/launch/agent-terminal-launches'
 import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
@@ -101,7 +100,7 @@ describe('a launch step that timed out is withdrawn', () => {
       },
       // Another mutation of this session runs first; the run's send waits behind it.
       send: async (_caller: unknown, params: { beforeRun?: () => void | Promise<void> }) => {
-        await queued.held
+        await queued.wait()
         await params.beforeRun?.()
         sent.push('prompt')
         return { ok: true, result: { status: 'sent', clientMessageId: 'm1' } }
@@ -126,7 +125,7 @@ describe('a launch step that timed out is withdrawn', () => {
       store,
       automation.id,
       STRUCTURED_AGENT_SESSION_START_WAIT_MS,
-      queued.release
+      queued
     )
 
     expect(failed).toMatchObject({ status: 'dispatch_failed', errorCode: 'chatDidNotTakeRun' })
@@ -193,7 +192,7 @@ describe('a launch step that timed out is withdrawn', () => {
         workspaceCreation: {
           createManagedWorktree: async (args: { signal?: AbortSignal }) => {
             createSignals.push(args.signal)
-            await created.held
+            await created.wait()
             const ports = portsFor(args)
             await ports.createTerminal('id:r1::wt2', {})
             ports.sendFollowup('terminal-1', { agent: 'claude', prompt: 'Check' }, {})
@@ -215,7 +214,7 @@ describe('a launch step that timed out is withdrawn', () => {
       store,
       automation.id,
       resolveWorktreeAddTimeoutMs() + TERMINAL_AGENT_START_LIMIT_MS,
-      created.release
+      created
     )
 
     expect(failed).toMatchObject({
@@ -231,7 +230,7 @@ describe('a launch step that timed out is withdrawn', () => {
   })
 
   describe("an existing workspace's terminal", () => {
-    async function scheduledTerminal(first: 'waits to ask' | 'asks, then waits' | 'is canceled') {
+    async function scheduledTerminal(first: 'waits to ask' | 'asks, then waits') {
       const { store, automation } = await storeWith()
       const slow = hold(undefined)
       const requested: string[] = []
@@ -246,18 +245,15 @@ describe('a launch step that timed out is withdrawn', () => {
           }
         ) => {
           if (first === 'waits to ask') {
-            await slow.held
+            await slow.wait()
           }
           options.onBeforeProviderSpawn?.()
           requested.push('claude')
           options.onStartupPromptCarry?.(true)
-          if (first === 'is canceled' && requested.length === 1) {
-            throw new DaemonCreateCanceledError('Request createOrAttach timed out after 30000ms')
-          }
           if (first === 'asks, then waits') {
-            await slow.held
+            await slow.wait()
           }
-          return { handle: 'term-1', tabId: 'tab-1', paneKey: 'pane-1', ptyId: 'pty-1' }
+          return { handle: 'term-1', tabId: 'tab-1', paneKey: 'tab-1:11111111-1111-4111-8111-111111111111', ptyId: 'pty-1' }
         }
       }
       type LaunchArgs = ConstructorParameters<typeof AgentTerminalLaunches>
@@ -315,7 +311,7 @@ describe('a launch step that timed out is withdrawn', () => {
 
       expect(latest()).toMatchObject({
         status: 'dispatched',
-        terminalPaneKey: 'pane-1',
+        terminalPaneKey: 'tab-1:11111111-1111-4111-8111-111111111111',
         error: null
       })
       expect(requested).toEqual(['claude'])
@@ -355,16 +351,6 @@ describe('a launch step that timed out is withdrawn', () => {
         scheduledFor: failed?.scheduledFor
       })
       expect(requested).toEqual(['claude'])
-      service.stop()
-    })
-
-    it('starts the slot again when the daemon dropped a create that ran out of time', async () => {
-      const { service, requested, latest } = await scheduledTerminal('is canceled')
-
-      await vi.advanceTimersByTimeAsync(5 * MINUTE)
-
-      expect(latest()?.status).toBe('dispatched')
-      expect(requested).toEqual(['claude', 'claude'])
       service.stop()
     })
   })

@@ -10,14 +10,15 @@ import { MobileStateView } from '../components/feedback/MobileStateView'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { hostHomeRelativePath } from '../host-folders/host-folder-paths'
-import { joinHostBrowsePath } from '../../../src/shared/file-access/host-browse-paths'
+import { joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { isGitAccessFailure } from '../../../src/shared/git/remotes/git-access-failure'
+import { isGitAccessFailure } from '#shared/git/remotes/git-access-failure'
 import type { AddProjectFlow } from './use-add-project-flow'
+import { WaitSpinner } from '../components/feedback/WaitSpinner'
 
 function elapsedLabel(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
@@ -198,11 +199,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           title={t('projectAdmission.into', 'Into')}
           value={form.into ? shown(form.into) : undefined}
           navigates={check?.status !== 'checking'}
-          accessory={
-            check?.status === 'checking' ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            ) : undefined
-          }
+          accessory={check?.status === 'checking' ? <WaitSpinner /> : undefined}
           disabled={!form.into}
           onPress={() => flow.go('cloneInto')}
         />

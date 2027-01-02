@@ -46,7 +46,7 @@ type UrlLinkClickFallbackDeps = {
   getActionDestinations?: (url: string) => HttpLinkActionDestinations
 }
 
-export type HttpLinkClickFallbackBinding = IDisposable & {
+type HttpLinkClickFallbackBinding = IDisposable & {
   ptyMouseSuppression: TerminalLinkPtyMouseSuppression
 }
 

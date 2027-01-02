@@ -4,7 +4,7 @@ import type { StructuredAgentSessionContinuationOutcome } from './structured-age
 import { STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY } from './structured-agent-session-restart-resume-runner'
 
 /** Bound post-handover verdict waits well below AGENT_SESSION_RESTART_CONTINUE_TIMEOUT_MS (600s). */
-export const RESTART_ANSWER_WAIT_MS = 120_000
+const RESTART_ANSWER_WAIT_MS = 120_000
 
 export type RestartVerdictTracker = {
   readonly answerWaitMs: number

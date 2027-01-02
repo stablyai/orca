@@ -8,7 +8,7 @@ import { hookLaneCanAnnouncePaneTurnEnd } from './agent-hook-completion-notifica
 import { hookTurnEndEvidence } from './agent-hook-turn-end-capability'
 
 /** Resolve hook authority for this agent’s end: identified announces via hooks, ambiguous retains title fallback. Title-only spins or quitting after an identified end do not end another hook turn. */
-export function hookLaneTurnEndEvidence(
+function hookLaneTurnEndEvidence(
   paneKey: string,
   ptyId: string | null | undefined,
   agent: TerminalAgent | null
@@ -16,10 +16,11 @@ export function hookLaneTurnEndEvidence(
   const { agentStatusByPaneKey, settings } = useAppStore.getState()
   const row = agentStatusByPaneKey.get(paneKey)
   const owner = row?.agentType
-  const evidence = hookTurnEndEvidence(ptyId, row)
+  const switching = row?.mainAgent?.limitSwitchRegistered
+  const evidence = switching ? 'identified' : hookTurnEndEvidence(ptyId, row)
   // Title authority remains for unfinished turns and agents whose hooks were uninstalled.
   if (
-    row?.state !== 'done' ||
+    (!switching && row?.state !== 'done') ||
     evidence === 'legacy' ||
     !isTuiAgent(owner) ||
     !isAgentStatusHooksEnabledForAgent(settings, owner) ||

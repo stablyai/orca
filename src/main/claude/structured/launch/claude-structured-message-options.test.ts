@@ -5,12 +5,13 @@ import type {
   ClaudeStreamJsonConnectionHandlers
 } from '../../claude-stream-json-connection'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
+import { ClaudeMcpSkills } from '../mcp-skills/claude-mcp-skills'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from './claude-structured-launch-resolution'
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a2'
 const ROOT = { session_id: SESSION, parent_tool_use_id: null }
 
-function openHarness() {
+function openHarness(overrides: Partial<ClaudeStreamJsonConnection> = {}) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
   const setModel = vi.fn(async (_model?: string) => {})
@@ -25,8 +26,14 @@ function openHarness() {
   }
 
   let tick = 10_000
+  const reportedModels: string[] = []
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onEvent: (event) => {
+      if (event.type === 'options-reported' && event.reportedOptions.model) {
+        reportedModels.push(event.reportedOptions.model)
+      }
+    },
     resolveLaunch: async () => ({
       pathToClaudeCodeExecutable: '/usr/local/bin/claude',
       options: { ...CLAUDE_STRUCTURED_BASE_OPTIONS, sessionId: SESSION },
@@ -81,7 +88,8 @@ function openHarness() {
           mcpTools: [],
           agents: []
         }),
-        renameSession: async () => {}
+        renameSession: async () => {},
+        ...overrides
       }
       return connection
     }
@@ -186,6 +194,7 @@ function openHarness() {
 
   return {
     adapter,
+    reportedModels,
     sent,
     setModel,
     setPermissionMode,
@@ -238,4 +247,65 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
     }
     expect(h.sent).toHaveLength(4)
   })
+})
+
+it('checks MCP skills against the latest root plugin list when a SessionStart hook frame came first', async () => {
+  using refresh = vi.spyOn(ClaudeMcpSkills.prototype, 'refresh').mockResolvedValue(false)
+  const h = openHarness({
+    mcp: {
+      status: async () => [],
+      readResource: vi.fn(),
+      callTool: vi.fn(),
+      reconnect: vi.fn(),
+      toggle: vi.fn(),
+      authenticate: vi.fn(),
+      submitOAuthCallbackUrl: vi.fn()
+    }
+  })
+  const init = { type: 'system', subtype: 'init', claude_code_version: '2.1.248' }
+  await h.startSession()
+  h.emit(10_010, {
+    type: 'system',
+    subtype: 'hook_started',
+    hook_name: 'SessionStart:startup',
+    claude_code_version: '2.1.248'
+  })
+  h.emit(10_020, { ...init, plugins: [{ name: 'kit', path: '/root' }] })
+  h.emit(10_030, { ...init, plugins: [{ name: 'kit', path: '/later' }] })
+  h.emit(10_040, {
+    ...init,
+    parent_tool_use_id: 'child',
+    plugins: [{ name: 'kit', path: '/child' }]
+  })
+
+  await h.adapter.refreshCommands('chat-1')
+
+  expect(refresh.mock.lastCall?.[0].launch?.plugins).toEqual([{ name: 'kit', path: '/later' }])
+})
+
+it('reports the model of each turn sent with an alias once, before the turn ends', async () => {
+  const h = openHarness()
+  await h.startSession()
+  const reportsDuringTurn = async (id: string, model: string, text = 'work') => {
+    await h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      fence: 1,
+      executionOptions: { model }
+    })
+    const init = { type: 'system', subtype: 'init', model: 'claude-opus-5-6' }
+    h.reportedModels.length = 0
+    h.emit(10_100, init)
+    h.emit(10_110, init)
+    const reported = [...h.reportedModels]
+    h.finishTurn(String(h.sent.at(-1)?.uuid))
+    return reported
+  }
+
+  expect(await reportsDuringTurn('first', 'opus')).toEqual(['claude-opus-5-6'])
+  expect(await reportsDuringTurn('unchanged', 'opus')).toEqual(['claude-opus-5-6'])
+  expect(await reportsDuringTurn('command', 'opus', '/model sonnet')).toEqual([])
+  await reportsDuringTurn('full-id', 'claude-opus-5-6')
+  expect(await reportsDuringTurn('same-full-id', 'claude-opus-5-6')).toEqual([])
 })

@@ -32,7 +32,7 @@ type E2eRemoteTerminalMultiplexAckGateWindow = Window & {
   __remoteTerminalMultiplexAckGate?: E2eRemoteTerminalMultiplexAckGateApi
 }
 
-export type RemoteRuntimeTerminalMultiplexerE2eAccess = {
+type RemoteRuntimeTerminalMultiplexerE2eAccess = {
   getStreamsForE2e: () => Iterable<RemoteRuntimeMultiplexedTerminalState>
   forceErrorForE2e: (terminals: ReadonlySet<string>, message: string) => number
   releaseHeldAcksForE2e: () => number

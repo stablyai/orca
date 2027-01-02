@@ -45,7 +45,7 @@ export type BotItemsShownList = {
 }
 
 /** The read a list shows: the bot's, or its chats' or person's own. */
-export type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'>
+type BotItemsShownRead = Pick<BotItemsShownList, 'read' | 'scoped' | 'chatRead'>
 
 export function useBotItemsShownRead(
   bot: Bot,

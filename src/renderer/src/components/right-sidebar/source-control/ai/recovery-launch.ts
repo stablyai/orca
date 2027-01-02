@@ -41,7 +41,7 @@ import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agen
 
 type SourceControlAiLaunchStoreSnapshot = Pick<AppState, 'settings'> & WorktreeAgentInventoryState
 
-export type SourceControlRecoveryLaunchCopy = {
+type SourceControlRecoveryLaunchCopy = {
   promptUnavailable: string
   emptyPrompt: string
   savedAgentUnavailable: string

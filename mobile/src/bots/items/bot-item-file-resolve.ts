@@ -2,7 +2,7 @@ import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
 } from '../../files/preview/mobile-file-preview-operations'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 type BotFolderFile =
   | { kind: 'file'; worktreeId: string; relativePath: string }

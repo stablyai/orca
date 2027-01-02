@@ -13,19 +13,54 @@ import {
 import { groupedBy } from './collections/grouped-by'
 
 /** Absent `by`: it runs only if an event comes, and ends unrun WAIT_EXPIRY_MS after it was made. */
-export type AutomationOnce = { by?: number }
+export type AutomationOnce = {
+  by?: number
+  /** When an edit made an existing automation a wait; its host sets it, and older hosts omit it. */
+  since?: number
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const WAIT_EXPIRY_MS = 7 * DAY_MS
 /** The furthest a wait's deadline may be from when it was made. */
 export const WAIT_MAX_DEADLINE_MS = 365 * DAY_MS
 
+type Wait = Pick<Automation, 'once'>
+
+/** When it became a wait; for any other automation, when it was made. */
+export function waitMadeAt({ once, createdAt }: Pick<Automation, 'once' | 'createdAt'>): number {
+  return once?.since ?? createdAt
+}
+
+type RunTimes = Pick<AutomationRun, 'trigger' | 'createdAt' | 'scheduledFor'>
+
+/** The runs that can be a wait's one run: none from before an edit made it a wait. A scheduled one
+ *  goes by its slot, since the old schedule's last slot can start just after the edit. */
+export function waitRuns<Run extends RunTimes>(
+  { once }: Wait,
+  runs: readonly Run[]
+): readonly Run[] {
+  const since = once?.since
+  return since === undefined
+    ? runs
+    : runs.filter((run) => (run.trigger === 'scheduled' ? run.scheduledFor : run.createdAt) > since)
+}
+
+/** The `once` an edit saves; only a change from repeating starts the wait anew. */
+export function onceAfterEdit(
+  { once: saved }: Wait,
+  { by }: AutomationOnce,
+  now: number
+): AutomationOnce {
+  const since = saved ? saved.since : now
+  return { ...(by !== undefined ? { by } : {}), ...(since !== undefined ? { since } : {}) }
+}
+
 /** When the tick takes it: its deadline, or its expiry without one. */
 export function onceDueAt(automation: Pick<Automation, 'once' | 'createdAt'>): number | null {
   if (!automation.once) {
     return null
   }
-  return automation.once.by ?? automation.createdAt + WAIT_EXPIRY_MS
+  return automation.once.by ?? waitMadeAt(automation) + WAIT_EXPIRY_MS
 }
 
 /** When the host runs a wait: a bot's at its deadline or expiry; any other's only at its deadline,
@@ -39,6 +74,8 @@ export function waitRunsAt(
     : once?.by
 }
 
+type WaitRun = RunTimes & Pick<AutomationRun, 'status' | 'retryableStartFailure'>
+
 /** Whether an existing run on a run-once wait never claimed its run and must not dedupe a retry. */
 export function onceRunAllowsRetryRow(
   run: Pick<AutomationRun, 'status' | 'retryableStartFailure'>
@@ -47,18 +84,16 @@ export function onceRunAllowsRetryRow(
 }
 
 /** Whether a one-time wait already recorded at least one retryable pre-start failure. */
-export function onceHasRetryableStartFailure(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
-): boolean {
-  return runs.some((run) => run.trigger !== 'manual' && isRetryableStartFailure(run))
+export function onceHasRetryableStartFailure(wait: Wait, runs: readonly WaitRun[]): boolean {
+  return waitRuns(wait, runs).some(
+    (run) => run.trigger !== 'manual' && isRetryableStartFailure(run)
+  )
 }
 
 /** Its one run has started (or exhausted all bounded start retries); nothing else may start another. */
-export function onceClaimed(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
-): boolean {
+export function onceClaimed(wait: Wait, runs: readonly WaitRun[]): boolean {
   let retryableFailures = 0
-  for (const run of runs) {
+  for (const run of waitRuns(wait, runs)) {
     if (run.trigger === 'manual') {
       continue
     }
@@ -86,6 +121,7 @@ type OnceStartRetryState =
 
 /** Pure backoff decision for a one-time wait from persisted runs (zero timers or extra state). */
 export function onceStartRetryState(
+  wait: Wait,
   runs: readonly Pick<
     AutomationRun,
     | 'status'
@@ -101,7 +137,7 @@ export function onceStartRetryState(
   now: number
 ): OnceStartRetryState {
   const failed: (typeof runs)[number][] = []
-  for (const run of runs) {
+  for (const run of waitRuns(wait, runs)) {
     if (run.trigger === 'manual') {
       continue
     }
@@ -126,12 +162,10 @@ export function onceStartRetryState(
 }
 
 /** Its one run started and has since finished, or exhausted all bounded start retries. */
-export function onceRunFinished(
-  runs: readonly Pick<AutomationRun, 'status' | 'trigger' | 'retryableStartFailure'>[]
-): boolean {
+export function onceRunFinished(wait: Wait, runs: readonly WaitRun[]): boolean {
   let retryableFailures = 0
   const claimed: Pick<AutomationRun, 'status'>[] = []
-  for (const run of runs) {
+  for (const run of waitRuns(wait, runs)) {
     if (run.trigger === 'manual') {
       continue
     }
@@ -172,8 +206,8 @@ export function onceRunEnding(
 export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   automations: readonly T[],
   runs:
-    | readonly Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>[]
-    | ReadonlyMap<string, readonly Pick<AutomationRun, 'status' | 'trigger'>[]>
+    | readonly (RunTimes & Pick<AutomationRun, 'automationId' | 'status'>)[]
+    | ReadonlyMap<string, readonly (RunTimes & Pick<AutomationRun, 'status'>)[]>
 ): T[] {
   const waiting = automations.filter((automation) => automation.once)
   if (waiting.length === 0) {
@@ -181,7 +215,7 @@ export function pendingWaits<T extends Pick<Automation, 'id' | 'once'>>(
   }
   const runsByAutomation = 'get' in runs ? runs : groupedBy(runs, (run) => run.automationId)
   return waiting
-    .filter((automation) => !onceClaimed(runsByAutomation.get(automation.id) ?? []))
+    .filter((automation) => !onceClaimed(automation, runsByAutomation.get(automation.id) ?? []))
     .sort((a, b) => waitDueAt(a) - waitDueAt(b))
 }
 
@@ -202,10 +236,11 @@ export function assertAutomationOnce(automation: Pick<Automation, 'once' | 'crea
   if (by === undefined) {
     return
   }
-  if (!Number.isFinite(by) || by <= automation.createdAt) {
+  const madeAt = waitMadeAt(automation)
+  if (!Number.isFinite(by) || by <= madeAt) {
     throw new Error('A run-once automation needs a --by time after it was made.')
   }
-  if (by > automation.createdAt + WAIT_MAX_DEADLINE_MS) {
+  if (by > madeAt + WAIT_MAX_DEADLINE_MS) {
     throw new Error('--by must be within a year.')
   }
 }

@@ -115,7 +115,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
  * bot's --on said, since every bot's events in the project reach one address. The clause added,
  * or undefined when it was there.
  */
-export async function keepToBotsOwnEvents(
+async function keepToBotsOwnEvents(
   runtime: { parts: { commands: Pick<RuntimeCommandsPart, 'automations'> } },
   automation: Automation,
   botId: string

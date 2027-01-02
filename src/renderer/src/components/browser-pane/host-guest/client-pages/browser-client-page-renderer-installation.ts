@@ -59,6 +59,10 @@ export function findBrowserClientPageWebview(browserPageId: string): Electron.We
   return activeRendererPageRegistry?.findAttachedWebview?.(browserPageId) ?? null
 }
 
+export function hasAttachedBrowserClientPage(page: PageKey): boolean {
+  return activeRendererPageRegistry?.hasAttachedPage?.(page) ?? false
+}
+
 /** Hands a hidden This-device page to main, which retires its guest while the server keeps it. */
 export async function freeBrowserClientPage(
   browserPageId: string,
@@ -98,7 +102,8 @@ export async function freeBrowserClientPage(
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: () => void
+  onUnavailable: () => void,
+  options?: { freedOnly?: boolean }
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -131,7 +136,8 @@ export function wakeBrowserClientPage(
   void (
     window.api?.browser.wakeClientPage?.({
       browserPageId: page.browserPageId,
-      pageHostGeneration: page.pageHostGeneration
+      pageHostGeneration: page.pageHostGeneration,
+      ...(options?.freedOnly ? { freedOnly: true } : {})
     }) ?? Promise.resolve(false)
   )
     .catch(() => false)
@@ -155,7 +161,7 @@ type RendererRequestSubscriber = (
   ) => BrowserClientPageRendererOutcome | Promise<BrowserClientPageRendererOutcome>
 ) => () => void
 
-export type BrowserClientPageRendererInstallation = {
+type BrowserClientPageRendererInstallation = {
   dispose(): void
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
 }

@@ -71,6 +71,7 @@ export function linearStatusWithAccess(
   return {
     ...previous,
     connected: true,
+    credentialError: undefined,
     viewer,
     workspaces: [
       ...(previous.workspaces ?? []).filter((item) => item.id !== workspace.id),

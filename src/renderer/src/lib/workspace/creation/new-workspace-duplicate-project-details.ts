@@ -7,7 +7,7 @@ export type ProjectSetupDirectory = {
   hostId: ExecutionHostId
 }
 
-export type ProjectOptionDraft = Extract<NewWorkspaceProjectOption, { kind: 'project' }> & {
+type ProjectOptionDraft = Extract<NewWorkspaceProjectOption, { kind: 'project' }> & {
   detailSource: 'provider' | 'generic'
 }
 

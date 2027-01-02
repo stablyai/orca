@@ -2,12 +2,17 @@ import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
+import { toast } from 'sonner'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
+import { getHostSettingUpdateFailedMessage } from '../host-scope/use-host-setting'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { runOnFieldLeave } from '../../ui/run-on-field-leave'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
@@ -38,15 +43,13 @@ export function WorkspaceDirectorySetting({
       />
     )
   }
-  return <LocalWorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+  return <LocalWorkspaceDirectorySetting settings={settings} />
 }
 
 function LocalWorkspaceDirectorySetting({
-  settings,
-  updateSettings
+  settings
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const inputId = useId()
@@ -54,9 +57,13 @@ function LocalWorkspaceDirectorySetting({
   // settings:set creates directories; per-keystroke commits would create every typed prefix.
   const [draftValue, setDraftValue] = useState(value)
   const draftValueRef = useRef(value)
+  // The saved directory can change while the native picker is open.
+  const savedValueRef = useRef(value)
+  const pendingSavesRef = useRef(0)
   const skipNextBlurCommitRef = useRef(false)
 
   useEffect(() => {
+    savedValueRef.current = value
     setDraftValue(value)
     draftValueRef.current = value
   }, [value])
@@ -70,11 +77,23 @@ function LocalWorkspaceDirectorySetting({
     // Show the value main will save, so a padded re-save of the saved path writes nothing.
     const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsUserAgent())
     // Main saves blank as the default; when that is already the saved value, nothing else refills the field.
-    setDraft(next.trim() ? next : value)
-    if (next === value) {
+    setDraft(next.trim() ? next : savedValueRef.current)
+    // During a slower save the saved value is a newer choice too, so it must be sent.
+    if (next === savedValueRef.current && pendingSavesRef.current === 0) {
       return
     }
-    await updateSettings({ workspaceDir: next })
+    pendingSavesRef.current += 1
+    await appStoreActions
+      .updateSettingsOrThrow({ workspaceDir: next })
+      .catch(() => {
+        if (draftValueRef.current === next) {
+          setDraft(savedValueRef.current)
+        }
+        toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t))
+      })
+      .finally(() => {
+        pendingSavesRef.current -= 1
+      })
   }
 
   const handleBlur = (): void => {
@@ -86,12 +105,12 @@ function LocalWorkspaceDirectorySetting({
   }
 
   const resetDraftValue = (): void => {
-    setDraft(value)
+    setDraft(savedValueRef.current)
   }
 
   useSaveBeforeWindowClose(draftValue, async (automatic) => {
     // Saving creates directories, so an automatic reload must not save a half-typed path.
-    if (automatic || draftValueRef.current === value) {
+    if (automatic) {
       return
     }
     await commitDraftValue()
@@ -102,7 +121,7 @@ function LocalWorkspaceDirectorySetting({
       const path = await window.api.shell.pickDirectory({})
       if (path) {
         setDraft(path)
-        updateSettings({ workspaceDir: path })
+        await commitDraftValue()
         return
       }
       resetDraftValue()
@@ -138,7 +157,7 @@ function LocalWorkspaceDirectorySetting({
           onChange={(e) => {
             setDraft(e.target.value)
           }}
-          onBlur={handleBlur}
+          onBlur={(e) => runOnFieldLeave(e.currentTarget, handleBlur)}
           onKeyDown={(e) => {
             // IME candidate-confirming Enter must not commit; wait for a noncomposition Enter.
             if (isImeCompositionKeyDown(e)) {
@@ -157,6 +176,9 @@ function LocalWorkspaceDirectorySetting({
               }
               skipNextBlurCommitRef.current = true
               resetDraftValue()
+              if (pendingSavesRef.current > 0) {
+                void commitDraftValue()
+              }
               e.currentTarget.blur()
             }
           }}

@@ -66,6 +66,7 @@ export default function ArtifactsPage(): React.JSX.Element {
     loading,
     loadingMore,
     nextCursor,
+    refreshedAtMs,
     loadArtifacts,
     loadMoreArtifacts,
     retryLoad,
@@ -94,7 +95,13 @@ export default function ArtifactsPage(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
+      // A held Escape that cleared search or closed an overlay must not cascade into leaving the page.
+      if (
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        isImeOwnedKeyboardEvent(event)
+      ) {
         return
       }
       const target = event.target
@@ -197,6 +204,7 @@ export default function ArtifactsPage(): React.JSX.Element {
           hasMore={Boolean(nextCursor)}
           loading={loading}
           loadingMore={loadingMore}
+          refreshedAtMs={refreshedAtMs}
           loadMore={() => void loadMoreArtifacts()}
           notice={errorNotice}
         />

@@ -10,7 +10,7 @@ import {
   getRepositorySourceControlAiCustomCommandSectionId,
   getRepositorySourceControlAiSectionId,
   REPOSITORY_SOURCE_CONTROL_AI_CARD_ID
-} from '../repository-settings-targets'
+} from '@/lib/settings/repository-settings-targets'
 import { RepositorySourceControlAiActionRows } from './RepositorySourceControlAiActionRows'
 import { RepositorySourceControlAiCustomCommand } from './RepositorySourceControlAiCustomCommand'
 import { RepositorySourceControlAiEnablement } from './RepositorySourceControlAiEnablement'
@@ -75,7 +75,7 @@ export function RepositorySourceControlAiSection({
     discardActionRecipeText,
     commitCustomCommand
   } = useRepositorySourceControlAiGlobalUx({
-    repoId: repo.id,
+    repo,
     persistedRepoAi,
     settings,
     source,
@@ -113,7 +113,7 @@ export function RepositorySourceControlAiSection({
           onCommit={commitCustomCommand}
         />
         <RepositorySourceControlAiActionRows
-          repoId={repo.id}
+          repo={repo}
           repoAi={displayRepoAi}
           actionTextDrafts={actionTextDrafts}
           source={source}

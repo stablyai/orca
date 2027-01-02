@@ -27,7 +27,7 @@ import {
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 
 /** Host-local gate shared by admission, drain and Send-now; automatic mail steering and Send-now may join active work. */
-export type StructuredQueueHold = 'blocked' | 'working' | 'prompt'
+type StructuredQueueHold = 'blocked' | 'working' | 'prompt'
 
 /** Ended-generation leftovers must not hold the queue. */
 export type StructuredQueueGateInput = {

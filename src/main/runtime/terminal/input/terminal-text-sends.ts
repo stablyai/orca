@@ -1,5 +1,7 @@
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
+import { wrapTerminalBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { TERMINAL_CONTROL_CHARACTER_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
@@ -15,6 +17,9 @@ import {
 import { readHandlePtyId, resolveTerminalSendTarget } from './terminal-send-target'
 
 type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean }
+
+// What a macOS terminal holds while the shell is between two typed lines; it drops the rest.
+const MACOS_TYPE_AHEAD_BYTES = 1024
 
 /** Writes text and keys into a terminal, once plugin hooks let them through. */
 export class TerminalTextSends {
@@ -35,7 +40,11 @@ export class TerminalTextSends {
         ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind, policy) ??
         writeRefused('provider_cannot_settle'),
       (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
-      (ptyId) => readAgentSubmitInput(this.deps, ptyId)
+      (ptyId) => readAgentSubmitInput(this.deps, ptyId),
+      {
+        generationOf: (ptyId) => records.ptyGenerations.of(ptyId),
+        provesNoAgent: (ptyId) => agents.ptyForegroundAgent.provesNoAgentInFront(ptyId)
+      }
     ])
   }
 
@@ -60,7 +69,8 @@ export class TerminalTextSends {
     // Before resolving the target: a terminal closed or replaced during the wait is then refused, not written.
     await ptyHost.endpointReattachWait.wait(readHandlePtyId(records, handle), options)
     const { ptyId, paneOnly } = resolveTerminalSendTarget(records, handle)
-    const payload = buildTerminalSendPayload(action)
+    const input = await this.pasteLongBlockIntoShell(ptyId, action)
+    const payload = buildTerminalSendPayload(input)
     if (payload === null) {
       throw new Error('invalid_terminal_send')
     }
@@ -75,14 +85,21 @@ export class TerminalTextSends {
     let bytesWritten = Buffer.byteLength(payload, 'utf8')
     const writeSettlement = await this.terminalWriter.writeAction(
       ptyId,
-      action,
+      input,
       payload,
       this.withInputGuards(
         {
           ...options,
+          signalBeforeTyping: options.signal,
           ...(options.finishOnceTyping ? { signal: undefined } : {}),
           onEnterInput: (input) => {
             bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          },
+          prepareTextAfterInterrupt: async () => {
+            const { text } = await this.pasteLongBlockIntoShell(ptyId, input)
+            bytesWritten +=
+              Buffer.byteLength(text ?? '', 'utf8') - Buffer.byteLength(input.text ?? '', 'utf8')
+            return text
           }
         },
         payload
@@ -117,6 +134,25 @@ export class TerminalTextSends {
     } catch {
       return false
     }
+  }
+
+  /** A shell reads a paste as one piece, so the lines behind the first command are not lost. */
+  private async pasteLongBlockIntoShell(
+    ptyId: string,
+    action: TerminalSendAction
+  ): Promise<TerminalSendAction> {
+    const { records, agents } = this.deps
+    const text = action.text ?? ''
+    const losesLines =
+      action.enter &&
+      /[\r\n]/.test(text) &&
+      Buffer.byteLength(text, 'utf8') > MACOS_TYPE_AHEAD_BYTES &&
+      resolvePtyWriteHostPlatform(records.ptysById.get(ptyId)) === 'darwin' &&
+      // Control characters are keys, which a paste would turn into text.
+      text.search(TERMINAL_CONTROL_CHARACTER_PATTERN) === -1
+    return losesLines && (await agents.shellTakesPaste(ptyId))
+      ? { ...action, text: wrapTerminalBracketedPasteText(text) }
+      : action
   }
 
   private async launchComposerAdmitsSubmit(

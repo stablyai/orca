@@ -101,7 +101,7 @@ export function profileOfDataHome(
 }
 
 /** Devin on Windows reads its profile from %APPDATA%; everything else from XDG_DATA_HOME. */
-export function launchDataHome(
+function launchDataHome(
   agent: string,
   env: Readonly<Record<string, string>> | undefined,
   platform: NodeJS.Platform

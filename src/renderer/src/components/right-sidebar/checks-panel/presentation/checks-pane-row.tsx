@@ -25,7 +25,7 @@ const FADE_UNDER_ACTIONS =
   'mask-[linear-gradient(to_left,transparent_var(--row-actions),#000_calc(var(--row-actions)+20px))] can-hover:[[data-check-row]:not(:hover,:has(:focus-visible))_&]:mask-none'
 const RERUNNABLE = new Set<PRCheckDetail['conclusion']>(['failure', 'timed_out', 'cancelled'])
 
-export function PaneCheckIcon({ check }: { check: PRCheckDetail }): React.JSX.Element {
+function PaneCheckIcon({ check }: { check: PRCheckDetail }): React.JSX.Element {
   const t = useTranslate()
   const key = checkPresentationKey(check)
   const Icon = CHECK_ICON[key] ?? CircleDashed

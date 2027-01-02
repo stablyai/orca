@@ -64,13 +64,11 @@ type SourceControlTextGenerationDialogFormProps = {
   ) => Promise<void> | void
 }
 
-export function sourceControlTextGenerationSaveTargetKey(
-  target: SourceControlAiWriteTarget
-): string {
+function sourceControlTextGenerationSaveTargetKey(target: SourceControlAiWriteTarget): string {
   return target.type === 'repo' ? `repo:${target.repoId}` : 'global'
 }
 
-export function getDefaultSourceControlTextGenerationSaveTargetKey(
+function getDefaultSourceControlTextGenerationSaveTargetKey(
   saveTargets: SourceControlTextGenerationSaveTarget[]
 ): string {
   const defaultTarget =

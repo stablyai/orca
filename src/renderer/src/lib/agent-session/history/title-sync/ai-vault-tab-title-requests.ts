@@ -9,7 +9,7 @@ import { aiVaultTitleRequestKey } from './ai-vault-tab-title-freshness'
 
 export type AiVaultTitleRequest = AgentPaneConversation<AiVaultSessionTitle['agent']>
 
-export type AiVaultTitleRequestSnapshot = {
+type AiVaultTitleRequestSnapshot = {
   requests: AiVaultTitleRequest[]
   byKey: ReadonlyMap<string, AiVaultTitleRequest>
   byTabId: ReadonlyMap<string, AiVaultTitleRequest>

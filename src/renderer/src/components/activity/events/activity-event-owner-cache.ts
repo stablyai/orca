@@ -22,7 +22,7 @@ export type ActivityOwnerCache = {
   entries: Map<string, ActivityEventOwner>
 }
 
-export type ActivityOwnerCacheHost = {
+type ActivityOwnerCacheHost = {
   owners?: ActivityOwnerCache
   ownerGeneration: number
 }

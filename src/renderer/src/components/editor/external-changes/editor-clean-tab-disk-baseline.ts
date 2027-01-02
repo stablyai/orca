@@ -58,7 +58,9 @@ export function stampCleanTabDiskBaseline(
       )?.lastKnownDiskSignature
       if (modelBaseline !== undefined) {
         setEditorDiskBaseline(state, id, modelBaseline)
-        if (diskSignature !== modelBaseline) {
+        // Why: a diff reads a missing file as empty text, which only the watch or a guarded save can tell from an emptied one.
+        const mayBeMissing = loadedFile.mode === 'diff' && result.content === ''
+        if (diskSignature !== modelBaseline && !mayBeMissing) {
           setModelExternalMutation(state, id, 'changed')
         }
       }

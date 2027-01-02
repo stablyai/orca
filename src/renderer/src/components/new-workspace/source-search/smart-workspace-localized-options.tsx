@@ -9,7 +9,7 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 
 export type MrStateFilter = 'opened' | 'merged' | 'closed' | 'all'
 
-export type SmartWorkspaceNameModeOption = {
+type SmartWorkspaceNameModeOption = {
   id: SmartNameMode
   label: string
   Icon: React.ComponentType<{ className?: string }>

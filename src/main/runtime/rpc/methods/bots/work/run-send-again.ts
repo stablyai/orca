@@ -18,10 +18,10 @@ import { defineMethod, InvalidArgumentError } from '../../../core'
 
 type NotStarted = Omit<AgentJournalAutomationRunNotStartedItem, 'kind'>
 
-export const RUN_ALREADY_SENT = 'This run was already sent again.'
+const RUN_ALREADY_SENT = 'This run was already sent again.'
 
 /** The run's card in this chat, or 'sent' once a message there carries the run. */
-export function runToSendAgain(
+function runToSendAgain(
   bodies: readonly AgentJournalItemBody[],
   runId: string
 ): NotStarted | 'sent' | null {
@@ -56,7 +56,7 @@ async function runBodies(
   ]
 }
 
-export type RunSendAgainDependencies = {
+type RunSendAgainDependencies = {
   host: Pick<StructuredAgentSessionHost, 'conversation'>
   /** Spends the run's one Send again in one durable write; false once it was ever spent. */
   claim: (runId: string, sessionId: string) => boolean
@@ -66,7 +66,7 @@ export type RunSendAgainDependencies = {
 // One Send again per run at a time, so two clicks or two clients read and claim in turn.
 const sending = new Map<string, Promise<void>>()
 
-export function sendRunAgain(
+function sendRunAgain(
   deps: RunSendAgainDependencies,
   input: { botId: string; sessionId: string; runId: string }
 ): Promise<{ sessionId: string }> {

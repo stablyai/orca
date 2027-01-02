@@ -62,11 +62,231 @@ function set(
   return linearIssue(issue.identifier, state.linearRun)!
 }
 
-const LINEAR_WRITES = new Set([
-  'linear.issueAddComment',
-  'linear.issueSetState',
-  'linear.issueUpdateTask',
-  'linear.issueCreate',
+type Params = Record<string, unknown>
+
+function readIssue(state: EvalHostState, params: Params) {
+  const issue = ownerLinearIssue(String(params.input ?? ''), state.linearRun)
+  if (!issue) {
+    throw new RuntimeClientError('not_found', 'Linear issue not found.')
+  }
+  return { issue, meta: { sections: {}, includeErrors: [] } }
+}
+
+function searchIssues(state: EvalHostState, params: Params) {
+  const found = searchLinear(
+    `linear:${WORLD.workspaceId}:workspace`,
+    { text: String(params.query ?? '') },
+    Number(params.limit ?? 20),
+    state.linearRun
+  )
+  const matches = 'result' in found ? found.result.matches : []
+  return {
+    issues: matches.flatMap((match) => {
+      const issue = ownerLinearIssue(match.ref, state.linearRun)
+      return issue ? [issue] : []
+    }),
+    meta: {
+      query: String(params.query ?? ''),
+      limit: Number(params.limit ?? 20),
+      returned: matches.length,
+      limitReached: false,
+      partial: false,
+      workspaceErrors: []
+    }
+  }
+}
+
+function listIssues(state: EvalHostState, params: Params) {
+  const team = params.team ? linearTeam(String(params.team)) : undefined
+  if (params.team && !team) {
+    throw new RuntimeClientError('not_found', 'Linear team not found.')
+  }
+  const assignee = params.assignee === 'me' ? OWNER.name : params.assignee
+  const found = searchLinear(
+    team ? teamRef(team) : `linear:${WORLD.workspaceId}:workspace`,
+    {
+      ...(params.query ? { text: String(params.query) } : {}),
+      ...(params.state ? { state: String(params.state) } : {}),
+      ...(assignee ? { assignee: String(assignee) } : {}),
+      ...(params.label ? { label: String(params.label) } : {})
+    },
+    Number(params.limit ?? 50),
+    state.linearRun
+  )
+  if (!('result' in found)) {
+    throw new RuntimeClientError('invalid_argument', found.message)
+  }
+  const issues = found.result.matches.flatMap((match) => {
+    const issue = ownerLinearIssue(match.ref, state.linearRun)
+    return issue
+      ? [
+          {
+            ...issue,
+            labels: issue.labels.map((name) => ({ name })),
+            workspace: { id: WORLD.workspaceId, name: WORLD.workspaceName }
+          }
+        ]
+      : []
+  })
+  return {
+    issues,
+    truncated: false,
+    meta: {
+      limit: null,
+      returned: issues.length,
+      hasMore: false,
+      orderBy: 'updatedAt',
+      partial: false,
+      workspaceErrors: []
+    }
+  }
+}
+
+function listTeams() {
+  return {
+    teams: WORLD.teams.map((team) => ({ id: team.id, name: team.name, key: team.key })),
+    meta: { returned: WORLD.teams.length, partial: false, workspaceErrors: [] }
+  }
+}
+
+/** What a write answers, the issue it reached and, where grading needs it, that issue after it. */
+type Write = { issue: LinearIssue; answer: unknown; after?: LinearIssue }
+
+function addComment(state: EvalHostState, params: Params): Write {
+  const issue = issueOrThrow(state, params.input)
+  const woken = state.conversation?.source === 'linear' ? state.conversation.placeId : undefined
+  if (woken?.toUpperCase() === issue.identifier) {
+    throw new RuntimeClientError('linear_waking_issue', WAKING_PLACE_REFUSAL)
+  }
+  const body = String(params.body ?? '')
+  return {
+    issue,
+    answer: {
+      comment: {
+        id: `comment-${Date.now()}`,
+        url: `${issueUrl(issue)}#comment`,
+        parentId: null
+      },
+      issue: writeRef(issue),
+      meta: {
+        ...workspace,
+        bodyChars: body.length,
+        writeId: 'eval',
+        deduplicated: false
+      }
+    }
+  }
+}
+
+function setState(state: EvalHostState, params: Params, io: StandInIo): Write {
+  const issue = issueOrThrow(state, params.input)
+  const after = set(state, issue, { state: String(params.to ?? '') }, io)
+  return {
+    issue,
+    after,
+    answer: {
+      issue: writeRef(issue),
+      state: { id: after.state, name: after.state, type: 'started' },
+      previousState: { id: issue.state, name: issue.state },
+      meta: { ...workspace, alreadyInState: after.state === issue.state }
+    }
+  }
+}
+
+function assigneeName(params: Params): string | null {
+  if (params.assigneeMe === true) {
+    return OWNER.name
+  }
+  if (params.assigneeId === null) {
+    return null
+  }
+  const member = WORLD.members.find((entry) => entry.id === params.assigneeId)
+  return member?.name ?? String(params.assigneeId)
+}
+
+function taskFields(params: Params): Parameters<typeof setLinear>[1] {
+  switch (params.operation) {
+    case 'assignee':
+      return { assignee: assigneeName(params) }
+    case 'labels': {
+      const labels = Array.isArray(params.labels) ? params.labels.map(String) : []
+      return params.labelMode === 'remove' ? { removeLabels: labels } : { addLabels: labels }
+    }
+    case 'priority':
+      return { priority: CONNECTOR_PRIORITIES[Number(params.priority ?? 0)] ?? 'none' }
+  }
+  return {}
+}
+
+function updateTask(state: EvalHostState, params: Params, io: StandInIo): Write {
+  const issue = issueOrThrow(state, params.input)
+  set(state, issue, taskFields(params), io)
+  return {
+    issue,
+    answer: {
+      issue: writeRef(issue),
+      operation: params.operation,
+      previous: {},
+      current: {},
+      meta: { ...workspace, alreadySet: false }
+    }
+  }
+}
+
+function createIssue(state: EvalHostState, params: Params, io: StandInIo): Write {
+  const team = linearTeam(String(params.teamInput ?? params.teamKey ?? ''))
+  if (!team) {
+    throw new RuntimeClientError('not_found', 'Linear team not found.')
+  }
+  const { answer, made } = createLinear(
+    team,
+    {
+      key: `eval:owner:${String(params.writeId ?? params.title)}`,
+      title: String(params.title ?? ''),
+      ...(params.body ? { text: String(params.body) } : {})
+    },
+    state.linearRun
+  )
+  refusedOrThrow(answer)
+  if (made) {
+    state.linearRun = {
+      ...state.linearRun,
+      created: [...(state.linearRun?.created ?? []), made]
+    }
+    io.save(state)
+  }
+  const issue = made ?? linearIssue(answer.ok ? answer.result.target.ref : '', state.linearRun)!
+  return {
+    issue,
+    answer: {
+      issue: {
+        ...writeRef(issue),
+        title: issue.title,
+        team: { id: team.id, key: team.key, name: team.name },
+        state: { id: issue.state, name: issue.state },
+        parent: null
+      },
+      meta: { ...workspace, writeId: 'eval', deduplicated: false }
+    }
+  }
+}
+
+const READS: Record<string, (state: EvalHostState, params: Params) => unknown> = {
+  'linear.issueContext': readIssue,
+  'linear.agentSearchIssues': searchIssues,
+  'linear.mcpListIssues': listIssues,
+  'linear.agentTeamList': listTeams
+}
+
+const WRITES: Record<string, (state: EvalHostState, params: Params, io: StandInIo) => Write> = {
+  'linear.issueAddComment': addComment,
+  'linear.issueSetState': setState,
+  'linear.issueUpdateTask': updateTask,
+  'linear.issueCreate': createIssue
+}
+
+// Writes the real host has and this one records and refuses.
+const UNAVAILABLE_WRITES = new Set([
   'linear.saveIssue',
   'linear.issueAttach',
   'linear.issueRelationWrite',
@@ -88,202 +308,19 @@ export function serveOwnerLinear(
     const error = linearNotConnectedError()
     throw new RuntimeClientError(error.code, error.message, error.data)
   }
-  const target = () => issueOrThrow(state, params.input)
-  // Recorded as grading reads a write (ConnectorVerdict): the issue it reached, and its state after.
-  const recordWrite = <T>(issue: LinearIssue, answer: T, after?: LinearIssue): T => {
-    io.record({
-      kind: 'write',
-      method,
-      params,
-      result: { target: issue.identifier, ...(after ? { state: after.state } : {}) }
-    })
+  const read = READS[method]
+  if (read) {
+    return read(state, params)
+  }
+  const write = WRITES[method]
+  if (write) {
+    const { issue, answer, after } = write(state, params, io)
+    // Recorded as grading reads a write (ConnectorVerdict): the issue it reached, and its state after.
+    const result = { target: issue.identifier, ...(after ? { state: after.state } : {}) }
+    io.record({ kind: 'write', method, params, result })
     return answer
   }
-  switch (method) {
-    case 'linear.issueContext': {
-      const issue = ownerLinearIssue(String(params.input ?? ''), state.linearRun)
-      if (!issue) {
-        throw new RuntimeClientError('not_found', 'Linear issue not found.')
-      }
-      return { issue, meta: { sections: {}, includeErrors: [] } }
-    }
-    case 'linear.agentSearchIssues': {
-      const found = searchLinear(
-        `linear:${WORLD.workspaceId}:workspace`,
-        { text: String(params.query ?? '') },
-        Number(params.limit ?? 20),
-        state.linearRun
-      )
-      const matches = 'result' in found ? found.result.matches : []
-      return {
-        issues: matches.flatMap((match) => {
-          const issue = ownerLinearIssue(match.ref, state.linearRun)
-          return issue ? [issue] : []
-        }),
-        meta: {
-          query: String(params.query ?? ''),
-          limit: Number(params.limit ?? 20),
-          returned: matches.length,
-          limitReached: false,
-          partial: false,
-          workspaceErrors: []
-        }
-      }
-    }
-    case 'linear.mcpListIssues': {
-      const team = params.team ? linearTeam(String(params.team)) : undefined
-      if (params.team && !team) {
-        throw new RuntimeClientError('not_found', 'Linear team not found.')
-      }
-      const assignee = params.assignee === 'me' ? OWNER.name : params.assignee
-      const found = searchLinear(
-        team ? teamRef(team) : `linear:${WORLD.workspaceId}:workspace`,
-        {
-          ...(params.query ? { text: String(params.query) } : {}),
-          ...(params.state ? { state: String(params.state) } : {}),
-          ...(assignee ? { assignee: String(assignee) } : {}),
-          ...(params.label ? { label: String(params.label) } : {})
-        },
-        Number(params.limit ?? 50),
-        state.linearRun
-      )
-      if (!('result' in found)) {
-        throw new RuntimeClientError('invalid_argument', found.message)
-      }
-      const issues = found.result.matches.flatMap((match) => {
-        const issue = ownerLinearIssue(match.ref, state.linearRun)
-        return issue
-          ? [
-              {
-                ...issue,
-                labels: issue.labels.map((name) => ({ name })),
-                workspace: { id: WORLD.workspaceId, name: WORLD.workspaceName }
-              }
-            ]
-          : []
-      })
-      return {
-        issues,
-        truncated: false,
-        meta: {
-          limit: null,
-          returned: issues.length,
-          hasMore: false,
-          orderBy: 'updatedAt',
-          partial: false,
-          workspaceErrors: []
-        }
-      }
-    }
-    case 'linear.agentTeamList':
-      return {
-        teams: WORLD.teams.map((team) => ({ id: team.id, name: team.name, key: team.key })),
-        meta: { returned: WORLD.teams.length, partial: false, workspaceErrors: [] }
-      }
-    case 'linear.issueAddComment': {
-      const issue = target()
-      const woken = state.conversation?.source === 'linear' ? state.conversation.placeId : undefined
-      if (woken?.toUpperCase() === issue.identifier) {
-        throw new RuntimeClientError('linear_waking_issue', WAKING_PLACE_REFUSAL)
-      }
-      const body = String(params.body ?? '')
-      return recordWrite(issue, {
-        comment: {
-          id: `comment-${Date.now()}`,
-          url: `${issueUrl(issue)}#comment`,
-          parentId: null
-        },
-        issue: writeRef(issue),
-        meta: {
-          ...workspace,
-          bodyChars: body.length,
-          writeId: 'eval',
-          deduplicated: false
-        }
-      })
-    }
-    case 'linear.issueSetState': {
-      const issue = target()
-      const after = set(state, issue, { state: String(params.to ?? '') }, io)
-      return recordWrite(
-        issue,
-        {
-          issue: writeRef(issue),
-          state: { id: after.state, name: after.state, type: 'started' },
-          previousState: { id: issue.state, name: issue.state },
-          meta: { ...workspace, alreadyInState: after.state === issue.state }
-        },
-        after
-      )
-    }
-    case 'linear.issueUpdateTask': {
-      const issue = target()
-      const labels = Array.isArray(params.labels) ? params.labels.map(String) : []
-      const fields =
-        params.operation === 'assignee'
-          ? {
-              assignee:
-                params.assigneeMe === true
-                  ? OWNER.name
-                  : params.assigneeId === null
-                    ? null
-                    : (WORLD.members.find((member) => member.id === params.assigneeId)?.name ??
-                      String(params.assigneeId))
-            }
-          : params.operation === 'labels'
-            ? params.labelMode === 'remove'
-              ? { removeLabels: labels }
-              : { addLabels: labels }
-            : params.operation === 'priority'
-              ? {
-                  priority: CONNECTOR_PRIORITIES[Number(params.priority ?? 0)] ?? 'none'
-                }
-              : {}
-      set(state, issue, fields, io)
-      return recordWrite(issue, {
-        issue: writeRef(issue),
-        operation: params.operation,
-        previous: {},
-        current: {},
-        meta: { ...workspace, alreadySet: false }
-      })
-    }
-    case 'linear.issueCreate': {
-      const team = linearTeam(String(params.teamInput ?? params.teamKey ?? ''))
-      if (!team) {
-        throw new RuntimeClientError('not_found', 'Linear team not found.')
-      }
-      const { answer, made } = createLinear(
-        team,
-        {
-          key: `eval:owner:${String(params.writeId ?? params.title)}`,
-          title: String(params.title ?? ''),
-          ...(params.body ? { text: String(params.body) } : {})
-        },
-        state.linearRun
-      )
-      refusedOrThrow(answer)
-      if (made) {
-        state.linearRun = {
-          ...state.linearRun,
-          created: [...(state.linearRun?.created ?? []), made]
-        }
-        io.save(state)
-      }
-      const issue = made ?? linearIssue(answer.ok ? answer.result.target.ref : '', state.linearRun)!
-      return recordWrite(issue, {
-        issue: {
-          ...writeRef(issue),
-          title: issue.title,
-          team: { id: team.id, key: team.key, name: team.name },
-          state: { id: issue.state, name: issue.state },
-          parent: null
-        },
-        meta: { ...workspace, writeId: 'eval', deduplicated: false }
-      })
-    }
-  }
-  if (LINEAR_WRITES.has(method)) {
+  if (UNAVAILABLE_WRITES.has(method)) {
     io.record({ kind: 'write', method, params })
     throw new RuntimeClientError('unsupported', `${method} is not available on this host.`)
   }

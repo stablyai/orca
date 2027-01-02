@@ -11,7 +11,7 @@ export type WslHostOffer = {
   source: AddRepoExistingWorkspaceSource
 }
 
-export type WslHostOfferDeps = {
+type WslHostOfferDeps = {
   /** The setting before Accept, restored when the host add fails. */
   readWslHostsSetting: () => boolean
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>

@@ -97,6 +97,7 @@ export async function openBotItemNumber(
     {
       item: String(number),
       newest: true,
+      ...(home.group ? {} : { saidBy: home.bot.id }),
       // A teammate's call must name the shared bot; an owner's item may be another bot's.
       ...(isSharedBotHost(home.bot.hostId) ? { botId: home.bot.id } : {})
     }
@@ -157,7 +158,7 @@ export async function openBotItemNumber(
  *  With `ignoreAutomaticSelection`, nor does a workspace Orca selects by itself. */
 export function runBotItemLinkOpen(
   key: readonly (string | number)[],
-  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  open: (signal: AbortSignal, openPage: typeof openBotHome) => Promise<void>,
   options?: { supersede?: boolean; ignoreAutomaticSelection?: boolean }
 ): Promise<void> {
   return runBotThreadOpen(
@@ -165,7 +166,8 @@ export function runBotItemLinkOpen(
     (signal) =>
       withBotThreadOpenNavigation(
         signal,
-        (navigate) => open(signal, (bot) => navigate(() => openBotHome(bot))),
+        (navigate) =>
+          open(signal, (bot, onNotified) => navigate(() => openBotHome(bot, onNotified))),
         options
       ),
     options

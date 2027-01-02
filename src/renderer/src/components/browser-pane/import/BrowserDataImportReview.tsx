@@ -210,7 +210,7 @@ function AddExport({
   const t = useTranslate()
   const { browserLabel, browserFamily } = source
   const fileKinds = files.kinds.filter((kind) => !source.available[kind] && !enabled[kind])
-  if (browserFamily === 'file' || files.files.passwords || !fileKinds.length) {
+  if (browserFamily === 'file' || (!fileKinds.length && !files.error)) {
     return null
   }
   return (
@@ -230,18 +230,20 @@ function AddExport({
           browser: browserLabel
         })
       )}{' '}
-      <Button
-        type="button"
-        size="inlineText"
-        variant="link-underlined"
-        disabled={disabled}
-        className="whitespace-normal"
-        onClick={() => void files.choose(fileKinds, onSelected)}
-      >
-        {files.error
-          ? t('browser.import.files.another', 'Choose another file')
-          : t('browser.import.files.add', 'Add an exported file')}
-      </Button>
+      {fileKinds.length > 0 && (
+        <Button
+          type="button"
+          size="inlineText"
+          variant="link-underlined"
+          disabled={disabled}
+          className="whitespace-normal"
+          onClick={() => void files.choose(fileKinds, onSelected)}
+        >
+          {files.error
+            ? t('browser.import.files.another', 'Choose another file')
+            : t('browser.import.files.add', 'Add an exported file')}
+        </Button>
+      )}
     </ImportNote>
   )
 }

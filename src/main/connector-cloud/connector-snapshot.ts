@@ -6,7 +6,7 @@ import {
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
@@ -140,7 +140,7 @@ export function capUtf8(text: string, maxBytes: number): string {
   return bytes.subarray(0, end).toString('utf8')
 }
 
-export const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Orca._'
+const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Orca._'
 
 // The longest fence a cut answer is given room to close; a longer opener is rare enough to share it.
 const CLOSING_FENCE_ROOM = '\n```'

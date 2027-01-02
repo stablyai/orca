@@ -4,8 +4,8 @@ import {
   codexChildCommandDescription
 } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 import type { CodexBackgroundTaskEvent } from './codex-background-task-frames'
+import type { CodexBackgroundTerminal } from './codex-background-terminals'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
@@ -31,6 +31,8 @@ type Command = {
   processId?: string
   /** A start with a process ID, or a listing, proves a process ran, so an unlisted one has ended. */
   ranProcess: boolean
+  /** Another turn started a command under this ID, so a listing by item may name that one's process. */
+  idReused?: boolean
   /** This accepted start; every restatement of the command carries the same one. */
   occurrence: StructuredCommandOccurrence
 }
@@ -53,6 +55,12 @@ export type CodexBackgroundCommandChange =
     }
   | { type: 'ended'; threadId: string; itemId: string; taskId: string }
 
+function commandDescription(text: string | null | undefined): string {
+  return boundCodexCommandDescription(text ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
   private readonly byThread = new Map<string, Set<string>>()
@@ -74,7 +82,9 @@ export class CodexBackgroundCommandTracker {
       return this.end(key)
     }
     // A duplicate start leaves the first occurrence and its text untouched.
-    if (this.commands.has(key)) {
+    const existing = this.commands.get(key)
+    if (existing) {
+      existing.idReused ||= command.turnId !== existing.turnId
       return null
     }
     command.occurrence = createStructuredCommandOccurrence(parsed.exact)
@@ -105,14 +115,19 @@ export class CodexBackgroundCommandTracker {
       }
     }
     if (threadId === this.primaryThreadId) {
-      for (const [key, command] of this.commands) {
-        if (command.backgrounded && command.ranProcess) {
-          this.unproven.add(key)
-        }
-      }
+      this.markBackgroundedProcessesUnproven()
     }
     this.rememberSettled(this.turnKey(threadId, turnId))
     return backgrounded
+  }
+
+  /** Re-marks surviving backgrounded processes so a later list check can settle silent exits. */
+  markBackgroundedProcessesUnproven(): void {
+    for (const [key, command] of this.commands) {
+      if (command.backgrounded && command.ranProcess) {
+        this.unproven.add(key)
+      }
+    }
   }
 
   /** Item IDs of the unproven commands, by thread; each is handed out once until marked again. */
@@ -162,6 +177,22 @@ export class CodexBackgroundCommandTracker {
           : unnamed || listed.itemIds.has(itemId)
       command.ranProcess ||= listed.itemIds.has(itemId)
       return alive ? [] : (this.end(key) ?? [])
+    })
+  }
+
+  /** An approved or reattached command's start names no process, which its Stop needs. */
+  adoptListed(terminals: readonly CodexBackgroundTerminal[]): CodexBackgroundCommandChange[] {
+    return terminals.flatMap(({ threadId, itemId, processId, command: text }) => {
+      const command =
+        itemId === undefined ? undefined : this.commands.get(this.commandKey(threadId, itemId))
+      if (!command || command.processId !== undefined || command.idReused) {
+        return []
+      }
+      command.processId = processId
+      command.ranProcess = true
+      const description = command.task.description ?? commandDescription(text)
+      command.task = { ...command.task, ...(description ? { description } : {}) }
+      return [this.liveChange(command)]
     })
   }
 
@@ -301,9 +332,7 @@ export class CodexBackgroundCommandTracker {
     }
     const key = this.commandKey(event.threadId, item.id)
     const completed = event.method === 'item/completed' || item.status !== 'inProgress'
-    const description = boundCodexCommandDescription(readString(item, 'command') ?? '')
-      .replace(/\s+/g, ' ')
-      .trim()
+    const description = commandDescription(readString(item, 'command'))
     const turnId = readCodexTurnId(event.params)
     const processId = readString(item, 'processId') ?? undefined
     // Only a live persistent-exec start with its process proves the presentation it carries;

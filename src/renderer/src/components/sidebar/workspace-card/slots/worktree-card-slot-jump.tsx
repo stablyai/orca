@@ -22,7 +22,7 @@ import type { SlotLineKind } from './worktree-card-slot-signal'
 import { openSlotTarget, type SlotTarget } from './worktree-card-slot-targets'
 
 /** The slot's glyphs, so a count or menu item reads the same as the row it stands for. */
-export function SlotKindGlyph({
+function SlotKindGlyph({
   kind,
   monitoring = false,
   spinnerSize = 8
@@ -96,7 +96,15 @@ function SlotTargetMenuItem({
         <span className="flex justify-center">
           <SlotKindGlyph kind={target.kind} />
         </span>
-        {target.agentType ? <AgentTypeIcon agentType={target.agentType} size={12} /> : <span />}
+        {target.agentType ? (
+          <AgentTypeIcon
+            agentType={target.agentType}
+            executionHostId={target.executionHostId}
+            size={12}
+          />
+        ) : (
+          <span />
+        )}
         <span className="truncate">{targetText(target)}</span>
         <span className="text-3xs text-muted-foreground tabular-nums">
           {target.at === null ? '' : formatUiShortTimeAgo(target.at, intlLocale, now)}

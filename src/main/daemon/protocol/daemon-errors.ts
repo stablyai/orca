@@ -42,9 +42,6 @@ export class DaemonRequestTimeoutError extends DaemonProtocolError {
   }
 }
 
-/** The daemon confirmed it dropped a create that ran out of time, so no terminal came of it. */
-export class DaemonCreateCanceledError extends DaemonRequestTimeoutError {}
-
 export class SessionNotFoundError extends Error {
   constructor(sessionId: string) {
     super(`Session not found: ${sessionId}`)
@@ -90,4 +87,11 @@ export function decodeDaemonResponseError(message: string): Error {
   return message.startsWith(prefix)
     ? new SessionNotFoundError(message.slice(prefix.length))
     : new DaemonProtocolError(message)
+}
+
+/** Daemons that cannot shorten a screen answer with the framer's NdjsonLineTooLongError message. */
+export function isReplyTooLargeError(error: unknown): boolean {
+  return (
+    error instanceof DaemonProtocolError && error.message.startsWith('NDJSON line exceeds max ')
+  )
 }

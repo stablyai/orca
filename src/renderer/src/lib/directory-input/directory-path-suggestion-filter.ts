@@ -1,7 +1,8 @@
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 
 export type WorktreeSymlinkPathSuggestion = {
@@ -9,15 +10,15 @@ export type WorktreeSymlinkPathSuggestion = {
   isDirectory: boolean
 }
 
-export type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
+type WorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathSuggestion> = {
   queryTrimmed: string
   filtered: T[]
   showLiteralItem: boolean
   isQueryTooLarge: boolean
 }
 
-export const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
-export const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
+const WORKTREE_SYMLINK_PATH_QUERY_MAX_BYTES = 2 * 1024
+const WORKTREE_SYMLINK_PATH_MAX_SUGGESTIONS = 50
 
 function isWorktreeSymlinkPathQueryTooLarge(
   query: string,
@@ -47,9 +48,11 @@ export function getWorktreeSymlinkPathFilterState<T extends WorktreeSymlinkPathS
     }
   }
 
-  const searchQuery = toComposedSearchQuery(queryTrimmed)
-  const matches = (entry: T): boolean =>
-    includesComposedSearchText(entry.name.toLowerCase(), searchQuery)
+  const searchWords = toSearchWords(queryTrimmed)
+  const matches = (entry: T): boolean => {
+    const foldedName = foldSearchText(entry.name)
+    return searchWords.every((word) => includesComposedSearchText(foldedName, word))
+  }
   let filtered: T[]
   if (queryTrimmed && Number.isInteger(maxSuggestions) && maxSuggestions >= 0) {
     filtered = []

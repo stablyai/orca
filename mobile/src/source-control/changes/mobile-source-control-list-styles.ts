@@ -47,8 +47,8 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
+  branchStateWords: { flex: 1, minWidth: 0 },
   branchStateText: {
-    flex: 1,
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     lineHeight: 18
@@ -115,6 +115,12 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  // The row's whole height: quick taps land while rows slide, and a near miss would open the diff.
+  moveTarget: {
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    marginVertical: -2
   },
   conflictActions: {
     flexDirection: 'row',

@@ -41,12 +41,12 @@ export type DomTextSearchInstance = {
   readonly [domTextSearchInstanceBrand]?: never
 }
 
-export type DomTextSearchHighlightNames = {
+type DomTextSearchHighlightNames = {
   readonly match: string
   readonly active: string
 }
 
-export type DomTextSearchHighlights = {
+type DomTextSearchHighlights = {
   setMatches: (instance: DomTextSearchInstance, ranges: readonly Range[]) => void
   setActive: (instance: DomTextSearchInstance, range: Range | undefined) => void
   /** Discard this surface's ranges, including any unpainted matches. */
@@ -138,7 +138,7 @@ export type DomTextSearchScope = {
   reuse?: Range[]
 }
 
-function appendTextSearchRanges(
+export function appendTextSearchRanges(
   nodes: Text[],
   query: string,
   ranges: Range[],

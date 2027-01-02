@@ -6,8 +6,8 @@ import { isUnconfirmedSshCommandTermination } from '../../../ssh/remote-exec/rem
 import {
   probeInstallLockExistsCommand,
   tryCreateInstallLockCommand
-} from '../remote-install-lock-commands'
-import { stealInstallLock } from '../remote-install-lock-steal'
+} from '../install-lock/remote-install-lock-commands'
+import { stealInstallLock } from '../install-lock/remote-install-lock-steal'
 import { removeRemoteTreeCommand } from '../../../ssh/remote-exec/ssh-remote-commands'
 import { powerShellCommand } from '../../../ssh/remote-exec/ssh-remote-powershell'
 import { quotePowerShellLiteral as powerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
@@ -135,7 +135,7 @@ export async function isRelayGcClaimOwned(
 
 type RelayGcClaimReleaseResult = 'released' | 'lost' | 'unknown'
 
-export async function releaseRelayGcClaim(
+async function releaseRelayGcClaim(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
   token: string,
@@ -187,7 +187,7 @@ export async function releaseRelayGcClaimWithRetry(
 }
 
 /** The GC claim still read held (or unreadable) when the wait's deadline came. */
-export class RelayGcClaimBusyError extends Error {
+class RelayGcClaimBusyError extends Error {
   constructor(claimPath: string) {
     super(`The relay cleanup claim at ${claimPath} was still held when the wait ran out.`)
     this.name = 'RelayGcClaimBusyError'

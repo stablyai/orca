@@ -14,7 +14,7 @@ import { assertLifecycleCallerIsNotAnotherParty } from '../messaging/lifecycle-c
 import type { OrchestrationAccessRuleInput } from './orchestration-method-access'
 
 /** The Run a Run-scoped method acts in, under the one Run-binding rule tasks and gates share. */
-export type RunAccess = { run: RunRow }
+type RunAccess = { run: RunRow }
 
 type RunScopedParams = { run?: string }
 
@@ -62,7 +62,7 @@ export function taskCreateAccess(
   return { ...coordinatedRunAccess(input), deps }
 }
 
-export type TaskUpdateAccessGrant =
+type TaskUpdateAccessGrant =
   | { kind: 'status'; run: RunRow }
   | { kind: 'note'; dispatch: DispatchContextRow }
 

@@ -31,7 +31,7 @@ export function getListeningFileExplorerWorktreePath({
     : null
 }
 
-export type FileExplorerResetDecision =
+type FileExplorerResetDecision =
   | { kind: 'workspace'; firstLoad: boolean }
   | { kind: 'policy' }
   | { kind: 'none' }

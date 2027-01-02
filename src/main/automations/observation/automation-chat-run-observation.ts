@@ -2,6 +2,7 @@ import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-s
 import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
 import { journalRowReplyText } from '#shared/agent-session/view/messages/antigravity-invented-user-turn'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { claudeUsageTurn } from './claude-automation-usage-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
@@ -97,9 +98,14 @@ function observationForResolvedRun(
     }
   }
   const outcome = readAgentJournalTurnOutcome(turn)
+  const claudeChatTurn =
+    outcome === 'success' && submission
+      ? claudeUsageTurn(turn, submission, turnItem.itemId, snapshot.items)
+      : undefined
   return {
     status: outcome === 'success' ? 'completed' : 'dispatch_failed',
     outputSnapshot: buffer.snapshot(),
+    ...(claudeChatTurn ? { claudeChatTurn } : {}),
     ...(outcome === 'success'
       ? { error: null }
       : automationRunFailure(

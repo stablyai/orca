@@ -9,7 +9,7 @@ import {
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { assertRemoteWriteFitsOneRequest } from '../mutations/runtime-file-mutation-client'
+import { assertRemoteWriteFitsOneRequest } from '../mutations/remote-write-request-limit'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike

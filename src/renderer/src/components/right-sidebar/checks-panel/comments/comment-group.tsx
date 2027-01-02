@@ -32,7 +32,10 @@ import {
   type RightPanelCommentSubmitResult
 } from './right-panel-comment-composer'
 import { CommentRow } from './comment-row'
-import { useHasUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
+import {
+  savedReviewTextKey,
+  useHasUnsentReviewText
+} from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { useTranslate } from '@/i18n/use-translate'
 
 function ReplyComposer({
@@ -108,7 +111,7 @@ export function PRCommentGroupView({
   const renderReplyComposer = (comment: PRComment, nested = false): React.ReactNode =>
     onReply ? (
       <ReplyComposer
-        draftKey={`${reviewKey}::reply:${comment.id}`}
+        draftKey={savedReviewTextKey(reviewKey, `reply:${comment.id}`)}
         replying={replyingCommentId === comment.id}
         className={cn(
           'px-3 pb-2',

@@ -3,6 +3,7 @@ import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
   type RpcAnyMethodDeclaration,
+  type RpcContext,
   type RpcEnvelopeMeta,
   type RpcMethod,
   type RpcRequest,
@@ -18,15 +19,18 @@ import { OrchestrationDispatchRouting } from './orchestration/orchestration-disp
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { keepReadRunActedOn } from './dispatch/keep-read-run'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { actingShareScopeOf } from '../../bots/team-share/teammate-view-caller'
 import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { dispatchInAgentTab } from './dispatch/agent-tab-dispatch'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
 import { trackOrchestrationRequest } from '../orchestration/pending-orchestration-requests'
-import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
+import { beginTrackedRpcCall, traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
   runtime: OrcaRuntimeService
@@ -127,6 +131,7 @@ export class RpcDispatcher {
     reply: (response: RpcResponse) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
+    const receivedAt = options?.receivedAt ?? performance.now()
     const meta = this.meta()
     const pendingAdmission = this.admit(
       rawRequest,
@@ -146,19 +151,53 @@ export class RpcDispatcher {
       resolveOrcadFeatureRequirement(method.requires, params),
       signals
     )
+    if (!isStreamingMethod(method)) {
+      let startAt: number | undefined
+      let replyAt: number | undefined
+      const finish = beginTrackedRpcCall({
+        scope: 'remote-server',
+        method: request.method,
+        requestId: request.id,
+        params,
+        startedAt: receivedAt,
+        readDetails: (doneAt) => ({
+          attributes: {
+            'rpc.admit_ms': Math.round((startAt ?? replyAt ?? doneAt) - receivedAt),
+            ...(startAt !== undefined && {
+              'rpc.handler_ms': Math.round((replyAt ?? doneAt) - startAt)
+            }),
+            'rpc.reply_write_ms': Math.round(doneAt - (replyAt ?? doneAt))
+          }
+        })
+      })
+      try {
+        if (featureWait) {
+          await featureWait
+        }
+        startAt = performance.now()
+        const invocation = this.invokeUnary({ method, request, params, caller }, options)
+        const result = await trackOrchestrationRequest(request.method, invocation)
+        const response = successResponse(request.id, meta, result)
+        replyAt = performance.now()
+        reply(response)
+      } catch (error) {
+        replyAt ??= performance.now()
+        try {
+          reply(mapDispatcherError(request, meta, error))
+        } finally {
+          const aborted =
+            signals.some((signal) => signal?.aborted) ||
+            (error instanceof Error && error.name === 'AbortError')
+          finish(aborted ? 'aborted' : 'error')
+        }
+        return
+      }
+      finish('ok')
+      return
+    }
     try {
       if (featureWait) {
         await featureWait
-      }
-      if (!isStreamingMethod(method)) {
-        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
-        const response = await traceTrackedRpcCall(trace, async () => {
-          const invocation = this.invokeUnary({ method, request, params, caller }, options)
-          const result = await trackOrchestrationRequest(request.method, invocation)
-          return successResponse(request.id, meta, result)
-        })
-        reply(response)
-        return
       }
     } catch (error) {
       reply(mapDispatcherError(request, meta, error))
@@ -212,11 +251,23 @@ export class RpcDispatcher {
   }
 
   private async invokeUnary(
-    { request, method, params, caller }: AdmittedUnaryCall,
+    call: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
+    const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    await keepReadRunActedOn(context, request.method, params)
+    return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
+      this.invokeRouted({ ...call, params: routedParams }, context)
+    )
+  }
+
+  private async invokeRouted(
+    { request, method, params, caller }: AdmittedUnaryCall,
+    context: RpcContext
+  ): Promise<unknown> {
+    const { runtime } = this
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
@@ -303,7 +354,8 @@ export class RpcDispatcher {
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
             MOBILE_TASK_FILE_METHODS.has(request.method),
-          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence),
+          actingShareScopeOf(context.callerScope)?.accountId
         )
       }
     )

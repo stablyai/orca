@@ -19,8 +19,9 @@ import { pruneAppImageExtractedRoots } from './appimage-extraction-pruning'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
 import { APPIMAGE_COPY_DAEMON_WAIT_MS, rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
-import { probeAppImageCache } from './appimage-serve-preparation'
+import { probeAppImageCache, type AppImageCacheRefusal } from './appimage-serve-preparation'
 import { errorMessage } from '#shared/errors/error-message'
+import type { AppImageCopyProblem } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const
@@ -33,11 +34,17 @@ type AppImageCopyPreExtractionOptions = {
   appImagePath?: string
   cacheRootPath?: string
   runExtract?: AppImageExtractRunner
-  probeCache?: (cacheRootPath: string, appImagePath: string) => Promise<string | null>
+  probeCache?: (cacheRootPath: string, appImagePath: string) => Promise<AppImageCacheRefusal | null>
   log?: (line: string) => void
+  onProblem?: (problem: AppImageCopyProblem) => void
 }
 
 let currentCopy: Promise<boolean> | null = null
+let currentCopyProblem: AppImageCopyProblem | null = null
+let updateCopy: Promise<boolean> | null = null
+
+/** Why this launch's copy isn't finished; null when none was started. */
+export const getAppImageCopyProblem = (): AppImageCopyProblem | null => currentCopyProblem
 
 const runAppImageExtractInBackground: AppImageExtractRunner = (
   appImagePath,
@@ -86,7 +93,11 @@ export function startAppImageCopyPreExtraction(
     )
     return null
   }
-  currentCopy = preExtract(boundOptions, 'this AppImage').finally(() => descriptor.close())
+  currentCopyProblem = 'too_slow'
+  currentCopy = preExtract(
+    { ...boundOptions, onProblem: (problem) => (currentCopyProblem = problem) },
+    'this AppImage'
+  ).finally(() => descriptor.close())
   // The lease and pruning need the same lock. Keep slow cleanup off the launch path.
   void rememberRunningAppImageCopy(root.rootPath, currentCopy).then(async () => {
     if (await currentCopy) {
@@ -100,16 +111,29 @@ export function startAppImageCopyPreExtraction(
 export async function waitForAppImageCopyPreExtraction(
   timeoutMs = APPIMAGE_COPY_DAEMON_WAIT_MS
 ): Promise<boolean> {
-  if (!currentCopy) {
-    return false
+  return currentCopy ? settledWithin(currentCopy, timeoutMs) : false
+}
+
+/** The unpack that a restart into the update should give time to finish. */
+export function rememberAppImageUpdateCopy(copy: Promise<boolean>): void {
+  updateCopy = copy.catch(() => false)
+}
+
+/** Before a restart into the update: gives its copy time to finish. Never rejects. */
+export async function waitForAppImageUpdateCopy(timeoutMs: number): Promise<void> {
+  if (updateCopy) {
+    await settledWithin(updateCopy, timeoutMs)
   }
+}
+
+async function settledWithin(copy: Promise<boolean>, timeoutMs: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<false>((resolve) => {
     timer = setTimeout(() => resolve(false), timeoutMs)
     timer.unref?.()
   })
   try {
-    return await Promise.race([currentCopy, timedOut])
+    return await Promise.race([copy, timedOut])
   } finally {
     clearTimeout(timer)
   }
@@ -183,7 +207,8 @@ async function preExtract(
       ? await options.probeCache(cacheRootPath, options.appImagePath)
       : await probeAppImageCache(cacheRootPath, options.appImagePath, options.appImageDescriptor)
     if (refusal) {
-      log(`[appimage-copy] Not unpacking ${subject}: ${refusal}`)
+      log(`[appimage-copy] Not unpacking ${subject}: ${refusal.text}`)
+      options.onProblem?.(refusal.problem)
       return false
     }
     const startedAt = Date.now()
@@ -196,6 +221,7 @@ async function preExtract(
     )
     if (!root) {
       log(`[appimage-copy] Could not unpack ${subject}; terminal daemons keep the mount fallback`)
+      options.onProblem?.('other')
       return false
     }
     if (options.installedAppImagePath) {
@@ -208,6 +234,7 @@ async function preExtract(
     return true
   } catch (error) {
     log(`[appimage-copy] Could not unpack ${subject}: ${errorMessage(error)}`)
+    options.onProblem?.('other')
     return false
   }
 }

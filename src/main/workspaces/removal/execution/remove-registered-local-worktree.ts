@@ -6,12 +6,12 @@ import {
 } from '../worktree-registration-after-trash'
 import { prepareRegisteredLocalWorktreeRemoval } from '../registered-local-worktree-preflight'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
 import {
   removeMissingWorktreeRegistration,
@@ -85,8 +85,8 @@ export async function removeRegisteredLocalWorktree({
 }: RegisteredLocalWorktreeRemoval): Promise<RemoveWorktreeResult> {
   const canonicalWorktreePath = registeredWorktree.path
   const { expectedCheckout, force = false } = args
-  const verifyCompanions = () =>
-    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId)
+  const verifyCompanions = (mounts?: Promise<string[]>) =>
+    verifyLocalWorktreeCompanions(context, args, canonicalWorktreePath, removalHostId, mounts)
   // Always refresh the graph when expectedCheckout approval is enforced so branch/HEAD advances cannot slip through.
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
@@ -156,8 +156,10 @@ export async function removeRegisteredLocalWorktree({
     localWorktreeGitOptions
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
-    const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+    const removalGate = prepared.restoreLinksOnRefusal(
+      await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
+      )
     )
     let accepted = false
     try {

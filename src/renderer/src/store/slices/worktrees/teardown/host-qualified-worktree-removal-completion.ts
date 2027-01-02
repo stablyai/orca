@@ -47,7 +47,7 @@ export function remoteHostCollisionError(): Error {
   )
 }
 
-export function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
+function pairedServerUpdateRequiredForHostCollisionError(serverName?: string): Error {
   const trimmedName = serverName?.trim()
   return new PairedServerUpdateRequiredRemovalError(
     trimmedName
@@ -211,7 +211,11 @@ export async function completeSameIdHostScopedRemoval(args: {
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
-    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+    deletedWorkspace: {
+      workspaceId: worktreeId,
+      removalResult,
+      desktopWorktrees: get().allWorktrees
+    },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)

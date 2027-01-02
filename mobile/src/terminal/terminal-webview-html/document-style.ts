@@ -28,7 +28,8 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     pointer-events: none;
     background-image: var(--terminal-bottom-row-backdrop, none);
   }
-  #terminal-surface {
+  /* Every surface, not the id: a rebuilt grid takes the id while the old one still shows. */
+  #terminal-container > div {
     transform-origin: top left;
     display: inline-block;
   }

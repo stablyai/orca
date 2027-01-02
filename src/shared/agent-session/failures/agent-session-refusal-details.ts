@@ -24,6 +24,10 @@ import {
   readAgentSessionExpiredAttachments,
   type AgentSessionExpiredAttachment
 } from './agent-session-expired-attachments'
+import {
+  readAgentSessionPromptAnswerProblem,
+  type AgentSessionPromptAnswerProblem
+} from './agent-session-prompt-answer-problem'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 import type {
@@ -64,12 +68,15 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'queueTooLarge',
     /** A queued message's Send, Send all or Resume before the chat's usage limit resets. */
     'usageLimitReached',
+    'botPaused',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option
     'promptGone',
     /** The agent that raised the prompt has ended, so nothing can take its answer. */
     'promptOwnerEnded',
+    /** The submitted answer failed local form or prompt validation before commit. */
+    'promptAnswerInvalid',
     'optionRejected',
     /** A pick to an agent with no approval modes, from a chat that asks before the agent acts. */
     'pickDropsApprovals',
@@ -230,6 +237,8 @@ type AgentSessionRefusalFactsByCode = {
     codexInstallation?: CodexInstallationProblem
     /** On `attachmentExpired`: which uploads, so a client can name them and mark their chips. */
     expiredAttachments?: readonly AgentSessionExpiredAttachment[]
+    /** On `promptAnswerInvalid`: which form field failed validation and what format it expects. */
+    answerProblem?: AgentSessionPromptAnswerProblem
   }
   agent_session_operation_unknown: RewindFacts
   agent_session_checkpoint_stale: {
@@ -320,6 +329,10 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     code === 'agent_session_operation_invalid' && value.reason === 'attachmentExpired'
       ? readAgentSessionExpiredAttachments(value.expiredAttachments)
       : undefined
+  const answerProblem =
+    code === 'agent_session_operation_invalid' && value.reason === 'promptAnswerInvalid'
+      ? readAgentSessionPromptAnswerProblem(value.answerProblem)
+      : undefined
   const owner =
     (code === 'agent_session_conflict' || code === 'agent_session_ownership_unknown') &&
     value.reason === 'conversationHeldElsewhere' &&
@@ -356,6 +369,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     ...(agentInstallation ? { agentInstallation } : {}),
     ...(codexInstallation ? { codexInstallation } : {}),
     ...(expiredAttachments ? { expiredAttachments } : {}),
+    ...(answerProblem ? { answerProblem } : {}),
     ...(code === 'agent_session_identity_required' &&
     value.reason === 'transcriptUnreadable' &&
     value.otherFolder === true

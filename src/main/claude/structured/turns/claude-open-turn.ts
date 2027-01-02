@@ -56,7 +56,7 @@ function claudeTurnEndResolution(
   }
 }
 
-export type ClaudeOpenTurnDeps = {
+type ClaudeOpenTurnDeps = {
   sink: StructuredAgentSessionEventSink
   /** The superseded turn's spawn calls get no announcement now. */
   turnSuperseded: () => void
@@ -186,7 +186,8 @@ export class ClaudeOpenTurn {
 
   observeProviderCycleStart(): void {
     this.steerHandoffEnd = null
-    this.cycleTurn = null
+    // A finished task's notice opens the turn before the cycle that answers it, unless a send starts that cycle.
+    this.cycleTurn = this.cycleWorkObserved || this.startedSend ? null : this.current
     this.cycleWorkObserved = this.inputChoiceWorkObserved = this.reopenSuppressed = false
     this.cycleToolResultObserved = false
   }

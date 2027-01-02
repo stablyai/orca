@@ -1,5 +1,5 @@
 import { themedStyleSheet } from '../../theme/themed-styles'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import {
   composerInputStylesSheet,
   COMPOSER_TEXT_SIZE
@@ -12,11 +12,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
   },
   // Between a sheet's action group and the group under it.
   groupGap: { height: spacing.lg },
-  sheetTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm
-  },
   sheetTitle: {
     flex: 1,
     minWidth: 0,
@@ -30,17 +25,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     color: colors.textMuted,
     marginTop: 2
   },
-  detailGroup: {
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    gap: spacing.md
-  },
-  detailLoading: {
-    paddingVertical: spacing.lg,
-    alignItems: 'center'
-  },
   detailLoadingInline: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -49,28 +33,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
   detailError: {
     color: colors.statusRed,
     fontSize: 13
-  },
-  detailMetaGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm
-  },
-  detailMetaItem: {
-    minWidth: 96,
-    flexGrow: 1
-  },
-  detailMetaLabel: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginBottom: 2
-  },
-  detailMetaValue: {
-    fontSize: 13,
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  detailSection: {
-    gap: spacing.xs
   },
   detailSectionHeader: {
     flexDirection: 'row',

@@ -16,6 +16,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { ArrivalFade } from '../motion/ArrivalFade'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerEdgeBump, triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -282,7 +283,9 @@ export function DragReorderRow({
         right: presentation === 'plain' ? 24 : 8
       }}
     >
-      <GripVertical size={18} color={colors.textMuted} />
+      <ArrivalFade animate={presentation === 'settings'}>
+        <GripVertical size={18} color={colors.textMuted} />
+      </ArrivalFade>
     </Animated.View>
   )
   const handle = !movable ? null : rowLifts ? (

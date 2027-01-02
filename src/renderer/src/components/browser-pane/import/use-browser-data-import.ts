@@ -11,6 +11,7 @@ import {
 } from '@/lib/browser/cookies/browser-data-import-model'
 import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import type {
+  BrowserDataImportRequest,
   BrowserDataImportSelection,
   BrowserImportCategory,
   BrowserImportFile
@@ -34,7 +35,11 @@ export function fileSource(file: BrowserImportFile): BrowserImportSourceOption {
   }
 }
 
-type Step = { source: BrowserImportSourceOption; categories: BrowserDataImportSelection }
+type Step = {
+  source: BrowserImportSourceOption
+  categories: BrowserDataImportSelection
+  sourceStep?: BrowserDataImportRequest['sourceStep']
+}
 
 function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): Step[] {
   const plan: Step[] = []
@@ -61,14 +66,24 @@ function steps(run: BrowserImportRun, selection: BrowserDataImportSelection): St
   if (selection.history) {
     plan.push({ source, categories: { ...NO_CATEGORIES, history: true } })
   }
+  if (source.browserFamily !== 'folder' && source.browserFamily !== 'file') {
+    const installed = plan.filter((step) => step.source === source)
+    if (installed.length > 1) {
+      installed.forEach((step, index) => {
+        step.sourceStep = index === 0 ? 'first' : index === installed.length - 1 ? 'last' : 'next'
+      })
+    }
+  }
   return plan
 }
+
+type ImportFailure = { message: string; expired: boolean }
 
 export type ImportProgress = RunBrowserDataImportResult & {
   run: BrowserImportRun
   active: BrowserDataImportSelection | null
   preparing: boolean
-  errors: Partial<Record<BrowserImportCategory, { message: string; expired: boolean }>>
+  errors: Partial<Record<BrowserImportCategory, ImportFailure>>
   stopped: boolean
   retrying: boolean
 }
@@ -78,6 +93,97 @@ type Operation = {
   cancel?: 'stop' | 'back'
   skip?: boolean
   approval?: BrowserExtensionInstallPromptRequest
+}
+
+type ImportAttempt = {
+  op: Operation
+  retry: BrowserImportCategory | undefined
+  /** The run as shown; loses a category the user skipped. */
+  run: BrowserImportRun
+  outcome: RunBrowserDataImportResult
+  errors: ImportProgress['errors']
+}
+
+/** A retry keeps what the earlier attempt did for the other categories. */
+function beginAttempt(
+  op: Operation,
+  run: BrowserImportRun,
+  retry: BrowserImportCategory | undefined,
+  progress: ImportProgress | null
+): ImportAttempt {
+  const outcome: RunBrowserDataImportResult =
+    retry && progress
+      ? { results: { ...progress.results }, historyMergedCount: progress.historyMergedCount }
+      : { results: {}, historyMergedCount: null }
+  const errors = { ...(retry ? progress?.errors : {}) }
+  if (retry) {
+    delete errors[retry]
+    delete outcome.results[retry]
+  }
+  return { op, retry, run, outcome, errors }
+}
+
+function attemptProgress(
+  { op, retry, run, outcome, errors }: ImportAttempt,
+  active: BrowserDataImportSelection | null
+): ImportProgress {
+  return {
+    ...outcome,
+    run,
+    active,
+    preparing: Boolean(active?.extensions && !retry),
+    errors: { ...errors },
+    retrying: Boolean(retry),
+    stopped: op.cancel === 'stop'
+  }
+}
+
+function recordFailure(
+  errors: ImportProgress['errors'],
+  categories: BrowserDataImportSelection,
+  failure: ImportFailure
+): void {
+  for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+    if (categories[category]) {
+      errors[category] = failure
+    }
+  }
+}
+
+/** Stopping makes the running categories fail; that is not an error to show. */
+function dropErrorsOfStoppedStep(
+  results: RunBrowserDataImportResult['results'],
+  categories: BrowserDataImportSelection
+): void {
+  for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
+    if (categories[category] && results[category]?.status === 'error') {
+      delete results[category]
+    }
+  }
+}
+
+function stopImportOnHost(op: Operation): void {
+  void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+}
+
+function keepStepResult(
+  attempt: ImportAttempt,
+  categories: BrowserDataImportSelection,
+  result: RunBrowserDataImportResult
+): void {
+  const { op, run } = attempt
+  if (op.cancel === 'stop') {
+    dropErrorsOfStoppedStep(result.results, categories)
+  }
+  if (op.approval && !op.cancel) {
+    op.cancel = 'back'
+    stopImportOnHost(op)
+  }
+  if (categories.extensions && op.skip) {
+    attempt.run = { ...run, categories: { ...run.categories, extensions: false } }
+  } else {
+    attempt.outcome = result
+  }
 }
 
 export function useBrowserDataImport(
@@ -96,7 +202,7 @@ export function useBrowserDataImport(
       const op = operation.current
       if (op) {
         op.cancel = 'stop'
-        void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+        stopImportOnHost(op)
       }
     },
     []
@@ -111,7 +217,7 @@ export function useBrowserDataImport(
     if (reason === 'stop') {
       setProgress((state) => state && { ...state, stopped: true })
     }
-    void window.api.browser.sessionImportSources?.stop(op.id).catch(() => {})
+    stopImportOnHost(op)
     if (op.approval) {
       void window.api.browser
         .respondExtensionInstallPrompt({ requestId: op.approval.requestId, accepted: false })
@@ -136,6 +242,17 @@ export function useBrowserDataImport(
     }
   }
 
+  function askAboutExtensions(op: Operation) {
+    return window.api.browser.onExtensionInstallPrompt((request) => {
+      if (request.importReview?.runId !== op.id || op.cancel || operation.current !== op) {
+        return
+      }
+      op.approval = request
+      setProgress((state) => state && { ...state, preparing: false })
+      setApproval(request)
+    })
+  }
+
   async function start(run: BrowserImportRun, retry?: BrowserImportCategory) {
     if (operation.current) {
       return
@@ -143,110 +260,87 @@ export function useBrowserDataImport(
     const selection = retry ? { ...NO_CATEGORIES, [retry]: true } : run.categories
     const op: Operation = { id: createNonSecureContextUuid() }
     operation.current = op
-    let outcome: RunBrowserDataImportResult =
-      retry && progress
-        ? { results: { ...progress.results }, historyMergedCount: progress.historyMergedCount }
-        : { results: {}, historyMergedCount: null }
-    const errors = { ...(retry ? progress?.errors : {}) }
-    if (retry) {
-      delete errors[retry]
-      delete outcome.results[retry]
-    }
+    const attempt = beginAttempt(op, run, retry, progress)
     const plan = steps(run, selection)
-    let currentRun = run
-    const paint = (active: BrowserDataImportSelection | null) => {
-      setProgress({
-        ...outcome,
-        run: currentRun,
-        active,
-        preparing: Boolean(active?.extensions && !retry),
-        errors: { ...errors },
-        retrying: Boolean(retry),
-        stopped: op.cancel === 'stop'
-      })
-    }
-    const off = selection.extensions
-      ? window.api.browser.onExtensionInstallPrompt((request) => {
-          if (request.importReview?.runId !== op.id || op.cancel || operation.current !== op) {
-            return
-          }
-          op.approval = request
-          setProgress((state) => state && { ...state, preparing: false })
-          setApproval(request)
-        })
-      : undefined
-    async function runSteps() {
-      for (const { source, categories } of plan) {
-        if (op.cancel || !mounted.current) {
-          break
-        }
-        paint(categories)
-        try {
-          const next = await runBrowserDataImport({
-            profileId,
-            option: source,
-            categoriesToRun: categories,
-            existingResults: outcome.results,
-            existingHistoryMergedCount: outcome.historyMergedCount,
-            pageRoute,
-            sshTargetId,
-            cookiesOnlyRemote,
-            runId: op.id,
-            extensionIds: categories.extensions ? run.extensionIds : undefined,
-            sites: categories.cookies && source.browserFamily !== 'file' ? run.sites : undefined
-          })
-          if (op.cancel === 'stop') {
-            for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
-              if (categories[category] && next.results[category]?.status === 'error') {
-                delete next.results[category]
-              }
-            }
-          }
-          if (op.approval && !op.cancel) {
-            op.cancel = 'back'
-          }
-          if (categories.extensions && op.skip) {
-            currentRun = { ...run, categories: { ...run.categories, extensions: false } }
-          } else {
-            outcome = next
-          }
-        } catch (error) {
-          if (op.cancel || !mounted.current) {
-            break
-          }
-          const message =
-            error instanceof Error
-              ? error.message
-              : t('browser.import.failed', 'Couldn’t import this data. Try again.')
-          if (source.machine) {
-            setProgress(null)
-            sourceChanged(message)
-            return
-          }
-          for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
-            if (categories[category]) {
-              errors[category] = { message, expired: error instanceof ImportSourceExpiredError }
-            }
-          }
-        }
-      }
-      if (!mounted.current) {
-        return
-      }
-      if (op.cancel === 'back') {
-        setProgress(progress)
-        return
-      }
-      paint(null)
-      onCompleted?.(outcome.results)
-    }
-    await runSteps().finally(() => {
+    const off = selection.extensions ? askAboutExtensions(op) : undefined
+    await runSteps(attempt, plan).finally(() => {
       off?.()
       operation.current = null
       if (mounted.current) {
         setApproval(null)
       }
     })
+  }
+
+  async function runSteps(attempt: ImportAttempt, plan: Step[]) {
+    const { op, errors, run } = attempt
+    let sourceFailure: ImportFailure | undefined
+    for (const { source, categories, sourceStep } of plan) {
+      if (op.cancel || !mounted.current) {
+        break
+      }
+      // A whole-source failure ends the installed run. Independent files can still import.
+      if (sourceStep && sourceFailure) {
+        recordFailure(errors, categories, sourceFailure)
+        continue
+      }
+      setProgress(attemptProgress(attempt, categories))
+      try {
+        const result = await runBrowserDataImport({
+          profileId,
+          option: source,
+          categoriesToRun: categories,
+          existingResults: attempt.outcome.results,
+          existingHistoryMergedCount: attempt.outcome.historyMergedCount,
+          pageRoute,
+          sshTargetId,
+          cookiesOnlyRemote,
+          runId: op.id,
+          sourceStep,
+          extensionIds: categories.extensions ? run.extensionIds : undefined,
+          sites: categories.cookies && source.browserFamily !== 'file' ? run.sites : undefined
+        })
+        keepStepResult(attempt, categories, result)
+      } catch (error) {
+        if (op.cancel || !mounted.current) {
+          break
+        }
+        const failure = importFailure(error)
+        if (source.machine) {
+          setProgress(null)
+          sourceChanged(failure.message)
+          return
+        }
+        recordFailure(errors, categories, failure)
+        if (sourceStep) {
+          sourceFailure = failure
+          stopImportOnHost(op)
+        }
+      }
+    }
+    finish(attempt)
+  }
+
+  function importFailure(error: unknown): ImportFailure {
+    return {
+      message:
+        error instanceof Error
+          ? error.message
+          : t('browser.import.failed', 'Couldn’t import this data. Try again.'),
+      expired: error instanceof ImportSourceExpiredError
+    }
+  }
+
+  function finish(attempt: ImportAttempt) {
+    if (!mounted.current) {
+      return
+    }
+    if (attempt.op.cancel === 'back') {
+      setProgress(progress)
+      return
+    }
+    setProgress(attemptProgress(attempt, null))
+    onCompleted?.(attempt.outcome.results)
   }
 
   // Keep the checklist in place until the store has supplied the actual permissions.

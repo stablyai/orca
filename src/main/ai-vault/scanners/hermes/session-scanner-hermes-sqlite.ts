@@ -1,8 +1,5 @@
-import type {
-  AiVaultScanIssue,
-  AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOpenCodeSqliteCandidatePath } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import type { AiVaultScanIssue, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOpenCodeSqliteCandidatePath } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import {
   createAccumulator,
@@ -310,9 +307,13 @@ export function captureHermesSqliteSession(args: {
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform
+  keepOrcaContext?: boolean
 }): { session: AiVaultSession | null; messages: TranscriptMessage[] } {
   const { result, messages } = captureWithTextBudget('Hermes', (sink) =>
-    parseHermesSqliteSession({ ...args, messages: sink })
+    parseHermesSqliteSession({
+      ...args,
+      messages: { ...sink, keepOrcaContext: args.keepOrcaContext }
+    })
   )
   return { session: result, messages }
 }

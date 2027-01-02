@@ -14,7 +14,7 @@ import { copyOwnsStatusSlot, refreshWorktreeCopyStatus } from './workspace-branc
 
 const NO_ENTRIES: GitStatusEntry[] = []
 
-export type WorkspaceCopyStatus = {
+type WorkspaceCopyStatus = {
   statusKnown: boolean
   statusReadError: string | undefined
   conflictOperation: GitConflictOperation

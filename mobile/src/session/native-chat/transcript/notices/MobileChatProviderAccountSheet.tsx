@@ -12,12 +12,12 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 import { Text, View } from 'react-native'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
-import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
-import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
-import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getProviderDisplayName } from '#shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
 import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
-import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
 import {
   accountPlace,
@@ -29,8 +29,8 @@ import {
   getAccountUsageReadings,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
-import { usageAfterReset } from '../../../../../../src/shared/agent-usage/display/usage-after-reset'
-import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
+import { spentLimitWindowsUntil } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
@@ -45,6 +45,7 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNow } from '../../../../hooks/use-now'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 const SYSTEM_DEFAULT_ID = ''
 
@@ -216,7 +217,7 @@ function MobileChatProviderAccountSheet({
       (e: unknown) => {
         const title = t('accounts.screen.switchFailed', 'Could not switch account')
         const message = hostRpcErrorText(e, t)
-        onToast(message ? `${title}. ${message}` : title)
+        failToast(onToast, message ? `${title}. ${message}` : title)
       }
     )
   }
@@ -241,7 +242,8 @@ function MobileChatProviderAccountSheet({
 }
 
 /** The account's fullest account-wide window as a small meter, then "Out until 3:40 PM" while
- *  it blocks every turn, else "38% used". Model-only windows and usable extra usage never read as out. */
+ *  it blocks every turn, else "38% used". Model-only windows, usable extra usage, and hydrated
+ *  readings (which omit extraUsage) never read as out. */
 function AccountUsageLine({
   limits: reading,
   now
@@ -266,12 +268,13 @@ function AccountUsageLine({
     return null
   }
   const { shown, color } = usageBarFill(used, false, display, colors)
-  // The phone does not read extra usage's balance, so any enabled overage keeps "Out until" off.
+  // Phone skips overage balance and hydrated readings omit extraUsage; keep "Out until" off.
   const extra = limits.extraUsage
   const overage = typeof extra === 'object' && extra !== null && 'enabled' in extra && extra.enabled
-  const spentUntil = overage
-    ? undefined
-    : spentLimitWindowsUntil([limits.session, limits.weekly, limits.monthly], Infinity)
+  const spentUntil =
+    overage || limits.usageMetadata?.hydrated === true
+      ? undefined
+      : spentLimitWindowsUntil([limits.session, limits.weekly, limits.monthly], Infinity)
   const words =
     typeof spentUntil === 'number' && spentUntil > now
       ? t('chat.usageLimit.accountOutUntil', 'Out until {{time}}', {

@@ -9,11 +9,8 @@ import { MobileBotsListEnd } from '../../bots/MobileBotsSectionHeader'
 import { pairedHostIdOfBotsKey } from '../../bots/core/host-bots-read'
 import { ListGroup } from '../../components/list/ListGroup'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
-import {
-  MobileNoMatchState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -23,7 +20,7 @@ import { layout, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { ForceReconnect } from '../../transport/connection/rpc-client-context-contract'
 import type { HomeBotRow, HomeBotsUnavailable } from '../bots/home-bot-rows'
-import { homeBotsNotice } from '../bots/home-bots-notice'
+import { homeBotsNotice, openInFeedMessage } from '../bots/home-bots-notice'
 import { HomeBotsReadFailure } from '../bots/HomeBotsReadFailure'
 import { MobileHomeBotsList } from '../bots/MobileHomeBotsList'
 import { useNeedsYouFullList } from '../bots/MobileHomeNeedsYouPage'
@@ -46,13 +43,15 @@ import { BotsListSkeleton } from './BotsListSkeleton'
 import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 /** Every bot on every paired computer and the servers they relay, needs-you first. */
 export function MobileHomeBotsTab(props: {
   data: MobileHomeData
   onCancelOpening: (() => void) | null
   bottomInset: number
-  /** The tab is showing; a hidden tab keeps its list but drops its bar. */
+  /** The tab is showing. */
   active: boolean
   screenFocused?: boolean
   onSubViewOpenChange?: (open: boolean) => void
@@ -141,7 +140,7 @@ export function MobileHomeBotsTab(props: {
     <MobileHomeTabHeader
       title={title}
       tabTitle={tabTitle}
-      trailing={
+      create={
         newActions.length > 0 && notice.kind !== 'first' ? (
           <NavBarButton
             ref={newRef}
@@ -179,7 +178,8 @@ export function MobileHomeBotsTab(props: {
     listedRows,
     folderSource,
     barHeight,
-    props.onCancelOpening
+    props.onCancelOpening,
+    { onOpenBot: props.onOpenBot, clientOf }
   )
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
@@ -194,7 +194,7 @@ export function MobileHomeBotsTab(props: {
     onOpenBot
   })
   const waitingForBots = notice.kind === 'waiting'
-  const searchable = props.active && data.hostCatalogLoaded && (rows.length > 0 || waitingForBots)
+  const hasSearchBar = data.hostCatalogLoaded && (listedRows.length > 0 || waitingForBots)
   const allowed =
     props.active &&
     data.hostCatalogLoaded &&
@@ -211,12 +211,12 @@ export function MobileHomeBotsTab(props: {
     barHeight,
     onBarHeight
   })
-  // Without its bar (no bots, or another tab), the tab covers nothing above the tab bar.
+  // Without its bar (no bots), the tab covers nothing above the tab bar.
   useEffect(() => {
-    if (!searchable && !needsYou.isOpen) {
+    if (!hasSearchBar && !needsYou.isOpen) {
       onBarHeight(0)
     }
-  }, [searchable, needsYou.isOpen, onBarHeight])
+  }, [hasSearchBar, needsYou.isOpen, onBarHeight])
   // So the next launch's skeleton has the shape of this list.
   useEffect(() => {
     if (data.botsListReady && !waitingForBots) {
@@ -309,6 +309,7 @@ export function MobileHomeBotsTab(props: {
   if (notice.kind === 'offline') {
     const { entry } = notice
     const host = pairedHostIdOfBotsKey(entry.key) ?? entry.key
+    const openFromFeed = data.botsList.onDemandHosts.get(host)
     const reconnect =
       entry.desktopLabel === undefined && data.sortedHosts.some((item) => item.id === host)
         ? props.onReconnect
@@ -318,6 +319,14 @@ export function MobileHomeBotsTab(props: {
         {header}
         <MobileOfflineState
           hostName={entry.label}
+          title={reconnect ? openFromFeed : undefined}
+          message={
+            openFromFeed === undefined
+              ? undefined
+              : reconnect
+                ? t('components.hostCard.tapToConnect', 'Tap to connect')
+                : openInFeedMessage(t, openFromFeed)
+          }
           onReconnect={reconnect ? () => void reconnect(host) : null}
           bottomInset={props.bottomInset}
         />
@@ -327,7 +336,7 @@ export function MobileHomeBotsTab(props: {
   }
   const narrowed = listedRows.length > 0 && query.trim() !== ''
   const listStyle = [
-    { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
+    { paddingBottom: hasSearchBar ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
@@ -370,7 +379,7 @@ export function MobileHomeBotsTab(props: {
           {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
+          {...dragDismissesKeyboard()}
         >
           {requests.length > 0 && !narrowed ? (
             <>
@@ -411,7 +420,8 @@ export function MobileHomeBotsTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
-      {searchable && !needsYou.isOpen ? (
+      <SearchScroll query={query} list={tabTitle.list} />
+      {hasSearchBar && !needsYou.isOpen ? (
         <MobileHomeBotsBottomBar
           query={query}
           onQueryChange={setQuery}
@@ -437,14 +447,17 @@ function useBotsTabNotice(
   canCreate: boolean
 ) {
   const t = useMobileTranslation()
-  const { bots } = data.botsList
+  const { bots, onDemandHosts } = data.botsList
   // A search over kept names needn't wait for the computers.
   const loading =
     !data.hostCatalogLoaded ||
     (!data.botsListReady && (bots.rows.length === 0 || query.trim() === ''))
   return useMemo(
-    () => (loading ? { kind: 'waiting' as const } : homeBotsNotice(bots, t, requests, canCreate)),
-    [loading, bots, t, requests, canCreate]
+    () =>
+      loading
+        ? { kind: 'waiting' as const }
+        : homeBotsNotice(bots, t, requests, canCreate, onDemandHosts),
+    [loading, bots, t, requests, canCreate, onDemandHosts]
   )
 }
 

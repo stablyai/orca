@@ -1,6 +1,9 @@
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { holdNotesForSend, isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
-import { clearDeliveredVideoNotes, readVideoTabNotes } from './video-tab-notes'
+import {
+  clearDeliveredVideoNotes,
+  readVideoTabNotes
+} from '@/lib/editor/view-state/video-tab-notes'
 
 export function prepareVideoTabSend(
   owner: EditorTabViewStateOwner,

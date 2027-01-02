@@ -72,7 +72,7 @@ function prune(directory: string, keep: string): void {
 }
 
 /** Record unhandled zero-code process exits as quit; nonzero exits retain crash classification. */
-export function recordAgentSessionRuntimeEndOnExit(code: number): void {
+function recordAgentSessionRuntimeEndOnExit(code: number): void {
   if (code === 0) {
     recordAgentSessionRuntimeEnd('quit')
   }
@@ -183,13 +183,13 @@ type RecordedEnd = { cause: AgentSessionOrcaStopCause; at?: number }
 type RecordReading = { startedAt: number; end: RecordedEnd | undefined }
 
 /** Windows Fast Startup keeps uptime across a shutdown, so there only a true restart reads as one. */
-export function systemBootedAt(now = Date.now()): number {
+function systemBootedAt(now = Date.now()): number {
   return now - uptime() * 1000
 }
 
 /** A quit just before this boot was the OS restarting: that cut its agents. Any other end keeps
  *  what the run recorded, since a crash or an earlier quit may have ended agents the run held. */
-export function agentSessionRuntimeEndAcrossBoot(
+function agentSessionRuntimeEndAcrossBoot(
   reading: RecordReading,
   bootedAt: number
 ): AgentSessionOrcaStopCause | undefined {

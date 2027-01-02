@@ -14,14 +14,17 @@ import {
 } from './checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
+import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ack'
 import { loadRefreshedPullRequestDetails } from './manual-refresh-pull-request-details'
 import { recordManualRefreshBreadcrumb } from './manual-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
 import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
-  refreshHostedReviewForClick,
+  refreshFallbackCard,
+  refreshGitHubSidebarCaches,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -107,6 +110,7 @@ export function useChecksPanelManualRefresh(
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
     const refreshProvider = checksPanelManualRefreshProvider(groups)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
     recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, { event: 'start' })
@@ -216,20 +220,17 @@ export function useChecksPanelManualRefresh(
               }
             }
           )
-          // Read this click's settlement now; the key-wide slot can belong to another read after the card read.
+          // A confirmed GitHub PR read also writes the review card.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
-            return
-          }
-          // The PR read above owns GitHub's refresh status, checks and comments; the review card read only refreshes the card.
-          await refreshHostedReviewForClick(
-            groups,
-            repo,
-            branch,
-            refreshedPR?.number ?? fallbackGitHubPRNumber
-          ).catch(() => null)
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshFallbackCard(
+              groups,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {
@@ -250,12 +251,19 @@ export function useChecksPanelManualRefresh(
             }
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
+            // Comments survive head pushes, so a push mid-refresh must still clear commentsLoading.
+            const isCurrentComments = (): boolean =>
+              isCurrentRequest() &&
+              checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+                checksPanelReviewStableKey(prRequestKey)
+            void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
             await loadRefreshedPullRequestDetails(
               groups,
               repo,
               branch,
               refreshedPR,
-              () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey)
+              () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey),
+              isCurrentComments
             )
           } else if (isCurrentRequest()) {
             // A superseded or inconclusive lookup must not clear results no read will settle. A PR

@@ -2,17 +2,17 @@ import { MIN_TEXT_CONTRAST } from './plugin-theme-contrast-rules'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
 import { contrastRatio, hexToRgb, mix, rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
 
-export const NOTICE_SURFACE_TOKEN = '--notice-surface'
-export const NOTICE_SECONDARY_TOKEN = '--notice-secondary'
-export const NOTICE_DESCRIPTION_TOKEN = '--notice-description'
-export const NOTICE_MUTED_FOREGROUND_TOKEN = '--notice-muted-foreground'
-export const NOTICE_SECONDARY_EDGE_TOKEN = '--notice-secondary-edge'
-export const NOTICE_MUTED_TOKEN = '--notice-muted'
-export const NOTICE_ACCENT_TOKEN = '--notice-accent'
-export const NOTICE_ACCENT_FOREGROUND_TOKEN = '--notice-accent-foreground'
-export const NOTICE_INPUT_TOKEN = '--notice-input'
-export const NOTICE_EDGE_TOKEN = '--notice-edge'
-export const NOTICE_OUTLINE_EDGE_TOKEN = '--notice-outline-edge'
+const NOTICE_SURFACE_TOKEN = '--notice-surface'
+const NOTICE_SECONDARY_TOKEN = '--notice-secondary'
+const NOTICE_DESCRIPTION_TOKEN = '--notice-description'
+const NOTICE_MUTED_FOREGROUND_TOKEN = '--notice-muted-foreground'
+const NOTICE_SECONDARY_EDGE_TOKEN = '--notice-secondary-edge'
+const NOTICE_MUTED_TOKEN = '--notice-muted'
+const NOTICE_ACCENT_TOKEN = '--notice-accent'
+const NOTICE_ACCENT_FOREGROUND_TOKEN = '--notice-accent-foreground'
+const NOTICE_INPUT_TOKEN = '--notice-input'
+const NOTICE_EDGE_TOKEN = '--notice-edge'
+const NOTICE_OUTLINE_EDGE_TOKEN = '--notice-outline-edge'
 // Keep in sync with the built-in notice mixes in main.css.
 const NOTICE_LIFT = { light: 0, dark: 15 } as const
 const NOTICE_SECONDARY_MIX = { light: 6, dark: 10 } as const
@@ -59,7 +59,7 @@ function deepestReadableMix(
  * too, on the surface and on muted panels. Emitted as final hex colors: CSS paints exactly the
  * colors measured here.
  */
-export function noticeSurfaceTokensFor(
+function noticeSurfaceTokensFor(
   colors: { foreground: Rgba; popover: Rgba; popoverForeground: Rgba; mutedForeground: Rgba },
   base: 'light' | 'dark'
 ): Record<string, string> {

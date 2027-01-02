@@ -34,7 +34,7 @@ import {
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
-export type AppearanceChatSectionProps = {
+type AppearanceChatSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisiblePrimary?: boolean

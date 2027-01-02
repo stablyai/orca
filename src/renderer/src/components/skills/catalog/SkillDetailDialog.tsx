@@ -16,7 +16,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
-import { sourceKindLabel } from '../presentation/skill-display-labels'
+import { shownSkillUpdatedAt, sourceKindLabel } from '../presentation/skill-display-labels'
 import { skillAgentLabel } from './skill-agent-filter'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
@@ -89,10 +89,15 @@ export function SkillDetailDialog({
   }
 
   const agents = agentNames(skill, agentByRootPath)
+  const updatedAt = shownSkillUpdatedAt(skill.updatedAt)
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-0 overflow-hidden p-0">
+      <DialogContent
+        size="flush"
+        scrollable
+        className="max-w-2xl grid-rows-[auto_minmax(5rem,1fr)_auto]"
+      >
         {/* Why: pr-10 keeps the title clear of the dialog's own close button. */}
         <DialogHeader className="space-y-1 border-b border-border py-4 pr-10 pl-5">
           <div className="flex min-w-0 items-center gap-2">
@@ -110,8 +115,8 @@ export function SkillDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek max-h-[60vh] space-y-4 overflow-y-auto px-5 py-4">
-          <p className="whitespace-pre-wrap text-sm leading-6">
+        <div className="scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+          <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {skill.description ??
               t('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
           </p>
@@ -122,8 +127,8 @@ export function SkillDetailDialog({
               </DetailRow>
             ) : null}
             <DetailRow label={t('auto.components.skills.SkillDetailDialog.updated', 'Updated')}>
-              {skill.updatedAt
-                ? uiDateTimeFormat(UPDATED_OPTIONS, intlLocale).format(new Date(skill.updatedAt))
+              {updatedAt
+                ? uiDateTimeFormat(UPDATED_OPTIONS, intlLocale).format(new Date(updatedAt))
                 : t('auto.components.skills.SkillRow.updatedUnknown', 'No date')}
             </DetailRow>
             <DetailRow label={t('auto.components.skills.SkillRow.detailPath', 'Path')}>

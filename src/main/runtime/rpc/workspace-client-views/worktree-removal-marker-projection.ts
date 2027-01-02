@@ -11,9 +11,7 @@ import {
 import type { RpcContext } from '../core'
 
 // Without negotiation, CLI/host readers act on rows; omit deleting checkouts they cannot use.
-export function readsWorktreeRemovalMarker(
-  context: Pick<RpcContext, 'clientCapabilities'>
-): boolean {
+function readsWorktreeRemovalMarker(context: Pick<RpcContext, 'clientCapabilities'>): boolean {
   return (
     context.clientCapabilities?.includes(WORKTREE_BACKGROUND_REMOVAL_RUNTIME_CAPABILITY) === true
   )

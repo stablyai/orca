@@ -3,12 +3,16 @@ import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import { getTuiAgentRestSignal } from '#shared/agent-status/title/tui-agent-rest-signal'
 import type { Automation } from '#shared/automations/automation-definition'
-import type { AutomationRun } from '#shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_SIGNED_OUT_CODE,
+  type AutomationRun
+} from '#shared/automations/history/automation-run'
 import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import {
   findReusableAutomationRun,
   type ReusableAutomationRun
 } from '#shared/automations/history/automation-session-reuse'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
 import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -128,7 +132,10 @@ export async function sendToReusableSession(
             runtime.parts.records.getTerminalPtyIdForHandle(handle)
           ).executionHostId
         : undefined
-      return handle && liveWorktreeId === worktreeId && liveHostId === physicalHostId
+      return handle &&
+        liveWorktreeId &&
+        windowsDriveSeparatorKey(liveWorktreeId) === windowsDriveSeparatorKey(worktreeId) &&
+        liveHostId === physicalHostId
         ? { handle, previous }
         : null
     }
@@ -188,6 +195,13 @@ export async function sendToReusableSession(
   const staleCodexAccount = await launchedOnAnotherCodexAccount(runtime, agentId, ptyId)
   request.gate.check()
   if (staleCodexAccount) {
+    return null
+  }
+  // With saved Claude accounts another one may be selected by now, and this pane would stay signed out.
+  if (
+    session.previous.errorCode === AUTOMATION_RUN_SIGNED_OUT_CODE &&
+    runtime.parts.host.requireStore().getSettings().claudeManagedAccounts?.length
+  ) {
     return null
   }
 
