@@ -59,6 +59,8 @@ export function AutomationEditor(props: {
   client: RpcClient
   /** The automation as it was listed; read again before Save. Absent for a new one. */
   row?: MobileAutomationRow
+  /** The same one as the page lists it now: a save made elsewhere while this is open. */
+  listed?: MobileAutomationRow['automation']
   /** What the page already read; this reads it again. */
   held: Pick<HeldAutomationTargets, 'targets' | 'keep'>
   section?: AutomationEditorSection
@@ -186,6 +188,15 @@ export function AutomationEditor(props: {
       active = false
     }
   }, [props.client, props.connected, reload, inventoryLimit])
+
+  // What was typed stays; the notice under it says when Save would replace another text.
+  const { listed } = props
+  useEffect(() => {
+    if (settled && targets && listed && current && listed.updatedAt > current.updatedAt) {
+      setFresh(listed)
+      form.rebase(untouchedAutomationForm(listed, targets))
+    }
+  }, [settled, listed])
 
   useEffect(() => {
     props.onDraftChange(draft)

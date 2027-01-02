@@ -81,6 +81,8 @@ export function BotAutomationEditor(props: {
   hostKey: string
   automationId: string
   expectedOwner?: AutomationOwnerPrecondition
+  /** When its computer last changed it; a later one reads it again. */
+  changedAt?: number
   /** The agents it can run as, its own first once found; its own is null when it was deleted. */
   bots: readonly PhoneBot[]
   /** The agent's computer's Orca Cloud answers events in their own thread. */
@@ -121,7 +123,7 @@ export function BotAutomationEditor(props: {
     },
     []
   )
-  const { client, automationId, expectedOwner } = props
+  const { client, automationId, expectedOwner, changedAt } = props
   const textKey = durableDraftRowKey(
     pairedHostIdOfBotsKey(props.hostKey) ?? '',
     'botAutomation',
@@ -171,7 +173,7 @@ export function BotAutomationEditor(props: {
       () => undefined
     )
     return () => reading.abort()
-  }, [client, automationId, expectedOwner, textKey, reload])
+  }, [client, automationId, expectedOwner, textKey, reload, changedAt])
 
   const listed = error ? undefined : props.sheet?.listed
   const record = saved ?? listed

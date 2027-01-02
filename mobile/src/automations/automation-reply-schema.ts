@@ -12,6 +12,7 @@ export const ownerSelectorSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('orphan'), issue: z.string() })
 ])
 export const automationSchema = z.looseObject({
+  updatedAt: z.number().catch(0),
   id: z.string().min(1),
   name: z.string(),
   prompt: z.string(),
