@@ -41,7 +41,7 @@ export class BotAnnouncements {
       this.projectBoundMcpScopes.sync()
     }
     this.writeListeners.forEach((listener) => listener())
-    this.notices.changed({ kinds: ['bot'] })
+    this.notices.written()
   }
 
   emit(scope: BotChangeScope): void {
