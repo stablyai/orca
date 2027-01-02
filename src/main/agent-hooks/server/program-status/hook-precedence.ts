@@ -19,7 +19,7 @@ import type { ProgramDialog } from './facet-store'
 export const HOOK_SILENCE_BEFORE_PROGRAM_STATUS_FALLBACK_MS = 2 * 60 * 1000
 
 // Captured agy 1.5 runs woke the parent about 100 ms after its subagent's Stop; this leaves slack.
-export const ANTIGRAVITY_PARENT_WAKE_GRACE_MS = 2000
+const ANTIGRAVITY_PARENT_WAKE_GRACE_MS = 2000
 
 /** Re-offered agy done reports, so one that arrived before its subagent's Stop is retried only once. */
 type TerminalStatusEventIdentity = { paneKey: string }

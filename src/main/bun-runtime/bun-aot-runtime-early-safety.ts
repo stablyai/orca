@@ -251,7 +251,7 @@ export function resolveBunAotCliRevokeScope(options: {
 }
 
 /** Installs kill-switch and circuit-breaker hooks immediately on boot before core composition spawns helpers. */
-export function installEarlyBunAotSafetyHooks(
+function installEarlyBunAotSafetyHooks(
   state: EarlyBunAotSafetyState,
   userDataPath: string,
   appVersion: string

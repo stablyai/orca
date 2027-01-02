@@ -199,7 +199,13 @@ export async function launchMacDaemonJob(
     (await hasMacPrimaryMovedAside(options.runtimeDir))
   if (
     isHeldForChats ||
-    (!(await jobState.releaseMacDaemonJob(service, releaseByMs, canceled)) &&
+    (!(await jobState.releaseMacDaemonJob(
+      service,
+      releaseByMs,
+      canceled,
+      undefined,
+      options.onPreviousJob
+    )) &&
       (!canRecoverSlot || !(await recoverBlockingMacDaemonJob(options, labelSuffix))))
   ) {
     // Leave unconfirmed descendants intact. A proven-retired primary can coexist with the standby slot.

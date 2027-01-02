@@ -8,7 +8,7 @@ import {
   nextActiveIdAfterRemoval,
   removeEmptyEditorGroups,
   removeTabIdsFromGroup,
-  rekeyFileIdRecord
+  rekeyEditorFileRecords
 } from '../file-ids/open-file-path-rekey'
 import { rekeyEditorBuffers, writeEditorBuffer } from '../buffers/editor-buffer-record'
 import type {
@@ -250,16 +250,7 @@ export function buildRestoredEditorOwnerTransition(
           : rekeyEditorBuffers(s, s.openFiles, migrations, 'carry', () => ({
               pendingOwnerMigration: undefined
             }))),
-        editorDrafts: rekeyFileIdRecord(s.editorDrafts, migrations),
-        editorCursorLine: rekeyFileIdRecord(s.editorCursorLine, migrations),
-        markdownViewMode: rekeyFileIdRecord(s.markdownViewMode, migrations),
-        markdownRichModeSizeOverride: rekeyFileIdRecord(s.markdownRichModeSizeOverride, migrations),
-        editorViewMode: rekeyFileIdRecord(s.editorViewMode, migrations),
-        markdownFrontmatterVisible: rekeyFileIdRecord(s.markdownFrontmatterVisible, migrations),
-        markdownTableOfContentsVisible: rekeyFileIdRecord(
-          s.markdownTableOfContentsVisible,
-          migrations
-        ),
+        ...rekeyEditorFileRecords(s, migrations),
         activeFileId: s.activeFileId ? (migrations.get(s.activeFileId) ?? s.activeFileId) : null,
         ...tabState,
         ...(s.pendingEditorReveal?.fileId && migrations.has(s.pendingEditorReveal.fileId)

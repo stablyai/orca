@@ -67,6 +67,8 @@ export type AgentSessionFailureWordsContext = {
   antigravityRestart?: keyof typeof ANTIGRAVITY_RESTART
   /** The chat's agent, when the writer knows it. */
   agentName?: string
+  /** `agentName` was chosen by a person, so it may match a built-in agent it isn't. */
+  customAgent?: boolean
   stopNotice?: 'pauseUnconfirmed' | 'stopUnconfirmed' | 'workloadUnconfirmed'
   /** Names the legacy queue-full marker; without it a full queue is worded as a sentence. */
   provider?: 'claude' | 'codex'
@@ -348,7 +350,7 @@ function withNotSignedInAgent(
   fact: AgentSessionFailureFact,
   context: AgentSessionFailureWordsContext
 ): AgentSessionFailureFact {
-  if (fact.kind !== 'notSignedIn' || fact.agent) {
+  if (fact.kind !== 'notSignedIn' || fact.agent || context.customAgent) {
     return fact
   }
   const failingAgent =

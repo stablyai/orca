@@ -125,7 +125,8 @@ async function setupWiredBotChat(options?: {
   let turnContext = makeTurnContext()
   let homeDir = ''
   let turnSeq = 0
-  let turnEnds = 0
+  const endedTurns = new Set<string>()
+  let lastCompletedTurn: string | null = null
   let now = HOST_TEST_NOW
   const planOrigins: string[] = []
   const launchUpdateOrigins: string[] = []
@@ -176,8 +177,8 @@ async function setupWiredBotChat(options?: {
     handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
     turnRunning: (id: string) => turnContext.turnRunning?.(id),
     turnEnded: (...args: Parameters<NonNullable<typeof turnContext.turnEnded>>) => {
-      turnEnds += 1
       const [sessionId, turnId, readItems, ...rest] = args
+      endedTurns.add(turnId)
       const wrappedRead: typeof readItems = options?.beforeTurnEndRead
         ? async (since) => {
             await options.beforeTurnEndRead?.(turnId)
@@ -271,6 +272,15 @@ async function setupWiredBotChat(options?: {
     )
     rig!.providerEvents().publish()
     await rig!.host.flushStreamedEvents(SESSION)
+    lastCompletedTurn = turnId
+  }
+
+  // A turn's end still reads and may rewrite MEMORY.md after its reply is saved.
+  const memoryIdle = async () => {
+    await eventually(() =>
+      expect(lastCompletedTurn === null || endedTurns.has(lastCompletedTurn)).toBe(true)
+    )
+    await memoryRecord.after(BOT_ID, async () => undefined)
   }
 
   const sendAndComplete = async (
@@ -330,6 +340,9 @@ async function setupWiredBotChat(options?: {
 
   const restartOrca = async () => {
     await rig!.crashRestartHostFromDisk()
+    // The crashed host tells of no further turn end, but one it began still runs in this process.
+    lastCompletedTurn = null
+    await memoryRecord.after(BOT_ID, async () => undefined)
     turnContext = makeTurnContext()
     wireFeeds()
     expect(rig!.store.getRecord(SESSION)).toBeDefined()
@@ -373,9 +386,12 @@ async function setupWiredBotChat(options?: {
     idleEvict,
     restartOrca,
     writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
-    writeMemory: (text: string) => writeFile(join(homeDir, 'MEMORY.md'), text),
+    writeMemory: async (text: string) => {
+      await memoryIdle()
+      await writeFile(join(homeDir, 'MEMORY.md'), text)
+    },
     settleTurnEnd: async (expectedCount: number) => {
-      await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
+      await eventually(() => expect(endedTurns.size).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
     },
     emitCompaction: async (helperId?: string) => {

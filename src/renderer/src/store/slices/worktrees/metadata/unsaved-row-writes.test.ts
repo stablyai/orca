@@ -83,3 +83,28 @@ it('keeps what the host sent while a write was failing', async () => {
   await write
   expect(shown('workspaceStatus')[0]).toBe('in-review')
 })
+
+it('returns to the saved name after clearing it failed', async () => {
+  const { store, answers, shown } = openStore()
+  const named = {
+    branch: 'refs/heads/main',
+    displayName: 'Custom',
+    displayNameMode: 'fixed'
+  } as const
+  store.setState((s) => ({
+    worktreesByRepo: { 'repo-1': [{ ...s.worktreesByRepo['repo-1'][0], ...named }] },
+    detectedWorktreesByRepo: {
+      'repo-1': {
+        ...s.detectedWorktreesByRepo['repo-1'],
+        worktrees: [{ ...s.detectedWorktreesByRepo['repo-1'].worktrees[0], ...named }]
+      }
+    }
+  }))
+  const write = store.getState().updateWorktreeMeta(id, { displayName: '' }, host)
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(shown('displayName')).toEqual(['main', 'main'])
+  answers[0].refuse()
+  await write
+  expect(shown('displayName')).toEqual(['Custom', 'Custom'])
+  expect(shown('displayNameMode')).toEqual(['fixed', 'fixed'])
+})

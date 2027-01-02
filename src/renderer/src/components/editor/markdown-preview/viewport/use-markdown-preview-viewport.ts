@@ -210,12 +210,14 @@ export function useMarkdownPreviewViewport({
 
       const target = event.target
       const targetInsidePreview = target instanceof Node && root.contains(target)
+      // The find bar overlays the scroller as its sibling.
+      const targetInsidePreviewSurface =
+        targetInsidePreview ||
+        (target instanceof Node && Boolean(root.parentElement?.contains(target)))
 
       if (
         isMarkdownPreviewFindShortcut(event, getShortcutPlatform(), keybindings) &&
-        // The find bar overlays the scroller as its sibling.
-        target instanceof Node &&
-        root.parentElement?.contains(target)
+        targetInsidePreviewSurface
       ) {
         event.preventDefault()
         event.stopPropagation()
@@ -257,7 +259,7 @@ export function useMarkdownPreviewViewport({
       if (
         event.key === 'Escape' &&
         !isImeOwnedKeyboardEvent(event) &&
-        (targetInsidePreview || target === inputRef.current)
+        (targetInsidePreviewSurface || target === inputRef.current)
       ) {
         event.preventDefault()
         event.stopPropagation()

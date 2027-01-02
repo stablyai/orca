@@ -67,7 +67,7 @@ export async function isAntigravityConversationOwnedOrUnknown(
         Boolean(dataDir && (await hasPersistedStructuredAgentSessionDatabaseFile(dataDir)))
 }
 
-export type AntigravitySlotRootOptions = { userHome?: string; platform?: NodeJS.Platform }
+type AntigravitySlotRootOptions = { userHome?: string; platform?: NodeJS.Platform }
 
 export function antigravitySessionSlotRoots(
   dataDir: string,
@@ -99,7 +99,7 @@ export async function hasCommittedAntigravityConversationDb(
   return Boolean(db?.isFile() && !marker)
 }
 
-export type SlotFindOpts = AntigravitySlotRootOptions & {
+type SlotFindOpts = AntigravitySlotRootOptions & {
   excludeSlotDir?: string
   assertCurrent?: () => void
 }

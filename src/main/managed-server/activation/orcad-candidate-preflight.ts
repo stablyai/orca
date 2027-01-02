@@ -2,7 +2,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import {
   OrcadPreflightUnansweredError,
   preflightInstalledOrcad
-} from '../install/orcad-remote-preflight'
+} from '../install/launch/orcad-remote-preflight'
 import { asQuotedError } from './orcad-quoted-error'
 
 type OrcadCandidatePreflightFailure = {

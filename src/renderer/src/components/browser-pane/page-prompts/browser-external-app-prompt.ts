@@ -71,6 +71,8 @@ export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
           })
         : translate('auto.components.browserPane.externalApp.confirmLink', 'Open link'),
       cancelLabel: translate('auto.components.browserPane.externalApp.cancel', 'Cancel'),
+      // Why: a page can ask while the user types in it.
+      initialFocus: 'dialog',
       dontAskAgain: rememberSite
         ? {
             label: externalAppAlwaysAllowLabel(rememberSite, scheme),

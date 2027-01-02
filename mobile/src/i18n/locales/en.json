@@ -1798,6 +1798,7 @@
       "needsYou_one": "{{count}} needs you",
       "needsYou_other": "{{count}} need you",
       "offlineSameWifiOnly": "Offline · same Wi-Fi only",
+      "tapToConnect": "Tap to connect",
       "tapToPairAgain": "Tap to pair again",
       "serverTooLarge": "{{name}}: too many workspaces to list"
     },
@@ -2453,7 +2454,6 @@
       "pending": "Pending",
       "reviewed": "Reviewed",
       "title": "Reviewers",
-      "loadFailed": "Could not load reviewers. Tap refresh to try again.",
       "noReviewers": "No reviewers requested",
       "removeReviewer": "Remove {{login}}"
     },
@@ -7785,6 +7785,7 @@
     },
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
+      "openInFeed": "Open {{host}} in Feed to connect.",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
       "waitingFor": "Waiting for {{host}}…",
       "notConnected": "{{host}} isn’t connected. Check it on your computer.",
@@ -9459,7 +9460,30 @@
       "worksAs": {
         "account": "Works as @{{name}}, from gh on {{host}}.",
         "app": "Works as orca-bots. Run gh auth login on {{host}} to work as yourself.",
-        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests."
+        "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
+        "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
+      },
+      "connectAccount": {
+        "again": "Connect again",
+        "menu": "Work as another account…",
+        "disconnectMenu": "Disconnect @{{login}}…",
+        "useTitle": "Signed in as @{{login}}",
+        "title": "Connect a GitHub account",
+        "useNote": "Use this account for {{bot}}?",
+        "use": "Use @{{login}}",
+        "someoneElse": "Sign in as someone else",
+        "note": "Sign in on GitHub as the account {{bot}} should use, then enter this code. Any browser works.",
+        "starting": "Getting a code…",
+        "expired": "The code expired.",
+        "denied": "The sign-in was cancelled on GitHub.",
+        "failed": "GitHub couldn’t be reached.",
+        "newCode": "Get a new code",
+        "disconnectTitle": "Disconnect @{{login}}?",
+        "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
+        "disconnect": "Disconnect"
       }
     },
     "connect": {
@@ -9479,6 +9503,7 @@
       "turnOnShort": "Turn on"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "isOn": "Google is on for {{name}}",
       "continuesInChat": "Google’s setup continues in {{name}}’s chat.",
       "file": {

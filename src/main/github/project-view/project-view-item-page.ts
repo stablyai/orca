@@ -20,7 +20,7 @@ import {
   itemContentSelection
 } from './project-view-query-fragments'
 
-export type RawItemsPage = {
+type RawItemsPage = {
   totalCount?: number
   pageInfo?: { hasNextPage?: boolean; endCursor?: string | null }
   nodes?: (RawItem | null)[]

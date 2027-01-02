@@ -9,6 +9,7 @@ import { createStructuredAgentSessionStatusDispatch } from './structured-agent-s
 type PlacedWorkspace = { id: string; chats: number }
 /** Updated in place: read entries, never use its identity as a change signal. */
 export type StructuredAgentSessionChatPlaces = {
+  revision: number
   workspaces: Map<string, PlacedWorkspace>
   byId: Map<string, { workspace: PlacedWorkspace; updatedAt: number }>
 }
@@ -44,6 +45,7 @@ function put(
 }
 
 const emptyPlaces = (): StructuredAgentSessionChatPlaces => ({
+  revision: 0,
   workspaces: new Map(),
   byId: new Map()
 })
@@ -183,6 +185,7 @@ export function createStructuredAgentSessionChatPlaces() {
         }
       }
       if (visible && renamed.length > 0) {
+        visible.revision += 1
         dispatch.emit(renamed)
       }
     }

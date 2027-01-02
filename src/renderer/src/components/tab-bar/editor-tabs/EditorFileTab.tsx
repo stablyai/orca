@@ -24,6 +24,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
@@ -391,8 +392,13 @@ export default function EditorFileTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.editor-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazyEditorFileTabContextMenu
+            fallback={null}
             file={file}
             unifiedTabId={dragData.unifiedTabId}
             groupId={dragData.groupId}
@@ -417,7 +423,7 @@ export default function EditorFileTab({
             onCloseSplitPane={onCloseSplitPane}
             onOpenMarkdownPreview={openMarkdownPreview}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
     </ContextMenu>
   )

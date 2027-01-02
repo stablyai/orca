@@ -1506,6 +1506,7 @@
         "editTooltip": "Edit",
         "removeAria": "Remove {{name}}",
         "removeTooltip": "Remove",
+        "removeDescription": "Orca deletes this agent’s command, environment variables and other settings on {{host}}. This cannot be undone.",
         "probeFailed": "Could not reach ACP agent.",
         "probeTitle": "Connection check",
         "probing": "Testing…",
@@ -1554,9 +1555,9 @@
         "hostTarget": "Host",
         "launchCommand": "Command",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Verified from .sha256 sidecar",
+        "checksumSidecar": "Verified from .sha256 file or GitHub release",
         "pinnedPackage": "Package",
-        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 sidecar before adding and cancel if none is published.",
+        "checksumSidecarNotice": "This publisher does not list an inline SHA-256 in the registry. Orca will check for a .sha256 file or a GitHub release digest before adding and cancel if neither is published.",
         "managedPackageTrustNotice": "Installs an isolated managed {{runner}} package on {{host}} pinned to v{{version}}. Only add packages from publishers you trust.",
         "envHint": "Optional KEY=value pairs passed on launch. Leave empty if the agent uses its own sign-in.",
         "adding": "Adding…",
@@ -4134,6 +4135,9 @@
     "waitForSettings": "Wait again for settings",
     "waitAgain": "Wait again",
     "taskSearchLoading": "Searching tasks…",
+    "taskAndChatSearchLoading": "Searching tasks and chats…",
+    "chatSearchLoading": "Searching chats…",
+    "messageSearchSlow": "Searching messages…",
     "taskSearchFailed": "Some task sources could not be searched",
     "taskSearchRetry": "Retry",
     "noMatches": "No matches",
@@ -16335,6 +16339,9 @@
           "updating": "Updating Orca on {{host}}…",
           "starting": "Starting Orca on {{host}}…",
           "notServing": "Orca couldn’t confirm that its server on {{host}} is answering.",
+          "programMissing": "Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.",
+          "hostDiskFull": "Orca’s server isn’t running on {{host}} because the disk there is full. Free up space on it, then connect again.",
+          "hostNoWrite": "Orca’s server isn’t running on {{host}} because Orca can’t write to its folder there. Give your account write access to it. If the server doesn’t start by itself, connect again.",
           "hostNewer": "Runs a newer version of Orca’s server than this app; it keeps that version.",
           "failureDetails": "Details",
           "cause": {
@@ -33058,7 +33065,36 @@
         "app": "Works as orca-bots. Run <code>gh auth login</code> on {{host}} to work as yourself.",
         "appNoGh": "Works as orca-bots. It needs gh on {{host}} to open pull requests.",
         "copy": "Copy {{text}}",
-        "thisComputer": "this computer"
+        "thisComputer": "this computer",
+        "stoppedStatus": "Sign-in stopped working",
+        "stoppedConnect": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again. <action>Connect again</action>",
+        "stopped": "The sign-in of @{{name}} stopped working. {{bot}} does no GitHub work until it is connected again.",
+        "connected": "Works as @{{name}}.",
+        "appTeam": "Works as orca-bots.",
+        "appConnect": "Works as orca-bots. <action>Connect an account</action>",
+        "none": "{{bot}} can’t work on GitHub on {{host}} yet."
+      },
+      "connectAccount": {
+        "disconnectMenu": "Disconnect @{{login}}…",
+        "menu": "Work as another account…",
+        "useTitle": "Signed in as @{{login}}",
+        "useNote": "Use this account for {{bot}}?",
+        "someoneElse": "Sign in as someone else",
+        "use": "Use @{{login}}",
+        "title": "Connect a GitHub account",
+        "note": "Sign in on GitHub as the account {{bot}} should use, then enter this code. Any browser works.",
+        "starting": "Getting a code…",
+        "expired": "The code expired.",
+        "denied": "The sign-in was cancelled on GitHub.",
+        "failed": "GitHub couldn’t be reached.",
+        "open": "Open GitHub",
+        "newCode": "Get a new code",
+        "copyCode": "Copy code",
+        "copyLink": "Copy link",
+        "waiting": "Waiting for GitHub…",
+        "disconnectTitle": "Disconnect @{{login}}?",
+        "disconnectNote": "{{bot}} no longer works on GitHub as @{{login}}.",
+        "disconnect": "Disconnect"
       }
     },
     "automations": {
@@ -33215,8 +33251,8 @@
       "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
       "reachOwnName": "Work in {{service}} as {{name}}",
-      "controlBriefAsApp": "They can have {{name}} work on GitHub as orca-bots.",
-      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as orca-bots.",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
       "reachGitHubAs": "Comment, review and push on GitHub as {{account}}"
     },
     "accessRequest": {
@@ -33617,6 +33653,7 @@
       "needsTwoBots": "A group needs at least two bots."
     },
     "google": {
+      "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
       "turnOn": {
         "title": "Turn on Google for {{name}}?",
         "confirm": "Turn on"
@@ -36692,6 +36729,13 @@
       "wordsGo": "{{name}}’s “{{words}}” goes away.",
       "today": "Today’s line",
       "declines": "{{name}}’s wish is declined."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Shared with everyone who has {{name}}",
+      "everyone": "Everyone who has {{name}}",
+      "note": "They can read all of it and write in it.",
+      "share": "Share chat",
+      "failed": "Couldn't change who this chat is shared with"
     }
   },
   "plugins": {
@@ -38158,11 +38202,15 @@
     "checksPassed": "{{count}} passed",
     "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "hiddenLines_one": "{{lines}} hidden line",
+    "hiddenLines_other": "{{lines}} hidden lines",
     "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
     "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
+    "noTextChanges": "No text changes",
     "openOnProvider": "Open on {{provider}}",
+    "renamedOnly": "Renamed with no content changes",
     "retry": "Retry",
     "statusChangeFailed": "Couldn't change status",
     "statusRefreshFailed": "Couldn't refresh status",
@@ -38178,6 +38226,13 @@
     "queued": "Queued",
     "readyForReview": "Ready for review",
     "resolveComments": "Resolve comments",
-    "resolveConflicts": "Resolve conflicts"
+    "resolveConflicts": "Resolve conflicts",
+    "copyLink": "Copy link",
+    "copyLinkFailed": "Could not copy link",
+    "editTitle": "Edit title",
+    "linkCopied": "Link copied",
+    "notLinked": "This {{review}} isn't linked to this workspace.",
+    "openedAt": "Opened {{date}}",
+    "refreshing": "Refreshing…"
   }
 }

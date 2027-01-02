@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -22,6 +23,7 @@ import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { rejectedProjectEdit } from '../auth-errors/rejected-project-edit'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useCountUnsavedEdit } from './use-count-unsaved-edit'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export function CommentsList({
   owner,
@@ -41,6 +43,7 @@ export function CommentsList({
   onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
   return (
     <div className="flex flex-col gap-3">
       {comments.length === 0 ? (
@@ -56,6 +59,18 @@ export function CommentsList({
             comment={c}
             unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
+              const confirmed = await confirm({
+                title: t('common.delete', 'Delete'),
+                description: t(
+                  'auto.components.skills.SkillDelete.confirmPermanent',
+                  'This cannot be undone.'
+                ),
+                confirmLabel: t('common.delete', 'Delete'),
+                confirmVariant: 'destructive'
+              })
+              if (!confirmed) {
+                return
+              }
               const res = await gitHubSlugApiForTarget(sourceTarget)
                 .deleteIssueCommentBySlug({
                   owner,
@@ -145,6 +160,7 @@ function CommentRow({
         <div className="flex flex-col gap-2">
           <textarea
             autoFocus
+            data-project-item-editor
             disabled={saving}
             aria-label={t(
               'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
@@ -152,6 +168,12 @@ function CommentRow({
             )}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && !saving) {
+                e.preventDefault()
+                setEditing(false)
+              }
+            }}
             className="min-h-[80px] w-full rounded border border-border/50 bg-background p-2 text-sm"
           />
           <div className="flex gap-2">
@@ -180,7 +202,12 @@ function CommentRow({
           </div>
         </div>
       ) : (
-        <CommentMarkdown content={comment.body} extension={gitHubEmojiMarkdown} />
+        <CommentMarkdown
+          content={comment.body}
+          bodyImageUrls={comment.bodyImageUrls}
+          extension={gitHubEmojiMarkdown}
+          variant="document"
+        />
       )}
     </div>
   )

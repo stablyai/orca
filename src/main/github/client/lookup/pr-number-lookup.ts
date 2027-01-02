@@ -7,19 +7,15 @@ import type {
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 
-import {
-  isNoPullRequestError,
-  isNotFoundGhError,
-  shouldStopAfterExactLookupError
-} from './../gh-error-predicates'
+import { isNotFoundGhError, shouldStopAfterExactLookupError } from './../gh-error-predicates'
 import {
   PR_LOOKUP_JSON_FIELDS,
-  normalizePullRequestLookupData,
   mapRestPullRequest,
   type PullRequestLookupData,
   type PullRequestLookupPolicy,
   type RestPullRequest
 } from './pull-request-lookup-data'
+import { lookupPRInFolder } from './folder-pr-lookup'
 import { hydratePullRequestLookupData } from './pull-request-lookup-hydration'
 import { isGitObjectId, isUsableRestStackMetadata } from './rest-stack-metadata-validation'
 import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
@@ -232,36 +228,5 @@ export async function lookupPRByNumber(args: {
     return { data: null, dataRepo: null }
   }
 
-  try {
-    noteRepositoryRateLimitSpend(null, 'graphql', 1, args.ghOptions)
-    const { stdout } = await ghExecFileAsync(
-      ['pr', 'view', String(args.number), '--json', PR_LOOKUP_JSON_FIELDS],
-      args.ghOptions
-    )
-    const parsedData: PullRequestLookupData = JSON.parse(stdout)
-    const repository = ownerRepoFromPullRequestUrl(parsedData.url)
-    const data = repository
-      ? await hydratePullRequestLookupData(
-          repository,
-          { ...parsedData, checksUnavailable: true },
-          args.ghOptions,
-          args.executionScope,
-          args.reads
-        )
-      : {
-          ...normalizePullRequestLookupData(parsedData),
-          statusCheckRollup: [],
-          checksUnavailable: true
-        }
-    const lookup = { data, dataRepo: null }
-    return !args.policy || (await args.policy.accepts(lookup.data, null))
-      ? lookup
-      : { data: null, dataRepo: null }
-  } catch (err) {
-    if (isNoPullRequestError(err)) {
-      // Stale fallback numbers can refer to deleted PRs or another repository.
-      return { data: null, dataRepo: null }
-    }
-    throw err
-  }
+  return lookupPRInFolder(String(args.number), args)
 }

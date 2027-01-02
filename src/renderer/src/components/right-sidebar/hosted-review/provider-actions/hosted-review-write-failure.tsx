@@ -4,7 +4,7 @@ import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type HostedReviewWriteFailure = {
+type HostedReviewWriteFailure = {
   kind: 'permission' | 'network' | 'unconfirmed' | 'other'
   /** One short line the person can act on; null when the provider gave nothing better. */
   cause: string | null
