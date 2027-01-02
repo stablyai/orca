@@ -35,6 +35,8 @@ export type BrowserPasswordAddResult = {
   created: boolean
 }
 
+type BrowserPasswordVaultChange = 'updated' | 'deleted'
+
 /**
  * One browser profile's saved logins. Fails closed like plugin-secrets-store: with no real
  * protection, or a vault it cannot read or unseal, every operation reports unavailable and the
@@ -43,12 +45,33 @@ export type BrowserPasswordAddResult = {
 export class BrowserPasswordStore {
   private readonly filePath: string
   private readonly now: () => number
+  private readonly listeners = new Set<(change: BrowserPasswordVaultChange) => void>()
   private retired = false
   private cache: BrowserPasswordVaultState | null = null
 
   constructor(filePath: string, options: { now?: () => number } = {}) {
     this.filePath = filePath
     this.now = options.now ?? Date.now
+  }
+
+  subscribe(listener: (change: BrowserPasswordVaultChange) => void): () => void {
+    if (this.retired) {
+      return () => {}
+    }
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private notify(change: BrowserPasswordVaultChange): void {
+    for (const listener of Array.from(this.listeners)) {
+      try {
+        listener(change)
+      } catch {
+        // One failing observer must never break a committed write or vault cleanup.
+      }
+    }
   }
 
   private load(): BrowserPasswordStoreResult<BrowserPasswordVaultState> {
@@ -75,6 +98,7 @@ export class BrowserPasswordStore {
     const written = writeBrowserPasswordVault(this.filePath, next)
     if (written.ok) {
       this.cache = next
+      this.notify('updated')
     }
     return written
   }
@@ -328,6 +352,8 @@ export class BrowserPasswordStore {
     if (removed.ok) {
       this.cache = null
       this.retired = true
+      this.notify('deleted')
+      this.listeners.clear()
     }
     return removed
   }
