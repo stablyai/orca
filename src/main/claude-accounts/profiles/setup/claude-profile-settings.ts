@@ -228,8 +228,9 @@ export async function syncClaudeProfileSettings(
   }
   const copied = tracked ? last.copied : last
   const digests = digestSettings(defaults)
+  const entryDigests = digestSettingEntries(defaults)
   const next: Record<string, unknown> =
-    mode === 'resume' ? { ...previous } : { ...digests, ...digestSettingEntries(defaults) }
+    mode === 'resume' ? { ...previous } : { ...digests, ...entryDigests }
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned:
     | { read: string; before: Record<string, unknown> | null; settings: Record<string, unknown> }
@@ -271,7 +272,8 @@ export async function syncClaudeProfileSettings(
         continue
       }
       // Resume only touches hooks and statusLine, so no shared key is about to change.
-      const pending = mode === 'resume' ? null : pendingSyncRecord(digests, lastSync, legacy)
+      const pending =
+        mode === 'resume' ? null : pendingSyncRecord(digests, lastSync, legacy, entryDigests)
       if (pending) {
         writeRecord(pending)
         onWrite?.({ before: null, wroteSync: true })

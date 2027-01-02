@@ -618,6 +618,82 @@ describe('Claude account config folder', () => {
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'work', theme: 'dark' })
   })
 
+  it('recovers permission rules and plugins after an interrupted switch or reverted default edit', async () => {
+    const { work, personal, home } = fixture()
+    mkdirSync(home, { recursive: true })
+    const target = join(home, 'settings.json')
+    const record = join(dirname(home), 'settings-sync.json')
+    const folderA = {
+      permissions: { allow: ['Read(a)'], deny: ['Read(secretA)'] },
+      enabledPlugins: { 'a@m': true }
+    }
+    const folderB = {
+      permissions: { allow: ['Bash(*)'] },
+      enabledPlugins: { 'b@m': true }
+    }
+    const interruptAfterSettingsWrite = (write: ClaudeProfileSettingsWrite) => {
+      if (write.after) {
+        throw new Error('interrupted')
+      }
+    }
+
+    writeFileSync(join(work, 'settings.json'), JSON.stringify(folderA))
+    writeFileSync(join(personal, 'settings.json'), JSON.stringify(folderB))
+    await syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    await expect(
+      syncClaudeProfileSettings(
+        join(personal, 'settings.json'),
+        target,
+        record,
+        'normal',
+        undefined,
+        interruptAfterSettingsWrite
+      )
+    ).rejects.toThrow('interrupted')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(folderB)
+    await syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(folderA)
+
+    writeFileSync(join(work, 'settings.json'), JSON.stringify(folderB))
+    await expect(
+      syncClaudeProfileSettings(
+        join(work, 'settings.json'),
+        target,
+        record,
+        'normal',
+        undefined,
+        interruptAfterSettingsWrite
+      )
+    ).rejects.toThrow('interrupted')
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(folderB)
+    writeFileSync(join(work, 'settings.json'), JSON.stringify(folderA))
+    await syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(folderA)
+
+    writeFileSync(
+      target,
+      JSON.stringify({
+        permissions: { allow: ['Read(a)', 'Read(own)'], deny: ['Read(secretA)'] },
+        enabledPlugins: { 'a@m': true, 'own@m': true }
+      })
+    )
+    await expect(
+      syncClaudeProfileSettings(
+        join(personal, 'settings.json'),
+        target,
+        record,
+        'normal',
+        undefined,
+        interruptAfterSettingsWrite
+      )
+    ).rejects.toThrow('interrupted')
+    await syncClaudeProfileSettings(join(work, 'settings.json'), target, record)
+    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+      permissions: { allow: ['Read(own)', 'Read(a)'], deny: ['Read(secretA)'] },
+      enabledPlugins: { 'own@m': true, 'a@m': true }
+    })
+  })
+
   it('retires MCP servers and project trust only the old folder gave after a switch', async () => {
     const { userHome, personal, home, setUp } = fixture()
     const server = { command: 'old-mcp' }

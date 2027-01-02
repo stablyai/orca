@@ -1,6 +1,12 @@
 import { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders } from '../../runtime-auth/environment'
 import type { ClaudeProfileRead } from '../claude-profile-paths'
-import { digestValue } from './claude-profile-setting-entries'
+import {
+  ENTRY_DIGESTS,
+  PENDING_DIGEST,
+  RULE_LISTS,
+  digestValue,
+  isEntrySetting
+} from './claude-profile-setting-entries'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Digests, not values, so proxy keys in settings are not stored a second time.
@@ -44,6 +50,30 @@ export function isSyncedKey(
   )
 }
 
+function unionEntryDigests(
+  key: string,
+  current: Record<string, unknown> | undefined,
+  incoming: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  if (!current && !incoming) {
+    return undefined
+  }
+  const merged: Record<string, unknown> = current ? { ...current } : {}
+  for (const [name, value] of Object.entries(incoming ?? {})) {
+    if (key === 'permissions' && RULE_LISTS.has(name)) {
+      const prev = Array.isArray(merged[name]) ? merged[name] : []
+      if (Array.isArray(value)) {
+        merged[name] = [...new Set([...prev, ...value])]
+      } else if (!Object.hasOwn(merged, name)) {
+        merged[name] = value
+      }
+    } else if (!Object.hasOwn(merged, name)) {
+      merged[name] = value
+    }
+  }
+  return merged
+}
+
 /**
  * The last record with every key about to change marked pending, written before settings.json:
  * an interruption between the two writes then makes the next sync apply those keys again from
@@ -52,28 +82,48 @@ export function isSyncedKey(
 export function pendingSyncRecord(
   digests: Record<string, string>,
   lastSync: ClaudeProfileRead<Record<string, unknown>>,
-  legacy: LegacyDigests
+  legacy: LegacyDigests,
+  entryDigests: Record<string, unknown> = {}
 ): Record<string, unknown> | null {
   if (lastSync.kind !== 'present') {
     return null
   }
   const last = lastSync.value
   const pending = { ...last }
+  const existingAll = isPlainRecord(last[ENTRY_DIGESTS]) ? last[ENTRY_DIGESTS] : undefined
+  const incomingAll = isPlainRecord(entryDigests[ENTRY_DIGESTS])
+    ? entryDigests[ENTRY_DIGESTS]
+    : undefined
+  const nextEntryDigests: Record<string, unknown> = existingAll ? { ...existingAll } : {}
+  let entryDigestsChanged = false
   let changed = false
   for (const key of new Set([...Object.keys(digests), ...Object.keys(last)])) {
     // A tracked statusLine follows its own record, not the shared-key digests.
-    if ((key === 'statusLine' || key === 'entryDigests') && isPlainRecord(last[key])) {
+    if ((key === 'statusLine' || key === ENTRY_DIGESTS) && isPlainRecord(last[key])) {
       continue
     }
-    if (!isSyncedKey(key, last, digests, legacy) && last[key] !== PENDING_DIGEST) {
+    const alreadyPending = last[key] === PENDING_DIGEST
+    const becomesPending = !alreadyPending && !isSyncedKey(key, last, digests, legacy)
+    if (becomesPending) {
       pending[key] = PENDING_DIGEST
       changed = true
     }
+    if ((alreadyPending || becomesPending) && isEntrySetting(key)) {
+      const prevMap = isPlainRecord(existingAll?.[key]) ? existingAll[key] : undefined
+      const incMap = isPlainRecord(incomingAll?.[key]) ? incomingAll[key] : undefined
+      const merged = unionEntryDigests(key, prevMap, incMap)
+      if (merged && JSON.stringify(merged) !== JSON.stringify(prevMap)) {
+        nextEntryDigests[key] = merged
+        entryDigestsChanged = true
+        changed = true
+      }
+    }
+  }
+  if (entryDigestsChanged) {
+    pending[ENTRY_DIGESTS] = nextEntryDigests
   }
   return changed ? pending : null
 }
-
-const PENDING_DIGEST = 'pending'
 
 /** Record of what a single `syncClaudeProfileSettings` call actually wrote, for safe rollback. */
 export type ClaudeProfileSettingsWrite = {
