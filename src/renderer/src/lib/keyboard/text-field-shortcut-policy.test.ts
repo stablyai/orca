@@ -1,114 +1,32 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { globalShortcutTargetYields } from '../plugins/commands/plugin-command-keybindings'
+import { describe, expect, it, vi } from 'vitest'
 import * as shortcutPlatform from './shortcut-platform'
+import { textFieldClaimsActionKey } from './text-field-shortcut-policy'
 
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+const CTRL_SHIFT_2 = { key: '@', code: 'Digit2', ctrlKey: true, shiftKey: true }
 
-function keyEventForInput(
-  overrides: Partial<Parameters<typeof globalShortcutTargetYields>[0]>
-): Parameters<typeof globalShortcutTargetYields>[0] {
-  const input = document.createElement('input')
-  return {
-    target: input,
-    key: '',
-    code: '',
-    metaKey: false,
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    isComposing: false,
-    altGraph: false,
-    ...overrides
-  }
-}
+describe('plugin chords in text fields', () => {
+  it.each([
+    ['darwin', { key: 'v', code: 'KeyV', metaKey: true }],
+    ['darwin', { key: '€', code: 'Digit2', altKey: true }],
+    ['win32', { key: 'z', code: 'KeyZ', ctrlKey: true }],
+    ['win32', { key: '@', code: 'KeyQ', ctrlKey: true, altKey: true, altGraph: true }],
+    ['linux', { key: 'ArrowLeft', code: 'ArrowLeft', ctrlKey: true }],
+    ['linux', { ...CTRL_SHIFT_2, isComposing: true }]
+  ] as const)('never takes typing or editing from an input on %s: %o', (platform, editingKey) => {
+    vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue(platform)
+    const target = document.createElement('input')
 
-describe('globalShortcutTargetYields for plugin shortcuts in plain text inputs', () => {
-  it('allows non-editing modifier plugin chords in plain inputs on macOS', () => {
+    expect(textFieldClaimsActionKey({ target, ...CTRL_SHIFT_2 })).toBe(false)
+    expect(textFieldClaimsActionKey({ target, ...editingKey })).toBe(true)
+  })
+
+  it('leaves the save chord with a multi-line editor', () => {
     vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
+    const save = { key: 's', code: 'KeyS', metaKey: true }
 
-    const ctrlShift2 = keyEventForInput({
-      key: '@',
-      code: 'Digit2',
-      ctrlKey: true,
-      shiftKey: true
-    })
-    const cmdAltY = keyEventForInput({
-      key: '¥',
-      code: 'KeyY',
-      metaKey: true,
-      altKey: true
-    })
-
-    expect(globalShortcutTargetYields(ctrlShift2, 'darwin', undefined, { context: 'app' })).toBe(
-      false
+    expect(textFieldClaimsActionKey({ target: document.createElement('textarea'), ...save })).toBe(
+      true
     )
-    expect(globalShortcutTargetYields(cmdAltY, 'darwin', undefined, { context: 'app' })).toBe(false)
-  })
-
-  it('allows non-editing modifier plugin chords in plain inputs on Windows/Linux while keeping Ctrl+C', () => {
-    vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('win32')
-
-    const ctrlShift2 = keyEventForInput({
-      key: '@',
-      code: 'Digit2',
-      ctrlKey: true,
-      shiftKey: true
-    })
-    const ctrlC = keyEventForInput({
-      key: 'c',
-      code: 'KeyC',
-      ctrlKey: true
-    })
-
-    expect(globalShortcutTargetYields(ctrlShift2, 'win32', undefined, { context: 'app' })).toBe(
-      false
-    )
-    expect(globalShortcutTargetYields(ctrlC, 'win32', undefined, { context: 'app' })).toBe(true)
-  })
-
-  it('keeps typing, editing, IME, and navigation keys with the plain input', () => {
-    vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
-
-    const editingCases = [
-      keyEventForInput({ key: 'a', code: 'KeyA' }),
-      keyEventForInput({ key: 'A', code: 'KeyA', shiftKey: true }),
-      keyEventForInput({ key: 'c', code: 'KeyC', metaKey: true }),
-      keyEventForInput({ key: 'v', code: 'KeyV', metaKey: true }),
-      keyEventForInput({ key: 'a', code: 'KeyA', ctrlKey: true }),
-      keyEventForInput({ key: 'é', code: 'KeyE', altKey: true }),
-      keyEventForInput({ key: 'Enter', code: 'Enter' }),
-      keyEventForInput({ key: 'Escape', code: 'Escape' }),
-      keyEventForInput({ key: 'Backspace', code: 'Backspace' }),
-      keyEventForInput({ key: 'ArrowLeft', code: 'ArrowLeft' }),
-      keyEventForInput({
-        key: '@',
-        code: 'Digit2',
-        ctrlKey: true,
-        shiftKey: true,
-        isComposing: true
-      })
-    ]
-
-    for (const event of editingCases) {
-      expect(globalShortcutTargetYields(event, 'darwin', undefined, { context: 'app' })).toBe(true)
-    }
-  })
-
-  it('keeps formatting and save chords with rich contenteditable editors and textareas', () => {
-    vi.spyOn(shortcutPlatform, 'getShortcutPlatform').mockReturnValue('darwin')
-
-    const richEditor = document.createElement('div')
-    richEditor.setAttribute('contenteditable', 'true')
-    const textarea = document.createElement('textarea')
-
-    for (const target of [richEditor, textarea]) {
-      const cmdI = keyEventForInput({ target, key: 'i', code: 'KeyI', metaKey: true })
-      const cmdS = keyEventForInput({ target, key: 's', code: 'KeyS', metaKey: true })
-      expect(globalShortcutTargetYields(cmdI, 'darwin', undefined, { context: 'app' })).toBe(true)
-      expect(globalShortcutTargetYields(cmdS, 'darwin', undefined, { context: 'app' })).toBe(true)
-    }
   })
 })

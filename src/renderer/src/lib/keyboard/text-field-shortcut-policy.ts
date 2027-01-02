@@ -1,5 +1,5 @@
 import { keybindingRunsInTextField } from '#shared/keybindings/matching'
-import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import {
   isEditableTarget,
   isFileSearchInputTarget,
@@ -22,7 +22,6 @@ type TextKeyEvent = {
   shiftKey?: boolean
   isComposing?: boolean
   altGraph?: boolean
-  doubleTapModifier?: KeybindingInput['doubleTapModifier']
   getModifierState?: (key: string) => boolean
 }
 
@@ -99,32 +98,11 @@ export function textFieldClaimsActionKey(
   ) {
     return true
   }
-  return !actionId || !keybindingRunsInTextField(actionId, event, platform)
-}
-
-/** Plain inputs own typing and editing chords; unrelated modifier plugin chords still run. */
-export function textFieldClaimsPluginShortcut(event: TextKeyEvent): boolean {
-  if (!isEditableTarget(event.target)) {
-    return false
+  if (actionId) {
+    return !keybindingRunsInTextField(actionId, event, platform)
   }
-  const platform = getShortcutPlatform()
-  if (isNativeChatPromptTarget(event.target)) {
-    return nativeChatPromptClaimsShortcut(
-      event,
-      platform,
-      undefined,
-      isNativeChatPaneTarget(event.target)
-    )
-  }
-  // Keep rich/code editors (contenteditable, textarea, Monaco) owning formatting and save chords.
-  if (
-    !(event.target instanceof HTMLInputElement) ||
-    event.target.closest('.monaco-editor') !== null
-  ) {
-    return true
-  }
-  if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.doubleTapModifier) {
-    return true
-  }
-  return nativeChatPromptClaimsShortcut(event, platform, undefined, false)
+  // Why: a plain input owns only typing and editing keys; richer editors also own save and formatting chords.
+  return (
+    !(event.target instanceof HTMLInputElement) || nativeChatPromptClaimsShortcut(event, platform)
+  )
 }

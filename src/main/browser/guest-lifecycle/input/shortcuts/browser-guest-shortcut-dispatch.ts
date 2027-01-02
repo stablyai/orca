@@ -9,9 +9,8 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import {
-  canGuestChordClaimPlugin,
   claimChordForPlugin,
-  claimGuestChordForPlugin
+  pluginBindsNonEditingChord
 } from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
@@ -95,6 +94,16 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
     pageChord() === null &&
     !textInputOwnsComposition(input) &&
     !shortcutProducesText(input, process.platform) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
+  )
+}
+
+/** A chord only a plugin binds replays too, unless the page may be typing or picking an element with it. */
+function replaysPluginChord({ input, action, keybindings }: GuestKeyPress): boolean {
+  return (
+    action === null &&
+    !mayBeAltGraph(input) &&
+    pluginBindsNonEditingChord(input, keybindings) &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   )
 }
@@ -235,7 +244,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       ctx.isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+    replaysPluginChord(press)
 
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's own UI.
   if (
@@ -247,26 +257,6 @@ export function forwardGuestShortcutInput(
       input,
       keybindings,
       matchOptions: { context: 'app' },
-      isAutoRepeat: Boolean(input.isAutoRepeat),
-      target: resolveRenderer(browserTabId)
-    })
-  ) {
-    event.preventDefault()
-    return true
-  }
-  // Plugin-only modifier chords do not match built-in actions; check modifiers first so plain typing stays lazy.
-  if (
-    action === null &&
-    !mayBeAltGraph(input) &&
-    canGuestChordClaimPlugin(input) &&
-    pageChord() === null &&
-    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings) &&
-    claimGuestChordForPlugin({
-      input,
-      keybindings,
-      matchOptions: { context: 'app' },
-      includeWorkspaceCommands:
-        !page || Boolean(ctx.resolveWorktreeId?.(browserTabId) || workspaceId()),
       isAutoRepeat: Boolean(input.isAutoRepeat),
       target: resolveRenderer(browserTabId)
     })
