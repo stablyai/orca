@@ -216,7 +216,13 @@ export function PullRequestReviewComment(
           }
         }}
         leadingItems={moreItems}
-        autoFocus={edit === 'closedWithFocus'}
+        buttonRef={(more) => {
+          if (more && edit === 'closedWithFocus') {
+            // A save can land after the reader scrolled on.
+            more.focus({ preventScroll: true })
+            setEdit('closed')
+          }
+        }}
       />
     </div>
   )

@@ -14,12 +14,7 @@ import { PullRequestReviewThread } from './pull-request-review-thread'
 const NOW = Date.parse('2027-01-02T12:00:00Z')
 const PICTURE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#8b5cf6"/></svg>')}`
 let ids = 0
-const comment = (
-  author: string,
-  hoursAgo: number,
-  body: string,
-  rest: Partial<PRComment> = {}
-): PRComment => ({
+const comment = (author: string, hoursAgo: number, body: string, rest?: Partial<PRComment>) => ({
   id: ++ids,
   author,
   authorAvatarUrl: PICTURE,
@@ -81,17 +76,13 @@ const [open, botThread, done, outdated, gitLab, plain, longNote, code, screensho
   ])
 
 let reviews = 0
-function Cards({
-  show,
-  answer,
-  disabledReason,
-  gitLab
-}: {
+function Cards(props: {
   show: PRCommentGroup[]
   answer?: 'refused' | 'never'
   disabledReason?: string
   gitLab?: boolean
 }): React.JSX.Element {
+  const { show, answer, disabledReason, gitLab } = props
   const [reviewKey] = useState(() => `thread-fixture-${++reviews}`)
   const [queued, setQueued] = useState<unknown>()
   const [resolved, setResolved] = useState<Record<string, boolean>>({ done: true })

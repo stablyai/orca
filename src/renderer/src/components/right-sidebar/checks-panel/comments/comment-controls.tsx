@@ -234,7 +234,7 @@ export function CommentMoreMenu({
   onQueueForAgent,
   leadingItems,
   onCloseAutoFocus,
-  autoFocus
+  buttonRef
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
@@ -244,7 +244,7 @@ export function CommentMoreMenu({
   /** Items above the menu's own, on a card; its button matches the 16px icons there. */
   leadingItems?: React.ReactNode
   onCloseAutoFocus?: (event: Event) => void
-  autoFocus?: boolean
+  buttonRef?: React.Ref<HTMLButtonElement>
 }): React.JSX.Element | null {
   const t = useTranslate()
   const authorLogin = normalizePRCommentAuthorLogin(comment.author)
@@ -264,7 +264,7 @@ export function CommentMoreMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          autoFocus={autoFocus}
+          ref={buttonRef}
           className={cn(
             'shrink-0 rounded p-1 transition-colors hover:text-foreground',
             leadingItems
