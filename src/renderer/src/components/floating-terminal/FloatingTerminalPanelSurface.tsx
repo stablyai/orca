@@ -59,13 +59,14 @@ export function renderFloatingTerminalPanelSurface(
 ): React.JSX.Element {
   return (
     // Stay above notifications but below modals; separate shadow and border shells to keep rounded corners clean.
+    // The 200vmax shadow dims the window behind the panel and lets clicks through.
     <div
       ref={setPanelNode}
       data-floating-terminal-panel
       aria-hidden={!open}
       inert={!open}
       tabIndex={-1}
-      className={`fixed z-[45] flex min-h-0 min-w-0 rounded-lg bg-transparent text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32)] outline-none dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58)] ${open ? 'opacity-100' : needsGuestPaint ? 'pointer-events-none opacity-0' : 'invisible pointer-events-none opacity-0'}`}
+      className={`fixed z-[45] flex min-h-0 min-w-0 rounded-lg bg-transparent text-card-foreground shadow-[0_4px_12px_rgba(0,0,0,0.16),0_24px_64px_rgba(0,0,0,0.32),0_0_0_200vmax_rgba(0,0,0,0.12)] outline-none dark:shadow-[0_8px_20px_rgba(0,0,0,0.35),0_28px_72px_rgba(0,0,0,0.58),0_0_0_200vmax_rgba(0,0,0,0.3)] ${open ? 'opacity-100' : needsGuestPaint ? 'pointer-events-none opacity-0' : 'invisible pointer-events-none opacity-0'}`}
       style={{
         visibility: open || needsGuestPaint ? 'visible' : 'hidden',
         left: bounds.left,
