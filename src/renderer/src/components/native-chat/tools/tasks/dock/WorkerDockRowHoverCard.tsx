@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -22,6 +22,7 @@ export type WorkerDockRowDetails = {
   failure?: string
   /** What it runs on and has used. */
   facts?: string
+  hasSubagentModel?: boolean
   run?: WorkflowRunView
 }
 
@@ -110,6 +111,18 @@ function WorkerDockRowDetailsCard({ details }: { details: WorkerDockRowDetails }
 
 type CardSide = 'left' | 'right' | 'top'
 
+function scrollPreview(event: WheelEvent, card: HTMLElement): void {
+  if (event.ctrlKey || event.shiftKey || event.deltaY === 0) {
+    return
+  }
+  const before = card.scrollTop
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? card.clientHeight : 1
+  card.scrollTop += event.deltaY * unit
+  if (card.scrollTop !== before) {
+    event.preventDefault()
+  }
+}
+
 const SIDE_GAP = 12
 // The card's width, its gap from the list's row and the window's edge.
 const SIDE_ROOM = 256 + SIDE_GAP + 8
@@ -156,6 +169,21 @@ export function WorkerDockRowHoverCard({
     look: {}
   })
   const trigger = useRef<HTMLAnchorElement>(null)
+  const preview = useRef<HTMLDivElement>(null)
+  // Keep the pointer over the row so scrolling the model doesn't dismiss the dock.
+  useEffect(() => {
+    const row = trigger.current
+    if (!open || !details?.hasSubagentModel || !row) {
+      return
+    }
+    const wheel = (event: WheelEvent): void => {
+      if (preview.current) {
+        scrollPreview(event, preview.current)
+      }
+    }
+    row.addEventListener('wheel', wheel, { passive: false })
+    return () => row.removeEventListener('wheel', wheel)
+  }, [open, details?.hasSubagentModel])
   // Over the list, the card would block the rows under it; beside it, the pointer can go in to scroll.
   const reachable = side !== 'top'
   return (
@@ -170,11 +198,30 @@ export function WorkerDockRowHoverCard({
       openDelay={400}
       closeDelay={reachable ? 120 : 0}
     >
-      <HoverCardTrigger asChild ref={trigger}>
+      <HoverCardTrigger
+        asChild
+        ref={trigger}
+        onKeyDown={(event) => {
+          const card = preview.current
+          if (
+            !open ||
+            !details?.hasSubagentModel ||
+            !card ||
+            card.scrollHeight <= card.clientHeight
+          ) {
+            return
+          }
+          if (event.key === 'PageDown' || event.key === 'PageUp') {
+            event.preventDefault()
+            card.scrollTop += card.clientHeight * (event.key === 'PageDown' ? 1 : -1)
+          }
+        }}
+      >
         {children}
       </HoverCardTrigger>
       {details ? (
         <HoverCardContent
+          ref={preview}
           aria-hidden="true"
           side={side}
           align={side === 'top' ? 'end' : 'start'}

@@ -226,7 +226,9 @@ export function WorkerDockRoster(props: {
   if (!shown) {
     return null
   }
-  const latest = topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count
+  const latest = topRow
+    ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow), topRow.model)
+    : count
   const own = workerDockChip(t, {
     summary,
     top,
