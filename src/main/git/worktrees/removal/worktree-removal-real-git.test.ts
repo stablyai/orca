@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { promisify } from 'node:util'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
@@ -217,6 +217,7 @@ describe('worktree removal against the real Git binary', () => {
   it.skipIf(process.platform !== 'linux' || process.getuid?.() === 0).each([
     { kind: 'an unreadable empty folder', refusal: 'could not be read (EACCES)' },
     { kind: 'a mounted folder that answers', refusal: 'is a mounted drive' },
+    { kind: 'a submodule folder on a drive that never answers', refusal: 'is a mounted drive' },
     { kind: 'a link in place of the checkout', refusal: 'is a link to another checkout' }
   ])('deletes nothing when it refuses $kind', async ({ kind, refusal }) => {
     const folder = join(worktreePath, 'folder')
@@ -231,6 +232,15 @@ describe('worktree removal against the real Git binary', () => {
       vi.mocked(transparentFs.readUtf8File).mockResolvedValueOnce(
         `36 21 0:50 / ${folder} rw - fuse.sshfs host rw`
       )
+    } else if (kind.startsWith('a submodule')) {
+      const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+      await git(['update-index', '--add', '--cacheinfo', `160000,${head},folder`], worktreePath)
+      vi.mocked(transparentFs.readUtf8File).mockResolvedValueOnce(
+        `36 21 0:50 / ${folder} rw - fuse.sshfs host rw`
+      )
+      const isMissing = vi.mocked(worktreeRemovalSafety.isWorktreePathMissing)
+      isMissing.mockImplementation(() => new Promise(() => {}))
+      onTestFinished(() => void isMissing.mockReset())
     } else {
       await rename(worktreePath, moved)
       await symlink(moved, worktreePath)

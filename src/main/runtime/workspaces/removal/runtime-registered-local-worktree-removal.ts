@@ -163,7 +163,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   }
   // A phone's refusal must not come only after the archive script has run; what the script writes may go.
   if (args.keepUncommittedChanges && !(await isCheckoutMissing())) {
-    await assertNoUnshownChanges(unshownCheck, args.allowFailedArchiveHook)
+    await assertNoUnshownChanges(
+      unshownCheck,
+      args.allowFailedArchiveHook,
+      args.runHooks && Boolean(hooks?.scripts.archive)
+    )
   }
   if (args.keepCompanionChanges && args.runHooks && hooks?.scripts.archive) {
     await assertCompanionsClean(true)

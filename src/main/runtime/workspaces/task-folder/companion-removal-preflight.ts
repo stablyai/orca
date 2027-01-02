@@ -123,16 +123,16 @@ export async function assertNoWorktreeInsideCompanion({
 export async function ensureCompanionsDeletable(
   meta: Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | undefined,
   anchorCheckoutPath = '',
-  mounts?: Promise<string[]>
+  options: { mounts?: Promise<string[]>; skipFolders?: boolean } = {}
 ): Promise<void> {
   if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
     return
   }
-  const mountPoints = mounts ?? readMountPoints()
+  const mounts = options.mounts ?? readMountPoints()
   for (const { kind, checkoutPath } of meta.taskFolderMembers) {
     if (kind === 'git' && !areWorktreePathsEqual(checkoutPath, anchorCheckoutPath)) {
       // The cleanup keeps a companion that became a link, and says so.
-      await ensureCheckoutDeletable(checkoutPath, { mounts: mountPoints, skipLink: true })
+      await ensureCheckoutDeletable(checkoutPath, { ...options, mounts, skipLink: true })
     }
   }
 }

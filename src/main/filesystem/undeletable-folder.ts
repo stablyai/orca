@@ -72,10 +72,11 @@ async function readUnlessGone<T>(path: string, read: Promise<T>): Promise<T | nu
  * Throws if something would stop a recursive delete of `root` partway, such as a folder a container
  * left owned by another user, or would make it delete files elsewhere: a mounted drive, or a link to
  * another checkout. Git deletes files, `.git` and its worktree entry even then. Only reads.
+ * `skipFolders` leaves out the walk, so it can run before Git without opening any folder.
  */
 export async function ensureCheckoutDeletable(
   root: string,
-  options: { mounts?: Promise<string[]>; skipLink?: boolean } = {}
+  options: { mounts?: Promise<string[]>; skipLink?: boolean; skipFolders?: boolean } = {}
 ): Promise<void> {
   // Native Windows delete checks open handles instead, and the host cannot read WSL permissions.
   if (process.platform === 'win32') {
@@ -106,6 +107,9 @@ export async function ensureCheckoutDeletable(
         `${root} is a link to another checkout, so Orca deleted nothing. Remove the link or move the folder back, then delete again.`
       )
     }
+    return
+  }
+  if (options.skipFolders) {
     return
   }
   await assertEntryRemovable(root)

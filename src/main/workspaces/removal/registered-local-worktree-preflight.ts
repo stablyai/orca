@@ -224,6 +224,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     localOptions,
     hasLocalOptions,
     accepted: args.checkoutGuard,
+    mounts,
     prelistedWorktrees: args.prelistedWorktrees
   })
   const refreshed = findRegisteredDeletableWorktree(
@@ -272,13 +273,17 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
       discardSubmoduleWork,
       forcedCheck
     )
+  // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
+  const deletesFiles = !guard.markerOptions.forbidAnyMarker
   try {
-    // Without a marker only the Git entry goes; files stay, so their folders cannot block it.
-    if (!guard.markerOptions.forbidAnyMarker) {
-      // Before Git, whose status would wait on a drive that no longer answers.
-      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts })
+    // Before Git, whose status would wait on a drive that no longer answers.
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts, skipFolders: true })
     }
     await preflight(guard.markerOptions, reads.forcedCheck)
+    if (deletesFiles) {
+      await ensureCheckoutDeletable(canonicalWorktreePath, { mounts })
+    }
   } catch (error) {
     throw removalPreflightError(error, canonicalWorktreePath, {
       force,
