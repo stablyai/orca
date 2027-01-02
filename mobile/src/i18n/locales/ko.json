@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "에이전트 자체 로그인 사용",
-      "connecting": "호스트에 연결 중…",
       "connectingTo": "{{name}}에 연결 중…",
       "default": "시스템 기본값",
       "fableWindow": "Fable",
@@ -165,7 +164,6 @@
       "skipped_other": "대화 기록 {{count}}개 건너뜀",
       "title": "에이전트 기록",
       "unknownHostPlatform": "호스트 플랫폼을 확인할 수 없습니다.",
-      "waitingForHost": "호스트 대기 중…",
       "workspace": "워크스페이스"
     },
     "resumeTarget": {
@@ -187,8 +185,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "호스트에 연결할 수 없습니다.",
-      "loadFailed": "에이전트 스레드를 불러올 수 없습니다.",
-      "waitingForHost": "호스트 대기 중…"
+      "loadFailed": "에이전트 스레드를 불러올 수 없습니다."
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "에이전트 기록",
@@ -255,9 +252,7 @@
       "pairThisComputer": "이 컴퓨터와 페어링할까요?",
       "onlyYourOwn": "신뢰하는 컴퓨터와만 페어링하세요.",
       "pairNamedServer": "{{server}}과(와) 페어링할까요?",
-      "connecting": "연결 중…",
       "pairButton": "페어링",
-      "pairingFailed": "페어링 실패: {{error}}",
       "addressLabel": "주소",
       "keyFingerprintLabel": "키 지문"
     },
@@ -266,7 +261,6 @@
       "invalidPairingCode": "유효한 페어링 코드가 아닙니다. 컴퓨터에서 코드를 복사해 다시 붙여넣으세요.",
       "invalidQrCode": "유효한 Orca QR 코드가 아닙니다.",
       "openSettings": "설정 열기",
-      "pairingFailed": "페어링 실패: {{error}}",
       "pasteCodeMessage": "컴퓨터의 QR 코드 아래에 표시된 코드를 복사하세요.",
       "pasteCodePlaceholder": "orca://pair?code=... 또는 코드 붙여넣기",
       "pasteCodeTitle": "페어링 코드 붙여넣기",
@@ -279,7 +273,8 @@
       "allowCamera": "카메라 허용",
       "pointAtCode": "컴퓨터의 Orca에 표시된 코드를 비추세요",
       "scanCode": "코드 스캔",
-      "downloadCodeScanned": "다운로드용 코드입니다. 컴퓨터의 Orca에서 설정 → 모바일을 열고 페어링 코드를 스캔하세요."
+      "downloadCodeScanned": "다운로드용 코드입니다. 컴퓨터의 Orca에서 설정 → 모바일을 열고 페어링 코드를 스캔하세요.",
+      "nothingToPaste": "붙여넣을 내용이 없습니다. 먼저 코드를 복사하세요."
     },
     "terminalSettings": {
       "leaveAppHeading": "앱을 벗어날 때",
@@ -314,6 +309,7 @@
       "keyRow": "키 행",
       "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
       "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "leaveAppNeedsNewerOrca": "이 설정을 변경하려면 더 최신 버전이 필요합니다.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -334,8 +330,10 @@
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
-      "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",
-      "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요."
+      "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요.",
+      "noAnswer": "컴퓨터가 응답하지 않았습니다. 컴퓨터가 절전 상태가 아니고 Orca가 열려 있는지 확인한 후 다시 시도하세요.",
+      "looking": "컴퓨터를 찾는 중…",
+      "stillTrying": "계속 시도하고 있습니다. 컴퓨터에서 Orca를 열어 두세요."
     }
   },
   "appMove": {
@@ -1949,12 +1947,14 @@
       "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
       "exists": "같은 이름의 항목이 이미 있습니다.",
       "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
-      "diskFull": "컴퓨터의 디스크가 가득 찼습니다."
+      "diskFull": "컴퓨터의 디스크가 가득 찼습니다.",
+      "needsUpdate": "이 기능을 사용하려면 컴퓨터에서 Orca를 업데이트하세요."
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
-      "reconnect": "다시 연결"
+      "reconnect": "다시 연결",
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
@@ -1979,8 +1979,8 @@
     "save": "저장",
     "settings": "설정",
     "unknown": "알 수 없음",
-    "waitingForHost": "호스트 대기 중…",
-    "connectingToHost": "호스트에 연결 중…",
+    "waitingForHost": "컴퓨터 연결 대기 중…",
+    "connectingToHost": "컴퓨터에 연결하는 중…",
     "loading": "불러오는 중…",
     "listSeparator": ", ",
     "listAnd": "{{head}} 및 {{last}}",
@@ -2814,9 +2814,11 @@
       "connectionLog": "연결 로그",
       "pickComputer": "{{name}}의 연결 로그, 컴퓨터 선택",
       "more": "추가 작업",
-      "retrySending": "다시 보내기",
+      "sendFailed": "보고서를 보내지 못했습니다",
+      "copied": "보고서를 복사했습니다",
+      "copyFailed": "보고서를 복사하지 못했습니다",
       "sending": "전송 중…",
-      "sent": "진단 정보를 보냈습니다",
+      "sent": "Orca에 보고서를 보냈습니다",
       "stateWithAttempt": "{{state}} · {{attempts}}번째 시도"
     },
     "mobileWebBundleProbeRow": {
@@ -2853,13 +2855,14 @@
       "openDesktop": "연결을 받으려면 컴퓨터에서 Orca가 실행 중이어야 합니다.",
       "pairAfterUpdate": "업데이트 후에는 QR 코드로 다시 페어링해야 할 수 있습니다.",
       "reconnectWifi": "두 기기에서 WiFi를 다시 연결해 보세요.",
+      "getRelay": "Relay를 사용하려면 컴퓨터의 Orca에서 로그인한 후 다시 페어링하세요.",
       "restartBothApps": "시간 초과가 계속되면 두 앱을 모두 다시 시작하세요.",
       "restartDesktop": "Orca를 다시 시작해 보세요. 앱 실행 시 모바일 연동 서버가 시작됩니다.",
       "restartTailscale": "iOS/Android에서 별도 알림 없이 터널이 멈출 수 있습니다. Tailscale 앱에서 Tailscale을 껐다가 다시 켜세요.",
-      "restrictedNetwork": "회사나 학교 네트워크는 P2P를 차단할 수 있습니다. 개인용 핫스팟을 사용해 보세요.",
+      "restrictedNetwork": "회사나 학교 네트워크는 직접 연결을 차단할 수 있습니다. 개인용 핫스팟을 사용해 보세요.",
       "retryHost": "컴퓨터 목록으로 돌아가 하나를 탭하여 다시 시도하세요.",
-      "sameNetwork": "두 기기는 같은 LAN에 연결되어 있어야 합니다(Tailscale로 연결한 경우 제외).",
-      "sameSubnet": "이더넷과 WiFi는 같은 서브넷을 사용해야 합니다.",
+      "relayAnywhere": "Orca Relay는 어디서나 연결되므로 같은 Wi-Fi가 필요하지 않습니다.",
+      "sameNetwork": "Relay가 없으면 휴대폰과 컴퓨터가 같은 네트워크에 있거나 둘 다 Tailscale에 연결되어 있어야 합니다.",
       "updateTailscale": "Tailscale 앱을 업데이트하세요. 최근 버전에는 재연결 버그 수정 사항이 포함되어 있습니다.",
       "vpnRouting": "Tailscale 이외의 VPN은 로컬 트래픽을 원격 서버로 우회시킬 수 있습니다.",
       "wifiSignal": "휴대폰의 WiFi 신호 강도를 확인하세요.",
@@ -2886,7 +2889,6 @@
       "pairedCount": "{{count}}개 페어링됨",
       "pairedHosts": "페어링된 컴퓨터",
       "platform": "플랫폼",
-      "reachable": "{{endpoint}}에 연결 가능",
       "unexpectedResponse": "예상치 못한 응답"
     },
     "webShellUpdateFailureCopy": {
@@ -3329,7 +3331,8 @@
     },
     "emptyState": {
       "connectComputer": "컴퓨터 연결",
-      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요."
+      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요.",
+      "getOrca": "컴퓨터에 아직 Orca가 없나요? orca.dev에서 받으세요"
     },
     "automationsTab": {
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
@@ -3378,6 +3381,12 @@
       "more": "더 보기",
       "activity": "활동",
       "sessions": "스레드"
+    },
+    "tabBar": {
+      "workspaces": "워크스페이스",
+      "activity": "활동",
+      "automations": "자동화",
+      "artifacts": "아티팩트"
     },
     "usage": {
       "active": "사용 중",
@@ -3484,7 +3493,8 @@
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
       "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
-      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
+      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다.",
+      "discardMessage": "이 컴퓨터의 이름 또는 주소 변경 사항이 저장되지 않았습니다."
     },
     "updates": {
       "cliFailedTitle": "{{product}} 업데이트 실패",
@@ -3780,6 +3790,7 @@
     "sent": {
       "ready": "준비됨",
       "unconfirmed": "워크스페이스를 확인하지 못했습니다",
+      "unconfirmedStart": "시작되었는지 확인하지 못했습니다",
       "title": "새 워크스페이스",
       "creatingSeveral_one": "워크스페이스 {{count}}개 만드는 중…",
       "creatingSeveral_other": "워크스페이스 {{count}}개 만드는 중…",
@@ -3812,7 +3823,9 @@
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
       "searchFailed": "검색에 실패했습니다.",
       "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요.",
-      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요."
+      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요.",
+      "noBase": "시작할 브랜치를 찾을 수 없습니다. 다른 브랜치를 선택하고 다시 시도하세요.",
+      "noGitAccess": "컴퓨터가 이 프로젝트의 Git 서버에 로그인하지 못했습니다."
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
@@ -3822,7 +3835,7 @@
       "taskUnconfirmed": "작업이 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftSaveFailed": "초안 변경 사항을 저장하지 못했습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftKept": "‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
-      "promptNeedsUpdate": "시작할 때 작업을 보내려면 해당 컴퓨터의 Orca를 업데이트하세요.",
+      "promptNeedsNewerOrca": "작업과 함께 시작하려면 최신 버전이 필요합니다.",
       "taskNotSent": "작업이 전송되지 않았습니다. ‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
       "newWorkspace": "새 워크스페이스",
       "messageBot": "{{name}}에게 메시지 보내기",
@@ -3869,8 +3882,7 @@
       "noProject": "프로젝트 없음",
       "noProjectNeedsNewerOrca": "프로젝트 없이 시작하려면 최신 버전이 필요합니다.",
       "noProjectNeedsUpdate": "Orca 업데이트",
-      "startWithoutProject": "프로젝트 없이 시작",
-      "updateForNoProject": "프로젝트 없이 시작하려면 해당 컴퓨터의 Orca를 업데이트하세요."
+      "startWithoutProject": "프로젝트 없이 시작"
     }
   },
   "notifications": {
@@ -4772,7 +4784,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
       "copyFailed": "복사하지 못함",
-      "deleteCommand": "{{label}} 삭제",
       "editCommand": "{{label}} 편집",
       "nothingToCopy": "복사할 내용 없음",
       "runCommand": "{{label}} 실행"
@@ -4865,8 +4876,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "터미널 지우기",
       "rename": "이름 바꾸기",
-      "switchToDesktop": "데스크톱 모드로 전환",
-      "switchToPhone": "휴대폰 모드로 전환"
+      "useDesktopWidth": "데스크톱 너비 사용",
+      "fitToPhone": "휴대폰에 맞추기"
     },
     "terminalLiveInputStatus": {
       "listening": "듣는 중",
@@ -4995,9 +5006,6 @@
     },
     "usePrCommentActions": {
       "actionFailed": "댓글 작업에 실패했습니다."
-    },
-    "usePrTitleAction": {
-      "disconnected": "데스크톱에 연결되어 있지 않습니다."
     },
     "useQuickCommands": {
       "loadFailed": "빠른 명령을 불러오지 못했습니다.",
@@ -5244,8 +5252,8 @@
       "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 탭을 닫으면 중지됩니다.",
       "stopConfirm": "중지하고 닫기",
       "olderCount": "오래된 탭 {{count}}개",
-      "closeFinished_one": "완료된 탭 {{count}}개 닫기",
-      "closeFinished_other": "완료된 탭 {{count}}개 닫기",
+      "closeFinished": "완료된 탭 닫기",
+      "tabs": "탭",
       "closeFinishedTitle_one": "완료된 탭 {{count}}개를 닫을까요?",
       "closeFinishedTitle_other": "완료된 탭 {{count}}개를 닫을까요?"
     },
@@ -5708,7 +5716,6 @@
       "commitMessageDisabled": "커밋 메시지 입력이 비활성화되었습니다. 스테이징된 파일이 없습니다.",
       "commitMessagePlaceholder": "커밋 메시지",
       "generateMessage": "AI로 커밋 메시지 생성",
-      "reconnectingToComputer": "다시 연결 중…",
       "noChanges": "변경 사항 없음",
       "regenerateHint": "다시 생성하려면 메시지를 지우세요.",
       "stageAllNeedsNewerOrca": "모든 변경 사항을 스테이징하려면 더 최신 버전이 필요합니다. 아무것도 스테이징되지 않았습니다."
@@ -6061,7 +6068,7 @@
       "agentCannotGenerateBranchName": "\"{{agent}}\" 에이전트는 소스 제어 AI의 브랜치 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "agentCannotGenerateChatName": "\"{{agent}}\" 에이전트는 채팅 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "noModelForAgent": "{{label}}에서 사용할 수 있는 모델이 없습니다.",
-      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git → AI 커밋 메시지에서 추가하세요.",
+      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git 및 리뷰 → 소스 제어 AI 기본값에서 추가하세요.",
       "planAgentUnsupported": "\"{{agent}}\" 에이전트는 AI 커밋 메시지를 지원하지 않습니다.",
       "planModelUnavailable": "\"{{model}}\" 모델은 {{label}}에서 사용할 수 없습니다.",
       "planModelWithoutThinking": "\"{{model}}\" 모델은 사고 강도 설정을 지원하지 않습니다.",
@@ -6162,7 +6169,12 @@
       "commits_other": "커밋 {{count}}개",
       "conflictsMayRemain": "일부 파일만 표시되어 충돌이 남아 있을 수 있습니다. 컴퓨터에서 확인하세요.",
       "pausedToResolve": "{{operation}} · 해결 필요 {{count}}개",
-      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요."
+      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요.",
+      "fetching": "가져오는 중…",
+      "pulling": "풀하는 중…",
+      "pushing": "푸시하는 중…",
+      "syncing": "동기화 중…",
+      "switchingTo": "{{branch}}(으)로 전환 중"
     },
     "staging": {
       "branchChanged": "컴퓨터에서 브랜치가 바뀌었습니다.",
@@ -6170,6 +6182,12 @@
       "stageSomeFailed": "일부 파일을 스테이징하지 못했습니다.",
       "unstageFailed": "{{name}}을(를) 언스테이징하지 못했습니다.",
       "unstageSomeFailed": "일부 파일을 언스테이징하지 못했습니다."
+    },
+    "gitErrors": {
+      "busy": "컴퓨터에서 Git이 작업 중입니다. 잠시 후 다시 시도하세요.",
+      "changesInTheWay": "일부 변경 사항 때문에 진행할 수 없습니다. 먼저 커밋하거나 버리세요.",
+      "pullFirst": "원격에 더 새로운 커밋이 있습니다. 먼저 풀하세요.",
+      "remoteUnreachable": "컴퓨터가 Git 원격에 연결하지 못했습니다. 다시 시도하세요."
     },
     "fileList": {
       "stageAll": "모두 스테이징",
@@ -6217,6 +6235,7 @@
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
       "done": "완료",
+      "reset": "재설정",
       "repositories": "저장소",
       "sort": "정렬",
       "project": "프로젝트",
@@ -6329,15 +6348,9 @@
       "browseProjects": "프로젝트 찾아보기",
       "chooseProject": "GitHub 프로젝트를 선택하세요.",
       "currentIteration": "현재",
-      "emptyField": "비어 있음",
-      "issueSubtitle": "이슈 · {{repository}}{{number}}",
-      "itemSubtitle": "프로젝트 항목 · {{repository}}{{number}}",
       "items": "항목",
-      "moreFields_one": "필드 +{{count}}개",
-      "moreFields_other": "필드 +{{count}}개",
       "noField": "{{field}} 없음",
       "noItems": "프로젝트 항목이 없습니다.",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}}개 더",
       "loading": "프로젝트 로드 중…",
       "noMatches": "일치하는 프로젝트 항목이 없습니다."
@@ -6477,42 +6490,17 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "projectComments": {
-      "comments_one": "댓글 {{count}}개",
-      "comments_other": "댓글 {{count}}개",
-      "discussion": "토론",
-      "noComments": "댓글이 없습니다.",
-      "resolvedCommentBy": "{{author}}의 해결된 댓글",
-      "resolvedThreadBy": "{{author}}의 해결된 스레드",
-      "show": "표시"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}}이(가) Orca에 추가되지 않았습니다. 데스크톱 앱에서 이 저장소를 추가한 후 모바일의 작업 화면을 새로고침하세요.",
-      "closeItem": "항목 닫기",
-      "copyGitHubLink": "GitHub 링크 복사",
       "copyRepository": "저장소 복사",
-      "createWorkspace": "워크스페이스 생성",
       "draftIssue": "초안 이슈",
       "issue": "이슈",
-      "mergePullRequest": "PR 병합",
-      "mergeRepositoryRequirement": "병합하려면 이 저장소가 Orca에 추가되어 있어야 합니다.",
       "openInGitHub": "GitHub에서 열기",
-      "projectItem": "프로젝트 항목",
-      "projectSubtitle": "GitHub 프로젝트 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "항목 다시 열기",
       "repositoryNotInOrca": "Orca에 없는 저장소",
-      "status": "상태",
-      "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
       "notInOrca": "Orca에 없음",
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
-    },
-    "projectMetadataEditors": {
-      "description": "설명",
-      "noDescription": "설명이 없습니다.",
-      "title": "제목"
     },
     "providerPickers": {
       "allRepositories": "모든 저장소",
@@ -6697,13 +6685,9 @@
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
       "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
       "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
-      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
       "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
-      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
-      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
     "workspaceCreationErrors": {
@@ -7078,7 +7062,6 @@
       "notSet": "설정 안 됨",
       "catchUpHours": "{{count}}시간 이내",
       "catchUpMinutes": "{{count}}분 이내",
-      "offlineSaved": "오프라인입니다. 저장된 자동화를 표시합니다.",
       "noAutomations": "아직 자동화가 없습니다",
       "noAutomationsHint": "이 컴퓨터에서 작업할 에이전트를 예약하세요.",
       "runNoLongerRetained": "이 실행은 더 이상 호스트 기록에 없습니다.",
@@ -7094,7 +7077,8 @@
       "noMatchingRuns": "일치하는 실행이 없습니다",
       "needsNewerOrca": "여기에서 자동화를 실행하려면 필요합니다",
       "agentVerificationNeedsNewerOrca": "이 프로젝트의 에이전트를 확인하려면 더 최신 버전이 필요합니다.",
-      "once": "한 번"
+      "once": "한 번",
+      "runsWhenBack": "{{host}}에 다시 연결되면 실행 기록이 표시됩니다"
     },
     "orphanIssues": {
       "hostReselection": "실행하기 전에 이 자동화를 편집하고 호스트를 다시 선택하세요.",
@@ -9967,7 +9951,7 @@
       "groupBotGone": "선택한 봇을 더 이상 사용할 수 없습니다.",
       "groupLocalOnly": "그룹은 현재 이 로컬 호스트의 봇만 지원합니다.",
       "groupChanged": "그룹이 바뀌었습니다. 이 대화상자를 다시 열고 다시 시도하세요.",
-      "groupReplierGone": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierGone": "‘답장:’에서 현재 그룹 멤버를 선택하세요.",
       "groupEmptyBeforeThread": "모든 봇이 이 그룹을 나갔습니다. 스레드를 시작하기 전에 봇을 추가하세요.",
       "groupNeedsLocalBot": "이 그룹에는 이 컴퓨터의 봇이 하나 이상 필요합니다.",
       "groupNameTaken": "{{name}}은(는) 이미 이 그룹에 있습니다. 멘션이 헷갈리지 않도록 멤버 이름은 서로 달라야 합니다.",
@@ -10361,7 +10345,6 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
-      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",
@@ -10749,7 +10732,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "아티팩트 공유를 확인하지 못했습니다. 다시 시도하여 이 컴퓨터를 확인하세요.",
     "openError": "링크를 열지 못했습니다",
     "back": "아티팩트로 돌아가기",
     "phone": "휴대폰 레이아웃 사용",

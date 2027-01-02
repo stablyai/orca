@@ -1,9 +1,6 @@
 import * as z from 'zod'
-import type {
-  GitLabMRUpdate,
-  GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitLabMRUpdate, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
@@ -13,24 +10,23 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
 import { prText } from '../github-operations/github-pr-entity-reply-schema'
 import type { GitHubPrMutationOutcome } from '../github-operations/github-pr-mutation-outcome'
-import { createdCommentSchema } from '../github-operations/github-pr-mutation-reply-schema'
+import {
+  createdCommentSchema,
+  mergeRefusalMessage
+} from '../github-operations/github-pr-mutation-reply-schema'
 
 const gitlabOkOrErrorSchema = z.union([
   z
     .looseObject({ ok: z.literal(true), comment: createdCommentSchema })
     .transform((r) => ({ ok: true as const, commentId: r.comment?.id })),
-  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => {
-    const bodyNotSent = r.bodyNotSent === true
-    return {
-      ok: false as const,
-      // Every other unsent body carries an errorCode; without one the host refused to merge the edit.
-      error:
-        bodyNotSent && r.errorCode === undefined
-          ? translate('session.usePrTextAction.updateFailed', 'Failed to update pull request.')
-          : (r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')),
-      bodyNotSent
-    }
-  })
+  z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
+    ok: false as const,
+    error:
+      mergeRefusalMessage(r) ??
+      r.error ??
+      translate('sourceControl.reviewErrors.requestFailed', 'Request failed'),
+    bodyNotSent: r.bodyNotSent === true
+  }))
 ])
 
 const gitlabMergeMrWrite = bindDeferredRpcOperation(

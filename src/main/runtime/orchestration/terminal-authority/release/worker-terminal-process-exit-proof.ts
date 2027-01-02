@@ -19,7 +19,7 @@ import {
   type WorkerTerminalHostInventory
 } from './worker-terminal-process-liveness'
 
-export type WorkerTerminalProcessExitProofHost = {
+type WorkerTerminalProcessExitProofHost = {
   getOrchestrationDb(): OrchestrationDb | null
   getController(): Pick<
     RuntimePtyController,

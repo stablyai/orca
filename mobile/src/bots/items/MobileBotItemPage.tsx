@@ -17,6 +17,7 @@ import {
   isBotItemSnoozed,
   type BotItem
 } from '../../../../src/shared/bots/items/bot-items'
+import { botItemEarlyQuestion } from '../../../../src/shared/bots/items/bot-item-question-view'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { isBotItemReplyingTo } from '../../../../src/shared/bots/items/bot-item-replying'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
@@ -34,10 +35,13 @@ import type { BotItemQuestionStepsSend } from '../../../../src/shared/bots/items
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemActivity } from './MobileBotItemActivity'
+import { MobileBotItemActivitySlot } from './MobileBotItemActivitySlot'
+import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import type { OpenBotItemFileOptions } from './bot-item-file-open'
 import { useMobileBotItemLinks } from './MobileBotItemLinks'
@@ -51,7 +55,7 @@ import {
   useBotItemActivityFollow,
   useBotItemAnsweredThisVisit
 } from './use-bot-item-activity-follow'
-import { usePhoneBotItemView } from './use-phone-bot-item-view'
+import { usePhoneBotItemView, useReadBotItemsAhead } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
@@ -60,7 +64,8 @@ import { MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
-import { useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
+import { botItemCommentDraftKey, useSavedBotItemCommentDrafts } from './bot-item-comment-drafts'
+import { useMobileNativeChatDraftHasText } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
@@ -91,6 +96,8 @@ export function MobileBotItemPage({
   onCommentBoxHeight,
   roomBelow,
   stepper,
+  rowOf,
+  isNew,
   showToast
 }: {
   client: RpcClient | null
@@ -107,6 +114,10 @@ export function MobileBotItemPage({
   uid: string
   /** Up and down through the list the item opened from; null when it opened from elsewhere. */
   stepper: PhoneBotItemStepper | null
+  /** An item as the list shows it, drawn at once while its page is read; null when it isn't listed. */
+  rowOf: (uid: string) => BotItem | null
+  /** It changed since the owner last looked. */
+  isNew: (row: BotItem) => boolean
   showToast: (message: string) => void
   reads: number
   online: boolean
@@ -129,11 +140,19 @@ export function MobileBotItemPage({
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
-  const view = usePhoneBotItemView({ client, itemKey, uid, reads })
+  const draftKey = botItemCommentDraftKey(itemKey)
+  useSavedBotItemCommentDrafts(draftKey)
+  const row = rowOf(uid)
+  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
   const closes = useHeldItemCloses(hostKey)
-  const item = useMemo(() => view.item && withHeldClose(view.item, closes), [view.item, closes])
+  const { draw: drawMove } = useHeldBotItemMoves(hostKey)
+  const afterClose = useMemo(
+    // A row comes from its list as drawn, its close already on it.
+    () => (view.item && !view.fromRow ? withHeldClose(view.item, closes) : view.item),
+    [view.item, view.fromRow, closes]
+  )
+  const item = afterClose && drawMove(afterClose)
   const now = useNow(60_000)
-  const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
   const stagesImages = useRouteCapability(BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY)
   const pending = usePhoneBotItemPendingComments({
@@ -143,20 +162,32 @@ export function MobileBotItemPage({
     events: view.events,
     hostName,
     showToast,
-    draftKey: itemKey,
+    draftKey,
     shareViewer: bot.shareViewer
   })
-  // From the comment box or the answer card: shown at once, then sent to the host.
+  // Its newest activity comes first only while the owner hasn't seen it, and a question is docked in sight.
+  const [fromTop] = useState(() => {
+    const question = row && botItemEarlyQuestion(row)
+    return row !== null && (!isNew(row) || Boolean(question && botItemOpenAsk(row, question)))
+  })
   const jump = useBotItemActivityFollow({
     scopeKey: itemKey,
-    hasItems: view.events.length + pending.shown.length > 0
+    hasItems: view.events.length + pending.shown.length > 0,
+    fromTop
   })
+  useReadBotItemsAhead(
+    online && !view.fromRow ? client : null,
+    stepper?.near ?? [],
+    (next) => botItemAskCardKey(hostKey, next.owner.botId, next.uid),
+    rowOf
+  )
   const answered = useBotItemAnsweredThisVisit(itemKey)
+  // From the comment box or the answer card: shown at once, then sent to the host.
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
     if (questionId) {
       answered.mark(questionId)
     }
-    pending.send(text, paths, lastEventId || null, questionId, ...rest)
+    pending.send(text, paths, view.lastEventId, questionId, ...rest)
     if (askShown) {
       jump.landAtTail()
     } else {
@@ -165,32 +196,32 @@ export function MobileBotItemPage({
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
-  const noWords = useBotItemCommentDraftEmpty(itemKey)
-  const photos = useMobileNativeChatDraftInputs(uid, 'images')
-  const boxEmpty = noWords && photos.length === 0
+  const hasWords = useMobileNativeChatDraftHasText(draftKey)
+  const photos = useMobileNativeChatDraftInputs(draftKey, 'images')
+  const boxEmpty = !hasWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
-    view.item,
+    view.askKnown ? view.item : null,
     view.events,
     sendComment,
     pending.shown,
     boxEmpty
   )
   const openAsk = useMemo(
-    () => (view.item ? botItemOpenAsk(view.item, view.events) : null),
-    [view.item, view.events]
+    () => (view.item && view.askKnown ? botItemOpenAsk(view.item, view.events) : null),
+    [view.askKnown, view.item, view.events]
   )
   // A reply already on its way answers its question, and a close held here ends it, before the host's
   // read says so.
   const replying =
-    item !== view.item ||
+    afterClose !== view.item ||
     pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
     online,
     replying,
-    host: view.item ? { item: view.item, events: view.events } : null,
+    host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
     send: quick,
     commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
@@ -254,6 +285,11 @@ export function MobileBotItemPage({
         </View>
       </View>
     )
+  }
+  const cards = {
+    viewer: bot,
+    attachments: { client, onOpenFile: openAttachmentFile },
+    botAvatar: mobileBotAvatarSource(bot)
   }
   const chatTitle = botItemChatName(item, t)
   const ChatIcon = item.chat.kind === 'home' || item.chat.gone === true ? House : MessageSquare
@@ -369,26 +405,37 @@ export function MobileBotItemPage({
               ) : null}
               {links.section}
               <SectionHeader title={t('bots.items.view.activity', 'Activity')} />
-              <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
-                <MobileBotItemActivity
-                  viewer={bot}
-                  item={item}
-                  events={view.events}
-                  botName={item.owner.name ?? bot.name}
-                  attachments={{ client, onOpenFile: openAttachmentFile }}
-                  botAvatar={mobileBotAvatarSource(bot)}
-                  pending={pending}
-                  onReveal={jump.center}
-                  sent={sent}
-                  answeredThisVisit={answered.ids}
-                  asking={askOpen}
-                  hasEarlier={view.hasEarlier}
-                  earlierFailed={view.earlierFailed}
-                  onLoadEarlier={view.loadEarlier}
-                  onExpandEarlier={jump.tail.releaseFollow}
-                  onEarlierShown={jump.onEarlierShown}
-                />
-              </ItemWaitChatOpener>
+              <MobileBotItemActivitySlot
+                view={view}
+                hostName={hostName}
+                pending={
+                  <MobileBotItemPendingComments
+                    {...cards}
+                    item={item}
+                    pending={pending}
+                    sent={sent}
+                  />
+                }
+              >
+                <ItemWaitChatOpener value={(chatId) => onOpenChat(item, chatId)}>
+                  <MobileBotItemActivity
+                    {...cards}
+                    item={item}
+                    events={view.events}
+                    botName={item.owner.name ?? bot.name}
+                    pending={pending}
+                    onReveal={jump.center}
+                    sent={sent}
+                    answeredThisVisit={answered.ids}
+                    asking={askOpen}
+                    hasEarlier={view.hasEarlier}
+                    earlierFailed={view.earlierFailed}
+                    onLoadEarlier={view.loadEarlier}
+                    onExpandEarlier={jump.tail.releaseFollow}
+                    onEarlierShown={jump.onEarlierShown}
+                  />
+                </ItemWaitChatOpener>
+              </MobileBotItemActivitySlot>
             </ScrollView>
             {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
@@ -399,6 +446,7 @@ export function MobileBotItemPage({
           </View>
           <MobileBotItemDock
             asking={askShown}
+            typing={keyboardUp}
             card={ask.card}
             strip={ask.strip}
             stepRow={stepRow}

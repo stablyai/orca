@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
-import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstParam } from '../navigation/route-param-reader'
 import { HostUpdateServerContext } from '../host-update-notice/HostUpdateNotice'
@@ -86,6 +86,8 @@ export function MobileAutomationsScreen() {
           key={`${hostId}:${authority}`}
           hostId={hostId}
           client={selectedClient}
+          hostName={hostLabel ?? ''}
+          serverDown={automationServer.down}
           reopened={reopened}
           startInEditor={creating}
           startOnAutomation={opening}

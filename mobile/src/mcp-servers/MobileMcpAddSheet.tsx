@@ -14,14 +14,16 @@ import {
   type McpServerCatalogEntry
 } from '../../../src/shared/mcp-servers/mcp-server-catalog'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
+import { useToolAddSend } from '../bots/tools/use-tool-add-send'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
+import { AppLogo } from '../components/icons/AppLogo'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileNoMatchState } from '../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { useSheetPageFooter } from '../components/nav-bar/sheet-page-scroll'
+import { SheetPageSearchScroll, useSheetPageFooter } from '../components/nav-bar/sheet-page-scroll'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { triggerError } from '../platform/haptics/haptics'
@@ -30,7 +32,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
-import { McpAppLogo } from './mcp-server-row-parts'
 import { mcpCatalogEntryOf } from './mcp-server-words'
 
 type Page = { kind: 'catalog' } | { kind: 'filter' } | { kind: 'custom'; preset?: McpCustomPreset }
@@ -58,6 +59,7 @@ export function MobileMcpAddSheet(props: {
   const [barHeight, setBarHeight] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
   const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)
+  const sendAdd = useToolAddSend()
   const open = useRef(true)
   useEffect(
     () => () => {
@@ -138,8 +140,13 @@ export function MobileMcpAddSheet(props: {
       return
     }
     setAdding(entry.id)
-    void mcpServerAdd
-      .request(props.client, { source, name: entry.id }, { failWhenDisconnected: true })
+    void sendAdd(props.client, mcpServerAdd.operation.method, entry.id, (host, writeId) =>
+      mcpServerAdd.request(
+        host,
+        { source, name: entry.id, ...writeId },
+        { failWhenDisconnected: true }
+      )
+    )
       .then((reply) => {
         const server = mcpServerAdd.interpret(reply).server
         // Closed meanwhile: the server is on the list, but nothing opens over where the user went.
@@ -242,6 +249,7 @@ export function MobileMcpAddSheet(props: {
               ))}
             </SettingsSection>
           )}
+          <SheetPageSearchScroll query={query} />
           <View style={{ height: barHeight }} />
         </>
       )}
@@ -263,7 +271,7 @@ function CatalogRow(props: {
   const { entry, added, busy, problem } = props
   return (
     <ListRow
-      leading={<McpAppLogo slug={entry.id} />}
+      leading={<AppLogo slug={entry.id} />}
       title={entry.name}
       subtitle={problem ?? botMcpAppLine(entry, t)}
       subtitleColor={problem ? colors.statusRed : undefined}
@@ -297,7 +305,7 @@ function FilterPage(props: {
     <>
       <SheetHeader
         title={t('mcpServers.filter', 'Filter')}
-        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
       />
       <SettingsSection first radioGroup>
         {choice(null, t('mcpServers.allApps', 'All apps'))}

@@ -51,6 +51,8 @@ export type MobileNativeChatSendPin<
   pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
+  /** The next layout reads where rows are, for a sent row or the room below it. */
+  placing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
   dropRoom: (s: S) => boolean
   dispose: () => void
@@ -60,6 +62,10 @@ const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
 const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
+
+/** What the composer covers of the view: the scroller runs on under it by its own padding. */
+const underComposer = (s: MobileNativeChatPinScroller): number =>
+  s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
 
 function sentRoom(
   key: string,
@@ -160,7 +166,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room.key = found.key
     const { content } = room
     const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
+    const next = `${Math.round(top + s.clientHeight - underComposer(s) - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
     }
@@ -255,7 +261,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     deps.anchorWindow()
     step(s)
     if (ease) {
-      lift = liftMobileNativeChatSentRow(el, s, bottomPadding(content))
+      lift = liftMobileNativeChatSentRow(el, s, () => underComposer(s) + bottomPadding(content))
       lift?.follow(el)
       run()
     }
@@ -323,7 +329,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
       return false
     }
-    if (end.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 0.5) {
+    if (
+      end.getBoundingClientRect().bottom <
+      s.getBoundingClientRect().bottom - underComposer(s) - 0.5
+    ) {
       return false
     }
     clearRoom()
@@ -424,6 +433,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     },
     pinnedRow,
     easing: () => ease !== null,
+    placing: () => expected !== null || room !== null || ease !== null,
     dropRoom,
     dispose: reset
   }

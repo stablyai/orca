@@ -51,6 +51,7 @@ import {
 import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
+import { installConnectorPostNotes } from './connector-post-note'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 import type { RuntimeOrchestrationPart } from '../runtime/orchestration/runtime-orchestration-part'
@@ -106,6 +107,7 @@ export function installExternalConversations(
   if (!store) {
     return { current: () => null, slackMirror: () => null, threadSeen: () => {} }
   }
+  installConnectorPostNotes(store)
   let seam: ExternalConversationSeam | null = null
   let mirror: SlackMirror | null = null
   const linked = () => runtime.parts.bots.onConversationLinked?.()
@@ -129,6 +131,8 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
+    const flush = () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const lines = leaveLines({
       store,
       cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
@@ -138,13 +142,14 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      flush: () =>
-        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      flush
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
+      flush,
+      repliesFilled: () => wakeReplyDrainers(runtime),
       watched: () => {
         mirror?.flushHeld()
         restartCuts.flush()

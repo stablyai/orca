@@ -1,12 +1,12 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { asyncQuestionSourceScope } from '../../../../../src/shared/native-chat/input/native-chat-ask'
-import { AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
+import { AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/workspace-server-context'
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
-import type { AgentSessionAwaitedQuestion } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type MobileStructuredAsyncQuestionSkip = {
   skippedThrough: string | undefined

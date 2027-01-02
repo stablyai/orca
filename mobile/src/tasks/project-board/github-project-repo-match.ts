@@ -1,11 +1,11 @@
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
-} from '../../../../src/shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   compareTaskProjectPickerCandidate,
   type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/work-items/task-repo-selection'
 
 type GitHubProjectRepoMatch = TaskRepo & {
   path: string
