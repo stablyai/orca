@@ -162,8 +162,13 @@ export type AgySwitchCandidateResolution =
   | { candidate: { accountId: string; label: string } }
   | { reason: AutomaticAccountSwitchSkipReason }
 
+type AgyOtherAccounts = {
+  backups: readonly { account: StoredAntigravityAccount }[]
+  blocked: { paused: boolean; notSignedIn: boolean }
+}
+
 export function createAgyCandidatePicker(
-  backups: readonly { account: StoredAntigravityAccount }[],
+  others: AgyOtherAccounts,
   settings: AccountSwitchSettings,
   target: RateLimitRuntimeTarget,
   now: number,
@@ -176,7 +181,7 @@ export function createAgyCandidatePicker(
     const key = visited?.size ? `${group}|${JSON.stringify([...visited])}` : group
     let picked = cache.get(key)
     if (!picked) {
-      picked = resolveAgySwitchCandidate(backups, settings, marks, group, target, now, staleMs, {
+      picked = resolveAgySwitchCandidate(others, settings, marks, group, target, now, staleMs, {
         isCurrent,
         visited
       })
@@ -189,7 +194,7 @@ export function createAgyCandidatePicker(
 }
 
 function resolveAgySwitchCandidate(
-  backups: readonly { account: StoredAntigravityAccount }[],
+  others: AgyOtherAccounts,
   settings: AccountSwitchSettings,
   marks: codec.ProviderCooldownIndex,
   group: AgyQuotaGroup,
@@ -199,9 +204,9 @@ function resolveAgySwitchCandidate(
   options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
   const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
-  const flags = { coolingDown: false }
+  let coolingDown = false
   const later: { unknown?: AgySwitchCandidateResolution; spent?: AgySwitchCandidateResolution } = {}
-  for (const { account } of backups) {
+  for (const { account } of others.backups) {
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
     }
@@ -220,7 +225,7 @@ function resolveAgySwitchCandidate(
       ) ||
       (usage.status === 'spent' && usage.freshUntil !== undefined)
     ) {
-      flags.coolingDown = true
+      coolingDown = true
       continue
     }
     const resolution = {
@@ -235,7 +240,14 @@ function resolveAgySwitchCandidate(
     // Switching never reads Antigravity usage, so an old full reading only moves the account last.
     later[usage.status] ??= resolution
   }
-  return later.unknown ?? later.spent ?? { reason: pickAutomaticSwitchSkipReason(flags) }
+  return (
+    later.unknown ??
+    later.spent ?? {
+      reason: coolingDown
+        ? pickAutomaticSwitchSkipReason({ ...others.blocked, coolingDown })
+        : 'no-other-account'
+    }
+  )
 }
 
 export async function restoreAgySwitchOnFailure(

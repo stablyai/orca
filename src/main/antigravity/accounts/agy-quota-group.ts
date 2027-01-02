@@ -147,6 +147,7 @@ export function readAgySwitchBackups(
     accountCount: vault.accounts.length,
     accountIds: new Set(vault.accounts.map((account) => account.id)),
     backups,
+    blocked: flags,
     noBackupReason: pickAutomaticSwitchSkipReason(flags)
   }
 }

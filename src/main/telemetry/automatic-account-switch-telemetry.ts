@@ -17,9 +17,15 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
 } from '../providers/accounts/automatic-switch-adapter'
+import type { AutomaticAccountSwitchSkipReason } from '../providers/accounts/automatic-switch-reason'
 import { track } from './client'
 
 const MAX_HOP = 5
+
+/** Both waiting sentences report as the one reason they always had. */
+export const toTelemetrySkipReason = (
+  reason: Exclude<AutomaticAccountSwitchSkipReason, 'stays-on-profile'>
+) => (reason === 'available-cooling-down' ? 'all-cooling-down' : reason)
 
 export function toAutomaticSwitchTelemetryProvider(
   provider: string | undefined
@@ -129,13 +135,14 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   const firstSkip = result?.reasons[0]
   // Only profile-store agents stay on a profile, and their provider is not reported.
   if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
+    const skipReason = toTelemetrySkipReason(firstSkip.reason)
     args.report({
       provider,
       surface: args.surface,
       outcome: 'skipped',
       ...(result?.reread && { reread: result.reread }),
-      skip_reason: firstSkip.reason,
-      ...(firstSkip.reason === 'all-cooling-down' && result?.cooldownRoom
+      skip_reason: skipReason,
+      ...(skipReason === 'all-cooling-down' && result?.cooldownRoom
         ? { cooldown_room: result.cooldownRoom }
         : {}),
       onward: Boolean(firstSkip.cut.onward || (firstSkip.hop !== undefined && firstSkip.hop > 0)),
