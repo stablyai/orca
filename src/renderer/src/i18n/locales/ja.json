@@ -28801,7 +28801,8 @@
       "changed": "ネイティブアカウントが変更されました。agy を起動する前に、保存したアカウントを再度選択してください。",
       "refresh": "アカウントを更新する",
       "saved": "保存された Google アカウント",
-      "remove": "削除",
+      "removeTitle": "Antigravity アカウントを削除しますか？",
+      "removeDescription": "Orca は、{{host}} に保存したこのアカウントのサインイン情報を削除します。Antigravity CLI のログインはそのまま残ります。このアカウントが選択中の場合、次回 Google アカウントで起動する Antigravity は Antigravity CLI のログインを使用します。",
       "searchDescription": "実行ホストにネイティブの agy Google アカウントを保存して選択します。",
       "title": "Antigravity",
       "keyword": {
@@ -38356,7 +38357,18 @@
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
     "refreshing": "更新中…",
-    "searchLabels": "ラベルを検索"
+    "searchLabels": "ラベルを検索",
+    "couldNotLoadReviewers": "レビュアーを読み込めませんでした",
+    "couldNotUpdateReviewers": "レビュアーを更新できませんでした",
+    "editReviewers": "レビュアーを編集",
+    "noReviewers": "レビュアーはいません",
+    "reviewRequested": "{{login}} にレビューを依頼済み",
+    "reviewerApproved": "{{login}} が承認しました",
+    "reviewerAskedChanges": "{{login}} が変更を依頼しました",
+    "reviewerCommented": "{{login}} がコメントしました",
+    "reviewerDismissed": "{{login}} のレビューは取り消されました",
+    "searchReviewers": "レビュアーを検索",
+    "someReviewersNotListed": "一部のレビュアーは表示されていません"
   },
   "announcements": {
     "dismiss": "閉じる",
@@ -38431,6 +38443,7 @@
     "unpinned": "{{name}} のピン留めを解除しました",
     "undo": "元に戻す",
     "openedInTab": "{{host}} をブラウザタブで開きました",
+    "openInOrcaNeedsLocalWorkspace": "ブラウザタブで開くには、ローカルワークスペースを選択してください。",
     "rename": "名前を変更"
   }
 }

@@ -71,7 +71,7 @@ import {
 } from '../../../workspaces/watchers/base-directory/worktree-base-directory-notifications'
 import { EMPTY_HEAD_IDENTITY_SCOPE } from '../../../workspaces/watchers/head-identity/worktree-head-identity-scope'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
-import { markLocalWorktreeMetadataPruneStarted } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
+import { isLocalWorktreeMetadataPruneDue } from '../../../workspaces/catalog/local-worktree-metadata-prune-gate'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import { _resetWorktreeCreatePreparationsForTests } from '../../../workspaces/creation/preparation/worktree-create-preparation'
 
@@ -165,8 +165,6 @@ function rendererHarness() {
           relists.push(
             listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
               rendererLists.push(gitWorktrees.map((worktree) => worktree.branch))
-              // Each listing's hygiene pass completes, as it does in the app.
-              markLocalWorktreeMetadataPruneStarted(repo.id)
             })
           )
         }
@@ -276,10 +274,8 @@ it('delivers an external add that lands among the echoes of an Orca create', asy
   notice(gitCommon)
   await settle()
   await vi.advanceTimersByTimeAsync(2_000)
-  // A paired client lists just before the external add, and its hygiene pass completes, so rows
-  // cached past the release lack the add.
+  // A paired client lists just before the external add, so rows cached past the release lack the add.
   await listDetectedGitWorktrees(store, repo)
-  markLocalWorktreeMetadataPruneStarted(repo.id)
   await git(['worktree', 'add', '-q', '-b', 'external', join(scratchDir, 'external')], repo.path)
   notice(gitCommon)
   await settle(5_000)
@@ -297,7 +293,6 @@ it('projects accepted background removal without rescanning Git and holds mid-re
 
   const { gitCommon, notice, sendWorktreesChanged, settle, rendererLists } = rendererHarness()
   const initialScan = await listDetectedGitWorktrees(store, repo)
-  markLocalWorktreeMetadataPruneStarted(repo.id)
   // Use Git's listed worktree path so worktreeId matches across POSIX and Windows slash spellings.
   const listedWorktree = initialScan.gitWorktrees.find(
     (row) => row.branch === 'refs/heads/removable'
@@ -402,8 +397,7 @@ it('projects accepted background removal without rescanning Git and holds mid-re
     removedMeta: undefined,
     localWorktreeGitOptions: {},
     hasLocalWorktreeGitOptions: false,
-    deleteBranch: true,
-    assertShown: async () => {}
+    deleteBranch: true
   })
   expect(acceptanceCheck).toBeDefined()
   await acceptanceCheck
@@ -513,7 +507,6 @@ it('caps back-to-back extended mutations so a continuous burst cannot mute watch
 it('flushes an external add during a slow target-scoped create while holding own echoes and rearm', async () => {
   const { gitCommon, emitCollected, notifyCreated, settle, rendererLists } = rendererHarness()
   await listDetectedGitWorktrees(store, repo)
-  markLocalWorktreeMetadataPruneStarted(repo.id)
   const before = worktreeListRuns.count
   const slowPath = join(scratchDir, 'slow-feature')
   const gitCommonTarget: WorktreeBaseWatchTarget = {
@@ -591,6 +584,81 @@ it('flushes an external add during a slow target-scoped create while holding own
   )
   await settle(3_000)
   expect(holdsWatchedWorktreeStructure(repo.id)).toBe(false)
+  expect(worktreeListRuns.count - before).toBe(2)
+})
+
+it('suppresses late target-attributed create echoes after an announced create and flushes external deletes immediately', async () => {
+  const { gitCommon, emitCollected, notifyCreated, settle, rendererLists } = rendererHarness()
+  await listDetectedGitWorktrees(store, repo)
+  const before = worktreeListRuns.count
+  const announcedPath = join(scratchDir, 'announced-feature')
+  const gitCommonTarget: WorktreeBaseWatchTarget = {
+    key: gitCommon,
+    kind: 'git-common',
+    path: gitCommon,
+    repos: new Map([[repo.id, { repoId: repo.id, repoName: 'repo', nestWorkspaces: false }]])
+  }
+  const baseTarget: WorktreeBaseWatchTarget = {
+    key: scratchDir,
+    kind: 'base',
+    path: scratchDir,
+    repos: new Map([[repo.id, { repoId: repo.id, repoName: 'repo', nestWorkspaces: false }]])
+  }
+
+  await runOrcaWorktreeMutation(
+    repo.id,
+    async () => {
+      const result = await addWorktree(repo.path, announcedPath, 'announced-feature', 'HEAD')
+      emitCollected(gitCommon, gitCommonTarget, [
+        { type: 'update', path: join(gitCommon, 'worktrees') },
+        { type: 'create', path: join(gitCommon, 'worktrees', 'announced-feature') },
+        { type: 'create', path: join(gitCommon, 'worktrees', 'announced-feature', 'gitdir') }
+      ])
+      return result
+    },
+    { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [announcedPath] }
+  )
+  notifyCreated()
+  await settle(100)
+  expect(worktreeListRuns.count - before).toBe(1)
+  expect(rendererLists).toHaveLength(1)
+  expect(rendererLists.at(-1)).toContain('refs/heads/announced-feature')
+  expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+
+  // Late own echoes arrive on both watches during extended settle, including a split container update.
+  await vi.advanceTimersByTimeAsync(1_200)
+  emitCollected(scratchDir, baseTarget, [{ type: 'create', path: join(announcedPath, '.git') }])
+  await vi.advanceTimersByTimeAsync(150)
+  emitCollected(gitCommon, gitCommonTarget, [
+    { type: 'delete', path: join(gitCommon, 'worktrees', 'announced-feature', 'locked') }
+  ])
+  emitCollected(gitCommon, gitCommonTarget, [
+    { type: 'update', path: join(gitCommon, 'worktrees') }
+  ])
+  await settle(4_000)
+
+  // Neither watch re-invalidates or broadcasts a duplicate notice, and cache reads stay warm.
+  expect(worktreeListRuns.count - before).toBe(1)
+  expect(rendererLists).toHaveLength(1)
+  await listDetectedGitWorktrees(store, repo)
+  expect(worktreeListRuns.count - before).toBe(1)
+
+  // External deletion of the new checkout during settle must bypass suppression and flush at once.
+  const ephemeralPath = join(scratchDir, 'ephemeral')
+  await runOrcaWorktreeMutation(
+    repo.id,
+    () => addWorktree(repo.path, ephemeralPath, 'ephemeral', 'HEAD'),
+    { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [ephemeralPath] }
+  )
+  notifyCreated()
+  await settle(100)
+  expect(rendererLists.at(-1)).toContain('refs/heads/ephemeral')
+
+  await vi.advanceTimersByTimeAsync(500)
+  await git(['worktree', 'remove', '--force', ephemeralPath], repo.path)
+  emitCollected(scratchDir, baseTarget, [{ type: 'delete', path: ephemeralPath }])
+  await settle(300)
+  expect(rendererLists.at(-1)).not.toContain('refs/heads/ephemeral')
 })
 
 it('keeps overlapping removal settle repo-wide, isolates shared watches, and cleans failed creates', async () => {

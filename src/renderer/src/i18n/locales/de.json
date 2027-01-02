@@ -29076,7 +29076,8 @@
       "changed": "Das native Konto hat sich geändert. Vor dem Start von agy erneut ein gespeichertes Konto auswählen.",
       "refresh": "Konten aktualisieren",
       "saved": "Gespeichertes Google-Konto",
-      "remove": "Entfernen",
+      "removeTitle": "Antigravity-Konto entfernen?",
+      "removeDescription": "Orca löscht die Anmeldung, die es für dieses Konto auf {{host}} gespeichert hat. Die Anmeldung bei der Antigravity CLI bleibt erhalten. Wenn dieses Konto ausgewählt ist, wird beim nächsten Start von Antigravity mit einem Google-Konto die Anmeldung bei der Antigravity CLI verwendet.",
       "searchDescription": "Native Google-Konten von agy auf dem Ausführungshost speichern und auswählen.",
       "title": "Antigravity",
       "keyword": {
@@ -38399,7 +38400,18 @@
     "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
     "openedAt": "Geöffnet: {{date}}",
     "refreshing": "Wird aktualisiert…",
-    "searchLabels": "Labels suchen"
+    "searchLabels": "Labels suchen",
+    "couldNotLoadReviewers": "Prüfer konnten nicht geladen werden",
+    "couldNotUpdateReviewers": "Prüfer konnten nicht aktualisiert werden",
+    "editReviewers": "Prüfer bearbeiten",
+    "noReviewers": "Keine Prüfer",
+    "reviewRequested": "Review bei {{login}} angefordert",
+    "reviewerApproved": "{{login}} hat genehmigt",
+    "reviewerAskedChanges": "{{login}} hat Änderungen angefordert",
+    "reviewerCommented": "{{login}} hat kommentiert",
+    "reviewerDismissed": "Review von {{login}} verworfen",
+    "searchReviewers": "Prüfer suchen",
+    "someReviewersNotListed": "Einige Prüfer nicht aufgelistet"
   },
   "announcements": {
     "dismiss": "Ausblenden",
@@ -38474,6 +38486,7 @@
     "unpinned": "Anheftung von {{name}} aufgehoben",
     "undo": "Rückgängig machen",
     "openedInTab": "{{host}} in einem Browser-Tab geöffnet",
+    "openInOrcaNeedsLocalWorkspace": "Wähle einen lokalen Arbeitsbereich aus, um dies in einem Browser-Tab zu öffnen.",
     "rename": "Umbenennen"
   }
 }

@@ -9,11 +9,17 @@ import {
   type PairedE2EEClientHandshake,
   type PairedE2EEDeviceKeyCredential
 } from '../../e2ee/paired-e2ee-client-handshake'
+import {
+  encodePacedReceipt,
+  PacedFrameAssembler,
+  type PacedLane
+} from '../../e2ee/paired-e2ee-paced-frame'
 import type { InflatedFrame } from '../../e2ee/paired-e2ee-compressed-frame'
 import type { RelayClientSocket } from './relay-client-platform'
 import { toError } from '../../../errors/to-error'
 
 const UTF8_ENCODER = new TextEncoder()
+const UTF8_DECODER = new TextDecoder()
 
 type ChannelState = 'awaiting-ready' | 'awaiting-authenticated' | 'ready'
 type OutboundItem = (
@@ -50,6 +56,7 @@ export class PairedE2EEV2PhysicalChannel {
   private authSent = false
   private generation = 0
   private consecutiveDecryptFailures = 0
+  private readonly pacedFrames = new PacedFrameAssembler()
   private readonly inbound: WsInboundMessageQueue
   private readonly outboundQueue: WsOutboundBackpressureQueue<OutboundItem>
 
@@ -64,6 +71,8 @@ export class PairedE2EEV2PhysicalChannel {
       inflateFrame: (frame: Uint8Array) => InflatedFrame | null
       onReadyAccepted?: () => void
       onAuthenticated: () => void
+      /** Part of a larger frame arrived: the link is alive though nothing is readable yet. */
+      onPart?: (lane: PacedLane) => void
       onText: (plaintext: string) => void
       onBinary: (plaintext: Uint8Array) => void
       onError: (error: Error) => void
@@ -138,6 +147,7 @@ export class PairedE2EEV2PhysicalChannel {
     this.generation++
     this.authSent = false
     this.consecutiveDecryptFailures = 0
+    this.pacedFrames.reset()
     this.inbound.dispose()
     this.outboundQueue.dispose()
   }
@@ -196,12 +206,33 @@ export class PairedE2EEV2PhysicalChannel {
     } else if (typeof plaintext === 'string') {
       this.args.onText(plaintext)
     } else {
-      const inflated = this.args.inflateFrame(plaintext)
-      if (inflated?.kind === 'text') {
-        this.args.onText(inflated.text)
-      } else {
-        this.args.onBinary(inflated?.bytes ?? plaintext)
+      this.acceptBinary(plaintext)
+    }
+  }
+
+  private acceptBinary(plaintext: Uint8Array): void {
+    const part = this.pacedFrames.accept(plaintext)
+    if (part) {
+      // Ahead of our own uploads: a late receipt reads as a slow link.
+      this.outboundQueue.enqueue(
+        { kind: 'binary', plaintext: encodePacedReceipt(part.receipt) },
+        { priority: 'high' }
+      )
+      if (!part.complete) {
+        this.args.onPart?.(part.lane)
+        return
       }
+      if (part.complete.kind === 'text') {
+        this.args.onText(UTF8_DECODER.decode(part.complete.bytes))
+        return
+      }
+    }
+    const frame = part?.complete?.bytes ?? plaintext
+    const inflated = this.args.inflateFrame(frame)
+    if (inflated?.kind === 'text') {
+      this.args.onText(inflated.text)
+    } else {
+      this.args.onBinary(inflated?.bytes ?? frame)
     }
   }
 

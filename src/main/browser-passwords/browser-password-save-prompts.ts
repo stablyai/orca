@@ -54,6 +54,7 @@ export function offerBrowserPasswordSave(input: {
   const decision = decideBrowserPasswordSave({
     username: login.username,
     password,
+    currentPassword: login.capture.newPassword ? login.capture.password : null,
     formKind: login.capture.kind,
     saved
   })

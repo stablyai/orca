@@ -4,7 +4,11 @@ import {
   sanitizeLoadedGlobalSettings,
   validateDesktopSettingsUpdate
 } from '../desktop-settings/desktop-settings-update-schema'
-import { parsePinnedWebsiteAddress, type PinnedWebsite } from './pinned-websites'
+import {
+  isSamePinnedWebsiteDocument,
+  parsePinnedWebsiteAddress,
+  type PinnedWebsite
+} from './pinned-websites'
 
 const site = (id: string, url: string): PinnedWebsite => ({
   id,
@@ -72,5 +76,41 @@ describe('pinned websites', () => {
     expect(validateDesktopSettingsUpdate({ pinnedWebsites: good })).toEqual({
       pinnedWebsites: good
     })
+  })
+
+  it('recognizes fragment-only changes on the same document', () => {
+    expect(
+      isSamePinnedWebsiteDocument('https://example.com/form#one', 'https://example.com/form#two')
+    ).toBe(true)
+    expect(
+      isSamePinnedWebsiteDocument(
+        'https://app.example.com/#/inbox',
+        'https://app.example.com/#/settings'
+      )
+    ).toBe(true)
+    expect(
+      isSamePinnedWebsiteDocument('https://example.com/form', 'https://example.com/form#section')
+    ).toBe(true)
+    expect(
+      isSamePinnedWebsiteDocument('https://example.com/form#section', 'https://example.com/form')
+    ).toBe(true)
+    expect(isSamePinnedWebsiteDocument('https://example.com#one', 'https://example.com/#two')).toBe(
+      true
+    )
+    expect(
+      isSamePinnedWebsiteDocument('https://example.com/form/#one', 'https://example.com/form#two')
+    ).toBe(false)
+    expect(
+      isSamePinnedWebsiteDocument(
+        'https://example.com/form?a=1#one',
+        'https://example.com/form?a=2#one'
+      )
+    ).toBe(false)
+    expect(
+      isSamePinnedWebsiteDocument(
+        'http://localhost:3000/form#one',
+        'https://localhost:3000/form#two'
+      )
+    ).toBe(false)
   })
 })
