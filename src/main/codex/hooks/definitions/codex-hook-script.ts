@@ -14,6 +14,11 @@ import {
   POSIX_HOOK_STDIN_EXEC
 } from '../../../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildWindowsAgentHookPostCommand } from '../../../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import {
+  buildPosixCodexDecisionDispatchLines,
+  buildPosixCodexDecisionModeLines,
+  buildPosixCodexDecisionReplyHelperLines
+} from './codex-hook-decision-script'
 
 // Codex sets CODEX_THREAD_ID only for the commands it runs, so a hook that has it comes from a nested
 // Codex (e.g. `codex exec`) that inherited the pane key but is not the pane's agent (#70374).
@@ -74,6 +79,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
+    ...buildPosixCodexDecisionModeLines(),
     'post_codex_hook() {',
     '  curl_bin="$1"',
     '  connect_timeout="${2:-0.5}"',
@@ -82,26 +88,18 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     ...buildPosixAgentHookPostCommand('codex', {
       curlCommand: '"$curl_bin"',
       indent: '    ',
+      decisionHeaderVar: 'orca_hook_decides',
       cachedMetadata: true,
       windowsCurlFallback: true
     }).map((line) => `  ${line}`),
     '}',
     'is_wsl_runtime() {',
     '  [ -n "$WSL_DISTRO_NAME" ] && return 0',
+    '  [ -r /proc/sys/kernel/osrelease ] || [ -r /proc/version ] || return 1',
     '  grep -qiE "microsoft|wsl" /proc/sys/kernel/osrelease /proc/version 2>/dev/null',
     '}',
-    'if post_codex_hook curl >/dev/null 2>&1; then',
-    '  exit 0',
-    'fi',
-    'if is_wsl_runtime; then',
-    '  windows_curl=$(command -v curl.exe 2>/dev/null || true)',
-    '  if [ -n "$windows_curl" ] && [ -x "$windows_curl" ]; then',
-    '    if post_codex_hook "$windows_curl" 3 5 >/dev/null 2>&1; then',
-    '      exit 0',
-    '    fi',
-    '    # post_codex_hook "$windows_curl" 3 5 >/dev/null 2>&1 || true',
-    '  fi',
-    'fi',
+    ...buildPosixCodexDecisionReplyHelperLines(),
+    ...buildPosixCodexDecisionDispatchLines(),
     'spool_hook_event',
     'exit 0',
     ''
