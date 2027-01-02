@@ -127,6 +127,7 @@ const windowsSnapshot: MemorySnapshot = {
 }
 
 const typicalPopoverSnapshot: MemorySnapshot = {
+  systemPtys: { used: 500, limit: 511, tracked: 1 },
   app: {
     cpu: 0.4,
     memory: typicalOwnerSplit.orca.memory,
