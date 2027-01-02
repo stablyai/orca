@@ -288,6 +288,13 @@ export function useNativeChatNavigation({
     },
     [beginNavigation, readerLeavesEnd, startHistoryJump]
   )
+  const jumpToHeading = useCallback(
+    (heading: HTMLElement) => {
+      beginNavigation()
+      scrollMessageToTop(heading, 'start', -12)
+    },
+    [beginNavigation, scrollMessageToTop]
+  )
   const jumpToLatest = useCallback(() => {
     returnToLive?.()
     beginNavigation()
@@ -318,6 +325,7 @@ export function useNativeChatNavigation({
     revealDiff,
     revealItem,
     jumpToLatest,
+    jumpToHeading,
     returnToLive,
     pendingRailId: historyJump.pending?.kind === 'rail' ? historyJump.pending.id : null
   }

@@ -24453,6 +24453,7 @@
       "loadEarlierRetry": "Retry",
       "loadingEarlierMessages": "Loading earlier messages…",
       "railLabel": "Your messages",
+      "replyOutline": "Reply outline",
       "railImageMessage": "Image attachment",
       "railEmptyMessage": "Message",
       "railFilterPlaceholder": "Filter your messages",

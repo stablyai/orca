@@ -10,6 +10,7 @@ import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { filterNativeChatRailItems } from './native-chat-rail-filter'
 import { NativeChatRailControls, NativeChatRailWheel } from './NativeChatRailWheel'
 import { railWheelHeight, railWheelY } from './native-chat-rail-wheel'
+import { NativeChatReplyOutline, type NativeChatReplyOutlineProps } from './NativeChatReplyOutline'
 import { NativeChatRailPreview, railSearchCenter } from './NativeChatRailPreview'
 import { railKeyStep, useNativeChatRailInput } from './use-native-chat-rail-input'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
@@ -26,10 +27,12 @@ type Preview = {
 
 export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   rail,
+  scrollRef,
+  jumpToHeading,
   onSelect,
   pendingId = null,
   listEnabled = true
-}: {
+}: NativeChatReplyOutlineProps & {
   rail: NativeChatMessageRailState
   onSelect: (item: NativeChatRailItem) => void
   pendingId?: string | null
@@ -221,6 +224,9 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
       onPointerLeave={close}
       onWheel={browse}
     >
+      {enabled && !search && (
+        <NativeChatReplyOutline scrollRef={scrollRef} jumpToHeading={jumpToHeading} />
+      )}
       <div
         ref={railRef}
         role="toolbar"
