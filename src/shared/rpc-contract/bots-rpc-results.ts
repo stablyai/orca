@@ -135,6 +135,8 @@ type BotGoogleSetupAnswer = {
   run: GoogleSetupRun | null
   blocker?: GoogleSetupBlocker | null
   keyMissing?: boolean
+  /** Signed in, but the bot may not use the account yet. Absent from older hosts. */
+  awaitsAccess?: boolean
 }
 
 export type BotRpcResults = {

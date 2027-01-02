@@ -13,6 +13,7 @@ import {
   readHostStructuredAgentsForRuntime,
   subscribeHostStructuredAgents
 } from './host-structured-agents'
+export { useHostStructuredAgentsVersion } from './chat-provider-agents'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Whether a mid-turn send cancels the running turn: live session report first, else host's registered capability. */
