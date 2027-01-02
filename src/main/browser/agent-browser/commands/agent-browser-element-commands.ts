@@ -11,9 +11,8 @@ import type {
   BrowserSelectAllResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
-import { rethrowElementRefusal } from '../../browser-error'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
-  CHECKED_STATE_FUNCTION,
   FILL_ELEMENT_FUNCTION,
   SELECT_OPTION_TARGET_FUNCTION,
   FOCUS_ELEMENT_FUNCTION,
@@ -239,17 +238,16 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        const command = checked ? 'check' : 'uncheck'
-        const target = await this.elementCalls.captureElement(sessionName, element)
-        await this.executor.execAgentBrowser(sessionName, [command, element])
-        // The helper clicks and reports success, whether or not the page let the change stand.
-        await this.elementCalls
-          .callElementFunction(sessionName, target, element, command, CHECKED_STATE_FUNCTION, {
-            args: [checked],
-            awaitPromise: true
-          })
-          .catch(rethrowElementRefusal)
-        return { checked }
+        const args = checked ? ['check', element] : ['uncheck', element]
+        await this.executor.execAgentBrowser(sessionName, args)
+        // The helper reports success even when the page kept the box as it was.
+        const state = await this.executor
+          .execAgentBrowser(sessionName, ['is', 'checked', element])
+          .catch(() => null)
+        return {
+          checked:
+            isPlainRecord(state) && typeof state.checked === 'boolean' ? state.checked : checked
+        }
       },
       { elements: [element] }
     )

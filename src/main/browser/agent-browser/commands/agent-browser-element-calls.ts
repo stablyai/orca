@@ -20,7 +20,6 @@ type ElementFunctionOptions = {
   userGesture?: boolean
   /** The function focuses its element, which must wait out the user's IME composition. */
   movesFocus?: boolean
-  awaitPromise?: boolean
 }
 
 export class AgentBrowserElementCalls {
@@ -94,12 +93,7 @@ export class AgentBrowserElementCalls {
     element: string,
     action: string,
     functionDeclaration: string,
-    {
-      args = [],
-      userGesture = false,
-      movesFocus = false,
-      awaitPromise = false
-    }: ElementFunctionOptions = {}
+    { args = [], userGesture = false, movesFocus = false }: ElementFunctionOptions = {}
   ): Promise<unknown> {
     if (movesFocus && captured.sessionId) {
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
@@ -122,8 +116,7 @@ export class AgentBrowserElementCalls {
           functionDeclaration,
           arguments: args.map((value) => ({ value })),
           returnByValue: true,
-          ...(userGesture ? { userGesture } : {}),
-          ...(awaitPromise ? { awaitPromise } : {})
+          ...(userGesture ? { userGesture } : {})
         },
         captured.sessionId
       )
