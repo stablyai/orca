@@ -36,7 +36,9 @@ For each kind, Orca resolves the template from the first layer that has content:
    does not track it: a committed `.orca/` file, a symlink, or a nested
    repository at `.orca` is repository text and is gated like `orca.yaml`.
    A link that leads outside the repository is ignored on read and refused on
-   save and clear (`src/main/workspace-hooks/issue-command-containment.ts`).
+   save. Clearing is refused when `.orca` itself is such a link; when only the
+   command file is, clearing removes the link and leaves its target alone
+   (`src/main/workspace-hooks/issue-command-containment.ts`).
 2. **`orca.yaml`, key `issueCommand:` or `reviewCommand:`** — the tracked
    project default, shared with everyone who clones the repository. Because it
    arrives from the repository rather than from you, it passes the trust gate
