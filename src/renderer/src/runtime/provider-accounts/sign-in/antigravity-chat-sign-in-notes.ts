@@ -103,7 +103,7 @@ export const endedSignInFlowKey = (
 function hostSupersedesAttempt(attempt: SignInAttempt, state: SignInHostStatus): boolean {
   const { accepted, receipt } = attempt
   const acceptingHostReplaced =
-    accepted !== undefined &&
+    accepted &&
     state.runtimeId !== undefined &&
     state.runtimeId !== accepted.runtimeId &&
     state.runtimeId !== attempt.previousRuntime
@@ -169,8 +169,7 @@ export function reconcileSignInNotes(
   state: SignInHostStatus | null
 ): SignInNotes {
   const { attempt } = notes
-  const attemptSuperseded =
-    attempt !== null && state !== null && hostSupersedesAttempt(attempt, state)
+  const attemptSuperseded = attempt && state && hostSupersedesAttempt(attempt, state)
   // Until the stream catches up, the host's own answer to the attempt is the newest state known.
   const newestState = attemptSuperseded ? state : (attempt?.receipt ?? state)
   const errorPatch = newestState ? errorNotesPatch(notes, newestState.flow) : null
