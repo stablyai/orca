@@ -128,6 +128,7 @@ export default function MarkdownPreview({
             reviewActions={reviewActions}
             components={components}
             filePath={filePath}
+            sourceRelativePath={sourceRelativePath}
             showTableOfContents={showTableOfContents}
             onCloseTableOfContents={onCloseTableOfContents}
           />

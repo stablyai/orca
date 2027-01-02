@@ -1,4 +1,6 @@
 import React, { useContext, useMemo } from 'react'
+import type { Element as HastElement } from 'hast'
+import { visitParents } from 'unist-util-visit-parents'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
@@ -78,6 +80,27 @@ function annotatedHeading(
   }
 }
 
+// HTML can drop the first newline of a pre or render a br as an extra one.
+// Trust only rendered lines whose visible text points to one source line.
+function rawPreLines(pre: HastElement): string {
+  const lines: number[] = []
+  let row = 0
+  visitParents(pre, 'text', ({ value, position }) => {
+    const parts = value.split(/\r\n?|\n/)
+    const known = position && position.end.line - position.start.line === parts.length - 1
+    parts.forEach((part, index) => {
+      if (part) {
+        const line = known ? position.start.line + index : 0
+        lines[row] = (lines[row] ?? line) === line ? line : 0
+      }
+      if (index < parts.length - 1) {
+        row++
+      }
+    })
+  })
+  return lines.join(',')
+}
+
 // Why: review-note state reaches blocks through context; new component types would remount the
 // whole document and reset its scroll position.
 const annotatedBlockComponents = {
@@ -111,6 +134,8 @@ const annotatedBlockComponents = {
           {...props}
           wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
           hasRenderedNewline={hasRenderedNewline}
+          data-code-offset={hasRenderedNewline ? codeStart : undefined}
+          data-raw-pre-lines={node && !hasRenderedNewline ? rawPreLines(node) : undefined}
         >
           {children}
         </CodeBlockCopyButton>
@@ -149,6 +174,9 @@ const annotatedBlockComponents = {
       </MarkdownPreviewTable>
     )
   },
+  // Table dividers and nested lists are absent from the visible text. Keep their own positions
+  // separate from review block anchors, which also drive scrolling and annotation navigation.
+  tr: ({ node, ...props }) => <tr {...props} data-copy-line={node?.position?.start.line} />,
   li: function MarkdownPreviewListItem({ node, children, ...props }) {
     const {
       activeAnnotationBlockKey,
@@ -161,7 +189,11 @@ const annotatedBlockComponents = {
       ? null
       : getMarkdownPreviewBlockRange(positionNode)
     if (!range) {
-      return <li {...props}>{children}</li>
+      return (
+        <li {...props} data-copy-line={node?.position?.start.line}>
+          {children}
+        </li>
+      )
     }
     const blockKey = `li:${range.startLine}-${range.endLine}`
     const controls = renderAnnotationControls(
@@ -365,7 +397,7 @@ export function useMarkdownPreviewComponents({
           </a>
         )
       },
-      code: ({ className, children, ...props }) => {
+      code: ({ node, className, children, ...props }) => {
         if (hasMermaidCodeClass(className)) {
           return (
             <div
@@ -387,8 +419,16 @@ export function useMarkdownPreviewComponents({
             </div>
           )
         }
+        const position = node?.position
+        const multiline = position && position.start.line !== position.end.line ? position : null
         return (
-          <code className={className} {...props}>
+          <code
+            className={className}
+            {...props}
+            data-code-from={multiline?.start.offset}
+            data-code-to={multiline?.end.offset}
+            data-code-last-line={multiline?.end.line}
+          >
             {children}
           </code>
         )

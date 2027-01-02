@@ -159,6 +159,7 @@ const markdownPreviewSanitizeSchema = {
     ...defaultSchema.attributes,
     '*': [...(defaultSchema.attributes?.['*'] ?? []), 'id'],
     a: [...(defaultSchema.attributes?.a ?? []), 'href', 'title'],
+    p: [...(defaultSchema.attributes?.p ?? []), ['dataCalloutBody', 'true']],
     blockquote: [
       ...(defaultSchema.attributes?.blockquote ?? []),
       GITHUB_CALLOUT_SANITIZE_ATTRIBUTE
@@ -196,7 +197,7 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
   remarkCjkStrikethrough,
-  remarkGitHubCallouts,
+  [remarkGitHubCallouts, { markBody: true }],
   remarkLineBreaks,
   remarkGfmTagFilter,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
