@@ -4,6 +4,7 @@ import { isAskUserQuestionTool } from '../../../agent-status/lifecycle/agent-que
 import { CODEX_ASYNC_QUESTION_TOOL } from './codex-async-question-input'
 import { OMP_ASK_TOOL } from './omp-ask-form-input'
 import { parseAskFromToolInput } from '../native-chat-ask'
+import { askAnswerQuote } from './native-chat-ask-answer'
 import {
   isTextBlock,
   isToolCallBlock,
@@ -104,6 +105,17 @@ function askCallQuestions(block: NativeChatBlock): string[] {
   return prompt
     ? prompt.questions.map((question) => question.question.trim()).filter((text) => text.length > 0)
     : []
+}
+
+/** Each part a card's message reply can hold when the person picks one of these questions' options. */
+export function asyncAskOptionReplies(blocks: readonly NativeChatBlock[]): string[] {
+  return blocks.flatMap((block) =>
+    isToolCallBlock(block) && block.name === CODEX_ASYNC_QUESTION_TOOL
+      ? (parseAskFromToolInput(block.name, block.input)?.questions.flatMap((question) =>
+          question.options.map(({ label }) => `${askAnswerQuote(question)}${label}\n\n`)
+        ) ?? [])
+      : []
+  )
 }
 
 /** Aggregate question activity across calls (Codex emits one per question). Null means use the row label alone. */

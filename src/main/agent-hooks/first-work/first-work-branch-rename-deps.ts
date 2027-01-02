@@ -34,6 +34,8 @@ export type FirstWorkBranchRenameDeps = FirstWorkAttemptDeps &
     /** Multi-repo Task Folder checkouts; companions on the generated branch follow its rename. */
     getTaskFolder: (worktreeId: string) => FirstWorkTaskFolder | undefined
     setTaskFolderMembers: (worktreeId: string, members: TaskFolderMemberCheckout[]) => void
+    /** A review linked before the rename stays linked to the renamed branch. */
+    moveReviewLinkBranch: (worktreeId: string, from: string, to: string) => void
     /** Best-effort local folder alignment after the branch rename. */
     renameWorktreeFolder?: (worktreeId: string, newLeaf: string) => Promise<boolean>
     /** Null clears the badge; failureOutput supplies bounded local diagnostics. */
