@@ -9,10 +9,13 @@ import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-t
 import { createTaskPageJiraLoadFailureState } from './task-page-jira-load-state'
 import { translate } from '@/i18n/i18n'
 import {
+  type ComposedSearchQuery,
   includesComposedSearchText,
   NON_ASCII,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+
+const SEARCH_WORD_SEPARATOR = /\s+/
 
 export async function readLinkedJiraIssues(
   refs: readonly LinkedJiraIssueRef[],
@@ -68,12 +71,28 @@ function foldIssueLetters(text: string): string {
     : text
 }
 
+function includesAllWords(
+  searchWords: readonly ComposedSearchQuery[],
+  fields: readonly string[]
+): boolean {
+  const foldedFields: string[] = []
+  for (const field of fields) {
+    if (field) {
+      foldedFields.push(foldSearchText(field))
+    }
+  }
+  return searchWords.every((word) =>
+    foldedFields.some((field) => includesComposedSearchText(field, word))
+  )
+}
+
 export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: string): JiraIssue[] {
   const trimmed = query.trim()
   if (!trimmed) {
     return [...issues]
   }
-  const needle = toComposedSearchQuery(foldSearchText(trimmed))
+  const queryWords = [...new Set(trimmed.split(SEARCH_WORD_SEPARATOR))]
+  const searchWords = queryWords.map((word) => toComposedSearchQuery(foldSearchText(word)))
   const link = parseJiraIssueUrl(trimmed)
   const matches = issues.filter((issue) => {
     if (link && issue.key.toUpperCase() === link.issueKey) {
@@ -82,22 +101,35 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
         return true
       }
     }
-    return [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
-      (value) => includesComposedSearchText(foldSearchText(value), needle)
-    )
+    return includesAllWords(searchWords, [
+      issue.key,
+      issue.title,
+      issue.project.name,
+      issue.assignee?.displayName ?? ''
+    ])
   })
   if (matches.length > 0 || link || isClipboardTextByteLengthOverLimit(trimmed, 2 * 1024)) {
     return matches
   }
 
-  const plainQuery = toComposedSearchQuery(foldSearchText(foldIssueLetters(trimmed)))
-  return issues.filter((issue) =>
-    [issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some((value) => {
-      const plain = foldIssueLetters(value)
-      return (
-        (plain !== value || plainQuery.lower !== needle.lower) &&
-        includesComposedSearchText(foldSearchText(plain), plainQuery)
-      )
-    })
+  const plainWords = queryWords.map((word) =>
+    toComposedSearchQuery(foldSearchText(foldIssueLetters(word)))
   )
+  const queryChanged = plainWords.some((word, index) => word.lower !== searchWords[index].lower)
+  return issues.filter((issue) => {
+    const key = foldIssueLetters(issue.key)
+    const title = foldIssueLetters(issue.title)
+    const projectName = foldIssueLetters(issue.project.name)
+    const assigneeName = foldIssueLetters(issue.assignee?.displayName ?? '')
+    if (
+      !queryChanged &&
+      key === issue.key &&
+      title === issue.title &&
+      projectName === issue.project.name &&
+      assigneeName === (issue.assignee?.displayName ?? '')
+    ) {
+      return false
+    }
+    return includesAllWords(plainWords, [key, title, projectName, assigneeName])
+  })
 }
