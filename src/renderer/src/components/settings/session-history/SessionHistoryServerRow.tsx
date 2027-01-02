@@ -30,7 +30,7 @@ export function SessionHistoryServerRow({
   refresh = 0,
   collapsed,
   saveFailed,
-  onSaveFailed,
+  startSaveTry,
   onStateChange
 }: {
   environment: PublicKnownRuntimeEnvironment
@@ -43,7 +43,8 @@ export function SessionHistoryServerRow({
   /** Behind "Show more": asked once for "Enable everywhere", never drawn. */
   collapsed: boolean
   saveFailed: boolean
-  onSaveFailed: (environmentId: string, failed: boolean) => void
+  /** Clears this computer's failure and returns how to report a new one. */
+  startSaveTry: (environmentId: string) => () => void
   /** Lets the pane count and order computers it does not itself poll. */
   onStateChange: (
     environmentId: string,
@@ -84,7 +85,7 @@ export function SessionHistoryServerRow({
 
   async function setEnabled(next: boolean): Promise<void> {
     setBusy(true)
-    onSaveFailed(environment.id, false)
+    const reportFailure = startSaveTry(environment.id)
     try {
       adopt(await window.api.aiVault.setSearchEnabled(hostId, next))
       forgetSessionSearchConsent(environment.id)
@@ -96,7 +97,7 @@ export function SessionHistoryServerRow({
         setTooOldOnSet(true)
         return
       }
-      onSaveFailed(environment.id, true)
+      reportFailure()
     } finally {
       if (mounted.current) {
         setBusy(false)

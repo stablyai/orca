@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   AiVaultSearchSettingsSchema,
@@ -95,9 +95,9 @@ export function SessionHistorySettingsPane({
     environment
   }))
   const orderedServers = orderSessionSearchServers(serverEntries)
-  const enableableServers = orderedServers.filter((entry) =>
+  const canTurnOn = (entry: SessionSearchComputerEntry): boolean =>
     isTurnOnableSessionSearchState(serverStates[entry.id] ?? 'checking')
-  )
+  const enableableServers = orderedServers.filter(canTurnOn)
   const { visible, hiddenCount } = visibleWithOverflow(orderedServers, VISIBLE_SERVER_LIMIT)
   const hiddenServers = expanded ? [] : orderedServers.slice(visible.length)
 
@@ -113,10 +113,20 @@ export function SessionHistorySettingsPane({
     []
   )
 
-  const markSaveFailed = useCallback((id: string, failed: boolean) => {
-    setSaveFailedIds(
-      (current) => new Set(failed ? [...current, id] : [...current].filter((entry) => entry !== id))
-    )
+  // Only a computer's newest try may report its failure, whichever settles last.
+  const newestTry = useRef(new Map<string, symbol>())
+  const startSaveTry = useCallback((...ids: string[]) => {
+    const thisTry = Symbol('save try')
+    ids.forEach((id) => newestTry.current.set(id, thisTry))
+    setSaveFailedIds((current) => {
+      const next = new Set(current)
+      ids.forEach((id) => next.delete(id))
+      return next.size === current.size ? current : next
+    })
+    return () => {
+      const failed = ids.filter((id) => newestTry.current.get(id) === thisTry)
+      setSaveFailedIds((current) => new Set([...current, ...failed]))
+    }
   }, [])
 
   function writePolicy(updates: Partial<typeof policy>): Promise<void> {
@@ -131,11 +141,11 @@ export function SessionHistorySettingsPane({
 
   async function save(updates: Partial<typeof policy>): Promise<void> {
     setBusy(true)
-    markSaveFailed(LOCAL_EXECUTION_HOST_ID, false)
+    const reportFailure = startSaveTry(LOCAL_EXECUTION_HOST_ID)
     try {
       await writePolicy(updates)
     } catch {
-      markSaveFailed(LOCAL_EXECUTION_HOST_ID, true)
+      reportFailure()
     } finally {
       if (mounted.current) {
         setBusy(false)
@@ -143,34 +153,31 @@ export function SessionHistorySettingsPane({
     }
   }
 
-  function toggleEnabled(): Promise<void> {
-    return save({ enabled: !policy.enabled })
-  }
-
   /** Act on current row state without persisting a separate enable-all preference. */
   async function enableOnAllComputers(): Promise<void> {
     setBusy(true)
-    setSaveFailedIds(new Set())
-    const failed: string[] = []
+    startSaveTry(...enableableServers.map((entry) => entry.id))
+    const failures: (() => void)[] = []
     try {
       if (!policy.enabled) {
+        const reportFailure = startSaveTry(LOCAL_EXECUTION_HOST_ID)
         try {
           await writePolicy({ enabled: true })
         } catch {
-          failed.push(LOCAL_EXECUTION_HOST_ID)
+          failures.push(reportFailure)
         }
       }
       // Handle hosts serially and keep one failure from stopping the rest.
       for (const entry of enableableServers) {
+        const reportFailure = startSaveTry(entry.id)
         try {
           await window.api.aiVault.setSearchEnabled(toRuntimeExecutionHostId(entry.id), true)
           forgetSessionSearchConsent(entry.id)
         } catch {
-          failed.push(entry.id)
+          failures.push(reportFailure)
         }
       }
-      // A row switched meanwhile may have failed too.
-      setSaveFailedIds((current) => new Set([...current, ...failed]))
+      failures.forEach((reportFailure) => reportFailure())
     } finally {
       if (mounted.current) {
         setBusy(false)
@@ -225,7 +232,7 @@ export function SessionHistorySettingsPane({
             available={enableableServers.length > 0}
             disabled={busy}
             targetNames={
-              hiddenServers.some((entry) => enableableServers.includes(entry))
+              hiddenServers.some(canTurnOn)
                 ? [...(policy.enabled ? [] : [localEntry]), ...enableableServers].map(
                     (entry) => entry.name
                   )
@@ -248,7 +255,7 @@ export function SessionHistorySettingsPane({
             }
             checked={policy.enabled}
             disabled={busy || isWebClient}
-            onToggle={() => void toggleEnabled()}
+            onToggle={() => void save({ enabled: !policy.enabled })}
             {...localText}
             saveFailed={saveFailedIds.has(LOCAL_EXECUTION_HOST_ID)}
           />
@@ -257,7 +264,7 @@ export function SessionHistorySettingsPane({
         expanded={expanded}
         onToggleExpanded={() => setExpanded((value) => !value)}
       >
-        {orderedServers.map((entry) => (
+        {orderedServers.map((entry, index) => (
           <SessionHistoryServerRow
             key={entry.id}
             environment={entry.environment}
@@ -267,9 +274,9 @@ export function SessionHistorySettingsPane({
               ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }
               : {})}
             refresh={refresh}
-            collapsed={hiddenServers.includes(entry)}
+            collapsed={!expanded && index >= visible.length}
             saveFailed={saveFailedIds.has(entry.id)}
-            onSaveFailed={markSaveFailed}
+            startSaveTry={startSaveTry}
             onStateChange={handleServerState}
           />
         ))}
