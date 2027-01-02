@@ -102,7 +102,8 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const memberChatIds = useMemo(
     () =>
       scope === 'group'
-        ? (bot: Bot) => (bot.hostId !== group.hostId ? null : groupChatIds)
+        ? // Paired computers don't record an item's group, so read none of theirs, not all (#82720).
+          (bot: Bot) => (bot.hostId !== group.hostId ? [] : groupChatIds)
         : undefined,
     [group.hostId, groupChatIds, scope]
   )
@@ -419,6 +420,14 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             <BotItemsLoadingStatus loading={loading} />
             {note()}
           </fieldset>
+          {shownScope === 'group' && members.length > 0 && group.remoteMembers?.length ? (
+            <p role="status" className="px-2 text-xs text-muted-foreground">
+              {t(
+                'bots.groups.items.pairedScopeNote',
+                'Items from paired computers appear under Everywhere.'
+              )}
+            </p>
+          ) : null}
         </div>
       )}
     </BotGroupFacePicturesContext.Provider>
