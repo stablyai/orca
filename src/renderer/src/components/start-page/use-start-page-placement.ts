@@ -331,13 +331,14 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     choose: (next: Worktree | null) => setPlaces({ ...places, [projectKey]: next?.id ?? null }),
     startsThread: projectless || workspace !== null,
     start,
-    openQuickTab: (tab: StartPageQuickTab, target: ExecutionHostId) => {
+    openQuickTab: (tab: StartPageQuickTab, target: ExecutionHostId, inWorkspace: boolean) => {
       if (starting) {
         return
       }
-      // A projectless tab consumes nothing from the form. Park it once navigation succeeds.
+      const place = inWorkspace && workspace && hostId ? { id: workspace.id, hostId } : null
+      // A plain tab consumes nothing from the form. Park it once navigation succeeds.
       void whileStarting(setStarting, () =>
-        openThread(null, target, isCancelled, isInFront, onClose, {
+        openThread(place, target, isCancelled, isInFront, onClose, {
           projectlessPairing:
             target === projectlessHostId ? projectlessPairing : readComposerHostPairing(target),
           agent: null,

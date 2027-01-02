@@ -315,7 +315,7 @@ function quickOpenProps(
   if (!noProject.offered) {
     return undefined
   }
-  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  // Without a chosen workspace, a quick tab needs a host that can make its thread folder.
   const host = parseRoutableExecutionHostId(
     hasContact
       ? noProject.defaultChatHost
@@ -326,7 +326,8 @@ function quickOpenProps(
           : cardProps.selectedRepoExecutionHostId
   )
   return host && host.kind !== 'ssh'
-    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    ? // A bot or group hides the project, so its workspace is not what the user sees chosen.
+      { disabled: false, onOpen: (tab) => open(tab, host.id, !hasContact) }
     : undefined
 }
 
