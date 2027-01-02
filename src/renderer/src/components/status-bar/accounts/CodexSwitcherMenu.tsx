@@ -20,7 +20,7 @@ import { useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
-import { getAccountUsageListLayout } from './account-usage-list-presentation'
+import { shouldHideInlineAccountLabel } from './account-usage-list-presentation'
 import { AccountSignedOutNote } from './claude-account-card-sign-in'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -186,7 +186,7 @@ function CodexSwitcherForOwner({
     row.showSignInAction && !row.target.active
   const unavailableUsageRows = rows.filter(isUnavailableUsageRow)
   const onlyActiveAccount = rows.length === 1 && rows[0].target.active && !rows[0].showSignInAction
-  const { hideInlineAccountLabel } = getAccountUsageListLayout({
+  const hideInlineAccountLabel = shouldHideInlineAccountLabel({
     rowCount: (live.target ? 0 : 1) + (rosterKnown ? rows.length : 0),
     singleActiveRow: !live.target || onlyActiveAccount,
     hasRowBadgeOrAction:

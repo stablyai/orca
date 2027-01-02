@@ -27,7 +27,7 @@ import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
-import { getAccountUsageListLayout } from './account-usage-list-presentation'
+import { shouldHideInlineAccountLabel } from './account-usage-list-presentation'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { AccountSwitchSection } from './AccountSwitchList'
@@ -126,7 +126,7 @@ function resolveAntigravityLayout(params: {
   const { rows, liveRow, state, antigravity, chatBilling, changed, isPaused } = params
   const hasUnlisted = !liveRow && !(rows.length > 0 && isAgySignedOut(state, antigravity))
   const onlyActiveAccount = rows.length === 1 && rows[0] === liveRow && rows[0].active
-  const { hideInlineAccountLabel } = getAccountUsageListLayout({
+  const hideInlineAccountLabel = shouldHideInlineAccountLabel({
     rowCount: (hasUnlisted ? 1 : 0) + rows.length,
     singleActiveRow: hasUnlisted || (onlyActiveAccount && rows[0].current),
     hasRowBadgeOrAction: hasUnlisted

@@ -43,7 +43,7 @@ import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
 import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
-import { getAccountUsageListLayout } from './account-usage-list-presentation'
+import { shouldHideInlineAccountLabel } from './account-usage-list-presentation'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
@@ -105,7 +105,7 @@ function resolveClaudeLayout(params: {
   if (!hasLive) {
     return { onlyActiveAccount, hideInlineAccountLabel: false }
   }
-  const { hideInlineAccountLabel } = getAccountUsageListLayout({
+  const hideInlineAccountLabel = shouldHideInlineAccountLabel({
     rowCount: (liveTargetPresent ? 0 : 1) + (rosterKnown ? rows.length : 0),
     singleActiveRow: !liveTargetPresent || onlyActiveAccount,
     hasRowBadgeOrAction:

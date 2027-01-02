@@ -18,17 +18,6 @@ import { getWindowSections } from '../usage/provider-usage-labels'
 
 export type AccountUsageRowLayout = 'default' | 'multi-account' | 'single-account'
 
-type AccountUsageListLayoutInput = {
-  rowCount: number
-  singleActiveRow: boolean
-  hasRowBadgeOrAction?: boolean
-}
-
-type AccountUsageListLayout = {
-  hideInlineAccountLabel: boolean
-  rowLayout: Exclude<AccountUsageRowLayout, 'default'>
-}
-
 type AccountUsageDisplayRow = {
   key: string
   label: string
@@ -41,21 +30,17 @@ type AccountUsageDisplayRow = {
   dimmed: boolean
 }
 
-export function formatAccountHoverTitle(label: string, detail?: string | null): string {
-  return detail ? `${label}\n${detail}` : label
-}
-
 /** Omit the redundant inline account label for a single active account without badges/actions. */
-export function getAccountUsageListLayout({
+export function shouldHideInlineAccountLabel({
   rowCount,
   singleActiveRow,
   hasRowBadgeOrAction = false
-}: AccountUsageListLayoutInput): AccountUsageListLayout {
-  const hideInlineAccountLabel = rowCount === 1 && singleActiveRow && !hasRowBadgeOrAction
-  return {
-    hideInlineAccountLabel,
-    rowLayout: hideInlineAccountLabel ? 'single-account' : 'multi-account'
-  }
+}: {
+  rowCount: number
+  singleActiveRow: boolean
+  hasRowBadgeOrAction?: boolean
+}): boolean {
+  return rowCount === 1 && singleActiveRow && !hasRowBadgeOrAction
 }
 
 export function buildAccountUsageDisplay({
