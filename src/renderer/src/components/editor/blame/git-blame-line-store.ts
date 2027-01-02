@@ -43,10 +43,38 @@ export function getFocusedLineBlame(): FocusedLineBlame | null {
   return focusedLineBlameStore.getState()
 }
 
+type BlameEditor = { ownerId: string; fileId: string }
+
+// Separate from the line store, which can't tell who has focus when the cursor line has no blame.
+const focusedBlameEditorStore = createStore<BlameEditor | null>(() => null)
+
+/** Record the editor that took text focus, so the tab's other editors clear their annotation. */
+export function claimBlameFocus(focused: BlameEditor): void {
+  focusedBlameEditorStore.setState(focused, true)
+}
+
+/** Runs when another editor of the same tab takes text focus. */
+export function onBlameFocusLost(self: BlameEditor, listener: () => void): () => void {
+  return focusedBlameEditorStore.subscribe((focused) => {
+    if (focused?.fileId === self.fileId && focused.ownerId !== self.ownerId) {
+      listener()
+    }
+  })
+}
+
 export function publishFocusedLineBlame(next: FocusedLineBlame | null): void {
   if (!sameLineBlame(focusedLineBlameStore.getState(), next)) {
     focusedLineBlameStore.setState(next, true)
   }
+}
+
+/** Record focus on an editor that shows no blame itself, such as a diff's old side. */
+export function clearBlameOnFocus(focused: BlameEditor): void {
+  // First, so the previous owner is no longer active when it hears about the focus change.
+  if (focusedLineBlameStore.getState()?.fileId === focused.fileId) {
+    publishFocusedLineBlame(null)
+  }
+  claimBlameFocus(focused)
 }
 
 /**

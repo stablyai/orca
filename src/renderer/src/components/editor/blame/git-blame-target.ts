@@ -5,9 +5,73 @@ import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-fi
 import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRelativePath,
+  relativePathInsideRoot
+} from '../../../../../shared/file-access/cross-platform-path'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { joinGitFilePath } from '@/lib/path'
+import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
+import type { DiffSection } from '../diff/sections/diff-section-types'
 
 export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
+
+/** One file of a combined diff tab. */
+export type GitBlameSection = Pick<DiffSection, 'path' | 'oldPath' | 'area'>
+
+export type GitBlameSubject = {
+  /** The tab, pointed at the path to blame at HEAD. */
+  file: OpenFile
+  /** False for a branch diff, whose text is committed: a line HEAD lacks isn't an uncommitted edit. */
+  hasUncommittedText: boolean
+}
+
+/**
+ * What to blame for a tab, or for one section of a combined diff; null when blame doesn't apply.
+ * A single-file diff passes `statusEntries`, since its tab may not know it shows a staged rename.
+ */
+export function resolveGitBlameSubject(
+  file: OpenFile,
+  section?: GitBlameSection,
+  statusEntries?: readonly GitStatusEntry[]
+): GitBlameSubject | null {
+  // A commit diff shows an older version of the file, which blame at HEAD can't describe.
+  const canBlame =
+    file.mode === 'edit'
+      ? canUseChangesModeForFile(file)
+      : file.mode === 'diff' &&
+        file.diffSource !== 'commit' &&
+        file.diffSource !== 'combined-commit'
+  if (!canBlame) {
+    return null
+  }
+  const hasUncommittedText = section ? section.area !== undefined : file.diffSource !== 'branch'
+  const root = section
+    ? file.filePath
+    : file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+  // HEAD still has an uncommitted rename under its old path.
+  const oldPath = section
+    ? section.oldPath
+    : (file.branchOldPath ?? findStagedRenameSource(file, statusEntries))
+  const relativePath = (hasUncommittedText ? oldPath : undefined) ?? section?.path
+  return {
+    file: relativePath
+      ? { ...file, filePath: joinGitFilePath(root, relativePath), relativePath }
+      : file,
+    hasUncommittedText
+  }
+}
+
+function findStagedRenameSource(
+  file: OpenFile,
+  statusEntries: readonly GitStatusEntry[] | undefined
+): string | undefined {
+  const path = normalizeRelativePath(file.relativePath, file.filePath)
+  return stagedRenameSource(
+    statusEntries?.find((entry) => entry.area === 'staged' && entry.path === path)
+  )
+}
 
 /**
  * The repo that owns the file. Folder workspaces resolve the child repo, so git runs against a

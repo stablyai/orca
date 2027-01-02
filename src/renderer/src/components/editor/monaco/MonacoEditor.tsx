@@ -128,7 +128,6 @@ export default function MonacoEditor({
   const unicodeHighlight = useEditorUnicodeHighlightOptions(language)
   const editorWordWrap = useAppStoreKey('settings', (s) => s?.editorWordWrap)
   const minimapEnabled = useAppStoreKey('settings', resolveFileEditorMinimapEnabled)
-  const inlineBlameEnabled = useAppStoreKey('settings', (s) => s?.editorInlineBlame === true)
   const selectionClipboard = useAppStoreKey(
     'settings',
     (settings) => settings?.primarySelectionMiddleClickPaste ?? isLinuxUserAgent()
@@ -241,12 +240,7 @@ export default function MonacoEditor({
     viewStateKey
   ])
 
-  useMonacoGitBlame({
-    mountedEditor,
-    fileId,
-    passiveMirror,
-    inlineEnabled: inlineBlameEnabled
-  })
+  useMonacoGitBlame({ mountedEditor, fileId, passiveMirror })
 
   const decorations = useMonacoEditorDecorations({
     editorRef,
