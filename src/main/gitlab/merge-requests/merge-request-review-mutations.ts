@@ -65,7 +65,7 @@ export async function addMRComment(
           }
         }
       } catch (err) {
-        return { ok: false, error: errorMessage(err) }
+        return classifiedFailure(classifyGlabError(errorMessage(err)))
       } finally {
         release()
       }
