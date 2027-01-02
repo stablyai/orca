@@ -1,5 +1,8 @@
 import { findHtmlCommentEnd, isEscapedAt } from '../../markdown/markdown-plain-delimiters'
-import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
+import {
+  createMarkdownCodeSpanScanner,
+  INDENTED_CODE
+} from '../../markdown/markdown-code-span-scanner'
 import {
   getMarkdownFenceRanges,
   type MarkdownFenceRanges
@@ -23,7 +26,7 @@ const CURLY_SINGLE_QUOTED = new RegExp(
 )
 // `«` after a word closes a reversed `»…«` pair; one-line pairs cannot swallow a code fence.
 const PAIRED_QUOTED =
-  /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
+  /\u300c|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to
 // the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
@@ -87,9 +90,39 @@ export function maskGroupMentionData(text: string, reply: boolean): string {
   return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT)
 }
 
+// Pair each style independently in one pass. An unfinished outer quote leaves its
+// complete inner quotes intact without hiding the rest of the draft.
+function quoteEnds(source: string): Map<number, number> {
+  const ends = new Map<number, number>()
+  const curly: number[] = []
+  const corner: number[] = []
+  let code: ReturnType<typeof createMarkdownCodeSpanScanner> | undefined
+  let codeEnd = 0
+  for (const { index, 0: mark } of source.matchAll(/`+|[\u201c\u201d\u300c\u300d]/gu)) {
+    if (index < codeEnd) {
+      continue
+    }
+    // A literal quote in inline code can neither open nor close a prose quotation.
+    if (mark.startsWith('`')) {
+      code ??= createMarkdownCodeSpanScanner(source)
+      codeEnd = code.findSpanEnd(index) ?? index + mark.length
+      continue
+    }
+    const stack = mark === '\u201c' || mark === '\u201d' ? curly : corner
+    if (mark === '\u201c' || mark === '\u300c') {
+      stack.push(index)
+    } else {
+      const start = stack.pop()
+      if (start !== undefined) {
+        ends.set(start, index + 1)
+      }
+    }
+  }
+  return ends
+}
+
 function maskProse(source: string, pattern: RegExp): string {
-  // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
-  const lastClose = source.lastIndexOf('\u201d')
+  let ends: Map<number, number> | undefined
   let lastCommentClose: number | undefined
   let visible = ''
   let from = 0
@@ -108,11 +141,13 @@ function maskProse(source: string, pattern: RegExp): string {
         continue
       }
       pattern.lastIndex = commentEnd
-    } else if (match[0] === '\u201c') {
-      if (start > lastClose) {
+    } else if (match[0] === '\u201c' || match[0] === '\u300c') {
+      ends ??= quoteEnds(source)
+      const end = ends.get(start)
+      if (end === undefined) {
         continue
       }
-      pattern.lastIndex = source.indexOf('\u201d', start + 1) + 1
+      pattern.lastIndex = end
     }
     if (match.groups?.ticks) {
       fences ??= wholeFences(source)
@@ -129,7 +164,7 @@ function maskProse(source: string, pattern: RegExp): string {
       }
     }
     // Keep the punctuation next to a real name and the offsets of later handoffs.
-    const example = match.groups?.example
+    const example = match.groups?.example && source.slice(start, pattern.lastIndex)
     visible +=
       source.slice(from, start) +
       (example ? example.replaceAll('@', ' ') : ' '.repeat(pattern.lastIndex - start))
