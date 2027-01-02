@@ -216,6 +216,9 @@ export class UpdaterSetup {
   }
 
   dismissAvailableUpdate(): void {
+    if (this.updater.downloads.isCheckingLinuxInstallabilityForAvailableOffer()) {
+      return
+    }
     this.updater.chosenBuilds.dismiss()
     this.updater.status.dismissError()
   }

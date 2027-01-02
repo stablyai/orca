@@ -279,7 +279,7 @@ export type UISlicePersistence = {
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
   updateUserInitiatedCycle: boolean
   dismissedUpdateVersion: string | null
-  dismissUpdate: (versionOverride?: string) => void
+  dismissUpdate: (versionOverride?: string, closedStatus?: UpdateStatus) => void
   clearDismissedUpdateVersion: () => void
   /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion: string | null
