@@ -68,10 +68,13 @@ export function setComposerCodeLanguage(
   )
   if (view?.editable && !view.composing && styling?.index && block) {
     const { index } = styling
-    const { tr } = view.state
-    view.dispatch(
-      tr.insertText(language, index.position(block.info.from), index.position(block.info.to))
-    )
+    const info = index.text.slice(block.info.from, block.info.to)
+    const tag = /\S+/.exec(info)
+    const from = block.info.from + (tag?.index ?? info.length)
+    const to = from + (tag?.[0].length ?? 0)
+    // Without an explicit plain-text tag, the next attribute would become the language.
+    const value = !language && index.text.slice(to, block.info.to).trim() ? 'text' : language
+    view.dispatch(view.state.tr.insertText(value, index.position(from), index.position(to)))
   }
 }
 

@@ -11,7 +11,7 @@ const MARK_CLASS = {
   strike: 'nc-md-strike',
   code: 'nc-md-code'
 } as const
-// Fence languages people type short; the picker lists full names.
+// The picker and highlighter use the canonical language, while the draft keeps its original tag.
 const LANGUAGE_ALIASES = new Map(
   Object.entries({
     js: 'javascript',
@@ -21,10 +21,15 @@ const LANGUAGE_ALIASES = new Map(
     rs: 'rust',
     sh: 'shell',
     zsh: 'shell',
+    text: '',
     yml: 'yaml',
     md: 'markdown'
   })
 )
+
+export function resolveComposerLanguage(tag: string): string {
+  return LANGUAGE_ALIASES.get(tag) ?? tag
+}
 
 type Range = { from: number; to: number }
 
@@ -131,7 +136,7 @@ function codeDecorations(
       })
     )
   }
-  const language = LANGUAGE_ALIASES.get(block.language) ?? block.language
+  const language = resolveComposerLanguage(block.language)
   const code = index.text.slice(block.body.from, block.body.to)
   for (const syntaxLine of highlights.progress(ordinal, language, code)?.lines ?? []) {
     let at = block.body.from + syntaxLine.start
@@ -159,7 +164,7 @@ function languageButton(block: CodeBlock): HTMLElement {
   button.tabIndex = -1
   button.dataset.ncMdLanguage = block.language
   button.textContent = block.language
-    ? getCodeBlockLanguageLabel(LANGUAGE_ALIASES.get(block.language) ?? block.language)
+    ? getCodeBlockLanguageLabel(resolveComposerLanguage(block.language))
     : translate('components.native-chat.composer.codeLanguagePlain', 'Plain text')
   button.setAttribute(
     'aria-label',
