@@ -96,7 +96,14 @@ export async function switchAccountAfterLimit(
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const checkHome =
-    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
+    provider === 'claude'
+      ? (p: string) =>
+          timed(
+            hasClaudeNonSubscriptionSettingsEnv(p).then(
+              (inSettings) => inSettings || (deps.usesNonSubscriptionAuth?.(p) ?? false)
+            )
+          )
+      : undefined
   const seen = [...cuts, ...sourceOnlyCuts]
   settings = await recordManagedSourceCooldowns(provider, seen, after, now, accounts, isCurrent, {
     ...deps,

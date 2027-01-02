@@ -1,4 +1,4 @@
-const UNSPACED_LETTER = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー`
+const UNSPACED_LETTER = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC`
 const HAS_UNSPACED_LETTER = new RegExp(`[${UNSPACED_LETTER}]`, 'u')
 const UNSPACED_LETTER_OR_WORD = new RegExp(
   // Half-width voicing marks (U+FF9E, U+FF9F) are not \p{M}, but belong to their kana.

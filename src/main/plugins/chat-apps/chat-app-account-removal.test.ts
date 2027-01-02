@@ -43,6 +43,29 @@ describe('Removing the accounts of a chat app', () => {
     }
   )
 
+  it('is no doing of whoever connected it, when it goes later', async () => {
+    world.bot = makeTestBot({ id: 'bot-1' })
+    const { keeper } = await world.startOrca()
+    const { runWithActiveRpcCaller, getActiveRpcActor } =
+      await import('../../runtime/rpc/callers/active-call')
+    const by: ReturnType<typeof getActiveRpcActor>[] = []
+    world.onListed = () => void by.push(getActiveRpcActor())
+    const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
+    const connect = () => keeper.connect(input)
+    await runWithActiveRpcCaller(
+      { kind: 'desktop' },
+      connect,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      'usr_cleo'
+    )
+    await keeper.forgetPlugin('acme.my-app')
+    await vi.waitFor(() => expect(world.bot?.pluginAccounts).toEqual([]))
+    expect([by[0], by.at(-1)]).toEqual([{ kind: 'teammate', accountId: 'usr_cleo' }, undefined])
+  })
+
   it('leaves nothing of a first login that cannot be saved', async () => {
     const { keeper, store } = await world.startOrca()
     const input = { ...APP, botId: 'bot-1', login: { token: 'first' } }
@@ -159,7 +182,8 @@ describe('Removing the accounts of a chat app', () => {
       getSettings: () => ({}),
       getFolderWorkspaces: () => [],
       getProjectGroups: () => [],
-      flushPendingOrThrowAsync: async (): Promise<void> => undefined
+      flushPendingOrThrowAsync: async (): Promise<void> => undefined,
+      parts: { bots: { getBotOfferRow: () => undefined } }
     }
     const messaging: Partial<BotMessagingHosts> = {}
     const runtime = {

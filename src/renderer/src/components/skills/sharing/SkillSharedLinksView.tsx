@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,8 +10,6 @@ import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
-
-const SEARCH_WORD_SEPARATOR = /\s+/
 
 export function SkillSharedLinksView({
   query,
@@ -25,10 +23,7 @@ export function SkillSharedLinksView({
 }): React.JSX.Element {
   const t = useTranslate()
   const visible = useMemo(() => {
-    const words = foldSearchText(query.trim())
-      .split(SEARCH_WORD_SEPARATOR)
-      .filter(Boolean)
-      .map(toComposedSearchQuery)
+    const words = toSearchWords(query)
     if (words.length === 0) {
       return shares
     }

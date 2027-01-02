@@ -28,6 +28,7 @@ import { useUsageLimitContinueClock, useUsageLimitLocalDay } from './use-usage-l
 import { usageLimitNoticeCopyText } from './native-chat-usage-limit-copy-text'
 import { usageLimitRowWords, type UsageLimitPhase } from './native-chat-usage-limit-row-words'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { cn } from '@/lib/class-names'
 import {
   restoreUsageLimitFocus,
   UsageLimitAutoContinueTool,
@@ -70,8 +71,6 @@ type UsageLimitCardProps = {
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   agentName?: string
-  /** The chat's current model, which names a per-model limit. */
-  model?: string
   /** The failure's diagnostic text, when it adds to the card's words. */
   detail?: string
   /** False while Continue is in flight or send is temporarily blocked; keeps card visible with controls disabled. */
@@ -87,7 +86,6 @@ export function NativeChatUsageLimitCard({
   block,
   failure,
   agentName,
-  model,
   detail,
   actionable = true,
   closing = false,
@@ -104,7 +102,7 @@ export function NativeChatUsageLimitCard({
   const manualAt = validResetAt(view.usageLimitContinueAt ?? limit?.resetsAt) ?? undefined
   const passed = useUsageLimitContinueClock(manualAt)
   // Continue can apply before the provider's reset (an account switch); only the reset itself
-  // says the agent has usage again. Also wake on local day/zone changes for schedule-only cards.
+  // says the limit has reset. Also wake on local day/zone changes for schedule-only cards.
   const resetAt = validResetAt(limit?.resetsAt) ?? undefined
   const resetIsManual = resetAt === manualAt
   const secondaryWakeAt =
@@ -143,12 +141,7 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const blockers = limit?.blockers
-  const modelFamily =
-    blockers?.length &&
-    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
-      ? 'Fable'
-      : usageLimitModelFamily(model)
+  const modelFamily = usageLimitModelFamily(limit)
   const words = usageLimitRowWords(
     {
       phase,
@@ -176,6 +169,7 @@ export function NativeChatUsageLimitCard({
       sameTime,
       actionable,
       limitedAccount,
+      window: limit?.window,
       ...(limit?.window === 'weeklyModel'
         ? { modelLimit: modelFamily ? { family: modelFamily } : {} }
         : {})
@@ -299,7 +293,12 @@ export function NativeChatUsageLimitCard({
           aria-hidden="true"
           className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 leading-tight"
         >
-          <span className="max-w-full truncate font-semibold text-chat-foreground">
+          <span
+            className={cn(
+              'max-w-full font-semibold text-chat-foreground',
+              phase === 'ready' ? 'text-balance wrap-anywhere' : 'truncate'
+            )}
+          >
             {words.title}
           </span>
           {words.subline ? (

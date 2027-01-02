@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -66,7 +66,7 @@ function ArtifactShareControl({
   // A read whose notice the sharer has to see before it goes out.
   const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
   const shareVisit = useRef(0)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) {
       return
     }

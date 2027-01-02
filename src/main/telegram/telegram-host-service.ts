@@ -34,11 +34,13 @@ import { TelegramRecentContext } from './telegram-recent-context'
 import { TelegramRouter } from './telegram-router'
 import type { UpdateBotFn } from './telegram-setup-service'
 import { defaultTelegramStatePath, TelegramStateStore } from './telegram-state-store'
+import { DeliverAgainError } from '#shared/connectors/deliver-again-error'
 import { telegramConnectorOn } from './telegram-switch'
 
 export type TelegramHostServiceDeps = {
   userDataPath: string
   getBots: () => readonly Bot[]
+  turnsAway?: (botId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   replyJournal?: () => ConnectorReplyJournal | null
@@ -120,6 +122,9 @@ export class TelegramHostService {
       },
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
+        if (cred && this.deps.turnsAway?.(cred.botId)) {
+          throw new DeliverAgainError()
+        }
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
         if (!cred || !update) {
           return
@@ -344,10 +349,20 @@ export class TelegramHostService {
     this.deps.onStateChanged?.()
   }
 
+  /** The bot went to another computer: nothing is read from its chats here any more. */
+  leaveBot(botId: string): void {
+    for (const { telegramBotId, botId: owner } of this.botsCache.values()) {
+      if (owner === botId) {
+        void this.poller.stopBot(telegramBotId)
+        ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
+      }
+    }
+  }
+
   async forgetBot(botId: string): Promise<void> {
     const active = [...this.botsCache.values()].filter((e) => e.botId === botId)
     await Promise.all(active.map((c) => this.detachBot(c.telegramBotId)))
-    const ids = await this.credentialStore.deleteBotsForBot(botId).catch(() => [])
+    const ids = await this.credentialStore.deleteBotsForBot(botId)
     await Promise.all(ids.map((id) => this.replies.discard(id, null)))
   }
 

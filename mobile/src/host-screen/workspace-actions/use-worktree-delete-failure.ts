@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import * as z from 'zod'
 import {
   ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR,
   ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
 } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
@@ -45,8 +46,16 @@ export type WorktreeDeleteFailure = {
 
 type DeleteFailureCause = Error | { code?: string; message: string } | undefined
 
-/** The host's refusal of a changed or unreadable archive script, in the app's language. */
+/** The host's archive script refusal, in the app's language. */
 function refusalText(message: string): string {
+  if (message.startsWith(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)) {
+    return (
+      translate(
+        'hostScreen.worktreeDelete.archiveTimeoutKept',
+        'The archive script timed out and Orca could not confirm that it stopped, so the workspace was kept. Check for running processes, then try again.'
+      ) + message.slice(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR.length)
+    )
+  }
   if (message.startsWith(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)) {
     return (
       translate(

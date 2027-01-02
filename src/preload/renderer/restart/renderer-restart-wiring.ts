@@ -114,7 +114,8 @@ export async function prepareAndInvokeAppRestart<T>(
   invoke: () => Promise<T>,
   awaitCheckpoint: () => Promise<void>,
   willRestart: (result: T) => boolean = () => true,
-  isCanceled?: () => boolean
+  isCanceled?: () => boolean,
+  ignoreUnsavedDiffs?: boolean
 ): Promise<T> {
   const state = appRestartState(eventTarget)
   if (state.pending) {
@@ -127,7 +128,8 @@ export async function prepareAndInvokeAppRestart<T>(
         startedEventName: ORCA_APP_RESTART_STARTED_EVENT,
         abortedEventName: ORCA_APP_RESTART_ABORTED_EVENT,
         awaitCheckpoint,
-        isCanceled
+        isCanceled,
+        ignoreUnsavedDiffs
       })
     }
     try {

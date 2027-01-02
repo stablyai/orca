@@ -43,6 +43,8 @@ type UseIpynbDocumentEditingArgs = {
   onDirtyStateHint: (dirty: boolean) => void
   /** Null ends editing. */
   onEditCell: (cellKey: string | null) => void
+  /** The text changed outside this view. */
+  onReplacedOutside: (earlier: ParsedIpynb, latest: ParsedIpynb) => void
 }
 
 export function useIpynbDocumentEditing({
@@ -51,7 +53,8 @@ export function useIpynbDocumentEditing({
   notebook,
   onContentChange,
   onDirtyStateHint,
-  onEditCell
+  onEditCell,
+  onReplacedOutside
 }: UseIpynbDocumentEditingArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [sourceDrafts, setSourceDrafts] = useState<Record<string, string>>({})
@@ -70,12 +73,16 @@ export function useIpynbDocumentEditing({
     // Why: text from outside can still hold a deleted cell that has no id to recognize it by.
     if (content !== contentRef.current) {
       deletedCellsRef.current = deletedCellsRef.current.filter(({ id }) => id !== null)
+      if (notebookRef.current && notebook) {
+        onReplacedOutside(notebookRef.current, notebook)
+      }
     }
     contentRef.current = content
-    notebookRef.current = notebook
+    // Why: text that can't be read for a moment must not lose the cells to compare with.
+    notebookRef.current = notebook ?? notebookRef.current
     onContentChangeRef.current = onContentChange
     onDirtyStateHintRef.current = onDirtyStateHint
-  }, [content, notebook, onContentChange, onDirtyStateHint])
+  }, [content, notebook, onContentChange, onDirtyStateHint, onReplacedOutside])
 
   const latestNotebook = useCallback((): ParsedIpynb | null => {
     if (notebookRef.current?.sourceText === contentRef.current) {
@@ -122,10 +129,7 @@ export function useIpynbDocumentEditing({
       }
     }
     draftBasesRef.current = nextBases
-    const nextContent = updateIpynbCellSources(
-      latest ?? contentRef.current,
-      rebase.updates.filter(({ index, source }) => source !== cells[index]?.source)
-    )
+    const nextContent = updateIpynbCellSources(latest ?? contentRef.current, rebase.updates)
     // Why: unchanged text is republished only to recompute dirty after this view's own typing.
     if (hadTimer || rebase.dropped.length > 0 || nextContent !== contentRef.current) {
       contentRef.current = nextContent

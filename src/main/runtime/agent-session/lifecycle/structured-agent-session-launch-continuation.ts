@@ -138,7 +138,11 @@ async function continueColdChats(
     )
   const offers = async () => [
     ...(await deps.restartResume.list()),
-    ...(await deps.restartResume.listFailures())
+    // A failure keeps the first cut's recordedAt, which can be a run older than the failure.
+    ...(await deps.restartResume.listFailures()).map(({ sessionId, failedAt }) => ({
+      sessionId,
+      recordedAt: failedAt
+    }))
   ]
   const offered = new Set((await offers()).map((offer) => offer.sessionId))
   // Each chat's own owner says how its run ended: a crash, or a quit killed before it recorded its
@@ -171,7 +175,11 @@ async function continueColdChats(
         cutUnknown = true
         return []
       })
-    return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
+    return new Set(
+      [...heldByLastRun, ...recorded].filter(
+        (sessionId) => !continued.has(sessionId) && !kept.has(sessionId) && !finished.has(sessionId)
+      )
+    )
   }
   const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {

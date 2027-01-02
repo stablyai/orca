@@ -6,7 +6,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import {
   activityThreadPlainMessagePreview,
@@ -18,18 +18,6 @@ import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 
 export type { ActivityInboxStatusFilter }
-
-const SEARCH_WORD_SEPARATOR = /\s+/
-
-function toSearchWords(rawQuery: string): readonly ComposedSearchQuery[] {
-  const trimmed = rawQuery.trim()
-  if (trimmed.length === 0) {
-    return []
-  }
-  return [...new Set(foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR))].map(
-    toComposedSearchQuery
-  )
-}
 
 export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],

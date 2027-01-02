@@ -33,11 +33,12 @@ export async function deleteRuntimeAutomation(
   store: RuntimeStore | null,
   automation: Automation,
   withdrawn: PromptsWithdrawn,
-  expectedOwner?: AutomationOwnerPrecondition
+  expectedOwner?: AutomationOwnerPrecondition,
+  removed?: () => void
 ): Promise<AutomationRemoved> {
   // Read first: the delete drops the automation's runs with it.
   const prompts = queuedPrompts(automation, store?.listAutomationRuns(automation.id) ?? [])
-  const result = await removeRuntimeAutomation(store, automation, expectedOwner)
+  const result = await removeRuntimeAutomation(store, automation, expectedOwner, removed)
   if (prompts) {
     // Not awaited: a chat's lane can be busy for as long as its agent takes to start.
     withdrawQueuedPrompts(prompts, withdrawn)
@@ -49,12 +50,15 @@ export async function deleteRuntimeAutomation(
 export async function removeRuntimeAutomation(
   store: RuntimeStore | null,
   automation: Automation,
-  expectedOwner?: AutomationOwnerPrecondition
+  expectedOwner?: AutomationOwnerPrecondition,
+  /** Called before the flush: it stays removed if that fails. */
+  removed?: () => void
 ): Promise<AutomationRemoved> {
   if (!store) {
     throw new Error('runtime_unavailable')
   }
   store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
+  removed?.()
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }

@@ -21,6 +21,8 @@ export type AutomaticAccountSwitchDeps = {
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
+  /** Whether a Claude launch on this home bills an API key or gateway, its login shell included. */
+  usesNonSubscriptionAuth?: (home: string) => Promise<boolean>
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: RecoveryTranscriptReader

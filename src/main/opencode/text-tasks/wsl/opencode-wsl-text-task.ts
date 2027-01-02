@@ -162,6 +162,7 @@ export async function runOpenCodeWslTextTask(
     throw new OpenCodeTextTaskError('superseded')
   }
   const nonce = randomBytes(16).toString('hex')
+  const guestTimeoutMs = Math.max(1, input.timeoutMs - (Date.now() - startedAt))
   let child: SpawnedSourceControlAgentProcess
   try {
     child = (deps.spawnAgent ?? spawnSourceControlAgent)({
@@ -218,15 +219,14 @@ export async function runOpenCodeWslTextTask(
         legacyVariantFlag: input.legacyVariantFlag,
         operation: input.operation,
         commandEnv: input.commandEnv,
-        timeoutMs: Math.max(1, input.timeoutMs - (Date.now() - startedAt))
+        timeoutMs: guestTimeoutMs
       })}\n`
     )
     if (signal.aborted) {
       cancel()
     }
     // Wait for the guest's own exit; force-stop the launcher only past the guest's cleanup bound.
-    const bound = startedAt + input.timeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS - Date.now()
-    await waitForProcessExitUntil(exited, Math.max(0, bound))
+    await waitForProcessExitUntil(exited, guestTimeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS)
     if (child.exitCode === null && child.signalCode === null) {
       await (deps.stop ?? killSourceControlAgentProcess)(child)
       await exited

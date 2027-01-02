@@ -133,13 +133,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           title={t('tasks.tasksCreateDrawers.newIssue', 'New issue')}
           leading={{
             label: t('common.cancel', 'Cancel'),
-            symbol: 'close',
             onPress: close,
             disabled: stuck
           }}
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
-            symbol: 'check',
             onPress: () => {
               // Creating it clears the kept text, and the next issue starts with the same repository.
               keepCreateRepoId(createRepoId)
@@ -283,9 +281,9 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     createTargetOptions,
     createTeamsRead,
     keepCreateRepoId,
+    keepCreateTeamId,
     retryCreateTeams,
     selectedCreateTarget,
-    setCreateTeamId,
     setShowCreateTargetPicker,
     showCreateTargetPicker,
     showCreateTask,
@@ -318,7 +316,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
         if (createSource === 'github' || createSource === 'gitlab') {
           keepCreateRepoId(value)
         } else {
-          setCreateTeamId(value)
+          keepCreateTeamId(value)
         }
       }}
       onClose={() => setShowCreateTargetPicker(false)}
@@ -359,7 +357,6 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
         title={t('tasks.tasksCreateDrawers.connectLinear', 'Connect Linear')}
         leading={{
           label: t('common.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: close,
           disabled: connecting
         }}

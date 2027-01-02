@@ -6,7 +6,6 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { BOTTOM_DRAWER_HIDE_DURATION_MS } from '../bottom-drawer/bottom-drawer-constants'
-import { SheetTopFade } from '../bottom-drawer/sheet-top-fade'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../list/ListGroup'
 import { SheetHeader } from '../nav-bar/SheetHeader'
 
@@ -89,7 +88,6 @@ export function PickerListDrawer<T extends PickerListItem>({
       <View style={styles.header}>
         <SheetHeader title={title} />
       </View>
-      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={items}
@@ -133,7 +131,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   group: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden',
     maxHeight: 460,
     flexGrow: 0
@@ -150,9 +148,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: LIST_ROW_PADDING,
-    marginRight: spacing.lg
+    backgroundColor: colors.borderSubtle,
+    marginLeft: LIST_ROW_PADDING
   },
   separatorIcon: {
     marginLeft: LIST_LEADING_INSET

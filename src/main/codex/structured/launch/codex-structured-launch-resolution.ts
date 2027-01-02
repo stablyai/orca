@@ -85,6 +85,8 @@ export type CodexStructuredLaunchPartDeps = {
   workspaceTrust?: StructuredChatWorkspaceTrust
   /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
   backgroundCompaction?: () => boolean
+  /** Whether new chats in this workspace stay out of the Codex and ChatGPT apps' lists. */
+  hideFromCodexApp?: (workspaceId: string) => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -326,6 +328,9 @@ export function codexStructuredLaunchPart(
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
         ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        ...(deps.hideFromCodexApp?.(record.location.workspaceId)
+          ? { hideFromCodexApp: true as const }
+          : {}),
         ...(!basis.readOnly && deps.backgroundCompaction?.() === true
           ? { backgroundCompaction: true as const }
           : {})

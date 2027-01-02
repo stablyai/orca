@@ -32,6 +32,8 @@ import type { AutomationRun } from '../../../../shared/automations/history/autom
 import { useNow } from '@/lib/window-activity/use-now'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAutomationCardDetails } from './use-automation-card-details'
 
 function whenLines(automation: Automation): string[] {
@@ -133,6 +135,11 @@ function ReadyDetails({
   onRan: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hostId = getRuntimeTargetHostId(target)
+  const { revision, statuses } = useHostAgentCatalogRevision(hostId)
+  const agentLabel = recomputeOn([revision, statuses], () =>
+    automationAgentLabel(automation, hostId, statuses)
+  )
   const botName = useBots(useBotsEnabled() && automation.bot !== undefined).find(
     (bot) => bot.id === automation.bot?.botId
   )?.name
@@ -180,14 +187,10 @@ function ReadyDetails({
             {resultsPlace(automation.bot?.resultsTo)}
           </NativeChatCardFact>
           <NativeChatCardFact label={t('components.native-chat.automationSaved.agent', 'Agent')}>
-            {automationAgentLabel(automation)}
+            {agentLabel}
           </NativeChatCardFact>
         </dl>
-        <RecentRuns
-          hostId={getRuntimeTargetHostId(target)}
-          automationId={automation.id}
-          runs={runs}
-        />
+        <RecentRuns hostId={hostId} automationId={automation.id} runs={runs} />
       </div>
       {automation.prompt ? (
         <p className="mt-3 line-clamp-6 whitespace-pre-wrap break-words rounded-md border border-border px-3 py-2 text-sm text-foreground">

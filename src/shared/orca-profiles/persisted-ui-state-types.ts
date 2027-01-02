@@ -288,6 +288,8 @@ export type PersistedUIState = {
   worktreeCardsV2IntroNoticeSeen?: boolean
   /** One-shot sidebar note showing new Minimal-only users card display toggles after their first agent run; set when shown. */
   worktreeCardsMinimalDisplayIntroSeen?: boolean
+  /** One-shot tip that the Threads view can group by agent status; set when answered, or once that grouping is on. */
+  threadsStatusTipSeen?: boolean
   /** Suppress the App rail intro for new profiles, previous rail users and anyone already shown it. */
   appRailIntroSeen?: boolean
   /** One-shot pane banner explaining Claude Code's own diff panel; set when the user closes it. */
