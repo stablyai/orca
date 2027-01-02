@@ -173,7 +173,7 @@ it.each<[string, Partial<RpcContext>, boolean]>([
   [
     'the CLI on a paired computer',
     { caller: { kind: 'paired-device', deviceId: 'd', agent: true }, pairedDeviceId: 'd' },
-    false
+    true
   ],
   ['a turn', { caller: { kind: 'local-cli' } }, true]
 ])('refuses a save when no turn can be read only from a turn: %s', async (_, from, refused) => {

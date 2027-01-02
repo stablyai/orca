@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { BUN_AOT_STAGED_HELPERS } from '../../runtime/bun-aot-rollout-policy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DAEMON_ADOPTED_APP_VERSION_MATCH } from '../daemon-adoption-telemetry'
+import { linuxPackageTypeSchema } from './telemetry-app-event-schemas'
 
 const BUN_AOT_HELPER_SWITCH_STATES = [
   'on',
@@ -63,6 +64,8 @@ export const bunAotRuntimeLifecycleSchema = lazyZodSchema(() =>
       // Absent for `orca-runtime`, which runs the other helpers.
       component: z.enum(['daemon_jit']).optional(),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
+      // Linux only: AppImages and packages switch their terminal daemon separately.
+      linux_package_type: linuxPackageTypeSchema.optional(),
       duration_ms: z.number().int().nonnegative().optional(),
       bytes: z.number().int().nonnegative().optional(),
       error_code: z.string().max(120).optional(),
@@ -80,6 +83,8 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       runtime_mode: z.enum(['bun_aot', 'electron_node']),
       child_role: z.enum(['daemon', 'backend', 'scanner', 'sidecar']),
       enrollment: z.enum(['opt_in', 'rollout', 'bundled']).optional(),
+      // Linux only: AppImages and packages switch their terminal daemon separately.
+      linux_package_type: linuxPackageTypeSchema.optional(),
       ready_ms: z.number().int().nonnegative().optional(),
       failure_ms: z.number().int().nonnegative().optional(),
       // Helpers with their own switch only: `no` changes nothing, `first` is remembered, `off` ends Bun for this version.

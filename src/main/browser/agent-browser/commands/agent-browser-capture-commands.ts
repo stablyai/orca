@@ -4,6 +4,7 @@ import { redactKagiSessionToken } from '../../../../shared/browser/navigation/br
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { withTimeout, SCREENSHOT_TIMEOUT_MS } from '../../cdp/commands/cdp-screenshot'
+import { printPageToPdf } from '../../cdp/commands/cdp-print-to-pdf'
 import { type WebContents, app, nativeImage } from 'electron'
 import type { BrowserScreenshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
 import { z } from 'zod'
@@ -184,7 +185,7 @@ export class AgentBrowserCaptureCommands {
           throw new BrowserError('browser_no_tab', 'Tab is no longer available')
         }
         const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
-          wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
+          printPageToPdf(wc, { printBackground: true, preferCSSPageSize: true })
         )
         return { data: buffer.toString('base64') }
       }

@@ -285,8 +285,11 @@ export type StructuredAgentSessionHostDeps = {
     typedBy: AgentJournalTypedBy | undefined
   ) => void
   /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
-  /** 'leaving': its bot is being moved to another computer. */
-  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean | 'leaving'
+  /** 'leaving': its bot is being moved to another computer. 'unavailable': it waits for its new owner. */
+  chatPaused?: (
+    sessionId: string,
+    founding?: AgentSessionConversationView
+  ) => boolean | 'leaving' | 'unavailable'
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
