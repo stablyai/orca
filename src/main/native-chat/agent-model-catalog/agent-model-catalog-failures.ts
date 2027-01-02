@@ -54,6 +54,7 @@ export type AgentModelCatalogFailure = {
   failedAt: number
   holdMs?: number
   expired?: true
+  timedOut?: true
   unavailable?: AgentSessionUnavailable
 }
 
@@ -186,6 +187,7 @@ export class AgentModelCatalogFailures {
   /** Failed probes replace prior verdicts; only a reason a chat start would give is held. */
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
     const unavailable = agentModelCatalogProbeUnavailability(error)
+    const timedOut = error instanceof AgentModelCatalogProbeError && error.reason === 'timeout'
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
     // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
     if (unavailable && !probeExecutableMissing(error)) {
@@ -210,6 +212,7 @@ export class AgentModelCatalogFailures {
       detail: errorMessage(error),
       failedAt: this.now(),
       ...(holdMs !== AGENT_MODEL_CATALOG_FAILURE_TTL_MS ? { holdMs } : {}),
+      ...(timedOut ? { timedOut: true } : {}),
       ...(unavailable ? { unavailable } : {})
     })
   }

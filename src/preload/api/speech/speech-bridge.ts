@@ -51,10 +51,17 @@ function retire(sessionId: string, run = recordings.get(sessionId)): void {
 if (documentIpcEnabled) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
-      for (const [sessionId, run] of recordings) {
+      const lost = Array.from(recordings)
+      for (const [sessionId, run] of lost) {
         retire(sessionId, run)
+      }
+      for (const [sessionId, run] of lost) {
         if (run.ready) {
           dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+          // Skip synthetic stopped if a listener synchronously started a replacement on the same id.
+          if (!recordings.has(sessionId)) {
+            dispatchStream('speech:stopped', [{ sessionId }])
+          }
         }
       }
     }
@@ -305,6 +312,9 @@ export const speechApi = {
       port.close()
     }
     const run = recordings.get(sessionId)
+    if (documentIpcEnabled && !run) {
+      return Promise.resolve()
+    }
     if (run) {
       run.sealed = true
     }
@@ -315,11 +325,16 @@ export const speechApi = {
     })
   },
   cancelDictation: (sessionId: string): Promise<void> => {
+    const active = recordings.has(sessionId)
     retire(sessionId)
     audioPorts.get(sessionId)?.close()
     audioPorts.delete(sessionId)
+    if (documentIpcEnabled && !active) {
+      return Promise.resolve()
+    }
     return coreIpc.invoke('speech:cancelDictation', sessionId)
   },
+  setScreenAwake: (recording: boolean): void => ipcRenderer.send('speech:screenAwake', recording),
   cleanUpDictation: (
     text: string,
     context: DictationContext | undefined,

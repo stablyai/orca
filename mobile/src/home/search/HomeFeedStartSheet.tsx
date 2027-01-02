@@ -38,6 +38,7 @@ export function HomeFeedStartSheet(props: {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const [allBots, setAllBots] = useState(false)
+  const start = useRef<ScrollViewInstance>(null)
   // Every close resets the page, including Feed closing it when the last bot goes.
   if (!props.visible && allBots) {
     setAllBots(false)
@@ -66,7 +67,7 @@ export function HomeFeedStartSheet(props: {
                 title={sideChatWith}
                 leading={{
                   label: t('common.back', 'Back'),
-                  symbol: 'back',
+                  takesBack: true,
                   onPress: () => setAllBots(false)
                 }}
               />
@@ -75,6 +76,7 @@ export function HomeFeedStartSheet(props: {
           </>
         ) : (
           <ScrollView
+            ref={start}
             style={styles.shrink}
             bounces={false}
             keyboardShouldPersistTaps="handled"

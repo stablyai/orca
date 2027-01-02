@@ -6,6 +6,7 @@ import {
   Columns2,
   Copy,
   FileText,
+  PanelLeftOpen,
   Pencil,
   RefreshCw,
   RotateCw,
@@ -33,6 +34,7 @@ import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/term
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
 import { useSessionThreadActions, type SessionThreadScope } from './use-session-thread-actions'
 import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileNativeChatTextSize } from './native-chat/preferences/use-mobile-native-chat-text-size'
 import { mobileNativeChatHoldsUnsent } from './native-chat/composer/drafts/mobile-native-chat-unsent'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
@@ -54,6 +56,8 @@ type Props = {
   tabs: readonly MobileSessionTabSummary[]
   anchorRef: RefObject<HostInstance | null>
   align?: 'end' | 'center'
+  /** Opens the tabs sidebar, where the bar shows no button for it. */
+  onShowTabs?: () => void
 }
 
 export type MobileSessionHeaderMoreMenuController = Pick<
@@ -82,7 +86,13 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   SessionThreadScope
 
 /** The header's one menu, from ⋯ or the title: this tab's actions, the workspace's, then Close. */
-export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align }: Props) {
+export function MobileSessionHeaderMoreMenu({
+  controller,
+  tabs,
+  anchorRef,
+  align,
+  onShowTabs
+}: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const hostUpdateLine = useHostUpdateToast().message
@@ -133,6 +143,11 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null,
     controller.feedback.showToast
   )
+  const textSize = useMobileNativeChatTextSize()
+  const showsChat =
+    menuTab?.type === 'agent-session' ||
+    (menuTab?.type === 'terminal' &&
+      controller.nativeChat.nativeChatController.isTabChatView(menuTab.id))
   const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
   const wantsBrowserProfiles =
@@ -156,6 +171,17 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
       : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
+    ...(onShowTabs
+      ? [
+          {
+            id: 'tabs',
+            label: t('session.header.tabsAndFiles', 'Tabs and files'),
+            icon: PanelLeftOpen,
+            closeBeforePress: true,
+            onPress: onShowTabs
+          }
+        ]
+      : []),
     ...(showAgentSessionHistoryAction
       ? [
           {
@@ -306,7 +332,10 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.markdownActions.discardMarkdownLocalContent(tab)
-                : void controller.documentReaders.readFileTab(tab, true)
+                : void controller.documentReaders.readFileTab(tab, true, {
+                    // Offline, a remount would trade a playable preview for an error.
+                    refreshMedia: controller.connection.connState === 'connected'
+                  })
           }
         ]
       }
@@ -334,13 +363,14 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
         // A builder, so a closed menu scans no tabs on the header's renders.
         groups={() => [
           thread.rows,
-          [...tabRows(), ...workerActions],
+          [...tabRows(), ...(showsChat ? [textSize.action] : []), ...workerActions],
           workspace,
           menuTab ? closeActions(menuTab) : []
         ]}
         onClose={() => setHeaderMoreActionsTarget(null)}
       />
       {thread.sheets}
+      {textSize.sheet}
       {stopConfirm}
     </>
   )

@@ -68,6 +68,7 @@ export function MobileAutomationRunInstructions({
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: whole }}
+          aria-expanded={whole}
           onPress={() => setWhole(!whole)}
           style={({ pressed }) => [styles.showAll, pressed && pressedStyle]}
         >

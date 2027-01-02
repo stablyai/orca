@@ -5,6 +5,7 @@ import { parseJsonObject } from '../../parsing/session-json-object'
 import { asRecord } from '../../parsing/session-record-fields'
 import { decodeSessionMessage } from '../../transcripts/session-decoded-message'
 import type { HermesConversation } from './hermes-state-db-conversations'
+import { SQL_TOOL_ERROR } from './hermes-tool-error'
 import type { HermesSchema } from './hermes-state-db-schema'
 
 // Hermes marks JSON-encoded (multimodal) content with this prefix (hermes_state.py _CONTENT_JSON_PREFIX).
@@ -29,6 +30,7 @@ export type MessageIdentity = {
   compacted: number
   display_order: number | null
   message_uid: string | null
+  tool_call_id: string | null
   session_id: string
   /** A correction whose content repeats the turn's prompt; only its sidecar has these words. */
   sidecar_steer: string | null
@@ -49,9 +51,11 @@ export type MessageRow = {
   content: string | null
   content_truncated: number
   steer_text: string | null
+  typed_ask: string | null
   compressed_summary: number
   tool_calls: string | null
   tool_call_id: string | null
+  tool_error: number
   reasoning: string | null
   timestamp: number
 }
@@ -62,7 +66,7 @@ const SUMMARY_END =
   '\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
 const PRIOR_START = '[PRIOR CONTEXT — for reference only; not a new message]\n'
 const PRIOR_END = '\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n[CONTEXT '
-const REPLAY =
+export const REPLAY =
   '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]\n'
 const CONTINUE =
   'Continue from the compressed conversation context above. This marker exists because no human user turn was available.'
@@ -79,6 +83,13 @@ function summaryText(source: string): string {
 }
 
 const SUMMARY_TEXT = summaryText('m.content')
+
+/** Plain text without the handoff Hermes flagged in the row. Cut it only after this. */
+export function visibleTextSql(schema: HermesSchema): string {
+  return schema.messages.has('_compressed_summary')
+    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
+    : 'm.content'
+}
 
 function visibleSummaryClause(schema: HermesSchema): string {
   if (!schema.messages.has('_compressed_summary')) {
@@ -108,6 +119,7 @@ export function readMessageIdentities(
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
       ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'},
+      ${has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id'},
       ${steerColumn(schema, `CASE WHEN ${steerContentWords(schema)} IS NULL THEN ${steerSidecarWords(schema)} END`)} AS sidecar_steer
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
@@ -161,9 +173,9 @@ export function displayedMessages(
       ...(slot !== null ? [slot] : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
-    // Stores from before display identities: a carried copy keeps its role and timestamp.
+    // Stores from before display identities: a carried copy keeps its role, timestamp and call id.
     if (keys.length === 0) {
-      keys.push(`copy:${row.role}:${row.timestamp}`)
+      keys.push(`copy:${row.role}:${row.timestamp}:${row.tool_call_id ?? ''}`)
     }
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
@@ -254,20 +266,28 @@ function bodyColumns(
   const reasoning = ['reasoning_content', 'reasoning'].filter(has).map((column) => `m.${column}`)
   const reasoningColumn =
     reasoning.length > 1 ? `COALESCE(${reasoning.join(', ')})` : (reasoning[0] ?? 'NULL')
-  const text = has('_compressed_summary')
-    ? `CASE WHEN m._compressed_summary = 1 THEN ${SUMMARY_TEXT} ELSE m.content END`
-    : 'm.content'
+  const text = visibleTextSql(schema)
   const limited = (source: string) =>
     !full
       ? `CAST(substr(CAST(${source} AS BLOB), 1, ${PREVIEW_CONTENT_BYTES}) AS TEXT)`
       : textChars
         ? `substr(${source}, 1, ${textChars})`
         : source
+  // Only select the original prompt. An image-only turn has an empty string,
+  // which SQLite's byte-limited substr on an empty blob turns into NULL.
+  // Multimodal text is matched uncut, so its prompt must be too.
+  const typedAsk = "json_extract(m.display_metadata, '$.typed_ask')"
+  const ask = has('display_metadata')
+    ? `CASE WHEN m.role = 'user' AND json_valid(m.display_metadata)
+        THEN CASE WHEN json_type(m.display_metadata, '$.typed_ask') = 'text'
+          THEN coalesce(CASE WHEN ${MULTIMODAL_ARRAY} THEN ${typedAsk} ELSE ${limited(typedAsk)} END, '') END END`
+    : 'NULL'
   return [
     'm.id',
     'm.session_id',
     'm.role',
     'm.timestamp',
+    `${ask} AS typed_ask`,
     has('_compressed_summary')
       ? 'm._compressed_summary AS compressed_summary'
       : '0 AS compressed_summary',
@@ -278,9 +298,43 @@ function bodyColumns(
       ? '0 AS content_truncated'
       : `NOT (${MULTIMODAL_ARRAY}) AND length(CAST(${text} AS BLOB)) > ${PREVIEW_CONTENT_BYTES} AS content_truncated`,
     tools && has('tool_calls') ? 'm.tool_calls' : 'NULL AS tool_calls',
+    // Only the chat transcript, which cuts texts, shows failures; the scanner skips the parse.
+    `${textChars ? SQL_TOOL_ERROR : '0'} AS tool_error`,
     tools && has('tool_call_id') ? 'm.tool_call_id' : 'NULL AS tool_call_id',
     `${textChars && reasoning.length > 0 ? `substr(${reasoningColumn}, 1, ${textChars})` : reasoningColumn} AS reasoning`
   ].join(', ')
+}
+
+const SKILL_HEADER =
+  /^\[IMPORTANT: The user has invoked the "([^"\n]+)" skill, indicating they want you to follow its instructions\. The full skill content is loaded below\.\]\n\n/
+const SKILL_FOOTER =
+  ']\nResolve any relative paths in this skill (e.g. `scripts/foo.js`, `templates/config.yaml`) against that directory, then run them with the terminal tool using the absolute path.'
+// Only the exact blocks Hermes writes after the manual: it can also join a later prompt to this row.
+const SKILL_CONFIG_BLOCK =
+  /\n\n\[Skill config \(from [^\n]+[/\\]config\.yaml\):\n(?: {2}[^\n=]+ = [^\n]*\n)+\]/
+const SKILL_SETUP_NOTE_BLOCK =
+  /\n\n\[Skill setup note: (?:Required environment setup was skipped\. Continue loading the skill and explain any reduced functionality if it matters\.|Secure secret entry is not (?:supported over messaging|available)\. Load this skill in the local CLI to be prompted, or add the key to [^\n]+[/\\]\.env manually\.|Setup needed before using this skill: missing [^\n]+)\]/
+const SKILL_SUPPORTING_FILES_BLOCK =
+  /\n\n\[This skill has supporting files(?: \(paths relative to the skill directory above\))?:\]\n(?:- [^\n]+\n)+\nLoad any of these with skill_view\(name="[^"\n]+", file_path="<path>"\), or run scripts directly by absolute path \(e\.g\. `node [^\n]+[/\\]scripts\/foo\.js`\)\./
+const SKILL_INSTRUCTION_BLOCK =
+  /\n\nThe user has provided the following instruction alongside the skill invocation: (?<instruction>[^]*?)/
+const SKILL_RUNTIME_NOTE_BLOCK =
+  /\n\n\[Runtime note: Save the markdown plan with write_file to this exact relative path inside the active workspace\/backend cwd: \.hermes[/\\]plans[/\\][^\n]+\.md\]/
+const SKILL_TAIL = new RegExp(
+  `^(?:${SKILL_CONFIG_BLOCK.source})?(?:${SKILL_SETUP_NOTE_BLOCK.source})?(?:${SKILL_SUPPORTING_FILES_BLOCK.source})?(?:${SKILL_INSTRUCTION_BLOCK.source})?(?:${SKILL_RUNTIME_NOTE_BLOCK.source})?$`
+)
+
+// Hermes sends `/skill ask` as the whole manual with the ask last, past where a long row is cut.
+function readSkillCommand(db: SyncDatabase, row: MessageRow, name: string): string | null {
+  const tail = db
+    .prepare(
+      `WITH turn AS MATERIALIZED (
+         SELECT ${row.compressed_summary ? SUMMARY_TEXT : 'm.content'} AS value FROM messages m WHERE m.id = ?
+       ) SELECT substr(value, nullif(instr(value, ?), 0) + ?, ?) AS tail FROM turn`
+    )
+    .get(row.id, SKILL_FOOTER, SKILL_FOOTER.length, row.content?.length ?? 0)?.tail
+  const match = typeof tail === 'string' && SKILL_TAIL.exec(tail)
+  return match ? `/${name} ${match.groups?.instruction ?? ''}`.trimEnd() : row.content
 }
 
 const BODY_BATCH = 200
@@ -310,6 +364,7 @@ export function* readMessageBodies(
         if (steer) {
           // A user can quote a replay or continuation marker in the correction itself.
           body.content = steer
+          body.typed_ask = null
           yield body
           continue
         }
@@ -320,6 +375,10 @@ export function* readMessageBodies(
           body.content = body.content.slice(REPLAY.length)
         } else if (body.content?.startsWith(`${CONTINUE}\n`)) {
           body.content = body.content.slice(CONTINUE.length).replace(/^\n+/, '')
+        }
+        const skill = body.typed_ask === null && SKILL_HEADER.exec(body.content ?? '')
+        if (skill) {
+          body.content = readSkillCommand(db, body, skill[1])
         }
       }
       if (body) {
@@ -366,17 +425,81 @@ function withoutReplayHeader(parts: unknown[]): unknown[] {
   return parts.toSpliced(index, 1, ...(request ? [{ ...part, text: request }] : []))
 }
 
+// Hermes stamps the user's text before appending notes to an image turn.
+// Flattened rows interleave screenshot markers with the lines of the prompt.
+// A submit-time row may differ entirely from the stamp, which wins in that case.
+function imagePrompt(content: string, ask: string): string {
+  if (!content.includes('[screenshot')) {
+    return ask
+  }
+  const image = /^\[screenshot(?: detail=(?:low|high|auto))?\]$/
+  const lines = content.split('\n')
+  let end = 0
+  for (const line of ask ? ask.split('\n') : []) {
+    while (end < lines.length && lines[end] !== line && image.test(lines[end])) {
+      end++
+    }
+    if (lines[end++] !== line) {
+      return ask
+    }
+  }
+  while (end < lines.length && image.test(lines[end])) {
+    end++
+  }
+  return lines.slice(0, end).join('\n')
+}
+
+// In raw parts, keep images through the end of the prompt, even on an image-only turn.
+function imagePromptParts(parts: unknown[], ask: string): unknown {
+  let matched = 0
+  let end = 0
+  for (const part of parts) {
+    const record = asRecord(part)
+    if (record?.type === 'image_url') {
+      end++
+      continue
+    }
+    if (matched === ask.length) {
+      break
+    }
+    const text = typeof part === 'string' ? part : record?.text
+    if (typeof text !== 'string') {
+      return ask
+    }
+    if (text) {
+      const chunk = matched === 0 ? text : `\n${text}`
+      if (!ask.startsWith(chunk, matched)) {
+        return ask
+      }
+      matched += chunk.length
+    }
+    end++
+  }
+  return matched === ask.length ? parts.slice(0, end) : ask
+}
+
 export function decodedContent(row: MessageRow): unknown {
-  const { content } = row
+  const { content, typed_ask: ask } = row
   if (!content?.startsWith(CONTENT_JSON_PREFIX)) {
-    return content
+    if (ask === null || !content) {
+      return ask ?? content
+    }
+    // A flattened compaction carrier adds a newline before the first original part.
+    // An audio-only turn has an empty stamp and no image, so keep its stored text.
+    return (
+      imagePrompt(row.compressed_summary ? content.replace(/^\n/, '') : content, ask) || content
+    )
   }
   try {
     const parts: unknown = JSON.parse(content.slice(CONTENT_JSON_PREFIX.length))
-    return Array.isArray(parts) ? displayedParts(row, parts) : parts
+    if (!Array.isArray(parts)) {
+      return ask ?? parts
+    }
+    const shown = displayedParts(row, parts)
+    return ask === null ? shown : imagePromptParts(shown, ask)
   } catch {
     // A cut multimodal preview is not JSON any more; it has no text to show.
-    return row.content_truncated ? null : content
+    return ask ?? (row.content_truncated ? null : content)
   }
 }
 

@@ -2,9 +2,10 @@ import type { FileHandle } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import type { DownloadDestinationVersion } from '../../filesystem/downloads/filesystem-download-promotion'
+import type { IpcHandleListener } from '../lazy-ipc-group'
 import type { SenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 
-export type DownloadSession = {
+type DownloadSession = {
   destinationPath: string
   tempPath: string
   destinationVersion: DownloadDestinationVersion | null
@@ -27,6 +28,8 @@ export type FilesystemHandlerContext = DownloadSessionContext & {
   beforeEditorSave?: (path: string) => Promise<((saved: string) => void) | null>
   /** Moves an authorized local path to the OS trash; Electron main uses `shell.trashItem`, backend uses `runtime-ipc.host`. */
   trashItem?: (path: string) => Promise<void>
+  /** Whether an invoke came from a window's own document; Electron main and the backend tell it apart differently. */
+  isHostWindowDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
   listFilesCancellations: SenderScopedRequestCancellations
   gitStatusCancellations: SenderScopedRequestCancellations
@@ -73,7 +76,7 @@ export function createFilesystemHandlerContext(
   commitMessageAgentEnv: CommitMessageAgentEnvironmentResolvers | undefined,
   listFilesCancellations: SenderScopedRequestCancellations,
   gitStatusCancellations: SenderScopedRequestCancellations
-): FilesystemHandlerContext {
+): Omit<FilesystemHandlerContext, 'isHostWindowDocument'> {
   return {
     store,
     commitMessageAgentEnv,

@@ -14,11 +14,11 @@ function handleCombinedDiffExternalFileChange(event: Event): void {
   const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
   if (detail?.relativePath && !detail.documentPath) {
     // Inactive tabs are unmounted; invalidate their cached bodies before a remount can replay stale content.
-    forgetCombinedDiffViewsShowingPath(detail.relativePath)
+    forgetCombinedDiffViewsShowingPath(detail)
   }
 }
 
-export function disposeCombinedDiffViewMemory(): void {
+function disposeCombinedDiffViewMemory(): void {
   if (typeof window !== 'undefined') {
     window.removeEventListener(
       ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,

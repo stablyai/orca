@@ -12,6 +12,7 @@ import { composeWorktreeId } from '#shared/worktree/id'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { WorktreePreflightRefusal } from '#shared/worktree/removal/removal'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
   worktreeRemovalTargetHost,
@@ -73,12 +74,15 @@ async function previewRuntimeNestedWorktreeRemoval(
   const [
     { repoPath, route, worktrees },
     { getNestedWorktreeRemovalPlan },
-    { resolveWorktreeRemovalHome }
+    { resolveWorktreeRemovalHome },
+    { assertNoOtherProjectInsideWorktree }
   ] = await Promise.all([
     listRuntimeRemovalWorktrees(store, target, hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan'),
-    import('../../../workspaces/removal/worktree-removal-execution-host-route')
+    import('../../../workspaces/removal/worktree-removal-execution-host-route'),
+    import('../../../workspaces/removal/other-project-inside-worktree')
   ])
+  await assertNoOtherProjectInsideWorktree(store, target.repoId, target.path)
   return getNestedWorktreeRemovalPlan({
     repoPath,
     worktreePath: target.path,
@@ -115,24 +119,26 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     child: GitWorktreeInfo,
     checkoutGuard?: AcceptedCheckoutGuard
   ) => Promise<RemoveWorktreeResult>
-  removeTarget: () => Promise<RemoveWorktreeResult & { warning?: string }>
+  removeTarget: (reviewed?: GitWorktreeInfo) => Promise<RemoveWorktreeResult & { warning?: string }>
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   if (!args.force) {
     throw new Error('Deleting nested worktrees requires an explicit confirmation.')
   }
   await args.target.checkoutGuard?.verify()
   const [
-    plan,
+    listed,
     {
       assertNestedWorktreeRemovalApproval,
       removeNestedWorktreePlanChildren,
-      withNestedBranchContext
+      withNestedBranchContext,
+      withReviewedCheckoutIds
     }
   ] = await Promise.all([
     previewRuntimeNestedWorktreeRemoval(args.store, args.target, args.hostId),
     import('../../../workspaces/removal/nested-worktree-removal-plan')
   ])
-  assertNestedWorktreeRemovalApproval(plan, args.approved)
+  assertNestedWorktreeRemovalApproval(listed, args.approved)
+  const plan = withReviewedCheckoutIds(listed, args.approved)
   const repo = args.hostId
     ? undefined
     : args.target.owner?.kind === 'resolved'
@@ -175,10 +181,15 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
     if (parentCheckout) {
       await assertRuntimeCheckoutUnchanged(args.store, args.target, args.hostId, parentCheckout)
     }
-    const result = await args.removeTarget()
+    const result = await args.removeTarget(parentCheckout)
     return { ...result, ...children }
   } catch (error) {
-    throw withNestedBranchContext(error, children)
+    // The parent's preflight says nothing about children already removed.
+    const failure =
+      plan.length > 1 && error instanceof WorktreePreflightRefusal
+        ? new Error(error.message, { cause: error })
+        : error
+    throw withNestedBranchContext(failure, children)
   }
 }
 
@@ -247,6 +258,7 @@ export class RuntimeNestedWorktreeRemoval {
       removeChild: (worktreeId, child, checkoutGuard) =>
         this.host.removeManagedWorktree(`id:${worktreeId}`, {
           ...removalOptions,
+          shownCheckoutId: child.checkoutId,
           resolvedTarget: {
             ...worktreeRemovalTargetFromKnownCheckout(
               store,
@@ -258,8 +270,12 @@ export class RuntimeNestedWorktreeRemoval {
           },
           waitForBackgroundRemoval: true
         }),
-      removeTarget: () =>
-        this.host.removeManagedWorktree(worktreeSelector, { ...options, resolvedTarget: target })
+      removeTarget: (reviewed) =>
+        this.host.removeManagedWorktree(worktreeSelector, {
+          ...options,
+          shownCheckoutId: reviewed?.checkoutId,
+          resolvedTarget: target
+        })
     })
   }
 }

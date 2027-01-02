@@ -4,6 +4,7 @@ import { FIXTURE_REPO, seedWorkspaces } from '@/components/sidebar/worktree-card
 import { Toaster } from '@/components/ui/sonner'
 import { cn } from '@/lib/class-names'
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
+import { NativeChatMarkdownImageOwnerContext } from '@/components/native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import {
   NativeChatLinkPeekContext,
@@ -114,3 +115,21 @@ export const loaded = fixture(MERGED)
 export const missing = fixture(11854)
 export const loading = fixture(LOADING)
 export const fork = fixture(11854, true)
+
+const DIAGRAM = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+
+export const replyLinks = defineFixture({
+  width: 560,
+  render: () => (
+    <NativeChatLinkPeekContext value={FORK_PEEK}>
+      <NativeChatMarkdownImageOwnerContext
+        value={{ fileLinkContext: null, runtimeContext: null, isVisible: true, sessionId: 'reply' }}
+      >
+        <NativeChatMarkdown
+          variant="document"
+          content={`See #123 and [**bold** and plain](https://example.com/docs).\n\n[![Diagram](${DIAGRAM})](https://example.com/build)`}
+        />
+      </NativeChatMarkdownImageOwnerContext>
+    </NativeChatLinkPeekContext>
+  )
+})

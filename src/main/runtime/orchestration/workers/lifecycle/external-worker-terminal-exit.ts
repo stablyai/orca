@@ -9,6 +9,8 @@ import {
 /** What the runtime observed of one terminal's end. */
 export type TerminalExitFacts = {
   paneRespawning?: boolean
+  /** Its terminal host died under a running app, and nothing starts the pane again by itself. */
+  hostCrashed?: boolean
   replacedWithResume?: boolean
   processDeathCertified?: boolean
   /** Asleep, restarting or lost with its host: the pane can run its agent again. */

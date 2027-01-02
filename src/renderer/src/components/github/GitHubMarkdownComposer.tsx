@@ -101,7 +101,6 @@ function GitHubRichMarkdownComposer({
   const disabledRef = useRef(disabled)
   const isEditingLinkRef = useRef(false)
   const mirroredMarkdownFocusRef = useRef(false)
-  const imageInputOpenRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.richMarkdownSpellcheckEnabled ?? true
@@ -125,18 +124,17 @@ function GitHubRichMarkdownComposer({
     imageInputOpen,
     imageInputRef,
     openImagePicker,
+    closeImagePicker,
     setImageUrl,
-    setImageInputOpen,
     insertImageUrl
-  } = useImageInput(editorRef, disabledRef, () => setActiveTab('write'))
+  } = useImageInput(rootRef, editorRef, disabledRef, () => setActiveTab('write'))
 
   useLayoutEffect(() => {
     onChangeRef.current = onChange
     onSubmitShortcutRef.current = onSubmitShortcut
     disabledRef.current = disabled
     isEditingLinkRef.current = isEditingLink
-    imageInputOpenRef.current = imageInputOpen
-  }, [disabled, imageInputOpen, isEditingLink, onChange, onSubmitShortcut])
+  }, [disabled, isEditingLink, onChange, onSubmitShortcut])
 
   const extensions = useMemo(
     () => [
@@ -219,12 +217,6 @@ function GitHubRichMarkdownComposer({
           openLinkEditor()
           return true
         }
-        if (event.key === 'Escape' && imageInputOpenRef.current) {
-          event.preventDefault()
-          event.stopPropagation()
-          setImageInputOpen(false)
-          return true
-        }
         return false
       }
     }),
@@ -238,8 +230,7 @@ function GitHubRichMarkdownComposer({
       markdownPaste,
       minHeightClassName,
       openLinkEditor,
-      richMarkdownSpellcheckEnabled,
-      setImageInputOpen
+      richMarkdownSpellcheckEnabled
     ]
   )
 
@@ -328,7 +319,7 @@ function GitHubRichMarkdownComposer({
       imageUrl={imageUrl}
       imageInputRef={imageInputRef}
       setImageUrl={setImageUrl}
-      setImageInputOpen={setImageInputOpen}
+      onClose={closeImagePicker}
       insertImageUrl={insertImageUrl}
       disabled={disabled}
     />
