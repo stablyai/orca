@@ -376,7 +376,14 @@ export async function createWorktreeSharedPaths(
     .linkedDirectories
 }
 
-export type RemovedWorktreeLink = { path: string; linkText: string; toDirectory: boolean }
+export type RemovedWorktreeLink = {
+  worktreePath: string
+  /** Where the worktree really was before the unlink, so a later swap cannot move the boundary. */
+  canonicalWorktreeRoot: string
+  relativePath: string
+  linkText: string
+  toDirectory: boolean
+}
 
 /** Unlinks configured symlinks before Git removal, so they do not look untracked; regular files stay. */
 export async function removeWorktreeLinkedPaths(
@@ -412,7 +419,13 @@ export async function removeWorktreeLinkedPaths(
           () => false
         )
         await unlink(target)
-        removed.push({ path: target, linkText, toDirectory })
+        removed.push({
+          worktreePath,
+          canonicalWorktreeRoot,
+          relativePath: safePath.rel,
+          linkText,
+          toDirectory
+        })
       }
     } catch (error) {
       if (!isFileMissing(error)) {
@@ -423,17 +436,29 @@ export async function removeWorktreeLinkedPaths(
   return removed
 }
 
-/** Puts back links a refused removal took out; a path that is in use again stays as it is. */
+/** Puts back links a refused removal took out, never outside the worktree; a path that is in use again stays as it is. */
 export async function restoreWorktreeLinkedPaths(
   removed: readonly RemovedWorktreeLink[]
 ): Promise<void> {
   // Removal order is child first, so a parent that is itself a link must come back before it.
-  for (const { path, linkText, toDirectory } of removed.toReversed()) {
+  for (const link of removed.toReversed()) {
+    const { worktreePath, canonicalWorktreeRoot, relativePath, linkText, toDirectory } = link
+    const target = resolve(worktreePath, relativePath)
     try {
-      await symlinkWorktreePath(linkText, path, toDirectory, process.platform)
+      if (
+        (await resolveContainedTargetParent(worktreePath, canonicalWorktreeRoot, relativePath, {
+          createMissing: true
+        })) === null
+      ) {
+        console.warn(
+          `[worktree-symlinks] Not restoring "${relativePath}": parent resolves outside worktree`
+        )
+        continue
+      }
+      await symlinkWorktreePath(linkText, target, toDirectory, process.platform)
     } catch (error) {
       if (!hasErrorCode(error, 'EEXIST')) {
-        console.error(`[worktree-symlinks] Failed to restore "${path}":`, error)
+        console.error(`[worktree-symlinks] Failed to restore "${target}":`, error)
       }
     }
   }

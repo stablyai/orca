@@ -6,6 +6,7 @@ import {
   lstatSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
   symlinkSync,
   existsSync
@@ -18,7 +19,8 @@ import {
   createWorktreeCopiedPaths,
   createWorktreeLinkedPaths,
   createWorktreeSharedPaths,
-  removeWorktreeLinkedPaths
+  removeWorktreeLinkedPaths,
+  restoreWorktreeLinkedPaths
 } from './worktree-symlinks'
 
 const posixIt = process.platform === 'win32' ? it.skip : it
@@ -165,6 +167,62 @@ describe('removeWorktreeLinkedPaths', () => {
 
     expect(existsSync(join(worktree, '.env'))).toBe(false)
     expect(statSync(join(primary, '.env')).isFile()).toBe(true)
+  })
+
+  it('restores a link whose parent is itself a restored link', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    mkdirSync(join(primary, 'cache'))
+    mkdirSync(join(worktree, 'real'))
+    symlinkSync(join(worktree, 'real'), join(worktree, 'config'), linkType)
+    symlinkSync(join(primary, 'cache'), join(worktree, 'config', 'cache'), linkType)
+
+    const removed = await removeWorktreeLinkedPaths(worktree, ['config/cache', 'config'])
+    expect(readdirSync(worktree)).toEqual(['real'])
+    expect(readdirSync(join(worktree, 'real'))).toEqual([])
+    await restoreWorktreeLinkedPaths(removed)
+
+    expect(lstatSync(join(worktree, 'config')).isSymbolicLink()).toBe(true)
+    expect(lstatSync(join(worktree, 'real', 'cache')).isSymbolicLink()).toBe(true)
+  })
+
+  it('restores nothing through a parent folder swapped for a link to the outside', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    const outside = join(root, 'outside')
+    mkdirSync(outside)
+    mkdirSync(join(primary, 'shared'))
+    mkdirSync(join(worktree, 'packages', 'app'), { recursive: true })
+    const links = ['shared', 'packages/app/shared']
+    for (const link of links) {
+      symlinkSync(join(primary, 'shared'), join(worktree, link), linkType)
+    }
+
+    const removed = await removeWorktreeLinkedPaths(worktree, links)
+    renameSync(join(worktree, 'packages'), join(root, 'packages-before'))
+    symlinkSync(outside, join(worktree, 'packages'), linkType)
+    await restoreWorktreeLinkedPaths(removed)
+
+    expect(readdirSync(outside)).toEqual([])
+    expect(lstatSync(join(worktree, 'shared')).isSymbolicLink()).toBe(true)
+  })
+
+  it('restores nothing when the worktree folder was moved and replaced by a link', async () => {
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+    const moved = join(root, 'moved')
+    mkdirSync(join(primary, 'shared'))
+    mkdirSync(join(worktree, 'packages'))
+    const links = ['shared', 'packages/shared']
+    for (const link of links) {
+      symlinkSync(join(primary, 'shared'), join(worktree, link), linkType)
+    }
+
+    const removed = await removeWorktreeLinkedPaths(worktree, links)
+    expect(removed).toHaveLength(2)
+    renameSync(worktree, moved)
+    symlinkSync(moved, worktree, linkType)
+    await restoreWorktreeLinkedPaths(removed)
+
+    expect(readdirSync(moved)).toEqual(['packages'])
+    expect(readdirSync(join(moved, 'packages'))).toEqual([])
   })
 
   it('rejects unsafe paths without touching the filesystem', async () => {

@@ -28,7 +28,7 @@ type ResolveContainedTargetParentOptions = {
 }
 
 /**
- * Verifies every existing parent segment of `relativePath` resolves inside `canonicalRoot`,
+ * Verifies `rootPath` and every existing parent segment of `relativePath` resolve inside `canonicalRoot`,
  * allowing internal symlinks while blocking symlinks/junctions that escape the worktree or dangle.
  * With `createMissing`, null still means blocked; a folder that can't be read or created throws.
  */
@@ -40,9 +40,6 @@ export async function resolveContainedTargetParent(
 ): Promise<string | null> {
   const segments = relativePath.split(sep === '\\' ? /[/\\]+/ : /\/+/).filter(Boolean)
   const parentSegments = segments.slice(0, -1)
-  if (parentSegments.length === 0) {
-    return canonicalRoot
-  }
 
   let current = resolve(rootPath)
   let deepestExisting = current
