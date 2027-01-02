@@ -81,7 +81,7 @@ export async function recoverRememberedWrite(
   clientWriteId: string
 ): Promise<RememberedReply | null> {
   for (let asks = 0; asks < MAX_ASKS; asks += 1) {
-    if (!(await waitForRpcClientReconnected(host, reconnectWaitMs))) {
+    if (!(await waitForRpcClientReconnected(host, reconnectWaitMs, options?.signal))) {
       return null
     }
     try {

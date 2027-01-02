@@ -81,12 +81,14 @@ export const JIRA_METHODS = [
     params: Connect,
     handler: async (params, context) => {
       assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraConnect({
-        siteUrl: params.siteUrl.trim(),
-        email: params.email?.trim() ?? '',
-        apiToken: params.apiToken.trim(),
-        authType: params.authType
-      })
+      return rememberClientWrite('jira.connect', params.clientWriteId, context, async () =>
+        context.runtime.jiraConnect({
+          siteUrl: params.siteUrl.trim(),
+          email: params.email?.trim() ?? '',
+          apiToken: params.apiToken.trim(),
+          authType: params.authType
+        })
+      )
     }
   }),
   defineMethod({

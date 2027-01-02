@@ -26,7 +26,8 @@ export const Connect = lazyZodSchema(() =>
     // Self-hosted PAT auth needs no email; connect() enforces it for Cloud.
     email: OptionalPlainString,
     apiToken: requiredString('API token is required'),
-    authType: z.enum(['cloud', 'server']).optional()
+    authType: z.enum(['cloud', 'server']).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

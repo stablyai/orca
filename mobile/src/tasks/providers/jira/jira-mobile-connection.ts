@@ -7,6 +7,7 @@ import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { TrackerAccountBinding } from '../../task-list/tracker-account-host'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { recoverRememberedWrite } from '../../../transport/rpc/remembered-write'
 import {
   JiraConnectRefusedError,
   jiraAccountConnect,
@@ -166,12 +167,36 @@ export function jiraSiteLabel(site: JiraSite): string {
 /** `moved`: Tasks now uses another computer. `unavailable`: nothing was updated. */
 export type JiraRefreshOutcome = 'refreshed' | 'moved' | 'unavailable'
 
+export type JiraAccountArgs = JiraLogin & { apiToken: string; clientWriteId?: string }
+
+type JiraSaveOutcome = void | { kind: 'saved-refresh-failed'; target: RpcClient }
+
 export async function saveJiraAccount(
   target: RpcClient,
-  args: { siteUrl: string; email: string; apiToken: string },
+  args: JiraAccountArgs,
   refresh: () => Promise<void>
-): Promise<void | { kind: 'saved-refresh-failed'; target: RpcClient }> {
+): Promise<JiraSaveOutcome> {
   const reply = await jiraAccountConnect.request(target, { ...args, authType: 'cloud' })
+  return finishJiraSave(target, reply, refresh)
+}
+
+/** How a sign-in whose answer was lost ended; null when the computer cannot say. */
+export async function recoverJiraAccount(
+  client: RpcClient,
+  clientWriteId: string,
+  signal: AbortSignal,
+  refresh: () => Promise<unknown>
+): Promise<JiraSaveOutcome | null> {
+  const write = { method: jiraAccountConnect.operation.method, options: { signal } }
+  const answer = await recoverRememberedWrite(client, write, clientWriteId)
+  return answer && !signal.aborted ? finishJiraSave(client, answer.reply, refresh) : null
+}
+
+async function finishJiraSave(
+  target: RpcClient,
+  reply: RpcResponse,
+  refresh: () => Promise<unknown>
+): Promise<JiraSaveOutcome> {
   if (!reply.ok && reply.error.code === 'forbidden') {
     throw new JiraConnectRefusedError()
   }

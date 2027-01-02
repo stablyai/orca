@@ -7,6 +7,12 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '#shared/work-items/task-source-runtime-capabilities'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
+import {
+  readClientWriteAnswer,
+  rememberClientWrite
+} from '../../../../../src/main/runtime/rpc/methods/client-writes/client-write-answers'
+import { LogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import { MOBILE_TASKS_CAPABILITY } from '../../screen-state/mobile-tasks-capability'
 import { useMobileTasksClientSettingsActions } from '../../screen-state/use-mobile-tasks-client-settings-actions'
@@ -90,15 +96,26 @@ type JiraStatus = {
   held?: Promise<unknown>
 }
 
+function writeIdOf(params: unknown): string | undefined {
+  return typeof params === 'object' && params !== null && 'clientWriteId' in params
+    ? String(params.clientWriteId)
+    : undefined
+}
+
 function syntheticDesktop(state: {
   trackerAccountHost: string
   offline?: boolean
   jira?: JiraStatus
+  /** What the phone gets back. */
   connect?: () => unknown
+  /** What the computer does and remembers, whatever the phone gets back. */
+  write?: () => Promise<unknown>
+  asks?: number
 }) {
+  const host = { runtime: state, pairedDeviceId: 'phone' }
   const sent: { method: string; executionHost: unknown }[] = []
   const client: RpcClient = {
-    sendRequest: vi.fn(async (method: string, _params?: unknown, options?: unknown) => {
+    sendRequest: vi.fn(async (method: string, params?: unknown, options?: unknown) => {
       const envelope =
         typeof options === 'object' && options !== null && 'envelope' in options
           ? options.envelope
@@ -127,8 +144,18 @@ function syntheticDesktop(state: {
       if (method === 'status.get') {
         return reply({ capabilities: route.hostCapabilities })
       }
-      if (method === 'jira.connect' && state.connect) {
-        return reply(await state.connect())
+      if (method === 'jira.connect') {
+        if (state.write) {
+          void rememberClientWrite(method, writeIdOf(params), host, state.write)
+        }
+        return reply(state.connect ? await state.connect() : { ok: true })
+      }
+      if (method === 'clientWrite.answer') {
+        state.asks = (state.asks ?? 0) + 1
+        const answer = readClientWriteAnswer('jira.connect', writeIdOf(params) ?? '', host)
+        return answer
+          ? reply(await answer)
+          : { id: 'rpc-1', ok: false, error: { code: RETRY_NOT_REPLAYABLE_CODE, message: '' } }
       }
       return reply({ ok: true })
     }),
@@ -421,7 +448,38 @@ async function openFormFromRefusedA(draft = C_DRAFT) {
 const loseAnswer = () => {
   throw markRpcDeliveryUnknown(new Error('Connection lost'))
 }
+const loseToPathMove = () => {
+  throw new LogicalClientCutoverError()
+}
 const CLOSED: string[] = []
+
+function errorLine(): string | undefined {
+  return tree!.root.findAll(
+    (node) => String(node.type) === 'SettingsNote' && node.props.error === true
+  )[0]?.props.children
+}
+
+/** C's sign-in, still running on the computer after the phone lost its answer. */
+async function loseRunningSignIn(how: 'path move' | 'drop') {
+  const form = await openFormFromRefusedA()
+  const write = Promise.withResolvers<unknown>()
+  form.desktop.write = () => write.promise
+  form.desktop.connect = how === 'drop' ? loseAnswer : loseToPathMove
+  await form.submit()
+  if (how === 'drop') {
+    await form.replaceConnection()
+  }
+  expect(form.shown()).toEqual({ draft: C_DRAFT, site: 'a' })
+  return {
+    ...form,
+    save: () =>
+      settle(() => {
+        form.desktop.jira = { sites: [REFUSED_A, B, C], selectedSiteId: 'c' }
+        write.resolve({ ok: true })
+      }),
+    refuse: (error: string) => settle(() => write.resolve({ ok: false, error }))
+  }
+}
 
 describe('an open Connect Jira form keeps the typed token and picked site', () => {
   it('through reconnects and a Tasks retry, until Cancel', async () => {
@@ -609,5 +667,59 @@ describe('Connect Jira closes on the site just signed in', () => {
     await settle(() => savedNotice()?.onConfirm())
     expect(savedNotice()).toBeUndefined()
     expect(form.shown()).toEqual({ draft: CLOSED, site: 'b' })
+  })
+})
+
+describe('a sign-in the computer finishes after the phone lost its answer', () => {
+  it.each(['path move', 'drop'] as const)('closes the form once saved, after a %s', async (how) => {
+    const form = await loseRunningSignIn(how)
+    await form.save()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'c' })
+    expect(savedNotice()).toBeUndefined()
+  })
+
+  it.each(['path move', 'drop'] as const)('shows why it was refused, after a %s', async (how) => {
+    const form = await loseRunningSignIn(how)
+    await form.refuse('Jira rejected the credential.')
+    expect(form.shown()).toEqual({ draft: C_DRAFT, site: 'a' })
+    expect(errorLine()).toBe('Jira rejected the credential.')
+  })
+
+  it('offers the usual check when it was saved but Jira could not be read', async () => {
+    const form = await loseRunningSignIn('path move')
+    form.desktop.offline = true
+    await form.save()
+    expect(savedNotice()?.message).toBe("Couldn't refresh Jira yet.")
+    form.desktop.offline = false
+    await settle(() => savedNotice()?.onConfirm())
+    expect(savedNotice()).toBeUndefined()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'c' })
+  })
+
+  it('ignores a late success after an edit', async () => {
+    const form = await loseRunningSignIn('path move')
+    expect(form.desktop.asks).toBe(1)
+    const typed = C_DRAFT.with(1, 'other@acme.com')
+    fillDraft(tree!, typed)
+    await form.save()
+    expect(form.shown()).toEqual({ draft: typed, site: 'a' })
+  })
+
+  it('changes nothing when the computer does not know it', async () => {
+    const form = await openFormFromRefusedA()
+    form.desktop.connect = loseToPathMove
+    await form.submit()
+    expect(form.desktop.asks).toBe(1)
+    expect(form.shown()).toEqual({ draft: C_DRAFT, site: 'a' })
+    expect(errorLine()).toBe("Couldn't reach your computer. Try again.")
+  })
+
+  it('is the only one asked about', async () => {
+    const form = await openFormFromRefusedA()
+    form.desktop.write = async () => ({ ok: true })
+    await form.reconnect()
+    await form.submit()
+    await form.reconnect()
+    expect(form.desktop.asks).toBeUndefined()
   })
 })

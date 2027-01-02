@@ -3,6 +3,7 @@ import {
   saveJiraAccount,
   readJiraConnection,
   reconcileJiraConnection,
+  type JiraAccountArgs,
   type JiraRefreshOutcome
 } from '../providers/jira/jira-mobile-connection'
 import {
@@ -112,10 +113,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
 
   // Throws the host's message (bad token, bad site URL) for the setup sheet to show.
   const connectJiraAccount = useCallback(
-    async (
-      args: { siteUrl: string; email: string; apiToken: string },
-      onSaved?: (activeConnection: boolean) => void
-    ) => {
+    async (args: JiraAccountArgs, onSaved?: (activeConnection: boolean) => void) => {
       if (!client || connState !== 'connected') {
         throw new Error('Not connected to this host')
       }
