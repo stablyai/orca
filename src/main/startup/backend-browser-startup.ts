@@ -168,7 +168,8 @@ export function startBackendBrowserStartup(
         allowUnreadKeychain: false,
         routeMaintenance: await routeMaintenance,
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
-        listLocalSshTargetIds: () => browserSshTargetIds()
+        listLocalSshTargetIds: () => browserSshTargetIds(),
+        sweepMissingLocalSshProfiles: true
       })
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
