@@ -6,6 +6,7 @@ import {
   AGENT_ROW_TITLE_BESIDE_MODEL_CHIP
 } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
+import { SessionDraftIndicator } from '@/components/agent/status/SessionDraftIndicator'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
@@ -147,6 +148,7 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
+  hasDraft?: boolean
   elsewhereLabel?: string | null
   /** Unified sidebar only. */
   onArchive?: (paneKey: string) => void
@@ -171,6 +173,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   hideIdentityIcon = false,
   cacheTimerActive = true,
   isUnvisited = false,
+  hasDraft = false,
   elsewhereLabel,
   onArchive,
   archiveRunning
@@ -384,6 +387,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           )}
         </>
       )}
+      {hasDraft && <SessionDraftIndicator />}
       {hasChildDisclosure ? (
         <DashboardAgentChildDisclosure
           childAgentCount={childAgentCount}
@@ -404,7 +408,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
       draggable={false}
       className={cn(
         // Why: a 1em line box lets truncate's overflow clip crop the top of CJK glyphs; 15px leaves ink headroom inside the 24px row.
-        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-3.75',
+        '@container compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-3.75',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',

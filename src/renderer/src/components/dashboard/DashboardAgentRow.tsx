@@ -12,6 +12,7 @@ import {
   agentStateProgressLabel,
   type AgentDotState
 } from '@/components/agent/status/AgentStateDot'
+import { SessionDraftIndicator } from '@/components/agent/status/SessionDraftIndicator'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -115,6 +116,7 @@ type Props = {
   now: number
   /** Why: bold prompt rides on the card's unvisited signal (shared with the workspace name), not per-agent state. */
   isUnvisited?: boolean
+  hasDraft?: boolean
   elsewhereLabel?: string | null
   /** Why: inline variant passes 'sm' so the dot isn't mistaken for the adjacent ~12px agent icon. */
   stateDotSize?: 'sm' | 'md'
@@ -146,6 +148,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   onActivate,
   now,
   isUnvisited = false,
+  hasDraft = false,
   elsewhereLabel,
   stateDotSize = 'md',
   hideIdentityIcon = false,
@@ -364,7 +367,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
           <span className="absolute left-0 top-[0.7rem] w-1.5 border-t-[1.5px] border-muted-foreground/45 dark:border-muted-foreground/35" />
         </span>
       ) : null}
-      <div className="flex items-center gap-1.5">
+      <div className="@container flex items-center gap-1.5">
         {/* Why: state dot sits in the leading gutter so the eye can scan one column for row state. */}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -419,6 +422,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
             {childCountBadge}
           </>
         )}
+        {hasDraft && <SessionDraftIndicator />}
         <DashboardAgentRowTrailingControls
           paneKey={agent.paneKey}
           relativeTimestamp={relativeTimestamp}

@@ -28,6 +28,7 @@ import {
 } from './use-worktree-agent-send-targets'
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
+import { useNativeChatSessionHasDraft } from '@/components/native-chat/drafts/use-native-chat-session-has-draft'
 import { useAgentElsewhereLabel } from '../../use-agent-elsewhere-label'
 import { closeAgentRow } from './close-agent-row'
 import { useBotForChatTab } from '@/lib/bots/workspaces/bot-workspace'
@@ -326,6 +327,11 @@ const AgentBranch = React.memo(function AgentBranch({
     )
   )
   const acknowledgedAt = useAppStoreEntry('acknowledgedAgentsByPaneKey', paneKey) ?? 0
+  const hasDraft = useNativeChatSessionHasDraft(
+    paneKey,
+    timerActive && row !== undefined && row.rowSource !== 'subagent' && !(root && context.threads),
+    row?.entry.observation?.origin === 'title'
+  )
   const archive = useRowArchive(paneKey, Boolean(row?.entry.orchestration))
   // A sub-agent's row speaks for its parent's session.
   const elsewhereLabel = useAgentElsewhereLabel(
@@ -404,6 +410,7 @@ const AgentBranch = React.memo(function AgentBranch({
       ) : compact ? (
         <CompactAgentRow
           {...common}
+          hasDraft={hasDraft}
           parentConversationDescription={parentConversationDescription}
           cacheTimerActive={timerActive}
           onArchive={archive.onArchive}
@@ -412,6 +419,7 @@ const AgentBranch = React.memo(function AgentBranch({
       ) : (
         <DashboardAgentRow
           {...common}
+          hasDraft={hasDraft}
           now={context.now}
           onDismiss={archive.onArchive ?? context.onDismiss}
           dismissAs={
