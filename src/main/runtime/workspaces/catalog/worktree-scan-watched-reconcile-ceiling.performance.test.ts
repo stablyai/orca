@@ -13,7 +13,6 @@ import {
   notifyFullWindowOpened,
   setFullWindowLiveChecker
 } from '../../../host/full-window-broadcast-port'
-import type { WorktreeBaseSubscription } from '../../../workspaces/watchers/base-directory/worktree-base-directory-poller'
 
 type WatcherCallback = (
   error: Error | null,
@@ -79,7 +78,7 @@ import { RepoWorktreeScans } from './repo-worktree-scans'
 import { setWorktreeAdminWatchCoverageTokenProvider } from './worktree-scan-admin-budget'
 
 let tempDirs: string[] = []
-let activeSubs: WorktreeBaseSubscription[] = []
+let trackedWatches: ActiveWatch[] = []
 
 function makeGitRepoFixture(
   name: string,
@@ -180,6 +179,48 @@ function makeOversizedRepoFixture(name: string, prefix: string, head: string) {
   return { root, repoDir, commonDir, repo, rows: makeOversizedRows(repoDir, root, prefix, head) }
 }
 
+function createScans(store: Store & RuntimeStore): RepoWorktreeScans {
+  return new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
+}
+
+function makeRepoWatchConfig(repoId: string) {
+  return { repoId, repoName: repoId, nestWorkspaces: false }
+}
+
+function enableLiveWatchCoverage(isWindowOpen: () => boolean = () => true): void {
+  setFullWindowLiveChecker(isWindowOpen)
+  setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+}
+
+function mockScanCounters(options: {
+  desktop?: () => GitWorktreeInfo[]
+  runtime?: () => GitWorktreeInfo[]
+}): { desktop: number; runtime: number } {
+  const counts = { desktop: 0, runtime: 0 }
+  if (options.desktop) {
+    const getDesktop = options.desktop
+    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
+      counts.desktop += 1
+      return getDesktop()
+    })
+  }
+  if (options.runtime) {
+    const getRuntime = options.runtime
+    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
+      counts.runtime += 1
+      return { ok: true, worktrees: getRuntime() }
+    })
+  }
+  return counts
+}
+
+function emitWatchPaths(
+  watch: ActiveWatch,
+  events: { type: 'create' | 'update' | 'delete'; path: string }[]
+): void {
+  handleLocalWatchEvents(watch, null, events, () => [watch])
+}
+
 function makeGitCommonWatch(
   commonDir: string,
   repoIds: readonly string[],
@@ -188,13 +229,11 @@ function makeGitCommonWatch(
     isNativeLive: () => true
   }
 ): ActiveWatch {
-  return {
+  const watch: ActiveWatch = {
     key: `git-common:${commonDir}`,
     kind: 'git-common',
     path: commonDir,
-    repos: new Map(
-      repoIds.map((repoId) => [repoId, { repoId, repoName: repoId, nestWorkspaces: false }])
-    ),
+    repos: new Map(repoIds.map((repoId) => [repoId, makeRepoWatchConfig(repoId)])),
     mainWindow: null,
     subscription,
     notifyTimer: null,
@@ -210,6 +249,18 @@ function makeGitCommonWatch(
     watcherFailureRefresh: new WorktreeWatcherFailureRefreshCooldown(),
     disposed: false
   }
+  trackedWatches.push(watch)
+  return watch
+}
+
+function attachGitCommonWatch(
+  commonDir: string,
+  repoIds: readonly string[],
+  subscription?: ActiveWatch['subscription']
+): ActiveWatch {
+  const watch = makeGitCommonWatch(commonDir, repoIds, subscription)
+  updateGitCommonWatchIndex(watch, true)
+  return watch
 }
 
 describe('watched worktree reconcile ceiling performance contract', () => {
@@ -236,11 +287,16 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
   afterEach(async () => {
     vi.useRealTimers()
+    for (const watch of trackedWatches) {
+      clearTimeout(watch.notifyTimer ?? undefined)
+      watch.watcherFailureRefresh.dispose()
+      updateGitCommonWatchIndex(watch, false)
+    }
+    trackedWatches = []
     clearWindowlessWatchDirty()
+    setFullWindowLiveChecker(null)
     setWorktreeAdminWatchCoverageTokenProvider(null)
     await disposeWorktreeBaseDirectoryWatchers().catch(() => {})
-    await Promise.all(activeSubs.map((sub) => sub.unsubscribe().catch(() => {})))
-    activeSubs = []
     for (const dir of tempDirs) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -305,33 +361,13 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const startMs = 1_000_000
     vi.setSystemTime(startMs)
 
-    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-oversized-'))
-    tempDirs.push(root)
-    const repoDir = path.join(root, 'oversized-repo')
-    mkdirSync(repoDir, { recursive: true })
-
     const store = minimalStore()
-    const repo = makeRepo('watched-oversized-repo', repoDir)
-    const rows = makeOversizedRows(repoDir, root, 'wt', 'a'.repeat(40))
+    const fixture = makeOversizedRepoFixture('oversized', 'wt', 'a'.repeat(40))
+    const { root, repoDir, repo, rows } = fixture
     const prunableRows = makeOversizedRows(repoDir, root, 'wt', 'a'.repeat(40), 1)
     let desktopRows = rows
-    invalidateDetectedWorktreeScanCache(repo.id)
-
-    let desktopScans = 0
-    let runtimeScans = 0
-    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
-      desktopScans += 1
-      return desktopRows
-    })
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: rows }
-    })
-
-    const scans = new RepoWorktreeScans({
-      getStore: () => store,
-      requireStore: () => store
-    })
+    const counts = mockScanCounters({ desktop: () => desktopRows, runtime: () => rows })
+    const scans = createScans(store)
 
     let watchedToken: number | null = 1
     setWorktreeAdminWatchCoverageTokenProvider((repoId) =>
@@ -340,49 +376,49 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
     // Runtime reuses its continuously watched oversized observation through 4 minutes without desktop rescans.
     await scans.list(repo)
-    expect(runtimeScans).toBe(1)
-    expect(desktopScans).toBe(0)
+    expect(counts.runtime).toBe(1)
+    expect(counts.desktop).toBe(0)
 
     for (const offsetSeconds of [60, 120, 180, 240]) {
       vi.setSystemTime(startMs + offsetSeconds * 1_000)
       await scans.list(repo)
     }
-    expect(runtimeScans).toBe(1)
+    expect(counts.runtime).toBe(1)
     expect(scans.cachedSuccess(repo, 'notification')?.ok).toBe(true)
 
     // Past the 5-minute reconcile interval, one fresh runtime scan refreshes the shared observation.
     const reconcileMs = startMs + 305_000
     vi.setSystemTime(reconcileMs)
     await scans.list(repo)
-    expect(runtimeScans).toBe(2)
+    expect(counts.runtime).toBe(2)
 
     // Desktop keeps its 12-60 s adaptive TTL (12 s at 600 rows) so an off-root raw delete clears on refresh.
     desktopRows = prunableRows
     vi.setSystemTime(reconcileMs + 5_000)
     const cachedDesktop = await listDetectedGitWorktrees(store, repo)
-    expect(desktopScans).toBe(0)
+    expect(counts.desktop).toBe(0)
     expect(cachedDesktop.gitWorktrees[1]?.prunable).toBeUndefined()
 
     const desktopRefreshMs = reconcileMs + 15_000
     vi.setSystemTime(desktopRefreshMs)
     const refreshedDesktop = await listDetectedGitWorktrees(store, repo)
-    expect(desktopScans).toBe(1)
+    expect(counts.desktop).toBe(1)
     expect(refreshedDesktop.gitWorktrees[1]?.prunable).toBe(true)
 
     // Runtime still reuses that continuously watched desktop observation for 5 minutes.
     vi.setSystemTime(desktopRefreshMs + 120_000)
     await scans.list(repo)
-    expect(runtimeScans).toBe(2)
+    expect(counts.runtime).toBe(2)
 
     // Arming destructive metadata pruning forces a fresh desktop scan even inside the 12 s window.
     const hygieneMs = desktopRefreshMs + 125_000
     vi.setSystemTime(hygieneMs)
     await listDetectedGitWorktrees(store, repo)
-    expect(desktopScans).toBe(2)
+    expect(counts.desktop).toBe(2)
     requireLocalWorktreeMetadataPrune(repo.id)
     vi.setSystemTime(hygieneMs + 5_000)
     await listDetectedGitWorktrees(store, repo)
-    expect(desktopScans).toBe(3)
+    expect(counts.desktop).toBe(3)
 
     // Dropping native watch coverage immediately restores the shorter unwatched runtime TTL.
     watchedToken = null
@@ -390,14 +426,14 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     vi.setSystemTime(unwatchedRuntimeMs)
     expect(scans.cachedSuccess(repo, 'notification')).toBeUndefined()
     await scans.list(repo)
-    expect(runtimeScans).toBe(3)
+    expect(counts.runtime).toBe(3)
 
     // Explicit invalidation always forces an immediate rescan even when watch coverage is live.
     watchedToken = 2
     vi.setSystemTime(unwatchedRuntimeMs + 10_000)
     invalidateDetectedWorktreeScanCache(repo.id)
     await scans.list(repo)
-    expect(runtimeScans).toBe(4)
+    expect(counts.runtime).toBe(4)
   })
 
   it('invalidates oversized watched catalogs on windowless structural events, overflow, error, or close-race flush while ignoring index-only churn', async () => {
@@ -405,89 +441,52 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const startMs = 2_000_000
     vi.setSystemTime(startMs)
 
-    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-windowless-'))
-    tempDirs.push(root)
-    const repoDir = path.join(root, 'oversized-windowless-repo')
-    const commonDir = path.join(repoDir, '.git')
-    mkdirSync(repoDir, { recursive: true })
-
     const store = minimalStore()
-    const repo = makeRepo('watched-oversized-windowless-repo', repoDir)
-    const rows = makeOversizedRows(repoDir, root, 'w', 'b'.repeat(40))
-    invalidateDetectedWorktreeScanCache(repo.id)
-
-    let desktopScans = 0
-    let runtimeScans = 0
-    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
-      desktopScans += 1
-      return rows
-    })
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: rows }
-    })
-
-    const scans = new RepoWorktreeScans({
-      getStore: () => store,
-      requireStore: () => store
-    })
+    const { commonDir, repo, rows } = makeOversizedRepoFixture('windowless', 'w', 'b'.repeat(40))
+    const counts = mockScanCounters({ desktop: () => rows, runtime: () => rows })
+    const scans = createScans(store)
     let windowOpen = true
-    setFullWindowLiveChecker(() => windowOpen)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+    enableLiveWatchCoverage(() => windowOpen)
     const unregisterInvalidator = registerWorktreeChangeInvalidator(
       invalidateDetectedWorktreeScanCache
     )
-    const watch = makeGitCommonWatch(commonDir, [repo.id])
-    updateGitCommonWatchIndex(watch, true)
+    const watch = attachGitCommonWatch(commonDir, [repo.id])
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     try {
       await scans.list(repo)
-      expect(runtimeScans).toBe(1)
+      expect(counts.runtime).toBe(1)
 
       // Status-only index writes while windowless must not invalidate the 5-min watched catalog.
       windowOpen = false
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'update', path: path.join(commonDir, 'index') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [{ type: 'update', path: path.join(commonDir, 'index') }])
       windowOpen = true
       notifyFullWindowOpened()
       vi.setSystemTime(startMs + 120_000)
       await scans.list(repo)
-      expect(runtimeScans).toBe(1)
+      expect(counts.runtime).toBe(1)
 
       // External git worktree add while windowless invalidates when the window reopens.
       windowOpen = false
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'create', path: path.join(commonDir, 'worktrees', 'wt-new') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [{ type: 'create', path: path.join(commonDir, 'worktrees', 'wt-new') }])
       windowOpen = true
       notifyFullWindowOpened()
       const afterAddMs = startMs + 180_000
       vi.setSystemTime(afterAddMs)
       await scans.list(repo)
-      expect(runtimeScans).toBe(2)
+      expect(counts.runtime).toBe(2)
 
       // External logs/HEAD-only commits classify as headIdentityRepoIds and flush on reopen.
       windowOpen = false
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [
+        { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') }
+      ])
       windowOpen = true
       notifyFullWindowOpened()
       const afterCommitMs = afterAddMs + 60_000
       vi.setSystemTime(afterCommitMs)
       await scans.list(repo)
-      expect(runtimeScans).toBe(3)
+      expect(counts.runtime).toBe(3)
 
       // Watcher overflow while windowless invalidates on reopen instead of reusing rows for 5 min.
       windowOpen = false
@@ -497,7 +496,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       const afterOverflowMs = afterCommitMs + 60_000
       vi.setSystemTime(afterOverflowMs)
       await scans.list(repo)
-      expect(runtimeScans).toBe(4)
+      expect(counts.runtime).toBe(4)
 
       // Watcher error while windowless also flushes invalidation on reopen.
       windowOpen = false
@@ -507,15 +506,10 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       const afterErrorMs = afterOverflowMs + 60_000
       vi.setSystemTime(afterErrorMs)
       await scans.list(repo)
-      expect(runtimeScans).toBe(5)
+      expect(counts.runtime).toBe(5)
 
       // A structural event buffered right before closing flushes once the window reopens.
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'delete', path: path.join(commonDir, 'worktrees', 'wt-1') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [{ type: 'delete', path: path.join(commonDir, 'worktrees', 'wt-1') }])
       windowOpen = false
       vi.advanceTimersByTime(300)
       windowOpen = true
@@ -523,30 +517,20 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       const afterCloseFlushMs = afterErrorMs + 60_000
       vi.setSystemTime(afterCloseFlushMs)
       await scans.list(repo)
-      expect(runtimeScans).toBe(6)
+      expect(counts.runtime).toBe(6)
 
       // A logs/HEAD commit buffered right before closing also flushes on reopen, invalidating desktop inside < 12 s.
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }])
       windowOpen = false
       vi.advanceTimersByTime(300)
       windowOpen = true
       notifyFullWindowOpened()
       vi.setSystemTime(afterCloseFlushMs + 5_000)
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(1)
+      expect(counts.desktop).toBe(1)
     } finally {
       warnSpy.mockRestore()
-      clearTimeout(watch.notifyTimer ?? undefined)
-      watch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(watch, false)
-      clearWindowlessWatchDirty()
       unregisterInvalidator()
-      setFullWindowLiveChecker(null)
     }
   })
 
@@ -555,35 +539,12 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const startMs = 3_000_000
     vi.setSystemTime(startMs)
 
-    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-commit-burst-'))
-    tempDirs.push(root)
-    const repoDir = path.join(root, 'commit-burst-repo')
-    const commonDir = path.join(repoDir, '.git')
-    mkdirSync(repoDir, { recursive: true })
-
     const store = minimalStore()
-    const repo = makeRepo('windowless-commit-burst-repo', repoDir)
-    const rows = makeOversizedRows(repoDir, root, 'c', 'c'.repeat(40))
-    invalidateDetectedWorktreeScanCache(repo.id)
-
-    let desktopScans = 0
-    let runtimeScans = 0
-    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
-      desktopScans += 1
-      return rows
-    })
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: rows }
-    })
-
-    const scans = new RepoWorktreeScans({
-      getStore: () => store,
-      requireStore: () => store
-    })
+    const { commonDir, repo, rows } = makeOversizedRepoFixture('commit-burst', 'c', 'c'.repeat(40))
+    const counts = mockScanCounters({ desktop: () => rows, runtime: () => rows })
+    const scans = createScans(store)
     let windowOpen = true
-    setFullWindowLiveChecker(() => windowOpen)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+    enableLiveWatchCoverage(() => windowOpen)
     const unregisterInvalidator = registerWorktreeChangeInvalidator(
       invalidateDetectedWorktreeScanCache
     )
@@ -591,13 +552,12 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const unsubscribePatched = onWorktreeCatalogHeadsPatched((repoId) => {
       patchedRepoIds.push(repoId)
     })
-    const watch = makeGitCommonWatch(commonDir, [repo.id])
-    updateGitCommonWatchIndex(watch, true)
+    const watch = attachGitCommonWatch(commonDir, [repo.id])
 
     try {
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(1)
-      expect(runtimeScans).toBe(0)
+      expect(counts.desktop).toBe(1)
+      expect(counts.runtime).toBe(0)
       expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
       const generationBefore = getLocalWorktreeScanGeneration(repo.id)
 
@@ -605,21 +565,16 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       windowOpen = false
       for (let i = 1; i <= 5; i += 1) {
         vi.setSystemTime(startMs + i * 4_000)
-        handleLocalWatchEvents(
-          watch,
-          null,
-          [
-            { type: 'update', path: path.join(commonDir, 'logs', 'HEAD') },
-            { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') },
-            { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'HEAD') },
-            { type: 'update', path: path.join(commonDir, 'packed-refs') }
-          ],
-          () => [watch]
-        )
+        emitWatchPaths(watch, [
+          { type: 'update', path: path.join(commonDir, 'logs', 'HEAD') },
+          { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'logs', 'HEAD') },
+          { type: 'update', path: path.join(commonDir, 'worktrees', 'wt-1', 'HEAD') },
+          { type: 'update', path: path.join(commonDir, 'packed-refs') }
+        ])
         await scans.list(repo)
       }
-      expect(runtimeScans).toBe(0)
-      expect(desktopScans).toBe(1)
+      expect(counts.runtime).toBe(0)
+      expect(counts.desktop).toBe(1)
       expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
       expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
       expect(patchedRepoIds).toEqual([])
@@ -634,16 +589,13 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       vi.setSystemTime(startMs + 60_000)
       await scans.list(repo)
-      expect(runtimeScans).toBe(1)
+      expect(counts.runtime).toBe(1)
 
       // Structural changes while windowless stay deferred until reopen, then run full invalidators.
       windowOpen = false
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'create', path: path.join(commonDir, 'worktrees', 'wt-added') }],
-        () => [watch]
-      )
+      emitWatchPaths(watch, [
+        { type: 'create', path: path.join(commonDir, 'worktrees', 'wt-added') }
+      ])
       expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
       expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
 
@@ -654,15 +606,10 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       vi.setSystemTime(startMs + 65_000)
       await listDetectedGitWorktrees(store, repo)
-      expect(desktopScans).toBe(2)
+      expect(counts.desktop).toBe(2)
     } finally {
-      clearTimeout(watch.notifyTimer ?? undefined)
-      watch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(watch, false)
-      clearWindowlessWatchDirty()
       unsubscribePatched()
       unregisterInvalidator()
-      setFullWindowLiveChecker(null)
     }
   })
 
@@ -671,84 +618,60 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const startMs = 4_000_000
     vi.setSystemTime(startMs)
 
-    const root = mkdtempSync(path.join(tmpdir(), 'orca-watch-backoff-recovery-'))
-    tempDirs.push(root)
-    const repoDir = path.join(root, 'backoff-recovery-repo')
-    const commonDir = path.join(repoDir, '.git')
-    mkdirSync(repoDir, { recursive: true })
-
     const store = minimalStore()
-    const repo = makeRepo('windowless-backoff-recovery-repo', repoDir)
-    const rows = (head: string): GitWorktreeInfo[] => makeOversizedRows(repoDir, root, 'r', head)
-    invalidateDetectedWorktreeScanCache(repo.id)
+    const fixture = makeOversizedRepoFixture('backoff-recovery', 'r', 'c'.repeat(40))
+    const { root, repoDir, commonDir, repo, rows } = fixture
+    const recoveredRows = makeOversizedRows(repoDir, root, 'r', 'd'.repeat(40))
 
-    listRepoWorktreesForDetectedScan.mockResolvedValue(rows('c'.repeat(40)))
+    listRepoWorktreesForDetectedScan.mockResolvedValue(rows)
     let runtimeScans = 0
     let failRuntime = true
     scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
       runtimeScans += 1
       return failRuntime
         ? { ok: false, worktrees: [], error: new Error('transient git timeout') }
-        : { ok: true, worktrees: rows('d'.repeat(40)) }
+        : { ok: true, worktrees: recoveredRows }
     })
 
-    const scans = new RepoWorktreeScans({
-      getStore: () => store,
-      requireStore: () => store
-    })
+    const scans = createScans(store)
     let windowOpen = true
-    setFullWindowLiveChecker(() => windowOpen)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
-    const watch = makeGitCommonWatch(commonDir, [repo.id])
-    updateGitCommonWatchIndex(watch, true)
+    enableLiveWatchCoverage(() => windowOpen)
+    const watch = attachGitCommonWatch(commonDir, [repo.id])
 
-    try {
-      await listDetectedGitWorktrees(store, repo)
-      const generationBefore = getLocalWorktreeScanGeneration(repo.id)
-      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
+    await listDetectedGitWorktrees(store, repo)
+    const generationBefore = getLocalWorktreeScanGeneration(repo.id)
+    expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
 
-      // Runtime scan fails while windowless, recording backoff while keeping last-good rows.
-      windowOpen = false
-      vi.setSystemTime(startMs + 35_000)
-      const failed = await scans.list(repo)
-      expect(runtimeScans).toBe(1)
-      expect(failed.ok).toBe(false)
-      expect('storedRows' in failed).toBe(false)
-      expect(failed.worktrees).toHaveLength(600)
+    // Runtime scan fails while windowless, recording backoff while keeping last-good rows.
+    windowOpen = false
+    vi.setSystemTime(startMs + 35_000)
+    const failed = await scans.list(repo)
+    expect(runtimeScans).toBe(1)
+    expect(failed.ok).toBe(false)
+    expect('storedRows' in failed).toBe(false)
+    expect(failed.worktrees).toHaveLength(600)
 
-      // Without invalidation, backoff still holds and keeps last-good rows.
-      failRuntime = false
-      vi.setSystemTime(startMs + 40_000)
-      const backedOff = await scans.list(repo)
-      expect(runtimeScans).toBe(1)
-      expect('storedRows' in backedOff).toBe(false)
-      expect(backedOff.worktrees).toHaveLength(600)
+    // Without invalidation, backoff still holds and keeps last-good rows.
+    failRuntime = false
+    vi.setSystemTime(startMs + 40_000)
+    const backedOff = await scans.list(repo)
+    expect(runtimeScans).toBe(1)
+    expect('storedRows' in backedOff).toBe(false)
+    expect(backedOff.worktrees).toHaveLength(600)
 
-      // A deferred head-only flush invalidates the failed revision and allows recovery.
-      handleLocalWatchEvents(
-        watch,
-        null,
-        [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }],
-        () => [watch]
-      )
-      windowOpen = true
-      notifyFullWindowOpened()
-      vi.setSystemTime(startMs + 45_000)
-      const recovered = await scans.list(repo)
-      expect(runtimeScans).toBe(2)
-      expect(recovered.ok).toBe(true)
-      expect('storedRows' in recovered).toBe(false)
-      expect(recovered.worktrees).toHaveLength(600)
-      expect(recovered.worktrees[0]?.head).toBe('d'.repeat(40))
-      expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
-      expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
-    } finally {
-      clearTimeout(watch.notifyTimer ?? undefined)
-      watch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(watch, false)
-      clearWindowlessWatchDirty()
-      setFullWindowLiveChecker(null)
-    }
+    // A deferred head-only flush invalidates the failed revision and allows recovery.
+    emitWatchPaths(watch, [{ type: 'update', path: path.join(commonDir, 'logs', 'HEAD') }])
+    windowOpen = true
+    notifyFullWindowOpened()
+    vi.setSystemTime(startMs + 45_000)
+    const recovered = await scans.list(repo)
+    expect(runtimeScans).toBe(2)
+    expect(recovered.ok).toBe(true)
+    expect('storedRows' in recovered).toBe(false)
+    expect(recovered.worktrees).toHaveLength(600)
+    expect(recovered.worktrees[0]?.head).toBe('d'.repeat(40))
+    expect(getLocalWorktreeScanGeneration(repo.id)).toBe(generationBefore)
+    expect(isLocalWorktreeMetadataPruneDue(repo.id)).toBe(false)
   })
 
   it('does not promote pre-attach startup scans to 5-min oversized reuse or 30-min reconcile ceiling after watch attaches', async () => {
@@ -756,97 +679,72 @@ describe('watched worktree reconcile ceiling performance contract', () => {
     const startMs = 5_000_000
     vi.setSystemTime(startMs)
 
-    const { repoDir: stdDir, commonDir: stdCommonDir, worktreeDir } =
-      makeGitRepoFixture('startup-gap-std')
+    const std = makeGitRepoFixture('startup-gap-std')
     const oversized = makeOversizedRepoFixture('startup-gap-oversized', 'g', 'e'.repeat(40))
     const store = minimalStore()
-    const stdRepo = makeRepo('startup-gap-std-repo', stdDir)
+    const stdRepo = makeRepo('startup-gap-std-repo', std.repoDir)
     invalidateDetectedWorktreeScanCache(stdRepo.id)
 
-    let runtimeScans = 0
-    let desktopScans = 0
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: oversized.rows }
+    const counts = mockScanCounters({
+      desktop: () => makeRows(std.repoDir, std.worktreeDir),
+      runtime: () => oversized.rows
     })
-    listRepoWorktreesForDetectedScan.mockImplementation(async () => {
-      desktopScans += 1
-      return makeRows(stdDir, worktreeDir)
-    })
-
-    const scans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
-    setFullWindowLiveChecker(() => true)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+    const scans = createScans(store)
+    enableLiveWatchCoverage()
     const oversizedWatch = makeGitCommonWatch(oversized.commonDir, [oversized.repo.id])
-    const stdWatch = makeGitCommonWatch(stdCommonDir, [stdRepo.id])
+    const stdWatch = makeGitCommonWatch(std.commonDir, [stdRepo.id])
 
-    try {
-      await scans.list(oversized.repo)
-      await listDetectedGitWorktrees(store, stdRepo)
-      updateGitCommonWatchIndex(oversizedWatch, true)
-      updateGitCommonWatchIndex(stdWatch, true)
+    await scans.list(oversized.repo)
+    await listDetectedGitWorktrees(store, stdRepo)
+    updateGitCommonWatchIndex(oversizedWatch, true)
+    updateGitCommonWatchIndex(stdWatch, true)
 
-      vi.setSystemTime(startMs + 35_000)
-      expect(scans.cachedSuccess(oversized.repo, 'notification')).toBeUndefined()
-      await scans.list(oversized.repo)
-      expect(runtimeScans).toBe(2)
+    vi.setSystemTime(startMs + 35_000)
+    expect(scans.cachedSuccess(oversized.repo, 'notification')).toBeUndefined()
+    await scans.list(oversized.repo)
+    expect(counts.runtime).toBe(2)
 
-      vi.setSystemTime(startMs + 275_000)
-      await scans.list(oversized.repo)
-      expect(runtimeScans).toBe(2)
+    vi.setSystemTime(startMs + 275_000)
+    await scans.list(oversized.repo)
+    expect(counts.runtime).toBe(2)
 
-      vi.setSystemTime(startMs + 6 * 60_000)
-      await listDetectedGitWorktrees(store, stdRepo)
-      expect(desktopScans).toBe(2)
+    vi.setSystemTime(startMs + 6 * 60_000)
+    await listDetectedGitWorktrees(store, stdRepo)
+    expect(counts.desktop).toBe(2)
 
-      vi.setSystemTime(startMs + 23 * 60_000)
-      await listDetectedGitWorktrees(store, stdRepo)
-      expect(desktopScans).toBe(2)
-    } finally {
-      oversizedWatch.watcherFailureRefresh.dispose()
-      stdWatch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(oversizedWatch, false)
-      updateGitCommonWatchIndex(stdWatch, false)
-      setFullWindowLiveChecker(null)
-    }
+    vi.setSystemTime(startMs + 23 * 60_000)
+    await listDetectedGitWorktrees(store, stdRepo)
+    expect(counts.desktop).toBe(2)
   })
 
-  it('rotates coverage token across backend watch disposal and re-attach so pre-close scans cannot reuse 5-min TTL', async () => {
+  it('rotates coverage token across backend watch disposal and re-attach so pre-close scans drop from the 30-min reconcile ceiling', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const startMs = 6_000_000
     vi.setSystemTime(startMs)
 
-    const { repoDir } = makeGitRepoFixture('backend-dispose')
-    const root = path.dirname(repoDir)
-    const workspaceDir = path.join(root, 'ws')
+    const { repoDir, worktreeDir } = makeGitRepoFixture('backend-dispose')
+    const workspaceDir = path.join(path.dirname(repoDir), 'ws')
     mkdirSync(workspaceDir, { recursive: true })
     const repo = makeRepo('backend-dispose-repo', repoDir)
-    const rows = makeOversizedRows(repoDir, root, 'b', 'f'.repeat(40))
+    const rows = makeRows(repoDir, worktreeDir)
     invalidateDetectedWorktreeScanCache(repo.id)
 
     const store = minimalStore({
       settings: { workspaceDir, nestWorkspaces: false },
       repos: [repo]
     })
-    let runtimeScans = 0
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: rows }
-    })
-
-    const scans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
+    const counts = mockScanCounters({ desktop: () => rows })
     let windowOpen = true
-    setFullWindowLiveChecker(() => windowOpen)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+    enableLiveWatchCoverage(() => windowOpen)
 
     try {
       scheduleWorktreeBaseDirectoryWatcherSync(store, null)
-      await vi.waitFor(() =>
+      await vi.waitFor(() => {
         expect(getLiveNativeGitCommonWatchCoverageToken(repo.id)).not.toBeNull()
-      )
+      })
       const tokenBeforeClose = getLiveNativeGitCommonWatchCoverageToken(repo.id)
-      await scans.list(repo)
-      expect(runtimeScans).toBe(1)
+      await listDetectedGitWorktrees(store, repo)
+      expect(counts.desktop).toBe(1)
 
       windowOpen = false
       await disposeWorktreeBaseDirectoryWatchers()
@@ -854,17 +752,20 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       windowOpen = true
       scheduleWorktreeBaseDirectoryWatcherSync(store, null)
-      await vi.waitFor(() =>
+      await vi.waitFor(() => {
         expect(getLiveNativeGitCommonWatchCoverageToken(repo.id)).not.toBeNull()
-      )
+      })
       expect(getLiveNativeGitCommonWatchCoverageToken(repo.id)).not.toBe(tokenBeforeClose)
 
-      vi.setSystemTime(startMs + 35_000)
-      await scans.list(repo)
-      expect(runtimeScans).toBe(2)
+      vi.setSystemTime(startMs + 6 * 60_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(counts.desktop).toBe(2)
+
+      vi.setSystemTime(startMs + 23 * 60_000)
+      await listDetectedGitWorktrees(store, repo)
+      expect(counts.desktop).toBe(2)
     } finally {
       await disposeWorktreeBaseDirectoryWatchers()
-      setFullWindowLiveChecker(null)
     }
   })
 
@@ -888,37 +789,29 @@ describe('watched worktree reconcile ceiling performance contract', () => {
       return { ok: true, worktrees: repoB.rows }
     })
 
-    const scans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
-    setFullWindowLiveChecker(() => true)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
-    const watch = makeGitCommonWatch(repoA.commonDir, [repoA.repo.id])
-    updateGitCommonWatchIndex(watch, true)
+    const scans = createScans(store)
+    enableLiveWatchCoverage()
+    const watch = attachGitCommonWatch(repoA.commonDir, [repoA.repo.id])
 
-    try {
-      const tokenA = getLiveNativeGitCommonWatchCoverageToken(repoA.repo.id)
-      await scans.list(repoA.repo)
-      await scans.list(repoB.repo)
+    const tokenA = getLiveNativeGitCommonWatchCoverageToken(repoA.repo.id)
+    await scans.list(repoA.repo)
+    await scans.list(repoB.repo)
 
-      const nextRepos = new Map([
-        [repoA.repo.id, { repoId: repoA.repo.id, repoName: repoA.repo.id, nestWorkspaces: false }],
-        [repoB.repo.id, { repoId: repoB.repo.id, repoName: repoB.repo.id, nestWorkspaces: false }]
-      ])
-      syncGitCommonWatchRepos(watch, nextRepos)
-      watch.repos = nextRepos
+    const nextRepos = new Map([
+      [repoA.repo.id, makeRepoWatchConfig(repoA.repo.id)],
+      [repoB.repo.id, makeRepoWatchConfig(repoB.repo.id)]
+    ])
+    syncGitCommonWatchRepos(watch, nextRepos)
+    watch.repos = nextRepos
 
-      expect(getLiveNativeGitCommonWatchCoverageToken(repoA.repo.id)).toBe(tokenA)
-      expect(getLiveNativeGitCommonWatchCoverageToken(repoB.repo.id)).not.toBeNull()
+    expect(getLiveNativeGitCommonWatchCoverageToken(repoA.repo.id)).toBe(tokenA)
+    expect(getLiveNativeGitCommonWatchCoverageToken(repoB.repo.id)).not.toBeNull()
 
-      vi.setSystemTime(startMs + 120_000)
-      await scans.list(repoA.repo)
-      await scans.list(repoB.repo)
-      expect(scansA).toBe(1)
-      expect(scansB).toBe(2)
-    } finally {
-      watch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(watch, false)
-      setFullWindowLiveChecker(null)
-    }
+    vi.setSystemTime(startMs + 120_000)
+    await scans.list(repoA.repo)
+    await scans.list(repoB.repo)
+    expect(scansA).toBe(1)
+    expect(scansB).toBe(2)
   })
 
   it('rotates coverage token on narrow-watch nativeLiveGeneration lapse, interruption error, and overflow', async () => {
@@ -928,29 +821,22 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
     const fixture = makeOversizedRepoFixture('gen-rotate', 'g', '3'.repeat(40))
     const store = minimalStore()
-    let runtimeScans = 0
-    scanLocalRepoWorktreesForResolution.mockImplementation(async () => {
-      runtimeScans += 1
-      return { ok: true, worktrees: fixture.rows }
-    })
-
-    const scans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
-    setFullWindowLiveChecker(() => true)
-    setWorktreeAdminWatchCoverageTokenProvider(getLiveNativeGitCommonWatchCoverageToken)
+    const counts = mockScanCounters({ runtime: () => fixture.rows })
+    const scans = createScans(store)
+    enableLiveWatchCoverage()
 
     let nativeGen: number | null = 1
-    const watch = makeGitCommonWatch(fixture.commonDir, [fixture.repo.id], {
+    const watch = attachGitCommonWatch(fixture.commonDir, [fixture.repo.id], {
       unsubscribe: async () => {},
       isNativeLive: () => nativeGen !== null,
       nativeLiveGeneration: () => nativeGen
     })
-    updateGitCommonWatchIndex(watch, true)
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     try {
       const token1 = getLiveNativeGitCommonWatchCoverageToken(fixture.repo.id)
       await scans.list(fixture.repo)
-      expect(runtimeScans).toBe(1)
+      expect(counts.runtime).toBe(1)
 
       nativeGen = null
       nativeGen = 2
@@ -960,7 +846,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       vi.setSystemTime(startMs + 35_000)
       await scans.list(fixture.repo)
-      expect(runtimeScans).toBe(2)
+      expect(counts.runtime).toBe(2)
 
       handleLocalWatchEvents(watch, new Error('Git common watcher interrupted'), [], () => [watch])
       const token3 = getLiveNativeGitCommonWatchCoverageToken(fixture.repo.id)
@@ -968,7 +854,7 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       vi.setSystemTime(startMs + 70_000)
       await scans.list(fixture.repo)
-      expect(runtimeScans).toBe(3)
+      expect(counts.runtime).toBe(3)
 
       handleWatchOverflow(watch, () => [watch])
       const token4 = getLiveNativeGitCommonWatchCoverageToken(fixture.repo.id)
@@ -976,13 +862,9 @@ describe('watched worktree reconcile ceiling performance contract', () => {
 
       vi.setSystemTime(startMs + 105_000)
       await scans.list(fixture.repo)
-      expect(runtimeScans).toBe(4)
+      expect(counts.runtime).toBe(4)
     } finally {
       warnSpy.mockRestore()
-      clearTimeout(watch.notifyTimer ?? undefined)
-      watch.watcherFailureRefresh.dispose()
-      updateGitCommonWatchIndex(watch, false)
-      setFullWindowLiveChecker(null)
     }
   })
 })

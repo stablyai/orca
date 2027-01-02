@@ -56,8 +56,7 @@ export function runCatalogScanFlight(args: {
   const run = (fingerprint: string | null): Promise<WorktreeCatalogObservation> => {
     // A shared listing may predate the probe or watch attach; it cannot be certified by either.
     const joinedOlderScan =
-      !requirement.verifyNow &&
-      hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
+      !requirement.verifyNow && hasInFlightWorktreeScanForRepo(canonicalWorktreePath(args.repoPath))
     const adminFingerprint = fingerprint && !joinedOlderScan ? fingerprint : null
     const watchCoverageToken = joinedOlderScan ? null : args.watchCoverageToken
     return plan
