@@ -175,7 +175,7 @@ function SetupFailure({
   firstScreen: NativeChatFirstScreen
   /** The agent's own words, behind Details. */
   detail: string | undefined
-  /** The failed start its agent's own sign-in help is about. */
+  /** The failure its agent's own sign-in help is about. */
   recovery: NativeChatComposerNotice['failure']
 } & ReturnType<typeof useBotSetupInstall>): React.JSX.Element {
   const t = useTranslate()
@@ -271,7 +271,10 @@ function NewBot({
             bot={bot}
             firstScreen={firstScreen}
             detail={startFailure ? startFailure.details : status.providerDetail}
-            recovery={startFailure?.failure}
+            recovery={
+              startFailure?.failure ??
+              (status.notice && { block: status.notice, agentName: bot.agent })
+            }
             {...needs}
           />
         ) : null}

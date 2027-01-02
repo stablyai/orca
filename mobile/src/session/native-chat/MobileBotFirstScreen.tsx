@@ -107,16 +107,10 @@ export function MobileBotFirstScreen({
   const line = botSetupLine(status, area, botAgentLabel(bot.agent), t)
   // A sign-in the failure owes, as the transcript's own failure row offers it: in a host terminal.
   const owed = nativeChatFirstScreenSignIn(firstScreen)
-  const failure = (startFailure ? [startFailure] : firstScreen.turn)
-    .flatMap((message) => message.blocks)
-    .findLast((block) => block.type === 'text' && block.failure !== undefined)
-  const notice = failure?.type === 'text' ? failure : null
-  const why =
-    notice && (startFailure || notice.text.trim() === status.detail)
-      ? noticeLineText(notice, notices, t)
-      : status.detail
-  const details =
-    startFailure && notice ? startFailureDetails(notice, why, t) : status.providerDetail
+  const started = startFailure?.blocks.find((block) => block.type === 'text')
+  const notice = started ?? status.notice ?? null
+  const why = notice ? noticeLineText(notice, notices, t) : status.detail
+  const details = notice ? noticeDetails(notice, why, t) : status.providerDetail
   // Its card names the limit itself and keeps the transcript row's own recovery.
   const limited = readWholeAgentSessionFailureFact(notice?.failure)?.kind === 'usageLimitReached'
   const runInTerminal = notices.onRunInTerminal
@@ -201,8 +195,8 @@ export function MobileBotFirstScreen({
   )
 }
 
-/** What the composer's own notice keeps behind Details. */
-function startFailureDetails(
+/** What the chat's own notice keeps behind Details. */
+function noticeDetails(
   notice: NativeChatTextBlock,
   said: string | undefined,
   t: Translate

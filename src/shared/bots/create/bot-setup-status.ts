@@ -1,7 +1,7 @@
 // A new bot's setup after it exists, as its first screen says it in one line: its agent starting, then
 // what it reads. Read from the kickoff turn's own journal rows, so a network retry or a failure shows
 // with the agent's words.
-import type { NativeChatMessage } from '../../native-chat/native-chat-types'
+import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat/native-chat-types'
 import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 
@@ -15,10 +15,11 @@ export type BotSetupRefusal = {
   notSignedIn?: { account?: AgentSessionAccountKind }
 }
 
-type Problem = { detail?: string; providerDetail?: string }
+type Problem = { detail?: string; providerDetail?: string; notice?: NativeChatTextBlock }
 
 /** `detail`: the latest status line (a retry, a failure), as the agent reported it.
- *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited. */
+ *  `providerDetail`: the agent's own words behind a failure, such as why its CLI exited.
+ *  `notice`: the line both came from. */
 export type BotSetupStatus = Problem & { state: 'starting' | 'reading' | 'failed' }
 
 const PROBLEM_TONES: ReadonlySet<string> = new Set(['warning', 'error', 'failed', 'failure'])
@@ -33,7 +34,11 @@ function problemOf(message: NativeChatMessage): Problem | null {
       block.text.trim() !== '' &&
       (block.failure !== undefined || (block.tone !== undefined && PROBLEM_TONES.has(block.tone)))
     ) {
-      return withProviderDetail(block.text, agentSessionFailureDetails(block.failure))
+      const words = [agentSessionFailureDetails(block.failure), block.providerFrame?.payload.head]
+      return {
+        ...withProviderDetail(block.text, words.filter(Boolean).join('\n\n')),
+        notice: block
+      }
     }
   }
   return null
