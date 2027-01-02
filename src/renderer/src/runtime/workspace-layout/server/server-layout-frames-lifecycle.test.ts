@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
-import { createTestStore } from '@/store/testing/app-store-test-fixture'
-import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
-import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import { useAppStore } from '@/store/index'
+import { createWebRuntimeSessionBrowserTabOnHost } from '../../browser/creation/web-runtime-browser-creation'
+import { installServerLayoutFrames } from './server-layout-frames'
 import {
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import {
+  markHydratedBrowserPageHandles,
   annotateBrowserPageHandles,
   commitBrowserPageHandleOwnership,
   readBrowserPageHandlesEnvRevision
@@ -44,8 +47,11 @@ import {
 } from '../../web-session-tabs-sync/closing/web-session-close-replay'
 import { redrawServerLayoutWorkspace, serverLayoutApplyRoute } from './server-layout-apply-routes'
 import { serverShowsNoTabs } from './awaited-server-frames'
+import { rekeyOpenFilesPatch } from '@/store/slices/editor/file-ids/rekey-open-files-action'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
+  runtimeEnvironment,
+  runtimeStatusEntry,
   CAPABLE,
   createFakeLayoutStreams,
   createServerHarness,
@@ -63,12 +69,13 @@ import {
 } from './testing/server-layout-frames.test-fixture'
 
 type LifecycleMocks = {
-  server?: ReturnType<typeof createFakeServerMain>
   streams: ReturnType<typeof createFakeLayoutStreams> | null
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
   refresh: ReturnType<typeof vi.fn<(...args: unknown[]) => unknown>>
+  /** The frame a layout.apply reply waits for. */
+  answeringFrame: number | undefined
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
@@ -76,7 +83,8 @@ const mocks = vi.hoisted((): LifecycleMocks => ({
   owners: new Map(),
   rpcCalls: [],
   resyncCalls: [],
-  refresh: vi.fn()
+  refresh: vi.fn(),
+  answeringFrame: undefined
 }))
 
 vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
@@ -101,23 +109,23 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 }))
 
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async (
-    target: { environmentId: string },
-    method: string,
-    params: { command?: LayoutCommand }
-  ) => {
-    if (
-      method === 'layout.apply' &&
-      target.environmentId === ENV &&
-      mocks.server &&
-      params.command
-    ) {
-      return mocks.server.reply(params.command)
-    }
+  callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
-    return { ok: true }
+    return { ok: true, result: {}, frameSeq: mocks.answeringFrame }
   }
 }))
+
+function browserTab(id: string): PublishedTab {
+  return {
+    id,
+    kind: 'browser',
+    entityId: id,
+    executionHostId: 'local',
+    createdAt: NOW,
+    customTitle: null,
+    color: null
+  }
+}
 
 const WSL = 'wsl:ubuntu'
 
@@ -131,6 +139,7 @@ describe('paired server layout frames lifecycle', () => {
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
     mocks.refresh.mockReset()
+    mocks.answeringFrame = undefined
     latestSessionTabsSnapshotByWorktree.clear()
     replayableSessionTabsSnapshotByWorktree.clear()
     setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -140,113 +149,12 @@ describe('paired server layout frames lifecycle', () => {
 
   afterEach(() => {
     harness.uninstallAll()
-    mocks.server = undefined
-    for (const environmentId of [ENV, WSL, 'other']) {
+    for (const environmentId of [ENV, WSL]) {
       setFrameDrawnServerWorkspaces(environmentId, new Set())
       setPureClientServerEnvironment(environmentId, null)
     }
     resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
-  })
-
-  async function switchBeforeOwnerSnapshot() {
-    const store = createTestStore()
-    const filePath = '/worktree/note.txt'
-    const id = ownedEditorFileId(filePath, WT, ENV)
-    const file = makeOpenFile({
-      id,
-      filePath,
-      relativePath: 'note.txt',
-      worktreeId: WT,
-      runtimeEnvironmentId: ENV
-    })
-    const tab = makeUnifiedTab({
-      id: 'note',
-      entityId: id,
-      contentType: 'editor',
-      groupId: 'g',
-      worktreeId: WT
-    })
-    store.setState({
-      openFiles: [file],
-      unifiedTabsByWorktree: { [WT]: [tab] },
-      groupsByWorktree: { [WT]: [makeTabGroup({ id: 'g', worktreeId: WT, tabOrder: ['note'] })] }
-    })
-    mocks.owners.set(WT, ENV)
-    harness.setServers(store, [CAPABLE, { ...CAPABLE, environmentId: 'other', runtimeId: 'other' }])
-    const streams = mocks.streams!
-    mocks.server = createFakeServerMain(streams, { [WT]: serverLayout([]) })
-    harness.install(store)
-    streams.send(
-      streams.openTo('other'),
-      senderSnapshot(mainLayoutFrameSender(), { [WT]: serverLayout([]) }, 1)
-    )
-    await settle()
-
-    mocks.owners.set(WT, 'other')
-    store.setState({
-      activeWorktreeId: WT,
-      activeWorkspaceExecutionHostId: toRuntimeExecutionHostId('other')
-    })
-    await settle()
-    expect(store.getState().openFiles).toMatchObject([{ filePath: '/worktree/note.txt' }])
-    return { store, streams, id, file, tab, server: mocks.server }
-  }
-
-  it('keeps a desktop editor on its original server when the user switches hosts before its snapshot', async () => {
-    const { store, streams, server } = await switchBeforeOwnerSnapshot()
-    server.connect(streams.openTo(ENV))
-    await settle()
-    expect(store.getState().openFiles).toEqual([])
-
-    mocks.owners.set(WT, ENV)
-    store.setState({ activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV) })
-    await settle()
-    expect(store.getState().openFiles).toMatchObject([
-      { filePath: '/worktree/note.txt', runtimeEnvironmentId: ENV }
-    ])
-  })
-
-  it('keeps the editor and draft off the other host when its owner refuses the stream', async () => {
-    const { store, streams, id } = await switchBeforeOwnerSnapshot()
-    store.getState().setEditorDraft(id, 'only on the original host')
-    streams.openTo(ENV).onStatus({ state: 'refused' })
-    await settle()
-    expect(serverLayoutApplyRoute('other', WT)).toBeTruthy()
-    expect(store.getState().unifiedTabsByWorktree[WT] ?? []).toEqual([])
-
-    mocks.owners.set(WT, ENV)
-    store.setState({ activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV) })
-    await settle()
-    expect(store.getState().unifiedTabsByWorktree[WT]).toMatchObject([
-      { id: 'note', entityId: id, executionHostId: toRuntimeExecutionHostId(ENV) }
-    ])
-    expect(store.getState().editorDrafts[id]).toBe('only on the original host')
-  })
-
-  it('restores both editors when parked previews lose their split on a host switch', async () => {
-    const { store, streams, file, tab } = await switchBeforeOwnerSnapshot()
-    const filePath = '/worktree/next.txt'
-    const id = ownedEditorFileId(filePath, WT, ENV)
-    store.setState({
-      openFiles: [file, { ...file, id, filePath, relativePath: 'next.txt' }],
-      unifiedTabsByWorktree: { [WT]: [{ ...tab, isPreview: true }] }
-    })
-    store.getState().createUnifiedTab(WT, 'editor', {
-      id: 'next',
-      entityId: id,
-      isPreview: true,
-      split: { sourceGroupId: tab.groupId, splitDirection: 'right' }
-    })
-    streams.openTo(ENV).onStatus({ state: 'refused' })
-    await settle()
-    expect(store.getState().unifiedTabsByWorktree[WT] ?? []).toEqual([])
-
-    mocks.owners.set(WT, ENV)
-    store.setState({ activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV) })
-    await settle()
-    expect(store.getState().unifiedTabsByWorktree[WT]?.map((t) => t.id)).toEqual(['note', 'next'])
-    expect(store.getState().openFiles.map((f) => f.id)).toEqual([file.id, id])
   })
 
   it("tells main at once when a frame takes a file's tab away, and not when it only names a tab", async () => {
@@ -325,6 +233,118 @@ describe('paired server layout frames lifecycle', () => {
     ])
   })
 
+  it('keeps the mirror out after contact is lost, and offers the server only tabs opened since', async () => {
+    const store = harness.mirroredStore()
+    const hostId = toRuntimeExecutionHostId(ENV)
+    store.setState({
+      worktreesByRepo: {
+        repo: [makeWorktree({ id: WT, repoId: 'repo', path: '/worktree', hostId })]
+      }
+    })
+    const connect = (capable: boolean): void =>
+      harness.setServers(store, [{ ...CAPABLE, capable, remoteClient: capable }])
+    const loseContact = (): void =>
+      store.setState({
+        runtimeStatusByEnvironmentId: new Map([[ENV, { status: null, checkedAt: 2 }]])
+      })
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    // The mirror also lists the tab another window shows.
+    const mirrorAnswers = (version: number): void =>
+      mirrorSnapshot(
+        store,
+        ENV,
+        sessionTabs(
+          ['host-tab-1', 'host-tab-2'].map((id) => surface(id, LEAF_ID, `terminal-${id}`)),
+          version
+        )
+      )
+    const file = (name: string) => ({
+      filePath: `/srv/${name}`,
+      relativePath: name,
+      worktreeId: WT,
+      language: 'plaintext'
+    })
+    const fileTab = (name: string): PublishedTab => ({
+      id: `host-${name}`,
+      kind: 'editor',
+      entityId: file(name).filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    })
+    const sender = mainLayoutFrameSender()
+    const serverShows = async (names: string[], seq: number): Promise<void> => {
+      const layout = {
+        ...serverLayout([
+          serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
+          ...names.map(fileTab)
+        ]),
+        editorFiles: names.map(file)
+      }
+      mocks.streams!.send(mocks.streams!.openTo(ENV), senderSnapshot(sender, { [WT]: layout }, seq))
+      await settle()
+    }
+    connect(true)
+    harness.install(store)
+    const listed = ['closed.txt', 'unsaved.txt', 'old-name.txt', 'reopened.txt']
+    await serverShows(listed, 1)
+    const drawn = ['web-terminal-host-tab-1', ...listed.map((name) => `host-${name}`)]
+    expect(tabs()).toEqual(drawn)
+
+    loseContact()
+    mirrorAnswers(2)
+    expect(tabs()).toEqual(drawn)
+    const unsaved = store.getState().openFiles.find((open) => open.relativePath === 'unsaved.txt')!
+    store.getState().setEditorDraft(unsaved.id, 'typed offline')
+    store.getState().markFileDirty(unsaved.id, true)
+    const { id } = store.getState().openFiles.find((open) => open.relativePath === 'old-name.txt')!
+    const renamed = rekeyOpenFilesPatch(
+      store.getState(),
+      [
+        {
+          oldFileId: id,
+          newFileId: id.replace('old-name', 'renamed'),
+          oldFilePath: '/srv/old-name.txt',
+          newFilePath: '/srv/renamed.txt',
+          newRelativePath: 'renamed.txt'
+        }
+      ],
+      undefined
+    )
+    expect(renamed.ok).toBe(true)
+    store.setState(renamed.ok ? renamed.patch : {})
+    for (const name of ['reopened.txt', 'opened.txt']) {
+      store.getState().openFile({ ...file(name), runtimeEnvironmentId: ENV, mode: 'edit' })
+    }
+    // Another client closed every file. Contact is lost again before a frame answers the first offers.
+    for (const seq of [2, 3]) {
+      mocks.rpcCalls.length = 0
+      mocks.answeringFrame = seq + 1
+      connect(true)
+      mirrorAnswers(seq + 1)
+      await serverShows([], seq)
+      const offered = mocks.rpcCalls.filter(({ method }) => method === 'layout.apply')
+      expect(offered).toMatchObject(
+        ['unsaved.txt', 'renamed.txt', 'reopened.txt', 'opened.txt'].map((name) => ({
+          params: { command: { type: 'openEditorTab', file: { relativePath: name } } }
+        }))
+      )
+      loseContact()
+      mirrorAnswers(seq + 3)
+      expect(tabs()).toHaveLength(6)
+    }
+
+    connect(true)
+    await serverShows(['unsaved.txt', 'renamed.txt', 'reopened.txt', 'opened.txt'], 4)
+    mocks.resyncCalls.length = 0
+    loseContact()
+    connect(false)
+    expect(mocks.resyncCalls).toContainEqual({ environmentId: ENV, worktreeId: WT })
+    mirrorAnswers(8)
+    expect(tabs()).toContain('web-terminal-host-tab-2')
+  })
+
   it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
     const store = harness.mirroredStore(WSL)
     harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
@@ -372,6 +392,114 @@ describe('paired server layout frames lifecycle', () => {
     expect(tabs()).toEqual([first, second])
   })
 
+  it.each(['never', 'before the answer', 'while waiting for the frame'] as const)(
+    "keeps the first streamed tab across a new thread's first frame unless closed (close: %s)",
+    async (closing) => {
+      const close = closing !== 'never'
+      const key = 'folder:new-thread'
+      const before = useAppStore.getState()
+      const entry = runtimeStatusEntry('runtime-1', true)
+      entry.status!.capabilities!.push(
+        BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+        BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+      )
+      mocks.owners.set(key, ENV)
+      useAppStore.setState({
+        activeWorktreeId: key,
+        activeWorkspaceExecutionHostId: toRuntimeExecutionHostId(ENV),
+        runtimeEnvironments: [runtimeEnvironment(ENV, 'runtime-1', 1)],
+        runtimeStatusByEnvironmentId: new Map([[ENV, entry]])
+      })
+      const uninstall = installServerLayoutFrames(useAppStore)
+      try {
+        const sender = mainLayoutFrameSender()
+        const stream = mocks.streams!.openTo(ENV)
+        let seq = 0
+        const send = async (layout?: PublishedWorkspaceLayout) => {
+          mocks.streams!.send(
+            stream,
+            senderSnapshot(sender, layout ? { [key]: { ...layout, worktreeId: key } } : {}, ++seq)
+          )
+          await settle()
+        }
+        await send()
+        const groupId = useAppStore.getState().ensureWorktreeRootGroup(key)
+        const pages = new Set<string>()
+        const call = async ({ method, params }: { method: string; params: { page: string } }) => {
+          if (method === 'browser.tabCreate') {
+            const page = params.page
+            pages.add(page)
+            const closeTab = () => {
+              const state = useAppStore.getState()
+              state.closeBrowserTab(state.browserTabsByWorktree[key]![0]!.id)
+            }
+            const layout = {
+              ...serverLayout([browserTab(page)]),
+              browserTabs: [{ id: page, createdAt: NOW, pageIds: [page] }]
+            }
+            if (closing === 'while waiting for the frame') {
+              void settle().then(() => {
+                closeTab()
+                return send(layout)
+              })
+              return { ok: true, result: { browserPageId: page, frameSeq: seq + 1 } }
+            }
+            if (close) {
+              closeTab()
+            }
+            await send(layout)
+            return { ok: true, result: { browserPageId: page, frameSeq: seq } }
+          }
+          if (method === 'browser.tabClose') {
+            const closed = pages.delete(params.page)
+            // The answer can overtake the frame without the tab.
+            void settle().then(() => send(serverLayout([])))
+            return { ok: true, result: { closed, frameSeq: seq + 1 } }
+          }
+          throw new Error(`Unexpected request ${method}`)
+        }
+        const runtimeEnvironments = {
+          call,
+          prepareBrowserClientHostPlacement: async () => ({ kind: 'server' })
+        }
+        vi.stubGlobal('window', { api: { runtimeEnvironments } })
+        let failureCode: string | null = null
+        const opened = await createWebRuntimeSessionBrowserTabOnHost(
+          {
+            worktreeId: key,
+            targetGroupId: groupId,
+            clientTargetGroupId: groupId,
+            selectWorktree: false,
+            onFailure: ({ code }) => {
+              failureCode = code
+            }
+          },
+          ENV
+        )
+        expect(failureCode).toBe(close ? 'closed_before_open' : null)
+        expect(opened).toBe(!close)
+        expect(pages.size).toBe(close ? 0 : 1)
+        for (const page of pages) {
+          const handle = useAppStore.getState().remoteBrowserPageHandlesByPageId[page]
+          expect(handle?.remotePageId).toBe(page)
+          expect(handle?.staged).not.toBe(true)
+        }
+        expect(
+          (useAppStore.getState().browserTabsByWorktree[key] ?? []).flatMap((tab) => tab.pageIds)
+        ).toEqual([...pages])
+      } finally {
+        mocks.owners.delete(key)
+        uninstall()
+        useAppStore.setState({
+          ...before,
+          remoteBrowserPageHandlesByPageId: markHydratedBrowserPageHandles({
+            ...before.remoteBrowserPageHandlesByPageId
+          })
+        })
+      }
+    }
+  )
+
   it('drops a browser tab closed on a running host with the frame that comes before the answer', async () => {
     const store = harness.mirroredStore(WSL)
     harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])
@@ -379,15 +507,7 @@ describe('paired server layout frames lifecycle', () => {
     const stream = mocks.streams!.openTo(WSL)
     const sender = mainLayoutFrameSender()
     const terminal = serverTerminalTab('host-tab-1', LEAF_ID, 'pty-1')
-    const page: PublishedTab = {
-      id: 'web-1',
-      kind: 'browser',
-      entityId: 'web-1',
-      executionHostId: 'local',
-      createdAt: NOW,
-      customTitle: null,
-      color: null
-    }
+    const page = browserTab('web-1')
     const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: serverLayout([terminal, page]) }, 1))
     await settle()

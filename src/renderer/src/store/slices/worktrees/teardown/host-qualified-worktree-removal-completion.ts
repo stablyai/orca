@@ -211,7 +211,11 @@ export async function completeSameIdHostScopedRemoval(args: {
   }
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
     paired: args.paired,
-    deletedWorkspace: { workspaceId: worktreeId, desktopWorktrees: get().allWorktrees },
+    deletedWorkspace: {
+      workspaceId: worktreeId,
+      removalResult,
+      desktopWorktrees: get().allWorktrees
+    },
     hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
   })
   await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)

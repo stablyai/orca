@@ -19,12 +19,14 @@ import {
 } from './task-queries'
 import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { isJiraAccessRefused } from '#shared/jira/jira-site-access'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
 } from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
 
 export function useMobileTasksRuntimeHydration(
@@ -63,6 +65,7 @@ export function useMobileTasksRuntimeHydration(
     setGitlabMissing,
     setItems,
     setLinearConnected,
+    setLinearNeedsReconnect,
     setLinearApiKeyDraft,
     setLinearConnectError,
     setLinearConnectState,
@@ -115,6 +118,7 @@ export function useMobileTasksRuntimeHydration(
         ? [...availableProviders, 'linear' as const]
         : availableProviders
     setLinearConnected(linearIsConnected)
+    setLinearNeedsReconnect(hydration.linearNeedsReconnect === true)
     if (!linearIsConnected) {
       setLinearWorkspaces([])
       setLinearTeams([])
@@ -187,8 +191,8 @@ export function useMobileTasksRuntimeHydration(
       setTrustedOrcaHooks(hydration.ui?.trustedOrcaHooks ?? {})
       taskResumeRef.current = hydration.ui?.taskResumeState ?? {}
       applyView(hydration)
-      // The connect whose answer was lost did go through.
-      if (hydration.linearConnected) {
+      // The connect whose answer was lost did go through; a login still refused or unreadable proves nothing.
+      if (hydration.linearConnected && !hydration.linearNeedsReconnect) {
         closeLinearSetup()
       }
       setTaskStateHydrated(true)
@@ -200,7 +204,6 @@ export function useMobileTasksRuntimeHydration(
       setTrustedOrcaHooks({})
       // The form and its other sheets stay open for the reconnect.
       closeOrcaYamlTrustPrompt()
-      setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
       closeBoardPickers()
@@ -280,7 +283,11 @@ export function useMobileTasksRuntimeHydration(
       void readTaskJiraStatus(queryClient, hostId, client)
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
-            if (connection.connected) {
+            // A refused login leaves the form open, so a token being typed to replace it stays.
+            if (
+              connection.connected &&
+              !isJiraAccessRefused(connection.sites, connection.selection)
+            ) {
               setShowJiraConnect(false)
             }
             // Unchanged keeps its identity, so the list read it feeds is not restarted.
@@ -309,8 +316,8 @@ export function useMobileTasksRuntimeHydration(
       applyHydration(fresh)
     }
 
-    void hydrateTaskState().catch((err) => {
-      if (stale) {
+    void hydrateTaskState().catch(async (err) => {
+      if ((await failedWithConnection(client)) || stale) {
         return
       }
       setError(

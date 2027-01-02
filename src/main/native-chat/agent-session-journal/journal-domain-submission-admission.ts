@@ -23,6 +23,7 @@ import {
   replaceJournalDomainQueueRow,
   type JournalDomainQueueRow
 } from './journal-domain-queue-rows'
+import { dispatchedQueueCard } from './queued-messages/journal-queue-fold'
 import { retainQueueBatchFallback } from './journal-domain-queue-batch'
 import {
   journalDomainEditLeaseDeadline,
@@ -143,6 +144,7 @@ export function applyJournalDomainSubmission(
     ...(input.handoverRecorded ? { handoverRecorded: true, acceptedSequence: sequence } : {}),
     ...(familyId !== undefined ? { queuedMessageId: familyId } : {}),
     ...(input.origin !== undefined ? { origin: input.origin } : {}),
+    ...(input.continuesTurnItemId ? { continuesTurnItemId: input.continuesTurnItemId } : {}),
     ...(input.usageLimitContinuation
       ? { usageLimitContinuation: input.usageLimitContinuation }
       : {}),
@@ -251,14 +253,7 @@ export function applyJournalDomainSubmission(
     retainQueueBatchFallback(db, target, input, familyId, selected.card)
   }
   for (const row of batch ?? (selected ? [selected] : [])) {
-    const card = {
-      ...row.card,
-      state: 'dispatched' as const,
-      consumedAs: input.clientMessageId,
-      holdReason: null,
-      returnedReason: null,
-      returnedRejection: null
-    }
+    const card = dispatchedQueueCard(row.card, input.clientMessageId)
     replaceJournalDomainQueueRow(db, target, row, card)
     result.cards.push(card)
   }

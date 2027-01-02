@@ -21,12 +21,22 @@ export const PR_E2E_SOURCE_ROUTES = [
       file.startsWith('src/renderer/src/components/native-chat/media/notes/')
   },
   {
+    id: 'native-chat.slow-open',
+    specs: ['tests/e2e/golden-journeys/golden-slow-chat-open.spec.ts'],
+    // Covers what a reader sees while a long chat's newest and older messages are slow to load.
+    matches: (file) =>
+      isProductSource(file) &&
+      /^src\/(?:renderer\/src\/(?:components\/native-chat\/(?:NativeChatMessageList\.tsx$|viewport\/(?:history\/|scroll\/|use-native-chat-delayed-flag\.ts$)|conversation\/slots\/)|runtime\/native-chat\/session-read\/)|shared\/(?:agent-session\/view\/live-read|native-chat\/transcript\/turns)\/)/.test(
+        file
+      )
+  },
+  {
     id: 'terminal.windows-wsl-launch-and-paste',
     specs: ['tests/e2e/golden-journeys/golden-tab-bar-agent-launch.spec.ts'],
     // Covers the IPC, daemon PTY, preload and renderer owners the WSL launch crosses.
     matches: (file) =>
       isProductSource(file) &&
-      /(?:^(?:config\/scripts\/runtime-verification\/participation\/(?:verify-wsl-e2e-participation|verify-playwright-participation)\.mjs$|src\/main\/(?:wsl[/-]|ipc\/wsl\/|runtime\/environments\/managed-orcad\/wsl-|pty\/.*wsl|(?:daemon\/)?providers\/wsl)|src\/shared\/(?:wsl-|shell\/wsl\/|remote-runtime\/(?:wsl-hosts\/|host-(?:catalog|store)\/.*wsl)|shell\/launch\/(?:windows-terminal-shell|shell-argument-quoting))|src\/preload\/api\/wsl\/|src\/renderer\/src\/(?:runtime\/hosts\/wsl\/|components\/terminal-pane\/.*wsl|.*(?:terminal-paste|pty-paste))|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))|^(?:tests\/e2e\/golden-journeys\/golden-stub-agent\.ts|tests\/e2e\/golden-journeys\/golden-tab-bar-agent-launch\.spec\.ts|tests\/e2e\/remote\/wsl-hosts\/wsl-golden-stub-agent\.ts)$)/.test(
+      /(?:^(?:config\/scripts\/runtime-verification\/participation\/(?:verify-wsl-e2e-participation|verify-playwright-participation)\.mjs$|src\/main\/(?:wsl[/-]|ipc\/wsl\/|runtime\/environments\/managed-orcad\/wsl-|pty\/.*wsl|(?:daemon\/)?providers\/wsl)|src\/shared\/(?:wsl-|backend\/backend-wsl-ipc-channels\.ts$|shell\/wsl\/|remote-runtime\/(?:wsl-hosts\/|host-(?:catalog|store)\/.*wsl)|shell\/launch\/(?:windows-terminal-shell|shell-argument-quoting))|src\/preload\/api\/wsl\/|src\/renderer\/src\/(?:runtime\/hosts\/wsl\/|components\/terminal-pane\/.*wsl|.*(?:terminal-paste|pty-paste))|\.github\/(?:actions\/setup-wsl-test-runtime\/|workflows\/windows-wsl-e2e\.yml))|^(?:tests\/e2e\/golden-journeys\/golden-stub-agent\.ts|tests\/e2e\/golden-journeys\/golden-tab-bar-agent-launch\.spec\.ts|tests\/e2e\/remote\/wsl-hosts\/wsl-golden-stub-agent\.ts)$)/.test(
         file
       )
   },

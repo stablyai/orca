@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { Plus, ListFilter, X } from 'lucide-react-native'
 import { botMcpAppLine } from '../../../src/shared/bots/connectors/bot-app-lines'
-import { botMcpAppUrl } from '../../../src/shared/bots/connectors/bot-mcp-apps'
+import { botMcpAppUrl, botMcpAppUrlPlace } from '../../../src/shared/bots/connectors/bot-mcp-apps'
 import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import {
   MCP_SERVER_CATALOG,
@@ -29,6 +29,7 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { triggerError } from '../platform/haptics/haptics'
 import { SettingsSection } from '../settings/settings-screen-frame'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { isWriteUnconfirmed } from '../transport/rpc/remembered-write'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileMcpCustomServerPage, type McpCustomPreset } from './MobileMcpCustomServerPage'
 import { mcpServerAdd, type PhoneMcpServer } from './mcp-server-operations'
@@ -58,7 +59,7 @@ export function MobileMcpAddSheet(props: {
   const [filter, setFilter] = useState<McpServerCatalogCategory | null>(null)
   const [barHeight, setBarHeight] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
-  const [failed, setFailed] = useState<{ id: string; text: string } | null>(null)
+  const [failed, setFailed] = useState<{ id: string; text: string; lost: boolean } | null>(null)
   const sendAdd = useToolAddSend()
   const open = useRef(true)
   useEffect(
@@ -88,7 +89,10 @@ export function MobileMcpAddSheet(props: {
     more: t('mcpServers.category.more', 'More')
   }
   const onHost = (entry: McpServerCatalogEntry) =>
-    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id)
+    props.servers.find((server) => mcpCatalogEntryOf(server)?.id === entry.id) ??
+    props.servers.find(
+      (server) => server.transport === 'http' && botMcpAppUrlPlace(entry, server.detail) !== null
+    )
   const needle = foldSearchText(query.trim())
   const shown = MCP_SERVER_CATALOG_CATEGORIES.flatMap((category) =>
     MCP_SERVER_CATALOG.filter((entry) => entry.category === category)
@@ -157,7 +161,11 @@ export function MobileMcpAddSheet(props: {
       .catch((caught: unknown) => {
         if (open.current) {
           triggerError()
-          setFailed({ id: entry.id, text: toolChangeErrorText(caught) })
+          setFailed({
+            id: entry.id,
+            text: toolChangeErrorText(caught),
+            lost: isWriteUnconfirmed(caught)
+          })
         }
       })
       .finally(() => open.current && setAdding(null))
@@ -242,7 +250,10 @@ export function MobileMcpAddSheet(props: {
                   entry={entry}
                   added={onHost(entry) !== undefined}
                   busy={adding === entry.id}
-                  problem={failed?.id === entry.id ? failed.text : null}
+                  // The add whose answer was lost did go through once the app is listed.
+                  problem={
+                    failed?.id === entry.id && !(failed.lost && onHost(entry)) ? failed.text : null
+                  }
                   online={props.online}
                   onPress={() => pick(entry)}
                 />
@@ -305,7 +316,7 @@ function FilterPage(props: {
     <>
       <SheetHeader
         title={t('mcpServers.filter', 'Filter')}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: props.onDone }}
+        trailing={{ label: t('common.done', 'Done'), onPress: props.onDone }}
       />
       <SettingsSection first radioGroup>
         {choice(null, t('mcpServers.allApps', 'All apps'))}

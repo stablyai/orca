@@ -93,6 +93,7 @@ export function commitAgentSessionProviderSwitch(
     providerConversationTitle: _previousProviderTitle,
     stagedTargetSelection: previousStaged,
     defaultSwitchDismissedAt: _clearedDismissedAt,
+    lastModelPick: _clearedLastModelPick,
     pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)

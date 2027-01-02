@@ -1,3 +1,4 @@
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorPlacementIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -7,6 +8,7 @@ import {
   structuredLaunchSlotIds,
   structuredLaunchSlotSignatures
 } from '../../agent-session/launch/structured-agent-session-launch-persistence'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type {
   Tab,
   TabGroup,
@@ -19,27 +21,6 @@ export type PersistedUnifiedTabSessionData = Pick<
   WorkspaceSessionState,
   'activeGroupIdByWorktree' | 'tabGroupLayouts' | 'tabGroups' | 'unifiedTabs'
 >
-
-function prunePersistedLayoutForGroups(
-  root: TabGroupLayoutNode,
-  validGroupIds: Set<string>
-): TabGroupLayoutNode | null {
-  if (root.type === 'leaf') {
-    return validGroupIds.has(root.groupId) ? root : null
-  }
-
-  const first = prunePersistedLayoutForGroups(root.first, validGroupIds)
-  const second = prunePersistedLayoutForGroups(root.second, validGroupIds)
-
-  if (first === null) {
-    return second
-  }
-  if (second === null) {
-    return first
-  }
-
-  return { ...root, first, second }
-}
 
 function buildPersistedGroupsForWorktree(
   tabs: Tab[],
@@ -137,9 +118,11 @@ function buildWorktreeTabSession(
   if (keptTabs.length === 0 && !hasSlots) {
     return null
   }
-  const prunedLayout = layout ? prunePersistedLayoutForGroups(layout, groupIds) : null
+  const prunedLayout = pruneTabGroupLayout(layout, groupIds)
   return {
-    tabs: keptTabs,
+    tabs: keptTabs.map((tab) =>
+      tab.serverEntityId ? omitStoredFields(tab, ['serverEntityId']) : tab
+    ),
     groups,
     layout: prunedLayout ?? { type: 'leaf', groupId: groups[0].id },
     activeGroupId: activeGroupId && groupIds.has(activeGroupId) ? activeGroupId : groups[0].id

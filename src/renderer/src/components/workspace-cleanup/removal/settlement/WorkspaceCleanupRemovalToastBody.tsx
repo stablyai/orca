@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
-export const MAX_FAILURE_ROWS = 3
+const MAX_FAILURE_ROWS = 3
 
 export type WorkspaceCleanupFailureToastRow = {
   id: string

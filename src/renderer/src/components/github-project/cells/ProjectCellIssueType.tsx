@@ -13,7 +13,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubIssueType, GitHubProjectRow } from '#shared/github/projects/project-types'
-import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+import { chipStyle, colorHex, singleSelectChipColors } from '../../github/github-chip-colors'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function ProjectIssueTypeCell({

@@ -11,39 +11,7 @@ import {
   listIdlePluginsWhileDisabled
 } from '../../startup/plugin-startup/idle-plugin-inventory'
 
-const CORE_PLUGIN_IPC_CHANNELS = [
-  'plugins:list',
-  'plugins:takeRequiredPluginFailures',
-  'plugins:getInstalledManifest',
-  'plugins:listLanguagePacks',
-  'plugins:listThemes',
-  'plugins:listTerminalThemes',
-  'plugins:listIconThemes',
-  'plugins:loadIconTheme',
-  'plugins:listSyntaxes',
-  'plugins:loadSyntax',
-  'plugins:consent',
-  'plugins:setEnabled',
-  'plugins:readPanelEntry',
-  'plugins:readCustomEditorEntry',
-  'plugins:openPanelPush',
-  'plugins:closePanelPush',
-  'plugins:statusBarState',
-  'plugins:editorSaveHook',
-  'plugins:getSettings',
-  'plugins:setSetting',
-  'plugins:readNewFileTemplate',
-  'plugins:panelImage',
-  'plugins:resolveGitSource',
-  'plugins:install',
-  'plugins:remove',
-  'plugins:panelAction',
-  'plugins:panelState',
-  'plugins:invokeCommand',
-  'plugins:getLogs',
-  'plugins:refresh'
-] as const
-
+import { CORE_PLUGIN_IPC_CHANNELS } from '#shared/backend/backend-plugin-ipc-channels'
 const EMPTY_AUTO_UPDATE_STATE = { updated: {}, needsReview: {} }
 const EMPTY_REQUIRED_PLUGIN_FAILURES = { pluginKeys: [] as const, notify: false }
 

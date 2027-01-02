@@ -130,9 +130,10 @@ export function slackMentionsPlainText(text: string): string {
 /** Run `transform` while shielding resolved Slack mention text from syntax stripping (e.g. Markdown). */
 export function transformWithPlainSlackMentions(
   text: string,
-  transform: (masked: string) => string
+  transform: (masked: string) => string,
+  tokens = SLACK_ID_TOKEN
 ): string {
-  if (!hasSlackMentionMarkup(text)) {
+  if (!text.includes('<')) {
     return transform(text)
   }
   let tag = '\uE000'
@@ -148,8 +149,11 @@ export function transformWithPlainSlackMentions(
     tag = cp <= 0xf8ff ? String.fromCharCode(cp) : '\uE000\uE002'
   }
   const mentions: string[] = []
-  const masked = text.replace(SLACK_ID_TOKEN, (raw, body: string) => {
-    mentions.push(slackTokenSegment(raw, body).text)
+  const masked = text.replace(tokens, (raw) => {
+    if (!raw.startsWith('<')) {
+      return raw
+    }
+    mentions.push(slackTokenSegment(raw, raw.slice(1, -1)).text)
     return `${tag}${mentions.length - 1}\uE001`
   })
   return unmaskMentions(transform(masked), tag, mentions)

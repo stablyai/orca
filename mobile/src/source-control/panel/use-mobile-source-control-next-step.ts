@@ -14,7 +14,10 @@ import {
   buildPrFixChecksPrompt,
   buildResolveConflictsPrompt as buildReviewConflictsPrompt
 } from '../review/agent-launch/pr-ai-triage-prompt'
-import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import {
+  prSidebarResourceKey,
+  type PrSidebarState
+} from '../review/pull-request/mobile-pr-sidebar-state'
 import { buildResolveConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
 import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
@@ -43,7 +46,8 @@ type Params = {
   reviewsSupported: boolean
   /** Re-reads the parts of the PR a write changed; a failed read keeps the shown PR. */
   rereadPr: (slices: readonly PrSlice[]) => Promise<void>
-  headSha: string | null
+  /** Kept through status unloads, unlike the status's own branch. */
+  prBranch: string | null
   /** The Changes body shows git workflow failures; elsewhere the bar has to. */
   showWorkflowErrors: boolean
   /** Opens the PR tab's Merge sheet, which picks the method, instead of confirming the default. */
@@ -67,7 +71,7 @@ export function useMobileSourceControlNextStep({
   prState,
   reviewsSupported,
   rereadPr,
-  headSha,
+  prBranch,
   showWorkflowErrors,
   onMerge
 }: Params) {
@@ -90,7 +94,7 @@ export function useMobileSourceControlNextStep({
     connState,
     worktreeId,
     prNumber,
-    headSha,
+    prHeadSha: readyPr?.pr.headSha,
     prRepo,
     gitlabProject,
     checks: readyPr?.checks,
@@ -105,7 +109,9 @@ export function useMobileSourceControlNextStep({
     workspaceLabel: state.worktreeLabel,
     hostCapabilities,
     hostStatusPending: statusPending,
-    hostStatusReadable: statusReadable
+    hostStatusReadable: statusReadable,
+    branch: prBranch,
+    prResource: readyPr ? prSidebarResourceKey(readyPr.pr, provider, gitlabProject) : null
   })
   // The confirm keeps the head it opened on, so a push read while it is up is not merged unseen.
   const [mergeIntent, setMergeIntent] = useState<{

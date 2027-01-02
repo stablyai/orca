@@ -210,7 +210,6 @@
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
 7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
-2 src/main/host/secret-protection-report.ts
 4 src/main/ipc/diagnostics.ts
 5 src/main/jcode/hook-service.ts
 2 src/main/keybindings/keybinding-file-parser.ts
@@ -219,7 +218,6 @@
 3 src/main/kiro/hook-service.ts
 1 src/main/kiro/standalone-hooks.ts
 3 src/main/lib/hidden-probe-cwd.ts
-3 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/macos-permissions/macos-tcc-prompt-notice.ts
 1 src/main/managed-data-accounts/credential-capture.ts
 18 src/main/managed-data-accounts/profile-removal.ts
@@ -367,7 +365,6 @@
 1 src/main/qoder/workspace-trust.ts
 1 src/main/qwen-code/workspace-trust.ts # Qwen fresh-launch trust (#43989): sync read-modify-write like qoder/workspace-trust.ts so concurrent launches and the sync Qwen hook install cannot lose entries
 2 src/main/rate-limits/providers/grok/grok-auth.ts
-2 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
 1 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/ripgrep/bundled-ripgrep-path.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-attachment-wiring.ts
@@ -440,7 +437,6 @@
 1 src/main/updater/linux-package/linux-package-install-command.ts
 1 src/main/updater/linux-package/linux-update-package-type.ts
 6 src/main/updater/serve-update-handoff.ts
-1 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/discovery.ts
 1 src/main/webhooks/webhook-call-file.ts
 2 src/main/webhooks/webhook-host-ledger.ts
@@ -463,9 +459,9 @@
 3 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts
 2 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts
 1 src/main/wsl/filesystem/wsl-share-path-resolution.ts # realpathSync.native of a drive root, only on Windows for a drive-letter config target in a promotion pass that writes back or holds values back, so a drive mapped to a distro share is never written (#45247)
-1 src/main/wsl/host-lifecycle/wsl-host-automation-wake-store.ts
-4 src/main/wsl/host-lifecycle/wsl-host-e2e-fake-connector.ts
-1 src/main/wsl/host-lifecycle/wsl-host-early-wake.ts
+1 src/main/wsl/host-lifecycle/automations/wsl-host-automation-wake-store.ts
+4 src/main/wsl/host-lifecycle/connecting/wsl-host-e2e-fake-connector.ts
+1 src/main/wsl/host-lifecycle/connecting/wsl-host-early-wake.ts
 1 src/main/wsl/host-lifecycle/wsl-orphan-holder-release.ts
 1 src/main/zcode/hook-config-json.ts
 2 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them

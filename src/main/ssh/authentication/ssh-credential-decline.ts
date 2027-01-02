@@ -22,10 +22,10 @@ export function recordSshCredentialDeclined(targetId: string, attempt?: AbortSig
   sshHoldsChanged()
 }
 
-/** Remember required sign-in at launch so background reconnect cannot open prompts before user interaction. */
-export function recordSshSignInAwaited(targetId: string): void {
+/** Background reconnect waits for the user: at launch, or once the host refused the user's askpass helper during sign-in. */
+export function recordSshSignInAwaited(targetId: string, attempt?: AbortSignal): void {
   if (!declinedTargets.has(targetId)) {
-    declinedTargets.set(targetId, { attempt: undefined, awaitingSignIn: true })
+    declinedTargets.set(targetId, { attempt, awaitingSignIn: true })
     sshHoldsChanged()
   }
 }
@@ -63,4 +63,12 @@ export function createSshCredentialDeclinedError(targetId: string, label: string
       ? `${label} ${SSH_SIGN_IN_AWAITED_SUFFIX}`
       : `SSH sign-in for ${label} ${SSH_SIGN_IN_CANCELLED_SUFFIX}`
   return Object.assign(new Error(message), { level: 'client-authentication' })
+}
+
+/** The terminal knows a pending sign-in by how this message ends, so nothing may be added to it. */
+export function isSshCredentialDeclinedError(error: Error): boolean {
+  return (
+    error.message.endsWith(SSH_SIGN_IN_AWAITED_SUFFIX) ||
+    error.message.endsWith(SSH_SIGN_IN_CANCELLED_SUFFIX)
+  )
 }

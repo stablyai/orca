@@ -20,6 +20,7 @@ import {
 } from '../../../../../bots/requests/bot-request-policy'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -152,14 +153,21 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
     sender.address,
     sender.paneKey ?? undefined
   )
-  if (!dispatch) {
-    return { sessionId: null, dispatchId: null, terminalCreated: false }
-  }
-  const dispatchId = dispatch.id
+  return dispatch
+    ? { ...dispatchCreator(db, dispatch), dispatchId: dispatch.id }
+    : { sessionId: null, dispatchId: null, terminalCreated: false }
+}
+
+/** The chat at the top of the line of workers that started a Dispatch, or that a terminal did. */
+export function dispatchCreator(
+  db: OrchestrationDb,
+  started: DispatchContextRow
+): { sessionId: string | null; terminalCreated: boolean } {
+  let dispatch = started
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
     const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
@@ -169,7 +177,6 @@ export function creatorSession(
   }
   return {
     sessionId: dispatch.creator_orca_session_id,
-    dispatchId,
     terminalCreated: dispatch.creator_orca_session_id === null && dispatch.creator_handle !== null
   }
 }
@@ -190,6 +197,8 @@ export type ActingMail = {
   /** Sent by a teammate's Orca over the share of the bot it reaches: it is their ask, never the
    *  owner's, and lands in their Home. */
   teammate?: { accountId: string }
+  /** Pulled from the host of an agent shared with this account: its owner's ask, never this one's. */
+  sharedBy?: ReturnType<typeof botShareAskerOf>
 }
 
 /** Who the sender acts for; null for a bot's own worker, or its background job, mailing its own chat:
@@ -202,9 +211,11 @@ export async function readActingSender(
   /** Null for a bot on another computer: its mail is never a bot's own chat here. */
   receiving: ReceivingBot | null
 ): Promise<ActingSender | null> {
-  if (mail.teammate && receiving) {
+  const asker =
+    mail.sharedBy ??
+    (mail.teammate && receiving && botShareAskerOf(receiving.bot, mail.teammate.accountId))
+  if (asker) {
     // Their computer's owner is the teammate, so the owner it carries is them, never this one.
-    const asker = botShareAskerOf(receiving.bot, mail.teammate.accountId)
     const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
     const carried = mail.carriedAskers?.map(asTeammate)
     const isFor = mail.carriedIsFor?.map(asTeammate)

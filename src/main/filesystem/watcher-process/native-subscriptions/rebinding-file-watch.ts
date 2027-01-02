@@ -47,7 +47,7 @@ function fileSnapshot(entry: BigIntStats): FileSnapshot {
   }
 }
 
-export type RebindingFileChangeType = 'create' | 'update' | 'delete'
+type RebindingFileChangeType = 'create' | 'update' | 'delete'
 
 export function watchFileAcrossReplacement(
   path: string,

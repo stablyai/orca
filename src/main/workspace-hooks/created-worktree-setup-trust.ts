@@ -5,6 +5,10 @@ import {
   approvedOrcaHookContentHashes,
   canUseRepoWideTrust
 } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import {
+  ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR,
+  ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR
+} from '#shared/worktree/removal/archive-hook-removal-gate'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -82,6 +86,28 @@ export function sharedSetupLacksApproval(
     }
   }
   return true
+}
+
+/** Throws when the shared archive script about to run is not the one approved; no hash means no client compared it. */
+export function assertApprovedArchiveScript(
+  repo: WorkspaceHookOwner,
+  file: { hooks: OrcaHooks | null; unreadable?: true },
+  approvedArchiveHash: string | undefined
+): void {
+  const script = file.hooks?.scripts.archive?.trim()
+  const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
+    hasLocalScript: Boolean(repo.hookSettings?.scripts.archive?.trim())
+  })
+  if (approvedArchiveHash === undefined || policy === 'local-only') {
+    return
+  }
+  // The window sends the empty hash when it found no script; refusing that would refuse every retry.
+  if (file.unreadable && approvedArchiveHash !== hashOrcaHookTrustContent('')) {
+    throw new Error(ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR)
+  }
+  if (script && hashOrcaHookTrustContent(script) !== approvedArchiveHash) {
+    throw new Error(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)
+  }
 }
 
 /** True when the host skipped setup or command tabs on a created worktree due to trust checks. */

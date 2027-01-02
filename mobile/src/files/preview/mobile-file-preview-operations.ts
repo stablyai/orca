@@ -4,6 +4,7 @@ import {
   filePreviewImageSchema,
   filePreviewTextSchema,
   fileWriteReplySchema,
+  markdownLinkResolutionSchema,
   terminalPathResolutionSchema
 } from './file-preview-reply-schema'
 
@@ -79,6 +80,16 @@ export const terminalArtifactPathResolve = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('terminal-path-resolution', terminalPathResolutionSchema)
+  })
+)
+
+export const markdownLinkPathResolve = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'files.resolve-markdown-link-or-skip',
+    method: 'files.resolveTerminalPath',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('markdown-link-resolution', markdownLinkResolutionSchema)
   })
 )
 

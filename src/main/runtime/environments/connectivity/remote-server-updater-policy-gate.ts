@@ -39,10 +39,7 @@ import {
   type RemoteServerUpdaterPolicyDecision
 } from './remote-server-updater-policy-responses'
 
-export type RemoteServerUpdaterPolicyMethod =
-  | 'updater.check'
-  | 'updater.download'
-  | 'updater.install'
+type RemoteServerUpdaterPolicyMethod = 'updater.check' | 'updater.download' | 'updater.install'
 
 /** Client-held policy gate shared by desktop IPC and phone-relayed updates. Holds zero state. */
 export async function enforceRemoteServerUpdaterPolicy(options: {
@@ -137,6 +134,7 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
         expectedVersion,
         hostPlatform: hostStatus.hostPlatform,
         installMode: hostStatus.remoteUpdateSupport?.installMode,
+        distribution: hostStatus.remoteUpdateSupport?.distribution,
         team: effectiveTeam,
         memberChannel: policyContext.memberChannel,
         getUpdateDelayDays: policyContext.getUpdateDelayDays,
@@ -166,7 +164,8 @@ export async function enforceRemoteServerUpdaterPolicy(options: {
   const target = {
     currentVersion,
     hostPlatform: hostStatus.hostPlatform,
-    installMode: hostStatus.remoteUpdateSupport?.installMode
+    installMode: hostStatus.remoteUpdateSupport?.installMode,
+    distribution: hostStatus.remoteUpdateSupport?.distribution
   }
   const checkOptions = {
     includePrerelease: parsed.data.includePrerelease,

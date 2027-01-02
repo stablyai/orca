@@ -1,7 +1,9 @@
 // Why not all non-ascii punctuation: titles keep `・`, `–` and `·` unencoded in a url
 // (`/wiki/ジョン・スミス`), so only brackets, quotes, spaces and sentence marks end one.
-// Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
-const PROSE_URL_TERMINATORS = String.raw`\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014`
+// Escaped CJK sentence marks 、。，．！？：；｡､—…‥ keep this module's chunk one-byte in V8.
+/** Character-class source of marks that end a url or file name in prose; `…` shortens a name. */
+export const PROSE_BOUNDARY_CHARS = String.raw`\p{Ps}\p{Pe}\p{Pi}\p{Pf}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2014`
+const PROSE_URL_TERMINATORS = String.raw`${PROSE_BOUNDARY_CHARS}\p{Z}\u2026\u2025`
 const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[${PROSE_URL_TERMINATORS}]`
 
 // Escaped ،؛؟۔. Arabic titles hold these inside a url (`/wiki/الرياض،_نجد`), so like `,` they end one only when trailing.
@@ -88,6 +90,11 @@ const REPOSITORY_ITEM_URL =
 
 export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
+}
+
+/** Index of the first terminator, or -1. */
+export function findProseUrlTerminator(text: string): number {
+  return text.search(PROSE_URL_TERMINATOR)
 }
 
 export function isArabicSentenceMark(char: string): boolean {

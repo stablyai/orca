@@ -1,6 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import type { BotGroupQuestion } from '#shared/bots/groups/bot-group-room-order'
+import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { OwnerAvatar } from '../avatars/OwnerAvatar'
 
@@ -8,7 +9,7 @@ const FACE = 'size-4 shrink-0 rounded-full text-3xs'
 
 /** What a late answer replies to, tied to the picture of the member below; a click goes there. */
 export function BotGroupQuotedQuestion({
-  question: { id, text, from },
+  question: { id, text: quote, from, imageCount },
   onOpen
 }: {
   question: BotGroupQuestion
@@ -16,6 +17,7 @@ export function BotGroupQuotedQuestion({
 }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots()
+  const text = imageCount ? nativeChatImageLabelCopy(t).imageCount(imageCount) : quote
   const name = from?.name ?? t('bots.items.activity.you', 'You')
   const label = t(
     'bots.items.activity.replyingTo',

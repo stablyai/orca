@@ -23,6 +23,7 @@ import type {
   WindowOwnershipWindowPort
 } from '../runtime/window-ownership/window-ownership-ports'
 import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
+import { withMovedProjectsInSavedWindows } from '../startup/wsl-move-saved-windows'
 import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
 import { createBackendWindowTitles, type BackendWindowTitlesStore } from './backend-window-titles'
 
@@ -36,6 +37,7 @@ export type BackendWindowHostDeps = {
   }
   readonly registrar: AgentHookIpcRegistrar
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  readonly userDataPath: string
   readonly onWindowRowOpened?: (row: BackendWindowTableRow) => void
   readonly onRestoreFinished?: () => void
 }
@@ -51,7 +53,15 @@ const noop = () => {}
 
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
-  const { runtime, store, registrar, callHost, onWindowRowOpened, onRestoreFinished } = deps
+  const {
+    runtime,
+    store,
+    registrar,
+    callHost,
+    userDataPath,
+    onWindowRowOpened,
+    onRestoreFinished
+  } = deps
   const own = runtime.parts.window.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   let fifo: Promise<void> = Promise.resolve()
@@ -179,7 +189,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   }
   windowKeys.set(runtime, windows.listRegisteredWindowKeys)
   own.setPorts({ windows, persistence })
-  const titles = createBackendWindowTitles({ runtime, store, send })
+  const titles = createBackendWindowTitles({ runtime, store, send, userDataPath })
 
   const onVisibility = (_event: unknown, payload: unknown): void => {
     const parsed = disposed ? null : BackendWindowVisibilityStateSchema.safeParse(payload)
@@ -233,7 +243,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'restore') {
       if (!deps.windowRestore) {
-        void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+        void own
+          .beginRestore(withMovedProjectsInSavedWindows(req.args.records, deps.userDataPath), {})
+          .catch(noop)
       }
       await own.claimsReady
       const restorable: BackendWindowRestoreResult['restorable'] = []
@@ -326,7 +338,10 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const restore = deps.windowRestore
   const installed = restore
     ? Promise.race([
-        own.beginRestore(Promise.resolve(restore.records), restore.owners),
+        own.beginRestore(
+          withMovedProjectsInSavedWindows(restore.records, deps.userDataPath),
+          restore.owners
+        ),
         own.claimsReady
       ])
     : own.claimsReady

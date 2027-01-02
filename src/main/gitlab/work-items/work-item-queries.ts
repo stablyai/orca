@@ -192,7 +192,7 @@ export async function listWorkItems(
   }
 }
 
-export async function fetchIssuesAsWorkItems(
+async function fetchIssuesAsWorkItems(
   repoPath: string,
   projectRef: ProjectRef,
   state: IssueListState,

@@ -26,14 +26,14 @@ import {
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
-export type WebhookCallRoute =
+type WebhookCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'handled'; reason: string }
 
 // A call the cloud can't place under the caps right now is offered again after this.
 const START_RETRY_MS = 60_000
 
-const isUnoffered = (call: LedgerCall) =>
+export const isUnoffered = (call: LedgerCall) =>
   call.state === 'received' || call.state === 'waiting_capacity'
 
 export type WebhookCallRunsDeps = {

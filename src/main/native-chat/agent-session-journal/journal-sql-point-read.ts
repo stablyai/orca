@@ -1,3 +1,4 @@
+import { claudeUpdateTarget } from './continuation/journal-sql-claude-update'
 import { readCodexReplies } from './provider-history/journal-domain-codex-replies'
 import { readJournalDomainCodexHistory } from './provider-history/journal-domain-codex-history'
 import { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
@@ -118,6 +119,7 @@ function read(
       }
     case 'naming-prompt':
     case 'automation-run':
+    case 'turn-continuation':
     case 'bot-memory-sources':
     case 'automation-result-notes':
     case 'operation-window':
@@ -267,6 +269,8 @@ function read(
         { sessionId: scope.sessionId, epoch: scope.epoch },
         operation
       )
+    case 'claude-update':
+      return { kind: operation.kind, target: claudeUpdateTarget(scope) }
     case 'latest-prompt':
     case 'restart-progress':
     case 'outgrown-child':

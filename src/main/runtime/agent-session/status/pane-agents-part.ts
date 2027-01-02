@@ -31,6 +31,7 @@ import type { LaunchedAgentForegrounds } from '../../terminal/wait/launched-agen
 import type { RestoredAgentDialogs } from '../../terminal/wait/restored-agent-dialogs'
 import type { TuiIdleEvidenceSource } from '../../terminal/wait/tui-idle-evidence-source'
 import type { FreshHookStatus, FreshHookStatuses } from './fresh-hook-statuses'
+import { AskedPrompts } from './asked-prompts'
 import { createPaneAgentDetection } from './pane-agent-detection'
 import { PaneAgentIdentities } from './pane-agent-identities'
 import { createPaneAgentProjections } from './pane-agent-projections'
@@ -59,6 +60,7 @@ export class PaneAgentsPart implements PaneAgents {
   readonly restoredAgentDialogs: RestoredAgentDialogs
   readonly terminalAgentStatus: RuntimeTerminalAgentStatusQuery
   readonly tuiIdleEvidenceSource: TuiIdleEvidenceSource
+  readonly askedPrompts: AskedPrompts
 
   private readonly identities: PaneAgentIdentities
   private readonly screenClaims: PaneScreenClaims
@@ -68,6 +70,7 @@ export class PaneAgentsPart implements PaneAgents {
   constructor(private readonly deps: PaneAgentsDeps) {
     this.identities = new PaneAgentIdentities(deps.records)
     this.screenClaims = new PaneScreenClaims(deps, this.identities)
+    this.askedPrompts = new AskedPrompts(deps)
 
     const detection = createPaneAgentDetection(deps)
     this.ptyForegroundAgent = detection.ptyForegroundAgent

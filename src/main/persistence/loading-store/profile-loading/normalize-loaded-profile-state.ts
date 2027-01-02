@@ -14,7 +14,8 @@ import { partitionPersistedBots } from '../../../../shared/bot-types'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
-  withoutRecordShareFields
+  withoutRecordShareFields,
+  withSavedShares
 } from '../../../../shared/bots/sharing/bot-share-store'
 import { orderBotsBySavedOrder } from '../../../../shared/bots/core/bot-lookup-index'
 import { splitLoadedBots } from './split-loaded-bots'
@@ -94,7 +95,9 @@ export function normalizeLoadedProfileState(
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
-  )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
+  )?.map((bot) =>
+    sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : withSavedShares(bot)
+  )
   const savedBotLists = splitLoadedBots(parsed, allBots, parsedBotOrder, markNeedsSave)
   if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
     // Old bots were created with Ask; later explicit Ask overrides must survive reloads.
@@ -177,7 +180,7 @@ export function normalizeLoadedProfileState(
     crossStoreLineageByChildKey: normalizeCrossStoreLineageByChildKey(
       parsed.crossStoreLineageByChildKey
     ),
-    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile),
+    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile, markNeedsSave),
     ui: normalizeLoadedUiState(
       parsed,
       defaults,

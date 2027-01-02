@@ -229,6 +229,36 @@ describe('SelectionService', () => {
       selectionService.selectWordAt([1, 4]);
       assert.equal(selectionService.selectionText, expectedText);
     });
+    // Orca: separators at a wrapped edge and full-width separators end the word.
+    it('should stop at a separator at the end of a wrapped row', () => {
+      buffer.lines.set(0, stringToRow('2027-01-01T09:41:22,'));
+      buffer.lines.set(1, stringToRow('build-4821          '));
+      buffer.setWrapped(1, true);
+      selectionService.selectWordAt([3, 1]);
+      assert.equal(selectionService.selectionText, 'build-4821');
+    });
+    it('should stop at a separator at the start of a wrapped row', () => {
+      buffer.lines.set(0, stringToRow('          build-4821'));
+      buffer.lines.set(1, stringToRow('(main)              '));
+      buffer.setWrapped(1, true);
+      selectionService.selectWordAt([12, 0]);
+      assert.equal(selectionService.selectionText, 'build-4821');
+    });
+    it('should stop at a full-width separator left of the word', () => {
+      optionsService.options.wordSeparator += '：';
+      const line = stringToRow('code  E1024 code    ');
+      for (const col of [4, 18]) {
+        line.setCell(col, createCellData(0, '：', 2));
+        line.setCell(col + 1, createCellData(0, '', 0));
+      }
+      buffer.lines.set(0, line);
+      buffer.lines.set(1, stringToRow('E2048               '));
+      buffer.setWrapped(1, true);
+      selectionService.selectWordAt([8, 0]);
+      assert.equal(selectionService.selectionText, 'E1024');
+      selectionService.selectWordAt([2, 1]);
+      assert.equal(selectionService.selectionText, 'E2048');
+    });
     describe('emoji', () => {
       it('should treat a single emoji as a word when wrapped in spaces', () => {
         buffer.lines.set(0, stringToRow(' ⚽ a')); // The a is here to prevent the space being trimmed in selectionText

@@ -7,6 +7,7 @@ import {
   EASE_OUT_CSS,
   SHEET_CURVE
 } from '../../components/motion/sheet-motion-values'
+import { noteRowsMoving } from '../../platform/repeat-tap.web'
 
 // As the rows in the section above it, so nothing opens between them.
 export const SECTION_MOVE_MS = MOTION_ROLES.listChange.ms
@@ -79,6 +80,7 @@ export function GlidingSection(props: {
         [{ transform: `translateY(${String(moved + m42)}px)` }, { transform: 'translateY(0)' }],
         MOVE
       )
+      noteRowsMoving(MOVE.duration)
       gliding?.cancel()
       gliding = glide
     })

@@ -1,3 +1,4 @@
+import { desktopServerCalls } from '../runtime/environments/requests/desktop-server-calls'
 import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { remoteFileRequest } from '#shared/file-access/remote-file-locator'
@@ -37,7 +38,7 @@ async function callRemote(
   intent?: RemotePreviewCallIntent
 ): Promise<unknown> {
   const { method, params } = remoteFileRequest(address.worktree, address, operation)
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     // The registry the pairing IPC writes; the canonical path can differ in casing.
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
@@ -91,10 +92,14 @@ export async function statRemotePreviewFile(
   }
 }
 
-function isReadChunkResult(value: unknown): value is RuntimeFileReadChunkResult {
+function isReadChunkResult(
+  value: unknown
+): value is RuntimeFileReadChunkResult | { bytes: Uint8Array; bytesRead: number } {
   return (
     isRecord(value) &&
-    typeof value.contentBase64 === 'string' &&
+    (desktopServerCalls
+      ? value.bytes instanceof Uint8Array
+      : typeof value.contentBase64 === 'string') &&
     typeof value.bytesRead === 'number' &&
     typeof value.eof === 'boolean'
   )
@@ -118,7 +123,10 @@ export async function readRemotePreviewChunk(
   if (!isReadChunkResult(result)) {
     throw new Error('The paired machine returned an unreadable file chunk.')
   }
-  const bytes = new Uint8Array(Buffer.from(result.contentBase64, 'base64'))
+  const bytes =
+    'contentBase64' in result
+      ? new Uint8Array(Buffer.from(result.contentBase64, 'base64'))
+      : result.bytes
   if (bytes.length !== result.bytesRead || bytes.length > length) {
     throw new Error('The paired machine returned a corrupted file chunk.')
   }
@@ -207,7 +215,7 @@ export async function renewRemotePreviewGrant(
   address: GrantedRemoteFilePreviewAddress,
   signal: AbortSignal
 ): Promise<GrantedRemoteFilePreviewAddress> {
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     'files.resolveTerminalPath',

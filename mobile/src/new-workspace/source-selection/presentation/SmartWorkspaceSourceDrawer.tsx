@@ -31,7 +31,6 @@ import { SmartWorkspaceSourceRow } from './SmartWorkspaceSourceRow'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { runAfterInteractions } from '../../../platform/after-interactions'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { RisenSheetRows } from '../../../components/bottom-drawer/second-tap-guard'
 import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 import { dragDismissesKeyboard } from '../../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../../components/list/SearchScroll'
@@ -267,13 +266,13 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), onPress: finish }
             }
           />
         </View>
 
-        <RisenSheetRows style={styles.results}>
+        <View style={styles.results}>
           {crossRepoPrompt ? (
             <View style={styles.crossRepo}>
               <Text style={styles.crossRepoText}>
@@ -372,7 +371,7 @@ export function SmartWorkspaceSourceDrawer({
             list={list}
             rowsPending={rowsPending}
           />
-        </RisenSheetRows>
+        </View>
 
         <View style={styles.dock}>
           {effectiveMode === 'gitlab' ? (

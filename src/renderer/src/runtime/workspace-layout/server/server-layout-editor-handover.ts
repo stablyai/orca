@@ -18,6 +18,7 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { unsavedTextOfTab } from './held-draft-entries'
 import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
@@ -87,6 +88,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Before a host switch, the outgoing server only takes its own editors. */
   admits: (key: string, scope?: 'workspace' | 'owned-editors') => boolean
+  /** Its tabs are handed over, with an answer still to come. */
+  isWaiting: (key: string) => boolean
   /** Asked before and kept on the mirror, with no answer still to come. */
   keepsOnMirror: (key: string) => boolean
   /** Closing or moving a file waiting on its owner may free the gate. */
@@ -127,6 +130,10 @@ function desktopOnlyEditorOpens(
     }
     // When yielding to another host, only send files explicitly owned here.
     if (listed.has(tab.id) || (!otherHosts && !file.runtimeEnvironmentId)) {
+      return []
+    }
+    // The server had this tab and lists it no more: another client closed it. Unsaved text keeps it.
+    if (tab.serverEntityId === tab.entityId && unsavedTextOfTab(state, file) === undefined) {
       return []
     }
     return [
@@ -361,6 +368,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    isWaiting: (key) => waiting.has(key),
     keepsOnMirror: (key) =>
       notGateable.has(key) || refusedBrowsers.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,

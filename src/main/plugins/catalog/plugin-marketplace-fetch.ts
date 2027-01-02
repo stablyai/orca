@@ -2,13 +2,11 @@ import { tmpdir } from 'node:os'
 import {
   parsePluginMarketplaceAsync,
   PLUGIN_MARKETPLACE_FILENAME,
-  pluginMarketplaceSchema,
   type PluginMarketplace
 } from '#shared/plugins/catalog/plugin-marketplace'
 import {
   parsePluginCatalogAsync,
   PLUGIN_CATALOG_FILENAME,
-  pluginCatalogSchema,
   pluginCatalogVersionError
 } from '#shared/plugins/catalog/plugin-catalog'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
@@ -193,27 +191,6 @@ function parseMarketplaceIndexJson(filename: string, bytes: Buffer): unknown {
   } catch (error) {
     throw new Error(`invalid ${filename}: ${errorMessage(error)}`)
   }
-}
-
-export function parsePluginMarketplaceIndex(filename: string, bytes: Buffer): PluginMarketplace {
-  const raw = parseMarketplaceIndexJson(filename, bytes)
-  if (filename === PLUGIN_CATALOG_FILENAME) {
-    const tooNew = pluginCatalogVersionError(raw)
-    if (tooNew) {
-      throw new Error(`${filename} ${tooNew}`)
-    }
-    const parsed = pluginCatalogSchema.safeParse(raw)
-    if (!parsed.success) {
-      throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
-    }
-    const { name, owner, plugins } = parsed.data
-    return { name, owner, plugins }
-  }
-  const parsed = pluginMarketplaceSchema.safeParse(raw)
-  if (!parsed.success) {
-    throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
-  }
-  return parsed.data
 }
 
 export async function parsePluginMarketplaceIndexAsync(

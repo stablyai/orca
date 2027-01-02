@@ -9,6 +9,7 @@ import {
   removeWorkspaceSessionOwners,
   withoutWslMoveFrozenOwners
 } from '../restoring-sessions/session-owner-removal'
+import { ownedByPairedHost } from '../restoring-sessions/persisted-repo-workspace-keys'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -18,6 +19,7 @@ import { mayBeWslMovedRepo } from '../moving-wsl-projects/desktop-state/wsl-move
 import { isWslMoveProjectSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { pruneUnreferencedWorktreeIdentityMeta } from '../loading-store/worktree-metadata/worktree-identity-metadata'
 
+/** A null `hostId` means every host this desktop owns; a paired server's rows are not listed here. */
 export function pruneWorktreeStateForRepo(
   state: PersistedState,
   id: string,
@@ -40,7 +42,7 @@ export function pruneWorktreeStateForRepo(
       return false
     }
     if (hostId === null) {
-      return true
+      return !ownedByPairedHost(state.worktreeMeta[key]?.hostId)
     }
     const cached = hostMembership.get(key)
     if (cached !== undefined) {
@@ -61,10 +63,11 @@ export function pruneWorktreeStateForRepo(
       // Bare keys defer host proof to partitions; qualified keys require matching hosts here.
       // Empty qualifiers live in local and must be claimed by local pruning to prevent resurrection.
       const belongsToPrunedHost =
-        hostId === null ||
-        keyHost === null ||
-        keyHost === hostId ||
-        (keyHost === '' && hostId === LOCAL_EXECUTION_HOST_ID)
+        hostId === null
+          ? !ownedByPairedHost(keyHost)
+          : keyHost === null ||
+            keyHost === hostId ||
+            (keyHost === '' && hostId === LOCAL_EXECUTION_HOST_ID)
       if (belongsToPrunedHost && rawKey.startsWith(prefix)) {
         ownerKeysToPrune.add(key)
       }
@@ -103,7 +106,8 @@ export function pruneWorktreeStateForRepo(
   for (const alias of Object.keys(state.worktreeIdentityAliases ?? {})) {
     const rawId = getWorktreeIdFromHostIdentity(alias)
     const aliasHost = getExecutionHostIdFromWorktreeHostIdentity(alias)
-    if (rawId.startsWith(prefix) && (hostId === null || aliasHost === hostId)) {
+    const prunesAlias = hostId === null ? !ownedByPairedHost(aliasHost) : aliasHost === hostId
+    if (rawId.startsWith(prefix) && prunesAlias) {
       delete state.worktreeIdentityAliases?.[alias]
     }
   }
@@ -120,7 +124,9 @@ export function pruneWorktreeStateForRepo(
   if (state.workspaceSessionsByHostId) {
     let nextByHost: Partial<Record<string, WorkspaceSessionState>> = state.workspaceSessionsByHostId
     for (const [partitionHostId, session] of Object.entries(state.workspaceSessionsByHostId)) {
-      if (!pruneAllHostPartitions && partitionHostId !== hostId) {
+      if (
+        pruneAllHostPartitions ? ownedByPairedHost(partitionHostId) : partitionHostId !== hostId
+      ) {
         continue
       }
       const pruned = removeWorkspaceSessionOwners(session, ownerKeysToPrune)

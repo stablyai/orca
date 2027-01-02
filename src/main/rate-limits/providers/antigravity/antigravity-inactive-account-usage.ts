@@ -1,8 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityUsageRecordInput } from '../../../antigravity/accounts/native-account-inactive-usage'
@@ -32,9 +31,15 @@ import {
   stdoutShowsModelTurn
 } from './antigravity-usage-response'
 
+import {
+  activeInactiveAntigravityHomeNames,
+  inactiveAntigravityUsageRootPath as usageRootPath,
+  sweepStaleInactiveAntigravityHomes
+} from './antigravity-inactive-homes'
+
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
-const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
+export { sweepStaleInactiveAntigravityHomes }
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
 const MAX_INSTALLATION_ID_BYTES = 4096
@@ -70,8 +75,6 @@ export type InactiveAntigravityReadResult =
   | { kind: 'skipped'; probed?: true }
   | { kind: 'error' }
 
-const activeInactiveAntigravityHomeNames = new Set<string>()
-
 /** Only Google OAuth credentials carry Antigravity account quota; skip API-key/gcloud logins. */
 export function isEligibleInactiveAntigravityCredential(credentials: string): boolean {
   try {
@@ -101,20 +104,6 @@ export function buildInactiveAntigravityProbeEnv(
     AGY_UNIFIED_LOGIN: '1',
     ...ANTIGRAVITY_PROBE_ENV
   }
-}
-
-const usageRootPath = (dir?: string): string =>
-  dir ?? join(getAppEnvironment().getPath('userData'), ANTIGRAVITY_INACTIVE_USAGE_DIR)
-
-/** Removes any private homes left behind by an interrupted process before starting a new pass. */
-export async function sweepStaleInactiveAntigravityHomes(usageRootDir?: string): Promise<void> {
-  const root = usageRootPath(usageRootDir)
-  const entries = await readdir(root).catch(() => [])
-  await Promise.all(
-    entries
-      .filter((n) => !activeInactiveAntigravityHomeNames.has(n))
-      .map((n) => rm(join(root, n), { recursive: true, force: true }).catch(() => {}))
-  )
 }
 
 async function readBoundedFile(path: string, maxBytes: number): Promise<Buffer | null> {

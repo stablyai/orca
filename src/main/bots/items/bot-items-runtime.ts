@@ -40,7 +40,8 @@ import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
 import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
-import { BotItemWriteRevisions } from './bot-item-write-revisions'
+import { BotItemError } from './bot-item-error'
+import { BotItemWriteRevisions, botGivenItem, itemsWrittenBy } from './bot-item-write-revisions'
 
 export type BotItemsHostDeps = {
   workRuntime: BotWorkRuntime
@@ -59,6 +60,8 @@ export type BotItemsHostDeps = {
   threadChats: () => readonly { sessionId: string; title: string | null }[]
   /** Whether an automation's run started the chat (by its /clear root). */
   automationRunChat: (chatId: string) => boolean
+  /** Bots another computer has now: what is changed in their items here, it would never see. */
+  goneBots?: () => ReadonlySet<string>
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
@@ -71,6 +74,20 @@ function isHomeChat(
 ): boolean {
   const home = bot?.chatSessionId
   return home ? root(home) === chatId : false
+}
+
+/** `gone` is read again right before the write is sent, so no bot goes between the two. */
+async function refuseItemsOf(
+  gone: () => ReadonlySet<string>,
+  store: Pick<BotItemsRemote, 'get'>,
+  uids: readonly string[],
+  given: string | undefined
+): Promise<void> {
+  const items = await Promise.all(uids.map((uid) => store.get(uid)))
+  const bots = gone()
+  if ([given, ...items.map((item) => item?.ownerBotId)].some((bot) => bot && bots.has(bot))) {
+    throw new BotItemError('not_found', 'The bot this item belongs to is on another computer now.')
+  }
 }
 
 export class BotItemsHost {
@@ -122,7 +139,20 @@ export class BotItemsHost {
     const path = botItemsStoreFile(getProfileUserDataPath())
     let store = this.stores.get(path)
     if (!store) {
-      store = trackDispatchLinks((around) => this.deps.db.items(path, around), this.itemWrites)
+      const opened = trackDispatchLinks(
+        (around) =>
+          this.deps.db.items(path, async (op, run, args) => {
+            const written = itemsWrittenBy(op, args)
+            const given = botGivenItem(op, args)
+            const { goneBots } = this.deps
+            if ((written.length > 0 || given) && goneBots?.().size) {
+              await refuseItemsOf(goneBots, opened.remote, written, given)
+            }
+            return around(op, run, args)
+          }),
+        this.itemWrites
+      )
+      store = opened
       this.stores.set(path, store)
     }
     if (startUsageLimitWaits) {
@@ -310,13 +340,16 @@ export class BotItemsHost {
     }
     this.mailAgain = true
     this.mailing ??= (async () => {
-      while (this.mailAgain) {
-        this.mailAgain = false
-        await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+      try {
+        while (this.mailAgain) {
+          this.mailAgain = false
+          await sendOwedBotItemMailOnce(store, this.deps.sendMail, warn)
+        }
+      } finally {
+        // In the same step as the last check: a call after it starts a new pass.
+        this.mailing = null
       }
-    })().finally(() => {
-      this.mailing = null
-    })
+    })()
     return this.mailing
   }
 
@@ -346,8 +379,14 @@ export class BotItemsHost {
       return []
     }
     const uids = items.map((item) => item.uid)
-    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
-    return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
+    const rows = await this.store().viewRows(
+      uids,
+      withWaitingAsks,
+      viewer,
+      includeLinks,
+      summary && includeDescriptionSnippet
+    )
+    return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
   }
 
   async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {
