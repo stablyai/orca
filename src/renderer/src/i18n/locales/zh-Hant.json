@@ -36660,6 +36660,7 @@
         "account": "{{name}} 無法移動：{{from}} 和 {{to}} 登入的是不同的 Orca 帳戶。",
         "signedOut": "{{name}} 無法移動：{{computer}} 尚未登入 Orca。請在該電腦上登入，然後再試一次。",
         "absent": "{{name}} 無法移動：找不到它的 {{file}}。",
+        "unreadable": "{{name}} 無法移動。Orca 無法讀取檔案 {{file}}。",
         "size": "{{name}} 無法移動：它的資料夾超過 200 MB。",
         "update": "{{name}} 無法移動：請先更新 {{computer}} 上的 Orca。",
         "offline": "{{name}} 無法移動：{{computer}} 沒有回應。",
