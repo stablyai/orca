@@ -12,7 +12,7 @@ import {
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../src/shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
@@ -143,8 +143,8 @@ export function filterWorktrees(
     filters,
     phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
   )
-  const q = toComposedSearchQuery(foldSearchText(search.trim()))
-  if (!q.lower) {
+  const searchWords = toSearchWords(search)
+  if (searchWords.length === 0) {
     return result
   }
   let extraDescendants: Set<string> | undefined
@@ -161,12 +161,11 @@ export function filterWorktrees(
       }
     }
   }
-  return result.filter(
-    (w) =>
-      includesComposedSearchText(foldSearchText(w.displayName), q) ||
-      includesComposedSearchText(foldSearchText(shortBranchName(w.branch)), q) ||
-      includesComposedSearchText(foldSearchText(w.repo), q) ||
-      extraSearchMatch?.(w) === true ||
-      extraDescendants?.has(getWorktreeRowIdentity(w))
-  )
+  return result.filter((w) => {
+    if (extraSearchMatch?.(w) === true || extraDescendants?.has(getWorktreeRowIdentity(w))) {
+      return true
+    }
+    const folded = foldSearchText(`${w.displayName} ${shortBranchName(w.branch)} ${w.repo}`)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  })
 }
