@@ -460,7 +460,7 @@ describe('window list persistence and sequenced restore', () => {
     expect(readFileSync(file, 'utf-8')).toBe(`${initialDocument}\n`)
   })
 
-  it.skipIf(process.platform === 'win32')(
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     'keeps the saved windows when the list cannot be read at launch',
     async () => {
       const file = windowListFilePath(profileDir)
