@@ -121,6 +121,12 @@ setBrowserClientRouteWebContentsProbe((webContentsId) => {
   )
 })
 
+const pinnedProxyRestorers = new Set<() => Promise<void>>()
+
+export function registerPinnedProxyRestorer(restore: () => Promise<void>): void {
+  pinnedProxyRestorers.add(restore)
+}
+
 if (isDesktopCoreOwnerBackend()) {
   app.on('child-process-gone', (_event, details) => {
     if (
@@ -131,6 +137,11 @@ if (isDesktopCoreOwnerBackend()) {
         void browserRouteSessionRegistry.restorePinnedProxies().catch((error) => {
           console.warn('[browser-route] Failed to restore browser proxy', error)
         })
+        for (const restore of pinnedProxyRestorers) {
+          void restore().catch((error) => {
+            console.warn('[browser-route] Failed to restore SSH browser proxy', error)
+          })
+        }
       })
     }
   })
