@@ -2679,6 +2679,8 @@
     "settings.about.status.installBlocked",
     "settings.accounts.claudeRemoveProfile",
     "settings.accounts.codexRemoveHome",
+    "settings.accounts.codexRemoveKeepsChats",
+    "settings.accounts.codexRemoveKeepsChatsOnHost",
     "settings.agents.permissionModeSurfaceDifference",
     "settings.agents.permissionOwnAgent",
     "settings.agents.permissionOwnAll",

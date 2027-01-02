@@ -56,7 +56,10 @@ export function antigravityAccountLabel(
   emails: Readonly<Record<string, string>>
 ): string {
   if (accountId === null) {
-    return translate('accounts.antigravity.switchSessions.unsavedLogin', "agy's earlier login")
+    return translate(
+      'accounts.antigravity.switchSessions.unsavedLogin',
+      "Antigravity's earlier login"
+    )
   }
   return emails[accountId] ?? translate('accounts.antigravity.saved', 'Saved Google account')
 }

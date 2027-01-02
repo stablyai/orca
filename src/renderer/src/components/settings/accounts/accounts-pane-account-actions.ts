@@ -10,6 +10,8 @@ import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observa
 import { readCodexAccountsIfSwitched } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import { uncodedFailureToastText } from '@/runtime/errors/ipc-error'
 import * as signInRetry from '@/lib/provider-accounts/sign-in-retry-toast'
 import {
@@ -293,18 +295,23 @@ export function createClaudeAccountActionRunner(
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)
       const switched = previousActiveAccountId !== nextActiveAccountId
       const showUpdatedToast = (): void => {
+        const from = getClaudeAccountLabel(before, previousActiveAccountId)
+        const to = getClaudeAccountLabel(next, nextActiveAccountId)
+        // Chats never run in WSL, so a switch there is about terminals.
+        const opensChats =
+          actionRuntime.runtime === 'host' &&
+          nativeChatPreferenceFor(useAppStore.getState().settings, 'claude')
         toast.info(
           translate('auto.components.settings.AccountsPane.f921d32606', 'Claude account updated.'),
           {
             description: switched
-              ? translate(
-                  'accounts.claude.nextLaunch',
-                  '{{value0}} → {{value1}}. The next Claude terminal you start uses it. Running Claude terminals keep their account.',
-                  {
-                    value0: getClaudeAccountLabel(before, previousActiveAccountId),
-                    value1: getClaudeAccountLabel(next, nextActiveAccountId)
-                  }
-                )
+              ? opensChats
+                ? `${from} → ${to}`
+                : translate(
+                    'accounts.claude.nextLaunch',
+                    '{{value0}} → {{value1}}. New Claude terminals use it. Running ones keep their account.',
+                    { value0: from, value1: to }
+                  )
               : translate(
                   'accounts.claude.added',
                   'Account added. Select it to use it for the next Claude you start.'

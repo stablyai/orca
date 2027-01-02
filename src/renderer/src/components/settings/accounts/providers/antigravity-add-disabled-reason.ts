@@ -34,7 +34,7 @@ export function antigravityAddDisabledReason(
     return t('accounts.antigravity.addPlatform', 'Use agy in a terminal to sign in on this host.')
   }
   if (!state && listFailed) {
-    return t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")
+    return t('accounts.antigravity.loadFailed', "Couldn't load accounts")
   }
   if (state?.agyAdcAuth) {
     return t(

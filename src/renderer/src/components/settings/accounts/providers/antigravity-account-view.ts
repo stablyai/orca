@@ -76,9 +76,7 @@ export function agyCurrentLabel(
   t: Translate
 ) {
   if (!state) {
-    return listFailed
-      ? t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")
-      : undefined
+    return listFailed ? t('accounts.antigravity.loadFailed', "Couldn't load accounts") : undefined
   }
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
