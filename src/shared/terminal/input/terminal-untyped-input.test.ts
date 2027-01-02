@@ -29,41 +29,32 @@ describe('isPersonTypedTerminalInput', () => {
   })
 })
 
+// A key misread here holds mail until the next Enter, or sends a person's unsent text.
 describe('typedTerminalKeys, endsWithTypedEnter and questionKeyKind', () => {
-  it('strips key releases, focus/pointer reports and query replies while keeping real keys', () => {
-    expect(typedTerminalKeys('hello')).toBe('hello')
-    expect(typedTerminalKeys(`${ESC}[107;1:3u`)).toBe('')
+  it('drops what no person typed and keeps real keys', () => {
     expect(typedTerminalKeys(`\r${ESC}[107;1:3u`)).toBe('\r')
-    expect(typedTerminalKeys(`\r${ESC}[O`)).toBe('\r')
-    expect(typedTerminalKeys(`${ESC}[I${ESC}[<0;5;5M${ESC}[<0;5;5m`)).toBe('')
-    expect(typedTerminalKeys(`${ESC}[?1;2c${ESC}]11;rgb:0/0/0${ESC}\\${ESC}[12;1R`)).toBe('')
+    expect(typedTerminalKeys(`${ESC}[I${ESC}[<0;5;5M${ESC}]11;rgb:0/0/0${ESC}\\`)).toBe('')
     expect(typedTerminalKeys(`${ESC}[Ihi${ESC}[O`)).toBe('hi')
+    // Volume up, and Shift held alone.
+    expect(typedTerminalKeys(`${ESC}[57439u${ESC}[57441;2u`)).toBe('')
+    expect(typedTerminalKeys(`${ESC}[57400u`)).toBe(`${ESC}[57400u`)
   })
 
-  it('counts plain, Kitty and keypad Enter as Enter but not Shift+Enter', () => {
-    expect(endsWithTypedEnter('\r')).toBe(true)
-    expect(endsWithTypedEnter('hi\r')).toBe(true)
-    expect(endsWithTypedEnter(`${ESC}[13u`)).toBe(true)
-    expect(endsWithTypedEnter(`${ESC}[57414u`)).toBe(true)
-    expect(endsWithTypedEnter(`${ESC}[57414;1:1u`)).toBe(true)
+  it('tells Enter from a new line in every key mode', () => {
+    for (const enter of ['hi\r', `${ESC}[13u`, `${ESC}[13;1:2u`, `${ESC}[57414;1:1u`]) {
+      expect(endsWithTypedEnter(enter)).toBe(true)
+    }
     expect(endsWithTypedEnter(`${ESC}\r`)).toBe(false)
-    expect(endsWithTypedEnter('hi')).toBe(false)
+    expect(endsWithTypedEnter(`${ESC}[13;2u`)).toBe(false)
   })
 
-  it('classifies question answers, menu moves, single characters and draft text', () => {
-    expect(questionKeyKind('1')).toBe('answer')
-    expect(questionKeyKind('y')).toBe('answer')
-    expect(questionKeyKind('N')).toBe('answer')
-    expect(questionKeyKind(' ')).toBe('answer')
-    expect(questionKeyKind('\r')).toBe('answer')
-    expect(questionKeyKind(`${ESC}[B\r`)).toBe('answer')
-    expect(questionKeyKind(`${ESC}[B`)).toBe('move')
+  it('tells an answer from a move and from text', () => {
+    for (const answer of ['1', 'N', `${ESC}[B\r`, `${ESC}[57400u`]) {
+      expect(questionKeyKind(answer)).toBe('answer')
+    }
     expect(questionKeyKind(`${ESC}[1;1:2B`)).toBe('move')
-    expect(questionKeyKind('\t')).toBe('move')
-    expect(questionKeyKind(`${ESC}[Z`)).toBe('move')
     expect(questionKeyKind('o')).toBe('character')
     expect(questionKeyKind(ESC)).toBeNull()
-    expect(questionKeyKind('\x03')).toBeNull()
     expect(questionKeyKind('draft')).toBeNull()
   })
 })

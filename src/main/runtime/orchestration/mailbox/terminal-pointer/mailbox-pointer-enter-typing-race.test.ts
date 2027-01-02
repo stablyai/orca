@@ -154,356 +154,228 @@ describe('Mailbox pointer initial-Enter typing race', () => {
       }
     }
   })
+})
 
-  function paintUnrecognizedComposer(text = ''): string {
-    return `\x1b[H\x1b[2J\x1b]0;droid ready\x07\x1b[21;1H|${' '.repeat(78)}|\r\n| > ${text}\x1b[22;${text.length + 5}H`
+const DRAFT = 'please do not deploy unless'
+
+/** A resting agent whose Enter sends what its box holds. No reader knows Droid's box. */
+async function openTerminal(agent: 'claude' | 'droid') {
+  vi.useFakeTimers()
+  const db = createDatabase(`orca-unsent-text-${agent}-`)
+  let hookRows: AgentStatusIpcPayload[] = []
+  const { runtime, write, requestRepaint } = await createRuntime(db, {
+    launchAgent: agent,
+    foregroundProcess: agent,
+    size: { cols: 200, rows: 40 },
+    getAgentStatusSnapshot: () => hookRows,
+    foregroundObservation: { foregroundKind: 'non-shell', processName: agent }
+  })
+  const { ingestion, mail, queries, records } = runtime.parts
+  records.terminalRunFacts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
+  const sent: string[] = []
+  const box = { text: '', takesEnter: true }
+  const show = (text: string) => {
+    box.text = text
+    ingestion.onPtyData(
+      PTY_ID,
+      agent === 'claude'
+        ? paintAgentComposer('claude', text)
+        : `\x1b[H\x1b[2J\x1b[22;1H| > ${text}\x1b[22;${text.length + 5}H`,
+      Date.now()
+    )
   }
-
-  it('holds mail on an unrecognized prompt when the person typed before the mail came, then delivers after Enter', async () => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-draft-before-mail-droid-')
-    const { runtime, write } = await createRuntime(db, {
-      launchAgent: 'droid',
-      foregroundProcess: 'droid',
-      size: { cols: 200, rows: 40 },
-      foregroundObservation: { foregroundKind: 'non-shell', processName: 'droid' }
-    })
-    const facts = runtime.parts.records.terminalRunFacts
-    facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
-    const sent: string[] = []
-    let box = ''
-    const show = async (text: string) => {
-      box = text
-      runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(text), Date.now())
-      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
-    }
-    write.mockImplementation((_ptyId: string, data: string) => {
-      if (isMailboxPointer(data)) {
-        box += data
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(box.trim()), Date.now())
-      } else if (data === '\r') {
-        sent.push(box)
-        box = ''
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(''), Date.now())
+  write.mockImplementation((_ptyId: string, data: string) => {
+    if (isMailboxPointer(data)) {
+      show(box.text + data.trim())
+    } else if (data === '\r') {
+      sent.push(box.text)
+      if (box.takesEnter) {
+        show('')
       }
-      return true
-    })
-    try {
-      await runtime.parts.queries.listTerminals()
-      await show('')
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      facts.recordInput(PTY_ID, 'driving', 'please do not deploy unless')
-      await show('please do not deploy unless')
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      const run = createBoundRun(db, 'Draft before mail')
-      const message = insertDirectRunMessage(db, run.id, 'Incoming update')
-      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      await vi.advanceTimersByTimeAsync(15 * 60_000)
-
-      expect(pointerCount(write)).toBe(0)
-      expect(sent).toEqual([])
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
-
-      facts.recordInput(PTY_ID, 'driving', '\r')
-      await show('')
-      await vi.advanceTimersByTimeAsync(10_000)
-
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(1)
-      expect(sent.some((s) => s.includes('please do not deploy unless'))).toBe(false)
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    } finally {
-      db.close()
     }
+    return true
   })
-
-  it('releases a late Enter on an unrecognized prompt when the person typed over the notice', async () => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-late-enter-unrecognized-')
-    const { runtime, write } = await createRuntime(db, {
-      launchAgent: 'droid',
-      foregroundProcess: 'droid',
-      size: { cols: 200, rows: 40 },
-      foregroundObservation: { foregroundKind: 'non-shell', processName: 'droid' }
-    })
-    const facts = runtime.parts.records.terminalRunFacts
-    facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
-    const sent: string[] = []
-    let box = ''
-    const show = async (text: string) => {
-      box = text
-      runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(text), Date.now())
-      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+  const press = (key: string) =>
+    records.terminalRunFacts.recordInput(PTY_ID, 'driving', key, Date.now())
+  const setStatus = async (state: 'working' | 'waiting' | 'done') => {
+    if (state !== 'waiting') {
+      const title = `${agent} ${state === 'done' ? 'ready' : 'working'}`
+      ingestion.onPtyData(PTY_ID, `\x1b]0;${title}\x07`, Date.now())
     }
-    write.mockImplementation((_ptyId: string, data: string) => {
-      if (isMailboxPointer(data)) {
-        box += data
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(box.trim()), Date.now())
-      } else if (data === '\r') {
-        sent.push(box)
-        box = ''
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(''), Date.now())
-      }
-      return true
-    })
-    try {
-      await runtime.parts.queries.listTerminals()
-      await show('')
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      const run = createBoundRun(db, 'Late enter unrecognized')
-      const message = insertDirectRunMessage(db, run.id, 'Incoming update')
-      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      await vi.advanceTimersByTimeAsync(150)
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(0)
-
-      facts.recordInput(PTY_ID, 'driving', 'please do not deploy unless')
-      await show('please do not deploy unless')
-      await vi.advanceTimersByTimeAsync(60_000)
-
-      expect(enterCount(write)).toBe(0)
-      expect(sent).toEqual([])
-      expect(db.inbox.getMessageById(message.id)).toMatchObject({
-        delivered_at: null,
-        pointer_enter_pending: 0
-      })
-      expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
-
-      facts.recordInput(PTY_ID, 'driving', '\r')
-      await show('')
-      await vi.advanceTimersByTimeAsync(10_000)
-
-      expect(pointerCount(write)).toBe(2)
-      expect(enterCount(write)).toBe(1)
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    } finally {
-      db.close()
-    }
-  })
-
-  it('holds mail while typed text is undrawn on a frozen screen and requests repaint for undrawn keys', async () => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-frozen-screen-draft-')
-    const { runtime, write, requestRepaint } = await createRuntime(db, {
-      launchAgent: 'claude',
-      foregroundProcess: 'claude',
-      size: { cols: 200, rows: 40 }
-    })
-    const facts = runtime.parts.records.terminalRunFacts
-    facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
-    let frozen = true
-    requestRepaint.mockImplementation(async () => {
-      if (!frozen) {
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer('claude', ''), Date.now())
-      }
-      return true
-    })
-    write.mockImplementation((_ptyId: string, data: string) => {
-      if (isMailboxPointer(data)) {
-        runtime.parts.ingestion.onPtyData(
-          PTY_ID,
-          paintAgentComposer('claude', data.trim()),
-          Date.now()
-        )
-      } else if (data === '\r') {
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer('claude', ''), Date.now())
-      }
-      return true
-    })
-    try {
-      await runtime.parts.queries.listTerminals()
-      runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer('claude', ''), Date.now())
-      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      // Person types while the screen is frozen: no output arrives after the key.
-      facts.recordInput(PTY_ID, 'driving', 'please do not deploy unless')
-      await vi.advanceTimersByTimeAsync(5_000)
-
-      const run = createBoundRun(db, 'Frozen screen')
-      const message = insertDirectRunMessage(db, run.id, 'Incoming update')
-      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      await vi.advanceTimersByTimeAsync(15 * 60_000)
-
-      expect(pointerCount(write)).toBe(0)
-      expect(requestRepaint).toHaveBeenCalled()
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
-      expect(runtime.parts.mail.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
-
-      // Once the screen repaints empty (e.g. after a key that drew nothing), mail delivers.
-      frozen = false
-      await vi.advanceTimersByTimeAsync(10_000)
-
-      expect(pointerCount(write)).toBe(1)
-      expect(enterCount(write)).toBe(1)
-      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
-    } finally {
-      db.close()
-    }
-  })
-
-  it('never presses a second Enter after the person starts typing over a held notice', async () => {
-    vi.useFakeTimers()
-    const db = createDatabase('orca-second-enter-typing-')
-    const { runtime, write } = await createRuntime(db, {
-      launchAgent: 'claude',
-      foregroundProcess: 'claude',
-      size: { cols: 200, rows: 40 }
-    })
-    const facts = runtime.parts.records.terminalRunFacts
-    facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
-    let typed = false
-    let entersAfterTyped = 0
-    write.mockImplementation((_ptyId: string, data: string) => {
-      if (isMailboxPointer(data)) {
-        runtime.parts.ingestion.onPtyData(
-          PTY_ID,
-          paintAgentComposer('claude', data.trim()),
-          Date.now()
-        )
-      } else if (data === '\r' && typed) {
-        entersAfterTyped += 1
-      }
-      return true
-    })
-    try {
-      await runtime.parts.queries.listTerminals()
-      runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer('claude', ''), Date.now())
-      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
-      await vi.advanceTimersByTimeAsync(4_000)
-
-      const run = createBoundRun(db, 'Second enter typing')
-      insertDirectRunMessage(db, run.id, 'Incoming update')
-      runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      await vi.advanceTimersByTimeAsync(700)
-
-      facts.recordInput(PTY_ID, 'driving', 'please do not deploy unless')
-      typed = true
-      await vi.advanceTimersByTimeAsync(20_000)
-
-      expect(entersAfterTyped).toBe(0)
-    } finally {
-      db.close()
-    }
-  })
-
-  it('distinguishes open-question answers from drafts and follow-ups on an unrecognized prompt', async () => {
-    type QuestionCase = {
-      name: string
-      before?: string
-      during: string[]
-      slowFollowUp?: string
-      expectedDeliveredBeforeEnter: boolean
-    }
-    const cases: QuestionCase[] = [
-      { name: 'answered with 1 and left', during: ['1'], expectedDeliveredBeforeEnter: true },
+    const at = Date.now()
+    hookRows = [
       {
-        name: 'draft before question, answered with Enter',
-        before: 'please do not deploy unless',
-        during: ['\r'],
-        expectedDeliveredBeforeEnter: false
-      },
-      {
-        name: 'answered with 1 then follow-up typed before close report',
-        during: ['1'],
-        slowFollowUp: 'also check the logs',
-        expectedDeliveredBeforeEnter: false
+        paneKey: PANE_KEY,
+        terminalHandle: TERMINAL_HANDLE,
+        connectionId: null,
+        agentType: agent,
+        state,
+        prompt: '',
+        receivedAt: at,
+        stateStartedAt: at
       }
     ]
-    for (const testCase of cases) {
-      vi.useFakeTimers()
-      const db = createDatabase('orca-question-keys-')
-      let hookRows: AgentStatusIpcPayload[] = []
-      const { runtime, write } = await createRuntime(db, {
-        launchAgent: 'droid',
-        foregroundProcess: 'droid',
-        size: { cols: 200, rows: 40 },
-        getAgentStatusSnapshot: () => hookRows,
-        foregroundObservation: { foregroundKind: 'non-shell', processName: 'droid' }
-      })
-      const facts = runtime.parts.records.terminalRunFacts
-      facts.recordSpawnCommit({ id: PTY_ID, incarnationId: 'mailbox-incarnation' })
-      const setStatus = (state: 'working' | 'waiting' | 'done') => {
-        if (state !== 'waiting') {
-          runtime.parts.ingestion.onPtyData(
-            PTY_ID,
-            `\x1b]0;droid ${state === 'done' ? 'ready' : 'working'}\x07`,
-            Date.now()
-          )
-        }
-        hookRows = [
-          {
-            paneKey: PANE_KEY,
-            terminalHandle: TERMINAL_HANDLE,
-            connectionId: null,
-            agentType: 'droid',
-            state,
-            prompt: '',
-            receivedAt: Date.now(),
-            stateStartedAt: Date.now()
-          }
-        ]
-      }
-      const key = async (k: string) => {
-        facts.recordInput(PTY_ID, 'driving', k)
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(k), Date.now())
+    await vi.advanceTimersByTimeAsync(3_000)
+  }
+  await queries.listTerminals()
+  show('')
+  await setStatus('done')
+  return {
+    db,
+    write,
+    requestRepaint,
+    sent,
+    box,
+    show,
+    press,
+    setStatus,
+    async type(text: string) {
+      for (const key of text) {
+        press(key)
+        show(box.text + key)
         await vi.advanceTimersByTimeAsync(40)
       }
+    },
+    sendMail() {
+      const run = createBoundRun(db, 'Unsent text')
+      const message = insertDirectRunMessage(db, run.id, 'Mail')
+      mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      return {
+        isDelivered: () => db.inbox.getMessageById(message.id)?.delivered_at != null,
+        readHold: () => mail.readTerminalMailHold(`run:${run.id}`)
+      }
+    }
+  }
+}
+
+// Each of these sent a person's unsent text, or lost the mail.
+describe('Agent mail and text a person has not sent', () => {
+  it.each(['typed before the mail', 'typed over the notice'])(
+    'waits for Enter in a prompt Orca cannot read: %s',
+    async (when) => {
+      const t = await openTerminal('droid')
       try {
-        await runtime.parts.queries.listTerminals()
-        runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(''), Date.now())
-        setStatus('done')
-        await vi.advanceTimersByTimeAsync(4_000)
-
-        if (testCase.before) {
-          for (const ch of testCase.before) {
-            await key(ch)
-          }
-        }
-        setStatus('working')
-        await vi.advanceTimersByTimeAsync(3_000)
-        setStatus('waiting')
-        await vi.advanceTimersByTimeAsync(3_000)
-
-        for (const k of testCase.during) {
-          await key(k)
-        }
-        if (testCase.slowFollowUp) {
-          for (const ch of testCase.slowFollowUp) {
-            await key(ch)
-          }
+        const before = when === 'typed before the mail'
+        if (before) {
+          await t.type(DRAFT)
           await vi.advanceTimersByTimeAsync(5_000)
         }
-        setStatus('working')
-        await vi.advanceTimersByTimeAsync(3_000)
-        setStatus('done')
-        await vi.advanceTimersByTimeAsync(3_000)
-
-        const run = createBoundRun(db, testCase.name)
-        const message = insertDirectRunMessage(db, run.id, 'Mail')
-        runtime.parts.mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-        await vi.advanceTimersByTimeAsync(10_000)
-
-        const deliveredBeforeEnter = db.inbox.getMessageById(message.id)?.delivered_at != null
-        expect(deliveredBeforeEnter, testCase.name).toBe(testCase.expectedDeliveredBeforeEnter)
-        if (!testCase.expectedDeliveredBeforeEnter) {
-          expect(pointerCount(write), testCase.name).toBe(0)
-          facts.recordInput(PTY_ID, 'driving', '\r')
-          runtime.parts.ingestion.onPtyData(PTY_ID, paintUnrecognizedComposer(''), Date.now())
-          await vi.advanceTimersByTimeAsync(10_000)
-          expect(db.inbox.getMessageById(message.id)?.delivered_at, testCase.name).toEqual(
-            expect.any(String)
-          )
+        const mail = t.sendMail()
+        await vi.advanceTimersByTimeAsync(150)
+        expect(pointerCount(t.write)).toBe(before ? 0 : 1)
+        if (!before) {
+          await t.type(DRAFT)
         }
+        await vi.advanceTimersByTimeAsync(15 * 60_000)
+        expect(t.sent).toEqual([])
+        expect(mail.isDelivered()).toBe(false)
+        expect(mail.readHold()).toEqual({ kind: 'draft' })
+
+        t.press('\r')
+        t.show('')
+        await vi.advanceTimersByTimeAsync(10_000)
+        expect(t.sent).toHaveLength(1)
+        expect(t.sent[0]).not.toContain(DRAFT)
+        expect(mail.isDelivered()).toBe(true)
       } finally {
-        db.close()
-        vi.clearAllTimers()
-        vi.useRealTimers()
+        t.db.close()
       }
+    }
+  )
+
+  it('waits while typed text is not drawn, and asks for the paint that ends the wait', async () => {
+    const t = await openTerminal('claude')
+    try {
+      t.press(DRAFT)
+      await vi.advanceTimersByTimeAsync(5_000)
+      const mail = t.sendMail()
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      expect(t.sent).toEqual([])
+      expect(mail.readHold()).toEqual({ kind: 'draft' })
+
+      // The key drew nothing, as Esc in an empty box does not.
+      t.requestRepaint.mockImplementation(async () => {
+        t.show('')
+        return true
+      })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(mail.isDelivered()).toBe(true)
+    } finally {
+      t.db.close()
+    }
+  })
+
+  it('presses no second Enter once the person types', async () => {
+    const t = await openTerminal('claude')
+    try {
+      t.box.takesEnter = false
+      t.sendMail()
+      await vi.advanceTimersByTimeAsync(700)
+      expect(t.sent).toHaveLength(1)
+      t.press(DRAFT)
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(t.sent).toHaveLength(1)
+    } finally {
+      t.db.close()
+    }
+  })
+
+  it.each([
+    { name: 'answered with one key', before: '', key: '1', after: '', waits: false },
+    { name: 'Enter over an older draft', before: DRAFT, key: '\r', after: '', waits: true },
+    {
+      name: 'text typed before the answer is known',
+      before: '',
+      key: '1',
+      after: DRAFT,
+      waits: true
+    }
+  ])('tells an answer to a question from unsent text: $name', async (c) => {
+    const t = await openTerminal('droid')
+    try {
+      await t.type(c.before)
+      await t.setStatus('working')
+      await t.setStatus('waiting')
+      t.press(c.key)
+      await t.type(c.after)
+      t.show(c.before + c.after)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await t.setStatus('working')
+      await t.setStatus('done')
+      const mail = t.sendMail()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(mail.isDelivered()).toBe(!c.waits)
+
+      t.press('\r')
+      t.show('')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(mail.isDelivered()).toBe(true)
+      expect(pointerCount(t.write)).toBe(1)
+    } finally {
+      t.db.close()
+    }
+  })
+
+  it('types no second notice when a question is answered while the Enter waits', async () => {
+    const t = await openTerminal('droid')
+    try {
+      t.db.db.exec(`CREATE TRIGGER full_disk BEFORE UPDATE OF pointer_enter_pending ON messages
+        WHEN NEW.pointer_enter_pending IN (3, 0)
+        BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END;`)
+      const mail = t.sendMail()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(pointerCount(t.write)).toBe(1)
+      await t.setStatus('waiting')
+      t.press('1')
+      t.show(t.box.text)
+      await t.setStatus('done')
+      t.db.db.exec('DROP TRIGGER full_disk')
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(pointerCount(t.write)).toBe(1)
+      expect(t.sent).toHaveLength(1)
+      expect(mail.isDelivered()).toBe(true)
+    } finally {
+      t.db.close()
     }
   })
 })

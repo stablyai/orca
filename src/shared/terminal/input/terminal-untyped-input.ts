@@ -13,13 +13,17 @@ const TERMINAL_POINTER_REPORTS_ONLY_RE = /^(?:\u001b\[<\d+;\d+;\d+[Mm]|\u001b\[M
 const TERMINAL_HOVER_OR_WHEEL_REPORTS_ONLY_RE =
   /^(?:\u001b\[<(?:35|39|43|47|51|55|59|6[3-9]|[78]\d|9[0-5]);\d+;\d+[Mm]|\u001b\[M[CGKOSW[_`-\u007f][\s\S]{2})+$/
 const TERMINAL_REPORT_AT_OFFSET_RE = /\u001b\[(?:[IO]|<\d+;\d+;\d+[Mm]|M[\s\S]{3})/y
-const KITTY_ENTER_AT_END_RE = /\u001b\[(?:13|57414)(?:;1(?::1)?)?u$/
-const KEY_RELEASE_AT_OFFSET_RE = /\u001b\[[\d;:]*:3[u~A-FHPQS]/y
+const KITTY_ENTER_AT_END_RE = /\u001b\[(?:13|57414)(?:;1(?::[12])?)?u$/
+// Key releases, and presses of lock, print screen, pause, media, volume and modifier keys.
+const TEXTLESS_KEY_AT_OFFSET_RE =
+  /\u001b\[(?:[\d;:]*:3[u~A-FHPQS]|57(?:35[89]|36[0-2]|4[345]\d)[\d;:]*u)/y
+// 57400-57408 are the number pad's 1-9.
+const QUESTION_ANSWER_RE = /^(?:[1-9yn ]|\u001b\[5740[0-8]u)+$/i
 // Keys that only move through an agent's question; the rest may be the start of a draft.
 const QUESTION_MOVE_RE = /^(?:\u001b[[O](?:1;1:2)?[ABCD]|\t|\u001b\[Z)+$/
 /* oxlint-enable no-control-regex */
 
-/** The keys a person pressed in the payload, without reports, replies and key releases. */
+/** The keys a person pressed in the payload, without reports, replies, key releases and keys that carry no text. */
 export function typedTerminalKeys(payload: string): string {
   if (!payload.includes('\u001b')) {
     return payload
@@ -33,9 +37,9 @@ export function typedTerminalKeys(payload: string): string {
         offset = TERMINAL_REPORT_AT_OFFSET_RE.lastIndex
         continue
       }
-      KEY_RELEASE_AT_OFFSET_RE.lastIndex = offset
-      if (KEY_RELEASE_AT_OFFSET_RE.test(payload)) {
-        offset = KEY_RELEASE_AT_OFFSET_RE.lastIndex
+      TEXTLESS_KEY_AT_OFFSET_RE.lastIndex = offset
+      if (TEXTLESS_KEY_AT_OFFSET_RE.test(payload)) {
+        offset = TEXTLESS_KEY_AT_OFFSET_RE.lastIndex
         continue
       }
       const queryEnd = terminalQueryReplyEnd(payload, offset)
@@ -59,7 +63,7 @@ export function endsWithTypedEnter(keys: string): boolean {
 }
 
 export function questionKeyKind(keys: string): 'answer' | 'move' | 'character' | null {
-  if (endsWithTypedEnter(keys) || /^[1-9yn ]+$/i.test(keys)) {
+  if (endsWithTypedEnter(keys) || QUESTION_ANSWER_RE.test(keys)) {
     return 'answer'
   }
   if (QUESTION_MOVE_RE.test(keys)) {
