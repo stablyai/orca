@@ -6,6 +6,7 @@ import { jsonLines } from '../../ai-vault/scanner-fixtures/session-scanner-test-
 import { scanAiVaultSessions } from '../../ai-vault/session-scanner'
 import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
 import { discoverSessionSearchCandidates } from '../discovery/session-search-scan-roots'
+import { SessionSearchEngine } from '../query/session-search-engine'
 import { SessionSearchStore } from '../storage/session-search-store'
 import { registerSessionSearchIndexConsumer } from './session-search-index-consumer'
 import { openSessionSearchIndexerHarness } from './session-search-indexer-test-fixture'
@@ -26,6 +27,51 @@ async function writeRollout(path: string, question = 'archived question'): Promi
   await writeFile(path, path.endsWith('.zst') ? zstdCompressSync(Buffer.from(text)) : text)
   return path
 }
+
+it('indexes camelCase completed messages in a paginated Codex archive without indexing their mirrors', async () => {
+  const harness = await openSessionSearchIndexerHarness('orca-search-codex-completed')
+  const store = new SessionSearchStore(harness.databasePath)
+  const unregister = registerSessionSearchIndexConsumer(store)
+  try {
+    const home = join(harness.root, 'codex')
+    const dir = join(home, 'archived_sessions')
+    const completed = (item: unknown) => ({
+      type: 'event_msg',
+      payload: { type: 'item_completed', item }
+    })
+    const text = `${jsonLines([
+      { type: 'session_meta', payload: { id: ID, history_mode: 'paginated' } },
+      { type: 'response_item', payload: { type: 'message', role: 'user', content: 'mirroronly' } },
+      completed({ type: 'userMessage', content: [{ type: 'text', text: 'glacierquestion' }] }),
+      completed({ type: 'agentMessage', text: 'harboranswer' }),
+      completed({ type: 'AgentMessage', content: [{ type: 'Text', text: 'olderanswer' }] })
+    ])}\n`
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, `${NAME}.zst`), zstdCompressSync(Buffer.from(text)))
+    await runSessionSearchPass({
+      store,
+      roots: {
+        ...harness.roots,
+        codexSessionsDir: join(home, 'sessions'),
+        defaultCodexHomeDir: home
+      },
+      full: true,
+      recentPerAgent: 10,
+      listings: new SessionSearchDirectoryListings()
+    })
+    const search = new SessionSearchEngine(store.connection)
+    expect(search.search({ query: 'glacierquestion' }).hits).toMatchObject([
+      { sessionId: ID, messageCount: 3, evidence: { role: 'user' } }
+    ])
+    expect(search.search({ query: 'harboranswer' }).hits[0]?.evidence?.role).toBe('assistant')
+    expect(search.search({ query: 'olderanswer' }).hits[0]?.evidence?.role).toBe('assistant')
+    expect(search.search({ query: 'mirroronly' }).hits).toEqual([])
+  } finally {
+    unregister()
+    store.close()
+    await harness.cleanup()
+  }
+})
 
 it.each([
   ['', '.zst'],
