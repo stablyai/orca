@@ -1,3 +1,8 @@
+import {
+  MAX_INPUT_PREPARATION_PASSES,
+  refuseLiveInput,
+  refuseUnstableInput
+} from '../providers/structured-agent-session-dispatch-input'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -46,14 +51,13 @@ export function createFreshInputAdmission(
   validate: (signal?: AbortSignal) => Promise<void>,
   toolsRefresh: () => Promise<LaunchToolsRefresh>
 ): StructuredAgentSessionAdmitHostInput {
-  return async (enqueue, signal, prepare, kind = 'fresh') => {
+  return async (enqueue, signal, owner, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
     const invoked = deps.serialize(sessionId, async () => {
       await validate(signal)
-      const body = kind === 'fresh' ? await prepare(getBinding().fence) : undefined
-      await validate(signal)
-      const mode = deps.immediatePermission?.(sessionId)
-      if (
+      const body = kind === 'fresh' ? await owner.prepare(getBinding().fence) : undefined
+      const permission = () => deps.immediatePermission?.(sessionId)
+      const needsChild = (mode: ReturnType<typeof permission>) =>
         mode &&
         structuredAgentSessionPermissionRequiresAcquisition(
           deps.adapter,
@@ -61,7 +65,8 @@ export function createFreshInputAdmission(
           getBinding().permissionMode,
           mode
         )
-      ) {
+      let mode = permission()
+      if (needsChild(mode)) {
         return { kind: 'acquire' as const, reason: 'permission' as const }
       }
       // A new turn after Orca changed the bot's tools starts a child that has them; a send that
@@ -74,9 +79,37 @@ export function createFreshInputAdmission(
       if (retained !== true && (await deps.childOnOtherAccount?.(sessionId, next))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
-      await validate(signal)
-      admission = commitInputDecision(enqueue(mode ?? 'own', retained === true, body))
-      return admission
+      signal?.throwIfAborted()
+      if (!owner.isCurrent()) {
+        refuseLiveInput()
+      }
+      for (let pass = 0; pass < MAX_INPUT_PREPARATION_PASSES; pass++) {
+        const decision = enqueue(mode ?? 'own', retained === true, body)
+        if (decision.kind !== 'write') {
+          return decision
+        }
+        if (pass === 0) {
+          await owner.claim(getBinding().fence)
+          signal?.throwIfAborted()
+          if (!owner.isCurrent()) {
+            refuseLiveInput()
+          }
+        }
+        // Team policy can change outside the chat's ordering while the claim is saved.
+        const current = permission()
+        if (current === mode) {
+          admission = commitInputDecision(decision)
+          return admission
+        }
+        mode = current
+        if (kind === 'steer' && deps.adapter.runningPermissionMode?.(sessionId) !== mode) {
+          refuseUnstableInput()
+        }
+        if (needsChild(mode)) {
+          return { kind: 'acquire' as const, reason: 'permission' as const }
+        }
+      }
+      refuseUnstableInput()
     })
     try {
       return await waitForPromiseWithSignal(invoked, signal)
@@ -85,7 +118,6 @@ export function createFreshInputAdmission(
       if (admission?.kind === 'sent') {
         return admission
       }
-      await validate(signal)
       throw error
     }
   }
