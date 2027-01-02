@@ -34,7 +34,7 @@ vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (load) => ({
     return { stdout: what === 'auth' ? `token-${gh.login}` : gh.login, stderr: '' }
   }
 }))
-type Cli = { code: number; stderr: string; missing: boolean; ran: string[] }
+type Cli = { code: number; fails?: string; stderr: string; missing: boolean; ran: string[] }
 const cli: Cli = vi.hoisted(() => ({ code: 0, stderr: '', missing: false, ran: [] }))
 vi.mock('../tools/bot-tools-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -43,7 +43,8 @@ vi.mock('../tools/bot-tools-host', async (load) => ({
       throw Object.assign(new Error('spawn'), { code: 'ENOENT' })
     }
     cli.ran.push(args.slice(0, 3).join(' '))
-    return { code: cli.code, signal: null, stdout: '', stderr: cli.stderr, timedOut: false }
+    const code = cli.code || (args[2] === cli.fails ? 1 : 0)
+    return { code, signal: null, stdout: '', stderr: cli.stderr, timedOut: false }
   }
 }))
 
@@ -71,13 +72,22 @@ const OLD = { orgId: 'org_acme', orgName: 'Acme', to: 'lea' }
 
 async function office() {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
+  const rest = (botId: string) =>
+    store.parts.bots.saveBotOfferRow('botOldOwner', botId, {
+      ...OLD,
+      accountId: 'maya',
+      name: 'Maya Lind',
+      named: true,
+      moveId: '7f9c6c1e-52d0-4a3c-9d35-0e6a1d0f2b11',
+      phase: 'given'
+    })
   const runtime = new OrcaRuntimeService(store)
   const { bots } = runtime.parts
   const bot = await bots.records.create({ name: 'Scout', agent: 'claude' })
   const set = vi.fn(async () => {})
   bots.botTeamEveryone = { set, view: vi.fn(), offers: vi.fn(), answered: vi.fn() }
   const now = () => bots.records.list().find(({ id }) => id === bot.id)!
-  return { runtime, bots, bot, folder: botHomeFolder(bot), set, now }
+  return { runtime, bots, bot, folder: botHomeFolder(bot), set, now, rest }
 }
 
 // The new owner would read the old one's mail, or change things in their name.
@@ -147,6 +157,27 @@ it.each(['codex', 'claude'] as const)(
     expect(await close()).toBe('mcp logout notes')
   }
 )
+
+// A change that began before would take away what says which sign-in is still open, or bring one of the old owner's.
+it('lets nobody else write its tools, and clears Claude’s folder only after all sign-outs', async () => {
+  const { runtime, bot, folder, rest } = await office()
+  const url = 'https://tools.example/mcp'
+  const tools = [
+    { name: 'notes', url },
+    { name: 'wiki', url: `${url}/wiki` }
+  ]
+  await changeBotToolServers(folder, () => tools)
+  mkdirSync(join(getProfileUserDataPath(), 'bot-tool-sign-in', bot.id), { recursive: true })
+  rest(bot.id)
+  Object.assign(cli, { ran: [], fails: 'wiki' })
+  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow('wiki')
+  expect(cli.ran).toEqual(['mcp logout notes', 'mcp logout wiki'])
+  await expect(changeBotToolServers(folder, () => [])).rejects.toThrow('unavailable')
+  expect(await readBotToolServers(folder)).toEqual(tools)
+  cli.fails = undefined
+  await closeForOldOwner(runtime, bot.id, OLD)
+  expect(await readBotToolServers(folder)).toEqual([])
+})
 
 it('ends the bot’s own connections at Composio, whose user stays the same, and no other bot’s', async () => {
   const { runtime, bots, bot } = await office()

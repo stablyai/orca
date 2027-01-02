@@ -6,7 +6,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { assertBotHomePresent } from '../workspaces/bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
-import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
+import { changeBotToolEntries, readBotToolServers } from './bot-tools-file'
 import {
   hasBotToolsCli,
   runBotToolsCli,
@@ -36,6 +36,9 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
     )
   )
 }
+
+const unmirror = (cli: BotToolsCli, name: string) =>
+  runBotToolsCli(cli, claudeUnmirrorArgs(name), cli.signInFolder).catch(() => null)
 
 async function signOut(
   home: BotToolsHome,
@@ -82,7 +85,10 @@ async function signOut(
       if (!keepSignIn) {
         await logOut([], cli.signInFolder)
       }
-      await runBotToolsCli(cli, claudeUnmirrorArgs(name), cli.signInFolder).catch(() => null)
+      // Else a later try would take it for one that was signed out of.
+      if (!mustSucceed) {
+        await unmirror(cli, name)
+      }
     }
   } else if (server && 'url' in server && !keepSignIn) {
     // Codex keeps a sign-in by name and URL, so a later tool of the same name would reuse it.
@@ -108,9 +114,14 @@ export async function removeBotTool(cli: BotToolsHome, name: string): Promise<vo
 /** The other entries go, with what is saved for them. */
 export async function keepBotTools(
   folder: string,
-  isKept: (server: BotToolServer) => boolean
+  isKept: (server: BotToolServer) => boolean,
+  evenHeld = false
 ): Promise<void> {
-  await changeBotToolServers(folder, (current) => current.filter(isKept))
+  await changeBotToolEntries(
+    folder,
+    (current) => current.flatMap(({ server }) => (isKept(server) ? [{ server }] : [])),
+    { evenHeld }
+  )
 }
 
 /** A bot's sign-ins and Claude sign-in folder; the entries stay. `mustSucceed`: it throws where a sign-in of the
@@ -135,6 +146,11 @@ export async function forgetBotTools(
   }
   for (const server of all) {
     await signOut(cli, server.name, server, mustSucceed && byCli.includes(server))
+  }
+  if (mustSucceed && hasBotToolsCli(cli) && cli.agent === 'claude') {
+    for (const { name } of byCli) {
+      await unmirror(cli, name)
+    }
   }
   await rm(cli.signInFolder, { recursive: true, force: true })
 }
