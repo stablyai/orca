@@ -1,0 +1,88 @@
+---
+title: How to use DeepInfra models in Orca ADE
+description: Point Claude Code, OpenCode and other CLI agent harnesses at DeepInfra models inside Orca worktrees.
+---
+
+import { Callout } from '@/components/docs/prose'
+
+DeepInfra serves DeepSeek, Qwen, GLM, Kimi, Llama and Nemotron models through both an OpenAI-compatible API and an Anthropic-compatible one, so the agent harnesses Orca launches can use it as their model provider.
+
+Orca supplies the isolated worktree, terminal panes, browser tab, review flow, and session management. Your DeepInfra API key and agent config supply the model access.
+
+<Callout title="Prerequisite">
+  You need a [DeepInfra](https://deepinfra.com/) account and an API key before configuring a
+  harness. Orca does not include or resell DeepInfra access.
+</Callout>
+
+<Callout title="Source">
+  This page documents the DeepInfra configuration tested with Orca. DeepInfra's [model
+  catalog](https://deepinfra.com/models) changes often; check it for new model ids before
+  substituting one.
+</Callout>
+
+## Claude Code
+
+Claude Code talks the Anthropic Messages API, which DeepInfra also serves at a second base URL. Point Claude Code at it from `~/.claude/settings.json`:
+
+1. Open `~/.claude/settings.json`.
+1. Add or update the `env` block below.
+1. Restart Claude Code sessions in Orca so the new environment is loaded.
+1. Run `/status` inside Claude Code to confirm the endpoint and model.
+
+```json
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://api.deepinfra.com/anthropic",
+    "ANTHROPIC_API_KEY": "your-deepinfra-api-key",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "zai-org/GLM-5.3-Flash"
+  }
+}
+```
+
+Claude Code sends its own model names by default, which DeepInfra does not serve, so set the three model variables to DeepInfra ids. Model ids are fully qualified and always contain a slash. Any harness that reads `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY` takes the same pair.
+
+## OpenCode
+
+OpenCode ships a native DeepInfra provider, with its model list coming from [models.dev](https://models.dev), so only the key is needed:
+
+1. Export the key where Orca launches agents, for example in your shell profile: `export DEEPINFRA_API_KEY=your-deepinfra-api-key`.
+1. In OpenCode, run `/models` and pick a `deepinfra/` model.
+
+The list there is generated from DeepInfra's catalog, so it tracks the provider without manual edits.
+
+Structured chats receive that export only while **Use your shell environment** is on (the default). If you turned it off, add `DEEPINFRA_API_KEY` to the allowed variable names, or launch OpenCode from a terminal.
+
+## Cline, Kilo Code, and Droid
+
+For harnesses that expose a generic OpenAI-compatible provider:
+
+1. Open the harness settings outside or inside Orca.
+1. Choose the OpenAI-compatible provider option.
+1. Set the base URL to `https://api.deepinfra.com/v1/openai`.
+1. Add your DeepInfra API key.
+1. Set the model id to one from the list below.
+1. Disable image support unless the harness documents image input for this provider path.
+
+After saving, launch Cline, Kilo Code, or Droid from Orca's agent picker. Orca runs the same configured CLI in the selected worktree.
+
+## Models
+
+These five run a tool call through DeepInfra's OpenAI-compatible endpoint and cover different model families:
+
+| Model id                                   | Notes                            |
+| ------------------------------------------ | -------------------------------- |
+| `deepseek-ai/DeepSeek-V4.1-Flash-1017`     | Default, 1M context              |
+| `zai-org/GLM-5.3-Flash`                    | Vision and reasoning, 1M context |
+| `Qwen/Qwen4-Max`                           | Qwen's largest                   |
+| `tencent/Hy4-flash`                        | Fast, lower cost                 |
+| `nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B` | Large open Nemotron              |
+
+Listing the full catalog without an API key:
+
+```bash
+curl https://api.deepinfra.com/v1/openai/models
+```
+
+The key rule is the same as with any other provider: configure DeepInfra wherever the harness stores provider and model settings, then let Orca launch that harness in the right worktree.
