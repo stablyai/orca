@@ -2,10 +2,14 @@ import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-
 import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
+import {
+  hostQualifiedRepoSelector,
+  type RuntimeRepoSelector
+} from '../../../workspaces/catalog/runtime-repo-selector'
 import type { RpcContext } from '../../core'
 import { isInstalledForLaunch } from '../orchestration/worker/start/launch/worker-agent-host-preflight'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
-import { isRecordedOperation } from './agent-launch-tab-publication'
+import { isRecordedOperation, isRecordedOperationOnceOpen } from './agent-launch-tab-publication'
 
 /** The shell only prints "command not found", which an agent that hands work over never reads: it
  *  takes the prompt for delivered. `worker-start` refuses the same agent. */
@@ -31,7 +35,8 @@ export async function refuseCommandLaunchOfMissingAgent(
       agent,
       repoSelector,
       mode: await decidedMode()
-    }))
+    })) ||
+    (await isRecordedOperationOnceOpen(params, context))
   ) {
     return
   }
@@ -47,16 +52,12 @@ export async function refuseCommandLaunchOfMissingAgent(
 async function launchRepoSelector(
   { target }: AgentLaunchParams,
   { runtime }: RpcContext
-): Promise<string | undefined> {
+): Promise<RuntimeRepoSelector | undefined> {
   if (target.kind === 'existing') {
     const worktree = await runtime.parts.catalog
       .showManagedWorktree(target.worktree)
       .catch(() => null)
-    return worktree?.repoId
+    return worktree ? hostQualifiedRepoSelector(worktree.repoId, worktree.hostId) : undefined
   }
-  if (target.kind === 'create-folder-workspace') {
-    return undefined
-  }
-  const repo = worktreeCreateRepoSelector(target.create)
-  return typeof repo === 'object' ? repo.selector : repo
+  return target.kind === 'create-worktree' ? worktreeCreateRepoSelector(target.create) : undefined
 }

@@ -100,6 +100,19 @@ export function isRecordedOperation(params: AgentLaunchParams, context: RpcConte
   )
 }
 
+/** For a check that is about to refuse: after a restart the record can still be opening, and what ran
+ *  before replays its answer. */
+export async function isRecordedOperationOnceOpen(
+  params: AgentLaunchParams,
+  context: RpcContext
+): Promise<boolean> {
+  if (!params.operationId) {
+    return false
+  }
+  await context.runtime.parts.host.openAgentSessionRecordStore()
+  return isRecordedOperation(params, context)
+}
+
 /** Never throws: the early tab is a view, and a launch must not fail over one. */
 export function publishEarlyTab(
   params: AgentLaunchParams,

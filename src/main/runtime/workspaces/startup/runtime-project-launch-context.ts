@@ -12,7 +12,7 @@ export class RuntimeProjectLaunchContext {
   constructor(private readonly host: RuntimeProjectLaunchContextHost) {}
 
   async detect(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     onlyTuiAgent?: TuiAgent,
     options?: { wakeWslDistro?: boolean }
   ) {

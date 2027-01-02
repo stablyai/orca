@@ -25,6 +25,7 @@ import {
   RuntimeResolvedWorktreeCache,
   type ResolvedWorktreeSnapshot
 } from './runtime-resolved-worktree-cache'
+import type { RuntimeRepoSelector } from './runtime-repo-selector'
 import { runtimeVisibleRepos } from './runtime-visible-catalog'
 import type { ResolvedWorktree } from './runtime-worktree-path-identity'
 import type { ScopedWorktreeReads } from './scoped-worktree-row-resolution'
@@ -329,7 +330,7 @@ export class WorkspaceLookupsPart implements Lookups {
   }
 
   detectProjectLaunchContext(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     onlyTuiAgent?: TuiAgent,
     options?: { wakeWslDistro?: boolean }
   ) {

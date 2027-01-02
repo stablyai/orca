@@ -7,6 +7,7 @@ import {
 } from '../../../../../../../agent-launch/agent-launch-support-place'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RuntimeHostPart } from '../../../../../../construction/runtime-host-part'
+import type { RuntimeRepoSelector } from '../../../../../../workspaces/catalog/runtime-repo-selector'
 import type { WorkspaceLookupsPart } from '../../../../../../workspaces/catalog/workspace-lookups-part'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import {
@@ -233,7 +234,7 @@ export async function isInstalledForLaunch(
   runtime: InstalledAgentRuntime,
   target: {
     agent: TuiAgent
-    repoSelector: string | undefined
+    repoSelector: RuntimeRepoSelector | undefined
     mode?: 'structured' | 'terminal'
   }
 ): Promise<boolean> {

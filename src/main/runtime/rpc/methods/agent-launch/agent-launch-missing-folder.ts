@@ -6,7 +6,7 @@ import {
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import type { RpcContext } from '../../core'
 import { launchScope } from '../workspaces/agent-start-stopped-distro'
-import { isRecordedOperation } from './agent-launch-tab-publication'
+import { isRecordedOperation, isRecordedOperationOnceOpen } from './agent-launch-tab-publication'
 
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
@@ -31,15 +31,8 @@ export async function refuseCommandLaunchInMissingFolder(
     return
   }
   const missing = await missingFolderMessage(scope.path, context.signal)
-  if (missing === null) {
+  if (missing === null || (await isRecordedOperationOnceOpen(params, context))) {
     return
-  }
-  if (params.operationId) {
-    // After a restart the record can still be opening, and what ran before replays its answer.
-    await context.runtime.parts.host.openAgentSessionRecordStore()
-    if (isRecordedOperation(params, context)) {
-      return
-    }
   }
   throw new OrchestrationError('runtime_error', `${missing} No effects were applied.`, {
     effectsApplied: false
