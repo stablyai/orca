@@ -41,7 +41,7 @@ export async function getIssue(
   const entries = await getClients(siteId, skipped)
   requireStrictJiraSite(entries, siteId, strict)
   let firstFailure: unknown = skipped?.[0]?.error
-  if (siteId && siteId !== 'all' && entries.length === 0) {
+  if (entries.length === 0 && (reportUnreadableSites || (siteId && siteId !== 'all'))) {
     throw firstFailure ?? new Error('Not connected to Jira.')
   }
   for (const entry of entries) {

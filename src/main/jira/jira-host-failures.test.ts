@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import type * as os from 'node:os'
 import { join } from 'node:path'
 
@@ -19,7 +20,6 @@ import { registerJiraHandlers } from '../ipc/jira/register-handlers'
 import { RuntimeJiraCommands } from '../runtime/integrations/jira/runtime-jira-commands'
 import { JIRA_METHODS } from '../runtime/rpc/methods/integrations/jira/jira'
 
-const CACHE_BASE = join(process.env.HOME ?? '/tmp', '.cache', 'orca-jobs')
 let workHome = ''
 let keyringUnavailable = false
 
@@ -76,7 +76,7 @@ async function seedSites(
   await writeSiteFile({
     version: 1,
     activeSiteId: sites[0]?.id ?? null,
-    selectedSiteId,
+    selectedSiteId: sites.length > 0 ? selectedSiteId : null,
     sites
   })
   return sites
@@ -105,8 +105,7 @@ function getRpcHandler(name: string) {
 }
 
 beforeAll(async () => {
-  await mkdir(CACHE_BASE, { recursive: true })
-  workHome = await mkdtemp(join(CACHE_BASE, 'sta-44160-reg-'))
+  workHome = await mkdtemp(join(tmpdir(), 'jira-host-failures-'))
 })
 
 beforeEach(() => {
@@ -215,8 +214,8 @@ it('preserves legacy arrays when reportUnreadableSites is omitted and reports pe
   }
 })
 
-it('rejects opted-in total failures (preferring 400, then operational, then login) and reports temporary keyring unavailability without breaking login state', async () => {
-  const [siteA, siteB] = await seedSites([
+it('rejects opted-in total failures (preferring 400, then operational, then login), rejects when no sites are saved, and reports unreadable credentials without breaking login state', async () => {
+  const [siteA] = await seedSites([
     { slug: 'all-fail-a', token: 'tok-a' },
     { slug: 'all-fail-b', token: 'tok-b' }
   ])
@@ -232,13 +231,17 @@ it('rejects opted-in total failures (preferring 400, then operational, then logi
       {},
       { filter: 'assigned', limit: 30, siteId: siteA.id, reportUnreadableSites: true }
     )
-  ).rejects.toThrow('Saved Jira credential is temporarily unavailable. Try again.')
+  ).rejects.toThrow(
+    'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
+  )
   await expect(
     ipc.get('jira:searchIssues')!(
       {},
       { jql: 'project = A', limit: 30, siteId: 'all', reportUnreadableSites: true }
     )
-  ).rejects.toThrow('Saved Jira credential is temporarily unavailable. Try again.')
+  ).rejects.toThrow(
+    'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
+  )
   const status = await getStatus()
   expect(status.credentialError).toBeUndefined()
   expect(status.sites?.every((site) => !site.accessRefused)).toBe(true)
@@ -268,7 +271,49 @@ it('rejects opted-in total failures (preferring 400, then operational, then logi
       { jql: 'project = BAD', limit: 30, siteId: 'all', reportUnreadableSites: true }
     )
   ).rejects.toThrow("Error 400: The value 'BAD' does not exist for the field 'project'.")
-  expect(siteB.id).toBeTruthy()
+
+  // No saved sites: opted-in reads reject for 'all' and omitted selection; blank search and legacy calls keep existing behavior.
+  await seedSites([])
+  const runtime = new RuntimeJiraCommands({} as never)
+  const rpcGet = getRpcHandler('jira.getIssue')
+  const rpcGetStream = getRpcHandler('jira.getIssueStream')
+
+  expect(
+    await ipc.get('jira:listIssues')!({}, { filter: 'assigned', limit: 30, siteId: 'all' })
+  ).toEqual([])
+  expect(await ipc.get('jira:listIssues')!({}, { filter: 'assigned', limit: 30 })).toEqual([])
+  expect(
+    await ipc.get('jira:searchIssues')!({}, { jql: '   ', limit: 30, reportUnreadableSites: true })
+  ).toEqual({ items: [] })
+  expect(await rpcGet(IssueKey.parse({ key: 'NONE-1', siteId: 'all' }), { runtime })).toBeNull()
+  expect(await rpcGet(IssueKey.parse({ key: 'NONE-1' }), { runtime })).toBeNull()
+
+  for (const siteSelection of [{ siteId: 'all' as const }, {}]) {
+    await expect(
+      ipc.get('jira:listIssues')!(
+        {},
+        { filter: 'assigned', limit: 30, ...siteSelection, reportUnreadableSites: true }
+      )
+    ).rejects.toThrow('Not connected to Jira.')
+    await expect(
+      ipc.get('jira:searchIssues')!(
+        {},
+        { jql: 'project = NONE', limit: 30, ...siteSelection, reportUnreadableSites: true }
+      )
+    ).rejects.toThrow('Not connected to Jira.')
+    await expect(
+      rpcGet(IssueKey.parse({ key: 'NONE-1', ...siteSelection, reportUnreadableSites: true }), {
+        runtime
+      })
+    ).rejects.toThrow('Not connected to Jira.')
+    await expect(
+      rpcGetStream(
+        IssueKey.parse({ key: 'NONE-1', ...siteSelection, reportUnreadableSites: true }),
+        { runtime },
+        () => {}
+      )
+    ).rejects.toThrow('Not connected to Jira.')
+  }
 })
 
 it('distinguishes a real 404 from a failed single-issue read across getIssue and getIssueStream when opted in', async () => {

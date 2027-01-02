@@ -1,4 +1,5 @@
 import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   JiraCollectionResult,
   JiraIssue,
@@ -19,7 +20,6 @@ import { agileFieldIdList, getAgileFieldIds } from './jira-agile-fields'
 import { asIdentifier, shouldFetchNextPage, type JiraSearchResponse } from './jira-record-pages'
 import { readFirstCloudProjectPage, readProjectsForClient } from './jira-project-queries'
 import {
-  isBadRequestError,
   requireStrictJiraSite,
   shouldSurfaceSiteFailure,
   toIssueSearchFailureError,
@@ -283,7 +283,7 @@ async function runIssueSearch(
     if (skipped?.length) {
       throw (skipped.find((failure) => !failure.auth) ?? skipped[0]).error
     }
-    if (siteErrors && siteId && siteId !== 'all') {
+    if (siteErrors) {
       throw new Error('Not connected to Jira.')
     }
     return []
@@ -342,19 +342,14 @@ async function runIssueSearch(
   if (recordedFailures.length === entries.length) {
     const allFailures = siteErrors ? [...(skipped ?? []), ...recordedFailures] : recordedFailures
     throw (
-      (siteErrors ? allFailures.find((failure) => isBadRequestError(failure.error)) : undefined) ??
+      (siteErrors
+        ? allFailures.find((failure) => errorMessage(failure.error).startsWith('Error 400:'))
+        : undefined) ??
       allFailures.find((failure) => !failure.auth) ??
       allFailures[0]
     ).error
   }
-  if (siteErrors) {
-    for (const failure of [...(skipped ?? []), ...recordedFailures]) {
-      const siteError = toJiraSiteError(failure)
-      if (siteError) {
-        siteErrors.push(siteError)
-      }
-    }
-  }
+  siteErrors?.push(...[...(skipped ?? []), ...recordedFailures].map(toJiraSiteError))
   return entries.length === 1
     ? results.flat().slice(0, safeLimit)
     : sortAndLimitIssues(results.flat(), safeLimit)

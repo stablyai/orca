@@ -36,7 +36,7 @@ import {
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
 import {
-  JIRA_CREDENTIAL_UNAVAILABLE_MESSAGE,
+  JIRA_CREDENTIAL_UNREADABLE_MESSAGE,
   type JiraIssueSearchFailure
 } from './jira-read-failure'
 
@@ -77,7 +77,7 @@ async function readClients(
       if (!token) {
         skippedFailures?.push({
           site,
-          error: new Error(JIRA_CREDENTIAL_UNAVAILABLE_MESSAGE),
+          error: new Error(JIRA_CREDENTIAL_UNREADABLE_MESSAGE),
           auth: false
         })
         return []

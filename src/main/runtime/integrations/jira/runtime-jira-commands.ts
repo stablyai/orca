@@ -127,7 +127,7 @@ export class RuntimeJiraCommands {
     mediaFormat?: JiraMediaFormat,
     reportUnreadableSites = false
   ): ReturnType<typeof getIssue> {
-    return getIssue(key, siteId, strict, mediaFormat, reportUnreadableSites === true)
+    return getIssue(key, siteId, strict, mediaFormat, reportUnreadableSites)
   }
 
   async jiraLookupIssueSummary(

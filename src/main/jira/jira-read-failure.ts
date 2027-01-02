@@ -2,26 +2,16 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { JiraSite, JiraSiteError, JiraSiteSelection } from '#shared/jira/jira-types'
 import type { JiraClientForSite } from './authenticated-request'
 
-export const JIRA_CREDENTIAL_UNAVAILABLE_MESSAGE =
-  'Saved Jira credential is temporarily unavailable. Try again.'
+export const JIRA_CREDENTIAL_UNREADABLE_MESSAGE =
+  'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
 
 export type JiraIssueSearchFailure = {
   error: unknown
   auth: boolean
-  site?: Pick<JiraSite, 'id' | 'siteUrl'>
+  site: Pick<JiraSite, 'id' | 'siteUrl'>
 }
 
-export function isBadRequestError(error: unknown): boolean {
-  return (
-    getErrorStatus(error) === 400 ||
-    (error instanceof Error && error.message.startsWith('Error 400:'))
-  )
-}
-
-export function toJiraSiteError(failure: JiraIssueSearchFailure): JiraSiteError | null {
-  if (!failure.site) {
-    return null
-  }
+export function toJiraSiteError(failure: JiraIssueSearchFailure): JiraSiteError {
   return {
     siteId: failure.site.id,
     siteHost: new URL(failure.site.siteUrl).host,
