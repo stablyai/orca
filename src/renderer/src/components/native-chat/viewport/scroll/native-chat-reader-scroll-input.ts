@@ -164,7 +164,15 @@ type ReaderScrollCallbacks = {
 
 type NativeChatReaderScrollInputHandlers = Pick<
   React.HTMLAttributes<HTMLDivElement>,
-  'onWheel' | 'onTouchMove' | 'onKeyDown' | 'onPointerDown' | 'onClick' | 'tabIndex' | 'role'
+  | 'onWheel'
+  | 'onTouchStart'
+  | 'onTouchEnd'
+  | 'onTouchMove'
+  | 'onKeyDown'
+  | 'onPointerDown'
+  | 'onClick'
+  | 'tabIndex'
+  | 'role'
 >
 
 /** Invalidate pending navigation on input, and detach only when the transcript can move away. */
@@ -174,6 +182,7 @@ function nativeChatReaderScrollInputHandlers({
   onLeaveEnd,
   onScrollGesture
 }: ReaderScrollCallbacks): NativeChatReaderScrollInputHandlers {
+  let touchY: number | undefined
   const report = (gesture: ReaderGesture, event: React.SyntheticEvent<HTMLDivElement>): void => {
     const transcript = event.currentTarget
     if (gestureReachesTranscript(event.target, transcript, readerGestureDirection(gesture))) {
@@ -231,10 +240,19 @@ function nativeChatReaderScrollInputHandlers({
       }
       report({ kind: 'wheel', deltaY: event.deltaY, zoom: event.ctrlKey }, event)
     },
-    // A drag has no direction to check against nested scrollers, so it always ends pending navigation.
+    onTouchStart: (event) => {
+      touchY = event.touches[0]?.clientY
+    },
+    onTouchEnd: () => {
+      touchY = undefined
+    },
     onTouchMove: (event) => {
-      onReaderScroll({ kind: 'touch-drag' })
-      report({ kind: 'touch-drag' }, event)
+      const next = event.touches[0]?.clientY
+      const deltaY = touchY === undefined || next === undefined ? 0 : touchY - next
+      touchY = next
+      const gesture = { kind: 'touch-drag', deltaY } as const
+      onReaderScroll(gesture)
+      report(gesture, event)
     },
     onKeyDown: (event) => {
       onReaderAct?.(event)

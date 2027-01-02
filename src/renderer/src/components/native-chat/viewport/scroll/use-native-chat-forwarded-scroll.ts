@@ -168,7 +168,9 @@ export function useNativeChatForwardedScroll({
     return false
   }, [])
 
+  const hasDeferredPin = useCallback(() => deferredPinRef.current, [])
   return {
+    hasDeferredPin,
     clearForwardedScroll,
     observeForwardedMovement,
     forwardedGesture,

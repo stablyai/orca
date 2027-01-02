@@ -60,7 +60,7 @@ export function useNativeChatTranscriptScroll({
     takePendingApplicationGeometry
   )
   const { performApplicationScroll, observeVisibility, readerAtEnd } = readerReturn
-  const clampedTop = useRef<number | null>(null)
+  const clampedTop = useRef<ClampedPosition | null>(null)
   const detachedScrollTopRef = useRef<number | null>(null)
   const isVisibleRef = useRef(isVisible)
   const previousIsVisibleRef = useRef(isVisible)
@@ -103,18 +103,23 @@ export function useNativeChatTranscriptScroll({
     holdPlace()
   }, [onLeaveEnd, holdPlace])
 
-  const { clearForwardedScroll, observeForwardedMovement, forwardedGesture, deferPinIfForwarding } =
-    useNativeChatForwardedScroll({
-      scrollRef,
-      isVisibleRef,
-      followingRef,
-      previousGeometryRef,
-      isAlignPending,
-      performApplicationScroll,
-      scrollToEnd,
-      reconcileReaderScroll,
-      readerLeavesEnd: leaveEnd
-    })
+  const {
+    clearForwardedScroll,
+    observeForwardedMovement,
+    forwardedGesture,
+    deferPinIfForwarding,
+    hasDeferredPin
+  } = useNativeChatForwardedScroll({
+    scrollRef,
+    isVisibleRef,
+    followingRef,
+    previousGeometryRef,
+    isAlignPending,
+    performApplicationScroll,
+    scrollToEnd,
+    reconcileReaderScroll,
+    readerLeavesEnd: leaveEnd
+  })
 
   const readerLeavesEnd = useCallback(() => {
     clearForwardedScroll()
@@ -168,7 +173,7 @@ export function useNativeChatTranscriptScroll({
         readerWasClamped(wasFollowing, settling, programmatic, previous, geometry) &&
         clampedTop.current === null
       ) {
-        clampedTop.current = previous!.scrollTop
+        clampedTop.current = captureClampedPosition(element, previous!, geometry)
       }
       followingRef.current = nextFollowingEnd({
         following: wasFollowing,
@@ -219,17 +224,18 @@ export function useNativeChatTranscriptScroll({
       if (!isVisibleRef.current) {
         return
       }
+      const deferred = hasDeferredPin()
       clearForwardedScroll()
       const alreadyFollowing = followingRef.current
       followingRef.current = true
       // An accepted send at the live edge already has a measured follow in progress.
-      if (reason !== 'send' || !alreadyFollowing) {
+      if (reason !== 'send' || !alreadyFollowing || deferred) {
         followTo()
       }
       setShowJump(false)
       onReturnToEnd?.(reason)
     },
-    [clearForwardedScroll, onReturnToEnd, followTo, setShowJump]
+    [clearForwardedScroll, hasDeferredPin, onReturnToEnd, followTo, setShowJump]
   )
 
   const repinIfFollowing = useCallback(() => {
@@ -309,27 +315,7 @@ export function useNativeChatTranscriptScroll({
     transcriptKey
   ])
 
-  // Toggling a turn can leave the reader at the end without a scroll event to resume following.
-  const resumeFollowing = (): void => {
-    followingRef.current = true
-    onToggleResumesFollowing?.()
-  }
-  const onToggleReachesEnd = useEffectEvent(resumeFollowing)
-  const previousToggle = useRef(turnToggleRevision)
-  useLayoutEffect(() => {
-    if (previousToggle.current === turnToggleRevision) {
-      return
-    }
-    previousToggle.current = turnToggleRevision
-    const element = scrollRef.current
-    if (
-      !followingRef.current &&
-      hasMeasurableViewport(element) &&
-      isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
-    ) {
-      onToggleReachesEnd()
-    }
-  }, [turnToggleRevision, scrollRef])
+  useNativeChatToggleEnd(turnToggleRevision, scrollRef, followingRef, onToggleResumesFollowing)
 
   useNativeChatTranscriptResize({
     scrollRef,
@@ -344,6 +330,7 @@ export function useNativeChatTranscriptScroll({
     onViewportShrink: (geometry) =>
       restoreClampedPosition(
         clampedTop,
+        scrollRef.current,
         geometry,
         isAlignPending(),
         performApplicationScroll,
@@ -394,21 +381,81 @@ function readerWasClamped(
 }
 
 function restoreClampedPosition(
-  clampedTop: React.RefObject<number | null>,
+  clampedTop: React.RefObject<ClampedPosition | null>,
+  container: HTMLElement | null,
   geometry: ScrollGeometry,
   aligning: boolean,
   performApplicationScroll: (write: () => void) => void,
   restoreScrollOffset: (top: number) => void
 ): void {
   const held = clampedTop.current
-  if (held === null || aligning) {
+  if (held === null || aligning || !container) {
     return
   }
-  const target = Math.min(held, geometry.scrollHeight - geometry.clientHeight)
+  if (!held.anchor.isConnected) {
+    clampedTop.current = null
+    return
+  }
+  const desired =
+    geometry.scrollTop +
+    held.anchor.getBoundingClientRect().top -
+    container.getBoundingClientRect().top -
+    held.offset
+  const target = Math.min(desired, geometry.scrollHeight - geometry.clientHeight)
   if (target > geometry.scrollTop) {
     performApplicationScroll(() => restoreScrollOffset(target))
   }
-  if (target === held) {
+  if (target === desired) {
     clampedTop.current = null
   }
+}
+
+type ClampedPosition = { anchor: HTMLElement; offset: number }
+
+function captureClampedPosition(
+  container: HTMLElement,
+  previous: ScrollGeometry,
+  geometry: ScrollGeometry
+): ClampedPosition | null {
+  const top = container.getBoundingClientRect().top
+  const anchor = Array.from(
+    container.querySelectorAll<HTMLElement>(
+      '[data-native-chat-window] > [data-index], [data-native-chat-waiting-index]'
+    )
+  ).find((row) => row.getBoundingClientRect().bottom > top)
+  return anchor
+    ? {
+        anchor,
+        offset: anchor.getBoundingClientRect().top - top + geometry.scrollTop - previous.scrollTop
+      }
+    : null
+}
+
+function useNativeChatToggleEnd(
+  turnToggleRevision: NativeChatTranscriptScrollOptions['turnToggleRevision'],
+  scrollRef: React.RefObject<HTMLDivElement | null>,
+  followingRef: React.RefObject<boolean>,
+  onToggleResumesFollowing: (() => void) | undefined
+): void {
+  // Toggling a turn can leave the reader at the end without a scroll event to resume following.
+  const resumeFollowing = (): void => {
+    followingRef.current = true
+    onToggleResumesFollowing?.()
+  }
+  const onToggleReachesEnd = useEffectEvent(resumeFollowing)
+  const previousToggle = useRef(turnToggleRevision)
+  useLayoutEffect(() => {
+    if (previousToggle.current === turnToggleRevision) {
+      return
+    }
+    previousToggle.current = turnToggleRevision
+    const element = scrollRef.current
+    if (
+      !followingRef.current &&
+      hasMeasurableViewport(element) &&
+      isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
+    ) {
+      onToggleReachesEnd()
+    }
+  }, [turnToggleRevision, scrollRef])
 }

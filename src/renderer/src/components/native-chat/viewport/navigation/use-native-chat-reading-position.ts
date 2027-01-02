@@ -84,10 +84,12 @@ export function useNativeChatReadingPosition({
   sequenceAt,
   waitingSequenceAt,
   jumpTo,
-  onGiveUp
+  onGiveUp,
+  navigationToken
 }: {
   /** One per transcript: a session's main list and each subagent's list read separately. */
   positionKey: string
+  navigationToken: () => symbol
   isVisible: boolean
   ready: boolean
   scrollRef: React.RefObject<HTMLDivElement | null>
@@ -117,6 +119,7 @@ export function useNativeChatReadingPosition({
   const restoringRef = useRef<NativeChatReadingPosition | null>(null)
   // A restore that never read history: its bookmark waits for a later remount unless the reader moves on.
   const gaveUpRef = useRef(false)
+  const gaveUpNavigationRef = useRef<symbol | null>(null)
   const latest = useRef({
     readerAtEnd,
     jumpTo,
@@ -187,7 +190,7 @@ export function useNativeChatReadingPosition({
       container.removeEventListener('scroll', onScroll)
       cancelAnimationFrame(frame)
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, navigationToken])
   // Leaving reads the rows while they are still laid out, before a hide takes them off the page.
   useLayoutEffect(() => {
     const container = scrollRef.current
@@ -197,6 +200,9 @@ export function useNativeChatReadingPosition({
     return () => {
       if (restoringRef.current !== null) {
         restoringRef.current = null
+        return
+      }
+      if (gaveUpRef.current && gaveUpNavigationRef.current === navigationToken()) {
         return
       }
       const cached = cachedDetachedRef.current
@@ -220,7 +226,7 @@ export function useNativeChatReadingPosition({
       cachedDetachedRef.current = null
       writeNativeChatViewMemory(tab, key, next ?? undefined, KEPT_TRANSCRIPTS_PER_TAB)
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, navigationToken])
   // Land a loaded bookmark before the live tail paints.
   useLayoutEffect(() => {
     if (!isVisible || !ready || !tab) {
@@ -239,21 +245,7 @@ export function useNativeChatReadingPosition({
     } else {
       const container = scrollRef.current
       const current = latest.current
-      const drawn =
-        container &&
-        !current.readerAtEnd() &&
-        readingPositionOf(
-          container,
-          current.messageIdAt,
-          current.waitingMessageIdAt,
-          current.sequenceAt,
-          current.waitingSequenceAt
-        )
-      if (
-        drawn &&
-        drawn.messageId === position.messageId &&
-        Math.abs(drawn.offset - position.offset) < 1
-      ) {
+      if (matchesReadingPosition(position, container, current)) {
         needsRestoreRef.current = false
         writeNativeChatViewMemory(tab, key, undefined)
         return
@@ -281,6 +273,7 @@ export function useNativeChatReadingPosition({
                 // Keep the bookmark for remount without retrying on every reveal.
                 needsRestoreRef.current = false
                 gaveUpRef.current = true
+                gaveUpNavigationRef.current = navigationToken()
                 return
               }
             }
@@ -299,6 +292,31 @@ export function useNativeChatReadingPosition({
       cancelled = true
       cancelAnimationFrame(frame)
     }
-  }, [isVisible, ready, tab, key, scrollRef])
+  }, [isVisible, ready, tab, key, scrollRef, navigationToken])
   return useCallback(() => restoringRef.current !== null, [])
+}
+
+function matchesReadingPosition(
+  position: NativeChatReadingPosition,
+  container: HTMLElement | null,
+  current: Pick<
+    Parameters<typeof useNativeChatReadingPosition>[0],
+    'readerAtEnd' | 'messageIdAt' | 'waitingMessageIdAt' | 'sequenceAt' | 'waitingSequenceAt'
+  >
+): boolean {
+  const drawn =
+    container &&
+    !current.readerAtEnd() &&
+    readingPositionOf(
+      container,
+      current.messageIdAt,
+      current.waitingMessageIdAt,
+      current.sequenceAt,
+      current.waitingSequenceAt
+    )
+  return (
+    !!drawn &&
+    drawn.messageId === position.messageId &&
+    Math.abs(drawn.offset - position.offset) < 1
+  )
 }

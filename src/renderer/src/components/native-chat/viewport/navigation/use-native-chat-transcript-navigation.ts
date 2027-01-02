@@ -236,6 +236,7 @@ export function useNativeChatNavigation({
     )
   }
   const isRestoring = useNativeChatReadingPosition({
+    navigationToken,
     positionKey: transcriptKey,
     isVisible,
     ready: readPhase === 'ready',

@@ -1,6 +1,15 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
-import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
@@ -135,24 +144,7 @@ export function NativeChatQueuedMessageList({
           queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
         .find((caption) => caption !== null) ?? null)
-  const newestIsPersons = newest !== undefined && !newest.from
-  const readingQueue = useRef(false)
-  const shownIds = useRef<ReadonlySet<string> | null>(null)
-  // Before paint, so the new card never shows a frame before the scroll.
-  useLayoutEffect(() => {
-    const appended =
-      shownIds.current !== null &&
-      shownIds.current.size > 0 &&
-      newest !== undefined &&
-      !shownIds.current.has(newest.messageId)
-    shownIds.current = new Set(cards.map((card) => card.messageId))
-    if (!listShown || !cards.length) {
-      readingQueue.current = false
-    }
-    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !listFocused) {
-      listRef.current.scrollTop = listRef.current.scrollHeight
-    }
-  }, [cards, newest, newestIsPersons, listFocused, listShown])
+  const onQueueScroll = useNativeChatQueueReading(listRef, cards, newest, listShown, listFocused)
   // A folded list has no box to observe, so its changes ask the dock to re-fit.
   useLayoutEffect(() => {
     if (regionRef.current) {
@@ -270,13 +262,7 @@ export function NativeChatQueuedMessageList({
             >
               <ul
                 ref={listRef}
-                onScroll={({ currentTarget }) => {
-                  readingQueue.current =
-                    currentTarget.scrollHeight -
-                      currentTarget.clientHeight -
-                      currentTarget.scrollTop >
-                    1
-                }}
+                onScroll={onQueueScroll}
                 id={listId}
                 // On touch, keep a control's hold while a row tap reveals its tools.
                 onFocus={(event) => {
@@ -386,4 +372,55 @@ export function NativeChatQueuedMessageList({
       </Collapse>
     </div>
   )
+}
+
+function useNativeChatQueueReading(
+  listRef: React.RefObject<HTMLUListElement | null>,
+  cards: StructuredAgentSessionQueuedMessagesController['cards'],
+  newest: StructuredAgentSessionQueuedMessagesController['cards'][number] | undefined,
+  listShown: boolean,
+  listFocused: boolean
+) {
+  const newestIsPersons = newest !== undefined && !newest.from
+  const readingQueue = useRef(false)
+  const shownIds = useRef<ReadonlySet<string> | null>(null)
+  // Before paint, so the new card never shows a frame before the scroll.
+  useLayoutEffect(() => {
+    const appended =
+      shownIds.current !== null &&
+      shownIds.current.size > 0 &&
+      newest !== undefined &&
+      !shownIds.current.has(newest.messageId)
+    shownIds.current = new Set(cards.map((card) => card.messageId))
+    const list = listRef.current
+    if (
+      !listShown ||
+      !cards.length ||
+      (!appended && list && list.scrollHeight <= list.clientHeight + 1)
+    ) {
+      readingQueue.current = false
+    }
+    if (appended && newestIsPersons && listRef.current && !readingQueue.current && !listFocused) {
+      listRef.current.scrollTop = listRef.current.scrollHeight
+    }
+  }, [cards, newest, newestIsPersons, listFocused, listShown, listRef])
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list || !listShown || typeof ResizeObserver === 'undefined') {
+      return
+    }
+    let height = list.clientHeight
+    const observer = new ResizeObserver(() => {
+      if (height !== list.clientHeight && list.scrollHeight <= list.clientHeight + 1) {
+        readingQueue.current = false
+      }
+      height = list.clientHeight
+    })
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [listShown, listRef])
+  return useCallback(({ currentTarget }: React.UIEvent<HTMLUListElement>) => {
+    readingQueue.current =
+      currentTarget.scrollHeight - currentTarget.clientHeight - currentTarget.scrollTop > 1
+  }, [])
 }

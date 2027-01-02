@@ -101,8 +101,13 @@ export function useNativeChatRevealLatest(): {
   const revealLatest = useCallback(() => reveal(), [reveal])
   // A reveal that waits for the host reads the reader at the press, before the send's echo moves the end.
   const captureRevealLatest = useCallback(() => {
-    const readerWasAtEnd = messageListRef.current?.readerAtEnd()
-    const token = messageListRef.current?.navigationToken()
+    const list = messageListRef.current
+    // No mounted reader means there is no navigation token to guard a delayed reveal.
+    if (!list) {
+      return () => {}
+    }
+    const readerWasAtEnd = list.readerAtEnd()
+    const token = list.navigationToken()
     return () => reveal(readerWasAtEnd, token)
   }, [reveal])
   return { messageListRef, revealLatest, captureRevealLatest }
