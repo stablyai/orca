@@ -1,6 +1,6 @@
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { defineFixture } from '../../component-fixtures/component-fixture'
-import { waitForCard } from '../../component-fixtures/wait-for-card'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { waitForCard } from '@/component-fixtures/wait-for-card'
 import { useCornerCards, type CornerCardId } from '@/lib/notifications/corner-card-turns'
 import type { FeatureTipId } from '#shared/feature-education/feature-tips'
 import { AppNotificationCards } from './AppNotificationCards'

@@ -13,6 +13,11 @@ export function trackPromoCard(
 }
 
 /** Counts a card once per profile, however often it comes back before it is answered. */
+export function PromoCardImpression({ card }: { card: PromoCardAction['card'] }): null {
+  useTrackPromoCardShown(card, true)
+  return null
+}
+
 export function useTrackPromoCardShown(card: PromoCardAction['card'], shown: boolean): void {
   useEffect(() => {
     if (shown && isFirstShowing(card)) {

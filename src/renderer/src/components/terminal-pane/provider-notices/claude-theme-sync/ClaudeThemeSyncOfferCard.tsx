@@ -21,9 +21,11 @@ export function ClaudeThemeSyncOfferHost({
 }: {
   nudgesAllowed: boolean
 }): React.JSX.Element | null {
+  const [answered, setAnswered] = useState(false)
   const pending = useAppStoreKey(
     'settings',
     (settings) =>
+      !answered &&
       nudgesAllowed &&
       !isPairedWebClientWindow() &&
       settings?.claudeCodeThemeSyncOffer === 'pending'
@@ -44,7 +46,14 @@ export function ClaudeThemeSyncOfferHost({
   )
   const shown = useCornerCardTurn('claude-theme-sync', pending && claudeRan && !busy)
   useTrackPromoCardShown('claude-theme-sync', shown)
-  return shown ? <ClaudeThemeSyncOfferCard onAnswer={answer} /> : null
+  return shown ? (
+    <ClaudeThemeSyncOfferCard
+      onAnswer={(accepted) => {
+        setAnswered(true)
+        answer(accepted)
+      }}
+    />
+  ) : null
 }
 
 function answer(accepted: boolean): void {

@@ -10,7 +10,7 @@ import { readBots, useBotsEnabled, useBotWorkIntros } from '@/lib/bot-catalog'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { openBotWorkSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
-import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
+import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
@@ -63,7 +63,6 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   }, [intros])
   const due = mergeBotWorkIntros(intros).card && botsEnabled && !isPairedWebClientWindow()
   const open = useCornerCardTurn('bot-work-intro', due && !closed && onboarded && !blocked)
-  useTrackPromoCardShown('bot-work-intro', open)
   if (!open) {
     return null
   }
@@ -93,6 +92,7 @@ export function BotWorkIntroHost({ onboarded }: { onboarded: boolean }): React.J
   }
   return (
     <Suspense fallback={null}>
+      <PromoCardImpression card="bot-work-intro" />
       <BotWorkIntroCard
         onDismiss={() => {
           trackPromoCard('bot-work-intro', 'dismissed')

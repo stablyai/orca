@@ -1,6 +1,6 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { waitForCard } from '../../../component-fixtures/wait-for-card'
-import { NotificationCardStack } from '../../notifications/NotificationCardStack'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { waitForCard } from '@/component-fixtures/wait-for-card'
+import { NotificationCardStack } from '@/components/notifications/NotificationCardStack'
 import { UpdateCard } from './UpdateCard'
 
 export const available = defineFixture({

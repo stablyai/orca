@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+import { recordAppRailIntroShown } from './app-rail-intro-actions'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -16,6 +18,7 @@ export function AppRailIntroCard({
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  useEffect(recordAppRailIntroShown, [])
   return (
     <div
       data-app-rail-intro-card=""

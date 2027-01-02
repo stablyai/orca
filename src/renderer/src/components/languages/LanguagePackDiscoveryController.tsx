@@ -32,8 +32,15 @@ export function LanguagePackDiscoveryController({
   const action = useLanguageOfferAction()
   // Accepted and not yet switched: its card stays through the trust dialog, progress and errors.
   const [accepted, setAccepted] = useState<DeviceLanguageOffer | null>(null)
+  const [closed, setClosed] = useState(false)
   const blocked = activeModal !== 'none' || activeView === 'settings' || tourActive
-  const offer = eligible ? (accepted ?? recommendation) : action.progress ? accepted : null
+  const offer = closed
+    ? null
+    : eligible
+      ? (accepted ?? recommendation)
+      : action.progress
+        ? accepted
+        : null
   const shown = useCornerCardTurn(
     'language-pack',
     offer !== null && (!blocked || action.progress !== null)
@@ -45,6 +52,7 @@ export function LanguagePackDiscoveryController({
     return null
   }
   const close = (): void => {
+    setClosed(true)
     setAccepted(null)
     void appStoreActions.updateSettings({ languagePackSuggestionShown: true })
   }

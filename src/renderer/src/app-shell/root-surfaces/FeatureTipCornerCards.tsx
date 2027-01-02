@@ -61,19 +61,16 @@ export function FeatureTipCornerCards({
   )
 }
 
+function FeatureTipImpression({ id }: { id: FeatureTipId }): null {
+  useEffect(() => trackShown(id), [id])
+  return null
+}
+
 function FeatureTipTurn({ tip, due }: { tip: FeatureTip; due: boolean }): React.JSX.Element | null {
   // Using Chat UI from its card ends the tip, but the card still has to say what changed.
   const [answering, setAnswering] = useState(false)
   const shown = useCornerCardTurn(tip.id, due || answering)
-  if (answering && !shown) {
-    setAnswering(false)
-  }
-  useEffect(() => {
-    if (shown) {
-      trackShown(tip.id)
-    }
-  }, [shown, tip.id])
-  if (!shown) {
+  if (!shown && !answering) {
     return null
   }
   const close = (): void => {
@@ -83,8 +80,9 @@ function FeatureTipTurn({ tip, due }: { tip: FeatureTip; due: boolean }): React.
   const { id } = tip
   return (
     <Suspense fallback={null}>
+      <FeatureTipImpression id={id} />
       {id === 'chat-ui-here' ? (
-        <ChatUiHereCornerCard onAnswer={() => setAnswering(true)} onClose={close} />
+        <ChatUiHereCornerCard onAnsweringChange={setAnswering} onClose={close} />
       ) : (
         <FeatureTipCornerCard
           tip={tip}

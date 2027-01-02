@@ -68,11 +68,14 @@ export function setAppRailIntroShowing(showing: boolean): void {
   const stage = useAppStore.getState().appRailIntroStage
   if (showing && stage === null) {
     appStoreActions.setAppRailIntroStage('intro')
-    if (isFirstShowing('app-rail-intro')) {
-      trackIntro('shown')
-    }
   } else if (!showing && stage === 'intro') {
     appStoreActions.setAppRailIntroStage(null)
+  }
+}
+
+export function recordAppRailIntroShown(): void {
+  if (isFirstShowing('app-rail-intro')) {
+    trackIntro('shown')
   }
 }
 

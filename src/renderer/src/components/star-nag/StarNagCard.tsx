@@ -47,11 +47,6 @@ export function StarNagCard(): React.JSX.Element | null {
     false
   )
   const hasTurn = useCornerCardTurn('star-nag', visible && (!blocked || busy))
-  useEffect(() => {
-    if (hasTurn) {
-      void window.api.starNag.displayed().catch(console.error)
-    }
-  }, [hasTurn])
   // A star in progress finishes where it started.
   if (!hasTurn && !busy) {
     return null

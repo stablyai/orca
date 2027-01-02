@@ -24,7 +24,7 @@ function cornerCard({
         })
       })
     },
-    render: () => <ChatUiHereCornerCard onAnswer={() => {}} onClose={() => {}} />,
+    render: () => <ChatUiHereCornerCard onAnsweringChange={() => {}} onClose={() => {}} />,
     interact: async (frame) => {
       await i18n.changeLanguage(await loadRendererUiLanguage(uiLanguage))
       await new Promise(requestAnimationFrame)

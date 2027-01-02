@@ -1,5 +1,5 @@
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { NotificationCardStack } from '../../../notifications/NotificationCardStack'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { NotificationCardStack } from '@/components/notifications/NotificationCardStack'
 import { ClaudeThemeSyncOfferCard } from './ClaudeThemeSyncOfferCard'
 
 export const offer = defineFixture({

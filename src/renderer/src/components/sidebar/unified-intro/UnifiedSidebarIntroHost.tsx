@@ -13,8 +13,13 @@ import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
-import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
-import { finishLauncherIntro, showIntroSaveError, useLauncherIntro } from './launcher-intro'
+import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
+import {
+  closeOutro,
+  finishLauncherIntro,
+  showIntroSaveError,
+  useLauncherIntro
+} from './launcher-intro'
 
 const UnifiedSidebarIntroCard = lazy(() =>
   import('./UnifiedSidebarIntroCard').then((module) => ({
@@ -67,8 +72,13 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
     'unified-sidebar-intro',
     !blocked && !sectionsPreviewed && offersUnifiedSidebar(settings)
   )
-  useTrackPromoCardShown('unified-sidebar-intro', hasTurn)
-  if (outro && !blocked) {
+  const unified = settings?.experimentalUnifiedSidebar
+  useEffect(() => {
+    if (outro && unified === false) {
+      closeOutro()
+    }
+  }, [outro, unified])
+  if (outro && unified && !blocked) {
     return (
       <Suspense fallback={null}>
         <UnifiedSidebarOutroCard />
@@ -81,6 +91,7 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
 
   return (
     <Suspense fallback={null}>
+      <PromoCardImpression card="unified-sidebar-intro" />
       <UnifiedSidebarIntroCard
         saving={saving}
         onDismiss={() => void answer(false)}

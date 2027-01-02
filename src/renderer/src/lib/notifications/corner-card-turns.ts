@@ -403,7 +403,11 @@ function settle(waiting: ReadonlySet<CornerCardId> = useCornerCards.getState().w
     // Up for a day before Orca restarted: someone else's turn.
     if (next !== undefined && wasIgnored(next) && others.length > 1) {
       sendBehind(next)
-      next = nextInLine(line, waiting)
+      const moved = next
+      next = nextInLine(
+        line.filter((id) => id !== moved),
+        waiting
+      )
     }
     noteDelays(waiting, waiting)
     const wait = next === undefined ? RECHECK_MS : cardWait(next, waiting)
@@ -527,6 +531,7 @@ export function useCornerCardTurn(id: CornerCardId, due: boolean): boolean {
 /** Whether this card would show at once, for an ask that is spent when sent. */
 export function cornerCardTurnFree(id: CornerCardId): boolean {
   watchInput()
+  readDesktopAway()
   const { current, waiting } = useCornerCards.getState()
   const asking = new Set(waiting).add(id)
   // It waits like the others without joining them.
@@ -536,7 +541,7 @@ export function cornerCardTurnFree(id: CornerCardId): boolean {
     document.visibilityState === 'visible' &&
     clearOfOrcaUpdate(id) &&
     !ahead.some((other) => memory().ignored[other] === undefined) &&
-    (current === null || givesWay()) &&
+    (current === null || (givesWay() && !stackInUse())) &&
     cardWait(id, asking) === 0
   )
 }
