@@ -226,12 +226,12 @@ export async function openConnectorPageIn(
   if (destination === 'regular') {
     return openSystemHttpLinkReportingOutcome(parsed.href)
   }
-  if (!bot) {
+  if (!bot && !keepView) {
     return false
   }
   try {
     if (destination === 'paired') {
-      if (bot.hostId === 'local') {
+      if (!bot || bot.hostId === 'local') {
         return false
       }
       // The host opener brings workspace tabs forward before requesting the remote page.
@@ -245,7 +245,7 @@ export async function openConnectorPageIn(
       }
       return false
     }
-    const localPage = await (keepView
+    const localPage = await (keepView || !bot
       ? openInFloatingWorkspace(parsed.href, signal)
       : openInBotWorkspace(
           bot,

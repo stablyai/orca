@@ -29159,7 +29159,8 @@
       "switch": "切り替え",
       "usageOnly": "使用量のみ",
       "openBrowser": "ブラウザを開く",
-      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。"
+      "approveAccess": "アクセスを許可すると、Orca にアカウントが追加されます。",
+      "copyLinkDetail": "別のブラウザーで開きます。"
     },
     "googleSignIn": {
       "title": "Antigravity にサインイン",

@@ -28676,7 +28676,8 @@
       "switch": "Cambiar",
       "usageOnly": "Solo uso",
       "openBrowser": "Abrir navegador",
-      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso."
+      "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
+      "copyLinkDetail": "Ábrelo en otro navegador."
     },
     "googleSignIn": {
       "title": "Iniciar sesión en Antigravity",

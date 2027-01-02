@@ -29450,7 +29450,8 @@
       "switch": "Wechseln",
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
-      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
+      "copyLinkDetail": "In einem anderen Browser öffnen."
     },
     "googleSignIn": {
       "title": "Bei Antigravity anmelden",

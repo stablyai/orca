@@ -29450,7 +29450,8 @@
       "switch": "Değiştir",
       "usageOnly": "Yalnızca kullanım",
       "openBrowser": "Tarayıcıyı aç",
-      "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler."
+      "approveAccess": "Erişimi onayladığınızda Orca hesabı ekler.",
+      "copyLinkDetail": "Başka bir tarayıcıda açın."
     },
     "googleSignIn": {
       "title": "Antigravity'de oturum aç",

@@ -29718,7 +29718,8 @@
       "switch": "Basculer",
       "usageOnly": "Utilisation uniquement",
       "openBrowser": "Ouvrir le navigateur",
-      "approveAccess": "Orca ajoute le compte une fois l’accès autorisé."
+      "approveAccess": "Orca ajoute le compte une fois l’accès autorisé.",
+      "copyLinkDetail": "Ouvrez-le dans un autre navigateur."
     },
     "googleSignIn": {
       "title": "Se connecter à Antigravity",

@@ -29471,7 +29471,8 @@
       "switch": "切換",
       "usageOnly": "僅用量",
       "openBrowser": "開啟瀏覽器",
-      "approveAccess": "授權後，Orca 會自動新增此帳戶。"
+      "approveAccess": "授權後，Orca 會自動新增此帳戶。",
+      "copyLinkDetail": "在其他瀏覽器中開啟。"
     },
     "googleSignIn": {
       "title": "登入 Antigravity",

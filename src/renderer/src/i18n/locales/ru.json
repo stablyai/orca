@@ -30554,7 +30554,8 @@
       "switch": "Переключить",
       "usageOnly": "Только использование",
       "openBrowser": "Открыть браузер",
-      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ."
+      "approveAccess": "Orca добавит аккаунт, когда вы разрешите доступ.",
+      "copyLinkDetail": "Откройте ссылку в другом браузере."
     },
     "googleSignIn": {
       "title": "Войти в Antigravity",

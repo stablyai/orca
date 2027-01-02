@@ -29124,7 +29124,8 @@
       "signInCodex": "Sign in with Codex",
       "loadError": "Could not load accounts",
       "openBrowser": "Open browser",
-      "approveAccess": "Orca adds the account after you approve access."
+      "approveAccess": "Orca adds the account after you approve access.",
+      "copyLinkDetail": "Open it in another browser."
     },
     "googleSignIn": {
       "title": "Sign in to Antigravity",

@@ -1,42 +1,64 @@
 import { cn } from '@/lib/class-names'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { ExternalLink, UserRoundPlus, X } from 'lucide-react'
+import { openConnectorPageIn } from '@/lib/bots/connectors/connector-page-browser-open'
+import {
+  connectorBrowserChoices,
+  type ConnectorBrowser
+} from '@/lib/bots/connectors/connector-page-browser-policy'
+import { UserRoundPlus, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
-import { LoadingSpinner } from '../../../ui/LoadingSpinner'
-import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { copySignInLink } from './copy-sign-in-link'
 import { AccountRowActionButton } from '../provider-account-list'
 
 export function AccountSignInRow({
   title,
+  service,
   url,
   onCancel,
   renewal = false
 }: {
   title: string
+  /** Who the browser signs in to: Claude or Codex. */
+  service: string
   url: string | null
   onCancel: () => void
   renewal?: boolean
 }) {
   const t = useTranslate()
-  const open = () => {
+  // The sentence needs more room beside the button than a bare title does.
+  const wideText = !renewal
+  const open = (destination: ConnectorBrowser) => {
     if (!url) {
       return
     }
-    openAppHttpLink(url, { destination: 'system' })
+    void openConnectorPageIn(destination, null, url, new AbortController().signal, {
+      keepView: true
+    })
   }
   return (
     <div
       data-account-sign-in=""
       className="@container/sign-in mb-3 rounded-lg border border-border bg-muted/30 px-3.5 py-3"
     >
-      <div className="relative grid items-center gap-x-3 gap-y-2.5 @min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9">
-        <div className="min-w-0 space-y-1 pr-8 @min-[26rem]/sign-in:pr-0">
+      <div
+        className={cn(
+          'relative grid items-center gap-x-3 gap-y-2.5',
+          wideText
+            ? '@min-[36rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[36rem]/sign-in:pr-9'
+            : '@min-[26rem]/sign-in:grid-cols-[minmax(0,1fr)_auto] @min-[26rem]/sign-in:pr-9'
+        )}
+      >
+        <div
+          className={cn(
+            'min-w-0 space-y-1 pr-8',
+            wideText ? '@min-[36rem]/sign-in:pr-0' : '@min-[26rem]/sign-in:pr-0'
+          )}
+        >
           <div className={cn('flex items-center gap-2 text-sm font-medium', renewal && 'min-h-8')}>
             {!renewal && <UserRoundPlus className="size-4 shrink-0" />}
             {title}
           </div>
-          {!renewal && (
+          {wideText && (
             <p className="text-xs text-muted-foreground">
               {t(
                 'accounts.directory.approveAccess',
@@ -45,25 +67,31 @@ export function AccountSignInRow({
             </p>
           )}
         </div>
-        <div className="flex min-w-0 items-center gap-1.5 @min-[26rem]/sign-in:justify-end">
-          <Button
-            size="menu"
-            className="min-w-0 flex-1 @min-[26rem]/sign-in:flex-none"
+        <div className="flex min-w-43 items-center gap-2">
+          <ConnectorPageBrowserPicker
+            bot={null}
+            service={service}
+            label={t('accounts.directory.openBrowser', 'Open browser')}
+            choices={connectorBrowserChoices('loopback', { hostId: 'local' })}
+            size="sm"
+            variant="default"
             disabled={!url}
-            onClick={open}
-          >
-            {url ? <ExternalLink className="size-3.5" /> : <LoadingSpinner className="size-3.5" />}
-            <span className="truncate">{t('accounts.directory.openBrowser', 'Open browser')}</span>
-          </Button>
-          <CopyTextButton
-            variant="ghost-muted"
-            size="icon-sm"
-            text={url ?? ''}
-            label={t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')}
+            onChoose={open}
+            onCopyLink={() => {
+              if (url) {
+                void copySignInLink(url, t('bots.slack.setup.linkCopied', 'Link copied'))
+              }
+            }}
+            copyLinkDetail={t('accounts.directory.copyLinkDetail', 'Open it in another browser.')}
           />
         </div>
         <AccountRowActionButton
-          className="absolute -right-1 top-0 size-8 @min-[26rem]/sign-in:top-1/2 @min-[26rem]/sign-in:-translate-y-1/2"
+          className={cn(
+            'absolute -right-1 top-0 size-8',
+            wideText
+              ? '@min-[36rem]/sign-in:top-1/2 @min-[36rem]/sign-in:-translate-y-1/2'
+              : '@min-[26rem]/sign-in:top-1/2 @min-[26rem]/sign-in:-translate-y-1/2'
+          )}
           icon={<X className="size-4" />}
           label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
           onClick={onCancel}

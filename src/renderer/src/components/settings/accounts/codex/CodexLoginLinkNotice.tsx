@@ -7,6 +7,7 @@ export function CodexLoginLinkNotice({ url }: { url: string }): React.JSX.Elemen
   return (
     <AccountSignInRow
       renewal
+      service="Codex"
       title={t('accounts.directory.signInCodex', 'Sign in with Codex')}
       url={url}
       onCancel={() => void window.api.codexAccounts.cancelPendingLogin()}

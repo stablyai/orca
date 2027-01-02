@@ -28,8 +28,10 @@ function shownConnectorBrowsers(choices: readonly ConnectorBrowser[]): readonly 
   return isPairedWebClientWindow() ? [choices[0] ?? 'regular'] : choices
 }
 
-function readHostLabel(bot: BotRef): string {
-  return selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId) ?? bot.hostId
+function readHostLabel(bot: BotRef | null): string {
+  return bot
+    ? (selectExecutionHostDisplayLabel(useAppStore.getState(), bot.hostId) ?? bot.hostId)
+    : ''
 }
 
 function connectorBrowserOptions(t: Translate, service: string, host: string) {
@@ -72,7 +74,7 @@ function connectorBrowserOptions(t: Translate, service: string, host: string) {
 }
 
 type ConnectorBrowserMenuProps = {
-  bot: BotRef
+  bot: BotRef | null
   service: string
   choices: readonly ConnectorBrowser[]
   onChoose: (destination: ConnectorBrowser) => void
@@ -135,6 +137,33 @@ export function ConnectorPageBrowserMenuEntry({
   )
 }
 
+function CopyLinkMenuItem({
+  detail,
+  onSelect
+}: {
+  detail?: string
+  onSelect: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuItem onSelect={onSelect}>
+      <Copy />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <span className="block font-medium">
+          {t('bots.connectorBrowser.copyLink', 'Copy link')}
+        </span>
+        <span className="block text-xs text-muted-foreground">
+          {detail ??
+            t(
+              'bots.connectorBrowser.copyLinkDetail',
+              'Open it in another browser or on another device.'
+            )}
+        </span>
+      </span>
+    </DropdownMenuItem>
+  )
+}
+
 export function ConnectorPageBrowserPicker({
   bot,
   url,
@@ -152,9 +181,11 @@ export function ConnectorPageBrowserPicker({
   onOpened,
   keepViewForForeignHome,
   onBeforeOpen,
-  onCopyLink
+  onCopyLink,
+  copyLinkDetail
 }: {
-  bot: BotRef
+  /** Null for a page that belongs to this computer and no bot. */
+  bot: BotRef | null
   service: string
   label: React.ReactNode
   choices: readonly ConnectorBrowser[]
@@ -173,6 +204,8 @@ export function ConnectorPageBrowserPicker({
   ) => { beforeWorkspaceReveal: () => void } | void
   /** A last menu item that copies the page's link, to open it in another browser or device. */
   onCopyLink?: () => void
+  /** What the copy item says for a link that only works on this computer. */
+  copyLinkDetail?: string
 } & (
   | { url: string; getUrl?: never; onChoose?: never }
   | { url?: never; getUrl: () => Promise<string | null>; onChoose?: never }
@@ -188,7 +221,7 @@ export function ConnectorPageBrowserPicker({
       invalidated.controller.abort()
       setResolving(false)
     }
-  }, [bot.hostId, bot.id, url])
+  }, [bot?.hostId, bot?.id, url])
   useLayoutEffect(
     () => () => {
       // Revealing a workspace can unmount Settings before the opener reports its result.
@@ -333,20 +366,7 @@ export function ConnectorPageBrowserPicker({
         {onCopyLink ? (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={onCopyLink}>
-              <Copy />
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="block font-medium">
-                  {t('bots.connectorBrowser.copyLink', 'Copy link')}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {t(
-                    'bots.connectorBrowser.copyLinkDetail',
-                    'Open it in another browser or on another device.'
-                  )}
-                </span>
-              </span>
-            </DropdownMenuItem>
+            <CopyLinkMenuItem detail={copyLinkDetail} onSelect={onCopyLink} />
           </>
         ) : null}
       </DropdownMenuContent>
