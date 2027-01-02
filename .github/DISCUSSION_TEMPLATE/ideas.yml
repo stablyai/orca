@@ -1,0 +1,23 @@
+body:
+  - type: markdown
+    attributes:
+      value: "Please [search existing discussions](https://github.com/stablyai/orca/discussions) first. Add your experience to a matching thread if you find one."
+  - type: textarea
+    id: goal
+    attributes:
+      label: "What are you trying to accomplish?"
+      description: "Describe a specific workflow and how often you use it."
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: "What gets in your way today?"
+      description: "Tell us about a recent example or workaround."
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "How could Orca improve this?"
+      description: "Optional. A rough idea or sketch is welcome."
