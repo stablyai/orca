@@ -39,8 +39,9 @@ export const BARE_LOGO_BOX = 'flex size-5 shrink-0 items-center justify-center'
 export function BareComposioLogo({
   src,
   fill,
-  darkMark
-}: ReturnType<typeof composioLogo>): React.JSX.Element {
+  darkMark,
+  onImageError
+}: ReturnType<typeof composioLogo> & { onImageError?: () => void }): React.JSX.Element {
   return fill ? (
     <span
       style={{ backgroundColor: fill }}
@@ -49,7 +50,13 @@ export function BareComposioLogo({
         'overflow-hidden rounded-[5px] dark:outline-1 dark:-outline-offset-1 dark:outline-white/14'
       )}
     >
-      <img src={src} alt="" draggable={false} className="size-full object-contain" />
+      <img
+        src={src}
+        alt=""
+        draggable={false}
+        onError={onImageError}
+        className="size-full object-contain"
+      />
     </span>
   ) : (
     <span className={BARE_LOGO_BOX}>
@@ -57,6 +64,7 @@ export function BareComposioLogo({
         src={src}
         alt=""
         draggable={false}
+        onError={onImageError}
         className={cn('size-5 object-contain', darkMark && 'dark:brightness-0 dark:invert')}
       />
     </span>
@@ -70,7 +78,8 @@ export function BotAppLogo({
   icon,
   plain = false,
   tile,
-  size = 'md'
+  size = 'md',
+  onImageError
 }: {
   /** A Composio app's logo, by its slug or Composio's own URL. */
   slug?: string
@@ -83,6 +92,7 @@ export function BotAppLogo({
   tile?: string
   /** sm: a face in a stack; md: a connector row; catalog: Add apps' list rows; lg: a setup step's heading. */
   size?: 'sm' | 'md' | 'catalog' | 'lg'
+  onImageError?: () => void
 }): React.JSX.Element {
   const bare = useContext(BotLogoBare)
   const image = icon || !(slug || logo) ? undefined : composioLogo(slug, logo)
@@ -90,7 +100,7 @@ export function BotAppLogo({
   const background = fill ?? tile
   if (bare) {
     return image ? (
-      <BareComposioLogo {...image} />
+      <BareComposioLogo {...image} onImageError={onImageError} />
     ) : (
       <span className={cn(BARE_LOGO_BOX, plain ? 'text-muted-foreground' : 'text-foreground')}>
         {icon}
@@ -112,6 +122,7 @@ export function BotAppLogo({
             src={image.src}
             alt=""
             draggable={false}
+            onError={onImageError}
             className={cn(
               'object-contain',
               fill

@@ -8,6 +8,7 @@ import { setBotToolOAuthDeps, type BotToolOAuthKey } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
 import { botToolSignInState, refreshBotToolAccessToken } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
+import { settleBotToolServerIcons } from './bot-tool-server-icon'
 import { botToolRedirectUri } from './bot-tool-sign-in-flows'
 import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 import { orcaClientMetadata } from './bot-tool-oauth-client-metadata.test-support'
@@ -44,6 +45,7 @@ describe('signing in with Orca’s client ID metadata document', () => {
   })
 
   afterEach(async () => {
+    await settleBotToolServerIcons()
     await settleBotToolRevocations()
     app.server.closeAllConnections()
     app.server.close()

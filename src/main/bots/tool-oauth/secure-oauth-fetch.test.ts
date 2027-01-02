@@ -46,6 +46,8 @@ function handleFakeOAuthApp(req: IncomingMessage, res: ServerResponse): void {
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none']
     })
+  } else if (req.url === '/icon.png') {
+    res.writeHead(200, { 'content-type': 'image/png' }).end('png-bytes')
   } else if (req.url === '/redirect-private') {
     res.writeHead(302, { location: `https://${INTERNAL_HOST}/secret` }).end()
   } else {
@@ -203,5 +205,35 @@ describe('secureOAuthFetch proxy routing', () => {
       code: 'lookup-failed',
       origin: APP_ORIGIN
     })
+  })
+
+  it('refuses cross-origin proxied hostnames under strictPrivateOrigin while keeping same-origin icons allowed', async () => {
+    const appPort = await startHttpsServer(APP_HOST, handleFakeOAuthApp, cleanups)
+    const internalPort = await startHttpsServer(
+      INTERNAL_HOST,
+      (_req, res) => res.writeHead(200, { 'content-type': 'image/png' }).end('secret'),
+      cleanups
+    )
+    const proxy = await startConnectProxy(
+      { [`${APP_HOST}:443`]: appPort, [`${INTERNAL_HOST}:443`]: internalPort },
+      cleanups
+    )
+    vi.stubEnv('HTTPS_PROXY', `http://127.0.0.1:${proxy.port}`)
+
+    const strict = secureOAuthFetch({
+      resource: APP_URL,
+      strictPrivateOrigin: true,
+      lookup: failingLookup
+    })
+    expect(await (await strict(`${APP_ORIGIN}/icon.png`)).text()).toBe('png-bytes')
+    await expect(strict(`https://${INTERNAL_HOST}/icon.png`)).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: `https://${INTERNAL_HOST}`
+    })
+    await expect(strict(`${APP_ORIGIN}/redirect-private`)).rejects.toMatchObject({
+      code: 'private-endpoint',
+      origin: `https://${INTERNAL_HOST}`
+    })
+    expect([...new Set(proxy.connects)]).toEqual([`${APP_HOST}:443`])
   })
 })
