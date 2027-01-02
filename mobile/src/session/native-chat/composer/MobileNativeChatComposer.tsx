@@ -52,6 +52,7 @@ import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-nativ
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
 import type { MobileNativeChatComposerProps as Props } from './mobile-native-chat-composer-props'
 import { MobileNativeChatMcpTray } from '../mcp/MobileNativeChatMcpTray'
+import { MobileNativeChatQuoteTab } from './quotes/MobileNativeChatQuoteTab'
 import { MobileNativeChatEdgeTabs } from './hidden-characters/MobileNativeChatEdgeTabs'
 import { useKeyboardLeaving } from '../../../platform/keyboard/keyboard-leaving'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
@@ -326,7 +327,9 @@ export function MobileNativeChatComposer({
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
         {orca.usageSheet}
         {goal.strip}
-        {readOnly ? null : (
+        {readOnly ? (
+          <MobileNativeChatQuoteTab />
+        ) : (
           <MobileNativeChatEdgeTabs
             {...{ value, fieldRef, hidden, editSession }}
             onChangeText={(text) => {

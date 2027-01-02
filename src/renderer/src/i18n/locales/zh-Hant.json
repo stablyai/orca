@@ -2183,6 +2183,10 @@
       "agentStatusHooks": {
         "wslDescription": "顯示代理程式工作中、等待中與完成的狀態。關閉後會停止此 WSL 主機上的 Orca 狀態掛鉤；與 Windows 橋接共用的掛鉤項目仍會保留。"
       },
+      "codexAppVisibility": {
+        "title": "在 ChatGPT 應用程式中隱藏 Codex 聊天",
+        "description": "新的 Codex 聊天不會出現在 Codex 和 ChatGPT 應用程式的聊天清單中，機器人和 worker 聊天已是如此。需要 Codex 0.169 或更新版本"
+      },
       "codexHistorySharing": {
         "title": "在帳戶之間共用 Codex 歷史記錄",
         "description": "跨 Codex 帳戶繼續聊天，包括 ~/.codex。關閉後仍會保留已共用的記錄。",
@@ -12461,7 +12465,6 @@
           "c2ee313198": "透過 SSH 使用已有機器處理檔案、終端機、Git 和工作區。",
           "7686cb5c36": "將此瀏覽器連線到已儲存的 Orca 伺服器。",
           "8acf3f22e0": "Orca 統計、Claude／Codex／OpenCode／Muse token 分析及 Grok 訂閱用量。",
-          "a737a4bb22": "常見操作的鍵盤快速鍵。",
           "23bf7a1ad4": "快速鍵",
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",
           "9907545fa3": "通知",
@@ -12538,7 +12541,6 @@
           "progressComplete": "已完成 {{value0}}/{{value1}}"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "狀態",
           "8a1e78c14b": "快速鍵狀態篩選條件",
           "df8466f3fc": "清除快速鍵搜尋",
           "f733c4b89f": "搜尋命令或按鍵",
@@ -12554,13 +12556,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "終端機優先",
           "63308571d8": "Orca 優先",
-          "c43c7ff5f9": "快速鍵優先順序",
           "0f55c6f15c": "當 Orca 與終端機使用相同快速鍵時，選擇由誰處理。",
           "7d81bebd89": "終端機快速鍵"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "。",
-          "38e86e206a": "透過圖形介面自訂快速鍵，或直接編輯",
           "f0b35b0b2e": "當終端機或 TUI 具有鍵盤焦點時停用。",
           "5c65d5db9d": "終端機優先",
           "dfa8ff612f": "也在終端機或 TUI 具有鍵盤焦點時執行。",
@@ -12569,9 +12568,7 @@
           "25b0004fbf": "終端機作用中",
           "781cb74d22": "從終端機窗格執行。",
           "cb02e00202": "終端機",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "此快速鍵已不再可用。",
-          "9a3a3ca03d": "鍵盤快速鍵",
           "errors": {
             "disableFailed": "無法停用快速鍵。",
             "launchFailed": "無法啟動該編輯器。",
@@ -25857,7 +25854,11 @@
         "titleLimitHit": "帳戶已達用量上限",
         "titleModelLimitHit": "{{model}} 已達用量上限",
         "titleUnnamedModelLimitHit": "模型已達用量上限",
-        "titleIsBack": "{{agent}} 已恢復",
+        "titleSessionReset": "{{agent}} 的工作階段上限已重設",
+        "titleWeeklyReset": "{{agent}} 的每週上限已重設",
+        "titleWeeklyModelReset": "{{agent}} 的模型每週上限已重設",
+        "titleCreditsReset": "{{agent}} 的額外用量上限已重設",
+        "titleLimitReset": "{{agent}} 的上限已重設",
         "backAt": "{{time}} 恢復",
         "backOn": "{{time}} 恢復",
         "autoAt": "{{time}} 自動繼續",
@@ -26509,8 +26510,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "窗格動畫",
-        "animateSplitsDescription": "分割、展開、還原窗格或關閉終端機時，平順地調整窗格大小。",
+        "animateSplits": "終端機分割動畫",
+        "animateSplitsDescription": "分割或關閉終端機時，平順地調整窗格大小。",
         "equalizeSplits": "平均分配終端機窗格大小",
         "equalizeSplitsDescription": "分割或關閉窗格時，平均分配同一列或同一欄的空間。",
         "balance": "平衡",
@@ -26697,7 +26698,11 @@
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "promptHistoryTitle": "提示詞記錄",
+        "promptHistoryCopy": "在此裝置上保留新聊天中最近送出的 50 則提示詞。關閉後會將其刪除。",
+        "promptHistorySearchRecent": "最近的提示詞",
+        "promptHistorySearchPrivacy": "隱私"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -37013,6 +37018,7 @@
     "noMatches": "沒有符合「{{query}}」的語言。",
     "managePacks": "在外掛中瀏覽",
     "builtIn": "內建",
+    "officialPacks": "官方語言套件",
     "coverage": "已翻譯 {{percent}}%",
     "installing": "正在安裝…",
     "changing": "正在變更…",
@@ -38243,7 +38249,23 @@
       "notSent": "{{host}} 上的 Orca 已更新，但你的任務沒有傳送。請檢查任務下方的選項，然後再傳送。"
     },
     "alwaysStartNew": "一律從新工作區開始？",
-    "alwaysStartLast": "一律從上次的工作區開始？"
+    "alwaysStartLast": "一律從上次的工作區開始？",
+    "promptHistory": {
+      "clear": "清除提示詞記錄",
+      "turnOff": "關閉提示詞記錄",
+      "label": "最近的提示詞",
+      "search": "搜尋最近的提示詞",
+      "noMatches": "沒有相符的提示詞",
+      "copy": "複製提示詞",
+      "remove": "從記錄中移除",
+      "cleared": "提示詞記錄已清除",
+      "undo": "復原",
+      "turnedOff": "提示詞記錄已關閉",
+      "turnedOffDetail": "已儲存的提示詞已刪除。可在「設定 > 聊天與語音 > 聊天介面」重新開啟。",
+      "options": "提示詞記錄選項",
+      "changeFailed": "無法變更提示詞記錄",
+      "removed": "提示詞已從記錄中移除"
+    }
   },
   "tabMove": {
     "busy": "此分頁仍在啟動。請稍後再試。",

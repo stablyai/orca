@@ -10,9 +10,14 @@ import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-ag
 import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 
 /** Under main's 10 s reveal limit, so a pane that never appears is answered rather than timed out. */
-const SHOWN_TERMINAL_PANE_TIMEOUT_MS = 8_000
+export const SHOWN_TERMINAL_PANE_TIMEOUT_MS = 8_000
 
 type PaneTarget = Pick<TerminalPaneRevealTarget, 'worktreeId' | 'tabId' | 'leafId'>
+
+export type WaitForShownTerminalPaneOptions = {
+  deadlineAtMs?: number
+  signal?: AbortSignal
+}
 
 function isTerminalPaneShown(state: AppState, target: PaneTarget): boolean {
   const workspaceShown =
@@ -34,17 +39,40 @@ function isTerminalPaneShown(state: AppState, target: PaneTarget): boolean {
   )
 }
 
-export function waitForShownTerminalPane(target: PaneTarget): Promise<boolean> {
+export function waitForShownTerminalPane(
+  target: PaneTarget,
+  options?: WaitForShownTerminalPaneOptions
+): Promise<boolean> {
+  const isExpired = (): boolean =>
+    options?.signal?.aborted === true ||
+    (options?.deadlineAtMs !== undefined && Date.now() >= options.deadlineAtMs)
   const shown = (): boolean => isTerminalPaneShown(useAppStore.getState(), target)
+  if (isExpired()) {
+    return Promise.resolve(false)
+  }
   if (shown()) {
     return Promise.resolve(true)
   }
+  const remainingMs =
+    options?.deadlineAtMs !== undefined
+      ? Math.min(SHOWN_TERMINAL_PANE_TIMEOUT_MS, options.deadlineAtMs - Date.now())
+      : SHOWN_TERMINAL_PANE_TIMEOUT_MS
+  if (remainingMs <= 0) {
+    return Promise.resolve(false)
+  }
   return new Promise((resolve) => {
-    const finish = (): void => {
+    let settled = false
+    const settle = (value: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
       unsubscribe()
       clearTimeout(timer)
-      resolve(shown())
+      options?.signal?.removeEventListener('abort', onAbort)
+      resolve(value)
     }
+    const onAbort = (): void => settle(false)
     const unsubscribe = subscribeAppStoreKeys(
       [
         'activeGroupIdByWorktree',
@@ -56,10 +84,15 @@ export function waitForShownTerminalPane(target: PaneTarget): Promise<boolean> {
       ],
       () => {
         if (shown()) {
-          finish()
+          settle(true)
+          return
+        }
+        if (isExpired()) {
+          settle(false)
         }
       }
     )
-    const timer = setTimeout(finish, SHOWN_TERMINAL_PANE_TIMEOUT_MS)
+    const timer = setTimeout(() => settle(shown()), remainingMs)
+    options?.signal?.addEventListener('abort', onAbort, { once: true })
   })
 }
