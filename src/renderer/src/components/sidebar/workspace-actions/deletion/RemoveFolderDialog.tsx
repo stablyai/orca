@@ -15,10 +15,18 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   getRepoExecutionHostId,
   isRuntimeOwnedSshTargetId,
-  normalizeExecutionHostId
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
+import { getProjectHostSetupProjectionFromState } from '@/store/projects/project-host-setup-selector'
+import type { AppState } from '@/store/types'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -42,6 +50,19 @@ import {
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
 const NO_TARGETS: readonly WorktreePurgeTarget[] = []
+
+/** The heading this dialog opens from can stand for the project's copies on several computers. */
+function hasCopyOnOtherHost(
+  state: Pick<AppState, 'repos' | 'projects' | 'projectHostSetups'>,
+  repoId: string,
+  hostId: ExecutionHostId
+): boolean {
+  const { setups } = getProjectHostSetupProjectionFromState(state)
+  const removed = setups.find((setup) => setup.repoId === repoId && setup.hostId === hostId)
+  return setups.some(
+    (setup) => setup.projectId === removed?.projectId && setup.hostId !== removed.hostId
+  )
+}
 
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
@@ -84,6 +105,14 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       sshConnectionId
     )
   })
+
+  const namedHostLabel = useAppStoreFields(
+    [...EXECUTION_HOST_LABEL_FIELDS, 'repos', 'projects', 'projectHostSetups'],
+    (s) =>
+      hostId && (hostId !== LOCAL_EXECUTION_HOST_ID || hasCopyOnOtherHost(s, repoId, hostId))
+        ? selectExecutionHostDisplayLabel(s, hostId, { t })
+        : null
+  )
 
   const onRecipeVmServer = useAppStore(
     (s) =>
@@ -192,11 +221,17 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
               'This only removes {{name}} from Orca. Its files stay on {{host}} — re-add that SSH host to recover it.',
               { name: NAME_TOKEN, host: sshHostLabel }
             )
-          : t(
-              'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
-              'This only removes {{name}} from Orca. It is still on your disk.',
-              { name: NAME_TOKEN }
-            )
+          : namedHostLabel
+            ? t(
+                'sidebar.removeProject.onHostDescription',
+                'This only removes {{name}} from Orca on {{host}}. Its files stay there.',
+                { name: NAME_TOKEN, host: namedHostLabel }
+              )
+            : t(
+                'auto.components.sidebar.RemoveFolderDialog.removeDescriptionLocal',
+                'This only removes {{name}} from Orca. It is still on your disk.',
+                { name: NAME_TOKEN }
+              )
   const [descriptionBeforeName, descriptionAfterName] = description.split(NAME_TOKEN)
 
   const handleConfirm = useCallback(() => {

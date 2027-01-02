@@ -493,6 +493,9 @@
         "failed": "Could not save the new sidebar. Try again."
       }
     },
+    "removeProject": {
+      "onHostDescription": "This only removes {{name}} from Orca on {{host}}. Its files stay there."
+    },
     "agentElsewhere": "in {{workspace}}"
   },
   "app": {
