@@ -3717,6 +3717,8 @@
       "computers": "Bilgisayarlar",
       "saving": "Kaydediliyor…",
       "stillSaving": "Hâlâ kaydediliyor…",
+      "hideByStatus": "Duruma göre gizle",
+      "hideStatus": "{{status}} çalışma alanlarını gizle",
       "clearProjectFilter": "Proje filtresini temizle"
     },
     "workspaceRenameSheet": {

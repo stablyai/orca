@@ -5,7 +5,10 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceRowFactReader } from '../../../../../shared/workspace-view/workspace-row-filters'
+import {
+  getWorkspaceStatusOnHost,
+  type WorkspaceRowFactReader
+} from '../../../../../shared/workspace-view/workspace-row-filters'
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
@@ -28,6 +31,10 @@ import {
 } from '../../../../../shared/window-ownership/window-ownership-lookup'
 import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { isInactiveWorkspace } from '@/lib/workspace/activity/worktree-activity-state'
+import {
+  selectWorkspaceStatusesForHost,
+  type HostStatusColumnInputs
+} from '@/store/workspaces/status/host-workspace-status-columns'
 
 export type DesktopWorkspaceRowFactInputs = {
   repoMap: ReadonlyMap<string, Repo>
@@ -43,6 +50,8 @@ export type DesktopWorkspaceRowFactInputs = {
   worktreeIdsWithStructuredChat?: ReadonlySet<string>
   /** Rows in a PTY-rebind grace window; read as unverifiable, never as asleep (#15996). */
   sleepingSweepExemptWorktreeIds?: ReadonlySet<string>
+  /** Each row's status resolves against its own host's board columns. */
+  statusColumns: HostStatusColumnInputs
   /** Foreign-owned workspaces have their tabs evicted from this window's store, so never read as asleep. */
   windowOwnership?: WindowOwnershipLookup
   thisWindowKey?: string
@@ -76,6 +85,13 @@ export function buildDesktopWorkspaceRowFactReader(
     isCliCreated: isCliCreatedWorkspace,
     isDetachedHead: isDetachedHeadWorkspace,
     isMainWorktree: (worktree) => worktree.isMainWorktree,
+    // Same rule as folders and the main feed, so a runtime-only hidden id hides both alike.
+    workspaceStatus: (worktree) =>
+      getWorkspaceStatusOnHost(
+        worktree,
+        hostId(worktree),
+        selectWorkspaceStatusesForHost(inputs.statusColumns, worktree)
+      ),
     isSleeping: (worktree) => {
       if (
         checkOtherWindowOwner &&

@@ -6,7 +6,9 @@ import type { ProjectGroup } from '../project/groups/project-group-types'
 import { workspaceIdentityOf } from '../window-ownership/window-claims'
 import { filterFolderWorkspacesFromOtherDevices } from '../workspace-view/workspace-creator-visibility'
 import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
-import type { Worktree } from '../worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../worktree/types'
+import type { WorkspaceRowFilters } from '../workspace-view/workspace-row-filters'
+import { withoutStatusHiddenFolderWorkspaces } from './hosts/visible-folder-workspaces'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts
@@ -89,6 +91,11 @@ export function resolveFeedFolderScope(args: {
   readonly defaultHostId: ExecutionHostId
   readonly hideWorkspacesFromOtherDevices: boolean
   readonly pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
+  readonly statusFilters: Pick<
+    WorkspaceRowFilters,
+    'hideWorkspacesByStatus' | 'hiddenWorkspaceStatusIds'
+  >
+  readonly workspaceStatuses: readonly WorkspaceStatusDefinition[]
 }): {
   readonly visibleFolderWorkspaces: readonly FolderWorkspace[]
   readonly visibleProjectGroups: readonly ProjectGroup[]
@@ -115,11 +122,17 @@ export function resolveFeedFolderScope(args: {
         args.visibleHostIdSet,
         args.defaultHostId
       )
+  const deviceVisible =
+    !isTabScope && args.hideWorkspacesFromOtherDevices
+      ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
+      : hostVisible
   return {
-    visibleFolderWorkspaces:
-      !isTabScope && args.hideWorkspacesFromOtherDevices
-        ? filterFolderWorkspacesFromOtherDevices(hostVisible, args.pairedDeviceIdsByEnvironment)
-        : hostVisible,
+    visibleFolderWorkspaces: withoutStatusHiddenFolderWorkspaces(deviceVisible, {
+      projectGroups: args.projectGroups,
+      defaultHostId: args.defaultHostId,
+      filters: args.statusFilters,
+      workspaceStatuses: args.workspaceStatuses
+    }),
     visibleProjectGroups: args.projectWindowScope
       ? scoped.scopedProjectGroups
       : filterProjectGroupsForVisibleHosts(

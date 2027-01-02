@@ -32,6 +32,7 @@ import {
   HidePoppedOutWorkspacesFilterRow,
   WorkspaceFilterOptionRow
 } from './workspace-filter-option-row'
+import { WorkspaceStatusFilterRows } from './workspace-status-filter-rows'
 import {
   getSidebarHostVisibilityLabel,
   shouldShowHostScopeControls,
@@ -218,7 +219,8 @@ const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps
   ),
   hideDetachedHeadWorkspaces: () => (
     <WorkspaceFilterOptionRow optionKey="hideDetachedHeadWorkspaces" />
-  )
+  ),
+  hideWorkspacesByStatus: WorkspaceStatusFilterRows
 }
 
 const OPTION_ICONS: Partial<Record<WorkspaceViewOptionKey, ReactNode>> = {

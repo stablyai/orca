@@ -1,4 +1,3 @@
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -8,14 +7,13 @@ import {
 } from '../../../../../shared/worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import { tryRuntimeTargetForWorktreeOwner } from '../worktrees/listing/worktree-owner-target'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import { workspaceLiveMarkerKeysForHost } from './workspace-marker-host'
-import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
+import { folderRowOnHost, isWorkspaceFlagSet } from './workspace-unread-flag-reads'
 
 // Which workspace flags this window's markers raised, and which of those markers still hold them.
 
@@ -24,18 +22,22 @@ import { folderRowToMark, isWorkspaceFlagSet } from './workspace-unread-flag-rea
  * reason (Mark as unread, a peer, a previous session): settling must not lower what it did not raise.
  * Checked before the raise, while the row still says whether the flag was down.
  */
-export function noteMarkerRaise(set: AppStoreSet, get: AppStoreGet, worktreeId: string): void {
+export function noteMarkerRaise(
+  set: AppStoreSet,
+  get: AppStoreGet,
+  worktreeId: string,
+  hostId: ExecutionHostId | undefined
+): void {
+  if (!hostId) {
+    return
+  }
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
+  const row =
     workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const row = folderRow ?? findKnownWorktreeById(state, worktreeId)
-  const hostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : getResolvedExecutionHostIdForWorktree(state, worktreeId)
-  if (!row || row.isUnread || !hostId) {
+      ? folderRowOnHost(state, workspaceScope.folderWorkspaceId, hostId)
+      : findKnownWorktreeById(state, worktreeId, hostId)
+  if (!row || row.isUnread) {
     return
   }
   const identity = composeWorktreeHostIdentity(hostId, worktreeId)
@@ -43,14 +45,10 @@ export function noteMarkerRaise(set: AppStoreSet, get: AppStoreGet, worktreeId: 
   if (raise === 'pending') {
     return
   }
-  const hostRow = folderRow ?? findKnownWorktreeById(state, worktreeId, hostId)
   // Our own reads drop the raise and our own opening marks it `opened`, so a saved one seen down
   // with markers left was read elsewhere, unless the row predates the save.
   const readElsewhere =
-    typeof raise === 'object' &&
-    hostRow &&
-    !hostRow.isUnread &&
-    hostRow.lastActivityAt >= raise.savedActivityAt
+    typeof raise === 'object' && row.lastActivityAt >= raise.savedActivityAt
       ? [...workspaceLiveMarkerKeysForHost(state, worktreeId, hostId)]
       : []
   set((s) => ({

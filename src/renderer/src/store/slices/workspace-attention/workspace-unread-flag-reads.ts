@@ -1,3 +1,4 @@
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -33,6 +34,24 @@ export function folderRowToMark(
   const directHostId =
     row && directHostByRelayedWslHost(state, state.runtimeStatusByEnvironmentId).get(hostOf(row))
   return candidates.find((candidate) => hostOf(candidate) === directHostId) ?? row
+}
+
+/** The host of the one row a raise marks, so its marker and its flag name the same row. */
+export function markedRowHostId(
+  state: AppState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined
+): ExecutionHostId | undefined {
+  const workspaceScope = parseWorkspaceKey(worktreeId)
+  if (workspaceScope?.type !== 'folder') {
+    return executionHostId ?? getResolvedExecutionHostIdForWorktree(state, worktreeId) ?? undefined
+  }
+  const { folderWorkspaceId } = workspaceScope
+  // The news's host first; its id can name a controller rather than the row's host, so fall back.
+  const row =
+    (executionHostId && folderRowOnHost(state, folderWorkspaceId, executionHostId)) ||
+    folderRowToMark(state, worktreeId, folderWorkspaceId)
+  return row ? getFolderWorkspaceHostId(row, state.projectGroups) : undefined
 }
 
 /** The folder row on `host`, or the first same-id row when no host is named. */

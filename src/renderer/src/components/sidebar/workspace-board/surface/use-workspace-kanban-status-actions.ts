@@ -82,10 +82,13 @@ export function useWorkspaceKanbanStatusActions(args: {
     const number = args.workspaceStatuses.length + 1
     // Ids stay ASCII slugs; only the visible default label follows the UI language.
     const idSeed = `Status ${number}`
+    const state = useAppStore.getState()
+    // A deleted column's hide choice stays (a paired host may still define it), so a new id avoids it.
+    const hidden = state.hiddenWorkspaceStatusIds.map((id) => ({ id, label: id }))
     args.setWorkspaceStatuses([
       ...args.workspaceStatuses,
       {
-        id: makeWorkspaceStatusId(idSeed, selectAllKnownWorkspaceStatuses(useAppStore.getState())),
+        id: makeWorkspaceStatusId(idSeed, [...selectAllKnownWorkspaceStatuses(state), ...hidden]),
         label: translate(
           'auto.components.sidebar.workspaceKanbanStatus.defaultLabel',
           'Status {{number}}',

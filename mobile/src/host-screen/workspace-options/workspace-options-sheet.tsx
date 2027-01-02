@@ -56,7 +56,8 @@ function workspaceOptionLabels(t: Translate): Record<WorkspaceViewOptionKey, str
     hideDetachedHeadWorkspaces: t(
       'hostScreen.workspaceOptionsSheet.hideNoBranch',
       'Hide detached HEAD'
-    )
+    ),
+    hideWorkspacesByStatus: t('hostScreen.workspaceOptionsSheet.hideByStatus', 'Hide by status')
   }
 }
 

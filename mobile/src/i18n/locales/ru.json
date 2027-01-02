@@ -3889,6 +3889,8 @@
       "computers": "Компьютеры",
       "saving": "Сохранение…",
       "stillSaving": "Всё ещё сохраняется…",
+      "hideByStatus": "Скрыть по статусу",
+      "hideStatus": "Скрыть рабочие области со статусом «{{status}}»",
       "clearProjectFilter": "Сбросить фильтр проектов"
     },
     "workspaceRenameSheet": {

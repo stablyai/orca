@@ -7,10 +7,13 @@ import {
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import {
   filterWorkspaceRows,
+  getWorkspaceStatusOnHost,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import { toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { FilterState, Worktree } from './workspace-list-types'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUSES } from '#shared/workspace/status/workspace-status-defaults'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
 import { rowMatchesSearchWords } from './workspace-list-search'
@@ -99,7 +102,8 @@ function phoneRowFacts(
   worktrees: readonly Worktree[],
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects,
-  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined
+  childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
+  statuses: readonly WorkspaceStatusDefinition[]
 ): WorkspaceRowFactReader<Worktree> {
   return {
     isArchived: (w) => w.isArchived === true,
@@ -120,7 +124,9 @@ function phoneRowFacts(
     isDetachedHead: (w) => w.detachedHead === true,
     // Why the guess: #8873's exemption must fail open on hosts that predate isMainWorktree.
     isMainWorktree: (w) => w.isMainWorktree ?? guessDefaultBranchWorkspace(w),
-    isSleeping: (w) => !isWorktreeActive(w)
+    isSleeping: (w) => !isWorktreeActive(w),
+    workspaceStatus: (w) =>
+      getWorkspaceStatusOnHost(w, resolveWorktreeHostId(w, repoHostIdByRepoId), statuses)
   }
 }
 
@@ -132,12 +138,20 @@ export function filterWorktrees(
   hiddenProjects: HiddenProjects = NO_HIDDEN_PROJECTS,
   /** The list's nesting; a hidden project's row under a folder workspace stays listed. */
   childrenByParentIdentity?: ReadonlyMap<string, readonly Worktree[]>,
+  /** The board columns a row's status resolves against. */
+  workspaceStatuses: readonly WorkspaceStatusDefinition[] = DEFAULT_WORKSPACE_STATUSES,
   extraSearchMatch?: (worktree: Worktree) => boolean
 ): Worktree[] {
   const result = filterWorkspaceRows(
     worktrees,
     filters,
-    phoneRowFacts(worktrees, repoHostIdByRepoId, hiddenProjects, childrenByParentIdentity)
+    phoneRowFacts(
+      worktrees,
+      repoHostIdByRepoId,
+      hiddenProjects,
+      childrenByParentIdentity,
+      workspaceStatuses
+    )
   )
   const searchWords = toSearchWords(search)
   if (searchWords.length === 0) {

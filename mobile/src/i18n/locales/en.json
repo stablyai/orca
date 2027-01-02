@@ -1371,6 +1371,8 @@
       "hideNoBranch": "Hide detached HEAD",
       "saving": "Saving…",
       "stillSaving": "Still saving…",
+      "hideByStatus": "Hide by status",
+      "hideStatus": "Hide {{status}} workspaces",
       "clearProjectFilter": "Clear project filter"
     },
     "hostBottomBar": {

@@ -62,7 +62,7 @@ export type AgentAttentionSurface = {
   /** Selected and shown inside the app, not covered by a page — true even when the window is in the background. */
   isWorkspaceActive: (workspaceId: string) => boolean
   /** Has the user silenced this workspace's attention (a sidebar Filters switch hides it)? */
-  isWorkspaceMuted: (workspaceId: string) => boolean
+  isWorkspaceMuted: (subject: AgentAttentionSubject) => boolean
   /** The subject on screen inside a container, if the container shows one. */
   resolveViewedSubjectKey: (groupId: string) => string | null
 }

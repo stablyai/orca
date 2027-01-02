@@ -24,6 +24,7 @@ import { CheckRow, ChoiceRows, SwitchRow } from './workspace-option-rows'
 import { choiceLabel, summarizeChecklist } from './workspace-option-values'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WorkspaceStatusFilterSwitches } from './workspace-status-filter-switches'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 export type WorkspaceOptionProps = {
@@ -250,7 +251,10 @@ function propertiesPage(
 }
 
 function filterSwitch(
-  key: Extract<WorkspaceViewOptionKey, `hide${string}` | `always${string}`>
+  key: Exclude<
+    Extract<WorkspaceViewOptionKey, `hide${string}` | `always${string}`>,
+    'hideWorkspacesByStatus'
+  >
 ): WorkspaceOptionControl {
   const isExemption = key === 'alwaysShowDefaultBranchWorkspace'
   return {
@@ -313,5 +317,6 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
   hideAutomationGeneratedWorkspaces: filterSwitch('hideAutomationGeneratedWorkspaces'),
   hideCliCreatedWorkspaces: filterSwitch('hideCliCreatedWorkspaces'),
   hideWorkspacesFromOtherDevices: filterSwitch('hideWorkspacesFromOtherDevices'),
-  hideDetachedHeadWorkspaces: filterSwitch('hideDetachedHeadWorkspaces')
+  hideDetachedHeadWorkspaces: filterSwitch('hideDetachedHeadWorkspaces'),
+  hideWorkspacesByStatus: { kind: 'inline', framed: true, Row: WorkspaceStatusFilterSwitches }
 }
