@@ -29604,6 +29604,7 @@
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
       "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。",
+      "timeoutKept": "归档脚本运行超时，Orca 无法确认脚本是否已停止，因此保留了工作区。请检查正在运行的进程，然后重试。",
       "unreadableKept": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "saveFailed": "无法保存 orca.yaml 的批准状态。",
       "saveFailedDescription": "请确认仓库所在的主机可访问，然后重试。"
@@ -35866,11 +35867,11 @@
       },
       "member": "成员",
       "level": {
-        "memberLine": "自己与 {{agent}} 的聊天。",
-        "adminLine": "可更改 {{agent}} 并查看所有聊天。",
+        "memberLine": "使用 {{agent}}。只能看到自己的聊天。",
+        "adminLine": "可查看所有聊天并更改 {{agent}}。",
         "none": "无访问权限",
         "admin": "管理员",
-        "memberLineShared": "自己与 {{agent}} 的聊天，以及分享给他们的聊天。"
+        "memberLineShared": "使用 {{agent}}。能看到自己的聊天和分享给他们的聊天。"
       },
       "accessWarningLevels": "{{name}} 始终使用你的套餐、文件和账户。",
       "addedBy": "由 {{name}} 添加",
@@ -36653,6 +36654,10 @@
       }
     },
     "member": {
+      "otherChat": "你无法打开此聊天",
+      "otherChatAsk": "作为成员，你只能看到自己与 {{bot}} 的聊天。如果需要此聊天中的内容，请询问 {{owner}}。",
+      "itsOwner": "所有者",
+      "ownChatsOnly": "你只能看到自己的聊天。要查看所有聊天或更改 {{bot}}，请让 {{owner}} 将你设为管理员。",
       "askAdmin": "只有管理员可以执行此操作。请联系 {{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
       "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
@@ -36729,7 +36734,8 @@
         "title": "要将 {{name}} 移动到 {{computer}} 吗？",
         "confirm": "移动",
         "hostTools": "{{computer}} 上该 bot 使用的工具会留在那里。",
-        "unchecked": "Orca 无法检查所有内容，因此 {{computer}} 上可能缺少某些内容。"
+        "unchecked": "Orca 无法检查所有内容，因此 {{computer}} 上可能缺少某些内容。",
+        "comesAlongGoogle": "{{name}} 的聊天、记忆、自动化以及其 Google 登录信息的副本会一并转移。"
       }
     },
     "wish": {
@@ -36776,6 +36782,13 @@
       "share": "共享聊天",
       "failed": "无法更改此聊天的共享对象",
       "ended": "“{{title}}”已不再与你共享。"
+    },
+    "sharedBotsCard": {
+      "memberLine": "现在你只能看到自己的聊天。机器人的所有者可以给你更多权限。",
+      "dismiss": "关闭",
+      "title": "共享机器人现在有权限设置了",
+      "line": "选择谁可以查看所有聊天并更改机器人。",
+      "choose": "选择"
     }
   },
   "speechModelUpdate": {
@@ -37680,9 +37693,6 @@
   "sidebarPill": {
     "avail": "Orca 更新",
     "details": "详情",
-    "dl": "正在下载 {{p}}%",
-    "orcaFail": "Orca 更新失败",
-    "prep": "正在准备…",
     "ready": "Orca 已就绪",
     "readyTitle": "Orca v{{v}} 已就绪"
   },
@@ -38367,5 +38377,73 @@
     "back": "返回",
     "next": "下一步",
     "gotIt": "知道了"
+  },
+  "websites": {
+    "edit": "编辑网站…",
+    "address": {
+      "invalid": "请输入网站地址，例如 linear.app",
+      "blockedScheme": "只能固定网址。此地址以“{{scheme}}:”开头",
+      "credentials": "请从此地址中移除用户名和密码",
+      "insecure": "此地址不安全",
+      "useHttps": "改用 https",
+      "duplicate": "{{name}} 已固定",
+      "openIt": "打开",
+      "label": "地址",
+      "placeholder": "粘贴链接或输入地址"
+    },
+    "fromHistory": "你访问过的网站",
+    "icon": "图标",
+    "iconFromSite": "网站自带图标",
+    "iconLetter": "{{color}} 背景上的字母",
+    "note": {
+      "local": "在此电脑上打开。图标会在你首次访问后显示。",
+      "unreached": "Orca 无法查询此网站。你仍然可以固定它：它可能需要登录或使用你的 VPN。",
+      "signIn": "接下来，请在页面上登录，或从其他浏览器导入登录信息"
+    },
+    "editTitle": "编辑网站",
+    "name": "名称",
+    "defaultLogins": "你的浏览器标签页",
+    "openLinksIn": "新标签页链接的打开位置",
+    "linksInOrca": "Orca 浏览器标签页",
+    "linksInSystem": "你的默认浏览器",
+    "backToPinned": "返回固定的页面",
+    "linkCopied": "链接已复制",
+    "copyLink": "复制链接",
+    "limit": "最多可固定 {{count}} 个网站。请先取消固定其中一个。",
+    "iconUpload": "上传图片…",
+    "iconCustom": "你的图片",
+    "iconFailed": "无法使用该图片。请尝试不超过 10 MB 的 PNG、JPEG、WebP、SVG 或 ICO 文件。",
+    "unpinFromRail": "从应用栏取消固定",
+    "pinToRail": "固定到应用栏",
+    "pinHost": "将 {{host}} 固定到应用栏",
+    "pinHostDescription": "可从任意工作区打开",
+    "searchDescription": "已固定的网站 · {{address}}",
+    "addWebsite": "网站…",
+    "groupTitle": "网站",
+    "pinned": "已固定 {{name}}",
+    "open": "打开",
+    "editShort": "编辑",
+    "unpin": "取消固定网站",
+    "pinAction": "固定网站…",
+    "saveFailed": "无法保存你固定的网站。请重试。",
+    "pinTitle": "固定网站",
+    "pinDescription": "在任何工作区中，只需点击一次即可打开任意网站",
+    "options": "选项",
+    "signedInAs": "使用以下来源的登录信息",
+    "save": "保存",
+    "pin": "固定",
+    "signIn": {
+      "label": "登录帮助",
+      "title": "保持 {{name}} 的登录状态。",
+      "onPage": "请在下方页面登录一次。",
+      "either": "请在下方登录一次，或从其他浏览器导入登录信息。",
+      "import": "导入登录信息…",
+      "dismiss": "隐藏登录帮助"
+    },
+    "pinThisInstead": "改为固定此页面",
+    "unpinned": "已取消固定 {{name}}",
+    "undo": "撤销",
+    "openedInTab": "已在浏览器标签页中打开 {{host}}",
+    "rename": "重命名"
   }
 }
