@@ -133,19 +133,25 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
     enabled: detailsDemanded && detailsInput !== null
   })
 
-  const { gitlabDetailsInput, gitlabChecksQuery, gitlabDetailsQuery, gitlabData, gitlabChecks } =
-    useGitLabMrSidebarRead({
-      queryClient,
-      host,
-      target,
-      pr,
-      reviewProvider,
-      gitlabProject,
-      demanded,
-      detailsDemanded,
-      scope: reviewScope,
-      resource
-    })
+  const {
+    gitlabDetailsInput,
+    gitlabChecksQuery,
+    gitlabDetailsQuery,
+    gitlabData,
+    gitlabChecks,
+    gitlabPipelineCheckStatus
+  } = useGitLabMrSidebarRead({
+    queryClient,
+    host,
+    target,
+    pr,
+    reviewProvider,
+    gitlabProject,
+    demanded,
+    detailsDemanded,
+    scope: reviewScope,
+    resource
+  })
   const checks = isGitLabReview ? gitlabChecks : githubChecks
 
   usePrDetailsUpdatedAtSync({
@@ -193,6 +199,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
         detailsDemanded,
         isGitLabRepo: isGitLabReview,
         gitlabData,
+        gitlabPipelineCheckStatus,
         gitlabProject,
         reviewProvider,
         t
@@ -209,6 +216,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
       detailsDemanded,
       isGitLabReview,
       gitlabData,
+      gitlabPipelineCheckStatus,
       gitlabProject,
       reviewProvider,
       t

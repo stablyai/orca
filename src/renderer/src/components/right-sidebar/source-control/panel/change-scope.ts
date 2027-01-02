@@ -8,7 +8,7 @@ import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git
 import type { GitStagingArea } from '#shared/git/status/git-status-types'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '../../../../../../shared/quick-open/quick-open-path-search'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
@@ -113,20 +113,12 @@ export function provesPickedCommitGone(
     : !scope.pickedFromBranchPage
 }
 
-const SEARCH_WORD_SEPARATOR = /\s+/
-
 /** Subjects, authors or pasted queries can be NFD (macOS file names); match either spelling. */
 export function filterHistoryCommits(
   items: readonly GitHistoryItem[],
   rawQuery: string
 ): readonly GitHistoryItem[] {
-  const foldedQuery = foldSearchText(rawQuery.trim())
-  if (!foldedQuery) {
-    return items
-  }
-  const words = [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))]
-    .filter(Boolean)
-    .map(toComposedSearchQuery)
+  const words = toSearchWords(rawQuery)
   if (words.length === 0) {
     return items
   }

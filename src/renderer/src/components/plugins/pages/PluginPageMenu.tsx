@@ -3,8 +3,11 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { openWebsiteDialog, reloadWebsite, unpinWebsite } from '@/lib/websites/pinned-websites'
+import { isWebsitePageKey, websiteIdOfPageKey } from '#shared/browser/pinned-websites'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   movePluginPageOutOfMore,
@@ -56,6 +59,21 @@ export function movePluginPageByKey(
   return true
 }
 
+function WebsiteMenuStart({ websiteId }: { websiteId: string }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <ContextMenuItem onSelect={() => reloadWebsite(websiteId)}>
+        {t('browser.navigation.reload', 'Reload')}
+      </ContextMenuItem>
+      <ContextMenuItem onSelect={() => openWebsiteDialog({ kind: 'edit', websiteId })}>
+        {t('websites.edit', 'Edit website…')}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
+    </>
+  )
+}
+
 /** The right-click menu of one page icon, or of its row in More. `children` holds the trigger. */
 export function PluginPageMenu({
   tabKey,
@@ -73,6 +91,7 @@ export function PluginPageMenu({
   const t = useTranslate()
   const focusAfter = useRef<(string | undefined)[]>([tabKey])
   const dismissedOutside = useRef(false)
+  const websiteId = isWebsitePageKey(tabKey) ? websiteIdOfPageKey(tabKey) : null
   const upDown = vertical || layout.more.includes(tabKey)
   const outOfMore = movePluginPageOutOfMore(layout, tabKey)
   const earlier = stepPluginPage(layout, tabKey, -1)
@@ -109,6 +128,7 @@ export function PluginPageMenu({
           focusPluginPageIcon(...focusAfter.current)
         }}
       >
+        {websiteId ? <WebsiteMenuStart websiteId={websiteId} /> : null}
         {outOfMore ? (
           <ContextMenuItem onSelect={moveTo(outOfMore)}>
             {t('pluginPages.moveOutOfMore', 'Move out of More')}
@@ -123,6 +143,11 @@ export function PluginPageMenu({
             : t('activityBar.moveRight', 'Move right')}
         </ContextMenuItem>
         <ContextMenuItem onSelect={hide}>{t('activityBar.hide', 'Hide')}</ContextMenuItem>
+        {websiteId ? (
+          <ContextMenuItem onSelect={() => void unpinWebsite(websiteId)}>
+            {t('websites.unpin', 'Unpin website')}
+          </ContextMenuItem>
+        ) : null}
       </ContextMenuContent>
     </ContextMenu>
   )

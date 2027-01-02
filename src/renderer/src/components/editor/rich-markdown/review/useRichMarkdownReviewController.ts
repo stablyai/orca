@@ -14,6 +14,7 @@ import {
   type RichMarkdownAnnotationTarget
 } from './rich-markdown-review-annotations'
 import { useUnmountedRichMarkdownNote } from './rich-markdown-unmounted-notes'
+import { useNotedPassage } from './use-noted-passage'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
 import { flushPendingProseMirrorSelection } from './rich-markdown-selection-flush'
 import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
@@ -143,11 +144,13 @@ export function useRichMarkdownReviewController({
     },
     [setAnnotationPopover, setReviewRailOpen]
   )
+  const notedPassageNow = useNotedPassage(editorRef, annotationPopover)
   const { onBodyChange, reopen, setSaving } = useUnmountedRichMarkdownNote({
     viewKey,
     rootRef,
     popoverRef: annotationPopoverRef,
     ownerRef: annotationOwnerRef,
+    passageNow: notedPassageNow,
     show: showAnnotationPopover
   })
 
@@ -198,16 +201,15 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
+      const target = notedPassageNow(annotationPopover)
       setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
         filePath: sourceRelativePath,
         source: 'markdown',
         startLine:
-          annotationPopover.startLine === undefined
-            ? undefined
-            : annotationPopover.startLine + markdownSourceLineOffset,
-        lineNumber: annotationPopover.lineNumber + markdownSourceLineOffset,
+          target.startLine === undefined ? undefined : target.startLine + markdownSourceLineOffset,
+        lineNumber: target.lineNumber + markdownSourceLineOffset,
         selectedText: annotationPopover.selectedText,
         body,
         side: 'modified'
@@ -228,7 +230,7 @@ export function useRichMarkdownReviewController({
       }
       const currentComments = markdownCommentsRef.current
       updateRichMarkdownAnnotationHighlightsAfterSubmit({
-        annotationPopover,
+        annotationPopover: notedPassageNow(annotationPopover),
         comments: currentComments.some((comment) => comment.id === result.id)
           ? currentComments
           : [...currentComments, result],
@@ -246,6 +248,7 @@ export function useRichMarkdownReviewController({
       clearAnnotationHighlight,
       editorRef,
       markdownSourceLineOffset,
+      notedPassageNow,
       sourceRelativePath,
       setAnnotationPopover,
       setSaving,

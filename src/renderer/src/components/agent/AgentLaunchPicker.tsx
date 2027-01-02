@@ -1,3 +1,6 @@
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -199,6 +202,36 @@ export const AgentLaunchPicker = memo(
       },
       [onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
+    useEffect(() => {
+      if (!chip || disabled || open) {
+        return
+      }
+      const platform = getShortcutPlatform()
+      const onKeyDown = (event: KeyboardEvent): void => {
+        if (
+          !event.shiftKey ||
+          event.defaultPrevented ||
+          isImeOwnedKeyboardEvent(event) ||
+          !(event.target instanceof Node) ||
+          trigger.current?.disabled ||
+          !trigger.current?.closest('[data-start-page-box]')?.contains(event.target) ||
+          !(
+            keybindingMatchesInput('Ctrl+Shift+M', event, platform) ||
+            keybindingMatchesInput('Mod+Shift+I', event, platform)
+          )
+        ) {
+          return
+        }
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        if (!event.repeat) {
+          setOpen(true)
+        }
+      }
+      // Inside the composer these chords take priority over Ports and New Markdown.
+      addAppKeyListener('keydown', onKeyDown, { first: true })
+      return () => removeAppKeyListener('keydown', onKeyDown)
+    }, [chip, disabled, open, setOpen])
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const tuiAgent = agent && isTuiAgent(agent) ? agent : null
     const observedEntries = useAgentLaunchPickerInventory(

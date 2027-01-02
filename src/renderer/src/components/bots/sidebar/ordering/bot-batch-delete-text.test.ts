@@ -2,14 +2,16 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { Dialog } from '@/components/ui/dialog'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type { BotToDelete } from '@/components/bots/core/use-delete-bot'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotBatchDeleteText, type BotDeleteOutcomes } from './BotBatchDeleteText'
 
 const PLAN = { shared: false, folder: 'trash' as const, agentsKeepingCopies: [], chats: [] }
-const toDelete = (name: string, plan: BotToDelete['plan'] = PLAN): BotToDelete => ({
-  bot: makeTestBot({ id: name, name }),
-  plan
+const toDelete = (name: string, hostId: ExecutionHostId = 'local'): BotToDelete => ({
+  bot: stampBotHost(hostId, makeTestBot({ id: name, name })),
+  plan: PLAN
 })
 const questionFor = (asked: BotToDelete[], soFar: BotDeleteOutcomes | null = null) => {
   const text = createElement(BotBatchDeleteText, { asked, soFar })
@@ -32,6 +34,6 @@ it('names the bots it is about to delete for good, also when it asks again', () 
     '|Not deleted: Scout, Fern, Basil.||Fern, Basil|'
   )
 
-  // An older Orca on its computer sends no plan, and the text for that has no name.
-  expect(questionFor([toDelete('Scout', null)])).toContain('|Scout|')
+  const [moss, olive] = ['Moss', 'Olive'].map((name) => toDelete(name, 'runtime:studio'))
+  expect(questionFor([moss, scout, olive])).toMatch(/\|studio\|+Moss, Olive\|[^,]*\|Scout\|/)
 })

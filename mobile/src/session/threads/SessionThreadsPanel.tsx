@@ -43,7 +43,7 @@ function shownThreads(threads: readonly AgentListRow[], isOpen: (row: AgentListR
   return ordered.filter((row, at) => at < SHOWN || isOpen(row))
 }
 
-/** This computer's threads, on glass that rises out of the strip's Threads button. */
+/** This computer's threads, in a card that rises out of the strip's Threads button. */
 export function SessionThreadsPanel({
   visible,
   strip,
@@ -107,7 +107,6 @@ export function SessionThreadsPanel({
     return {
       left: onRight ? pageWidth - width : strip.width,
       width,
-      covers: at,
       bottom,
       maxHeight: Math.min(MAX_HEIGHT, window - bottom - insets.top - EDGE)
     }
@@ -138,7 +137,6 @@ export function SessionThreadsPanel({
         <>
           <PullDownMenuPanel
             nodeRef={panelRef}
-            anchorRef={buttonRef}
             visible={visible}
             placement={placement(button, pageWidth)}
             align={onRight ? 'end' : 'start'}
@@ -170,17 +168,14 @@ export function SessionThreadsPanel({
                     {t('agentHistory.filterSheet.allSessions', 'All threads')}
                   </Text>
                 </Pressable>
-                <NavBarButtonGroup>
-                  <NavBarButton
-                    icon={Plus}
-                    prominent
-                    accessibilityLabel={t(
-                      'home.search.newThreadOrWorkspace',
-                      'New thread or workspace'
-                    )}
-                    onPress={onNew}
-                  />
-                </NavBarButtonGroup>
+                <NavBarButton
+                  icon={Plus}
+                  accessibilityLabel={t(
+                    'home.search.newThreadOrWorkspace',
+                    'New thread or workspace'
+                  )}
+                  onPress={onNew}
+                />
               </View>
             </View>
           </PullDownMenuPanel>
@@ -208,7 +203,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     inset: 0,
     backgroundColor: scheme === 'dark' ? 'rgba(0, 0, 0, 0.5)' : 'rgba(0, 0, 0, 0.2)'
   },
-  clip: { flexShrink: 1, borderRadius: radii.menu, overflow: 'hidden' },
+  clip: { flexShrink: 1, borderRadius: radii.surface, overflow: 'hidden' },
   list: { flexShrink: 1 },
   rows: { paddingTop: spacing.md, paddingBottom: spacing.xs },
   divider: {

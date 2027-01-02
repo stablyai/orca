@@ -274,7 +274,7 @@ export async function startThread(
       }
       options.onOpening?.()
       if (options.quickTab && options.quickTab !== 'terminal') {
-        return await openProjectlessTab(worktreeId, options.quickTab, () => {
+        return await openBrowserOrFileTab(worktreeId, options.quickTab, () => {
           const state = useAppStore.getState()
           return (
             !stale() &&
@@ -403,7 +403,7 @@ async function discardUnusedThread(allocated: FolderWorkspace, hostId: Execution
   })
 }
 
-async function openProjectlessTab(
+async function openBrowserOrFileTab(
   worktreeId: string,
   tab: 'browser' | 'file',
   stillHere: () => boolean

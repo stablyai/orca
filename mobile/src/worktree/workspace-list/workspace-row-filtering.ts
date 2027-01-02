@@ -10,16 +10,11 @@ import {
   partitionWorkspaceRowsByFilters,
   type WorkspaceRowFactReader
 } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import { foldSearchText } from '#shared/locale-lowercase-index'
-import {
-  type ComposedSearchQuery,
-  includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+import { type ComposedSearchQuery, toSearchWords } from '#shared/quick-open/quick-open-path-search'
 import type { FilterState, WorkspaceListItem, Worktree } from './workspace-list-types'
 import { resolveWorktreeHostId } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
-import { shortBranchName } from '../row-presentation/worktree-display-name'
+import { rowMatchesSearchWords } from './workspace-list-search'
 
 // Idle prompts have no recent output; live terminals or unread output still count as active.
 export function isWorktreeActive(
@@ -138,18 +133,10 @@ export type SearchFilteredWorktrees = {
 
 const NO_FILTER_HIDDEN: ReadonlySet<string> = new Set()
 
-function matchesSearch(w: Worktree, q: ComposedSearchQuery): boolean {
-  return (
-    includesComposedSearchText(foldSearchText(w.displayName), q) ||
-    includesComposedSearchText(foldSearchText(shortBranchName(w.branch)), q) ||
-    includesComposedSearchText(foldSearchText(w.repo), q)
-  )
-}
-
 /** A matched project group lists its rows and their lineage descendants. */
 function visibleSearchMatcher(
   visible: readonly Worktree[],
-  q: ComposedSearchQuery,
+  words: readonly ComposedSearchQuery[],
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]> | undefined,
   extraSearchMatch: ((worktree: Worktree) => boolean) | undefined
 ): (w: Worktree) => boolean {
@@ -168,7 +155,7 @@ function visibleSearchMatcher(
     }
   }
   return (w) =>
-    matchesSearch(w, q) ||
+    rowMatchesSearchWords(w, words) ||
     extraSearchMatch?.(w) === true ||
     extraDescendants?.has(getWorktreeRowIdentity(w)) === true
 }
@@ -189,8 +176,8 @@ export function filterWorktreesForSearch(
     hiddenProjects,
     childrenByParentIdentity
   )
-  const q = toComposedSearchQuery(foldSearchText(search.trim()))
-  if (!q.lower) {
+  const words = toSearchWords(search)
+  if (words.length === 0) {
     return {
       rows: filterWorkspaceRows(worktrees, filters, facts),
       filterHiddenIdentities: NO_FILTER_HIDDEN
@@ -198,10 +185,10 @@ export function filterWorktreesForSearch(
   }
   const { visible, hiddenByFilters } = partitionWorkspaceRowsByFilters(worktrees, filters, facts)
   const visibleMatches = visible.filter(
-    visibleSearchMatcher(visible, q, childrenByParentIdentity, extraSearchMatch)
+    visibleSearchMatcher(visible, words, childrenByParentIdentity, extraSearchMatch)
   )
   // Only a row's own name reveals it past the filters; a matched group lists its visible rows.
-  const hiddenMatches = hiddenByFilters.filter((w) => matchesSearch(w, q))
+  const hiddenMatches = hiddenByFilters.filter((w) => rowMatchesSearchWords(w, words))
   if (hiddenMatches.length === 0) {
     return { rows: visibleMatches, filterHiddenIdentities: NO_FILTER_HIDDEN }
   }

@@ -77,7 +77,7 @@ export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
   },
   setupPromptBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     padding: spacing.md,

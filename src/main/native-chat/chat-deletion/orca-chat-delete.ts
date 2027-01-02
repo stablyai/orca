@@ -389,12 +389,11 @@ export async function deleteBotChats(
   }
 }
 
-/** Deletes the copies a removed bot's chats left in Claude Code and Codex, and says which agents may keep
+/** Deletes the copies a removed bot's chats left in Claude Code and Codex, and logs which agents may keep
  *  some. Tried once, as the bot goes: later somebody may have gone on in one, so with `keep` all stay. */
 export async function deleteBotCopies(
   runtime: OrcaRuntimeService,
   store: ChatHost['deps']['store'],
-  botId: string,
   chatIds: readonly string[],
   keep: boolean
 ): Promise<void> {
@@ -417,7 +416,9 @@ export async function deleteBotCopies(
   } catch (error) {
     console.warn('[chat-delete] could not delete the copies of chats', error)
   }
-  runtime.parts.bots.notifyCopiesLeft(botId, left)
+  if (left.length > 0) {
+    console.warn(`[chat-delete] copies of a deleted bot's chats may stay in ${left.join(', ')}`)
+  }
 }
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */

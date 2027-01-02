@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from 'react'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { GroupHookCheckResult } from '#shared/project/groups/project-group-hooks'
 import type {
@@ -6,7 +13,7 @@ import type {
   SetupAgentStartupPolicy
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { setupChangedError } from '../submission/quick-creation-request'
 import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
@@ -17,6 +24,100 @@ import { useAppStore } from '@/store/index'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildSetupAgentStartupHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+
+/** What a host last said about a group's setup; `context` names the group and host. */
+type Inspection = { context: string; result: GroupHookCheckResult }
+
+/** The newest startup-policy save of each context, while it runs. */
+type PolicySaves = Map<string, Promise<boolean>>
+
+/** The setup command and run policy, as text to compare. */
+function setupKeyOf(
+  hookSettings: RepoHookSettings | undefined,
+  hooks: GroupHookCheckResult['hooks']
+): string {
+  return JSON.stringify([
+    getSetupConfig({ hookSettings }, hooks)?.command.replaceAll('\r\n', '\n'),
+    hookSettings?.setupRunPolicy ?? 'run-by-default'
+  ])
+}
+
+/** Waits for the newest save, also one started meanwhile. False once one failed or another group is selected. */
+async function latestPolicySaveDone(
+  saves: PolicySaves,
+  context: string | null,
+  selectedContext: RefObject<string | null>
+): Promise<boolean> {
+  if (!context || selectedContext.current !== context) {
+    return false
+  }
+  let pending = saves.get(context)
+  while (pending) {
+    if (!(await pending) || selectedContext.current !== context) {
+      return false
+    }
+    if (saves.get(context) === pending) {
+      break
+    }
+    pending = saves.get(context)
+  }
+  return selectedContext.current === context
+}
+
+/** Saves after the save before it. A failed one shows what the host has now, unless a newer choice stands. */
+function queuePolicySave({
+  saves,
+  context,
+  selectedContext,
+  hostId,
+  groupId,
+  policy,
+  shown,
+  setInspection,
+  onFailed
+}: {
+  saves: PolicySaves
+  context: string
+  selectedContext: RefObject<string | null>
+  hostId: ExecutionHostId
+  groupId: string
+  policy: SetupAgentStartupPolicy
+  /** The settings shown since the click; anything else shown by then stays. */
+  shown: RepoHookSettings
+  setInspection: Dispatch<SetStateAction<Inspection | null>>
+  onFailed: () => void
+}): void {
+  const previous = saves.get(context)
+  const promise: Promise<boolean> = Promise.resolve(previous)
+    .then(async () => {
+      const saved = await useAppStore
+        .getState()
+        .updateProjectGroup(groupId, { setupAgentStartupPolicy: policy }, { hostId })
+        .catch(() => false)
+      if (!saved) {
+        const latest = await checkRuntimeGroupHooks(hostId, groupId, {
+          background: true
+        }).catch(() => null)
+        if (saves.get(context) === promise && selectedContext.current === context) {
+          setInspection((current) =>
+            current?.context === context && current.result.hookSettings === shown
+              ? latest && !latest.unavailable
+                ? { context, result: latest }
+                : null
+              : current
+          )
+        }
+        onFailed()
+      }
+      return saved
+    })
+    .finally(() => {
+      if (saves.get(context) === promise) {
+        saves.delete(context)
+      }
+    })
+  saves.set(context, promise)
+}
 
 export function useProjectGroupSetup(
   group: ProjectGroup | null | undefined,
@@ -36,10 +137,7 @@ export function useProjectGroupSetup(
     }
   }, [context])
   const policySaves = useRef(new Map<string, Promise<boolean>>())
-  const [inspection, setInspection] = useState<{
-    context: string
-    result: GroupHookCheckResult
-  } | null>(null)
+  const [inspection, setInspection] = useState<Inspection | null>(null)
   const [choice, setChoice] = useState<{ context: string; decision: 'run' | 'skip' | null } | null>(
     null
   )
@@ -94,14 +192,6 @@ export function useProjectGroupSetup(
       }))
     }
   }
-  const setupKeyOf = (hookSettings: RepoHookSettings | undefined): string =>
-    JSON.stringify([
-      getSetupConfig({ hookSettings }, inspection?.result.hooks ?? null)?.command.replaceAll(
-        '\r\n',
-        '\n'
-      ),
-      hookSettings?.setupRunPolicy ?? 'run-by-default'
-    ])
   return {
     ...derived,
     support,
@@ -111,7 +201,8 @@ export function useProjectGroupSetup(
       if (stoppedForChoice && selectedContext.current !== context) {
         return
       }
-      if (ready && setupKeyOf(saved) !== setupKeyOf(inspectedGroup?.hookSettings)) {
+      const hooks = inspection?.result.hooks ?? null
+      if (ready && setupKeyOf(saved, hooks) !== setupKeyOf(inspectedGroup?.hookSettings, hooks)) {
         throw setupChangedError()
       }
     },
@@ -127,22 +218,8 @@ export function useProjectGroupSetup(
     },
     decision,
     setDecision,
-    waitForStartupPolicySave: async (): Promise<boolean> => {
-      if (!context || selectedContext.current !== context) {
-        return false
-      }
-      let pending = policySaves.current.get(context)
-      while (pending) {
-        if (!(await pending) || selectedContext.current !== context) {
-          return false
-        }
-        if (policySaves.current.get(context) === pending) {
-          break
-        }
-        pending = policySaves.current.get(context)
-      }
-      return selectedContext.current === context
-    },
+    waitForStartupPolicySave: () =>
+      latestPolicySaveDone(policySaves.current, context, selectedContext),
     startupPolicy: inspectedGroup?.hookSettings?.setupAgentStartupPolicy ?? 'start-immediately',
     setStartupPolicy: (policy: SetupAgentStartupPolicy) => {
       if (group && hostId && context && ready) {
@@ -155,44 +232,23 @@ export function useProjectGroupSetup(
             ? { ...current, result: { ...current.result, hookSettings } }
             : current
         )
-        const previous = policySaves.current.get(context)
-        const promise: Promise<boolean> = Promise.resolve(previous)
-          .then(async () => {
-            const saved = await useAppStore
-              .getState()
-              .updateProjectGroup(group.id, { setupAgentStartupPolicy: policy }, { hostId })
-              .catch(() => false)
-            if (!saved) {
-              const latest = await checkRuntimeGroupHooks(hostId, group.id, {
-                background: true
-              }).catch(() => null)
-              if (
-                policySaves.current.get(context) === promise &&
-                selectedContext.current === context
-              ) {
-                setInspection((current) =>
-                  current?.context === context && current.result.hookSettings === hookSettings
-                    ? latest && !latest.unavailable
-                      ? { context, result: latest }
-                      : null
-                    : current
-                )
-              }
-              toast.error(
-                t(
-                  'auto.hooks.useComposerState.setupAgentStartupPolicySaveFailed',
-                  'Failed to save setup startup behavior.'
-                )
+        queuePolicySave({
+          saves: policySaves.current,
+          context,
+          selectedContext,
+          hostId,
+          groupId: group.id,
+          policy,
+          shown: hookSettings,
+          setInspection,
+          onFailed: () =>
+            toast.error(
+              t(
+                'auto.hooks.useComposerState.setupAgentStartupPolicySaveFailed',
+                'Failed to save setup startup behavior.'
               )
-            }
-            return saved
-          })
-          .finally(() => {
-            if (policySaves.current.get(context) === promise) {
-              policySaves.current.delete(context)
-            }
-          })
-        policySaves.current.set(context, promise)
+            )
+        })
       }
     }
   }

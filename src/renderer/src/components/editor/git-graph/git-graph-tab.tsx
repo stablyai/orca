@@ -67,6 +67,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     onDraftWidthChange: setDraftGraphWidth
   })
   const columns = `160px ${draftGraphWidth}px minmax(200px,1fr) 120px 128px`
+  const [detailsScroller, setDetailsScroller] = useState<HTMLElement | null>(null)
   const getScrollOffset = useCallback(
     () => getGitGraphViewport(controller, 'scrollOffset'),
     [controller]
@@ -241,7 +242,10 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
             </div>
           )}
         </div>
-        <aside className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek">
+        <aside
+          ref={setDetailsScroller}
+          className="w-80 min-w-64 shrink-0 overflow-y-auto border-l border-border scrollbar-sleek"
+        >
           <GitGraphCommitConfirmStrip controller={controller.actions} />
           {selected && (
             <GitGraphDetails
@@ -265,6 +269,7 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
                 />
               }
               actions={actions}
+              scrollElement={detailsScroller}
               onParent={(id) => void history.reveal(id)}
             />
           )}

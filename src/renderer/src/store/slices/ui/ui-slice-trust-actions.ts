@@ -130,6 +130,15 @@ export function createUiTrustActions(set: AppStoreSet, get: AppStoreGet): Partia
         window.api.ui.set({ worktreeCardsMinimalDisplayIntroSeen: true }).catch(console.error)
         return { worktreeCardsMinimalDisplayIntroSeen: true }
       }),
+    threadsStatusTipSeen: true,
+    markThreadsStatusTipSeen: () =>
+      set((s) => {
+        if (s.threadsStatusTipSeen) {
+          return s
+        }
+        window.api.ui.set({ threadsStatusTipSeen: true }).catch(console.error)
+        return { threadsStatusTipSeen: true }
+      }),
     appRailIntroSeen: true,
     markAppRailIntroSeen: async () => {
       // First, so the card can't come back while this saves.

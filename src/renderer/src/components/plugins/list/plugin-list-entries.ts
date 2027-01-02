@@ -16,7 +16,7 @@ import {
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { isPublicCatalogListing } from './plugin-public-catalog'
 import { ownCatalogListing } from './plugin-own-catalog-listing'
@@ -322,16 +322,13 @@ export function buildPluginListEntries(
   )
 }
 
-const SEARCH_WORD_SEPARATOR = /\s+/
-
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
 export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
-  const trimmed = search.trim()
-  if (!trimmed) {
+  // Why per word: a person may combine words from different fields or type them in another order.
+  const words = toSearchWords(search)
+  if (words.length === 0) {
     return true
   }
-  // Why per word: a person may combine words from different fields or type them in another order.
-  const words = foldSearchText(trimmed).split(SEARCH_WORD_SEPARATOR).map(toComposedSearchQuery)
   const haystack = foldSearchText(
     [
       entry.name,

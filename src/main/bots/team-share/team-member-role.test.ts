@@ -200,12 +200,18 @@ describe('a team Member', () => {
     'sees only their own chats, wherever chats are listed, watched or opened: %s',
     async (app) => {
       const r = await rig()
-      const { botId } = TEAMMATE
-      const reads: [string, unknown][] = [
-        ['bots.chats', { botId, all: true }],
-        ['bots.chatTree', { botId }],
-        ['bots.chats.search', { botId, query: 'e' }]
+      const reads: (readonly [string, unknown])[] = [
+        ['bots.chats', { botId: TEAMMATE.botId, all: true }],
+        ['bots.chatTree', { botId: TEAMMATE.botId }],
+        ['bots.chats.search', { botId: TEAMMATE.botId, query: 'e' }],
+        ...(app === 'desktop' ? ([['folderWorkspace.list', null]] as const) : [])
       ]
+      const slack = { source: 'slack', agent: 'claude', paneKey: 'x', createdAt: 1 } as const
+      const links = [O, B].map((sessionId) => ({ ...slack, externalId: 'x', sessionId }))
+      const folders = r.runtime.listVisibleFolderWorkspaces()
+      vi.spyOn(r.runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
+        folders.map((folder) => ({ ...folder, externalConversations: links }))
+      )
       const seen = async () => {
         const mate = await matesComputer(r, { worksInWorkspaces: app === 'desktop' })
         const answers: unknown[] = []
@@ -214,15 +220,14 @@ describe('a team Member', () => {
         }
         answers.push((await mate.open('agentSession.subscribeStatus', null)).answers)
         const opened = await mate.call('agentSession.history', { sessionId: O, direction: 'tail' })
-        const has = (chat: string) => answers.map((answer) => JSON.stringify(answer).includes(chat))
-        return { own: has(B), owners: has(O), opensOwners: opened.ok }
+        const has = (chat: string) => answers.filter((one) => JSON.stringify(one).includes(chat))
+        return { own: has(B).length, owners: has(O).length, opensOwners: opened.ok }
       }
-      const everywhere = [true, true, true, true]
+      const all = reads.length + 1
       await saveTeam(r, team('admin'))
-      expect(await seen()).toEqual({ own: everywhere, owners: everywhere, opensOwners: true })
+      expect(await seen()).toEqual({ own: all, owners: all, opensOwners: true })
       await saveTeam(r, team('member'))
-      const nowhere = [false, false, false, false]
-      expect(await seen()).toEqual({ own: everywhere, owners: nowhere, opensOwners: false })
+      expect(await seen()).toEqual({ own: all, owners: 0, opensOwners: false })
     }
   )
 
@@ -563,7 +568,8 @@ describe('a level of one’s own', () => {
       startTerminalsOnTheHost(r)
       const mate = await matesComputer(r)
       const { botId } = TEAMMATE
-      expect(rolesOf(r).hasMembers(botId)).toBe(false)
+      // Released, who Orca doesn't know is held beside an Admin alone too.
+      expect(rolesOf(r).hasMembers(botId)).toBe(released)
       const { terminal } = await openTerminal(r, 'mate-desk')
       const stream = await mate.open('terminal.subscribe', { terminal })
 
@@ -595,7 +601,6 @@ describe('a level of one’s own', () => {
     await saveTeam(r, team('admin'))
     const access = () => rolesOf(r).accessOf(TEAMMATE)
     expect([access(), rolesOf(r).decides(TEAMMATE)]).toEqual(['member', false])
-    // Added by hand before levels: nothing is lost.
     expect(rolesOf(r).accessOf(OTHER)).toBe('full')
     expect(rolesOf(r).decides(OTHER)).toBe(true)
     await setLevel(r, 'admin')
@@ -847,7 +852,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams|plugin)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(sessionWorkers|workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams|plugin)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
         name
       )
     )

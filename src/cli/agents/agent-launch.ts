@@ -217,7 +217,8 @@ async function launchCustomAcpCli(args: {
       ...(prompt !== undefined ? { prompt } : {}),
       ...(model !== undefined ? { model } : {}),
       ...(effort !== undefined ? { effort } : {}),
-      presentation: focus ? 'focused' : 'background'
+      // Remote focus goes through bounded local desktop reveal so a late server follow cannot override a timeout.
+      presentation: !client.isRemote && focus ? 'focused' : 'background'
     })
     .catch((error: unknown) => {
       throw explainChatLaunchRefusal(error)
@@ -270,7 +271,8 @@ async function launchCustomCli(args: {
     agent: rawAgent,
     worktree,
     ...(prompt !== undefined ? { prompt } : {}),
-    presentation: focus ? 'focused' : 'background'
+    // Remote focus goes through bounded local desktop reveal so a late server follow cannot override a timeout.
+    presentation: !client.isRemote && focus ? 'focused' : 'background'
   })
   const warning =
     client.isRemote && focus

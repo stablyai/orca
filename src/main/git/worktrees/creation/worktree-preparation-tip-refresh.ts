@@ -1,6 +1,7 @@
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
+import { WORKTREE_PREPARATION_NO_HOOKS_ARGS } from './worktree-preparation-add'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bumpPreparationWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '../catalog/worktree-scan-cache'
@@ -64,12 +65,22 @@ export async function refreshPreparedWorktreeTip({
       return
     }
     try {
-      // Reset preserves detached HEAD and does not run post-checkout hooks before submit.
+      // Reset preserves detached HEAD and disables hooks before submit.
       await runWithGitReadCacheInvalidation(() =>
-        gitExecFileAsync([...checkoutWorkersArgs, 'reset', '--hard', targetHead], {
-          ...gitExecOptions(preparedPath, refreshOptions),
-          admissionClass: 'checkout'
-        })
+        gitExecFileAsync(
+          [
+            ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
+            ...checkoutWorkersArgs,
+            'reset',
+            '--hard',
+            '--no-recurse-submodules',
+            targetHead
+          ],
+          {
+            ...gitExecOptions(preparedPath, refreshOptions),
+            admissionClass: 'checkout'
+          }
+        )
       )
       await verifyWorktreePreparationLockAtPath(lockPath, lockReason, refreshOptions.signal)
     } finally {
