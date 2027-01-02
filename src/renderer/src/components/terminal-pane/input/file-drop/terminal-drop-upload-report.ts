@@ -7,28 +7,53 @@ import {
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export function reportTerminalDropUploadSkipsAndFailures(
-  skipped: { reason: string }[],
-  failed: { reason: string }[]
+  skipped: { reason: string; kind?: 'directory' }[],
+  failed: { reason: string }[],
+  nestedSkippedSymlinks = 0
 ): void {
-  if (skipped.length > 0) {
+  const skippedCount = skipped.length + nestedSkippedSymlinks
+  if (skippedCount > 0) {
     // Why: symlink rejection is policy, not an error; mixed reasons stay generic.
     const allSymlinks = skipped.every((item) => item.reason === 'symlink')
-    toast.message(
-      allSymlinks
-        ? translate(
-            'auto.components.terminal.pane.terminal.drop.handler.skippedSymlinks',
-            'Skipped {{count}} symlinks.',
-            { count: skipped.length, defaultValue_one: 'Skipped {{count}} symlink.' }
+    const allSymlinkDirectories =
+      nestedSkippedSymlinks === 0 &&
+      skipped.length > 0 &&
+      allSymlinks &&
+      skipped.every((item) => item.kind === 'directory')
+    const hasSkippedDirectory = skipped.some((item) => item.kind === 'directory')
+    if (allSymlinkDirectories) {
+      toast.message(
+        translate('terminal.fileDrop.skippedSymlinkOnlyFolders', 'Skipped {{count}} folders.', {
+          count: skippedCount,
+          defaultValue_one: 'Skipped {{count}} folder.'
+        }),
+        {
+          description: translate(
+            'terminal.fileDrop.skippedSymlinkOnlyFoldersDescription',
+            'Only symbolic links were found inside.'
           )
-        : translate(
-            'auto.components.terminal.pane.terminal.drop.handler.skippedItems',
-            'Skipped {{count}} items.',
-            { count: skipped.length, defaultValue_one: 'Skipped {{count}} item.' }
-          ),
-      {
-        description: allSymlinks ? undefined : describeSharedDropSkipReason(skipped)
-      }
-    )
+        }
+      )
+    } else {
+      const symlinksOnly = allSymlinks && !hasSkippedDirectory
+      const skipReasons = nestedSkippedSymlinks > 0 ? [...skipped, { reason: 'symlink' }] : skipped
+      toast.message(
+        symlinksOnly
+          ? translate(
+              'auto.components.terminal.pane.terminal.drop.handler.skippedSymlinks',
+              'Skipped {{count}} symlinks.',
+              { count: skippedCount, defaultValue_one: 'Skipped {{count}} symlink.' }
+            )
+          : translate(
+              'auto.components.terminal.pane.terminal.drop.handler.skippedItems',
+              'Skipped {{count}} items.',
+              { count: skippedCount, defaultValue_one: 'Skipped {{count}} item.' }
+            ),
+        {
+          description: symlinksOnly ? undefined : describeSharedDropSkipReason(skipReasons)
+        }
+      )
+    }
   }
   if (failed.length > 0) {
     toast.error(

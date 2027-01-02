@@ -14,11 +14,11 @@ import {
 import {
   confirmPtyProcessCeiling,
   type PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export type { TerminalDaemonLivenessReport }
 
-export type DaemonLivenessDependencies = {
+type DaemonLivenessDependencies = {
   endpoint: () => { socketPath: string; tokenPath: string } | null
   checkHealth: (socketPath: string, tokenPath: string) => Promise<DaemonHealthCheck>
   readRecord: () => ParsedDaemonPid | null
@@ -81,7 +81,7 @@ export async function readTerminalDaemonLiveness(
 }
 
 /** A reused pid is a different process: on Linux the recorded start time tells them apart. */
-export async function inspectDaemonRecordProcess(
+async function inspectDaemonRecordProcess(
   record: ParsedDaemonPid,
   platform: NodeJS.Platform = process.platform,
   readStat: typeof readLinuxStat = readLinuxStat

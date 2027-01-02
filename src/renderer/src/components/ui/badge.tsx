@@ -25,6 +25,8 @@ const badgeVariants = cva(
         compactMuted: 'border-border text-2xs text-muted-foreground',
         /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */
         compactSubtle: 'border-border/70 text-2xs text-muted-foreground',
+        /** Status as plain muted words, for rows that carry no frame of their own. */
+        plain: 'rounded-sm border-0 p-0 font-normal text-muted-foreground',
         ghost: '[a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */

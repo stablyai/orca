@@ -1,8 +1,9 @@
-import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { linkRecordWrite } from '../../../record-transitions/keyed-record-transitions'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { AppState, AppStoreSet } from '../../../types'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
-export type FrameEditorDraftBaseline = {
+type FrameEditorDraftBaseline = {
   readonly draft: EditorDraft | null
   /** True once this window locally edited or cleared the file after receiving it (ABA guard). */
   readonly locallyEdited: boolean
@@ -59,7 +60,9 @@ function clearEditorDraftsOf<
     return s
   }
   return {
-    ...(next !== s.editorDrafts ? { editorDrafts: next } : {}),
+    ...(next !== s.editorDrafts
+      ? { editorDrafts: linkRecordWrite(next, s.editorDrafts, touchedIds) }
+      : {}),
     ...(nextBaselines !== s.frameEditorDraftsByFileId
       ? { frameEditorDraftsByFileId: nextBaselines }
       : {})
@@ -117,7 +120,7 @@ export function createEditorDraftState(set: AppStoreSet): EditorDraftState {
           for (const id of viewIds) {
             next[id] = content
           }
-          patch.editorDrafts = next
+          patch.editorDrafts = linkRecordWrite(next, s.editorDrafts, viewIds)
         }
         if (nextBaselines !== s.frameEditorDraftsByFileId) {
           patch.frameEditorDraftsByFileId = nextBaselines

@@ -4,8 +4,8 @@ import {
   getFirstIncompleteFeatureWallSetupStepId,
   getFeatureWallSetupSteps,
   type FeatureWallSetupStepId
-} from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
-import type { SetupGuideSource } from '../../../../shared/feature-education/feature-education-telemetry'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
+import type { SetupGuideSource } from '#shared/feature-education/feature-education-telemetry'
 import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wall-setup-progress'
 import {
   persistEmittedSetupGuideStepId,
@@ -101,7 +101,7 @@ export function useSetupGuideOpenCloseTelemetry(args: {
   }, [closeSession])
 }
 
-export function getSetupGuideTelemetryFirstIncompleteStepId(
+function getSetupGuideTelemetryFirstIncompleteStepId(
   progress: FeatureWallSetupProgress
 ): FeatureWallSetupStepId | 'none' {
   return countCompletedSetupSteps(progress.stepDone) >= FEATURE_WALL_SETUP_STEP_IDS.length
@@ -127,14 +127,14 @@ export function useSetupGuideStepCompletionTelemetry(args: {
   }, [args.progress, args.progress.stepDone, args.setupGuideVisible])
 }
 
-export function createSetupGuideStepCompletionTelemetryState(): SetupGuideStepCompletionTelemetryState {
+function createSetupGuideStepCompletionTelemetryState(): SetupGuideStepCompletionTelemetryState {
   return {
     previousDone: null,
     emitted: null
   }
 }
 
-export function recordSetupGuideStepCompletionTelemetry(args: {
+function recordSetupGuideStepCompletionTelemetry(args: {
   state: SetupGuideStepCompletionTelemetryState
   progress: FeatureWallSetupProgress
   setupGuideVisible: boolean

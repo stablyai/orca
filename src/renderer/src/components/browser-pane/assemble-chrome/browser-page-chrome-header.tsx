@@ -1,9 +1,10 @@
-import type { MutableRefObject, RefObject } from 'react'
+import { useContext, type MutableRefObject, type RefObject } from 'react'
 import { CollapsePresence } from '@/components/ui/collapse'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { ShareableBrowserArtifactFile } from '../describe-page/browser-artifact-upload'
 import type { GrabModeHook } from '../annotate/grab/useGrabMode'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { WebsiteChromeContext } from './website-chrome-context'
 import { BrowserPageToolbar } from './browser-page-toolbar'
 import { BrowserPageDownloadList } from '../navigate/browser-page-download-list'
 import { BrowserPageChromeBanners } from './feedback/browser-page-chrome-banners'
@@ -75,6 +76,7 @@ export function BrowserPageChromeHeader({
   setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
   const { visibleDownloads } = nav
+  const website = useContext(WebsiteChromeContext)
 
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
@@ -117,6 +119,7 @@ export function BrowserPageChromeHeader({
         currentBrowserUrl={currentBrowserUrl}
         onOpenExternal={resolveOpenExternal(liveBrowserUrl)}
       />
+      {website?.banner}
       <RecoverableRenderErrorBoundary
         boundaryId="browser.downloads"
         surface="overlay"

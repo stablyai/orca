@@ -67,7 +67,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
     'Agent "{{agent}}" does not support dictation cleanup. Supported agents: {{agents}}, or Custom command.',
   noModelForAgent: 'No model is available for {{label}}.',
   planCustomCommandEmpty:
-    'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',
+    'Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.',
   planAgentUnsupported: 'Agent "{{agent}}" does not support AI commit messages.',
   planModelUnavailable: 'Model "{{model}}" is not available for {{label}}.',
   planModelWithoutThinking: 'Model "{{model}}" does not support a thinking effort level.',
@@ -81,7 +81,7 @@ type TemplateSlots<S extends string> = S extends `${string}{{${infer Slot}}}${in
   ? Slot | TemplateSlots<Rest>
   : never
 
-export type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
+type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
   TemplateSlots<(typeof TEXT_GENERATION_FAILURE_COPY)[C]>,
   string | number
 >

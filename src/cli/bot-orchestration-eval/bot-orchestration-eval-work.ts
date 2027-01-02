@@ -6,9 +6,9 @@ import { join } from 'node:path'
 import { BotWorkRecord, type BotTurnAddress } from '../../main/bots/work/bot-work-record'
 import { BotWorkStore } from '../../main/bots/work/bot-work-store'
 import { inProcessBotWork } from '../../main/bots/work/bot-work-ops'
-import type { BotWorkListResult } from '../../shared/bots/work/bot-work-list'
+import type { BotWorkListResult } from '#shared/bots/work/bot-work-list'
 import type { BotWorkWorker } from '../../main/bots/work/bot-work-types'
-import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
+import type { OrchestrationSessionWorkerState } from '#shared/orchestration-session-workers'
 import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import type { StandInWorker } from './bot-orchestration-eval-workers'
 
@@ -24,7 +24,7 @@ const STATES: Record<StandInWorker['state'], OrchestrationSessionWorkerState> = 
 const STARTED_AT = Date.now() - 60 * 60_000
 
 /** The one conversation a scenario's thread is, when it is a connector's (a Slack thread, an issue). */
-export function evalTurnAddress(state: EvalHostState): BotTurnAddress | null {
+function evalTurnAddress(state: EvalHostState): BotTurnAddress | null {
   const bot = state.bots[0]
   return state.conversation && bot
     ? { botId: bot.id, address: { source: state.conversation.source, externalId: 'eval-thread' } }
@@ -131,7 +131,7 @@ export async function recordEvalWorkerStart(
 }
 
 /** `orca bot work list`, as the runtime's bots.work.list answers it. */
-export async function listEvalWork(
+async function listEvalWork(
   record: BotWorkRecord,
   state: EvalHostState
 ): Promise<BotWorkListResult> {
@@ -158,7 +158,7 @@ export async function serveEvalWork(
 }
 
 /** The bot conversation's session, as the record names it. */
-export const EVAL_SESSION = 'eval-session'
+const EVAL_SESSION = 'eval-session'
 
 /** Work the bot started before the run, recorded as its turns would have. */
 export async function seedEvalWork(record: BotWorkRecord, state: EvalHostState): Promise<void> {

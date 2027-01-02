@@ -13,7 +13,7 @@ import {
 } from '../registration/browser-guest-idle-protection'
 
 /** Long enough that a slow server or a cold dev-server compile isn't called stuck. */
-export const BROWSER_LOAD_STALL_AFTER_MS = 5_000
+const BROWSER_LOAD_STALL_AFTER_MS = 5_000
 
 type PendingLoad = {
   origin: string

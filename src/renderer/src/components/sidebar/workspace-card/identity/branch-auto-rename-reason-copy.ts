@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { BranchAutoRenameOutcome } from '../../../../../../shared/worktree/branch-auto-rename-attempt'
+import type { BranchAutoRenameOutcome } from '#shared/worktree/branch-auto-rename-attempt'
 
 /** One plain sentence replacing the error details; null keeps the persisted error. */
 export function branchAutoRenameReasonText(

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { GitHubPRFileViewedState } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFileViewedState } from '#shared/github/pull-requests/pull-request-types'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useHostQuery } from '../../../query/host-query'
@@ -31,19 +31,20 @@ import {
   isSidebarQueryReadFailed,
   useGitLabMrSidebarRead,
   useHostedReviewProviderRead,
+  useUnansweredReadError,
   usePrDetailsUpdatedAtSync,
   usePrSidebarDemand
 } from './use-gitlab-mr-sidebar-read'
 
-export type PrSidebarControllerInput = {
+type PrSidebarControllerInput = {
   hostId: string
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   branch: string | null
   headSha: string | null
-  /** What the screen always shows; other parts load when asked for. */
-  demand?: 'summary' | 'details'
+  /** Reads every part from the start; otherwise parts load when asked for. */
+  readsAll?: boolean
 }
 
 export type PrSidebarLoadOptions = {
@@ -53,7 +54,7 @@ export type PrSidebarLoadOptions = {
   refresh?: boolean
 }
 
-export function buildMobilePrSidebarIdentity(args: {
+function buildMobilePrSidebarIdentity(args: {
   worktreeId: string
   branch: string | null
 }): string | null {
@@ -70,7 +71,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
   const identity = buildMobilePrSidebarIdentity(input)
   const scope = identity && `${hostId}\u0000${exec}\u0000${identity}`
 
-  const { demanded, detailsDemanded, raiseDemand } = usePrSidebarDemand(scope, input.demand)
+  const { demanded, detailsDemanded, raiseDemand } = usePrSidebarDemand(scope, input.readsAll)
   const [showPRSidebar, setShowPRSidebar] = useState(false)
 
   const {
@@ -132,19 +133,25 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
     enabled: detailsDemanded && detailsInput !== null
   })
 
-  const { gitlabDetailsInput, gitlabChecksQuery, gitlabDetailsQuery, gitlabData, gitlabChecks } =
-    useGitLabMrSidebarRead({
-      queryClient,
-      host,
-      target,
-      pr,
-      reviewProvider,
-      gitlabProject,
-      demanded,
-      detailsDemanded,
-      scope: reviewScope,
-      resource
-    })
+  const {
+    gitlabDetailsInput,
+    gitlabChecksQuery,
+    gitlabDetailsQuery,
+    gitlabData,
+    gitlabChecks,
+    gitlabPipelineCheckStatus
+  } = useGitLabMrSidebarRead({
+    queryClient,
+    host,
+    target,
+    pr,
+    reviewProvider,
+    gitlabProject,
+    demanded,
+    detailsDemanded,
+    scope: reviewScope,
+    resource
+  })
   const checks = isGitLabReview ? gitlabChecks : githubChecks
 
   usePrDetailsUpdatedAtSync({
@@ -164,13 +171,16 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
 
   const reviewFailed = isSidebarQueryReadFailed(reviewQuery)
   const reviewError = reviewQuery.error
-  const activeGitLabChecksQuery = detailsDemanded ? gitlabDetailsQuery : gitlabChecksQuery
-  const checksFailed =
-    (isGitLabReview
-      ? isSidebarQueryReadFailed(activeGitLabChecksQuery)
-      : isSidebarQueryReadFailed(checksQuery)) && !checks
-  const checksError = isGitLabReview ? activeGitLabChecksQuery.error : checksQuery.error
-  const details = isGitLabReview ? gitlabDetailsQuery.data?.details : detailsQuery.data
+  const checksReadError = useUnansweredReadError(
+    isGitLabReview ? (detailsDemanded ? gitlabDetailsQuery : gitlabChecksQuery) : checksQuery,
+    reviewScope && resource && `${reviewScope}\u0000${resource}`
+  )
+  // A PR just created is read by its address until the host names its repository, which moves the key.
+  const githubDetails = useLastShownData(
+    detailsQuery.data,
+    reviewScope && resource && `${reviewScope}\u0000${resource}`
+  )
+  const details = isGitLabReview ? gitlabDetailsQuery.data?.details : githubDetails
   const detailsFailed = isGitLabReview
     ? isSidebarQueryReadFailed(gitlabDetailsQuery)
     : isSidebarQueryReadFailed(detailsQuery)
@@ -183,13 +193,13 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
         reviewFailed,
         reviewError,
         checks,
-        checksFailed,
-        checksError,
+        checksReadError,
         details,
         detailsFailed,
         detailsDemanded,
         isGitLabRepo: isGitLabReview,
         gitlabData,
+        gitlabPipelineCheckStatus,
         gitlabProject,
         reviewProvider,
         t
@@ -200,13 +210,13 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
       reviewFailed,
       reviewError,
       checks,
-      checksFailed,
-      checksError,
+      checksReadError,
       details,
       detailsFailed,
       detailsDemanded,
       isGitLabReview,
       gitlabData,
+      gitlabPipelineCheckStatus,
       gitlabProject,
       reviewProvider,
       t

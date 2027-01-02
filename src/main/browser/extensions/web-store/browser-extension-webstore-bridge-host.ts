@@ -68,7 +68,7 @@ const defaultLookups: StoreSenderLookups = {
  * The caller must be the top frame of an Orca browser tab, in a session that runs
  * extensions, whose document is exactly https://chromewebstore.google.com.
  */
-export function resolveChromeWebStoreFrame(
+function resolveChromeWebStoreFrame(
   event: { sender: Electron.WebContents; senderFrame: Electron.WebFrameMain | null },
   lookups: StoreSenderLookups = defaultLookups
 ): ChromeWebStoreFrame | null {

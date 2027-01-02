@@ -5,14 +5,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   repoMarkKey,
   resolveRepoMarkAppearances
-} from '../../../src/shared/repository/appearance/repo-mark-appearance'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../src/shared/repository/appearance/repo-badge-color'
-import { suggestRepoMonogram } from '../../../src/shared/repository/appearance/repo-monogram'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+} from '#shared/repository/appearance/repo-mark-appearance'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { suggestRepoMonogram } from '#shared/repository/appearance/repo-monogram'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AgentListRow } from '../agents/agent-list-rows'
 import {
   hostRepoCatalogQuery,
@@ -63,11 +63,12 @@ function catalogProjects(
     const mark = marks.get(repoMarkKey({ ...place, connectionId: repo.connectionId }))
     if (mark) {
       // Agent rows name no SSH connection, so they look projects up without it.
-      projects.set(repoMarkKey(place), {
-        name: repo.displayName,
-        color: mark.color,
-        icon: mark.icon
-      })
+      const project = { name: repo.displayName, color: mark.color, icon: mark.icon }
+      projects.set(repoMarkKey(place), project)
+      // An SSH project's rows don't say which host it is on; its id finds it when no other shares it.
+      if (catalog.every((other) => other === repo || other.id !== repo.id)) {
+        projects.set(repo.id, project)
+      }
     }
   }
   return projects
@@ -130,7 +131,8 @@ export function useActivityProjects(
       // A scoped relay can describe its own projects as local.
       const known =
         projects?.get(repoMarkKey({ id, executionHostId: exec })) ??
-        projects?.get(repoMarkKey({ id, executionHostId: LOCAL_EXECUTION_HOST_ID }))
+        projects?.get(repoMarkKey({ id, executionHostId: LOCAL_EXECUTION_HOST_ID })) ??
+        projects?.get(id)
       // Until the list arrives, or for a folder it doesn't name, the row's own project name.
       const name = row.entry.repo || row.entry.workspaceName
       return (

@@ -4,7 +4,7 @@
 import type {
   AgentCliUpdateAgent,
   AgentCliUpdateRunResult
-} from '../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import type { AgentCliCheck } from './agent-cli-channel-lag'
 
 type Gate = {

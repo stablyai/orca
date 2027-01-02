@@ -5,7 +5,7 @@ import { toWireTabList } from '../person/person-workspace-target'
 import { emptySessionTabsFrame } from './empty-session-tabs-frame'
 import type { MobileSessionTabListeners } from './mobile-session-tab-listeners'
 
-export type AgentSenderFramesHost = {
+type AgentSenderFramesHost = {
   readonly senders: RuntimeAgentSenderAssociations
   readonly listeners: MobileSessionTabListeners
   /** A window applying graph replies reads senders too, without listening to any tab list. */

@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -87,11 +87,13 @@ function PillStatus({
 function MobileDictationPill({
   title,
   onOpen,
-  onStop
+  onStop,
+  motion
 }: {
   title: string
   onOpen: () => void
   onStop: () => void
+  motion: ReturnType<typeof useFadePresence>['motion']
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -102,9 +104,10 @@ function MobileDictationPill({
   const { elapsedSeconds } = useMobileDictationElapsed(dictation.meter)
   const failed = dictation.failure !== null
   return (
-    <View style={styles.pill}>
+    // Glass under a fading wrapper would lose its blur, so the pill fades itself.
+    <MotionView ref={motion.ref} style={[styles.pill, motion.style]}>
       <Pressable
-        style={styles.body}
+        style={({ pressed }) => [styles.body, pressed && pressedStyle]}
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={
@@ -153,7 +156,7 @@ function MobileDictationPill({
           />
         </Pressable>
       )}
-    </View>
+    </MotionView>
   )
 }
 
@@ -191,7 +194,7 @@ function MobileDictationToast({
               accessibilityRole="button"
               hitSlop={8}
               // The message gives way; the action is never cut.
-              style={styles.toastActionPress}
+              style={({ pressed }) => [styles.toastActionPress, pressed && pressedStyle]}
               onPress={() => {
                 onDone()
                 ;(toast.open ?? toast.action?.onPress)?.()
@@ -225,13 +228,17 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   return (
     <>
       {fade.mounted ? (
-        <MotionView
-          ref={fade.motion.ref}
-          style={[styles.layer, { ...sides, bottom: pillBottom }, fade.motion.style]}
+        <View
+          style={[styles.layer, { ...sides, bottom: pillBottom }]}
           pointerEvents={fade.visible ? 'box-none' : 'none'}
         >
-          <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </MotionView>
+          <MobileDictationPill
+            title={pill.title}
+            onOpen={pill.open}
+            onStop={stop}
+            motion={fade.motion}
+          />
+        </View>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast

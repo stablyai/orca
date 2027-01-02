@@ -15,10 +15,11 @@ export type HostRepoCatalogSnapshotRepo = Pick<
   | 'connectionId'
   | 'projectGroupId'
   | 'projectGroupOrder'
+  | 'hiddenAt'
 >
 
 /** A folder workspace the host listed, by its id and its folder on the host. */
-export type HostFolderWorkspaceCatalogSnapshotEntry = {
+type HostFolderWorkspaceCatalogSnapshotEntry = {
   id: string
   folderPath: string
   connectionId?: string
@@ -69,7 +70,8 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
       : {}),
     ...(typeof value.projectGroupOrder === 'number' && Number.isFinite(value.projectGroupOrder)
       ? { projectGroupOrder: value.projectGroupOrder }
-      : {})
+      : {}),
+    ...(typeof value.hiddenAt === 'number' ? { hiddenAt: value.hiddenAt } : {})
   }
 }
 

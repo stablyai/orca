@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
@@ -78,6 +78,7 @@ function antigravityInstallDirectories(
       ...(platform === 'win32'
         ? windowsLocalAppDataBinDirectories(definedEnv(env), homePath, 'agy')
         : []),
+      join(homePath, '.gemini', 'bin'),
       join(homePath, '.local', 'bin')
     ])
   ]
@@ -129,7 +130,7 @@ export function buildAntigravityHostProbeEnv(
   return env
 }
 
-/** Resolve host `agy` on PATH first, then in its native Windows/POSIX installer folders. */
+/** Resolve host `agy` on PATH first, then in `~/.gemini/bin` and the other installer folders. */
 export async function resolveAntigravityHostProgram(
   command: string,
   options: {

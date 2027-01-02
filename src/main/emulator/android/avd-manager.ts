@@ -14,7 +14,7 @@ export function parseAvdList(stdout: string): string[] {
     .filter((line) => !isNoiseLine(line))
 }
 
-export type BootAvdOptions = {
+type BootAvdOptions = {
   noSnapshot?: boolean
   noWindow?: boolean
   noBootAnim?: boolean

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 
 // Required identity fields reject unusable rows; optional fields salvage older-host replies.
 
@@ -11,7 +11,8 @@ const jiraSiteRow = z.looseObject({
   displayName: z.string(),
   email: text('email').transform((value) => value ?? ''),
   accountId: text('accountId').transform((value) => value ?? ''),
-  authType: salvagedOptional('authType', z.enum(['cloud', 'server']))
+  authType: salvagedOptional('authType', z.enum(['cloud', 'server'])),
+  accessRefused: salvagedOptional('accessRefused', z.boolean())
 })
 
 export const jiraConnectionStatusSchema = z.looseObject({

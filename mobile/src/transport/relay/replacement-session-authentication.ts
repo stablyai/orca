@@ -19,6 +19,11 @@ export class ReplacementAuthenticationTimeoutError extends Error {
   }
 }
 
+/** The socket never opened, so the phone has no sign that the cell is there. */
+export function isOpeningTimeout(error: Error | null): boolean {
+  return error instanceof ReplacementAuthenticationTimeoutError && error.stage === 'opening'
+}
+
 // Cut over only after authenticated connected state; socket open alone is insufficient.
 // Give progressing relay stages separate budgets so slow assignment does not restart the same work through director fallback.
 export function waitForAuthenticated(

@@ -1,4 +1,5 @@
-import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
+import type { GitExecutableBitChange } from '#shared/git/status/git-status-types'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { useEffect, useRef, useState } from 'react'
 import { Eye, Pencil } from 'lucide-react'
@@ -109,7 +110,7 @@ export function EditorPanelHeaderPath({
                 cancelRename()
               }
             }}
-            onBlur={commitRename}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, commitRename)}
           />
         ) : (
           <button

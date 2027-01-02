@@ -1,6 +1,6 @@
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { AppState } from '@/store/types'
@@ -8,8 +8,8 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import {
   isFollowableRelayedWslHost,
   relayedWslHostsSnapshot
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 
 export type RuntimeEnvironmentStoreSyncState = Pick<
   AppState,
@@ -120,7 +120,7 @@ export function getReachableRuntimeEnvironmentIds(
   return ids
 }
 
-export function canSkipRuntimeEnvironmentStoreSync(
+function canSkipRuntimeEnvironmentStoreSync(
   state: RuntimeEnvironmentStoreSyncState,
   previousState: RuntimeEnvironmentStoreSyncState
 ): boolean {

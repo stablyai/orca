@@ -34,8 +34,9 @@ import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
 import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
+import { hostedAutomationId } from './hosted-automation-id'
 
-export type BrowserRpcRoutingHost = {
+type BrowserRpcRoutingHost = {
   readonly key: RuntimeKey
   readonly pages: RuntimeBrowserPageRegistry
   readonly leases: BrowserHostLeaseRegistry
@@ -112,6 +113,10 @@ export class BrowserRpcRouting {
     return resolved ?? page
   }
 
+  async workspaceIdOf(selector: string): Promise<string> {
+    return (await this.host.resolveWorkspace(selector)).id
+  }
+
   routeToClientPages(
     method: string,
     params: unknown,
@@ -137,7 +142,10 @@ export class BrowserRpcRouting {
       notifyPageList: (page) => this.host.notifyPageList(page),
       resolveWorkspace: (selector) =>
         resolveRemoteCliBrowserScopeSelector(selector) ?? this.host.resolveWorkspace(selector),
-      resolvePageAlias: (page, worktree) => this.resolvePageReference(page, worktree)
+      resolvePageAlias: (page, worktree) =>
+        hostedAutomationId.getStore() === undefined
+          ? this.resolvePageReference(page, worktree)
+          : Promise.resolve(page)
     })
   }
 

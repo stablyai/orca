@@ -52,16 +52,23 @@ export class BotItemMailOutbox {
         const { ownerBotId, chatId } = item
         const key = `${String(row.action)} ${ownerBotId} ${chatId}`
         const mail = mails.get(key)
+        const change = { event, item, workIsFor: this.workIsFor(item.uid) }
         if (mail) {
-          mail.changes.push({ event, item })
+          mail.changes.push(change)
         } else {
           const askedByChatId = askingSiblingChat(this.db, event, item)
-          const changes = [{ event, item }]
-          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes })
+          mails.set(key, { id: event.id, ownerBotId, chatId, askedByChatId, changes: [change] })
         }
       }
     }
     return { mails: [...mails.values()], through }
+  }
+
+  private workIsFor(uid: string): unknown {
+    const sql = `SELECT json_extract(data, '$.workIsFor') AS v FROM item_events
+      WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1`
+    const kept = this.db.prepare(sql).get(uid)?.v
+    return typeof kept === 'string' ? JSON.parse(kept) : undefined
   }
 
   markMailSent(eventIds: readonly number[]): void {
@@ -83,6 +90,13 @@ export class BotItemMailOutbox {
       `item_uid IN (SELECT value FROM json_each(?)) AND kind = 'commented' AND ${NAMES_ATTACHMENT}`,
       JSON.stringify(uids)
     )
+  }
+
+  /** The same of all the bot's items, by id. */
+  botCommentUploads(botId: string, root: string): string[] {
+    const where = `item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?) AND ${NAMES_ATTACHMENT}`
+    const uploads = this.commentUploads(root, `kind = 'commented' AND ${where}`, botId)
+    return [...new Set(uploads.map(({ uploadId }) => uploadId))]
   }
 
   private commentUploads(root: string, where: string, ...args: string[]): CommentUpload[] {

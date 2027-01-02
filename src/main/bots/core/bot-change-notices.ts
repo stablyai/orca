@@ -1,8 +1,8 @@
 import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
 import type { AgentTransitionDetector } from '../../agent-hooks/observations/agent-transition-detector'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
-import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import {
   addBotChange,
   botChangeNotice,
@@ -11,8 +11,8 @@ import {
   type PendingBotChanges,
   type BotChangeScope,
   type BotNeedsYouCounts
-} from '../../../shared/bots/core/bot-change-scope'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/bots/core/bot-change-scope'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 // `botsChanged` goes out on the next tick after a change, so an owner's click shows at once; later
 // changes in the following quiet window go out together at its end, instead of one notice each. Each
@@ -59,6 +59,11 @@ export class BotChangeNotices {
       this.hurried = true
       this.wait(0)
     }
+  }
+
+  /** A bot was saved or removed. The last one may be gone, and whoever shows it has to hear that. */
+  written(): void {
+    this.enqueue({ kinds: ['bot'] })
   }
 
   /** Connector settings have readers even when this host has no bots. */

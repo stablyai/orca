@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
 // Keep in sync with the editor-reveal-flash animation in main.css.
-export const EDITOR_REVEAL_FLASH_MS = 1_200
+const EDITOR_REVEAL_FLASH_MS = 1_200
 
 type Flash = { key: number; timer: ReturnType<typeof setTimeout> }
 

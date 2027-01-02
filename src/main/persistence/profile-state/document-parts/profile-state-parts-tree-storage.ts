@@ -72,11 +72,6 @@ function hashPathParts(parts: Iterable<ProfileStateDocumentPathPart>): string {
   return hash.digest('hex')
 }
 
-/** sha256 of the document the tree stores, streamed so the whole text is never built. */
-export function hashPartsTree(root: PartsNode): string {
-  return hashPathParts(partsTreeParts(root))
-}
-
 /** The tree for parts this writer just stored whole, so the next patch needs no read. */
 export function partsTreeFromWrittenParts(
   domain: string,

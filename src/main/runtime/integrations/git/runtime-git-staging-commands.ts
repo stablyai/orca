@@ -1,13 +1,13 @@
 import type {
   GitStageWorktreeScope,
   GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import {
   normalizeRuntimeGitRelativePath,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost
 } from './runtime-git-command-target'
-import type { ConflictResolution } from '../../../../shared/source-control/listing/source-control-entry-actions'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
 import {
   keepDiscardDirectoryMarker,
   type BulkDiscardReply
@@ -88,7 +88,11 @@ export class RuntimeGitStagingCommands {
     const relativePaths = filePaths.map((path) =>
       keepDiscardDirectoryMarker(path, normalizeRuntimeGitRelativePath(path, target))
     )
-    const { refused } = await provider.bulkDiscardChanges(target.worktree.path, relativePaths)
+    const { refused } = await provider.bulkDiscardChanges(
+      target.worktree.path,
+      relativePaths,
+      await this.host.getOtherProjectsInside?.(target.worktree)
+    )
     return {
       ok: true,
       refused: refused.map(({ path, reason }) => ({
@@ -104,7 +108,11 @@ export class RuntimeGitStagingCommands {
       filePath,
       normalizeRuntimeGitRelativePath(filePath, target)
     )
-    await requireRuntimeGitProvider(target).discardChanges(target.worktree.path, relativePath)
+    await requireRuntimeGitProvider(target).discardChanges(
+      target.worktree.path,
+      relativePath,
+      await this.host.getOtherProjectsInside?.(target.worktree)
+    )
     return { ok: true }
   }
 }

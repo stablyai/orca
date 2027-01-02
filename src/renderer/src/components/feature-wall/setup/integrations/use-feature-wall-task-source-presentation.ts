@@ -4,11 +4,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { getProviderRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
 import { deriveIntegrationConnectionStatus } from './use-integration-connection-status'
-import type { FeatureWallWorkflow } from '../../../../../../shared/feature-education/explore/feature-wall-workflows'
+import type { FeatureWallWorkflow } from '#shared/feature-education/explore/feature-wall-workflows'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
 import { appStoreActions } from '@/store/actions'
 
-export type FeatureWallTaskSourcePresentation = {
+type FeatureWallTaskSourcePresentation = {
   workflow: FeatureWallWorkflow
   hasConnectedTaskSource: boolean
   // Hide disconnected setup until provider checks settle to prevent flashes for connected users.

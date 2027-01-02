@@ -1,38 +1,14 @@
 import { createElement, useLayoutEffect, useRef, type ReactElement, type RefObject } from 'react'
-import { Platform, type HostInstance, type ViewStyle } from 'react-native'
+import { Platform, type HostInstance } from 'react-native'
 import {
   hasChatDismissZonePublisher,
-  isInteractiveKeyboardDragActive,
-  LIVE_KEYBOARD_INSET_CSS_VAR,
-  LIVE_KEYBOARD_TRANSITION_CSS_VAR,
+  isKeyboardMovingColumn,
   measureChatDismissZone,
   reportChatDismissZone,
   subscribeInteractiveKeyboardDragSettled,
   syncSettledKeyboardInset
 } from '../../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import { useKeyboardOcclusion } from '../../../platform/keyboard/keyboard-occlusion'
-
-export function liveKeyboardBottomPadStyle(
-  settledBottomPad: number,
-  floorBottomInset: number,
-  paddingTop?: number
-): ViewStyle {
-  const settled = Math.max(0, settledBottomPad)
-  const top = paddingTop === undefined ? {} : { paddingTop }
-  if (Platform.OS !== 'web' || !hasChatDismissZonePublisher()) {
-    return { ...top, paddingBottom: settled }
-  }
-  const floor = Math.max(0, floorBottomInset)
-  const varExpr = `var(${LIVE_KEYBOARD_INSET_CSS_VAR}, ${settled}px)`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web forwards CSS var() and transition strings directly to inline styles.
-  return {
-    ...top,
-    paddingBottom: floor > 0 ? `max(${varExpr}, ${floor}px)` : varExpr,
-    transitionProperty: 'padding-bottom',
-    transitionDuration: `var(${LIVE_KEYBOARD_TRANSITION_CSS_VAR}, 0ms)`,
-    transitionTimingFunction: 'cubic-bezier(0.38, 0.7, 0.125, 1)'
-  } as unknown as ViewStyle
-}
 
 type ReporterProps = {
   readonly anchorRef: RefObject<HostInstance | null>
@@ -69,7 +45,7 @@ function ActiveChatDismissZoneReporter({ anchorRef, menuOpen }: ReporterProps): 
     let frame: number | null = null
     let disposed = false
     const publish = (): void => {
-      if (disposed || isInteractiveKeyboardDragActive()) {
+      if (disposed || isKeyboardMovingColumn()) {
         return
       }
       const focused = document.activeElement
@@ -93,7 +69,7 @@ function ActiveChatDismissZoneReporter({ anchorRef, menuOpen }: ReporterProps): 
       )
     }
     const schedule = (): void => {
-      if (disposed || frame !== null || isInteractiveKeyboardDragActive()) {
+      if (disposed || frame !== null || isKeyboardMovingColumn()) {
         return
       }
       frame =
@@ -102,7 +78,8 @@ function ActiveChatDismissZoneReporter({ anchorRef, menuOpen }: ReporterProps): 
           : (publish(), null)
     }
     scheduleRef.current = schedule
-    publish()
+    // Not now: the column may be about to ride there, and reports once it has landed.
+    schedule()
     const offSettled = subscribeInteractiveKeyboardDragSettled(publish)
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
     ;[bar, inset, lowerScroll, chatRoot].forEach((el) => el && observer?.observe(el))

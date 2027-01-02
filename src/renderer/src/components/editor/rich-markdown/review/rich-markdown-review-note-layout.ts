@@ -1,4 +1,4 @@
-import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { getCommentBodyLayoutLineCount } from '@/lib/source-control/review/comments/comment-body-line-count'
 
 export type RichMarkdownReviewNotePosition = {
@@ -6,7 +6,7 @@ export type RichMarkdownReviewNotePosition = {
   top: number
 }
 
-export type RichMarkdownReviewRailState = {
+type RichMarkdownReviewRailState = {
   hasReviewNotes: boolean
   reviewRailOpen: boolean
   hasDraftNote: boolean
@@ -21,7 +21,7 @@ function getReviewNoteStartLine(comment: Pick<DiffComment, 'lineNumber' | 'start
   return comment.startLine ?? comment.lineNumber
 }
 
-export function compareRichMarkdownReviewNotePositions(
+function compareRichMarkdownReviewNotePositions(
   left: RichMarkdownReviewNotePosition,
   right: RichMarkdownReviewNotePosition
 ): number {

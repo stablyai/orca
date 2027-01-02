@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { fixtureCos } from '../../../../component-fixtures/fixture-bot-panel'
-import type { AgentSessionStatusEvent } from '../../../../../../shared/agent-session/agent-session-wire'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
-import type { BotItemEvent, BotItemLinkView } from '../../../../../../shared/bots/items/bot-items'
+import type { AgentSessionStatusEvent } from '#shared/agent-session/agent-session-wire'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import type { BotItemEvent, BotItemLinkView } from '#shared/bots/items/bot-items'
 import { BotItemActivityList } from './BotItemActivityList'
 
 // Where the line joining an item's entries ends, for each kind of last entry.

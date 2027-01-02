@@ -1,10 +1,10 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
@@ -28,8 +28,8 @@ import {
   recordWebSessionFocusIntent
 } from '../navigation/web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
-import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -54,6 +54,19 @@ type TabActivation = {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
+  /** Aborts a bounded reveal's owner activation and clears its deferred focus intent. */
+  signal?: AbortSignal
+  focusIntentExpiresAt?: number
+}
+
+function isActivationExpired(args: {
+  signal?: AbortSignal
+  focusIntentExpiresAt?: number
+}): boolean {
+  return (
+    args.signal?.aborted === true ||
+    (args.focusIntentExpiresAt !== undefined && Date.now() >= args.focusIntentExpiresAt)
+  )
 }
 
 export async function activateWebRuntimeSessionTab(args: TabActivation): Promise<boolean> {
@@ -63,12 +76,18 @@ export async function activateWebRuntimeSessionTab(args: TabActivation): Promise
 export async function activateWebRuntimeSessionTabWithOutcome(
   args: TabActivation
 ): Promise<TabOutcome> {
+  if (isActivationExpired(args)) {
+    return 'failed'
+  }
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
   // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
   const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
     await import('@/store/terminals/pty/legacy-relay-bridge-panes')
+  if (isActivationExpired(args)) {
+    return 'failed'
+  }
   const leafId =
     args.leafId ??
     (hasLegacyRelayBridgedPane(args.tabId)
@@ -164,6 +183,33 @@ function resolveTabEnvironmentId(environmentId: string | null | undefined): stri
   )
 }
 
+function recordBoundedActivationFocusIntent(
+  owner: Parameters<typeof recordWebSessionFocusIntent>[0],
+  args: {
+    worktreeId: string
+    leafId?: string | null
+    expectedCurrentLocalTabId?: string | null
+    signal?: AbortSignal
+    focusIntentExpiresAt?: number
+  },
+  hostTabId: string
+): boolean {
+  if (isActivationExpired(args)) {
+    return false
+  }
+  const cancelFocusIntent = recordWebSessionFocusIntent(
+    owner,
+    args.worktreeId,
+    hostTabId,
+    args.leafId ?? undefined,
+    args.expectedCurrentLocalTabId,
+    undefined,
+    args.focusIntentExpiresAt
+  )
+  args.signal?.addEventListener('abort', cancelFocusIntent, { once: true })
+  return true
+}
+
 async function callWebRuntimeSessionTabMethod(
   method: 'session.tabs.activate' | 'session.tabs.close',
   args: {
@@ -176,11 +222,16 @@ async function callWebRuntimeSessionTabMethod(
     leafId?: string | null
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
+    signal?: AbortSignal
+    focusIntentExpiresAt?: number
     force?: boolean
     pinConfirmed?: boolean
     replay?: true
   }
 ): Promise<TabOutcome> {
+  if (method === 'session.tabs.activate' && isActivationExpired(args)) {
+    return 'failed'
+  }
   const environmentId = resolveTabEnvironmentId(args.environmentId)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     if (environmentId && method === 'session.tabs.close' && args.reason === 'user') {
@@ -245,14 +296,10 @@ async function callWebRuntimeSessionTabMethod(
       closeIntentTabIds.add(hostTabId)
       recordWebSessionCloseIntent(intentOwner, args.worktreeId, hostTabId, Date.now())
     } else if (!isClose && !frameDrawn) {
+      if (!recordBoundedActivationFocusIntent(intentOwner, args, hostTabId)) {
+        return 'failed'
+      }
       activationHostTabId = hostTabId
-      recordWebSessionFocusIntent(
-        intentOwner,
-        args.worktreeId,
-        hostTabId,
-        args.leafId ?? undefined,
-        args.expectedCurrentLocalTabId
-      )
     }
     const userCloseParams =
       isClose && !isLifecycleClose ? await userTabCloseParams(environmentId, args) : {}

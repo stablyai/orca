@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
-import { wslHostConnectOptions } from '../host-lifecycle/wsl-host-connect-request'
+import { wslHostConnectOptions } from '../host-lifecycle/connecting/wsl-host-connect-request'
 import { wslOrcadDeployForce } from './wsl-orcad-update-admission'
 
 const record = { ...emptyOrcadActivationRecord(), active: 'v1' }

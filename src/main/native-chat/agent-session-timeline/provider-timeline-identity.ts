@@ -1,7 +1,7 @@
 // Pure identity spelling preserves existing legacy shapes; the assembler decides row equivalence.
 
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   boundPayload,
   digestPayload
@@ -13,18 +13,18 @@ export type ProviderTimelineKey = { source: 'provider' | 'minted'; value: string
 /** Text and snapshots share item identities; fallback frames use a separate key space. */
 export type ProviderTimelineItemFamily = 'item' | 'frame'
 
-export type ProviderTimelineTurnAddress = {
+type ProviderTimelineTurnAddress = {
   namespace: string
   key: ProviderTimelineKey
 }
 
-export type ProviderTimelineItemAddress = ProviderTimelineTurnAddress & {
+type ProviderTimelineItemAddress = ProviderTimelineTurnAddress & {
   family: ProviderTimelineItemFamily
   thread: string | null
 }
 
 /** Scope request IDs to acquisitions because provider processes reuse JSON-RPC IDs. */
-export type ProviderTimelineRequestAddress = {
+type ProviderTimelineRequestAddress = {
   generation: string
   key: string
   /** Increment when the same request key is reused within an acquisition. */

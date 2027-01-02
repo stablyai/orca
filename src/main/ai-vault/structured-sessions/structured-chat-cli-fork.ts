@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
@@ -5,17 +6,17 @@ import { codexHomeRolloutRelativePath } from '../../codex/history/resume/codex-r
 import {
   agentForksConversations,
   agentForksThroughChat
-} from '../../../shared/agent-launch/startup/agent-resume-argv'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-launch/startup/agent-resume-argv'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type {
   AiVaultPrepareChatForkArgs,
   AiVaultPrepareSessionResumeResult,
   AiVaultSessionResumePreparation
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -23,13 +24,19 @@ import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/inst
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
-import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 
-function assertNativeConversationContent(content: JournalSavedContent): void {
-  if (content !== 'content') {
-    throw new HostCopyError(
-      content === 'uncertain' ? 'chatCopySaveUnconfirmed' : 'chatCopyNoConversation'
-    )
+function assertNoPriorConversation(current: AgentSessionRecord): void {
+  // Adopted chats can have an empty journal while their history loads.
+  if (
+    current.lastTurn ||
+    current.forkedFrom ||
+    current.movedFrom ||
+    current.rewind ||
+    current.pastConversations?.length ||
+    current.providerHandoff ||
+    current.providerHandleChain.some((link) => link.origin !== 'created' || link.replaces)
+  ) {
+    throw new HostCopyError('chatCopyNoConversation')
   }
 }
 
@@ -62,7 +69,6 @@ export async function prepareStructuredChatCliFork(
     !host ||
     !record ||
     !metadata ||
-    !head ||
     record.location.workspaceId !== args.sourceChat.workspaceId ||
     record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
     record.location.wslDistro !== null ||
@@ -75,22 +81,25 @@ export async function prepareStructuredChatCliFork(
   }
   // A terminal resume can't cut where the rewind did, so it would bring back the undone turns.
   if (
+    head &&
     pendingAgentSessionRewindFork(record.rewind, head.handle.nativeId)?.replacesSessionId ===
-    head.handle.nativeId
+      head.handle.nativeId
   ) {
     throw new HostCopyError('chatCopyAfterRewind')
   }
-  const requireCurrent = (): void => {
+  const requireCurrent = () => {
     const current = host.deps.store.requireWritableRecord(record.sessionId)
     const currentHead = agentSessionProviderHandleChainHead(current.providerHandleChain)
     if (
       current.location.workspaceId !== record.location.workspaceId ||
       current.location.executionHostId !== record.location.executionHostId ||
       current.location.wslDistro !== record.location.wslDistro ||
-      currentHead?.linkId !== head.linkId
+      current.provider !== record.provider ||
+      currentHead?.linkId !== head?.linkId
     ) {
       throw new HostCopyError('chatCopyNotOnHost')
     }
+    return current
   }
   const agent = record.provider
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
@@ -100,11 +109,34 @@ export async function prepareStructuredChatCliFork(
   if (!cwd || !isAbsolute(cwd) || isWslUncPath(cwd)) {
     throw new Error('The chat workspace is unavailable on this host.')
   }
+  const content = await host.savedContent(record.sessionId)
+  if (content === 'uncertain') {
+    throw new HostCopyError('chatCopySaveUnconfirmed')
+  }
+  if (content === 'empty') {
+    assertNoPriorConversation(requireCurrent())
+    return {
+      useRealCodexHome: false,
+      cliForkSource: {
+        fresh: true,
+        agent,
+        sourceAgent: agent,
+        sessionId: '',
+        filePath: '',
+        cwd,
+        // A fresh TUI follows the selected account. There is no transcript to repin.
+        codexHome: null,
+        executionHostPlatform: process.platform
+      }
+    }
+  }
+  if (!head) {
+    throw new HostCopyError('chatCopyNotOnHost')
+  }
   const providerSessionId = metadata.sessionHistory.rowSessionId(head)
   if (!providerSessionId.trim()) {
     throw new HostCopyError('chatCopyNoConversation')
   }
-  assertNativeConversationContent(await host.savedContent(record.sessionId))
   if (agentForksThroughChat(agent)) {
     requireCurrent()
     const result = await copyStructuredChatRecordConversation(record, providerSessionId)

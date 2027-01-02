@@ -5,7 +5,7 @@ import {
   formatWorkerAutoCloseCountdown,
   WORKER_AUTO_CLOSE_GRACE_MS,
   type WorkerAutoCloseState
-} from '../../../../../shared/orchestration/workers/worker-auto-close'
+} from '#shared/orchestration/workers/worker-auto-close'
 import type { PaneTopBannerProps } from '../appearance/pane-top-banner/PaneTopWarningBanner'
 import { BoundWorkerTitle } from './BoundWorkerTitle'
 

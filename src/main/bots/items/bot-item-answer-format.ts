@@ -3,12 +3,20 @@ import {
   botItemPickedReplies,
   botItemPicksText,
   botItemQuestionShape,
-  botItemQuickReplyText
+  botItemQuickReplyText,
+  botItemSplitMultiAnswer,
+  type BotItemQuickReply
 } from '#shared/bots/items/bot-item-ask'
-import { botItemAnswersText } from '#shared/bots/items/bot-item-answer-lines'
-import { BOT_ITEM_LIMITS, parseBotItemEventId } from '#shared/bots/items/bot-items'
-import type { ConnectorItemAnswerPayload } from '#shared/connector-item-ask-contract'
+import { botItemAnswersText, botItemNamedAnswers } from '#shared/bots/items/bot-item-answer-lines'
+import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
+import {
+  BOT_ITEM_LIMITS,
+  botItemCommentImages,
+  parseBotItemEventId
+} from '#shared/bots/items/bot-items'
+import type { ConnectorItemAnswerPayload } from '#shared/connectors/connector-item-ask-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   knownHostInstallationId,
@@ -34,7 +42,6 @@ export function botItemOriginMatches(
 ): origin is BotItemSlackOrigin {
   return Boolean(
     origin &&
-    origin.source === 'slack' &&
     origin.accountId === expected.accountId &&
     origin.hostId === expected.hostId &&
     origin.botId === expected.botId &&
@@ -66,6 +73,23 @@ export async function resolveBotItemRuntimeHostId(): Promise<string | null> {
   }
 }
 
+/** The option labels a pick-several answer lists before its typed words. */
+function tickedOptions(
+  replies: readonly BotItemQuickReply[],
+  answer: string,
+  imageCount: number
+): Set<string> {
+  const typed = botItemCommentFiles(stripSentImagePromptMarkers(answer, imageCount)).words.trim()
+  // A mark or pill taken from after ", " leaves its comma.
+  const labelsIn = (words: string): Set<string> =>
+    botItemSplitMultiAnswer(replies, words.trimEnd().replace(/,$/, '')).labels
+  const whole = labelsIn(typed)
+  const firstLine = typed.split('\n', 1)[0]!.trimEnd()
+  // Only such a comma ends a first line of ticks: a label may hold a line break, and so may typed words.
+  const beforeMark = firstLine.endsWith(',') ? labelsIn(firstLine) : whole
+  return beforeMark.size > whole.size ? beforeMark : whole
+}
+
 /** The answer that closed a question, for its Slack card: which options, never typed words. Its
  *  comment comes right before the move that closed it, or before the snooze that ended with it.
  *  Answered in the chat, the intent still names the question itself, and no option is known. */
@@ -84,11 +108,20 @@ export async function slackAnswerGiven(
     return null
   }
   const shape = botItemQuestionShape(question.data)
+  const text = String(comment.data.text ?? '')
+  const words = shape.decisions.length > 1 ? botItemNamedAnswers(shape, text) : [text]
+  const imageCount = botItemCommentImages(comment.data).length
   return {
     askEventId,
-    picks: botItemPickedReplies(shape, comment.data).map((picked, at) =>
-      picked.map((reply) => shape.decisions[at]!.replies.indexOf(reply))
-    )
+    picks: botItemPickedReplies(shape, comment.data).map((picked, at) => {
+      const { replies, multi } = shape.decisions[at]!
+      // Typed words after a pick-several's ticked options hide them all from the read above.
+      const ticked =
+        multi && picked.length === 0
+          ? tickedOptions(replies, words[at] ?? '', imageCount)
+          : new Set(picked.map((reply) => reply.label))
+      return replies.flatMap((reply, index) => (ticked.has(reply.label) ? [index] : []))
+    })
   }
 }
 

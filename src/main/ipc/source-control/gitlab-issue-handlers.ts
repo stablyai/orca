@@ -1,6 +1,6 @@
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+import type { GitLabIssueUpdate, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   gitLabIssueSearchQueryError,

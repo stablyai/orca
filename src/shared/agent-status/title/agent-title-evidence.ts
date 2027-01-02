@@ -48,7 +48,7 @@ import {
 } from './agent-title-name-anchoring'
 
 /** Collect before ranking: anchored identity names outrank vendor glyphs, which outrank free-text mentions. Free text alone never identifies a pane; prefer no icon to a wrong one. Activity parsing handles generic busy signals separately. */
-export type AgentTitleEvidenceReason =
+type AgentTitleEvidenceReason =
   | 'anchored'
   | 'vendor-marker'
   | 'conflicting-anchored-names'
