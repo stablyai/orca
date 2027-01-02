@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { Editor, EditorEvents } from '@tiptap/core'
-import { positionAfterTransactions } from '../document/rich-markdown-changed-ranges'
+import { passageAfterTransactions } from '../document/rich-markdown-changed-ranges'
 import type { RichMarkdownAnnotationHighlightRange } from './rich-markdown-annotation-highlight'
 import {
   getRichMarkdownTargetAt,
@@ -8,7 +8,7 @@ import {
 } from './rich-markdown-review-annotations'
 
 /** Carries the passage of an open note along with edits and reloads. The returned function gives the target where the
- *  passage is now; a passage that was deleted keeps the place it had when the note was opened. */
+ *  passage is now; once its words are deleted or changed, that is the place it had when the note was opened. */
 export function useNotedPassage(
   editorRef: RefObject<Editor | null>,
   target: RichMarkdownAnnotationTarget | null
@@ -24,12 +24,10 @@ export function useNotedPassage(
     rangeRef.current = { from, to }
     const follow = ({ transaction, appendedTransactions }: EditorEvents['transaction']): void => {
       if (rangeRef.current) {
-        const transactions = [transaction, ...appendedTransactions]
-        const moved = {
-          from: positionAfterTransactions(transactions, rangeRef.current.from, 1),
-          to: positionAfterTransactions(transactions, rangeRef.current.to, -1)
-        }
-        rangeRef.current = moved.from < moved.to ? moved : null
+        rangeRef.current = passageAfterTransactions(
+          [transaction, ...appendedTransactions],
+          rangeRef.current
+        )
       }
     }
     editor.on('transaction', follow)

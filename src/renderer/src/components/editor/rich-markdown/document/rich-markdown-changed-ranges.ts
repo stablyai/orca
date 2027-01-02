@@ -77,6 +77,18 @@ export function positionAfterTransactions(
   }, position)
 }
 
+/** Where a passage is after `transactions`, or null when its words are gone or others. */
+export function passageAfterTransactions(
+  transactions: readonly [Transaction, ...Transaction[]],
+  { from, to }: DocumentRange
+): DocumentRange | null {
+  const start = positionAfterTransactions(transactions, from, 1)
+  const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
+  const words = transactions[0].before.textBetween(from, to, '\n')
+  const { doc } = transactions.at(-1) ?? transactions[0]
+  return doc.textBetween(start, end, '\n') === words ? { from: start, to: end } : null
+}
+
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */
 function loadedDocument(editor: Editor, state: EditorState, markdown: string): PmNode {
   const parsed = createDocument(editor.markdown!.parse(markdown), editor.schema)
