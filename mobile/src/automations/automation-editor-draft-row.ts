@@ -7,7 +7,7 @@ import {
   pageDraftRowBackend,
   type DurableDraftRow
 } from '../drafts/durable-draft-rows'
-import type { AutomationDraft } from './automation-draft'
+import { normalizedDraftField, type AutomationDraft } from './automation-draft'
 import {
   markTextStarts,
   readTextStarts,
@@ -53,23 +53,48 @@ const sentSchema = z.object({
     firstForm: formSchema.optional(),
     priorForms: z.array(formSchema).optional(),
     trimmed: z.boolean().optional(),
+    trimmedFields: z.array(z.string()).optional(),
     untouched: formSchema
   })
 })
 
-/** A new automation as sent under its key; `firstForm`/`priorForms` preserve distinct earlier sends (omitted when equal to `form` or trimmed for storage), and `untouched` is the form its saved edits are laid over. */
+/** A new automation as sent under its key; `firstForm`/`priorForms` preserve distinct earlier sends (omitted when equal to `form` or trimmed for storage), `trimmedFields` records fields that differed from `untouched` in trimmed forms so resets to defaults survive restart, and `untouched` is the form its saved edits are laid over. */
 type SentAutomation = {
   creationKey: string
   form?: AutomationDraft
   firstForm?: AutomationDraft
   priorForms?: AutomationDraft[]
   trimmed?: boolean
+  trimmedFields?: string[]
   untouched: AutomationDraft
 }
 
 type SentAutomationInput = Omit<SentAutomation, 'form'> & { form: AutomationDraft }
 
 const MAX_PRIOR_SENT_FORMS = 8
+
+function mergeTrimmedFields(
+  existing: readonly string[] | undefined,
+  dropped: readonly AutomationDraft[],
+  untouched: AutomationDraft
+): string[] | undefined {
+  const keys = new Set(existing)
+  const base = new Map(Object.entries(untouched))
+  for (const form of dropped) {
+    for (const [key, value] of Object.entries(form)) {
+      if (
+        key !== 'targetEdited' &&
+        key !== 'setupDecisionEdited' &&
+        key !== 'setupTrustHash' &&
+        normalizedDraftField(key, value, form) !==
+          normalizedDraftField(key, base.get(key), untouched)
+      ) {
+        keys.add(key)
+      }
+    }
+  }
+  return keys.size > 0 ? [...keys].sort() : undefined
+}
 
 function normalizeSentAutomation(
   sent: SentAutomationInput,
@@ -104,27 +129,37 @@ function normalizeSentAutomation(
       unique.push(candidate)
     }
   }
+  const overflow =
+    unique.length > MAX_PRIOR_SENT_FORMS ? unique.slice(0, -MAX_PRIOR_SENT_FORMS) : []
   const priorForms =
     unique.length > MAX_PRIOR_SENT_FORMS ? unique.slice(-MAX_PRIOR_SENT_FORMS) : unique
   const trimmed = Boolean(sent.trimmed) || (sameKey && Boolean(previous.trimmed))
+  const trimmedFields = mergeTrimmedFields(
+    sameKey
+      ? [...(previous.trimmedFields ?? []), ...(sent.trimmedFields ?? [])]
+      : sent.trimmedFields,
+    overflow,
+    sent.untouched
+  )
   return {
     creationKey: sent.creationKey,
     form: sent.form,
     ...(firstForm ? { firstForm } : {}),
     ...(priorForms.length > 0 ? { priorForms } : {}),
     ...(trimmed ? { trimmed: true } : {}),
+    ...(trimmedFields ? { trimmedFields } : {}),
     untouched: sent.untouched
   }
 }
 
-/** Progressively trims oldest sent history so latest `edits` (and `creationKey` when room allows) stay under the store cap. */
+/** Progressively trims oldest sent history so latest `edits` (and `creationKey` when room allows) stay under the store cap; returns `undefined` when nothing left to trim so the last fitting draft stays intact. */
 function shrinkAutomationEditorDraft(value: unknown): unknown {
   if (!value || typeof value !== 'object' || Array.isArray(value) || !('sent' in value)) {
-    return null
+    return undefined
   }
   const edits = editsSchema.safeParse(value)
   if (!edits.success || Object.keys(edits.data).length === 0) {
-    return null
+    return undefined
   }
   const parsedSent = sentSchema.safeParse(value)
   if (!parsedSent.success) {
@@ -132,23 +167,47 @@ function shrinkAutomationEditorDraft(value: unknown): unknown {
   }
   const { sent } = parsedSent.data
   if (sent.priorForms && sent.priorForms.length > 0) {
-    const remaining = sent.priorForms.slice(Math.ceil(sent.priorForms.length / 2))
+    const dropCount = Math.ceil(sent.priorForms.length / 2)
+    const dropped = sent.priorForms.slice(0, dropCount)
+    const remaining = sent.priorForms.slice(dropCount)
+    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, dropped, sent.untouched)
     const { priorForms: _dropped, ...rest } = sent
     return {
       ...edits.data,
       sent: {
         ...rest,
         ...(remaining.length > 0 ? { priorForms: remaining } : {}),
+        ...(trimmedFields ? { trimmedFields } : {}),
         trimmed: true
       }
     }
   }
   if (sent.firstForm !== undefined) {
+    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, [sent.firstForm], sent.untouched)
     const { firstForm: _dropped, priorForms: _empty, ...rest } = sent
-    return { ...edits.data, sent: { ...rest, trimmed: true } }
+    return {
+      ...edits.data,
+      sent: {
+        ...rest,
+        ...(trimmedFields ? { trimmedFields } : {}),
+        trimmed: true
+      }
+    }
   }
   if (sent.form !== undefined) {
+    const trimmedFields = mergeTrimmedFields(sent.trimmedFields, [sent.form], sent.untouched)
     const { form: _dropped, priorForms: _empty, ...rest } = sent
+    return {
+      ...edits.data,
+      sent: {
+        ...rest,
+        ...(trimmedFields ? { trimmedFields } : {}),
+        trimmed: true
+      }
+    }
+  }
+  if (sent.trimmedFields !== undefined) {
+    const { trimmedFields: _dropped, priorForms: _empty, ...rest } = sent
     return { ...edits.data, sent: { ...rest, trimmed: true } }
   }
   return edits.data
@@ -156,8 +215,12 @@ function shrinkAutomationEditorDraft(value: unknown): unknown {
 
 function fitAutomationEditorDraft(value: unknown): unknown {
   let kept = value
-  while (kept !== null && !fitsDeviceStore(kept)) {
-    kept = shrinkAutomationEditorDraft(kept)
+  while (kept != null && !fitsDeviceStore(kept)) {
+    const next = shrinkAutomationEditorDraft(kept)
+    if (next === undefined) {
+      return undefined
+    }
+    kept = next
   }
   return kept
 }
@@ -243,7 +306,7 @@ function slotFor(key: string): Slot {
           }
           // A row past the store's cap comes back shrunk, which is no other page's doing.
           const kept = before == null ? null : fitAutomationEditorDraft(before)
-          if (canonicalJson(saved) !== canonicalJson(kept)) {
+          if (kept === undefined || canonicalJson(saved) !== canonicalJson(kept)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
             created.sent = sentSchema.safeParse(saved).data?.sent
