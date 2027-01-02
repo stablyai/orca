@@ -4,12 +4,16 @@ import type { SourceControlScope } from '../panel/worktree-scope'
 import { useSourceControlFileWatch, useWorktreeGitOwnerTarget } from './worktree-git-owner-target'
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { refreshGitStatusForWorktree } from './git-status-refresh'
+import {
+  registerBranchLineTotalStatusSignal,
+  requestBranchLineTotalStatus
+} from './branch-line-total-request-gate'
 import {
   isWindowVisible,
   windowPollSlowdown
@@ -241,6 +245,25 @@ export function useWorktreeGitStatusObservation(
     }
     // Target changes must invalidate in-flight results captured against an old remote/branch.
   }, [activeExecutionHostId, activePushTarget, activeWorktreeId, worktreePath])
+
+  useEffect(() => {
+    if (!canFetchActiveWorktreeGitStatus || !activeWorktreeId) {
+      return
+    }
+    const stopSignal = registerBranchLineTotalStatusSignal(activeWorktreeId, () => {
+      statusSchedulerRef.current?.signal()
+    })
+    const stopStore = subscribeAppStoreKeys(
+      ['gitStatusByWorktree', 'gitBranchLineTotalByWorktree', 'gitStatusHugeByWorktree'],
+      () => {
+        requestBranchLineTotalStatus(activeWorktreeId)
+      }
+    )
+    return () => {
+      stopSignal()
+      stopStore()
+    }
+  }, [activeWorktreeId, canFetchActiveWorktreeGitStatus])
 
   useGitStatusWindowPresence(
     statusSchedulerRef,

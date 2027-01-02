@@ -2,6 +2,7 @@ import { useSourceControlDiffCommentNotes } from '../notes/use-diff-comment-note
 import { useSourceControlStoreActions } from '../listing/use-store-actions'
 import { useSourceControlWorktreeContext } from '../listing/use-worktree-context'
 import { useSourceControlBranchLineTotalGate } from '../sync/use-branch-line-total-gate'
+import { requestBranchLineTotalStatus } from '../sync/branch-line-total-request-gate'
 import { useSourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlPanelViewState } from './use-panel-view-state'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
@@ -39,12 +40,6 @@ export function useSourceControlPanelState() {
     activeWorktreeInstanceId,
     conflictOperation
   })
-  useSourceControlBranchLineTotalGate({
-    activeWorktreeId,
-    branchSummary,
-    isBranchVisible,
-    isFolder
-  })
   const statusRefresh = useSourceControlStatusRefresh({
     activeRepoTarget,
     activeWorktreeId,
@@ -54,6 +49,17 @@ export function useSourceControlPanelState() {
     repositoryHuge,
     activeConnectionId,
     activeWorktreeInstanceId
+  })
+  useSourceControlBranchLineTotalGate({
+    activeWorktreeId,
+    branchSummary,
+    isBranchVisible,
+    isFolder,
+    onMergeBaseReady: () => {
+      if (activeWorktreeId) {
+        requestBranchLineTotalStatus(activeWorktreeId)
+      }
+    }
   })
 
   return {

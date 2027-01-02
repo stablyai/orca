@@ -1,7 +1,11 @@
 import { getRuntimeGitStatusNotingWslRefusal } from './wsl-status-refusals'
 import { settleCommitNotice, settleRemoteActionNotice } from './settle-worktree-notices'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
-import { getBranchLineTotalMergeBase } from './branch-line-total-request-gate'
+import {
+  beginBranchLineTotalStatusRequest,
+  endBranchLineTotalStatusRequest,
+  markBranchLineTotalStatusCompleted
+} from './branch-line-total-request-gate'
 import {
   clearAutomaticPushTargetUpstreamStatusCache,
   getCachedAutomaticPushTargetUpstreamStatus,
@@ -139,7 +143,8 @@ export async function refreshGitStatusForWorktree({
 }): Promise<void> {
   const refreshOrder = beginAutomaticUpstreamRefresh(worktreeId)
   // Every status path needs the merge base or polls omitting it will blank the total chip.
-  const branchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
+  const branchLineTotalMergeBase = beginBranchLineTotalStatusRequest(worktreeId)
+  let retryBranchLineTotalIfPending = false
   try {
     const status = await getRuntimeGitStatusNotingWslRefusal(
       { target, worktreeId, worktreePath, connectionId },
@@ -153,9 +158,11 @@ export async function refreshGitStatusForWorktree({
     )
 
     if (!claimAutomaticUpstreamRefreshApply(worktreeId, refreshOrder, request?.shouldApply)) {
+      retryBranchLineTotalIfPending = true
       return
     }
 
+    markBranchLineTotalStatusCompleted(worktreeId, branchLineTotalMergeBase)
     deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
@@ -235,7 +242,15 @@ export async function refreshGitStatusForWorktree({
       shouldApply: request?.shouldApply,
       background: request?.admissionTier === 'background'
     })
+  } catch (error) {
+    if (request?.signal?.aborted) {
+      retryBranchLineTotalIfPending = true
+    }
+    throw error
   } finally {
+    endBranchLineTotalStatusRequest(worktreeId, branchLineTotalMergeBase, {
+      retryIfPending: retryBranchLineTotalIfPending
+    })
     finishAutomaticUpstreamRefresh(worktreeId)
   }
 }
@@ -263,26 +278,32 @@ export async function refreshGitStatusForWorktreeStrict({
 }): Promise<{ status: GitStatusResult; upstreamStatus: GitUpstreamStatus }> {
   beginStrictUpstreamRefresh(worktreeId)
   clearAutomaticPushTargetUpstreamStatusCache()
-  const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
-  const status = await getRuntimeGitStatusNotingWslRefusal(
-    {
-      target,
-      worktreeId,
-      worktreePath,
-      connectionId
-    },
-    {
-      admissionTier: 'interactive',
-      // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
-      bypassEffectiveUpstreamNegativeCache: true,
-      // Keep the total gate after commit/push so missing totals cannot blank the updated chip.
-      ...(strictBranchLineTotalMergeBase
-        ? { branchLineTotalMergeBase: strictBranchLineTotalMergeBase }
-        : {})
-    }
-  )
+  const strictBranchLineTotalMergeBase = beginBranchLineTotalStatusRequest(worktreeId)
+  let status: GitStatusResult
+  try {
+    status = await getRuntimeGitStatusNotingWslRefusal(
+      {
+        target,
+        worktreeId,
+        worktreePath,
+        connectionId
+      },
+      {
+        admissionTier: 'interactive',
+        // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
+        bypassEffectiveUpstreamNegativeCache: true,
+        // Keep the total gate after commit/push so missing totals cannot blank the updated chip.
+        ...(strictBranchLineTotalMergeBase
+          ? { branchLineTotalMergeBase: strictBranchLineTotalMergeBase }
+          : {})
+      }
+    )
 
-  deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
+    markBranchLineTotalStatusCompleted(worktreeId, strictBranchLineTotalMergeBase)
+    deps.setGitStatus(worktreeId, status, statusOwnerHostId(target, ownerHostId, connectionId))
+  } finally {
+    endBranchLineTotalStatusRequest(worktreeId, strictBranchLineTotalMergeBase)
+  }
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,
