@@ -11,8 +11,8 @@ const OUTAGE_ERRORS: ReadonlySet<string> = new Set([
   'response_stream_disconnected',
   'response_too_many_failed_attempts'
 ])
-// Codex files a refused sign-in under a failed connection, and says only in words that an answer was cut.
-const REFUSED = /^unexpected status 4(?!08|29)\d\d\b/i
+// Codex files a refused sign-in under a failed or cut connection, and says only in words that an answer was cut.
+const REFUSED = /\bunexpected status 4(?!08|29)\d\d\b/i
 const ANSWER_CUT = /^stream disconnected before completion/i
 // Codex can also wrap a safety refusal in those words.
 const SAFETY_REFUSAL = /\brefused this request \(safety filter: /i
@@ -32,5 +32,5 @@ export function agentTurnHitOutage(failure: AgentTurnFailure | undefined): boole
   if (failure.error === 'rate_limit') {
     return THROTTLED.test(message) && !NEEDS_CREDITS.test(message)
   }
-  return OUTAGE_ERRORS.has(failure.error) ? !REFUSED.test(message) : ANSWER_CUT.test(message)
+  return !REFUSED.test(message) && (OUTAGE_ERRORS.has(failure.error) || ANSWER_CUT.test(message))
 }
