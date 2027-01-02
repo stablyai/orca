@@ -18,6 +18,9 @@ export type ActivityScopeFilter = {
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   hideAutomationGeneratedWorkspaces: boolean
   hideCliCreatedWorkspaces: boolean
+  resolveBotProjectRepoIds?: (
+    thread: Pick<AgentPaneThread, 'worktree' | 'repo'>
+  ) => readonly string[] | null
 }
 
 function isActivityScopeActive(scope: ActivityScopeFilter): boolean {
@@ -85,12 +88,18 @@ export function threadMatchesActivityScope(
       return false
     }
   }
-  // Why: repo-less terminal buckets have no project, so a project scope hides them.
-  if (
-    scope.filterRepoIds.length > 0 &&
-    (!thread.repo || !scope.filterRepoIds.includes(thread.repo.id))
-  ) {
-    return false
+  // Why: repo-less terminal buckets have no project, so a project scope hides them unless a bound bot matches.
+  if (scope.filterRepoIds.length > 0) {
+    const matchesDirectRepo = thread.repo !== null && scope.filterRepoIds.includes(thread.repo.id)
+    const matchesBotProject =
+      !matchesDirectRepo &&
+      thread.repo === null &&
+      scope
+        .resolveBotProjectRepoIds?.(thread)
+        ?.some((repoId) => scope.filterRepoIds.includes(repoId)) === true
+    if (!matchesDirectRepo && !matchesBotProject) {
+      return false
+    }
   }
   // Synthetic floating/standalone worktrees carry no provenance, so these never hide them.
   if (scope.hideAutomationGeneratedWorkspaces && isAutomationGeneratedWorkspace(thread.worktree)) {

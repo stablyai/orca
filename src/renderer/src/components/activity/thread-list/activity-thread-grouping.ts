@@ -31,7 +31,8 @@ function activityStatusRank(thread: AgentPaneThread): number {
 export function getActivityThreadGroup(
   thread: AgentPaneThread,
   groupBy: ActivityGroupBy,
-  t: Translate = translate
+  t: Translate = translate,
+  resolveBotProject?: (thread: AgentPaneThread) => { key: string; label: string } | null
 ): { key: string; label: string; state?: AgentDotState } {
   if (groupBy === 'none') {
     return { key: 'all', label: '' }
@@ -42,12 +43,17 @@ export function getActivityThreadGroup(
     return { key: status, label: threadAgentStateLabel(thread, t), state: status }
   }
   if (groupBy === 'project') {
-    return thread.repo
-      ? { key: `project:${thread.repo.id}`, label: thread.repo.displayName }
-      : {
-          key: 'project:unknown',
-          label: t('auto.components.activity.ActivityPrototypePage.5651b216c6', 'Unknown project')
-        }
+    if (thread.repo) {
+      return { key: `project:${thread.repo.id}`, label: thread.repo.displayName }
+    }
+    const botGroup = resolveBotProject?.(thread)
+    if (botGroup) {
+      return botGroup
+    }
+    return {
+      key: 'project:unknown',
+      label: t('auto.components.activity.ActivityPrototypePage.5651b216c6', 'Unknown project')
+    }
   }
   if (groupBy === 'worktree') {
     return { key: `worktree:${thread.worktree.id}`, label: thread.worktree.displayName }
@@ -58,7 +64,8 @@ export function getActivityThreadGroup(
 export function buildActivityThreadGroups(
   threads: AgentPaneThread[],
   groupBy: ActivityGroupBy,
-  t?: Translate
+  t?: Translate,
+  resolveBotProject?: (thread: AgentPaneThread) => { key: string; label: string } | null
 ): ActivityThreadGroup[] {
   if (groupBy === 'none') {
     return threads.length > 0 ? [{ key: 'all', label: '', threads }] : []
@@ -66,7 +73,7 @@ export function buildActivityThreadGroups(
   const groups: ActivityThreadGroup[] = []
   const groupIndexByKey = new Map<string, number>()
   for (const thread of threads) {
-    const group = getActivityThreadGroup(thread, groupBy, t)
+    const group = getActivityThreadGroup(thread, groupBy, t, resolveBotProject)
     const existingIndex = groupIndexByKey.get(group.key)
     if (existingIndex === undefined) {
       groups.push({ ...group, threads: [thread] })
