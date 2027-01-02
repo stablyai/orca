@@ -1,6 +1,8 @@
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { sameAgentStatusSessionOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
+import { workingPromptId } from '#shared/notifications/thread-snooze'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import type {
   AgentStatusMetadata,
@@ -13,6 +15,38 @@ import type { AgentStatusLiveEntryArgs } from './agent-status-live-entry-contrac
 // Each rule answers one question: what a pane's row keeps when an update does not say.
 
 type AgentType = AgentStatusEntry['agentType']
+
+/** Which mirrored host row this client write replaces, kept until the host's next row is adopted. */
+export function replacedHostRow(
+  existing: AgentStatusEntry | undefined
+): Pick<AgentStatusEntry, 'replacedHostUpdatedAt'> {
+  const replacedHostUpdatedAt =
+    existing?.mirroredEvidenceReceivedAt !== undefined
+      ? existing.updatedAt
+      : existing?.replacedHostUpdatedAt
+  return replacedHostUpdatedAt !== undefined ? { replacedHostUpdatedAt } : {}
+}
+
+export function inheritedWorkingPrompt(
+  existing: AgentStatusEntry | undefined,
+  entry: AgentStatusEntry
+): string | undefined {
+  if (
+    entry.state !== 'working' ||
+    entry.prompt ||
+    entry.commandOnly ||
+    existing?.state !== 'working' ||
+    existing.commandOnly ||
+    existing.restoredUnconfirmed ||
+    existing.agentType !== entry.agentType ||
+    existing.turnStartedAt !== entry.turnStartedAt ||
+    existing.stateStartedAt !== entry.stateStartedAt ||
+    !sameAgentStatusSessionOwner(existing, entry)
+  ) {
+    return undefined
+  }
+  return workingPromptId(existing)
+}
 
 export function resolveLiveEntryOrchestration(
   { state, paneKey, payload }: Pick<AgentStatusLiveEntryArgs, 'state' | 'paneKey' | 'payload'>,
@@ -50,14 +84,42 @@ export function resolveLiveEntryOrcaSessionId(
   return sameConversation ? existing?.orcaSessionId : undefined
 }
 
+function shouldClearLiveEntryModel(
+  existing: AgentStatusEntry | undefined,
+  agentType: AgentType,
+  payload: AgentStatusPayload,
+  metadata: AgentStatusMetadata | undefined
+): boolean {
+  const hasBothProviderSessions = Boolean(existing?.providerSession && metadata?.providerSession)
+  const sameConfirmedProviderSession =
+    hasBothProviderSessions &&
+    agentProviderSessionsEqual(agentType, existing?.providerSession, metadata?.providerSession)
+  if (hasBothProviderSessions && !sameConfirmedProviderSession) {
+    return true
+  }
+  if (metadata?.terminalResumeEligible === false) {
+    return true
+  }
+  return (
+    payload.sessionBoundary === true &&
+    payload.hasEarlierTurns !== true &&
+    (payload.observation === undefined || payload.observation.origin === 'hook') &&
+    !sameConfirmedProviderSession
+  )
+}
+
 /** The switch command belongs to the model it came with; keep it while that model is kept (#26191). */
 export function resolveLiveEntryModel(
   existing: AgentStatusEntry | undefined,
   agentType: AgentType,
-  payload: AgentStatusPayload
+  payload: AgentStatusPayload,
+  metadata?: AgentStatusMetadata
 ): Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand'> {
+  const clearModel = shouldClearLiveEntryModel(existing, agentType, payload, metadata)
   const kept =
-    payload.model === undefined && existing?.agentType === agentType ? existing : undefined
+    !clearModel && payload.model === undefined && existing?.agentType === agentType
+      ? existing
+      : undefined
   const modelSwitchCommand = payload.modelSwitchCommand ?? kept?.modelSwitchCommand
   return {
     model: payload.model ?? kept?.model,

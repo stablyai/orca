@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
   computeWorktreePath,
@@ -17,13 +17,14 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS,
+  type CompanionRepo
 } from '../../../workspaces/creation/worktree-create-candidates'
-import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import {
   createRetiredNameLookup,
   type RetiredNameRegistry
-} from '../../../../shared/worktree/naming/retired-name-registry'
+} from '#shared/worktree/naming/retired-name-registry'
 import { getRetiredNameRegistryForRepo } from '../../../workspaces/removal/retirement/worktree-name-retirement'
 import type {
   RuntimeManagedWorktreeCreateArgs,
@@ -35,6 +36,7 @@ import {
 } from '../../../workspaces/creation/selected-review-branch'
 import {
   findSelectedReview,
+  allowsImplicitBranchReuse,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from '../../../workspaces/creation/worktree-create-branch'
@@ -61,7 +63,7 @@ type CreateCandidateArgs = {
   worktreePathSettings: ReturnType<typeof getWorktreePathSettings>
   workspaceRoot: string
   username: string
-  hasGitCompanion?: boolean
+  companions?: readonly CompanionRepo[]
   store?: RuntimeStore
   baseBranch: string
   remoteTrackingBase?: RemoteTrackingBase | null
@@ -88,7 +90,7 @@ export async function resolveRuntimeLocalWorktreeCreateCandidate(
   const sanitizedName = sanitizeWorktreeName(args.request.name, gitPlatform)
   const branchSafeName = sanitizeWorktreeBranchName(args.request.name, gitPlatform)
   const branchSettings =
-    args.request.branchNameOverride || args.hasGitCompanion
+    args.request.branchNameOverride || args.companions?.length
       ? args.settings
       : await withStoredBranchPrefixCase(
           args.repo.path,
@@ -149,7 +151,7 @@ async function findFreeCandidate(
     reusedBranch: ReusedBranch | null
   }
 ): Promise<FreeCandidate> {
-  const { request, repo, settings, localWorktreeGitOptions: gitOptions } = args
+  const { request, repo, settings, localWorktreeGitOptions: gitOptions, companions = [] } = args
   const exactName = request.branchIntent === 'create-exact'
   const isRetiredName = retiredNameRegistry ? createRetiredNameLookup(retiredNameRegistry) : null
   const maxAttempts =
@@ -165,7 +167,13 @@ async function findFreeCandidate(
       throw exactNameTakenError(request.name)
     }
     if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
-      suffix = await getSuffixAfterHighestTakenBranch(repo.path, branchName, suffix - 1, gitOptions)
+      suffix = await getSuffixAfterHighestTakenBranch(
+        repo.path,
+        branchName,
+        suffix - 1,
+        gitOptions,
+        companions
+      )
     }
     const candidate = shouldRetireGeneratedName
       ? getGeneratedWorktreeCreateCandidate(
@@ -211,8 +219,9 @@ async function findFreeCandidate(
       baseBranch: args.baseBranch,
       exactName,
       preferExistingBranch: Boolean(request.branchNameOverride || adoptedBranch),
-      allowImplicitReuse: request.branchIntent !== 'create-new' && !exactName,
-      gitOptions
+      allowImplicitReuse: allowsImplicitBranchReuse(request),
+      gitOptions,
+      companions
     })
     branchName = resolvedBranch.branchName
     const { checkoutExistingBranch } = resolvedBranch
@@ -290,7 +299,12 @@ async function resolveReusedBranch(
 
 function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string): string {
   return ensurePathWithinWorkspace(
-    computeWorktreePath(sanitizedName, args.repo.path, args.worktreePathSettings),
+    computeWorktreePath(
+      sanitizedName,
+      args.repo.path,
+      args.worktreePathSettings,
+      args.workspaceRoot
+    ),
     args.workspaceRoot
   )
 }

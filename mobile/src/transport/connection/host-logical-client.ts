@@ -15,12 +15,13 @@ import {
   setHostUsesRelay
 } from '../../host-descriptors/direct-pairing-installations'
 import { clearPersistedHostInstallation } from '../../host-descriptors/host-descriptor-persistence'
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
 import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
 import { keepPassShown, showPassOf } from '../../account/computers/phone-pass'
+import { mobileAgentHostKey } from '../../agents/mobile-agent-host-context'
 
 export function openHostLogicalClient(
   host: HostProfile,
@@ -49,6 +50,8 @@ export function openHostLogicalClient(
         }),
     directPathForEndpoint(host.endpoint)
   )
+  const hostScope = mobileAgentHostKey(host.id)
+  logical.getHostScope = () => hostScope
   if (Platform.OS === 'web') {
     return logical
   }

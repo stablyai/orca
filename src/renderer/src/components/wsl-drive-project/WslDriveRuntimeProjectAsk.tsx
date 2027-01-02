@@ -7,8 +7,8 @@ import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WslDriveProjectPreview } from '../../../../shared/wsl-move/wsl-drive-project-types'
-import type { WslDriveRuntimeAskProject } from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+import type { WslDriveProjectPreview } from '#shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveRuntimeAskProject } from '#shared/wsl-move/wsl-drive-runtime-ask'
 import { getRuntimeSessionWarning } from '../settings/repository/runtime/runtime-session-warning'
 import { allocateEntryRequestId } from '../sidebar/project-admission/menu/launch-add-project-menu-action'
 import {
@@ -22,7 +22,7 @@ import {
   withoutWorktrees,
   worktreesInDistro
 } from './wsl-worktrees-in-distro'
-import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
+import { useHoldWslSidebarAsk } from '../wsl-move/sidebar-prompts/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {

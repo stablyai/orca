@@ -1,5 +1,5 @@
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 
 export type RuntimeReadableFileContent = {
   mediaUrl?: string
@@ -10,6 +10,7 @@ export type RuntimeReadableFileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  contentByteLength?: number
   /** Editor baseline of `content`, when the read already hashed it. */
   diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */
@@ -33,6 +34,8 @@ export type RuntimeFileReadArgs = {
   terminalArtifactGrantId?: string
   /** Pairing that issued the grant; a same-id re-pair must not answer for it. */
   expectedEnvironmentPairingRevision?: number
+  /** Runtime instance pinned for this read, so a replacement cannot answer. */
+  expectedEnvironmentRuntimeId?: string
   /** Set by readers that render the bytes: page a remote PDF/image too large for one reply. */
   pageOversizedBinary?: boolean
   /** A user act (open, expand, Retry); may start a stopped WSL distro. Local reads only. */
@@ -47,6 +50,7 @@ export type RuntimeFileOperationArgs = {
   /** The worktree owner's transport; never the focused server. */
   target: RuntimeClientTarget
   expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentRuntimeId?: string
   worktreeId: string | null | undefined
   worktreePath: string | null | undefined
   connectionId?: string

@@ -1,3 +1,6 @@
+import { useSyncExternalStore } from 'react'
+import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { sharedBotOnHost } from '@/lib/workspace/ownership/bot-member-limit'
 import { useShallow } from '@/store/shallow'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -9,21 +12,18 @@ import {
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode,
   type NewChatPermissionSettings
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { chatAsksNoApprovals } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { Bot } from '../../../../../shared/bot-types'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { chatAsksNoApprovals } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import type { Bot } from '#shared/bot-types'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type BotHostPermissionState =
   | { status: 'ready'; settings: NewChatPermissionSettings | null }
   | { status: 'offline' }
   | { status: 'unknown' }
 
-export type BotDefaultPermission =
+type BotDefaultPermission =
   | {
       status: 'ready'
       choice: AgentChatPermissionChoice
@@ -40,9 +40,10 @@ export function useBotHostPermissionSettings(
   const host = parseExecutionHostId(hostId)
   // This computer's setting only for its own bots; a paired web window's local host is its server.
   const ownComputer = host?.kind === 'local' && !isWebClientLocation()
+  const shared = useSyncExternalStore(subscribeToBotChanges, () => sharedBotOnHost(hostId))
   const offline = useBotHostOffline(hostId)
   const environmentId = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
-    !enabled || ownComputer || offline
+    !enabled || ownComputer || offline || shared
       ? null
       : host?.kind === 'runtime'
         ? host.environmentId
@@ -71,6 +72,19 @@ export function useBotHostPermissionSettings(
   }
   if (offline) {
     return { status: 'offline' }
+  }
+  if (shared) {
+    // It comes with the bot: a teammate can't read its owner's settings.
+    const permission = shared.shareViewer?.agentPermission
+    return permission
+      ? {
+          status: 'ready',
+          settings: {
+            agentPermissionDefault: permission.default,
+            agentPermissionOverrides: permission.overrides
+          }
+        }
+      : { status: 'unknown' }
   }
   if (!hostSettings) {
     return { status: 'unknown' }

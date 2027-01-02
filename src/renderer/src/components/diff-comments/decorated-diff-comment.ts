@@ -1,4 +1,4 @@
-import type { DiffComment } from '../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 export type DecoratedDiffComment = DiffComment & {
   author?: string
@@ -6,6 +6,7 @@ export type DecoratedDiffComment = DiffComment & {
   /** ISO date; the card shows how long ago it was. */
   postedAt?: string
   url?: string
+  bodyImageUrls?: Record<string, string>
   canDelete?: boolean
   canEdit?: boolean
 }

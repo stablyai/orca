@@ -1,6 +1,7 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
+import type { AiVaultSessionMovedTo } from '../contracts/ai-vault-session-moved-to'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
-import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 // Keep the clipboard write within the browser's user activation window.
 export const AI_VAULT_COPY_COMMAND_TIMEOUT_MS = 2_000
@@ -27,7 +28,7 @@ export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v
 export type AiVaultChatForkSource = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'filePath' | 'cwd' | 'codexHome'
-> & { executionHostPlatform: NodeJS.Platform; sourceAgent: AiVaultAgent }
+> & { fresh?: true; executionHostPlatform: NodeJS.Platform; sourceAgent: AiVaultAgent }
 
 export type AiVaultPrepareChatForkArgs = {
   sourceChat: { sessionId: string; workspaceId: string }
@@ -44,7 +45,50 @@ export type AiVaultCopyCommandRequest = Pick<
   copyCommandOnly: true
 }
 
+/** Asks where the chat's folder is now, preparing nothing. Older hosts reject it as they do a copy command. */
+export type AiVaultChatFolderRequest = Pick<
+  AiVaultSession,
+  'agent' | 'filePath' | 'executionHostId'
+> & { chatFolder: AiVaultChatFolder }
+
+/** What the row says of its folder; the times decide whether the chat ended before a move. */
+export type AiVaultChatFolder = {
+  cwd: string
+  createdAt?: string
+  updatedAt?: string
+  latestCwd?: string
+}
+
+export type AiVaultChatFolderSession = Pick<
+  AiVaultSession,
+  'agent' | 'cwd' | 'filePath' | 'executionHostId'
+> &
+  Partial<Pick<AiVaultSession, 'createdAt' | 'updatedAt' | 'modifiedAt' | 'latestCwd'>>
+
+/** Null for a chat outside WSL, whose folder "Move to your Windows drive…" can't have moved. */
+export function aiVaultChatFolderRequest(
+  session: AiVaultChatFolderSession
+): AiVaultChatFolderRequest | null {
+  const { agent, filePath, executionHostId, cwd, createdAt, latestCwd } = session
+  if (!cwd || !filePath || !(parseWslUncPath(cwd) ?? parseWslUncPath(filePath))) {
+    return null
+  }
+  const updatedAt = session.updatedAt ?? session.modifiedAt
+  return {
+    agent,
+    filePath,
+    executionHostId,
+    chatFolder: {
+      cwd,
+      ...(createdAt ? { createdAt } : {}),
+      ...(updatedAt ? { updatedAt } : {}),
+      ...(latestCwd ? { latestCwd } : {})
+    }
+  }
+}
+
 export type AiVaultPrepareSessionResumeRequest =
+  | AiVaultChatFolderRequest
   | AiVaultPrepareSessionResumeArgs
   | AiVaultPrepareChatForkArgs
   | AiVaultCopyCommandRequest
@@ -62,6 +106,8 @@ export function runtimeAiVaultResumeParams(
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean
+  /** Answers a chat folder request; without `movedTo` the folder didn't move. Older hosts have none. */
+  chatFolder?: { movedTo?: AiVaultSessionMovedTo | null }
   cliForkSource?: AiVaultChatForkSource
   // Cross-account hardlinks share rollouts: the host repins to the selected home. Absent/older-host replies retain the session's home.
   substituteCodexHome?: string
@@ -74,19 +120,6 @@ export type AiVaultPrepareSessionResumeResult = {
 export type AiVaultSessionResumePreparation = (
   args: AiVaultPrepareSessionResumeArgs
 ) => Promise<AiVaultPrepareSessionResumeResult>
-
-const LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE =
-  "Method 'aiVault.prepareSessionResume' is not available to mobile clients"
-
-export function isAiVaultPrepareSessionResumeUnavailableError(error: {
-  code: string
-  message: string
-}): boolean {
-  return (
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_149) ||
-    (error.code === 'forbidden' && error.message === LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE)
-  )
-}
 
 export function isLegacySharedCodexHome(codexHome: string | null): boolean {
   if (!codexHome) {

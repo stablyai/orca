@@ -5,7 +5,7 @@ import type { ExecutionHostId } from '../../execution-host/execution-host'
 
 /** Where the evidence for a status row came from — the ingress, not the transport.
  *  A hook event relayed over SSH is still `hook`; the relay is a carrier. */
-export const AGENT_STATUS_OBSERVATION_ORIGINS = [
+const AGENT_STATUS_OBSERVATION_ORIGINS = [
   /** Provider hook event (loopback HTTP or relayed), run through a provider normalizer. */
   'hook',
   /** In-band status parsed out of PTY bytes: OSC 9999 payloads or OSC 7501 program status. */
@@ -24,7 +24,7 @@ export const AGENT_STATUS_OBSERVATION_ORIGINS = [
 export type AgentStatusObservationOrigin = (typeof AGENT_STATUS_OBSERVATION_ORIGINS)[number]
 
 /** transition asserts a state change; snapshot is repaint/replay, never a new-turn proof; identity-only refreshes resume identity with placeholder status fields (providerSessionOnly). */
-export type AgentStatusObservationKind = 'transition' | 'snapshot' | 'identity-only'
+type AgentStatusObservationKind = 'transition' | 'snapshot' | 'identity-only'
 
 export type AgentStatusObservation = {
   origin: AgentStatusObservationOrigin
@@ -48,12 +48,16 @@ export type WithAgentStatusObservation = { observation?: AgentStatusObservation 
 export type MirroredEvidenceReceipt = { mirroredEvidenceReceivedAt?: number }
 
 /** The paired server a mirrored row came from, since the row's connectionId is that server's own. Replica-local like the receipt. */
-export type MirroredRowSource = { mirroredFromHostId?: ExecutionHostId }
+type MirroredRowSource = { mirroredFromHostId?: ExecutionHostId }
+
+/** Host `updatedAt` of the mirrored row a client write replaced, so a repeat of that row is recognized. Replica-local. */
+type ReplacedHostRow = { replacedHostUpdatedAt?: number }
 
 /** Count accepted writes on the row because equal updatedAt values may still be accepted. Preserve through field rewrites so teardown cannot reset readers via a side table (STA-4612). Renderer-only, never IPC/persisted. */
 export type AgentStatusRowFacets = WithAgentStatusObservation &
   MirroredEvidenceReceipt &
-  MirroredRowSource & { acceptedStatusSeq?: number }
+  MirroredRowSource &
+  ReplacedHostRow & { acceptedStatusSeq?: number }
 
 // Order incarnation/revision only within one authorityId; restarts/machines/byte parsers are incomparable and use the timestamp fallback.
 // Decay against the stamping authority's clock or replica-local receipt, never cross-machine subtraction. Carry receipt across repeated snapshots.

@@ -1,19 +1,27 @@
-import { lstat, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { ensureCheckoutDeletable } from '../../../filesystem/undeletable-folder'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import {
   WorktreeStatusRefusal,
   assertRemovableSubmodules
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
@@ -72,14 +80,71 @@ export async function assertCompanionSubmodulesSafe(
   }
 }
 
-export async function assertCompanionMembersCleanForRemoval(args: {
+async function resolveThroughNearestReadableFolder(target: string): Promise<string> {
+  const parent = path.dirname(target)
+  if (parent === target) {
+    return target
+  }
+  const realParent = await realpath(parent).catch(() => resolveThroughNearestReadableFolder(parent))
+  return path.join(realParent, path.basename(target))
+}
+
+/** Git deletes a worktree inside an ignored folder of this checkout without a word, forced or not. */
+export async function assertNoWorktreeInsideCompanion({
+  checkoutPath,
+  displayName,
+  sourcePath
+}: TaskFolderMemberCheckout): Promise<void> {
+  const wslDistro = parseWslUncPath(sourcePath)?.distro
+  const root = await realpath(checkoutPath)
+  const worktrees = await listWorktreesStrict(sourcePath, {
+    ...(wslDistro ? { wslDistro } : {}),
+    includeCreatePreparations: true
+  })
+  for (const { path: nested } of worktrees) {
+    // Through a link the worktree can lie elsewhere, and then this delete does not touch it.
+    const location = await realpath(nested).catch(async (error: unknown) => {
+      const code = getErrorCode(error)
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return undefined
+      }
+      // One that cannot be read still counts by the folder it is in.
+      return resolveThroughNearestReadableFolder(nested)
+    })
+    if (location && isWorktreePathDescendant(location, root)) {
+      throw new CheckoutIdentityRefusal(
+        `Refusing to delete workspace because ${displayName} contains another registered worktree: ${nested}`
+      )
+    }
+  }
+}
+
+/** Call after the archive script, which may make protected folders deletable, and before terminals stop. */
+export async function ensureCompanionsDeletable(
+  meta: Pick<WorktreeMeta, 'taskFolderRoot' | 'taskFolderMembers'> | undefined,
+  anchorCheckoutPath = ''
+): Promise<void> {
+  if (!meta?.taskFolderRoot || !meta.taskFolderMembers) {
+    return
+  }
+  for (const { kind, checkoutPath } of meta.taskFolderMembers) {
+    if (kind === 'git' && !areWorktreePathsEqual(checkoutPath, anchorCheckoutPath)) {
+      await ensureCheckoutDeletable(checkoutPath)
+    }
+  }
+}
+
+export async function assertCompanionMembersCleanForRemoval(request: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
+  taskFolderRoot?: string
+  worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
-  /** A phone always forces, but its delete sheet never lists these repositories' changes. */
+  /** A phone's delete sheet never lists these repositories' changes, so only those stop it: all else goes as if forced. */
   checkForcedChanges?: boolean
 }): Promise<void> {
+  const args = { ...request, force: request.force || request.checkForcedChanges }
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
   assertTaskFolderMembersOnlineForRemoval(args.members)
   const normalizedAnchor = args.anchorCheckoutPath ? path.resolve(args.anchorCheckoutPath) : null
@@ -103,12 +168,16 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       }
       throw error
     }
+    const present = await pathExists(member.checkoutPath)
+    if (present) {
+      await assertNoWorktreeInsideCompanion(member)
+    }
     if (args.force && !args.checkForcedChanges) {
       continue
     }
-    if (!(await pathExists(member.checkoutPath))) {
+    if (!present) {
       // A forced delete of a missing checkout loses nothing.
-      if (!args.force) {
+      if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
         unreadableMembers.push(member.displayName)
       }
       continue

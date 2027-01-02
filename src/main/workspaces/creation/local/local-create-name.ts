@@ -8,6 +8,7 @@ import {
   isMatchingSelectedGitHubPr
 } from '../selected-review-branch'
 import {
+  allowsImplicitBranchReuse,
   findSelectedReview,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
@@ -17,7 +18,8 @@ import {
   getGeneratedWorktreeCreateCandidate,
   getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
-  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+  WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS,
+  type CompanionRepo
 } from '../worktree-create-candidates'
 import { exactNameTakenError } from '../worktree-create-exact-name'
 import { getRetiredNameRegistryForRepo } from '../../removal/retirement/worktree-name-retirement'
@@ -72,12 +74,14 @@ export async function resolveLocalCreateName(
   {
     username,
     branchSettings,
+    companions,
     base,
     reusedBranch,
     claimPath
   }: {
     username: string
     branchSettings: LocalWorktreeCreate['settings']
+    companions: readonly CompanionRepo[]
     base: LocalCreateBase
     reusedBranch: ReusedBranch | null
     /** Synchronous, so no other create can take the path between its check and its claim. */
@@ -113,7 +117,8 @@ export async function resolveLocalCreateName(
           repo.path,
           branchName,
           suffix - 1,
-          gitOptions
+          gitOptions,
+          companions
         )
       }
       const candidate = shouldRetireGeneratedName
@@ -164,8 +169,9 @@ export async function resolveLocalCreateName(
         baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
         exactName,
         preferExistingBranch: Boolean(args.branchNameOverride || adoptedBranch),
-        allowImplicitReuse: args.branchIntent !== 'create-new' && !exactName,
-        gitOptions
+        allowImplicitReuse: allowsImplicitBranchReuse(args),
+        gitOptions,
+        companions
       })
       branchName = resolvedBranch.branchName
       taken.conflict = resolvedBranch.conflict

@@ -1,6 +1,6 @@
 // Retiring ownership drops the handle needed to stop a PTY; declare exit evidence or an unverifiable reason.
 // check-unproven-pty-retirement-ratchet.mjs counts unproven retirements and missing evidence.
-export type PtyExitProofSource =
+type PtyExitProofSource =
   /** The owning provider emitted this incarnation's exit, or the legacy relay reported it. */
   | 'exit-observed'
   /** The owning provider's own inventory lacks it, or it answered "Session not found". */

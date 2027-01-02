@@ -1,22 +1,25 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   CONNECTOR_SOURCES,
   type ConnectorSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import { hashCanonical } from '../runtime/rpc/orchestration/mutations/orchestration-mutation-receipt'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 
-export type DeliveryReceiptDb = OrchestrationDb
+type DeliveryReceiptDb = OrchestrationDb
 
 const RecordedDelivery = lazyZodSchema(() =>
   z.discriminatedUnion('outcome', [
     z.object({
       outcome: z.literal('accepted'),
       inTurn: z.literal(true).optional(),
-      muted: z.literal(true).optional()
+      muted: z.literal(true).optional(),
+      answered: z.literal(true).optional(),
+      cleared: z.literal(true).optional(),
+      command: z.literal(true).optional()
     }),
     z.object({
       outcome: z.literal('unknown'),

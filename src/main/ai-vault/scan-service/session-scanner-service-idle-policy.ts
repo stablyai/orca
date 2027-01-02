@@ -5,7 +5,7 @@ import type { AiVaultSessionSearchInit } from './session-scanner-service-protoco
 
 const MAX_DEFERRED_INVALIDATIONS = 4_096
 
-export type AiVaultSessionSearchStateTransition =
+type AiVaultSessionSearchStateTransition =
   | 'ignored'
   | 'active'
   | 'settled-changed'

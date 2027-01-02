@@ -1,16 +1,17 @@
 import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
+import { toastFailedWorkspaceChange } from '../metadata/workspace-change-not-saved-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import {
   getActiveSidebarWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   getCyclicWorktreeLineageChildIds,
   isValidResolvedWorktreeLineageEdge
-} from '../../../../../../shared/worktree/lineage/resolved-worktree-lineage'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/worktree/lineage/resolved-worktree-lineage'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -100,7 +101,9 @@ export function createSetWorktreesPinnedAndReveal(
       }
       const workspaceScope = parseWorkspaceKey(worktreeId)
       if (workspaceScope?.type === 'folder') {
-        void get().updateWorktreeMeta(worktreeId, { isPinned }, { executionHostId })
+        void get()
+          .updateWorktreeMeta(worktreeId, { isPinned }, { executionHostId })
+          .then(toastFailedWorkspaceChange)
       } else {
         updates.push({
           worktreeId,

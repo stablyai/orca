@@ -59,6 +59,15 @@ export function useTerminalPaneTabDetachActions({
           void detachPaneToNewTab(sourcePaneId, { groupId, index }).catch((error) =>
             console.warn('[terminal-pane-detach] move failed', error)
           )
+        },
+        detachToOwnTab: async (groupId) => {
+          const detached = await detachPaneToNewTab(sourcePaneId, { groupId }).catch(() => null)
+          return (
+            useAppStore
+              .getState()
+              .unifiedTabsByWorktree[worktreeId]?.find((tab) => tab.entityId === detached?.tab.id)
+              ?.id ?? null
+          )
         }
       })
     },

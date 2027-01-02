@@ -44,7 +44,7 @@ export type LegacyProofCursor = {
   epoch?: string
   check?: true
 }
-export type LegacySourceSession = {
+type LegacySourceSession = {
   sessionId: string
   workspaceId: string
   epoch: string

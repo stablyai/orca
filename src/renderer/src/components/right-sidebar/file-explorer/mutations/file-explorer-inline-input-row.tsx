@@ -1,3 +1,4 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import React, { useCallback, useRef } from 'react'
 import { File } from 'lucide-react'
 import { FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -15,6 +16,7 @@ export type InlineInput = {
   depth: number
   existingName?: string
   existingPath?: string
+  existingIsDirectory?: boolean
   operationOwner?: TreeNode['operationOwner']
 }
 
@@ -99,7 +101,9 @@ export function InlineInputRow({
         }
         el.focus()
         if (inlineInput.type === 'rename' && inlineInput.existingName) {
-          const dotIndex = inlineInput.existingName.lastIndexOf('.')
+          const dotIndex = inlineInput.existingIsDirectory
+            ? -1
+            : inlineInput.existingName.lastIndexOf('.')
           if (dotIndex > 0) {
             el.setSelectionRange(0, dotIndex)
           } else {
@@ -113,7 +117,13 @@ export function InlineInputRow({
         }, 200)
       })
     },
-    [clearInlineInputTimers, imeEnter, inlineInput.existingName, inlineInput.type]
+    [
+      clearInlineInputTimers,
+      imeEnter,
+      inlineInput.existingIsDirectory,
+      inlineInput.existingName,
+      inlineInput.type
+    ]
   )
 
   const clearBlurTimeout = useCallback(() => {
@@ -177,16 +187,19 @@ export function InlineInputRow({
         onFocus={clearBlurTimeout}
         onBlur={(e) => {
           imeEnter.reset()
-          // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
-          if (!focusSettled.current) {
-            scheduleInputRefocus()
-            return
-          }
-          const value = e.currentTarget.value
-          blurTimeout.current = setTimeout(() => {
-            blurTimeout.current = null
-            submit(value)
-          }, 150)
+          const field = e.currentTarget
+          runOnFieldLeave(field, () => {
+            // Refocus only during menu-close grace; afterward commit on blur, since relatedTarget cannot distinguish Radix cleanup from row clicks.
+            if (!focusSettled.current) {
+              scheduleInputRefocus()
+              return
+            }
+            const { value } = field
+            blurTimeout.current = setTimeout(() => {
+              blurTimeout.current = null
+              submit(value)
+            }, 150)
+          })
         }}
       />
     </div>

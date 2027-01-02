@@ -1,12 +1,12 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   LiveTextRead,
   LiveTextReaders
 } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { isAppendOnlyLiveRow } from '../../journal-ingress/structured-agent-session-live-text-rows'
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
-import { endsAgentSessionTurn } from '../../../../../shared/agent-session/view/live-read/agent-session-text-append'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { endsAgentSessionTurn } from '#shared/agent-session/view/live-read/agent-session-text-append'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberLiveRow } from './agent-session-subscriber-live-text'
 
@@ -34,7 +34,7 @@ export type SubscriberLiveTextSource = readonly AgentJournalRenderItem[] | LiveT
 export const shownViewer = (subscriber: Subscriber): boolean => subscriber.liveTextShown === true
 
 /** A session's subscribers as each window fans out to them: shown viewers apart from the rest. */
-export type LiveTextFanOut = {
+type LiveTextFanOut = {
   readers: LiveTextReaders | null
   groups: readonly LiveTextFanOutGroup[]
 }
@@ -248,7 +248,7 @@ export class LiveTextViewerShows {
 
 /** Whether an empty publication would let go of anything this reader was sent: a row awaiting
  *  its base is kept until its save, so a reader holding only those has nothing to deliver. */
-export function letsGoOfLiveRows(subscriber: Subscriber): boolean {
+function letsGoOfLiveRows(subscriber: Subscriber): boolean {
   for (const itemId of subscriber.liveSent?.keys() ?? []) {
     if (subscriber.holdsTextBase?.(itemId) !== false) {
       return true

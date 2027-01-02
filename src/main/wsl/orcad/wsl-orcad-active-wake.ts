@@ -1,7 +1,7 @@
 import { OrcadActiveReadinessError } from '../../managed-server/activation/orcad-active-readiness'
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 import { wakeAlreadyActiveOrcad } from '../../managed-server/lifecycle/orcad-already-active-wake'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { WslDistroNotRunningError } from './connection/wsl-orcad-connection-errors'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 
 /** Probes a slot this connect did not start itself, starting it first if it stopped. */

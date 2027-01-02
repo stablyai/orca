@@ -1,10 +1,7 @@
 import { defineMethod } from '../../core'
 import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import { assertRpcClipboardTextWriteWithinLimit } from '../../clipboard/rpc-clipboard-text-validation'
-import {
-  BrowserTarget,
-  ExpectUrlBrowserTarget
-} from '../../../../../shared/rpc-contract/rpc-param-primitives'
+import { BrowserTarget, ExpectUrlBrowserTarget } from '#shared/rpc-contract/rpc-param-primitives'
 import {
   ClipboardWrite,
   CookieDelete,
@@ -24,17 +21,14 @@ import {
   StorageKey,
   StorageKeyValue,
   Viewport
-} from '../../../../../shared/rpc-contract/browser/browser-params'
-import {
-  DropFiles,
-  MouseClick
-} from '../../../../../shared/rpc-contract/browser/browser-extras-params'
+} from '#shared/rpc-contract/browser/browser-params'
+import { DropFiles, MouseClick } from '#shared/rpc-contract/browser/browser-extras-params'
 import {
   AudioMuted,
   PageZoom,
   SiteColorScheme,
   SiteFitWidth
-} from '../../../../../shared/rpc-contract/browser/browser-core-params'
+} from '#shared/rpc-contract/browser/browser-core-params'
 
 export const BROWSER_EXTRA_METHODS = [
   defineMethod({

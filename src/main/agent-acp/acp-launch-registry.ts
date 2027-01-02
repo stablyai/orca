@@ -33,6 +33,7 @@ import {
   deliverOpenCodeInstructions
 } from '../acp/launch/acp-instructions'
 
+import { isGrokOfflineModelList } from '../grok/grok-offline-model-list'
 import { GROK_SESSION_HISTORY } from '../grok/grok-session-history'
 import { resolveGrokHomeDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { GROK_TRANSCRIPT_IMPORT } from '../grok/grok-transcript-import'
@@ -62,6 +63,7 @@ import { CODEBUDDY_LAUNCH_SPEC } from '../codebuddy/codebuddy-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { customAcpLaunchSpecFor } from '../acp/launch/custom-acp-launch-registry'
 import {
   OPENCODE_MINIMUM_VERSIONS,
   OPENCODE2_MINIMUM_VERSIONS
@@ -76,7 +78,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
     ...pluginDirs.flatMap((dir) => ['--plugin-dir', dir]),
     'stdio'
   ],
-  env: {},
+  env: { GROK_DISABLE_AUTOUPDATER: '1' },
   dialect: GROK_ACP_DIALECT,
   historyCatchUp: 'prompt-id',
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
@@ -96,6 +98,7 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   modelDiscovery: {
     kind: 'initialize',
     read: readGrokModelCatalog,
+    isOfflineFallback: isGrokOfflineModelList,
     listingNamesConfiguredModel: true
   },
   // Without a working sign-in (e.g. a stale token) grok lists only Auto; signing in rewrites auth.json.
@@ -153,7 +156,9 @@ const OPENCODE_LAUNCH_SPEC = openCodeLaunchSpec({
   modelDiscovery: {
     kind: 'command',
     args: OPENCODE_MODEL_LISTING_ARGS,
-    parse: parseOpenCodeModelListing,
+    // 1.x starts its terminal on a model but takes no level with it.
+    parse: (stdout) =>
+      parseOpenCodeModelListing(stdout).map((model) => ({ ...model, terminalIgnoresEffort: true })),
     listingNamesConfiguredModel: false,
     // 2.x and later reject `--verbose`, and their listings omit providers that report after startup.
     supportsVersion: (version) => compareAppVersions(version, '2.0.0') < 0,
@@ -244,8 +249,12 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
 ]
 
 export function acpLaunchSpecFor(agent: string): AcpLaunchSpec | null {
-  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? null
+  return ACP_LAUNCH_SPECS.find((spec) => spec.agent === agent) ?? customAcpLaunchSpecFor(agent)
 }
+
+/** Whether its chats' commands all run in one process, with one environment. */
+export const sharesToolProcess = (agent: string): boolean =>
+  acpLaunchSpecFor(agent)?.sharedToolProcess !== undefined
 
 /** True when the CLI meets the agent's launch floor and failed only Auto's higher version gate. */
 export function acpAutoVersionFallbackAllowed(

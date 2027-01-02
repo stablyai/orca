@@ -6,7 +6,7 @@ import {
   isMarkdownPreviewFindShortcut,
   isMarkdownPreviewReplaceShortcut
 } from '../../markdown-preview/search/markdown-preview-search'
-import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '../../../../../../shared/text-search/text-match-ranges'
+import { isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge } from '#shared/text-search/text-match-ranges'
 import {
   createRichMarkdownSearchPlugin,
   findRichMarkdownSearchMatches,
@@ -293,9 +293,12 @@ export function useRichMarkdownSearch({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note, bubble, or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         isSearchOpen &&
+        !(target instanceof HTMLTextAreaElement) &&
         (targetInsideEditor || target === searchInputRef.current)
       ) {
         event.preventDefault()

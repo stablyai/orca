@@ -1,7 +1,7 @@
 import type { AppState } from '../../types'
-import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
-import { hostedReviewInfoFromGitHubPRInfo } from '../../../../../shared/source-control/hosted-review/hosted-review-github'
+import type { RuntimeFocusSettings } from '#shared/github/cache/github-cache-key'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { hostedReviewInfoFromGitHubPRInfo } from '#shared/source-control/hosted-review/hosted-review-github'
 import {
   getHostedReviewCacheKey,
   linkedReviewHintKey
@@ -34,7 +34,7 @@ export function githubHostedReviewFallbackPRNumber(
   return hostedReview?.provider === 'github' ? hostedReview.number : null
 }
 
-export function shouldClearHostedReviewForNoGitHubPR(
+function shouldClearHostedReviewForNoGitHubPR(
   entry: AppState['hostedReviewCache'][string] | undefined
 ): boolean {
   // Why: a GitHub-only miss must not suppress GitLab/other hosted-review discovery via provider-neutral branch misses.
@@ -47,7 +47,7 @@ export function shouldClearHostedReviewForNoGitHubPR(
   return entry.data === null && isGitHubLinkedReviewHintKey(entry.linkedReviewHintKey)
 }
 
-export function isGitHubLinkedReviewHintKey(hintKey: string | undefined): boolean {
+function isGitHubLinkedReviewHintKey(hintKey: string | undefined): boolean {
   return hintKey?.split('|').some((key) => key.startsWith('github:')) ?? false
 }
 
@@ -61,7 +61,7 @@ export function prLookupHintKey(
   return fallbackPRNumber !== null ? `fallback:${fallbackPRNumber}` : ''
 }
 
-export function linkedReviewHintKeyForNoGitHubPR(
+function linkedReviewHintKeyForNoGitHubPR(
   entry: AppState['hostedReviewCache'][string] | undefined
 ): string | undefined {
   if (entry?.data?.provider === 'github') {

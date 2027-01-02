@@ -30,12 +30,12 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
   ]
 }
 
-export type GitUpstreamStatusExecutionIdentity =
+type GitUpstreamStatusExecutionIdentity =
   | { kind: 'native' }
   | { kind: 'wsl'; distro: string }
   | { kind: 'ssh-provider' }
 
-export class GitUpstreamStatusReadOwner {
+class GitUpstreamStatusReadOwner {
   private readonly inFlightReads = new InFlightPromiseDedupe<GitUpstreamStatus>()
 
   read(

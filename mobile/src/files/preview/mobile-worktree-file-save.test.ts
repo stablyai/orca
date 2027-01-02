@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Buffer } from 'node:buffer'
-import { getWrittenContentDiskSignature } from '../../../../src/shared/file-write/disk-baseline-signature'
-import { STAGED_FILE_SAVE_METHODS } from '../../../../src/shared/file-write/staged-file-save'
+import { getWrittenContentDiskSignature } from '#shared/file-write/disk-baseline-signature'
+import { STAGED_FILE_SAVE_METHODS } from '#shared/file-write/staged-file-save'
 import {
   FileSaveChunk,
   FileSaveCommit
-} from '../../../../src/shared/rpc-contract/filesystem/files-staged-save-params'
+} from '#shared/rpc-contract/filesystem/files-staged-save-params'
 import {
   createFakeBridgePortPair,
   disposeBridgePortPair

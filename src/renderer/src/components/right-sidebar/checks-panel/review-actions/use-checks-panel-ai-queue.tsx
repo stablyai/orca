@@ -1,5 +1,5 @@
 import { useSavedSourceControlActionStart } from '../../source-control/ai/use-saved-source-control-action-start'
-import { captureSourceControlActionSelection } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { captureSourceControlActionSelection } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
   checksPanelReviewStableKey,
   clearPendingPRCommentAiAck,
@@ -9,14 +9,14 @@ import {
 import type { ChecksAgentComposerState } from '../panel/panel-state-types'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
-import { buildResolvePullRequestConflictsPrompt } from '../../../../../../shared/source-control/recovery/source-control-conflict-prompts'
+import { buildResolvePullRequestConflictsPrompt } from '#shared/source-control/recovery/source-control-conflict-prompts'
 import {
   buildPRCommentsResolutionPrompt,
   isResolvablePRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
-import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -53,22 +53,24 @@ export function useChecksPanelAiQueue({
   const { sourceControlAiActionsVisible } = eligibility
   const { stateRequestKey } = activeRead
   const { commentResolutionBlockedReason } = commentResolution
-  const savedStart = useSavedSourceControlActionStart()
-  const openOrStart = (composer: ChecksAgentComposerState): void => {
-    void savedStart.start(() => {
+  const conflictStart = useSavedSourceControlActionStart()
+  const commentStart = useSavedSourceControlActionStart()
+  const openOrStart = (
+    starter: ReturnType<typeof useSavedSourceControlActionStart>,
+    composer: ChecksAgentComposerState
+  ): void => {
+    void starter.start(() => {
       const selection = captureSourceControlActionSelection({
         settings: workspace.settings,
         repo,
         actionId: composer.actionId
       })
       const resolution = composer.commentResolution
-      pendingCommentResolutionRef.current = resolution ?? null
-      claimedCommentResolutionRef.current = null
-      commentResolutionLaunchAcceptedRef.current = false
       if (resolution) {
+        pendingCommentResolutionRef.current = resolution
+        claimedCommentResolutionRef.current = null
+        commentResolutionLaunchAcceptedRef.current = false
         setPendingPRCommentAiAck(resolution)
-      } else {
-        clearPendingPRCommentAiAck()
       }
       const callbacks = resolution
         ? acknowledgement.commentLaunchCallbacks(resolution)
@@ -105,7 +107,8 @@ export function useChecksPanelAiQueue({
             checksPanelReviewStableKey(readTracking.asyncResultKeyRef.current) ===
             checksPanelReviewStableKey(stateRequestKey)
           ) {
-            setAgentComposerState({ ...composer, launchContext })
+            // Both launches can fall back at once; the dialog fixes its selection on mount, so never swap an open one.
+            setAgentComposerState((open) => open ?? { ...composer, launchContext })
           } else if (resolution) {
             if (pendingCommentResolutionRef.current === resolution) {
               pendingCommentResolutionRef.current = null
@@ -122,7 +125,7 @@ export function useChecksPanelAiQueue({
       return
     }
     const conflictFiles = activeConflictReview.conflictSummary?.files ?? []
-    openOrStart({
+    openOrStart(conflictStart, {
       actionId: 'resolveConflicts',
       title: t(
         'auto.components.right.sidebar.ChecksPanel.4ede779461',
@@ -236,7 +239,7 @@ export function useChecksPanelAiQueue({
       githubResolveTarget,
       gitlabTarget
     }
-    openOrStart({
+    openOrStart(commentStart, {
       actionId: 'resolveComments',
       title: t(
         'auto.components.right.sidebar.ChecksPanel.d00ebdc402',
@@ -270,13 +273,13 @@ export function useChecksPanelAiQueue({
   return {
     handleResolveConflictsWithAI,
     handleResolveCommentsWithAI,
-    resolveCommentsWithAIDisabledReason: savedStart.isStarting
+    resolveCommentsWithAIDisabledReason: commentStart.isStarting
       ? t(
           'auto.components.right.sidebar.checks.panel.content.commentLaunchStillFinishing',
           'Still finishing the previous comment launch.'
         )
       : commentResolutionBlockedReason,
-    isResolvingConflictsWithAI: savedStart.isStarting
+    isResolvingConflictsWithAI: conflictStart.isStarting
   }
 }
 

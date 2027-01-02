@@ -8,19 +8,21 @@ import type { AutomationRunFailureCodeFields } from '../../../shared/automations
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
+import type { AutomationClaudeChatTurn } from '#shared/backend/backend-service-constants'
 
 export type AutomationRunCompletionObservation = {
   status: 'completed' | 'dispatch_failed'
   blockedReason?: string
   outputSnapshot?: AutomationRunOutputSnapshot | null
   error?: string | null
+  claudeChatTurn?: AutomationClaudeChatTurn
 } & AutomationRunFailureCodeFields
 
 export type AutomationRunTerminalObserver = {
   /** Only an accepted failure may notify the owner. */
   onBlocked?: (run: AutomationRun, blockedReason: string, error: string) => void
   /** Null also covers terminals that have not reattached yet. */
-  resolveRunTerminal: (run: AutomationRun) => string | null
+  resolveRunTerminal: (run: AutomationRun, resuming?: boolean) => string | null
   observeCompletion: (
     handle: string,
     options: { signal: AbortSignal; run?: AutomationRun }
@@ -43,39 +45,61 @@ function describeObservationError(error: unknown): string {
   return 'Orca stopped watching this run before it reported completion.'
 }
 
+export type ObservedAutomationDispatchResult = AutomationDispatchResult &
+  Pick<AutomationRunCompletionObservation, 'claudeChatTurn'>
+
 type MarkWatchedDispatchResult = (
-  result: AutomationDispatchResult,
+  result: ObservedAutomationDispatchResult,
   onAccepted?: OnRunAccepted
 ) => Promise<unknown>
 
 export class AutomationRunCompletionWatcher {
   private readonly observer: AutomationRunTerminalObserver
-  private readonly readRun: (automationId: string, runId: string) => AutomationRun | null
+  private readonly getRunsSnapshot: () => readonly AutomationRun[]
+  private readonly activeBySnapshot = new WeakMap<
+    readonly AutomationRun[],
+    Map<string, AutomationRun>
+  >()
   private readonly markDispatchResult: MarkWatchedDispatchResult
   private readonly watching = new Map<string, AbortController>()
   private readonly isHostQuitting: () => boolean
+  private readonly pendingQuitResume?: () => Promise<void> | undefined
   private readonly reconciler: RetainedRunReconciler
   private disposed = false
 
   constructor(opts: {
     observer: AutomationRunTerminalObserver
-    readRun: (automationId: string, runId: string) => AutomationRun | null
+    getRunsSnapshot: () => readonly AutomationRun[]
     markDispatchResult: MarkWatchedDispatchResult
     /** True once a quit or update restart is under way, before will-quit disposes us. */
     isHostQuitting?: () => boolean
+    pendingQuitResume?: () => Promise<void> | undefined
   }) {
     this.observer = opts.observer
-    this.readRun = opts.readRun
+    this.getRunsSnapshot = opts.getRunsSnapshot
     this.markDispatchResult = opts.markDispatchResult
     this.isHostQuitting = opts.isHostQuitting ?? (() => false)
+    this.pendingQuitResume = opts.pendingQuitResume
     this.reconciler = new RetainedRunReconciler({
       attach: (run) => this.attachRetainedRun(run),
-      stillRetained: (run) => {
-        const current = this.readRun(run.automationId, run.id)
-        return Boolean(current && !isFinalAutomationRunStatus(current.status))
-      },
+      activeRuns: () => this.activeRuns(),
       strand: (run) => this.strand(run)
     })
+  }
+
+  private activeRuns(): ReadonlyMap<string, AutomationRun> {
+    const runs = this.getRunsSnapshot()
+    let active = this.activeBySnapshot.get(runs)
+    if (!active) {
+      active = new Map()
+      for (const run of runs) {
+        if (!isFinalAutomationRunStatus(run.status)) {
+          active.set(run.id, run)
+        }
+      }
+      this.activeBySnapshot.set(runs, active)
+    }
+    return active
   }
 
   private strand(run: AutomationRun): void {
@@ -135,15 +159,38 @@ export class AutomationRunCompletionWatcher {
         run
       })
     } catch (error) {
-      // Electron emits the last window's 'closed', then window-all-closed -> before-quit in the same task; yield so that quit lands, then leave the run to startup.
+      // Last-window close can start a quit later in this same task.
       await yieldToEventLoop()
-      if (controller.signal.aborted || this.isHostQuitting()) {
+      let resumed = false
+      while (!controller.signal.aborted && this.isHostQuitting()) {
+        const resume = this.pendingQuitResume?.()
+        if (!resume) {
+          return
+        }
+        await resume
+        resumed = true
+      }
+      if (controller.signal.aborted) {
         return
+      }
+      if (resumed) {
+        const current = this.activeRuns().get(run.id)
+        if (!current) {
+          return
+        }
+        const nextHandle = this.observer.resolveRunTerminal(current, true)
+        if (nextHandle) {
+          this.startWatch(current, nextHandle)
+          return
+        }
       }
       observation = { status: 'dispatch_failed', error: describeObservationError(error) }
     }
     try {
-      await this.finalize(run, observation)
+      const current = this.activeRuns().get(run.id)
+      if (current) {
+        await this.finalize(current, observation)
+      }
     } catch (error) {
       console.error('[automations] failed to persist watched run completion:', error)
     }
@@ -181,16 +228,11 @@ export class AutomationRunCompletionWatcher {
   }
 
   private async finalize(
-    run: AutomationRun,
+    current: AutomationRun,
     observation: AutomationRunCompletionObservation
   ): Promise<void> {
-    // Preserve a final result already recorded.
-    const current = this.readRun(run.automationId, run.id)
-    if (!current || isFinalAutomationRunStatus(current.status)) {
-      return
-    }
-    const result: AutomationDispatchResult = {
-      runId: run.id,
+    const result = {
+      runId: current.id,
       status: observation.status,
       workspaceId: current.workspaceId,
       sessionKind: current.sessionKind,
@@ -202,8 +244,9 @@ export class AutomationRunCompletionWatcher {
       error: observation.error ?? null,
       errorCode: observation.errorCode ?? null,
       errorParams: observation.errorParams ?? null,
-      providerDetail: observation.providerDetail ?? null
-    }
+      providerDetail: observation.providerDetail ?? null,
+      ...(observation.claudeChatTurn ? { claudeChatTurn: observation.claudeChatTurn } : {})
+    } satisfies ObservedAutomationDispatchResult
     await this.markDispatchResult(result, (accepted) => {
       if (
         observation.blockedReason &&

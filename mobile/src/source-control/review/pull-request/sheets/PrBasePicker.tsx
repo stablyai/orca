@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { searchMobilePrBaseRefs } from '../../creation/mobile-pr-create-draft'
+import { MobileLoadErrorState } from '../../../../components/feedback/MobileStateView'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileSearchField } from '../../../../components/controls/MobileSearchField'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prSheetStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { hostedReviewBaseLabel } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
+import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 // The Create PR sheet's base picker: desktop's ref search, as branch names.
 export function PrBasePicker({
@@ -27,44 +28,61 @@ export function PrBasePicker({
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [answeredQuery, setAnsweredQuery] = useState('')
+  const [failed, setFailed] = useState<{ error: unknown; retrying?: boolean } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const retriedAttemptRef = useRef(0)
 
   useEffect(() => {
+    const isRetry = attempt !== retriedAttemptRef.current
+    retriedAttemptRef.current = attempt
     const trimmed = query.trim()
     if (!client || !trimmed) {
       setResults(null)
+      setFailed(null)
       return
     }
     let stale = false
-    // Same debounce as desktop's base search.
-    const timer = setTimeout(() => {
+    // The failure stays until an answer, so the sheet doesn't jump or show the current base as one.
+    setFailed((failure) => failure && { ...failure, retrying: true })
+    const run = () => {
       void searchMobilePrBaseRefs(client, worktreeId, trimmed)
         .then((refs) => {
           if (!stale) {
             setResults(refs)
-            setFailed(false)
+            setAnsweredQuery(trimmed)
+            setFailed(null)
           }
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           if (!stale) {
-            setResults([])
-            setFailed(true)
+            setResults(null)
+            setFailed({ error })
           }
         })
-    }, 200)
+    }
+    if (isRetry) {
+      run()
+      return () => {
+        stale = true
+      }
+    }
+    // Same debounce as desktop's base search.
+    const timer = setTimeout(run, 200)
     return () => {
       stale = true
       clearTimeout(timer)
     }
-  }, [client, query, worktreeId])
+  }, [attempt, client, query, worktreeId])
 
   const options = results ?? (current ? [current] : null)
+  const searching = answeredQuery !== query.trim()
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
       <SheetHeader
         title={t('pullRequest.createSheet.base', 'Base')}
-        leading={{ label: t('common.back', 'Back'), onPress: onBack }}
+        leading={{ label: t('common.back', 'Back'), takesBack: true, onPress: onBack }}
       />
       <View style={sheetStyles.body}>
         <MobileSearchField
@@ -74,11 +92,21 @@ export function PrBasePicker({
           autoFocus
         />
         {failed ? (
-          <Text style={sheetStyles.error}>
-            {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
-          </Text>
+          <MobileLoadErrorState
+            title={t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
+            error={failed.error}
+            action={{
+              label: t('common.retry', 'Retry'),
+              disabled: failed.retrying,
+              onPress: () => setAttempt((count) => count + 1)
+            }}
+          />
         ) : !options ? null : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
+          // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
+          <Text
+            style={[sheetStyles.note, searching && sheetStyles.noteHidden]}
+            aria-hidden={searching}
+          >
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>
         ) : (

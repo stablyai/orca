@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import type { BunAotRolloutPolicy } from '#shared/runtime/bun-aot-rollout-policy'
 import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { unrefTimer } from '#shared/timers/unref-timer'
@@ -17,6 +18,7 @@ import {
 import type { createBunAotRuntimeLifecycleController } from './bun-aot-runtime-lifecycle'
 import type { BunAotRuntimeManager } from './bun-aot-runtime-manager'
 import { reportStagedBunAotHelperTrips } from './bun-aot-staged-rollout'
+import { deliverDaemonJitNow } from './daemon-jit-delivery'
 
 type LifecycleController = ReturnType<typeof createBunAotRuntimeLifecycleController>
 
@@ -52,7 +54,7 @@ function ensureFailureMarkerChecked(
 }
 
 /** Lazily checks a per-version failure marker when live rollout flips on mid-session after a zero-I/O boot. */
-export function verifyFailureMarkerBeforeLiveEnable(options: {
+function verifyFailureMarkerBeforeLiveEnable(options: {
   state: EarlyBunAotSafetyState
   userDataPath: string
   appVersion: string
@@ -208,6 +210,9 @@ export function startBunAotBootHousekeeping(options: {
   }
 }
 
+/** A restart right after opting in must see that choice before it asks for the file. */
+let pendingOptIn: Promise<void> = Promise.resolve()
+
 export function bindBunAotSettingsAndManagerSync(options: {
   store: Store
   state: EarlyBunAotSafetyState
@@ -216,6 +221,7 @@ export function bindBunAotSettingsAndManagerSync(options: {
   policyChannel: ReleaseAssetPolicyChannel | undefined
   isEnabled: () => boolean
   isExplicitOptOut: () => boolean
+  onOptedIn: () => Promise<void>
   hydrateCachedPolicy: () => Promise<void>
   syncMarker: (knownBinaryPresent?: boolean) => Promise<void>
 }): () => void {
@@ -228,10 +234,13 @@ export function bindBunAotSettingsAndManagerSync(options: {
         lifecycle.resetCircuitBreaker()
         // Queue the durable clear immediately so it orders before any later failure write.
         const clearPromise = manager.clearFailureCircuitBreaker()
-        void Promise.allSettled([clearPromise, options.hydrateCachedPolicy()]).finally(() => {
-          void options.syncMarker()
-          manager.notifyRolloutStateChanged()
-        })
+        pendingOptIn = Promise.allSettled([clearPromise, options.hydrateCachedPolicy()])
+          .then(() => {
+            void options.syncMarker()
+            manager.notifyRolloutStateChanged()
+            return options.onOptedIn()
+          })
+          .catch(() => {})
         return
       }
       if (!options.isEnabled()) {
@@ -258,6 +267,9 @@ export function bindBunAotSettingsAndManagerSync(options: {
     unsubscribeManager()
   }
 }
+
+/** Past this a restart goes ahead, and the terminal daemon changes runtime at a later one. */
+const DAEMON_JIT_WAIT_MS = 45_000
 
 export function createBunAotIpcActions(options: {
   state: EarlyBunAotSafetyState & {
@@ -296,7 +308,16 @@ export function createBunAotIpcActions(options: {
       ) {
         return manager.getStatus()
       }
-      return manager.install({ clearCircuitBreaker: true })
+      const status = await manager.install({ clearCircuitBreaker: true })
+      if (status.state === 'ready') {
+        const waited = new AbortController()
+        await Promise.race([
+          pendingOptIn.then(deliverDaemonJitNow),
+          delay(DAEMON_JIT_WAIT_MS, undefined, { signal: waited.signal }).catch(() => {})
+        ])
+        waited.abort()
+      }
+      return status
     },
     cancel: () => {
       state.installCancelEpoch += 1

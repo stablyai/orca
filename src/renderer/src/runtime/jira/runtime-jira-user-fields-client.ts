@@ -1,13 +1,9 @@
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  JiraCreateIssueArgs,
-  JiraCreateIssueResult,
-  JiraUser
-} from '../../../../shared/jira/jira-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraCreateIssueArgs, JiraCreateIssueResult, JiraUser } from '#shared/jira/jira-types'
 import {
   JIRA_USER_FIELDS_RUNTIME_CAPABILITY,
   JIRA_USER_FIELDS_UPDATE_REQUIRED_MESSAGE
-} from '../../../../shared/jira/jira-detail-capabilities'
+} from '#shared/jira/jira-detail-capabilities'
 import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability

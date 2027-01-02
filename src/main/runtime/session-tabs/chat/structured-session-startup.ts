@@ -5,11 +5,13 @@ import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-se
 import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStoreStartupOpen } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 
-export type StructuredSessionStartupHost = {
+type StructuredSessionStartupHost = {
   ensureSessionHost: Parameters<typeof ensureStructuredAgentSessionHostAfterStartupOpen>[1]
   refreshPtyRecords(): Promise<unknown>
   continueAfterRestoration(restoration: Promise<void>): Promise<void>
   restoreTabs(): Promise<void>
+  /** A bot's move that a stop cut goes on with the chat host, also where no chat was ever saved. */
+  hasCutBotMove?(): boolean
 }
 
 /** Brings saved chats back once per run: their records at startup, then their tabs for whoever asks first. */
@@ -72,13 +74,15 @@ export class StructuredSessionStartup {
   private async prepareOnce(): Promise<void> {
     const startup = this.startupOpen
     this.startupOpen = undefined
-    if (!startup && !this.hasSavedRecords()) {
+    const hasCutMove = this.host.hasCutBotMove?.() === true
+    if (!startup && !hasCutMove && !this.hasSavedRecords()) {
       return
     }
+    const opened = startup?.opened.then((hasRecords) => hasRecords || hasCutMove)
     // Load durable agent records before reconciling daemon inventory; refused hosts block only structured requests, not app startup.
     // This startup's refused open is its answer; a later chat request retries the install.
     const restored = await ensureStructuredAgentSessionHostUnlessRefused(() =>
-      ensureStructuredAgentSessionHostAfterStartupOpen(startup?.opened, (request) =>
+      ensureStructuredAgentSessionHostAfterStartupOpen(opened, (request) =>
         this.host.ensureSessionHost(request)
       )
     )

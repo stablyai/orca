@@ -4,14 +4,14 @@ import { CircleAlert, ShieldAlert } from 'lucide-react-native'
 import type {
   BrowserCertificateFailure,
   BrowserLoadError
-} from '../../../../src/shared/browser/workspaces/browser-workspace-types'
-import { isChromiumCertificateErrorCode } from '../../../../src/shared/browser/certificate-trust/browser-certificate-errors'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import { isChromiumCertificateErrorCode } from '#shared/browser/certificate-trust/browser-certificate-errors'
 import {
   browserCertificateFailureReason,
   browserCertificatePresentationLoadError,
   browserCertificateProceedFailureKind,
   matchBrowserCertificateFailure
-} from '../../../../src/shared/browser/certificate-trust/browser-certificate-failure-match'
+} from '#shared/browser/certificate-trust/browser-certificate-failure-match'
 import type { MobileCertificateProceedFailure } from '../certificate/mobile-browser-certificate-proceed'
 import {
   BROWSER_LOAD_FAILURE_COPY,
@@ -19,7 +19,7 @@ import {
   formatBrowserLoadFailureText,
   isBrowserNetworkLoadFailure,
   type BrowserLoadFailureCopyId
-} from '../../../../src/shared/browser/navigation/browser-load-failure'
+} from '#shared/browser/navigation/browser-load-failure'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -29,7 +29,7 @@ type CertificateProceedState =
   | { challengeId: string; state: 'submitting' }
   | { challengeId: string; state: 'failed'; reason: MobileCertificateProceedFailure }
 
-export type MobileBrowserLoadFailureState = {
+type MobileBrowserLoadFailureState = {
   title: string
   message: string | null
   errorName: string | null
@@ -151,7 +151,11 @@ export function MobileBrowserLoadFailure({
         bottomInset={0}
       />
       {failure.connecting ? (
-        <MobileStateView loading title={t('browser.loadFailure.connecting', 'Connecting…')} />
+        <MobileStateView
+          loading
+          onRetry={retryDisabled ? null : onRetry}
+          title={t('browser.loadFailure.connecting', 'Connecting…')}
+        />
       ) : (
         <MobileStateView
           icon={failure.certificate ? ShieldAlert : CircleAlert}

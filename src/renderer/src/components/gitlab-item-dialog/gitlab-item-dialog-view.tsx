@@ -16,7 +16,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import type { GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import { normalizeGitLabLabels, StateBadge } from './gitlab-item-dialog-parts'
 import { GitLabConversationTab } from './gitlab-conversation-tab'
 import { GitLabDescriptionTab } from './gitlab-description-tab'
@@ -80,6 +80,17 @@ export function GitLabItemDialogView({
         showCloseButton={false}
         className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl"
         onInteractOutside={preventOutsideDismissWhenDirty(detailsEditing.hasUnsavedChanges)}
+        onEscapeKeyDown={(event) => {
+          // Radix sees Escape before the inline details form, so leave it to cancel the edit.
+          // A save disables the fields, which drops focus to the page.
+          if (
+            state.detailsSaving ||
+            (event.target instanceof Element &&
+              event.target.closest('[data-gitlab-details-editor]'))
+          ) {
+            event.preventDefault()
+          }
+        }}
       >
         <VisuallyHidden.Root>
           <SheetTitle>
@@ -272,7 +283,11 @@ export function GitLabItemDialogView({
                         ) : null
                       }
                     >
-                      <Button variant="outline" size="sm" onClick={() => onCreateWorkspace(item)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onCreateWorkspace({ ...item, title: visibleTitle })}
+                      >
                         {t('auto.components.GitLabItemDialog.131865e231', 'Create workspace')}
                       </Button>
                     </TaskStartSplit>

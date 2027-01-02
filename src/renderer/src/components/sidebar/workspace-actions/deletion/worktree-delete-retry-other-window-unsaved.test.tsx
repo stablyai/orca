@@ -2,11 +2,11 @@
 import type React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useAppStore } from '@/store'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { workspaceIdentityOf } from '../../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../../shared/window-ownership/window-ownership-contracts'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 
 const sonner = vi.hoisted(() => {
@@ -82,7 +82,10 @@ function prepare(tabs: OtherWindowTabOverview[] | Promise<OtherWindowTabOverview
 
 it('refuses a toast Force Delete retry while another window holds unsaved text in the workspace', async () => {
   const removeWorktree = prepare([TAB])
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'web-feature')
+  await runWorktreeDeleteWithToast(
+    { id: ID, executionHostId: 'local', checkoutId: null },
+    'web-feature'
+  )
   render(<>{sonner.shown.description}</>)
   expect(removeWorktree).toHaveBeenCalledTimes(1)
 
@@ -95,7 +98,10 @@ it('refuses a toast Force Delete retry while another window holds unsaved text i
 
 it('still retries when the other window has no unsaved text in the workspace', async () => {
   const removeWorktree = prepare([{ ...TAB, isDirty: false }])
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'web-feature')
+  await runWorktreeDeleteWithToast(
+    { id: ID, executionHostId: 'local', checkoutId: null },
+    'web-feature'
+  )
   render(<>{sonner.shown.description}</>)
 
   act(() => fireEvent.click(screen.getByRole('button', { name: 'Force Delete' })))
@@ -105,7 +111,10 @@ it('still retries when the other window has no unsaved text in the workspace', a
 it('never deletes a replacement that took the path while the other windows were asked', async () => {
   const lookup = Promise.withResolvers<OtherWindowTabOverview[]>()
   const removeWorktree = prepare(lookup.promise)
-  await runWorktreeDeleteWithToast({ id: ID, executionHostId: 'local' }, 'web-feature')
+  await runWorktreeDeleteWithToast(
+    { id: ID, executionHostId: 'local', checkoutId: null },
+    'web-feature'
+  )
   render(<>{sonner.shown.description}</>)
 
   fireEvent.click(screen.getByRole('button', { name: 'Force Delete' }))

@@ -1,9 +1,9 @@
 // The RFC 5322 message a Gmail draft carries: plain-text body, optional attachments, and the
 // threading headers that keep a reply in its conversation. Gmail fills in From and Date.
 import { randomBytes } from 'node:crypto'
-import { filePreviewForPath } from '../../shared/file-preview/file-preview-kind'
-import { mailboxAddress, withoutAddressComments } from '../../shared/google/email-address-list'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { mailboxAddress, withoutAddressComments } from '#shared/google/email-address-list'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { GoogleToolError } from './google-api-client'
 
 export type MimeAttachment = { name: string; type?: string; data: Buffer }
@@ -145,6 +145,49 @@ function foldHeader(header: string): string {
     width += size
   }
   return result
+}
+
+/** Replaces only the outer headers that change; every other byte stays as Gmail gave it.
+ * `savedBcc` is written back when the raw message leaves Bcc out. */
+export function reviseMimeHeaders(
+  raw: string,
+  draft: Pick<MimeDraft, 'to' | 'cc' | 'bcc'> & { subject?: string },
+  savedBcc: string[]
+): Buffer {
+  const message = Buffer.from(raw, 'base64url')
+  // Latin-1 maps each byte to one character, so offsets and retained headers stay exact.
+  const text = message.toString('latin1')
+  const headerEnd = /(?:^|\n)(?=\r?\n)/.exec(text)
+  if (!headerEnd) {
+    throw new GoogleToolError('Google answered in a shape Orca does not understand.')
+  }
+  const bodyStart = headerEnd.index + headerEnd[0].length
+  const newline = text[bodyStart] === '\r' ? '\r\n' : '\n'
+  const fields = text.slice(0, bodyStart).split(/(?<=\n)(?![ \t])/)
+  const nameOf = (field: string) => field.split(':', 1)[0].trim().toLowerCase()
+  const hasBcc = fields.some((field) => nameOf(field) === 'bcc')
+  const changes = new Map<string, string>()
+  for (const [name, recipients] of [
+    ['To', draft.to],
+    ['Cc', draft.cc],
+    ['Bcc', draft.bcc.length > 0 || hasBcc ? draft.bcc : savedBcc]
+  ] as const) {
+    if (recipients.length > 0) {
+      changes.set(name.toLowerCase(), `${name}: ${recipients.map(formatAddress).join(', ')}`)
+    }
+  }
+  if (draft.subject !== undefined) {
+    changes.set('subject', `Subject: ${encodeHeaderText(draft.subject)}`)
+  }
+  const retained = fields.filter((field) => !changes.has(nameOf(field)))
+  const edited = [...changes.values()].map(
+    (field) => foldHeader(field).replaceAll('\r\n', newline) + newline
+  )
+  return Buffer.concat([
+    Buffer.from(retained.join(''), 'latin1'),
+    Buffer.from(edited.join('')),
+    message.subarray(bodyStart)
+  ])
 }
 
 export function buildMimeMessage(

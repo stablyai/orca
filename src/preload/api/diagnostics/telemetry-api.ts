@@ -23,7 +23,7 @@ export type DiagnosticsBundlePayload = {
   readonly bytes: number
   readonly spanCount: number
 }
-export type DiagnosticsUploadPayload =
+type DiagnosticsUploadPayload =
   | {
       readonly ticketId: string
     }

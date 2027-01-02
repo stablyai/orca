@@ -23,16 +23,22 @@ import {
 } from '../sharing/bot-team-shares'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
 import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
 import { salvagingArray } from '../../validation/zod-salvage'
 
-export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
+export {
+  BOT_AGENTS,
+  BotAgentSchema,
+  isValidBotAgent,
+  type BotAgent,
+  type BuiltInBotAgent
+} from './bot-agents'
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
-export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
+export const BOT_NEW_AGENT_PRIORITY: readonly BuiltInBotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
@@ -95,10 +101,12 @@ export const BotLinearSchema = lazyZodSchema(() =>
   })
 )
 
+export const BOT_MAX_REMOVED_INSTALLATIONS = 100
+
 /** The bot answers on GitHub, in every installation of Orca's one shared GitHub app the owner's link can see but the removed ones. */
 export const BotGitHubSchema = lazyZodSchema(() =>
   z.object({
-    removedInstallationIds: z.array(z.string().min(1)).max(100).optional()
+    removedInstallationIds: z.array(z.string().min(1)).max(BOT_MAX_REMOVED_INSTALLATIONS).optional()
   })
 )
 
@@ -131,6 +139,20 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
     tenantName: z.string().optional(),
     ownerOpenId: z.string().optional(),
     ownerName: z.string().optional()
+  })
+)
+
+/** An account of a chat app that a plugin connects on this computer (contains zero secrets). */
+const BotPluginAccountSchema = lazyZodSchema(() =>
+  z.object({
+    /** `pluginAccountId`. */
+    id: z.string().min(1),
+    pluginKey: z.string().min(1),
+    /** The app's own name, also for when the plugin is gone. */
+    appName: z.string().min(1),
+    /** What the account is called there. */
+    name: z.string().optional(),
+    owner: z.object({ id: z.string().min(1), name: z.string().optional() }).optional()
   })
 )
 
@@ -171,6 +193,8 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
+/** A saved bot. Its lists take any length, since one over a limit would lose the list or the whole bot; the limits are on what users send.
+ *  Not googleAccounts and projectSecretGrants: too long, they read as none, never as more than an owner could choose. */
 export const BotSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -181,7 +205,7 @@ export const BotSchema = lazyZodSchema(() =>
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
@@ -196,6 +220,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
+     *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
+     *  Older hosts drop it. */
+    deleting: z
+      .object({
+        phase: z.enum(['preparing', 'finishing']),
+        chats: z.array(z.string()),
+        paused: z.boolean()
+      })
+      .optional()
+      .catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the
@@ -211,41 +246,35 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     launchRevision: z.number().int().nonnegative().optional().catch(undefined),
     notifications: BotNotificationsSchema,
-    members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    members: z.array(BotMemberSchema),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
-    slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+    slackApps: z.array(BotSlackLinkSchema).optional(),
     /** The workspace whose approval of Orca its Slack setup waits for. Host-only; older hosts drop it. */
     slackPending: z.string().min(1).optional().catch(undefined),
+    /** Workspaces it was removed from: an app not installed there is ignored. Host-only; older hosts drop it. */
+    slackRemoved: z.array(z.string().min(1)).optional().catch(undefined),
     /** The first of linearWorkspaces, as `slack` is of slackApps. */
     linear: BotLinearLinkSchema.nullable().default(null),
-    linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
-    github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
+    linearWorkspaces: z.array(BotLinearLinkSchema).optional(),
+    github: BotGitHubSchema.extend({
+      ...createBotLinkOwner(),
+      removedInstallationIds: z.array(z.string().min(1)).optional()
+    })
+      .nullable()
+      .default(null),
     /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
-    discordServers: z
-      .array(BotDiscordLinkSchema)
-      .max(BOT_MAX_DISCORD_SERVERS)
-      .optional()
-      .catch(undefined),
+    discordServers: z.array(BotDiscordLinkSchema).optional().catch(undefined),
     /** Microsoft companies; absent on older records. Only the host writes them. An unreadable one is dropped alone. */
-    teamsCompanies: salvagingArray(BotTeamsLinkSchema)
-      .transform((companies) => companies.slice(0, BOT_MAX_CONNECTOR_WORKSPACES))
-      .optional()
-      .catch(undefined),
+    teamsCompanies: salvagingArray(BotTeamsLinkSchema).optional().catch(undefined),
     /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
-    telegramBots: z
-      .array(BotTelegramLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
+    telegramBots: z.array(BotTelegramLinkSchema).optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
-    larkApps: z
-      .array(BotLarkLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
+    larkApps: z.array(BotLarkLinkSchema).optional().catch(undefined),
+    /** Accounts connected through plugins; absent on older records. Only the host writes them. */
+    pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -258,9 +287,12 @@ export const BotSchema = lazyZodSchema(() =>
      *  bots.tools.setHostMcpServers sets it, never the bot itself. Older hosts drop it. */
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
-    skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    skillProjects: z.array(z.string().min(1)).optional(),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
+    /** A teammate chose `projectId`, so an edit of its secrets must name the project it was made under.
+     *  Gone once the owner chooses one. Older hosts drop it. */
+    projectByTeammate: z.literal(true).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
      *  Absent or malformed reads as none — never ambient inheritance. */
     projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
@@ -271,7 +303,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
-    chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
+    chatAgent: BotAgentSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
@@ -318,7 +350,6 @@ export const BotSchema = lazyZodSchema(() =>
           at: z.number().optional()
         })
       )
-      .max(BOT_HANDED_PAIRED_WORKSPACES_MAX)
       .optional()
       .catch(undefined),
     /** Its waits cancelled before they ended, newest last. */
@@ -334,7 +365,6 @@ export const BotSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotAgent = (typeof BOT_AGENTS)[number]
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
@@ -348,3 +378,4 @@ export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>

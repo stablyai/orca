@@ -1,6 +1,6 @@
 import { BRIDGE_ID_PATTERN, BRIDGE_PROTOCOL_VERSION } from './bridge-frame-fields'
 import type { BridgeHostMessage } from './bridge-envelope'
-import { isPlainRecord } from '../../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type BridgeBinaryMetadata = Extract<BridgeHostMessage, { binary: unknown }>['binary']['metadata']
 

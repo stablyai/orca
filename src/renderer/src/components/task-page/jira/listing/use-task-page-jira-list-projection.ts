@@ -81,23 +81,23 @@ export function useTaskPageJiraListProjection(
     () => JSON.stringify(linkedJiraIssueRefs),
     [linkedJiraIssueRefs]
   )
-  const displayedJiraIssues = useMemo(
-    () =>
-      resolveTaskPageJiraIssues(
-        jiraHasWorkspace ? filterLinkedJiraIssues(jiraIssues, appliedJiraSearch) : jiraIssues,
-        jiraCacheSnapshot.issueCache,
-        jiraCacheSnapshot.searchCache,
-        { sourceContext: jiraTaskSourceContext }
-      ),
-    [
+  const displayedJiraIssues = useMemo(() => {
+    // Why: filter the newest cached copies, so an edited title or assignee is what search matches.
+    const resolved = resolveTaskPageJiraIssues(
       jiraIssues,
-      jiraHasWorkspace,
-      appliedJiraSearch,
       jiraCacheSnapshot.issueCache,
       jiraCacheSnapshot.searchCache,
-      jiraTaskSourceContext
-    ]
-  )
+      { sourceContext: jiraTaskSourceContext }
+    )
+    return jiraHasWorkspace ? filterLinkedJiraIssues(resolved, appliedJiraSearch) : resolved
+  }, [
+    jiraIssues,
+    jiraHasWorkspace,
+    appliedJiraSearch,
+    jiraCacheSnapshot.issueCache,
+    jiraCacheSnapshot.searchCache,
+    jiraTaskSourceContext
+  ])
   const displayedJiraProjectScope = useMemo(
     () => getSingleJiraProjectScope(displayedJiraIssues),
     [displayedJiraIssues]

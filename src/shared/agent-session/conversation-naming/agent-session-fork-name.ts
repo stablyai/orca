@@ -20,7 +20,7 @@ export type AgentSessionForkedFromMark = {
   sourceKeepsSchedules?: true
 }
 
-export type AgentSessionForkNameFacts = {
+type AgentSessionForkNameFacts = {
   conversationName?: string | null
   conversationNameSource?: 'user'
   forkedFrom?: AgentSessionForkNaming | null
