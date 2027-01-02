@@ -1,0 +1,3 @@
+import json,sys,os
+d=json.load(open(sys.argv[1]+'/result.json')); r=d['rest']; a,b=d['mem']; D=lambda k:round(b.get(k,0)-a.get(k,0),1)
+print(f"{os.path.basename(sys.argv[1]):18} own {r['own']} prog {r['program']} tot {r['pss']} cached {r['cached']} | pause {d['warmKey2']} first {d['firstKey']} {d['keyFaults']} start {d['readyMs']} open1 {d['open'][0]} cpu {r['cpu']}/{d['used']['cpu']} flood {d['floodMs']} | maps {d['maps']} slab {D('Slab')} vma {D('vm_area_struct')} maple {D('maple_node')} tables {D('PageTables')} available {D('MemAvailable')} free {D('MemFree')}",[l for l in d['err'].split('\n') if 'LAB_' in l],flush=True)
