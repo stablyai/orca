@@ -128,6 +128,21 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.ca8faa40d7', 'notifications'],
       ['auto.components.settings.notifications.search.aa288005c3', 'test']
     ])
+  },
+  {
+    title: translate('settings.notifications.inApp.duration', 'Display duration'),
+    description: translate(
+      'settings.notifications.inApp.hint',
+      'Applies to in-app messages without a custom timeout.'
+    ),
+    keywords: searchKeywords([['settings.notifications.inApp.toast', 'toast']])
+  },
+  {
+    title: translate('settings.notifications.inApp.history', 'Notification history'),
+    description: translate(
+      'settings.notifications.inApp.scope',
+      'The last 50 text notifications in this window. Reloading or closing the window clears them.'
+    )
   }
 ])
 

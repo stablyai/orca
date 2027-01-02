@@ -10,6 +10,7 @@ import {
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
+import { InAppNotifications } from './InAppNotifications'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
@@ -278,6 +279,10 @@ export function NotificationsPane({
           </Button>
         </div>
       </SettingsGroup>
+      <InAppNotifications
+        duration={notificationSettings.toastDuration}
+        onChange={(toastDuration) => void updateNotificationSettings({ toastDuration })}
+      />
     </>
   )
 }

@@ -13,7 +13,11 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ThreadNotification } from './thread-snooze'
 
+export const TOAST_DURATIONS = ['default', '5', '10', '15', '30', 'manual'] as const
+export type ToastDuration = (typeof TOAST_DURATIONS)[number]
+
 export type NotificationSettings = {
+  toastDuration: ToastDuration
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean

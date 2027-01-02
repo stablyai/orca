@@ -3,7 +3,10 @@ import type {
   OnboardingOutcome,
   OnboardingState
 } from '../../../shared/onboarding/onboarding-state-types'
-import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
+import {
+  TOAST_DURATIONS,
+  type NotificationSettings
+} from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
@@ -69,6 +72,8 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       typeof candidate.customSoundPath === 'string'
         ? candidate.customSoundPath
         : defaults.customSoundPath,
+    toastDuration:
+      TOAST_DURATIONS.find((value) => value === candidate.toastDuration) ?? defaults.toastDuration,
     customSoundVolume,
     mutedNotificationSourceIds: normalizeMutedNotificationSourceIds(
       candidate.mutedNotificationSourceIds
@@ -115,8 +120,8 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
+      // Missing preferences use their defaults without forcing an upgrade-time profile save.
+      !((key === 'dockUnreadBadge' || key === 'toastDuration') && raw[key] === undefined) &&
       !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }

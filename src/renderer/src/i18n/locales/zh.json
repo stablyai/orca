@@ -1274,6 +1274,19 @@
           "memory": "内存"
         }
       },
+      "inApp": {
+        "title": "应用内通知",
+        "duration": "显示时长",
+        "hint": "适用于未单独设置显示时长的应用内提示。",
+        "default": "默认（4 秒）",
+        "manual": "手动关闭",
+        "seconds": "{{seconds}} 秒",
+        "history": "通知历史记录",
+        "scope": "保留此窗口最近 50 条文字提示。刷新或关闭窗口后清空。",
+        "clear": "清空记录",
+        "empty": "暂无通知",
+        "toast": "弹出提示"
+      },
       "dockUnreadBadge": {
         "label": "程序坞图标上的未读数",
         "taskbarLabel": "任务栏图标上的未读数",
