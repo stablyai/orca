@@ -711,6 +711,7 @@
       "botCreated": "Bot creado",
       "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
       "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
+      "movedFrom": "Movido desde",
       "cliUpdatedSendAgain": "{{cli}} se actualizó. Envía el mensaje de nuevo.",
       "cliUpdatedNewChat": "{{cli}} se actualizó. Inicia un chat nuevo para usar la nueva versión.",
       "stoppedManually": "Detenido manualmente",
@@ -761,6 +762,7 @@
     "orcaStop": {
       "canContinue": "Puedes continuar en esta conversación.",
       "crash": "La aplicación en {{machine}} se reinició mientras esta respuesta estaba en curso.",
+      "move": "El chat se movió durante esta respuesta.",
       "quit": "La aplicación en {{machine}} se cerró mientras esta respuesta estaba en curso.",
       "reboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
       "rebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
@@ -2029,6 +2031,12 @@
       "download": "Descarga única de {{size}} MB. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadNoSize": "Descarga única. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
       "downloadShort": "Descarga de {{size}} MB"
+    },
+    "moveNote": {
+      "continued": "Se pidió al agente que continuara.",
+      "notConnected": "Este chat no pudo volver a conectarse tras el traslado, así que no se pidió al agente que continuara.",
+      "refused": "Este chat no pudo continuar después del traslado. Envía un mensaje para continuarlo.",
+      "unconfirmed": "Se pidió a este agente que continuara tras el traslado, pero no hay confirmación de que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje."
     },
     "stateCard": {
       "paused": "{{bot}} no recibe mensajes hasta que lo reanudes.",

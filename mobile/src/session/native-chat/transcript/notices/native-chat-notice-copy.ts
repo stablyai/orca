@@ -6,6 +6,7 @@ export function nativeChatNoticeCopy(t: Translate) {
   return {
     compaction: t('chat.notice.compaction', 'Context compacted'),
     contextCleared: t('chat.notice.contextCleared', 'Context cleared'),
+    movedFrom: t('chat.notice.movedFrom', 'Moved from'),
     forkedFrom: t('chat.notice.forkedFrom', 'Forked from'),
     forkedFromSchedules: t(
       'chat.notice.forkedFromSchedules',

@@ -21,6 +21,8 @@ import type { StructuredAgentSessionHostSupport } from '../../agent-session/mobi
 export type MobileStructuredInterruptedContinue = {
   continueAvailable: boolean
   offeredTurnItemId: string | null
+  /** The offer stands under "Moved from", not in the reply that was cut on the other computer. */
+  offeredAfterMove: boolean
   continueNow: () => void
   failed: boolean
   dismissFailure: () => void
@@ -98,8 +100,16 @@ export function useMobileStructuredInterruptedContinue(
     () => updateAttempt((current) => ({ ...current, failedOn: null })),
     [updateAttempt]
   )
+  const offeredAfterMove = cut?.cause === 'move' && cut.cameAlong === true
   return useMemo(
-    () => ({ continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure }),
-    [continueAvailable, offeredTurnItemId, continueNow, failed, dismissFailure]
+    () => ({
+      continueAvailable,
+      offeredTurnItemId,
+      offeredAfterMove,
+      continueNow,
+      failed,
+      dismissFailure
+    }),
+    [continueAvailable, offeredTurnItemId, offeredAfterMove, continueNow, failed, dismissFailure]
   )
 }

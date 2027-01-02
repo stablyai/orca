@@ -711,6 +711,7 @@
       "botCreated": "Bot créé",
       "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
       "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
+      "movedFrom": "Déplacé depuis",
       "cliUpdatedSendAgain": "{{cli}} a été mis à jour. Renvoyez le message.",
       "cliUpdatedNewChat": "{{cli}} a été mis à jour. Démarrez un nouveau chat pour utiliser la nouvelle version.",
       "stoppedManually": "Arrêté manuellement",
@@ -761,6 +762,7 @@
     "orcaStop": {
       "canContinue": "Vous pouvez continuer dans cette conversation.",
       "crash": "L’application sur {{machine}} a redémarré pendant que cette réponse était en cours.",
+      "move": "Le chat a été déplacé pendant cette réponse.",
       "quit": "L’application sur {{machine}} a été fermée pendant que cette réponse était en cours.",
       "reboot": "{{machine}} a redémarré pendant cette réponse.",
       "rebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
@@ -2029,6 +2031,12 @@
       "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
       "downloadShort": "Téléchargement de {{size}} Mo"
+    },
+    "moveNote": {
+      "continued": "Il a été demandé à l’agent de poursuivre.",
+      "notConnected": "Ce chat n’a pas pu se reconnecter après le déplacement ; il n’a donc pas été demandé à l’agent de poursuivre.",
+      "refused": "Ce chat n’a pas pu se poursuivre après le déplacement. Envoyez un message pour le poursuivre.",
+      "unconfirmed": "Il a été demandé à cet agent de poursuivre après le déplacement, mais rien ne confirme qu’il l’a fait. Vérifiez sa dernière réponse avant d’envoyer un autre message."
     },
     "stateCard": {
       "paused": "{{bot}} ne reçoit aucun message tant que vous ne le reprenez pas.",

@@ -702,6 +702,7 @@
       "botCreated": "Bot erstellt",
       "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
       "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+      "movedFrom": "Verschoben von",
       "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
       "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "stoppedManually": "Manuell gestoppt",
@@ -752,6 +753,7 @@
     "orcaStop": {
       "canContinue": "Die Unterhaltung kann fortgesetzt werden.",
       "crash": "Die App auf {{machine}} wurde während dieser Antwort neu gestartet.",
+      "move": "Der Chat wurde während dieser Antwort verschoben.",
       "quit": "Die App auf {{machine}} wurde während dieser Antwort geschlossen.",
       "reboot": "{{machine}} wurde während dieser Antwort neu gestartet.",
       "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
@@ -1973,6 +1975,12 @@
       "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
       "downloadShort": "Download von {{size}} MB"
+    },
+    "moveNote": {
+      "continued": "Der Agent wurde gebeten, fortzufahren.",
+      "notConnected": "Dieser Chat konnte nach dem Verschieben nicht wiederverbunden werden. Der Agent wurde daher nicht zum Fortfahren aufgefordert.",
+      "refused": "Dieser Chat konnte nach dem Verschieben nicht fortgesetzt werden. Eine Nachricht senden, um ihn fortzusetzen.",
+      "unconfirmed": "Dieser Agent wurde nach dem Verschieben zum Fortfahren aufgefordert, eine Bestätigung dafür liegt aber nicht vor. Vor einer weiteren Nachricht seine letzte Antwort prüfen."
     },
     "stateCard": {
       "paused": "{{bot}} nimmt erst wieder Nachrichten an, wenn du den Bot fortsetzt.",

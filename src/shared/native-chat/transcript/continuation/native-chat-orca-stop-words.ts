@@ -10,6 +10,7 @@ export const NATIVE_CHAT_ORCA_STOP_COPY = {
   rebootUnnamed: 'The remote server restarted while this response was in progress.',
   // A remote graceful stop is a server stop or a shared desktop's quit; "stopped" is true of both.
   remote: 'The app on {{machine}} stopped while this response was in progress.',
+  move: 'The chat moved during this response.',
   canContinue: 'You can continue in this conversation.',
   unnamedServer: 'the remote server'
 } as const
@@ -29,7 +30,7 @@ export function nativeChatOrcaStopRowText(
   options: { continueAvailable: boolean; remoteHost: boolean },
   say: NativeChatOrcaStopSay = sayNativeChatOrcaStopEnglish
 ): string {
-  // Shown only beside Continue; a move says elsewhere why the reply stopped.
+  // Shown only beside the Continue of a chat that stayed; "Moved from" has its own words.
   if (cause === 'move') {
     return say('canContinue')
   }
