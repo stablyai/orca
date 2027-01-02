@@ -1,5 +1,6 @@
 import { claudePlanRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   ProviderRateLimits,
@@ -87,6 +88,38 @@ function describeReport(
     boundToAccount: false,
     checkedAt,
     sessionStartedAt: event.durationMs === undefined ? undefined : now - event.durationMs
+  }
+}
+
+function spentHydratedWindow(
+  window: RateLimitWindow | null | undefined,
+  now: number
+): RateLimitWindow | null {
+  if (!window || !(window.usedPercent >= 100)) {
+    return null
+  }
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt > now ? window : null
+}
+
+function inheritedLiveBaseline(
+  previous: ProviderRateLimits | null,
+  now: number
+): ProviderRateLimits | null {
+  if (!previous) {
+    return null
+  }
+  const current = withoutResetWindows(previous, now)
+  if (!previous.usageMetadata?.hydrated) {
+    return current
+  }
+  return {
+    ...current,
+    session: spentHydratedWindow(current.session, now),
+    weekly: spentHydratedWindow(current.weekly, now),
+    fableWeekly: spentHydratedWindow(current.fableWeekly, now),
+    monthly: spentHydratedWindow(current.monthly, now),
+    extraUsage: null
   }
 }
 
@@ -194,9 +227,8 @@ export class LiveClaudeUsage {
       return
     }
     clearOutdatedNoPlanHolds(login.holdKey, usedAt)
-    // Kept snapshots can outlive a reset; never relabel a past-reset or hydrated window as live.
-    const inherited =
-      previous && !previous.usageMetadata?.hydrated ? withoutResetWindows(previous, now) : null
+    // Kept snapshots can outlive a reset; over hydrated data keep only unreported spent windows.
+    const inherited = inheritedLiveBaseline(previous, now)
     // Partial statusline payloads leave unreported windows unchanged.
     const session = fresh.session ?? inherited?.session ?? null
     const weekly = fresh.weekly ?? inherited?.weekly ?? null

@@ -97,7 +97,9 @@ export function switchTargetHold(
         retainStale: !!auth,
         auth
       }
-      const v = dE.evaluatePayerDemand(demand, reading, now, o)
+      // Hydrated readings omit extraUsage and cannot prove overage is absent for a target hold.
+      const effectiveReading = reading?.usageMetadata?.hydrated ? null : reading
+      const v = dE.evaluatePayerDemand(demand, effectiveReading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined
     }
     if (provider === 'antigravity') {

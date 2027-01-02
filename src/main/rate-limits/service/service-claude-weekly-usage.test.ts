@@ -207,34 +207,32 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     buildUsageReadingSeriesKey(LOCAL_USAGE_READINGS_HOST_ID, 'claude', id, w)
   const pt = (offsetMs: number, used: number, resetOffsetMs: number | null) =>
     [s(START + offsetMs), used, resetOffsetMs === null ? null : s(START + resetOffsetMs)] as const
+  const ser = (windowMinutes: number, ...points: ReturnType<typeof pt>[]) => ({
+    windowMinutes,
+    points
+  })
   writeFileSync(
     filePath,
     JSON.stringify({
       version: 1,
       series: {
-        [k('acct-host', 'session')]: { windowMinutes: 300, points: [pt(-600_000, 100, 7_200_000)] },
-        [k('acct-host', 'weekly')]: {
-          windowMinutes: 10080,
-          points: [pt(-1_800_000, 92, 86_400_000), pt(-300_000, 96, 86_400_000)]
-        },
-        [k('acct-wsl', 'session')]: { windowMinutes: 300, points: [pt(-600_000, 50, 3_600_000)] },
-        [k('acct-wsl-nodistro', 'session')]: {
-          windowMinutes: 300,
-          points: [pt(-600_000, 80, 3_600_000)]
-        },
-        [k('default', 'session')]: { windowMinutes: 300, points: [pt(-600_000, 100, 3_600_000)] },
-        [k('acct-signed-out', 'session')]: {
-          windowMinutes: 300,
-          points: [pt(-600_000, 100, 3_600_000)]
-        },
-        [k('acct-pre-reauth', 'session')]: {
-          windowMinutes: 300,
-          points: [pt(-600_000, 100, 3_600_000)]
-        },
-        [k('acct-superseded', 'session')]: {
-          windowMinutes: 300,
-          points: [pt(-1_800_000, 100, 7_200_000), pt(-600_000, 20, null)]
-        }
+        [k('acct-host', 'session')]: ser(300, pt(-600_000, 100, 7_200_000)),
+        [k('acct-host', 'weekly')]: ser(
+          10080,
+          pt(-1_800_000, 92, 86_400_000),
+          pt(-300_000, 96, 86_400_000)
+        ),
+        [k('acct-host', 'fableWeekly')]: ser(10080, pt(-600_000, 100, 86_400_000)),
+        [k('acct-wsl', 'session')]: ser(300, pt(-600_000, 50, 3_600_000)),
+        [k('acct-wsl-nodistro', 'session')]: ser(300, pt(-600_000, 80, 3_600_000)),
+        [k('default', 'session')]: ser(300, pt(-600_000, 100, 3_600_000)),
+        [k('acct-signed-out', 'session')]: ser(300, pt(-600_000, 100, 3_600_000)),
+        [k('acct-pre-reauth', 'session')]: ser(300, pt(-600_000, 100, 3_600_000)),
+        [k('acct-superseded', 'session')]: ser(
+          300,
+          pt(-1_800_000, 100, 7_200_000),
+          pt(-600_000, 20, null)
+        )
       }
     }),
     'utf-8'
@@ -269,6 +267,20 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     updatedAt: START - 7_200_000,
     lastAuthenticatedAt: extra.lastAuthenticatedAt ?? START - 3_600_000
   })
+  const hostSlot = { accountId: 'acct-host', runtime: 'host' as const, wslDistro: null }
+  const claudeOnly = (provider: string): 'enabled' | 'disabled' =>
+    provider === 'claude' ? 'enabled' : 'disabled'
+  const nextRevision = (svc: RateLimitService) =>
+    new Promise<void>((resolve) => {
+      const off = svc.onUsageRevision(() => {
+        off()
+        resolve()
+      })
+    })
+  const inactiveOf = async (svc: RateLimitService, id: string) => {
+    const next = await svc.getState()
+    return next.inactiveClaudeAccounts.find((a) => a.accountId === id)?.rateLimits ?? null
+  }
   const settings = {
     claudeManagedAccounts: [
       acct('acct-active'),
@@ -282,20 +294,13 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     activeClaudeManagedAccountId: 'acct-active',
     activeClaudeManagedAccountIdsByRuntime: { host: 'acct-active', wsl: {} }
   }
-  service.setProviderUsagePolicyResolver((provider) =>
-    provider === 'claude' ? 'enabled' : 'disabled'
-  )
+  service.setProviderUsagePolicyResolver(claudeOnly)
   service.setReadingsStore(store)
   service.setInactiveClaudeAccountsResolver((shown) =>
     resolveInactiveClaudeAccounts(settings, shown)
   )
 
-  const hydrated = new Promise<void>((resolve) => {
-    const off = service.onUsageRevision(() => {
-      off()
-      resolve()
-    })
-  })
+  const hydrated = nextRevision(service)
   service.start({ fetchImmediately: false })
   await hydrated
 
@@ -304,22 +309,14 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     'acct-host',
     'acct-wsl'
   ])
-  expect(
-    state.inactiveClaudeAccounts.find((a) => a.accountId === 'acct-host')?.rateLimits
-  ).toMatchObject({
+  expect(await inactiveOf(service, 'acct-host')).toMatchObject({
     status: 'ok',
     updatedAt: START - 300_000,
     session: { usedPercent: 100, windowMinutes: 300, resetsAt: START + 7_200_000 },
     weekly: { usedPercent: 96, windowMinutes: 10080, resetsAt: START + 86_400_000 },
-    usageMetadata: {
-      readingAccount: { accountId: 'acct-host', runtime: 'host', wslDistro: null },
-      authProvenance: 'profile:acct-host',
-      hydrated: true
-    }
+    usageMetadata: { readingAccount: hostSlot, authProvenance: 'profile:acct-host', hydrated: true }
   })
-  expect(
-    state.inactiveClaudeAccounts.find((a) => a.accountId === 'acct-wsl')?.rateLimits
-  ).toMatchObject({
+  expect(await inactiveOf(service, 'acct-wsl')).toMatchObject({
     status: 'ok',
     usageMetadata: {
       readingAccount: { accountId: 'acct-wsl', runtime: 'wsl', wslDistro: 'Ubuntu' },
@@ -341,27 +338,16 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     fetchStarted.resolve()
     return fetchDeferred.promise
   })
-  raceService.setProviderUsagePolicyResolver((provider) =>
-    provider === 'claude' ? 'enabled' : 'disabled'
-  )
+  raceService.setProviderUsagePolicyResolver(claudeOnly)
   raceService.setReadingsStore(raceStore)
   raceService.setInactiveClaudeAccountsResolver(() => [acct('acct-host')])
-  const raceHydrated = new Promise<void>((resolve) => {
-    const off = raceService.onUsageRevision(() => {
-      off()
-      resolve()
-    })
-  })
+  const raceHydrated = nextRevision(raceService)
   raceService.start({ fetchImmediately: false })
   const livePass = raceService.fetchInactiveClaudeAccountsOnOpen(false, true)
   await fetchStarted.promise
   hydrateDeferred.resolve(snap)
   await raceHydrated
-  const readHost = async () => {
-    const s = await raceService.getState()
-    return s.inactiveClaudeAccounts.find((a) => a.accountId === 'acct-host')?.rateLimits ?? null
-  }
-  const hostHydrated = await readHost()
+  const hostHydrated = await inactiveOf(raceService, 'acct-host')
   expect(hostHydrated?.usageMetadata?.hydrated).toBe(true)
   if (!hostHydrated) {
     throw new Error('expected hydrated host reading')
@@ -382,15 +368,74 @@ it('hydrates eligible inactive Claude accounts from persisted readings on start'
     },
     usageMetadata: {
       source: 'oauth',
-      readingAccount: { accountId: 'acct-host', runtime: 'host', wslDistro: null },
+      readingAccount: hostSlot,
       authProvenance: 'profile:acct-host'
     }
   })
   await livePass
-  const afterRace = await readHost()
+  const afterRace = await inactiveOf(raceService, 'acct-host')
   expect(afterRace).toMatchObject({
     session: { usedPercent: 40 },
     usageMetadata: { source: 'oauth' }
   })
   expect(afterRace?.usageMetadata?.hydrated).toBeUndefined()
+
+  // Partial live statusline over hydrated data keeps unreported spent windows but drops non-spent.
+  service.setAccountUsageDeltasEnabled(() => true)
+  service.setLiveUsageAccountResolver(() => ({
+    account: hostSlot,
+    selectedOnHost: false,
+    credentialRevision: 1
+  }))
+  const postLive = service.bindClaudeRateLimits('/fixture/host', 'acct-host')
+  postLive?.({
+    sessionId: 'partial',
+    configDir: '/fixture/host',
+    turnEndedAt: START,
+    fiveHour: { used_percentage: 25, resets_at: START + 14_400_000 },
+    sevenDay: null
+  })
+  expect(await inactiveOf(service, 'acct-host')).toMatchObject({
+    session: { usedPercent: 25 },
+    weekly: null,
+    fableWeekly: { usedPercent: 100, resetsAt: START + 86_400_000 },
+    usageMetadata: { source: 'live-session' }
+  })
+
+  // Mid-load generation bump retries once, and a prior transient error retains hydrated windows.
+  const retryService = new RateLimitService()
+  const retryStore = new UsageReadingsStore(filePath, { now: () => START })
+  onTestFinished(() => retryService.stop())
+  const genDeferred = Promise.withResolvers<typeof snap>()
+  vi.spyOn(retryStore, 'getSnapshot')
+    .mockImplementationOnce(() => genDeferred.promise)
+    .mockResolvedValueOnce(snap)
+  vi.mocked(fetchInactiveClaudeAccountUsage).mockResolvedValueOnce({
+    provider: 'claude',
+    session: null,
+    weekly: null,
+    updatedAt: START,
+    error: 'Network failed',
+    status: 'error',
+    usageMetadata: {
+      failureKind: 'network',
+      authProvenance: 'profile:acct-host',
+      attemptedAccount: hostSlot
+    }
+  })
+  retryService.setProviderUsagePolicyResolver(claudeOnly)
+  retryService.setReadingsStore(retryStore)
+  retryService.setInactiveClaudeAccountsResolver(() => [acct('acct-host')])
+  retryService.start({ fetchImmediately: false })
+  await retryService.fetchInactiveClaudeAccountsOnOpen(false, true)
+  retryService.evictInactiveClaudeCache('acct-other')
+  const retryDone = nextRevision(retryService)
+  genDeferred.resolve(snap)
+  await retryDone
+  expect(await inactiveOf(retryService, 'acct-host')).toMatchObject({
+    status: 'error',
+    session: { usedPercent: 100 },
+    weekly: { usedPercent: 96 },
+    usageMetadata: { failureKind: 'network', hydrated: true }
+  })
 })

@@ -14,6 +14,7 @@ import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/clau
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   activeCooldownKeys,
   clearFallbackCooldownsAfterReadings,
@@ -461,6 +462,14 @@ it('vetoes Claude kept-error spent readings and never treats hydrated as room', 
       staleMs
     })
   ).toEqual({ status: 'spent', freesAt: NOW + 3 * HOUR, knownResetAt: NOW + 3 * HOUR })
+  // Hydrated readings omit extraUsage, so allowOverage callers (switchTargetHold) must not hold.
+  expect(
+    evaluatePayerDemand(claudeDemand, hydratedSpent, NOW, {
+      allowOverage: true,
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
 
   await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, settings }) => {
     for (const account of settings.claudeManagedAccounts) {
@@ -506,5 +515,17 @@ it('vetoes Claude kept-error spent readings and never treats hydrated as room', 
     })
     expect(cooledDown).toMatchObject({ reason: 'all-cooling-down' })
     expect('unread' in cooledDown ? [...(cooledDown.unread ?? [])] : []).toEqual(['c'])
+
+    const hold = switchTargetHold(
+      'claude',
+      () => ({ claudeManagedAccounts: settings.claudeManagedAccounts }),
+      () => ({
+        cachedUsageRevision: () => 1,
+        cachedAntigravityAccounts: () => [],
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(null, [{ accountId: 'a', rateLimits: hydratedSpentA }])
+      })
+    )
+    expect(hold('a', undefined, NOW)).toBeUndefined()
   })
 })

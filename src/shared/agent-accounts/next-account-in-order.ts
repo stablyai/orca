@@ -186,7 +186,10 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   const fresh = ok && !ok.usageMetadata?.hydrated && now - ok.updatedAt <= o.staleMs ? ok : null
   const sameGen = !o.auth || !obs || obs.updatedAt >= o.auth.lastAuthenticatedAt
   const act = fresh ?? (o.retainStale !== false && obs && sameGen ? obs : null)
-  const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
+  const ov =
+    o.allowOverage &&
+    act &&
+    (act.usageMetadata?.hydrated || rlW.overageCarriesTurns(act.extraUsage))
   const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]
   for (const w of act && !over ? demandWins(act, d) : []) {

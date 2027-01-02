@@ -1,3 +1,4 @@
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import type {
@@ -5,6 +6,7 @@ import type {
   RateLimitWindow,
   UsageReadingAccount
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import {
   buildUsageReadingSeriesKey,
   LOCAL_USAGE_READINGS_HOST_ID,
@@ -130,6 +132,19 @@ function hydrateAccountFromSnapshot(
   }
 }
 
+const MAX_HYDRATION_RETRIES = 1
+
+function canHydrateExisting(existing: ProviderRateLimits | undefined, now: number): boolean {
+  if (!existing) {
+    return true
+  }
+  return (
+    existing.status === 'error' &&
+    !hasUsageData(existing) &&
+    usageLoginRefusedAt(existing, now) === undefined
+  )
+}
+
 /** Usage of the saved Claude accounts other than the one the poll reads. */
 export class InactiveClaudeUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
@@ -217,7 +232,7 @@ export class InactiveClaudeUsage {
     this.fetching.clear()
   }
 
-  async hydrateFromReadings(): Promise<void> {
+  async hydrateFromReadings(attempt = 0): Promise<void> {
     const { history, claude, isStopped, push } = this.deps
     const readingsStore = history.store
     if (
@@ -229,8 +244,11 @@ export class InactiveClaudeUsage {
     ) {
       return
     }
+    const checkNow = Date.now()
     const hasEligible = this.accountsResolver().some(
-      (account) => !this.cache.has(account.id) && resolveHydrationTarget(account) !== null
+      (account) =>
+        canHydrateExisting(this.cache.get(account.id), checkNow) &&
+        resolveHydrationTarget(account) !== null
     )
     if (!hasEligible) {
       return
@@ -244,19 +262,31 @@ export class InactiveClaudeUsage {
       this.hydratedStores.delete(readingsStore)
       throw error
     }
-    if (isStopped() || !claude.isOAuthEnabled() || this.generation !== startGen) {
+    if (isStopped() || !claude.isOAuthEnabled()) {
       this.hydratedStores.delete(readingsStore)
+      return
+    }
+    if (this.generation !== startGen) {
+      this.hydratedStores.delete(readingsStore)
+      if (attempt < MAX_HYDRATION_RETRIES) {
+        return this.hydrateFromReadings(attempt + 1)
+      }
       return
     }
     const now = Date.now()
     let hydratedAny = false
     for (const account of this.accountsResolver?.() ?? []) {
-      if (this.cache.has(account.id)) {
+      const existing = this.cache.get(account.id)
+      if (!canHydrateExisting(existing, now)) {
         continue
       }
       const hydrated = hydrateAccountFromSnapshot(account, snapshot, now)
-      if (hydrated) {
-        this.cache.set(account.id, hydrated)
+      if (!hydrated) {
+        continue
+      }
+      const next = existing ? applyStalePolicy(existing, hydrated) : hydrated
+      if (!existing || hasUsageData(next)) {
+        this.cache.set(account.id, next)
         hydratedAny = true
       }
     }
