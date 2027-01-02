@@ -1,6 +1,9 @@
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
-import { AGENT_SESSION_MOVED_FROM_PRESENTATION } from '#shared/agent-session/lifecycle/agent-session-moved-to'
+import {
+  AGENT_SESSION_MOVED_AGAIN_ROW,
+  AGENT_SESSION_MOVED_FROM_PRESENTATION
+} from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -385,7 +388,7 @@ export function readJournalSqlOrcaStopCut(
     const displayed = state.displayed(item.itemId)
     const cause = displayed && orcaStopCauseOfRow(displayed)
     if (cause) {
-      const arrival = state.displayed(ARRIVAL_ROW)
+      const arrival = state.displayed(ARRIVAL_ROW) ?? state.displayed(AGENT_SESSION_MOVED_AGAIN_ROW)
       const cameAlong = arrival && compareAgentJournalItems(latest.item, arrival) < 0
       return { turnItemId: latest.item.itemId, cause, ...(cameAlong ? { cameAlong } : {}) }
     }

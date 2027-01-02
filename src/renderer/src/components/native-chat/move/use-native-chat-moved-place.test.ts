@@ -12,6 +12,7 @@ import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-v
 import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '@/store'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
+import { useMovedChatPictures } from './moved-chat-pictures'
 import { useNativeChatMoveNote, useNativeChatMovedPlace } from './use-native-chat-moved-place'
 
 const useMovedPlace = (props: ReturnType<typeof movedPlaceProps>) =>
@@ -486,4 +487,21 @@ describe('useNativeChatMovedPlace', () => {
       remoteTarget
     )
   })
+})
+
+it.each([
+  ['once', 'orca:moved-from', 'B'],
+  ['more than once', 'orca:moved-from-again', undefined]
+])('names the computer a missing picture is on after moving %s', (_, itemId, computer) => {
+  const items = [
+    {
+      itemId,
+      revision: 1,
+      sequence: 2,
+      observedAt: 1,
+      body: { kind: 'status' as const, presentation: 'moved-from', text: 'Moved from B' }
+    }
+  ]
+  const { result } = renderHook(() => useMovedChatPictures(true, items))
+  expect(result.current?.computer).toBe(computer)
 })

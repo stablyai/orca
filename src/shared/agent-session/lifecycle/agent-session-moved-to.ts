@@ -19,6 +19,12 @@ export type AgentSessionMovedTo = Readonly<z.infer<typeof AgentSessionMovedToSch
 /** A boundary row the host writes when a chat arrives: "Moved from <computer>". */
 export const AGENT_SESSION_MOVED_FROM_PRESENTATION = 'moved-from'
 export const AGENT_SESSION_MOVED_FROM_LEAD = 'Moved from'
+/** The row's name when the chat had moved before, so the rows above it are from several computers. */
+export const AGENT_SESSION_MOVED_AGAIN = 'moved-from-again'
+export const AGENT_SESSION_MOVED_AGAIN_ROW = agentJournalItemKey({
+  provider: 'orca',
+  clientMessageId: AGENT_SESSION_MOVED_AGAIN
+})
 
 const MOVE_CATCH_UP_ROW = agentJournalItemKey({
   provider: 'orca',
