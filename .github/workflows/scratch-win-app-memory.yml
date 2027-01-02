@@ -1,0 +1,68 @@
+name: scratch win app memory
+on:
+  push:
+    branches: [nwparker/scratch-win-app-memory]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-win-app-memory-${{ github.sha }}
+  cancel-in-progress: false
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+      - id: p
+        run: echo "jobs=$(jq -c .jobs lab/mem/run.json)" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    name: ${{ matrix.trial && 'trial ' || '' }}${{ matrix.terminals }} terminals, runner ${{ matrix.runner }}
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - shell: powershell
+        run: ./lab/mem/defender.ps1 -Mode on
+      - name: Whole app
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRIAL: ${{ matrix.trial }}
+          RUNNER: ${{ matrix.runner }}
+          TERMINALS: ${{ matrix.terminals }}
+          SETUP: C:\wd3\new\orca-windows-setup.exe
+        run: |
+          set -euo pipefail
+          mkdir -p /c/wd3/new /c/wd3/tool
+          gh release download v1.4.331-hourly.202701021101 -R stablyai/orca-hourly -p orca-windows-setup.exe -D /c/wd3/new
+          echo "c6e2620b5ae3311dacf3abe4b9a504089cf4af2faa745a32894a89f392048c63 */c/wd3/new/orca-windows-setup.exe" | sha256sum -c
+          cp lab/mem/* /c/wd3/tool/
+          cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+          node mem.mjs
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mem-${{ matrix.trial && 'trial-' || '' }}${{ matrix.terminals }}-${{ matrix.runner }}
+          path: C:\wd3\out
+          if-no-files-found: ignore
