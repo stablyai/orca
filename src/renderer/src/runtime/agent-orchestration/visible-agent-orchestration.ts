@@ -7,6 +7,7 @@ import {
   type AgentStatusOrchestrationContext
 } from '#shared/agent-status/contracts/agent-status-types'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
+import { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { resolveStructuredAgentSessionOwner } from '../native-chat/session-ownership/structured-agent-session-owner'
 import {
   aliasKey,
@@ -57,7 +58,16 @@ export function recordOrchestrationProducer(
 ): void {
   producerByContext.set(context, host)
 }
-let cache: { inputs: unknown[]; contexts: Contexts } | undefined
+let cache:
+  | {
+      runtime: VisibleOrchestrationState['runtimeAgentOrchestrationByPaneKey']
+      remote: VisibleOrchestrationState['remoteAgentOrchestrationByHost']
+      status: VisibleOrchestrationState['agentStatusByPaneKey']
+      terminals: ReturnType<typeof terminalProvenance>
+      rows: ReturnType<typeof rowIdentities>
+      contexts: Contexts
+    }
+  | undefined
 let visits = 0
 export function visibleOrchestrationWorkForTest(): { visits: number; paneKeyEncodes: number } {
   const rows = orchestrationRowWorkForTest()
@@ -66,17 +76,31 @@ export function visibleOrchestrationWorkForTest(): { visits: number; paneKeyEnco
     paneKeyEncodes: rows.paneKeyEncodes
   }
 }
+
+function sameStatusEmbeddedOrchestration(
+  previous: VisibleOrchestrationState['agentStatusByPaneKey'],
+  next: VisibleOrchestrationState['agentStatusByPaneKey']
+): boolean {
+  if (previous instanceof AcceptedAgentStatuses && next instanceof AcceptedAgentStatuses) {
+    return next.sameEmbeddedOrchestration(previous)
+  }
+  return previous === next
+}
+
 function projection(state: VisibleOrchestrationState): NonNullable<typeof cache> {
   const rows = rowIdentities(state)
   const terminals = terminalProvenance(state)
-  const inputs = [
-    state.runtimeAgentOrchestrationByPaneKey,
-    state.remoteAgentOrchestrationByHost,
-    state.agentStatusByPaneKey,
-    terminals,
-    rows
-  ]
-  if (cache && inputs.every((value, index) => value === cache?.inputs[index])) {
+  const runtime = state.runtimeAgentOrchestrationByPaneKey
+  const remote = state.remoteAgentOrchestrationByHost
+  const status = state.agentStatusByPaneKey
+  if (
+    cache &&
+    cache.runtime === runtime &&
+    cache.remote === remote &&
+    cache.terminals === terminals &&
+    cache.rows === rows &&
+    sameStatusEmbeddedOrchestration(cache.status, status)
+  ) {
     return cache
   }
   const { aliases, canonical } = rows
@@ -111,13 +135,11 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     contexts[actual] =
       next !== context && previous && orchestrationContextsEqual(previous, next) ? previous : next
   }
-  for (const [key, context] of Object.entries(state.runtimeAgentOrchestrationByPaneKey ?? EMPTY)) {
+  for (const [key, context] of Object.entries(runtime ?? EMPTY)) {
     adapt(key, context, producerByContext.get(context) ?? LOCAL_EXECUTION_HOST_ID)
   }
   // A remote context names only rows that host runs here; it never re-parents this computer's rows.
-  for (const [row, context] of Object.entries(
-    remoteRowContexts(state.remoteAgentOrchestrationByHost, rows, terminals)
-  )) {
+  for (const [row, context] of Object.entries(remoteRowContexts(remote, rows, terminals))) {
     visits++
     contexts[row] = context
   }
@@ -165,8 +187,12 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
       adapt(entry.paneKey, entry.orchestration, host)
     }
   }
-  if (state.agentStatusByPaneKey) {
-    for (const entry of state.agentStatusByPaneKey.values()) {
+  if (status) {
+    const embeddedEntries =
+      status instanceof AcceptedAgentStatuses
+        ? status.embeddedOrchestrationEntries()
+        : status.values()
+    for (const entry of embeddedEntries) {
       embedded(entry)
     }
   }
@@ -175,7 +201,7 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     previous &&
     Object.keys(previous).length === Object.keys(contexts).length &&
     Object.keys(contexts).every((key) => previous[key] === contexts[key])
-  cache = { inputs, contexts: equal ? previous : contexts }
+  cache = { runtime, remote, status, terminals, rows, contexts: equal ? previous : contexts }
   return cache
 }
 
@@ -213,10 +239,4 @@ export function canonicalOrchestrationForRow(
     (!row || row.host === (producerByContext.get(context) ?? LOCAL_EXECUTION_HOST_ID))
     ? context
     : undefined
-}
-
-export function representedOrchestrationWorktrees(
-  state: VisibleOrchestrationState
-): ReadonlyMap<string, string> {
-  return rowIdentities(state).worktrees
 }
