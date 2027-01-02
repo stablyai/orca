@@ -11,6 +11,7 @@ import {
 import { GITHUB_PR_TASK_GRID_CLASS, GITHUB_TASK_GRID_CLASS } from '../../task-page-source-context'
 import { useTaskPageGitHubListPending } from './use-task-page-github-list-pending'
 import { useTaskPagePRCheckHydration } from '../pull-requests/use-task-page-pr-check-hydration'
+import { useTaskPageGitHubPRLanes } from './use-task-page-github-pr-lanes'
 export function useTaskPageGitHubListProjection(
   groups: Pick<
     TaskPageGroups,
@@ -31,7 +32,9 @@ export function useTaskPageGitHubListProjection(
     groups.githubPages
   const { tasksFiltering } = groups.githubLoad
   const { perRepoSourceState } = groups.githubSources
-  const { activeGithubTaskKind, githubWorkItemMutation } = groups.githubMutations
+  const { activeGithubTaskKind, githubWorkItemMutation, appliedTaskQuery } = groups.githubMutations
+  const { githubViewerLogin } = groups.githubSearch
+  const { repos } = groups.repoCatalog
   // Why: defense-in-depth — keep stale cache rows from leaking across the issue/PR split tabs.
   const applyTypeFilter = useCallback(
     (items: GitHubWorkItem[]) => {
@@ -102,9 +105,16 @@ export function useTaskPageGitHubListProjection(
   const githubTaskGridClass = showPRManagementColumns
     ? GITHUB_PR_TASK_GRID_CLASS
     : GITHUB_TASK_GRID_CLASS
+  const prLanes = useTaskPageGitHubPRLanes({
+    items: filteredWorkItems,
+    kind: activeGithubTaskKind,
+    query: appliedTaskQuery,
+    viewerLogin: githubViewerLogin,
+    repos
+  })
   const ensurePRChecksLoaded = useTaskPagePRCheckHydration(
     groups,
-    filteredWorkItems,
+    prLanes.githubPRCheckPriorityItems,
     showPRManagementColumns
   )
   let lastLoadedPageIndex = 0
@@ -140,6 +150,7 @@ export function useTaskPageGitHubListProjection(
     showPRManagementColumns,
     githubTaskGridClass,
     ensurePRChecksLoaded,
+    ...prLanes,
     totalPages
   }
 }

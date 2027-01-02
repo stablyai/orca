@@ -13,6 +13,7 @@ import { errorMessage } from '#shared/errors/error-message'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { githubPRStackExecutionScope } from './../github-exec-scope'
 import { hydrateWorkItemRepositoryMergeMetadata } from './../detect/hydrate-work-item-merge-metadata'
+import { hydrateWorkItemViewerTeamReviewRequests } from './../detect/viewer-team-review-requests'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   assertSshRepoHasResolvedGitHubSource,
@@ -95,11 +96,15 @@ export async function listRecentWorkItems({
   let prsError: ClassifiedError | undefined
   if (prsSettled.status === 'fulfilled') {
     prs = prsSettled.value
-    prs = await hydrateWorkItemRepositoryMergeMetadata(
-      prs,
+    prs = await hydrateWorkItemViewerTeamReviewRequests(
+      await hydrateWorkItemRepositoryMergeMetadata(
+        prs,
+        prOwnerRepo,
+        { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
+        githubPRStackExecutionScope(connectionId, localGitOptions)
+      ),
       prOwnerRepo,
-      { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-      githubPRStackExecutionScope(connectionId, localGitOptions)
+      ghOptions
     )
   } else {
     // Log the issue error before propagating the PR failure to the cross-repo aggregator.
@@ -212,11 +217,15 @@ export async function listQueriedWorkItems({
         runRest
       }
       const mapped = await withNamedWorkItem('pr', request, listPullRequestWorkItemPage(request))
-      const hydrated = await hydrateWorkItemRepositoryMergeMetadata(
-        mapped,
+      const hydrated = await hydrateWorkItemViewerTeamReviewRequests(
+        await hydrateWorkItemRepositoryMergeMetadata(
+          mapped,
+          prOwnerRepo,
+          { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
+          githubPRStackExecutionScope(connectionId, localGitOptions)
+        ),
         prOwnerRepo,
-        { ...ghOptions, ...githubHostExecOptions(prOwnerRepo) },
-        githubPRStackExecutionScope(connectionId, localGitOptions)
+        ghOptions
       )
       successfulRequestCount += 1
       if (query.state === 'closed') {

@@ -70,6 +70,12 @@ export type GitHubWorkItem = {
   reviewRequests?: GitHubAssignableUser[]
   /** Team reviewers have no login, so reviewRequests omits them. */
   hasTeamReviewRequests?: boolean
+  /** Requested teams as `org/slug`; users stay in reviewRequests. */
+  reviewTeamRequests?: string[]
+  /** List reads set it when someone else's PR requests one of the viewer's teams on its host. */
+  viewerTeamReviewRequested?: boolean
+  /** Logins whose latest review still requests changes; absent when the read did not include reviews. */
+  changesRequestedBy?: string[]
   latestReviews?: GitHubPRReviewSummary[]
   assignees?: GitHubAssignableUser[]
   checksStatus?: CheckStatus

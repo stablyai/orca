@@ -36,6 +36,7 @@ import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
 import { deriveGitHubPRStateChip } from './task-page-pr-chips'
+import { TaskPageGitHubGroupByMenu } from './GroupByMenu'
 
 function PresetChip({
   label,
@@ -116,7 +117,8 @@ export function TaskPageGitHubListChrome({
     newIssueTargetRepo
   } = groups.newGitHubIssue
   const { activeGithubTaskKind, appliedTaskQuery } = groups.githubMutations
-  const { loadedGitHubAuthorLogins, primaryGithubFilterSlug } = groups.githubListing
+  const { loadedGitHubAuthorLogins, primaryGithubFilterSlug, githubPRGroupBy, setGitHubPRGroupBy } =
+    groups.githubListing
   const {
     applyPRFilterChange,
     handleTaskSearchChange,
@@ -333,6 +335,9 @@ export function TaskPageGitHubListChrome({
             activeCount={pills.length}
             presets={presets}
           />
+          {activeGithubTaskKind === 'prs' ? (
+            <TaskPageGitHubGroupByMenu value={githubPRGroupBy} onValueChange={setGitHubPRGroupBy} />
+          ) : null}
           <RailPageSearch inputRef={taskSearchInputRef} hasValue={canClearSearch}>
             <div className="relative w-full min-w-0">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />

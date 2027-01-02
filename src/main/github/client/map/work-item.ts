@@ -7,6 +7,7 @@ import {
   extractHeadOwnerLogin,
   usersFromUnknown,
   hasTeamReviewRequest,
+  reviewTeamRequestsFromUnknown,
   latestReviewsFromUnknown,
   numberFromUnknown,
   issueStateReasonFieldFromUnknown,
@@ -130,6 +131,14 @@ export function mapPullRequestWorkItem(
       ? {
           reviewRequests: usersFromUnknown(item.reviewRequests ?? item.requested_reviewers),
           hasTeamReviewRequests: hasTeamReviewRequest(item)
+        }
+      : {}),
+    ...(item.reviewRequests !== undefined
+      ? {
+          reviewTeamRequests: reviewTeamRequestsFromUnknown(
+            item.reviewRequests,
+            baseOwnerRepo?.owner
+          )
         }
       : {}),
     ...(item.latestReviews !== undefined

@@ -1,5 +1,5 @@
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
-import type { TaskPageGroups } from '../../task-page-groups'
+import type { TaskPageGitHubRowGroups } from './task-page-github-row-groups'
 import { useMemo } from 'react'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
@@ -55,36 +55,39 @@ import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { TaskPageGitHubLaneHeader } from './LaneHeader'
 
-type GitHubRowGroups = Pick<
-  TaskPageGroups,
-  | 'repoCatalog'
-  | 'repoScope'
-  | 'codeHostDetail'
-  | 'githubMutations'
-  | 'githubListing'
-  | 'workspaceActions'
->
-
-export function TaskPageGitHubRows({ groups }: { groups: GitHubRowGroups }): React.JSX.Element {
-  const { filteredWorkItems, showGitHubTaskSkeletons } = groups.githubListing
+export function TaskPageGitHubRows({
+  groups
+}: {
+  groups: TaskPageGitHubRowGroups
+}): React.JSX.Element {
+  const { githubListRows, showGitHubTaskSkeletons } = groups.githubListing
   const rowProps = useRowProps(groups)
   return (
     <div className="divide-y divide-border/40">
       {!showGitHubTaskSkeletons &&
-        filteredWorkItems.map((item) => (
-          // Scope React keys by repo, host and item because twins and shared upstreams repeat item IDs.
-          <GitHubTaskRow
-            key={`${item.repoId}:${item.repoHostId ?? ''}:${item.id}`}
-            item={item}
-            rowProps={rowProps}
-          />
-        ))}
+        githubListRows.map((row) =>
+          row.type === 'lane' ? (
+            <TaskPageGitHubLaneHeader
+              key={`lane:${row.lane}`}
+              row={row}
+              listing={groups.githubListing}
+            />
+          ) : (
+            // Scope React keys by repo, host and item because twins and shared upstreams repeat item IDs.
+            <GitHubTaskRow
+              key={`${row.item.repoId}:${row.item.repoHostId ?? ''}:${row.item.id}`}
+              item={row.item}
+              rowProps={rowProps}
+            />
+          )
+        )}
     </div>
   )
 }
 
-function useRowProps(groups: GitHubRowGroups) {
+function useRowProps(groups: TaskPageGitHubRowGroups) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
