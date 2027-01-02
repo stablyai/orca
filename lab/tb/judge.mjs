@@ -126,6 +126,13 @@ for (const f of process.argv.slice(2)) {
       `  ended by itself in the window: ${n((v) => !v.shells.includes('d') && !v.listed?.includes('d'))} are gone`
     )
   }
+  for (const from of ['main', 'fix']) {
+    const c = rows.filter((v) => v.from === from && v.stream),
+      n = (ok) => c.filter(ok).length
+    console.log(
+      `  lines twice, ${from}: ${c.length} runs, in the text shown ${n((v) => v.lines?.repeated || v.next?.lines?.repeated)}, in what the host sent ${n((v) => v.stream.twice)}`
+    )
+  }
   const whole = (w) => rows.filter((v) => v.name === 'whole' && v.from === w && !v.bad)
   for (const w of ['main', 'fix']) {
     const r = whole(w)

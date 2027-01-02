@@ -370,6 +370,9 @@ if (ONLY !== 'whole') {
         jobs.push([s, i, 'fix', next('fix')])
         if (i < 3 && /claimed|throws|hold-go/.test(s)) {
           jobs.push([s, i, 'main', next('main')], [s, i, 'main', next('fix')])
+        } else if (/before|hold-go/.test(s)) {
+          // Main keeps its terminals here too, so it shows which oddities are not the fix's.
+          jobs.push([s, i, 'main', next('main')])
         }
       }
     }
