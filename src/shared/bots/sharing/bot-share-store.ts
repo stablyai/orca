@@ -2,7 +2,14 @@
 // that predates them reads agent records with a closed schema and would save them back without their
 // shares; it leaves a profile key it doesn't know as it was.
 import type { Bot } from '../../bot-types'
-import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
+import {
+  BOT_MAX_SHARES,
+  BotShareSchema,
+  BotSharesSchema,
+  savedBotShare,
+  type BotShare
+} from './bot-team-shares'
+import { botShareOwnLevel } from './bot-share-role'
 import { isPlainRecord } from '../../validation/plain-record'
 
 /** Fields an earlier preview kept on the agent record; they move here once, on load. */
@@ -20,25 +27,41 @@ type BotShareEntry = {
   rest: Record<string, unknown>
 }
 
+/** Lowest first: what the owner picked for a person counts over a share their team gives. */
+const rowRank = (share: BotShare): number =>
+  ({ member: 0, admin: 1, team: 2 })[botShareOwnLevel(share) ?? 'team']
+
+/** Somebody has two rows once an older Orca, which can't read a Member's, gave them another: one counts. */
+function countsForPerson(share: BotShare, shares: readonly BotShare[]): boolean {
+  const theirs = shares.filter(
+    (other) =>
+      other.kind === 'account' && share.kind === 'account' && other.accountId === share.accountId
+  )
+  return theirs.length < 2 || theirs.toSorted((a, b) => rowRank(a) - rowRank(b))[0] === share
+}
+
 /** Null for an entry this build can't read at all: it is left as it is and joined to no agent. */
 function readBotShareEntry(entry: unknown): BotShareEntry | null {
   if (!isPlainRecord(entry) || !Array.isArray(entry.shares)) {
     return null
   }
   const { shares: saved, ...rest } = entry
-  const shares: BotShare[] = []
+  const read: BotShare[] = []
   const unread: unknown[] = []
   for (const raw of saved) {
     const share = BotShareSchema.safeParse(raw)
     // Known fields as this build reads them, over the share's own: a newer build's fields stay.
-    if (share.success && isPlainRecord(raw) && shares.length < BOT_MAX_SHARES) {
-      const kept: BotShare = { ...raw, ...share.data }
-      shares.push(kept)
+    if (share.success && isPlainRecord(raw)) {
+      const { kind: _kind, ...fields } = raw
+      const kept: BotShare = { ...fields, ...share.data }
+      read.push(kept)
     } else {
       unread.push(raw)
     }
   }
-  return { shares, unread, rest }
+  const counted = read.filter((share) => countsForPerson(share, read))
+  const shares = counted.slice(0, BOT_MAX_SHARES)
+  return { shares, unread: [...unread, ...counted.slice(BOT_MAX_SHARES).map(savedBotShare)], rest }
 }
 
 /** Whether this build keeps `botId`'s shares in the store. Not when the store, or that agent's entry,
@@ -70,10 +93,30 @@ export function removeBotShares(
 export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined): Bot {
   const entry = isPlainRecord(store) ? readBotShareEntry(store[bot.id]) : null
   if (!entry) {
-    return bot
+    return bot.shares ? { ...bot, shares: BotSharesSchema.parse(bot.shares) } : bot
   }
   const { shares: _record, ...rest } = bot
   return entry.shares.length > 0 ? { ...rest, shares: entry.shares } : rest
+}
+
+/** A record that keeps its shares itself, each as it is saved. */
+export function withSavedShares(bot: Bot): Bot {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only saved, and read back by BotSharesSchema.
+  return bot.shares ? { ...bot, shares: bot.shares.map(savedBotShare) as BotShare[] } : bot
+}
+
+/** Refuses to make somebody a Member where the record keeps the shares: an older Orca drops such a row
+ *  there, or reads it as full access. */
+export function assertMembersKept(before: Bot | undefined, next: Bot, store: unknown): void {
+  const were = new Set(
+    before?.shares?.flatMap(({ level, shareId }) => (level === 'member' ? [shareId] : []))
+  )
+  if (
+    next.shares?.some(({ level, shareId }) => level === 'member' && !were.has(shareId)) &&
+    !sharesLiveInStore(store, next.id)
+  ) {
+    throw new Error('Orca couldn’t save that on this computer. Update Orca and try again.')
+  }
 }
 
 /** The records to save, with no share fields, and the store holding each agent's shares. An entry
@@ -83,15 +126,15 @@ export function splitBotShares(
   store: BotShareStore | undefined
 ): { records: Bot[]; store: BotShareStore | undefined } {
   if (store !== undefined && !isPlainRecord(store)) {
-    return { records: [...bots], store }
+    return { records: bots.map(withSavedShares), store }
   }
   const next: BotShareStore = { ...store }
   const records = bots.map((bot) => {
     if (!sharesLiveInStore(next, bot.id)) {
-      return bot
+      return withSavedShares(bot)
     }
     const entry = readBotShareEntry(next[bot.id])
-    const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
+    const shares = [...(bot.shares ?? []).map(savedBotShare), ...(entry?.unread ?? [])]
     const rest = entry?.rest ?? {}
     if (shares.length > 0 || Object.keys(rest).length > 0) {
       next[bot.id] = { ...rest, shares }

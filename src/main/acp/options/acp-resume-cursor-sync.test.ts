@@ -278,27 +278,12 @@ describe('mid-session ACP resumeCursor sync', () => {
 
 describe('assertAcpOpenModelList', () => {
   it.each([
-    ['a worker chat', 'antigravity', 'chat-1', true, 'safe', 'acp-empty-model-list'],
-    ['a one-to-one chat', 'antigravity', 'chat-1', false, 'never', undefined],
-    [
-      'a group member',
-      'antigravity',
-      'bot-group-member-r-b',
-      false,
-      'safe',
-      'acp-empty-model-list'
-    ],
-    ['another agent', 'grok', 'chat-1', true, 'never', undefined]
-  ] as const)(
-    'replays an empty model list only when nobody can resend: %s (#82065)',
-    (_chat, agent, sessionId, dispatched, retry, replayOnce) => {
-      const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
-      expect(() =>
-        assertAcpOpenModelList({ agent, dialect }, false, new AcpStructuredOptions(dialect), {
-          sessionId,
-          hasActiveWorkerDispatch: () => dispatched
-        })
-      ).toThrow(expect.objectContaining({ retry, replayOnce }))
-    }
-  )
+    ['antigravity', 'safe', 'acp-empty-model-list'],
+    ['grok', 'never', undefined]
+  ] as const)('replays an empty model list once for agy only: %s', (agent, retry, replayOnce) => {
+    const { dialect } = ANTIGRAVITY_LAUNCH_SPEC
+    expect(() =>
+      assertAcpOpenModelList({ agent, dialect }, false, new AcpStructuredOptions(dialect))
+    ).toThrow(expect.objectContaining({ retry, replayOnce }))
+  })
 })

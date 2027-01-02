@@ -131,7 +131,7 @@ export function MobileNativeChatQueuedMessages({
   agentWorking = false,
   steerInterrupts = false
 }: MobileNativeChatQueuedMessagesProps): React.JSX.Element | null {
-  const botPaused = useContext(MobileBotPausedContext)
+  const botPaused = useContext(MobileBotPausedContext) !== null
   const steerHeld = hostHolds || botPaused
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const type = chatMetaType(useNativeChatFontScale())

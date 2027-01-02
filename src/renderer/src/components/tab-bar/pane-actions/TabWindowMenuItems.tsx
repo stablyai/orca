@@ -72,7 +72,7 @@ function moveToDestination(
     : moveTabsToWindow(model.workspace, [model.tabId], destination.windowKey)
 }
 
-/** Move to New Window and Move to Window for one tab, or for a whole group from its strip menu. */
+/** New Window and Window for one tab's Move to… menu, or the full labels for a group's strip menu. */
 export function TabWindowMenuItems({
   model,
   menuKind
@@ -113,7 +113,7 @@ export function TabWindowMenuItems({
           <SquareArrowOutUpRight className="size-3.5 shrink-0" />
           {isGroup
             ? t('tabWindow.moveGroupToNewWindow', 'Move Group to New Window')
-            : t('tabWindow.moveToNewWindow', 'Move to New Window')}
+            : t('tabWindow.moveToNewWindow', 'New Window')}
         </Item>
       ) : null}
       {model.destinations.length > 0 ? (
@@ -122,7 +122,7 @@ export function TabWindowMenuItems({
             <AppWindow className="size-3.5 shrink-0" />
             {isGroup
               ? t('tabWindow.moveGroupToWindow', 'Move Group to Window')
-              : t('tabWindow.moveToWindow', 'Move to Window')}
+              : t('tabWindow.moveToWindow', 'Window')}
           </SubTrigger>
           {menuKind === 'context' ? (
             <ContextMenuSubContent animation="none" className={SUB_CONTENT_CLASS}>

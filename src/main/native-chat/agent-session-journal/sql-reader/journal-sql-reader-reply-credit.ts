@@ -17,9 +17,16 @@ export const JOURNAL_READER_REPLY_STALL_WAIT_MS = 60_000
 /** Short enough that a terminated reader stops promptly. */
 export const JOURNAL_READER_REPLY_CREDIT_WAIT_SLICE_MS = 100
 const READERS = 16
-/** 0 counts releases, waking any waiting reader; 1 is the total; 2 + index is one reader's share. */
+/** 0 counts releases and close signals; 1 is the total; 2.. is shares; next READERS slots are close flags. */
 const WAKE = 0
 const TOTAL = 1
+const SHARE_OFFSET = 2
+const CLOSED_OFFSET = SHARE_OFFSET + READERS
+const TOTAL_SLOTS = CLOSED_OFFSET + READERS
+
+function creditCounters(credit: SharedArrayBuffer): Int32Array {
+  return new Int32Array(credit, 0, TOTAL_SLOTS)
+}
 
 export type JournalReaderReplyCreditGrant = { index: number; credit: SharedArrayBuffer }
 
@@ -27,6 +34,8 @@ export type JournalReaderReplyCreditGrant = { index: number; credit: SharedArray
 export type JournalReaderReplyCreditClaim = {
   grant: JournalReaderReplyCreditGrant
   release: (bytes: number) => void
+  /** Wakes a reader waiting for credit without returning its slot index before exit. */
+  close: () => void
   retire: () => void
 }
 
@@ -34,10 +43,10 @@ export type JournalReaderReplyCreditClaim = {
 export class JournalReaderReplyCredit {
   private readonly counters: Int32Array
   private readonly free: number[] = Array.from({ length: READERS }, (_, index) => index)
-  readonly credit = new SharedArrayBuffer((READERS + 2) * 4)
+  readonly credit = new SharedArrayBuffer(TOTAL_SLOTS * Int32Array.BYTES_PER_ELEMENT)
 
   constructor() {
-    this.counters = new Int32Array(this.credit)
+    this.counters = creditCounters(this.credit)
   }
 
   /** Undefined when every index is held: that reader posts without waiting, as before. */
@@ -46,6 +55,7 @@ export class JournalReaderReplyCredit {
     if (index === undefined) {
       return undefined
     }
+    Atomics.store(this.counters, CLOSED_OFFSET + index, 0)
     const grant = { index, credit: this.credit }
     let retired = false
     return {
@@ -53,6 +63,12 @@ export class JournalReaderReplyCredit {
       release: (bytes) => {
         if (!retired) {
           returnJournalReaderReplyCredit(grant, bytes)
+        }
+      },
+      close: () => {
+        if (!retired) {
+          Atomics.store(this.counters, CLOSED_OFFSET + index, 1)
+          wake(this.counters)
         }
       },
       retire: () => {
@@ -66,8 +82,9 @@ export class JournalReaderReplyCredit {
 
   /** The reader exited: whatever it posted and main never consumed can no longer hold credit. */
   private retire(index: number): void {
-    const share = Atomics.exchange(this.counters, 2 + index, 0)
+    const share = Atomics.exchange(this.counters, SHARE_OFFSET + index, 0)
     Atomics.sub(this.counters, TOTAL, share)
+    Atomics.store(this.counters, CLOSED_OFFSET + index, 0)
     this.free.push(index)
     wake(this.counters)
   }
@@ -87,10 +104,15 @@ export function returnJournalReaderReplyCredit(
   grant: JournalReaderReplyCreditGrant,
   bytes: number
 ): void {
-  const counters = new Int32Array(grant.credit)
-  Atomics.sub(counters, 2 + grant.index, bytes)
+  const counters = creditCounters(grant.credit)
+  Atomics.sub(counters, SHARE_OFFSET + grant.index, bytes)
   Atomics.sub(counters, TOTAL, bytes)
   wake(counters)
+}
+
+export function isJournalReaderReplyCreditClosed(grant: JournalReaderReplyCreditGrant): boolean {
+  const counters = creditCounters(grant.credit)
+  return Atomics.load(counters, CLOSED_OFFSET + grant.index) !== 0
 }
 
 /** The release counter a waiting reader blocks on; only the reader's worker entry waits. */
@@ -98,7 +120,7 @@ export function journalReaderReplyCreditReleases(grant: JournalReaderReplyCredit
   counters: Int32Array
   index: number
 } {
-  return { counters: new Int32Array(grant.credit), index: WAKE }
+  return { counters: creditCounters(grant.credit), index: WAKE }
 }
 
 /** One attempt, never blocking: true when the reply's bytes now count against the budget. */
@@ -106,7 +128,7 @@ export function tryTakeJournalReaderReplyCredit(
   grant: JournalReaderReplyCreditGrant,
   bytes: number
 ): boolean {
-  const counters = new Int32Array(grant.credit)
+  const counters = creditCounters(grant.credit)
   while (true) {
     const held = Atomics.load(counters, TOTAL)
     if (held !== 0 && held + bytes > JOURNAL_READER_REPLY_CREDIT_BYTES) {
@@ -114,7 +136,7 @@ export function tryTakeJournalReaderReplyCredit(
     }
     // Readers race for the same room; only the one whose view still holds takes it.
     if (Atomics.compareExchange(counters, TOTAL, held, held + bytes) === held) {
-      Atomics.add(counters, 2 + grant.index, bytes)
+      Atomics.add(counters, SHARE_OFFSET + grant.index, bytes)
       return true
     }
   }
@@ -125,9 +147,9 @@ export function forceJournalReaderReplyCredit(
   grant: JournalReaderReplyCreditGrant,
   bytes: number
 ): void {
-  const counters = new Int32Array(grant.credit)
+  const counters = creditCounters(grant.credit)
   Atomics.add(counters, TOTAL, bytes)
-  Atomics.add(counters, 2 + grant.index, bytes)
+  Atomics.add(counters, SHARE_OFFSET + grant.index, bytes)
 }
 
 export function parseJournalReaderReplyCreditGrant(
@@ -135,7 +157,14 @@ export function parseJournalReaderReplyCreditGrant(
 ): JournalReaderReplyCreditGrant | undefined {
   if (typeof value === 'object' && value !== null && 'index' in value && 'credit' in value) {
     const { index, credit } = value
-    if (typeof index === 'number' && credit instanceof SharedArrayBuffer) {
+    if (
+      typeof index === 'number' &&
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < READERS &&
+      credit instanceof SharedArrayBuffer &&
+      credit.byteLength >= TOTAL_SLOTS * Int32Array.BYTES_PER_ELEMENT
+    ) {
       return { index, credit }
     }
   }

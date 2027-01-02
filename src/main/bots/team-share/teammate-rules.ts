@@ -60,6 +60,7 @@ import type { Bot } from '#shared/bot-types'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { botHomeOfActsFor, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
@@ -83,7 +84,8 @@ const REACH_OF: ReadonlyMap<string, RpcTeammateReach> = new Map(
 )
 
 export function teammateMethodClass(methodName: string): TeammateMethodClass {
-  return REACH_OF.get(methodName)?.class ?? 'refused'
+  const reach = REACH_OF.get(methodName)
+  return reach && (!reach.withLevels || isBotLevelsReleased()) ? reach.class : 'refused'
 }
 
 /** Whether a team Member reaches it; a method that doesn't say so is refused. */

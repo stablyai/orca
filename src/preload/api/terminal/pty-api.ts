@@ -270,7 +270,8 @@ export type PtyApi = PtyPaneAttachApi &
     getPlaceholderImages: (
       id: string,
       imageIds: number[],
-      screen: TerminalBufferKind
+      screen: TerminalBufferKind,
+      paintedSeq?: number
     ) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number

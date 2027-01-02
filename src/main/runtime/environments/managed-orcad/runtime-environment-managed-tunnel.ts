@@ -18,6 +18,7 @@ import {
 } from '../../../ssh/host-server/ssh-host-server-status'
 import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
 import { connectionManager } from '../../../ssh/application/ssh-application-context'
+import { explainedSshConnectError } from '../../../ssh/connection/explained-ssh-connect-error'
 import {
   getWslHostPhoneGate,
   getWslHostService
@@ -93,7 +94,9 @@ export async function prepareManagedRuntimeRequest(
       break
     case 'network':
     case 'ssh':
-      await prepareNetworkServerForCall(userDataPath, environment)
+      await prepareNetworkServerForCall(userDataPath, environment).catch((error: unknown) => {
+        throw explainedSshConnectError(error)
+      })
       break
   }
   const prepared = await resolveEnvironment(userDataPath, environment.id)

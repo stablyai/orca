@@ -67,9 +67,21 @@ export class TerminalMailDelivery {
   }
 
   deliverForPty(ptyId: string, reservedByMailbox?: Reserved): void {
-    const { recipients, pointers, notifications } = this.routes
     // A PTY edge (title/exit-disproof) retries parked mail without lifting its parked reservations.
     const reserved = reservedByMailbox ?? this.recheck.getReserved(ptyId)
+    if (this.recheck.waitsForLock(ptyId)) {
+      return
+    }
+    try {
+      this.offerToPty(ptyId, reserved)
+    } catch (error) {
+      // Terminal output and timers lead here, where an uncaught error would end Orca.
+      this.recheck.retryFailedWrite(ptyId, error)
+    }
+  }
+
+  private offerToPty(ptyId: string, reserved: Reserved | undefined): void {
+    const { recipients, pointers, notifications } = this.routes
     prepareStatuslessMailForDelivery(ptyId, this.statuslessAgents, {
       freshTrigger: false,
       reservedByMailbox: reserved,

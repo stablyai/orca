@@ -18,6 +18,8 @@ export type AcpModelCommand = {
   noModel(error: AcpAgentError): boolean
   /** The first release whose command resolves what its option refuses; older ones take ids only. */
   resolvesSelectorsFrom: string
+  /** First release where session/new awaits provider discovery and this command distinguishes missing auth from unlisted models. */
+  probesSavedModelFrom?: string
   text(value: string): string
   reply(text: string): AcpModelCommandReply
 }

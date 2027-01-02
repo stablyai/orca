@@ -14,6 +14,10 @@ export type BotShareCandidateState = {
   /** The shown candidate was built from the picks on screen; false while a later pick builds, or
    *  after it failed, so Publish never sends a candidate for other picks. */
   committed: boolean
+  /** Publish has not sent the note on screen or a changed pick yet. */
+  hasUnpublishedEdits: () => boolean
+  /** Publish sent the note on screen and every pick, so the dialog holds no unpublished edits. */
+  markPublished: () => void
   building: boolean
   error: string | null
   /** Builds the candidate again with these picks; the shown one stays until the new one is ready.
@@ -59,6 +63,9 @@ export function useBotShareCandidate(
   // A rebuild carries the note on screen, so its candidate digests as that publish would.
   const noteRef = useRef(note)
   const noteEdited = useRef(kept?.note !== undefined)
+  // What the dialog opened with or last published, which an edit is measured against.
+  const baseNote = useRef('')
+  const baseSelection = useRef<BotShareSelection>({})
   const changedPicks = useRef<BotShareSelection>(kept?.picks ?? {})
   const ticks = useRef<BotShareTicks>(kept?.ticks ?? new Map())
   const [building, setBuilding] = useState(true)
@@ -104,6 +111,8 @@ export function useBotShareCandidate(
         const { last, candidate } = result.value
         picked = applyTicks(last.selection, ticks.current, candidate.available)
         setSelection(picked)
+        baseNote.current = last.setupNote
+        baseSelection.current = last.selection
         if (!noteEdited.current) {
           setNote(last.setupNote)
         }
@@ -177,6 +186,17 @@ export function useBotShareCandidate(
       !building &&
       !error &&
       JSON.stringify(built.selection) === JSON.stringify(selection),
+    hasUnpublishedEdits: () => {
+      // A tick switched back stays recorded, so the picks themselves are compared once listed.
+      const changed = built
+        ? recordTicks(new Map(), baseSelection.current, selection, built.candidate.available)
+        : ticks.current
+      return note !== baseNote.current || changed.size > 0
+    },
+    markPublished: () => {
+      baseNote.current = note
+      baseSelection.current = selection
+    },
     building,
     error,
     select,

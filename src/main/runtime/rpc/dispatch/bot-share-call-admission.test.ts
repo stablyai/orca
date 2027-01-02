@@ -610,9 +610,13 @@ describe('the share guard', () => {
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
       runtimeId: runtime.parts.host.getRuntimeId(),
-      capabilities: runtime.parts.host
-        .getStatus()
-        .capabilities?.filter((name) => name !== 'notifications.desktop-presence.v1'),
+      capabilities: runtime.parts.host.getStatus().capabilities?.filter(
+        // The owner's desk presence, and side-chat pins, which a teammate is always refused.
+        (name) =>
+          !['notifications.desktop-presence.v1', 'bots.home-pin.v2', 'bots.home-pin.v3'].includes(
+            name
+          )
+      ),
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0

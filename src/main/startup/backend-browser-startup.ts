@@ -1,3 +1,8 @@
+import {
+  hostedAutomation,
+  type HostedBrowserBackend
+} from '../backend-desktop/backend-hosted-browser'
+import { configureBrowserAutomationWhenHubLoads } from './browser-hub-startup'
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
@@ -32,7 +37,7 @@ export type BackendBrowserStartupOptions = {
   orcaProfileId: string
   profileDirectory: string
   nativeSettings: NativeSettingsProjection
-  backend: BackendRuntimeControlClient
+  backend: BackendRuntimeControlClient & HostedBrowserBackend
 }
 
 export type BackendBrowserStartupHandle = {
@@ -51,6 +56,7 @@ export function startBackendBrowserStartup(
   options: BackendBrowserStartupOptions
 ): BackendBrowserStartupHandle {
   const { orcaProfileId, profileDirectory, nativeSettings, backend } = options
+  configureBrowserAutomationWhenHubLoads(hostedAutomation(backend))
   const coreCalls = createBackendDesktopCoreCalls(backend)
   const savedBrowserTabs = createBackendSavedBrowserTabs(coreCalls)
   const routeMaintenance = hasBrowserRoutePartitionMaintenance(profileDirectory)
@@ -64,6 +70,7 @@ export function startBackendBrowserStartup(
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
+  let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -124,6 +131,32 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
+      const [{ setBrowserSshTargets }, { setHostedSshBrowserRouteFactory }, { hostedSshRoute }] =
+        await Promise.all([
+          import('../browser/routing/local-host-partitions/local-ssh-browser-targets'),
+          import('../browser/routing/local-host-partitions/local-ssh-browser-route'),
+          import('../backend-desktop/backend-hosted-ssh-route')
+        ])
+      if (disposed) {
+        return
+      }
+      setBrowserSshTargets(coreCalls)
+      setHostedSshBrowserRouteFactory((targetId, onEndpoint) =>
+        hostedSshRoute(backend, targetId, {
+          onEndpoint,
+          onGone: () => {
+            void import('../ipc/ssh/ssh-electron-desktop-host')
+              .then(({ clearTargetBrowserStorage }) => clearTargetBrowserStorage(targetId))
+              .catch((error) =>
+                console.warn('[browser] Failed to clear removed SSH storage', error)
+              )
+          }
+        })
+      )
+      disposeSsh = () => {
+        setHostedSshBrowserRouteFactory(undefined)
+        setBrowserSshTargets(undefined)
+      }
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
@@ -207,6 +240,8 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
+      disposeSsh?.()
+      disposeSsh = undefined
       savedBrowserTabs.dispose()
       stopFollowingPolicy()
       setBrowserExtensionSupportPolicy(() => false)
