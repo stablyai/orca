@@ -16,15 +16,22 @@ export function cleanGeneratedCommitMessage(raw: string): string {
   return cleanGeneratedText(raw, 'git')
 }
 
-/** `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop. */
-export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string {
+/**
+ * `prose` (dictated text) keeps a first line, a fence and list markers that Git text would drop; `review`
+ * is prose whose findings object is the answer, not an envelope, and whose text may quote a usage line.
+ */
+export function cleanGeneratedText(raw: string, shape: 'git' | 'prose' | 'review'): string {
   let text = raw.trim()
 
   // Extract jcode --json text; plain mode mixes thinking and token-usage lines into stdout.
   if (text.startsWith('{')) {
     try {
       const parsed: unknown = JSON.parse(text)
-      if (isJcodeJsonResult(parsed) && typeof parsed.text === 'string') {
+      if (
+        isJcodeJsonResult(parsed) &&
+        typeof parsed.text === 'string' &&
+        !(shape === 'review' && 'findings' in parsed && Array.isArray(parsed.findings))
+      ) {
         text = parsed.text
       }
     } catch {
@@ -36,12 +43,15 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
   text = normalizeGeneratedCommitMessageLineFeeds(text).trim()
 
   // Strip jcode’s trailing [Tokens] usage line before using the answer as a branch/commit name.
-  const tokensUsageIndex = text.search(/\n\[Tokens\]\s/)
+  // A review keeps text after a quoted [Tokens] line; only a last line is usage output there.
+  const tokensUsageIndex = text.search(
+    shape === 'review' ? /\n\[Tokens\]\s[^\n]*$/ : /\n\[Tokens\]\s/
+  )
   if (tokensUsageIndex !== -1) {
     text = text.slice(0, tokensUsageIndex).trimEnd()
   }
 
-  if (shape === 'prose') {
+  if (shape !== 'git') {
     return stripLeadingReasoningBlock(text)
   }
 

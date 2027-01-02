@@ -54,7 +54,7 @@ const OPERATIONS_WITHOUT_STDOUT_DETAIL: ReadonlySet<TextGenerationOperation> = n
 export function cleanAgentAnswer(raw: string, operation: TextGenerationOperation): string {
   return cleanGeneratedText(
     raw,
-    operation === 'dictation-cleanup' || operation === 'code-review' ? 'prose' : 'git'
+    operation === 'code-review' ? 'review' : operation === 'dictation-cleanup' ? 'prose' : 'git'
   )
 }
 
