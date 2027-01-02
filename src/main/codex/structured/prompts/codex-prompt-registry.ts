@@ -310,10 +310,7 @@ export class CodexPromptRegistry {
   }
 
   private kind(prompt: CodexPendingPrompt): 'approval' | 'question' {
-    if (prompt.formKind) {
-      return prompt.formKind
-    }
-    return prompt.method === CODEX_USER_INPUT_METHOD || prompt.formReply ? 'question' : 'approval'
+    return prompt.formKind ?? (prompt.method === CODEX_USER_INPUT_METHOD ? 'question' : 'approval')
   }
 
   private retainedPromptBytes(): number {
