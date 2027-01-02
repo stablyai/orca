@@ -178,10 +178,6 @@ export class PaneManager {
     refreshAllPaneTerminals(this.panes)
   }
 
-  shouldAnimatePaneChanges(): boolean {
-    return this.options.animatePaneChanges?.() === true
-  }
-
   equalizePaneSizes(): void {
     equalizeManagedPaneSizes(this.panes, this.root, this.options.onLayoutChanged)
   }

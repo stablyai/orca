@@ -24,7 +24,6 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { DisclosureChevron } from '../../../components/list/DisclosureChevron'
 import { MobileSearchField } from '../../../components/controls/MobileSearchField'
-import { SheetTopFade } from '../../../components/bottom-drawer/sheet-top-fade'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import { MobileStateView } from '../../../components/feedback/MobileStateView'
 import { MiddleCutFileName } from '../../../components/text/MiddleCutFileName'
@@ -104,7 +103,7 @@ export function MobileDiffReviewFilesSheet({
       <SheetHeader
         title={t('components.diffReviewFilesSheet.title', 'Files')}
         subtitle={subtitle}
-        trailing={{ label: t('common.done', 'Done'), symbol: 'check', onPress: onClose }}
+        trailing={{ label: t('common.done', 'Done'), onPress: onClose }}
       />
       <MobileSearchField
         value={query}
@@ -112,7 +111,6 @@ export function MobileDiffReviewFilesSheet({
         placeholder={t('components.diffReviewFilesSheet.search', 'Jump to file')}
         style={styles.search}
       />
-      <SheetTopFade list={list} />
       <FlatList
         ref={list}
         data={rows}
