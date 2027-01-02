@@ -8,7 +8,6 @@ import type { WatchedWorktreeStructureAttribution } from '../../catalog/orca-wor
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
-  headIdentityEntryKey,
   headIdentityScopeForEntry,
   LISTING_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
@@ -259,7 +258,7 @@ function classifyGitCommonEvent(
           mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1])),
           {
             kind: 'git-admin-entry',
-            entryKey: headIdentityEntryKey(parts[1]),
+            entryName: parts[1],
             ...(event.type === 'delete' ? { isDelete: true } : {})
           }
         )
@@ -267,19 +266,20 @@ function classifyGitCommonEvent(
   if (parts.length === 3) {
     if (parts[2] === 'HEAD') {
       // A vanished HEAD may be a removal in progress; only writes keep the entry listed.
-      const entryKey = headIdentityEntryKey(parts[1])
       return event.type === 'delete'
         ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]), {
             kind: 'git-admin-entry',
-            entryKey,
+            entryName: parts[1],
             isDelete: true
           })
         : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds, {
             kind: 'git-admin-entry',
-            entryKey
+            entryName: parts[1],
+            mutableState: true
           })
     }
     if (GIT_COMMON_LINKED_STRUCTURAL_FILES.has(parts[2])) {
+      const isDelete = event.type === 'delete'
       return structuralChange(
         repoIds,
         GIT_COMMON_LINKED_HEAD_SOURCE_FILES.has(parts[2])
@@ -287,8 +287,9 @@ function classifyGitCommonEvent(
           : EMPTY_HEAD_IDENTITY_SCOPE,
         {
           kind: 'git-admin-entry',
-          entryKey: headIdentityEntryKey(parts[1]),
-          ...(event.type === 'delete' && parts[2] !== 'locked' ? { isDelete: true } : {})
+          entryName: parts[1],
+          ...(isDelete && parts[2] !== 'locked' ? { isDelete: true } : {}),
+          ...(!isDelete && parts[2] === 'config.worktree' ? { mutableState: true } : {})
         }
       )
     }

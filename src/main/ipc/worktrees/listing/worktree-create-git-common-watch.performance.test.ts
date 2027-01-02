@@ -31,10 +31,12 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 })
 
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import { clearSparseCheckoutStateCacheForRepo } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import { listDetectedGitWorktrees } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { registerDetectedWorktreeScanInvalidation } from '../../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import {
   extendOrcaWorktreeSettle,
+  recordOrcaWorktreeFinalizedPreparation,
   runOrcaWorktreeMutation,
   WORKTREE_CREATE_MUTATION_MAX_HOLD_MS
 } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
@@ -114,6 +116,10 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
   const gitCommon = join(repo.path, '.git')
   const relists: Promise<void>[] = []
   const rendererLists: string[][] = []
+  let latestWorktrees: { branch: string; isSparse?: boolean }[] = []
+  const isSparseBranch = (branch: string): boolean =>
+    latestWorktrees.find((worktree) => worktree.branch === branch)?.isSparse === true
+  const wtAdminPath = (...parts: string[]): string => join(gitCommon, 'worktrees', ...parts)
   const headIdentityEvents: { head: string; branch: string | null }[] = []
   const gitStatusEvents: string[] = []
   const remoteHeadsPatched: string[] = []
@@ -128,6 +134,7 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
         if (channel === 'worktrees:changed') {
           relists.push(
             listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
+              latestWorktrees = gitWorktrees
               rendererLists.push(gitWorktrees.map((worktree) => worktree.branch))
             })
           )
@@ -389,6 +396,179 @@ it('preserves concurrent HEAD, packed-refs, logs/HEAD, status, commit, and resyn
     await settleWatch(4_000)
     expect(worktreeListRuns.count).toBe(scansAfterSuffixCreate + 1)
     expect(rendererLists.at(-1)).toContain('refs/heads/announced-suffix1')
+
+    // 6. Active-create and pre-announce config.worktree stay held & suppressed; post-announce
+    //    config.worktree create/update bypasses hold and updates isSparse immediately.
+    const sparsePath = join(scratchDir, 'announced-sparse')
+    const scansBeforeSparse = worktreeListRuns.count
+    const listsBeforeSparse = rendererLists.length
+    await runOrcaWorktreeMutation(
+      repo.id,
+      async () => {
+        const result = await addWorktree(repo.path, sparsePath, 'announced-sparse', 'HEAD')
+        emitGitCommon([
+          { type: 'create', path: wtAdminPath('announced-sparse', 'config.worktree') }
+        ])
+        return result
+      },
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [sparsePath] }
+    )
+    emitGitCommon([{ type: 'update', path: wtAdminPath('announced-sparse', 'config.worktree') }])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansBeforeSparse)
+    announceCreate()
+    await settleWatch(100)
+    expect(worktreeListRuns.count).toBe(scansBeforeSparse + 1)
+    expect(rendererLists).toHaveLength(listsBeforeSparse + 1)
+    expect(isSparseBranch('refs/heads/announced-sparse')).toBe(false)
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansBeforeSparse + 1)
+    expect(rendererLists).toHaveLength(listsBeforeSparse + 1)
+
+    const sparseEditPath = join(scratchDir, 'announced-sparse-edit')
+    await runOrcaWorktreeMutation(
+      repo.id,
+      () => addWorktree(repo.path, sparseEditPath, 'announced-sparse-edit', 'HEAD'),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [sparseEditPath] }
+    )
+    announceCreate()
+    await settleWatch(100)
+    const scansAfterSparseEditCreate = worktreeListRuns.count
+    expect(isSparseBranch('refs/heads/announced-sparse-edit')).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(500)
+    await git(['sparse-checkout', 'init', '--cone'], sparseEditPath)
+    clearSparseCheckoutStateCacheForRepo(repo.path)
+    emitGitCommon([
+      { type: 'delete', path: wtAdminPath('announced-sparse-edit', 'locked') },
+      { type: 'create', path: wtAdminPath('announced-sparse-edit', 'config.worktree') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterSparseEditCreate + 1)
+    expect(isSparseBranch('refs/heads/announced-sparse-edit')).toBe(true)
+
+    await vi.advanceTimersByTimeAsync(300)
+    await git(['sparse-checkout', 'disable'], sparseEditPath)
+    clearSparseCheckoutStateCacheForRepo(repo.path)
+    emitGitCommon([
+      { type: 'update', path: wtAdminPath('announced-sparse-edit', 'config.worktree') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterSparseEditCreate + 2)
+    expect(isSparseBranch('refs/heads/announced-sparse-edit')).toBe(false)
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansAfterSparseEditCreate + 2)
+
+    // 7. Under an active runtime environment, switching the newly created worktree to another
+    //    existing branch during settle promotes and lists immediately with no duplicate scan.
+    runtimeActive = true
+    await git(['branch', 'existing-target'], repo.path)
+    const rtSwitchPath = join(scratchDir, 'announced-rt-switch')
+    await runOrcaWorktreeMutation(
+      repo.id,
+      () => addWorktree(repo.path, rtSwitchPath, 'announced-rt-switch', 'HEAD'),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [rtSwitchPath] }
+    )
+    announceCreate()
+    await settleWatch(100)
+    const scansAfterRtSwitchCreate = worktreeListRuns.count
+
+    await vi.advanceTimersByTimeAsync(500)
+    await git(['checkout', '-q', 'existing-target'], rtSwitchPath)
+    emitGitCommon([
+      { type: 'delete', path: wtAdminPath('announced-rt-switch', 'locked') },
+      { type: 'update', path: wtAdminPath('announced-rt-switch', 'HEAD') }
+    ])
+    await settleWatch(300)
+    expect(rendererLists.at(-1)).toContain('refs/heads/existing-target')
+    expect(worktreeListRuns.count).toBe(scansAfterRtSwitchCreate + 1)
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansAfterRtSwitchCreate + 1)
+
+    // 8. Finalized prepared checkout obeys post-announce and cross-hold bypass while hidden rearm
+    //    preparations (including HEAD under an active runtime environment) stay suppressed.
+    const finalizedPrepId = `${process.pid}-22222222-2222-4222-8222-222222222222`
+    const rearmPrepId = `${process.pid}-33333333-3333-4333-8333-333333333333`
+    const prepStagingPath = join(scratchDir, finalizedPrepId)
+    const finalizedPath = join(scratchDir, 'finalized-checkout')
+    await runOrcaWorktreeMutation(
+      repo.id,
+      async () => {
+        const result = await addWorktree(repo.path, prepStagingPath, 'prep-finalized', 'HEAD')
+        await git(['worktree', 'move', prepStagingPath, finalizedPath], repo.path)
+        recordOrcaWorktreeFinalizedPreparation(repo.id, prepStagingPath)
+        emitGitCommon([
+          { type: 'update', path: wtAdminPath(finalizedPrepId, 'gitdir') },
+          { type: 'update', path: wtAdminPath(finalizedPrepId, 'HEAD') }
+        ])
+        return result
+      },
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [finalizedPath] }
+    )
+    announceCreate()
+    await settleWatch(100)
+    const scansAfterPrepCreate = worktreeListRuns.count
+
+    await vi.advanceTimersByTimeAsync(300)
+    await git(['sparse-checkout', 'init', '--cone'], finalizedPath)
+    clearSparseCheckoutStateCacheForRepo(repo.path)
+    emitGitCommon([{ type: 'create', path: wtAdminPath(finalizedPrepId, 'config.worktree') }])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterPrepCreate + 1)
+    expect(isSparseBranch('refs/heads/prep-finalized')).toBe(true)
+
+    await git(['checkout', '-qb', 'prep-switched'], finalizedPath)
+    emitGitCommon([
+      { type: 'delete', path: wtAdminPath(finalizedPrepId, 'locked') },
+      { type: 'update', path: wtAdminPath(finalizedPrepId, 'HEAD') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterPrepCreate + 2)
+    expect(rendererLists.at(-1)).toContain('refs/heads/prep-switched')
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansAfterPrepCreate + 2)
+
+    const secondAfterPrepPath = join(scratchDir, 'second-after-prep')
+    await runOrcaWorktreeMutation(
+      repo.id,
+      () => addWorktree(repo.path, secondAfterPrepPath, 'second-after-prep', 'HEAD'),
+      { maxHoldMs: WORKTREE_CREATE_MUTATION_MAX_HOLD_MS, targetPaths: [secondAfterPrepPath] }
+    )
+    announceCreate()
+    await settleWatch(100)
+    const scansAfterHold2Create = worktreeListRuns.count
+
+    await vi.advanceTimersByTimeAsync(300)
+    await git(['sparse-checkout', 'disable'], finalizedPath)
+    clearSparseCheckoutStateCacheForRepo(repo.path)
+    emitGitCommon([{ type: 'update', path: wtAdminPath(finalizedPrepId, 'config.worktree') }])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterHold2Create + 1)
+    expect(isSparseBranch('refs/heads/prep-switched')).toBe(false)
+
+    await git(['checkout', '-qb', 'prep-cross-hold'], finalizedPath)
+    emitGitCommon([
+      { type: 'delete', path: wtAdminPath('second-after-prep', 'locked') },
+      { type: 'update', path: wtAdminPath(finalizedPrepId, 'HEAD') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterHold2Create + 2)
+    expect(rendererLists.at(-1)).toContain('refs/heads/prep-cross-hold')
+
+    await git(['worktree', 'remove', '--force', finalizedPath], repo.path)
+    emitGitCommon([{ type: 'delete', path: wtAdminPath(finalizedPrepId) }])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterHold2Create + 3)
+    expect(rendererLists.at(-1)).not.toContain('refs/heads/prep-cross-hold')
+
+    emitGitCommon([
+      { type: 'create', path: wtAdminPath(rearmPrepId) },
+      { type: 'create', path: wtAdminPath(rearmPrepId, 'HEAD') }
+    ])
+    await settleWatch(300)
+    expect(worktreeListRuns.count).toBe(scansAfterHold2Create + 3)
+    await settleWatch(4_000)
+    expect(worktreeListRuns.count).toBe(scansAfterHold2Create + 3)
   } finally {
     clearTimeout(gitCommonWatch.notifyTimer ?? undefined)
     disposeWorktreeHeadIdentityRefreshState(gitCommonWatch.headIdentityRefresh)

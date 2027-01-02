@@ -39,6 +39,7 @@ import {
   extendOrcaWorktreeSettle,
   holdsWatchedWorktreeStructure,
   isWatchedWorktreeStructureExternalToCreate,
+  matchOwnCreateEchoHoldId,
   runOrcaWorktreeMutation,
   WORKTREE_CREATE_MUTATION_MAX_HOLD_MS,
   WORKTREE_REMOVE_MUTATION_MAX_HOLD_MS
@@ -774,6 +775,18 @@ it('attributes cross-platform paths, collision suffixes, root paths, and primary
       path: '/repo/.git/worktrees'
     }).structureAttribution
   ).toBeUndefined()
+  expect(
+    classifyWorktreeBaseChange(targetOf('git-common', '/repo/.git'), {
+      type: 'create',
+      path: '/repo/.git/worktrees/Feature'
+    }).structureAttribution
+  ).toEqual({ kind: 'git-admin-entry', entryName: 'Feature' })
+  expect(
+    classifyWorktreeBaseChange(targetOf('git-common', '/repo/.git'), {
+      type: 'update',
+      path: '/repo/.git/worktrees/Feature/HEAD'
+    }).headMoveAttribution
+  ).toEqual({ kind: 'git-admin-entry', entryName: 'Feature', mutableState: true })
 
   const attrRepo = 'attr-create-repo'
   const rootRepo = 'attr-root-repo'
@@ -804,7 +817,7 @@ it('attributes cross-platform paths, collision suffixes, root paths, and primary
       'darwin'
     )
   ).toBe(false)
-  for (const [entryKey, external] of [
+  for (const [entryName, external] of [
     ['feature', false],
     ['feature1', false],
     ['feature-2', true],
@@ -812,12 +825,30 @@ it('attributes cross-platform paths, collision suffixes, root paths, and primary
     ['other', true]
   ] as const) {
     expect(
-      isWatchedWorktreeStructureExternalToCreate(attrRepo, { kind: 'git-admin-entry', entryKey })
+      isWatchedWorktreeStructureExternalToCreate(attrRepo, { kind: 'git-admin-entry', entryName })
     ).toBe(external)
+  }
+  const now = Date.now()
+  for (const [entryName, platform, external, exactMatch] of [
+    ['Feature', 'linux', true, false],
+    ['Feature', 'darwin', true, false],
+    ['Feature', 'win32', false, true],
+    ['cafe\u0301', 'darwin', false, true],
+    ['cafe\u0301', 'linux', true, false],
+    ['cafe\u03011', 'darwin', false, false],
+    ['cafe\u03011', 'linux', true, false]
+  ] as const) {
+    const attr = { kind: 'git-admin-entry', entryName } as const
+    const isExternal = isWatchedWorktreeStructureExternalToCreate(attrRepo, attr, now, platform)
+    expect(isExternal).toBe(external)
+    expect(matchOwnCreateEchoHoldId(attrRepo, attr, now, platform) !== null).toBe(exactMatch)
   }
   expect(isWatchedWorktreeStructureExternalToCreate(attrRepo, { kind: 'external' })).toBe(true)
   expect(
-    isWatchedWorktreeStructureExternalToCreate(rootRepo, { kind: 'git-admin-entry', entryKey: '1' })
+    isWatchedWorktreeStructureExternalToCreate(rootRepo, {
+      kind: 'git-admin-entry',
+      entryName: '1'
+    })
   ).toBe(true)
   expect(holdsWatchedWorktreeStructure(attrRepo, Date.now(), { hasExternalStructure: true })).toBe(
     false
