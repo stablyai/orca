@@ -251,8 +251,9 @@ export function useNativeChatOlderHistoryAutoload({
       !hasMore ||
       loadingEarlier ||
       pausesFill ||
-      catchUp !== null ||
-      manualHistoryKey === historyKey
+      manualHistoryKey === historyKey ||
+      // askForOlder clears catch-up on the next render, after this gesture renews the fill.
+      (catchUp !== null && !(isShortFill && isFillStopped))
     ) {
       return isShortFill && isVisible && hasMore
     }

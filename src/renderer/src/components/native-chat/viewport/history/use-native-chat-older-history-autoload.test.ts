@@ -127,6 +127,7 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
         autoLoad: retention.autoLoadHistory,
         pausesFill: pausesFill || retention.selecting,
         catchUp: retention.autoLoadCatchUp,
+        fillsWhileWaiting: true,
         onManualLoad: retention.leaveEnd,
         loadingEarlier,
         loadEarlier
@@ -233,6 +234,38 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
       expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
       expect(hook.result.current.retention.autoLoadHistory).toBe(false)
       expect(hook.result.current.retention.reading).toBe(false)
+      expect(retainHistory).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([0, 1])(
+    'renews a capped fill on the first upward gesture while waiting at scrollTop=%i',
+    async (scrollTop) => {
+      const {
+        root,
+        setScrollHeight,
+        loadCalls,
+        pendingReads,
+        retainHistory,
+        hook,
+        resolveNextRead,
+        latchFillCap
+      } = renderAutoloadHarness({ catchUp: 'waiting' })
+      setScrollHeight(900 + scrollTop)
+      root.scrollTop = scrollTop
+      await latchFillCap()
+      expect(hook.result.current.retention.autoLoadCatchUp).toBe('waiting')
+
+      act(() => {
+        hook.result.current.readerInput.scrollerProps.onWheel?.(wheelEvent(root, -40))
+      })
+      for (let page = 0; page < 4 && pendingReads.length; page++) {
+        await resolveNextRead()
+      }
+      expect(loadCalls).toHaveBeenCalledTimes(8)
+      expect(pendingReads).toHaveLength(0)
+      expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+      expect(hook.result.current.retention.browsing).toBe(false)
       expect(retainHistory).not.toHaveBeenCalled()
     }
   )
