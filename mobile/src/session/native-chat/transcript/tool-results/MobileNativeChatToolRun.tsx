@@ -137,6 +137,7 @@ export const ToolRun = memo(function ToolRun({
         }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         accessibilityLiveRegion="polite"
       >
         {/* The step running now breathes, glyph and words, in place of a spinner. */}

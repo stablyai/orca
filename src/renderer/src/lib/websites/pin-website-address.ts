@@ -14,6 +14,7 @@ import {
   savePinnedWebsiteIdentity
 } from './pinned-websites'
 import { openWebsitePage } from './website-page-access'
+import { profileIdForNewWebsite } from '@/store/pinned-website-browsers'
 
 const defaultsFor = (url: string): Omit<PinnedWebsite, 'id'> => ({
   url,
@@ -22,7 +23,7 @@ const defaultsFor = (url: string): Omit<PinnedWebsite, 'id'> => ({
   iconUrl: null,
   customIconUrl: null,
   color: pinnedWebsiteColor(url),
-  profileId: null,
+  profileId: profileIdForNewWebsite(),
   links: 'orca'
 })
 

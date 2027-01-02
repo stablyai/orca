@@ -105,11 +105,11 @@ function dedupeWorktreeUnifiedTabs(
   return { tabs: next, changed, droppedTabToWinner }
 }
 
-function dedupeWorktreeTabGroups(
+/** Which group shows each tab that stays: the first one that lists it. */
+function findOwnerGroupIds(
   groups: readonly TabGroup[],
-  droppedTabToWinner: ReadonlyMap<string, string>,
-  activeGroupId: string | undefined
-): { groups: TabGroup[]; changed: boolean; nextActiveGroupId: string | null } {
+  droppedTabToWinner: ReadonlyMap<string, string>
+): Map<string, string> {
   const ownerGroupIdByTabId = new Map<string, string>()
   for (const group of groups) {
     for (const tabId of group.tabOrder) {
@@ -118,85 +118,105 @@ function dedupeWorktreeTabGroups(
       }
     }
   }
+  return ownerGroupIdByTabId
+}
+
+/** When the tab on screen is dropped: its winner, and the group the focus moves to if another one shows it. */
+function findMovedFocus(
+  groups: readonly TabGroup[],
+  droppedTabToWinner: ReadonlyMap<string, string>,
+  ownerGroupIdByTabId: ReadonlyMap<string, string>,
+  activeGroupId: string | undefined
+): { tabId: string; groupId: string | null } | null {
   const activeGroup =
     (activeGroupId ? groups.find((group) => group.id === activeGroupId) : null) ?? groups[0]
-  const promotedFocusTabId =
-    activeGroup?.activeTabId && droppedTabToWinner.has(activeGroup.activeTabId)
-      ? droppedTabToWinner.get(activeGroup.activeTabId)!
-      : null
-  const promotedActiveGroupId =
-    promotedFocusTabId && ownerGroupIdByTabId.get(promotedFocusTabId) !== activeGroup?.id
-      ? (ownerGroupIdByTabId.get(promotedFocusTabId) ?? null)
-      : null
+  const tabId = activeGroup?.activeTabId && droppedTabToWinner.get(activeGroup.activeTabId)
+  if (!tabId) {
+    return null
+  }
+  const ownerGroupId = ownerGroupIdByTabId.get(tabId) ?? null
+  return { tabId, groupId: ownerGroupId === activeGroup?.id ? null : ownerGroupId }
+}
 
+/** The group's tabs with winners in place of dropped tabs, each once, without tabs another group shows. */
+function claimGroupTabs(
+  group: TabGroup,
+  droppedTabToWinner: ReadonlyMap<string, string>,
+  ownerGroupIdByTabId: Map<string, string>
+): Set<string> {
+  const claimed = new Set<string>()
+  for (const savedId of group.tabOrder) {
+    const tabId = droppedTabToWinner.get(savedId) ?? savedId
+    const ownerGroupId = ownerGroupIdByTabId.get(tabId)
+    if (ownerGroupId && ownerGroupId !== group.id) {
+      continue
+    }
+    // A winner no group lists stays with the first group that held one of its duplicates.
+    if (tabId !== savedId) {
+      ownerGroupIdByTabId.set(tabId, group.id)
+    }
+    claimed.add(tabId)
+  }
+  return claimed
+}
+
+function sameIds(left: readonly string[] | undefined, right: readonly string[] | undefined) {
+  return (
+    left === right ||
+    (left?.length === right?.length && left?.every((id, index) => id === right?.[index]) === true)
+  )
+}
+
+function dedupeWorktreeTabGroups(
+  groups: readonly TabGroup[],
+  droppedTabToWinner: ReadonlyMap<string, string>,
+  activeGroupId: string | undefined
+): { groups: TabGroup[]; changed: boolean; nextActiveGroupId: string | null } {
+  const ownerGroupIdByTabId = findOwnerGroupIds(groups, droppedTabToWinner)
+  const movedFocus = findMovedFocus(groups, droppedTabToWinner, ownerGroupIdByTabId, activeGroupId)
   const remap = (tabId: string): string => droppedTabToWinner.get(tabId) ?? tabId
+
   let changed = false
   const updated: TabGroup[] = []
   const emptiedGroupIds = new Set<string>()
   for (const group of groups) {
-    const nextOrder: string[] = []
-    const seen = new Set<string>()
-    for (const rawId of group.tabOrder) {
-      const mapped = remap(rawId)
-      const ownerGroupId = ownerGroupIdByTabId.get(mapped)
-      if (ownerGroupId && ownerGroupId !== group.id) {
-        changed = true
-        continue
-      }
-      if (mapped !== rawId) {
-        changed = true
-        ownerGroupIdByTabId.set(mapped, group.id)
-      }
-      if (!seen.has(mapped)) {
-        seen.add(mapped)
-        nextOrder.push(mapped)
-      } else {
-        changed = true
-      }
-    }
-    const baseRecent = group.recentTabIds
-      ? [...new Set(group.recentTabIds.map(remap).filter((id) => seen.has(id)))]
+    const claimed = claimGroupTabs(group, droppedTabToWinner, ownerGroupIdByTabId)
+    const tabOrder = [...claimed]
+    let recentTabIds = group.recentTabIds
+      ? [...new Set(group.recentTabIds.map(remap).filter((id) => claimed.has(id)))]
       : undefined
-    const promoteHere =
-      promotedFocusTabId !== null &&
-      promotedActiveGroupId === group.id &&
-      seen.has(promotedFocusTabId)
-    const mappedActive = group.activeTabId ? remap(group.activeTabId) : null
-    const nextActive = promoteHere
-      ? promotedFocusTabId
-      : mappedActive && seen.has(mappedActive)
-        ? mappedActive
-        : (baseRecent?.[0] ?? nextOrder[0] ?? null)
-    const nextRecent = promoteHere
-      ? // Why: close and live selection treat the MRU tail as newest.
-        [...(baseRecent ?? []).filter((id) => id !== promotedFocusTabId), promotedFocusTabId]
-      : baseRecent
+    const remappedActive = group.activeTabId ? remap(group.activeTabId) : null
+    let activeTabId =
+      remappedActive && claimed.has(remappedActive)
+        ? remappedActive
+        : (recentTabIds?.[0] ?? tabOrder[0] ?? null)
+    if (movedFocus && movedFocus.groupId === group.id && claimed.has(movedFocus.tabId)) {
+      activeTabId = movedFocus.tabId
+      // Why: close and live selection treat the MRU tail as newest.
+      recentTabIds = [...(recentTabIds ?? []).filter((id) => id !== activeTabId), activeTabId]
+    }
     changed ||=
-      nextActive !== group.activeTabId ||
-      (group.recentTabIds !== undefined &&
-        (nextRecent?.length !== group.recentTabIds.length ||
-          nextRecent.some((id, idx) => id !== group.recentTabIds?.[idx]))) ||
-      (group.recentTabIds === undefined && nextRecent !== undefined)
-    if (nextOrder.length === 0 && group.tabOrder.length > 0) {
+      !sameIds(tabOrder, group.tabOrder) ||
+      activeTabId !== group.activeTabId ||
+      !sameIds(recentTabIds, group.recentTabIds)
+    if (tabOrder.length === 0 && group.tabOrder.length > 0) {
       emptiedGroupIds.add(group.id)
     }
-    updated.push({
-      ...group,
-      tabOrder: nextOrder,
-      activeTabId: nextActive,
-      ...(nextRecent !== undefined ? { recentTabIds: nextRecent } : {})
-    })
+    updated.push({ ...group, tabOrder, activeTabId, ...(recentTabIds ? { recentTabIds } : {}) })
   }
+
   const nonEmpty = updated.filter((group) => !emptiedGroupIds.has(group.id))
   const surviving = nonEmpty.length > 0 ? nonEmpty : updated
-  const survivingIds = new Set(surviving.map((group) => group.id))
-  const nextActiveGroupId =
-    promotedActiveGroupId && survivingIds.has(promotedActiveGroupId)
-      ? promotedActiveGroupId
-      : activeGroupId && !survivingIds.has(activeGroupId)
-        ? surviving[0]!.id
-        : null
-  return { groups: surviving, changed, nextActiveGroupId }
+  const survives = (groupId: string): boolean => surviving.some((group) => group.id === groupId)
+  if (movedFocus?.groupId && survives(movedFocus.groupId)) {
+    return { groups: surviving, changed, nextActiveGroupId: movedFocus.groupId }
+  }
+  const activeGroupGone = activeGroupId && !survives(activeGroupId)
+  return {
+    groups: surviving,
+    changed,
+    nextActiveGroupId: activeGroupGone ? surviving[0]!.id : null
+  }
 }
 
 /**

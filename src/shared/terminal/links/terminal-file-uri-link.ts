@@ -1,6 +1,10 @@
 import { parseLineColumn, type LineHashLocation } from '../../file-links/file-link-location'
 import { resolveTerminalFileUrlTarget } from './terminal-file-url-target'
-import { findProseUrlTerminator, isProseUrlTerminator } from '../../text/prose-url-boundary'
+import {
+  findProseUrlTerminator,
+  isArabicSentenceMark,
+  isProseUrlTerminator
+} from '../../text/prose-url-boundary'
 import type { ParsedTerminalFileLink } from './terminal-links'
 
 // Share OSC 8 resolution for plain file URIs missed by HTTP/local-path detectors.
@@ -15,6 +19,8 @@ const FILE_URI_DESTINATION_REGEX = new RegExp(`^${FILE_URI_TOKEN.source}$`, 'i')
 const SCHEME_ONLY_FILE_URI_REGEX = /^file:\/*$/i
 
 const TRAILING_PROSE_CHARS = new Set(['.', ',', ';', ':', '!', '?', '>', '"', "'", '`'])
+// Accept Unicode punctuation except connector marks (`_`), which can belong to section ids.
+const PROSE_TAIL_PUNCTUATION = /[\p{Pd}\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Po}]/u
 
 function trimTrailingProse(uriText: string): string {
   let parentheses = 0
@@ -115,9 +121,24 @@ function nodeFramePosition(
   return isFrame ? parseLineColumn(match[1], match[2]) : null
 }
 
+function isTrailingProseTail(text: string): boolean {
+  for (const char of text) {
+    if (
+      !isProseUrlTerminator(char) &&
+      !isArabicSentenceMark(char) &&
+      !TRAILING_PROSE_CHARS.has(char) &&
+      !PROSE_TAIL_PUNCTUATION.test(char)
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
 /** Reads the line of `a.md#L12，…`, where the mark and the prose after it hide the position. */
 function withPositionBeforeProse(
-  link: ParsedTerminalFileLink | null
+  link: ParsedTerminalFileLink | null,
+  acceptsFileAnchor?: (pathText: string) => boolean
 ): ParsedTerminalFileLink | null {
   const suffixStart = link?.displayText.search(/[?#]/) ?? -1
   if (!link || link.line !== null || suffixStart === -1) {
@@ -127,7 +148,15 @@ function withPositionBeforeProse(
   if (markOffset === -1) {
     return link
   }
-  const uriText = trimTrailingProse(link.displayText.slice(0, suffixStart + markOffset))
+  const markIndex = suffixStart + markOffset
+  if (
+    acceptsFileAnchor?.(link.pathText) &&
+    link.displayText.slice(suffixStart, markIndex).includes('#') &&
+    !isTrailingProseTail(link.displayText.slice(markIndex))
+  ) {
+    return link
+  }
+  const uriText = trimTrailingProse(link.displayText.slice(0, markIndex))
   const positioned = toFileUriLink(uriText, link.startIndex)
   // Keep the whole range: a chat code span links only when a reading covers all of it.
   return positioned && positioned.line !== null
@@ -159,7 +188,8 @@ export function isTrailingProseFileUriGuess(displayText: string): boolean {
 
 export function detectTerminalFileUriLinks(
   lineText: string,
-  guesses?: ParsedTerminalFileLink[]
+  guesses?: ParsedTerminalFileLink[],
+  acceptsFileAnchor?: (pathText: string) => boolean
 ): ParsedTerminalFileLink[] {
   const links: ParsedTerminalFileLink[] = []
   for (const match of lineText.matchAll(FILE_URI_REGEX)) {
@@ -171,7 +201,7 @@ export function detectTerminalFileUriLinks(
     if (!trimmed) {
       continue
     }
-    let link = withPositionBeforeProse(toFileUriLink(trimmed, startIndex))
+    let link = withPositionBeforeProse(toFileUriLink(trimmed, startIndex), acceptsFileAnchor)
     const firstMark = guesses && link ? findProseUrlTerminator(link.displayText) : -1
     if (guesses && link && firstMark !== -1) {
       const literal = link

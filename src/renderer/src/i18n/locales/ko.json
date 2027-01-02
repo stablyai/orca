@@ -3981,6 +3981,7 @@
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",
           "antigravityUnifiedSessionCliTooOld": "활성 통합 세션의 Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 정확한 할당량을 표시하려면 `agy update`를 실행하세요.",
           "zcodeAccountChanged": "새로고침 중 ZCode Coding Plan 계정이 변경되었습니다",
+          "zcodeUnsupportedRules": "ZCode의 사용자 지정 규칙 때문에 Orca가 플랜을 읽을 수 없습니다. 아래에 플랜 API 키를 저장하세요.",
           "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
           "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
           "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
@@ -31076,11 +31077,10 @@
   "agentPicker": {
     "refreshModels": "모델 새로고침",
     "catalogUnsupportedLaunch": "이 호스트에서는 {{agent}} 모델을 사용할 수 없습니다. 현재 선택은 그대로 적용됩니다.",
-    "catalogLoadFailed": "{{agent}} 모델을 불러올 수 없습니다.",
+    "catalogLoadFailed": "모델을 불러올 수 없습니다",
     "catalogLoading": "모델을 불러오는 중…",
     "catalogSignInToLoad": "모델을 불러오려면 {{agent}}에 로그인하세요.",
     "catalogInstallToLoad": "모델을 불러오려면 이 호스트에 {{agent}}을(를) 설치하세요.",
-    "catalogNotLoaded": "{{agent}} 모델이 아직 불러와지지 않았습니다.",
     "retryModels": "다시 시도",
     "catalogEmpty": "{{agent}}에 사용 가능한 모델이 없습니다.",
     "search": "검색, 예: Opus 5.5…",
@@ -33721,6 +33721,8 @@
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
       "noLongerShared": "더 이상 공유되지 않음",
+      "belongsTo": "{{name}}님의 봇",
+      "notReady": "아직 준비되지 않음",
       "disconnected": "연결 끊김",
       "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
@@ -38340,6 +38342,8 @@
     "couldNotLoadChanges": "변경된 파일을 불러오지 못했습니다",
     "couldNotLoadChecks": "체크를 불러오지 못했습니다",
     "couldNotLoadDescription": "설명을 불러오지 못했습니다",
+    "couldNotLoadLabels": "라벨을 불러오지 못했습니다",
+    "couldNotUpdateLabels": "라벨을 업데이트하지 못했습니다",
     "hiddenLines_other": "숨겨진 줄 {{lines}}개",
     "loadingChangedFiles": "변경된 파일 불러오는 중",
     "loadingChecks": "체크 불러오는 중",
@@ -38371,7 +38375,8 @@
     "linkCopied": "링크를 복사했습니다",
     "notLinked": "이 {{review}}은 이 워크스페이스에 연결되어 있지 않습니다.",
     "openedAt": "{{date}}에 열림",
-    "refreshing": "새로고침 중…"
+    "refreshing": "새로고침 중…",
+    "searchLabels": "라벨 검색"
   },
   "announcements": {
     "dismiss": "닫기",

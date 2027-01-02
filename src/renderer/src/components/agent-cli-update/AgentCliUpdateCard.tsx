@@ -1,17 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
-import {
-  agentCliUpdateOfferedRow,
-  agentCliUpdateStartable
-} from '#shared/agent-launch/installation/agent-cli-update-runs'
-import {
-  runAgentCliUpdateRow,
-  type AgentCliUpdateRow
-} from '../status-bar/updates/AgentCliUpdateList'
+import { agentCliUpdateStartable } from '#shared/agent-launch/installation/agent-cli-update-runs'
+import { runAgentCliUpdateRow } from '../status-bar/updates/AgentCliUpdateList'
 import { agentCliUpdateOfferKey } from './agent-cli-update-card-offer'
 import {
-  agentCliUpdateRowKey,
   agentCliUpdateRowsByKey,
   retryableRow,
   runTargets,
@@ -22,7 +14,7 @@ import {
 import { AgentCliUpdateToast } from './AgentCliUpdateToast'
 import type { AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
-import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
+import { offerToastItems, runToastItems } from './agent-cli-update-toast-items'
 import { useAgentCliUpdateGroups } from './use-agent-cli-update-groups'
 import { useAgentCliUpdateOffer } from './use-agent-cli-update-offer'
 import { useFadingClose } from './use-fading-close'
@@ -98,38 +90,11 @@ export function AgentCliUpdateCard(): React.JSX.Element | null {
         retry(target)
       }
     })
-  const failure =
-    (hostKey: string, agent: AgentCliUpdateRow['agent'], tryAgain: () => void) => () =>
-      openAgentCliUpdateFailure({ hostKey, agent, tryAgain })
   // Built only while the list is mounted, so a collapsed card builds no rows.
   const items = (): AgentCliUpdateToastItem[] =>
     view === 'offer'
-      ? offerRows.flatMap((row) =>
-          row.update
-            ? [
-                {
-                  key: agentCliUpdateRowKey(row),
-                  hostLabel: hostLabels.get(row.hostKey) ?? null,
-                  agent: row.agent,
-                  from: row.update.installedVersion,
-                  to: row.update.latestVersion,
-                  status: agentCliUpdateOfferedRow(row).run?.phase ?? 'idle',
-                  manual: agentCliManualUpdate(row.update),
-                  onOpenFailure: failure(row.hostKey, row.agent, () => runAgentCliUpdateRow(row))
-                }
-              ]
-            : []
-        )
-      : targets.map((target, index) => ({
-          key: agentCliUpdateRowKey(target),
-          hostLabel: target.hostLabel,
-          agent: target.agent,
-          from: target.from,
-          to: target.to,
-          status: phases[index] ?? 'done',
-          manual: null,
-          onOpenFailure: failure(target.hostKey, target.agent, () => retry(target))
-        }))
+      ? offerToastItems(offerRows, hostLabels)
+      : runToastItems(targets, phases, retry)
   const closeShown = (): void => close(session?.shownKeys ?? offerKeys)
   // Scoped to the card like Orca's update card: a global Escape would also fire for terminals and chats.
   const onKeyDown = (event: React.KeyboardEvent): void => {

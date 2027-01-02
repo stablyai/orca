@@ -146,6 +146,7 @@ export type AutomaticAccountSwitchSkipReason =
 
 export const pickAutomaticSwitchSkipReason = (flags: {
   historyBlocked?: boolean
+  missingModel?: boolean
   coolingDown?: boolean
   notSignedIn?: boolean
   couldNotCheck?: boolean
@@ -153,8 +154,10 @@ export const pickAutomaticSwitchSkipReason = (flags: {
 }): AutomaticAccountSwitchSkipReason =>
   flags.historyBlocked
     ? 'history-cannot-move'
-    : flags.coolingDown
-      ? 'all-cooling-down'
+    : flags.coolingDown || flags.missingModel
+      ? flags.missingModel
+        ? 'no-other-account'
+        : 'all-cooling-down'
       : flags.couldNotCheck
         ? 'could-not-check'
         : flags.paused

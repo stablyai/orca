@@ -14,6 +14,7 @@ import {
   useWebsiteDialogStore,
   type WebsiteDialogRequest
 } from '@/lib/websites/pinned-websites'
+import { profileIdForNewWebsite } from '@/store/pinned-website-browsers'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   parsePinnedWebsiteAddress,
@@ -74,7 +75,7 @@ function buildDraft(
     iconUrl: null,
     customIconUrl: null,
     color: pinnedWebsiteColor(url),
-    profileId: null,
+    profileId: profileIdForNewWebsite(),
     links: 'orca'
   }
   return {
