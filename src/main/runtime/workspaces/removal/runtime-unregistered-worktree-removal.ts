@@ -3,7 +3,7 @@ import { invalidateSparseCheckoutState } from '../../../git/worktrees/sparse-che
 import { tryRemoveEmptyHostDirectory } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import {
   assertStoredWorktreeCompanionsClean,
-  cleanupStoredWorktreeCompanions
+  cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
@@ -133,14 +133,27 @@ export async function removeRuntimeUnregisteredWorktree(args: {
       ) {
         return { replacementCheckoutAtPath: true }
       }
-      await cleanupStoredWorktreeCompanions(args.store, target.id, target.path, {
-        discardSubmoduleWork: args.allowUnverifiedPtyStop,
-        keepCompanionChanges: args.keepCompanionChanges,
-        force: args.force,
-        deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
-        hostId: route.hostId,
-        isRetry: true
-      })
+      if (removedMeta?.taskFolderRoot && removedMeta.taskFolderMembers) {
+        await cleanupCompanionMembersForWorktree({
+          taskFolderRoot: removedMeta.taskFolderRoot,
+          members: removedMeta.taskFolderMembers,
+          anchorCheckoutPath: target.path,
+          worktreeId: target.id,
+          discardSubmoduleWork: args.allowUnverifiedPtyStop,
+          keepCompanionChanges: args.keepCompanionChanges,
+          force: args.force,
+          deleteBranch: shouldDeleteWorkspaceBranch(removedMeta),
+          isRetry: true,
+          onRemainingMembers: (remaining) => {
+            args.store.setWorktreeMeta(
+              hostWorktreeTarget({ id: target.id, hostId: route.hostId }),
+              {
+                taskFolderMembers: remaining
+              }
+            )
+          }
+        })
+      }
       try {
         await cleanupPushTarget(args)
       } finally {
