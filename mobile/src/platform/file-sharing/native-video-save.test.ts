@@ -125,6 +125,7 @@ import { BridgeHostDisposedError } from '../../mobile-web-shell/host-bridge/brid
 import { routeViewOf } from '../../mobile-web-shell/routing/page-route-policy'
 import { clientFrame } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { MOBILE_MEDIA_MAX_BYTES } from '../../files/media/mobile-file-media-download'
 import { FileShareRefusedError, type FileSharer } from './file-sharer-contract'
 import { useFileSharer } from './file-sharer.web'
 import {
@@ -292,6 +293,54 @@ describe('who can save a video', () => {
       await expect(saving).rejects.toMatchObject({ code: 'native_verb_ungranted' })
       expect(touched()).toEqual([[], [], [], []])
     }
+  })
+
+  it('allows Android to save videos larger than 256 MB while iOS keeps the limit', async () => {
+    const oversized = MOBILE_MEDIA_MAX_BYTES + 1
+    let sentSize = 0
+    const largeClient: RpcClient = {
+      ...client,
+      sendRequest: async (method, params) => {
+        requests.push(method)
+        if (method === 'files.stat') {
+          return {
+            id: 's',
+            ok: true,
+            result: { size: oversized, isDirectory: false, mtime: 1, ctime: 1 }
+          }
+        }
+        const { offset, length } = params as { offset: number; length: number }
+        sentSize = Math.max(sentSize, offset + length)
+        return {
+          id: 'c',
+          ok: true,
+          result: {
+            contentBase64: Buffer.alloc(length).toString('base64'),
+            bytesRead: length,
+            eof: offset + length === oversized
+          }
+        }
+      }
+    }
+
+    Object.assign(phone.platform, { OS: 'ios', Version: '18.0' })
+    const iosSaver = createNativeVideoSaver(
+      () => largeClient,
+      () => true
+    )
+    await expect(iosSaver.serve(open('large.mp4'))).rejects.toMatchObject({
+      code: 'native_media_too_large'
+    })
+    expect(phone.published).toEqual([])
+
+    Object.assign(phone.platform, { OS: 'android', Version: 34 })
+    const androidSaver = createNativeVideoSaver(
+      () => largeClient,
+      () => true
+    )
+    await androidSaver.serve(open('large.mp4'))
+    expect(sentSize).toBe(oversized)
+    expect(phone.published).toEqual([[expect.stringContaining('large.mp4'), 'video/mp4']])
   })
 
   it('names an earlier Photos refusal before its first read can fail, and frees the slot', async () => {

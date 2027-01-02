@@ -134,6 +134,8 @@ export function createNativeVideoSaver(
     noun: 'video',
     outdatedHostCode: 'native_file_host_outdated',
     allowEmpty: false,
+    // Android streams chunks to disk and publishes from the content URI on a background coroutine.
+    maxBytes: Platform.OS === 'android' ? Number.POSITIVE_INFINITY : undefined,
     readClient,
     isFocused,
     beforeDownload: Platform.OS === 'ios' ? refuseDeniedPhotosAccess : undefined,
