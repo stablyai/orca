@@ -281,6 +281,9 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       reason: z.enum(['wsl-drive-conversion', 'distro-worktree-move'])
     }),
     z.object({ op: z.literal('desktopAway') }),
+    z.object({ op: z.literal('reloadForMove'), senderId: z.number().int().positive() }),
+    z.object({ op: z.literal('markMovePagesOutdated') }),
+    z.object({ op: z.literal('wslMovePresence') }),
     z.object({
       op: z.literal('uninstall'),
       action: z.discriminatedUnion('kind', [
