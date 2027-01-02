@@ -1,10 +1,12 @@
 import { SupersededClipboardWriteError } from '#shared/clipboard/clipboard-text'
 import { BROWSER_GUEST_COPY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-events'
+import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 
 let latestCopy = 0
 let webWrite = 0
 let validatedWebWrite = 0
 let servingWebCopy = false
+let windowFocusGeneration = 0
 
 export function noteClipboardWrite(): void {
   latestCopy++
@@ -53,11 +55,25 @@ function copiedNothing(event: ClipboardEvent): boolean {
   return window.getSelection()?.isCollapsed ?? true
 }
 
+function onWindowBlur(): void {
+  windowFocusGeneration++
+}
+
+function onVisibilityChange(): void {
+  if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
+    windowFocusGeneration++
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener?.('copy', onNativeCopy, true)
   window.addEventListener?.('cut', onNativeCopy, true)
   window.addEventListener?.('copy', onNativeCopyHandled)
   window.addEventListener?.('cut', onNativeCopyHandled)
+  window.addEventListener?.('blur', onWindowBlur)
+  if (typeof document !== 'undefined') {
+    document.addEventListener?.('visibilitychange', onVisibilityChange)
+  }
   window.addEventListener?.(
     'ipc-message',
     (event) => {
@@ -99,15 +115,27 @@ export async function beginWebClipboardWrite(validation: Promise<unknown>): Prom
   }
 }
 
-export function beginAsyncClipboardCopy(): () => boolean {
+export function beginAsyncClipboardCopy(options?: { requireWindowFocus?: boolean }): () => boolean {
   latestCopy++
-  return currentClipboardCopy()
+  const isCurrent = currentClipboardCopy()
+  if (!options?.requireWindowFocus) {
+    return isCurrent
+  }
+  const startedFocused = isOrcaWindowForegroundFocused()
+  const startFocusGeneration = windowFocusGeneration
+  return () =>
+    startedFocused &&
+    startFocusGeneration === windowFocusGeneration &&
+    isOrcaWindowForegroundFocused() &&
+    isCurrent()
 }
 
 /** Direct terminal and other bridge writes also supersede a pending copy. */
 export function currentClipboardCopy(): () => boolean {
   const attempt = latestCopy
-  const revision = window.api.ui.clipboardWriteRevision ?? webClipboardWriteRevision
+  const revision =
+    (typeof window !== 'undefined' ? window.api?.ui?.clipboardWriteRevision : undefined) ??
+    webClipboardWriteRevision
   const write = revision()
   return () => attempt === latestCopy && write === revision()
 }
