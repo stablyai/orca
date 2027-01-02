@@ -17,7 +17,11 @@ import type {
 } from '#shared/plugins/installation/plugin-git-resolution'
 import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { errorMessage } from '#shared/errors/error-message'
-import { runPluginGit } from './plugin-git-repository'
+import {
+  resolvePluginGitTransport,
+  runPluginGit,
+  type PluginGitRunTransport
+} from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 
 const SHA1_COMMIT_PATTERN = /^[0-9a-f]{40}$/
@@ -126,6 +130,7 @@ export function parsePluginGitSingleRefCommit(output: string, ref: string): stri
 export async function resolvePluginGitRefCommit(input: {
   url: string
   ref: string
+  transport?: PluginGitRunTransport
 }): Promise<string | null> {
   const ref = input.ref.trim()
   const parsedUrl = parsePluginGitUrl(input.url)
@@ -145,7 +150,10 @@ export async function resolvePluginGitRefCommit(input: {
         ...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')),
         ...pluginGitResolveRefArgs(parsedUrl.gitUrl, ref)
       ],
-      temporaryRoot
+      temporaryRoot,
+      undefined,
+      undefined,
+      input.transport
     )
     return parsePluginGitSingleRefCommit(output, ref)
   } catch (error) {
@@ -179,10 +187,18 @@ export async function resolvePluginGitSource(input: {
     return { ok: true, url: input.url, kind: 'commit', ref, commit: ref }
   }
   const temporaryRoot = await mkdtemp(join(tmpdir(), PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX))
-  // Why the same -c policy as the download: ls-remote also follows insteadOf rewrites.
-  const listRemote = (args: string[]): Promise<string> =>
-    runPluginGit([...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args], temporaryRoot)
   try {
+    const transport =
+      process.platform === 'win32' ? undefined : await resolvePluginGitTransport(input.url)
+    // Why the same -c policy as the download: ls-remote also follows insteadOf rewrites.
+    const listRemote = (args: string[]): Promise<string> =>
+      runPluginGit(
+        [...pluginGitConfigArgs(join(temporaryRoot, 'no-hooks')), ...args],
+        temporaryRoot,
+        undefined,
+        undefined,
+        transport
+      )
     const refs = parsePluginGitRemoteRefs(await listRemote(pluginGitListRefsArgs(parsedUrl.gitUrl)))
     const resolved = resolvePluginGitRefFromRemote(refs, ref)
     if (resolved) {

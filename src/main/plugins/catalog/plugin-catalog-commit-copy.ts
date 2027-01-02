@@ -8,8 +8,8 @@ import type { PluginGitTreeEntry } from '../installation/plugin-git-tree'
 import {
   listCatalogBlobs,
   listCatalogObjects,
-  pluginGitFetchesBlobsOnDemand,
   readCatalogRound,
+  resolveCatalogBloblessTransport,
   type CatalogFile
 } from './plugin-catalog-fetch-round'
 
@@ -24,7 +24,7 @@ export type CatalogBlobsReader = (
 ) => Promise<{ files: ReadonlyMap<string, Buffer | null>; blobBytes: number } | null>
 
 /** Opens one catalog commit for as long as `use` reads from it; false when the catalog cannot serve
- *  single images (SSH, old Git, or a host refusing blob fetches). */
+ *  single images (unshared SSH, old Git, or a host refusing blob fetches). */
 export type CatalogCommitOpener = (
   url: string,
   commit: string,
@@ -37,7 +37,8 @@ export async function openCatalogCommit(
   commit: string,
   use: (read: CatalogBlobsReader) => Promise<boolean>
 ): Promise<boolean> {
-  if (!(await pluginGitFetchesBlobsOnDemand(url))) {
+  const transport = await resolveCatalogBloblessTransport(url)
+  if (!transport.blobless) {
     return false
   }
   let treesFetched = false
@@ -48,7 +49,8 @@ export async function openCatalogCommit(
       ref: commit,
       workingDirectory: tmpdir(),
       maxDownloadBytes: CATALOG_TREES_MAX_BYTES + CATALOG_COPY_IMAGES_MAX_BYTES,
-      blobless: true
+      blobless: true,
+      transport
     },
     async (repository, resolved, blobFetcher) => {
       // Why none, not a fallback: a host refusing the filter or blob fetches, or ignoring the filter,

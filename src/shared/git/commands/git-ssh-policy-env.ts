@@ -73,9 +73,9 @@ function containsShellControlSyntax(command: string): boolean {
   return escaped || quote !== null
 }
 
-function openSshExecutableEnd(command: string): number | null {
+function parseMergeableOpenSshHead(command: string): { executable: string; end: number } | null {
   const match = /^[ \t]*(?:'([^']*)'|"((?:\\.|[^"\\])*)"|([^ \t'"]+))(?=[ \t]|$)/.exec(command)
-  const executable = match?.[1] ?? match?.[2] ?? match?.[3] ?? ''
+  const executable = match?.[1] ?? match?.[2]?.replace(/\\(["\\])/g, '$1') ?? match?.[3] ?? ''
   if (
     !match ||
     (match[3]?.includes('\\') && !isWindowsAbsolutePathLike(executable)) ||
@@ -83,7 +83,12 @@ function openSshExecutableEnd(command: string): number | null {
   ) {
     return null
   }
-  return match[0].length
+  return { executable, end: match[0].length }
+}
+
+function isOpenSshVariant(variant: string | undefined): boolean {
+  const normalized = variant?.toLowerCase()
+  return !normalized || normalized === 'ssh' || normalized === 'auto'
 }
 
 function quoteBareWindowsPathWords(command: string): string {
@@ -112,7 +117,9 @@ function quoteBareWindowsPathWords(command: string): string {
   )
 }
 
-function buildOpenSshBatchModeCommand(configuredCommand: string): string | null {
+function parseMergeableOpenSshCommand(
+  configuredCommand: string
+): { command: string; executable: string; end: number } | null {
   if (
     containsShellExpansionSyntax(configuredCommand) ||
     containsShellControlSyntax(configuredCommand)
@@ -120,12 +127,27 @@ function buildOpenSshBatchModeCommand(configuredCommand: string): string | null 
     return null
   }
   const command = quoteBareWindowsPathWords(configuredCommand)
-  const end = openSshExecutableEnd(command)
-  if (end === null) {
+  const head = parseMergeableOpenSshHead(command)
+  return head ? { command, ...head } : null
+}
+
+export function extractOpenSshExecutable(configuredCommand: string): string | null {
+  return parseMergeableOpenSshCommand(configuredCommand)?.executable ?? null
+}
+
+export function mergeOpenSshCommandOptions(
+  configuredCommand: string,
+  extraOptions: string,
+  configuredVariant?: string
+): string | null {
+  const parsed = isOpenSshVariant(configuredVariant)
+    ? parseMergeableOpenSshCommand(configuredCommand)
+    : null
+  if (!parsed) {
     return null
   }
   // OpenSSH keeps the first value; avoid rebuilding the configured argument list.
-  return `${command.slice(0, end)} -o BatchMode=yes${command.slice(end)}`
+  return `${parsed.command.slice(0, parsed.end)} ${extraOptions}${parsed.command.slice(parsed.end)}`
 }
 
 export function buildGitSshPolicyEnv(
@@ -139,11 +161,11 @@ export function buildGitSshPolicyEnv(
   if (!configuredCommand) {
     return { env: { ...env, GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }, mode: 'fallback' }
   }
-  const variant = (env.GIT_SSH_VARIANT ?? configuredVariant)?.toLowerCase()
-  const batchModeCommand =
-    !variant || variant === 'ssh' || variant === 'auto'
-      ? buildOpenSshBatchModeCommand(configuredCommand)
-      : null
+  const batchModeCommand = mergeOpenSshCommandOptions(
+    configuredCommand,
+    '-o BatchMode=yes',
+    env.GIT_SSH_VARIANT ?? configuredVariant
+  )
   if (!batchModeCommand) {
     return { env, mode: 'configured-wrapper-passthrough' }
   }
