@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type {
   AgentJournalItemBody,
@@ -62,7 +63,7 @@ const h = createOrchestrationRpcHarness()
 let folder = ''
 let runtime: ReturnType<typeof setupBotMail>['runtime']
 
-// Lea is a Member and Ben an Admin of the team; Ana has the bot by hand.
+// Lea has the bot through the team alone; Ben and Ana are Admins.
 beforeEach(async () => {
   folder = mkdtempSync(join(tmpdir(), 'orca-whose-turn-'))
   const mail = setupBotMail(h)
@@ -75,7 +76,8 @@ beforeEach(async () => {
       name: accountId,
       email: `${accountId}@example.invalid`,
       addedAt: 1,
-      acceptedAt: 2
+      acceptedAt: 2,
+      ...(accountId === 'lea' ? {} : { level: 'admin' as const })
     })
   )
   const bots = ['ranger', 'docs'].map((id) => makeTestBot({ id, name: 'Scout', shares }))
@@ -243,7 +245,7 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
   ['a Member on their computer', () => typed('lea'), 'Lea'],
   ['a Member on their phone', () => onPhone('lea', false), 'Lea'],
   ['an Admin on their computer', () => typed('ben'), 'Ben'],
-  ['somebody who has it by hand', () => typed('ana'), 'Ana'],
+  ['an Admin added by hand', () => typed('ana'), 'Ana'],
   [
     'the owner in Slack',
     () => ({ ...slack('U_MAYA'), asker: { ...slack('U_MAYA').asker, role: 'owner' } }),
@@ -388,7 +390,7 @@ it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: s
     owner: 'this message is from your owner',
     Lea: 'a Member writes here',
     Ben: 'an Admin writes here',
-    Ana: 'They have full access',
+    Ana: 'an Admin writes here',
     Dana: 'know from your team writes here',
     'somebody unknown': 'know from your team writes here',
     'nobody known': 'this message is from somebody else'
@@ -499,19 +501,29 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
 
-it('holds a Member, and who Orca doesn’t know, on a bot without a team once somebody is a Member', async () => {
+it('holds a Member, and who Orca doesn’t know beside Admins alone too, on a bot without a team', async () => {
   const { records } = runtime.parts.bots
   await records.shareRoles.saveTeams(new Map(records.list().map(({ id }) => [id, null])))
   const bot = records.list().find(({ id }) => id === 'ranger')!
-  const byHand = (bot.shares ?? []).map((share) => ({ ...share, shareId: `hand-${share.shareId}` }))
+  const byHand = (bot.shares ?? []).map((share) => ({
+    ...share,
+    shareId: `hand-${share.shareId}`,
+    level: 'admin' as const
+  }))
   const refusedFor = async (wrote: Body) => {
     journals[RANGER_THREAD] = [message('m1', wrote)]
     return await refused()
   }
   const held = [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA')]
-  Object.assign(bot, { shares: byHand })
-  for (const wrote of held) {
-    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  // Shared with nobody, then with Admins alone.
+  for (const [shares, refusals] of [
+    [[], [false, false, false]],
+    [byHand, [false, false, true]]
+  ] as const) {
+    Object.assign(bot, { shares })
+    for (const [at, wrote] of held.entries()) {
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(refusals[at])
+    }
   }
   Object.assign(bot, {
     shares: byHand.map((share, at) => (at === 0 ? { ...share, level: 'member' } : share))
@@ -563,7 +575,9 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
       expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
       // The next turn goes by what they may do then.
       await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
-      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+      const nowAdmin =
+        after === byHand && held.slice(0, 2).some((by) => isDeepStrictEqual(by, wrote))
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(!nowAdmin)
     }
   }
   // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.

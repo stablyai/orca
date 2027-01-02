@@ -15,6 +15,7 @@ import {
   MobileNativeChatSelectionBarHostContext
 } from './mobile-native-chat-lower-region-context'
 import { ChatDockHeightContext } from './chat-dock-height'
+import { clearMobileNativeChatSelection } from '../composer/quotes/use-mobile-native-chat-selection-quote'
 import { connectMobileNativeChatLowerScroll } from './mobile-native-chat-lower-scroll'
 
 export function MobileNativeChatLowerRegion({
@@ -75,6 +76,8 @@ export function MobileNativeChatLowerRegion({
       connected.dispose()
     }
   }, [getViewport, getContent, scopeKey])
+  // A passage that leaves the page fires no selectionchange. Cleared before the next field focuses.
+  useLayoutEffect(() => clearMobileNativeChatSelection, [scopeKey])
   useLayoutEffect(layoutChanged)
   const dock = useContext(ChatDockHeightContext)
   const { viewportHeight } = geometry

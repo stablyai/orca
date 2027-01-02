@@ -239,10 +239,10 @@ function NeedsYouFullPage({
   const unpinnedAskCount = askCount - pinnedAsks
   const fullSearchable = active && asking.length > 0
   useEffect(() => {
-    if (!fullSearchable) {
+    if (active && asking.length === 0) {
       onBarHeight(0)
     }
-  }, [fullSearchable, onBarHeight])
+  }, [active, asking.length, onBarHeight])
   const listStyle = [
     { flexGrow: 1, paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
     isWideLayout && {

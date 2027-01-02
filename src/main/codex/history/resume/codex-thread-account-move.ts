@@ -115,95 +115,110 @@ export async function moveCodexThreadIntoAccountHome(
   }
 }
 
-async function moveCodexRolloutIntoAccountHome(
-  args: Omit<CodexThreadAccountMoveArgs, 'threadId'> & { rolloutId: string }
+type RolloutMoveArgs = Omit<CodexThreadAccountMoveArgs, 'threadId'> & { rolloutId: string }
+
+/** A plain rollout already in the target gives way only to a strictly newer non-empty `.zst`. */
+async function replaceOutdatedPlain(
+  args: RolloutMoveArgs,
+  inTarget: string,
+  inSource: string | null
 ): Promise<void> {
+  if (!inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    return
+  }
+  const transcriptPath = await realpath(inSource)
+  const [targetStats, sourceStats] = await Promise.all([
+    stat(inTarget, { bigint: true }),
+    stat(transcriptPath, { bigint: true })
+  ])
+  if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
+    return
+  }
+  const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+  if (args.checkNamed) {
+    await args.checkNamed()
+  }
+  // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
+  await replaceStaleTarget(inTarget, () =>
+    installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+  )
+}
+
+type MovableRollout = { path: string; replacesTarget: boolean }
+
+/** Both homes hold a `.zst`: takes the newest turns, or null when the target already has them. */
+async function chooseOverCompressedTarget(
+  rolloutId: string,
+  inTarget: string,
+  inSource: string
+): Promise<MovableRollout | null> {
+  const plainFallback = await resolveSessionFilePath('codex', rolloutId)
+  const [targetStats, sourceStats, plainStats] = await Promise.all([
+    stat(inTarget, { bigint: true }),
+    stat(inSource, { bigint: true }),
+    plainFallback ? stat(plainFallback, { bigint: true }).catch(() => null) : null
+  ])
+  if (
+    plainFallback &&
+    plainStats &&
+    plainStats.mtimeNs >= sourceStats.mtimeNs &&
+    plainWins(plainStats, targetStats)
+  ) {
+    return { path: plainFallback, replacesTarget: false }
+  }
+  const sourceIsNewer =
+    sourceStats.size > 0n && (targetStats.size === 0n || sourceStats.mtimeNs > targetStats.mtimeNs)
+  return sourceIsNewer ? { path: inSource, replacesTarget: true } : null
+}
+
+/** Null when nothing was ever saved; Codex's own resume refusal decides what happens next. */
+async function findRolloutAnywhere(
+  rolloutId: string,
+  inSource: string | null
+): Promise<MovableRollout | null> {
+  const path = inSource ?? (await resolveSessionFilePath('codex', rolloutId))
+  return path ? { path, replacesTarget: false } : null
+}
+
+async function moveCodexRolloutIntoAccountHome(args: RolloutMoveArgs): Promise<void> {
   const inTarget = await resolveSessionFilePath('codex', args.rolloutId, {
     codexSessionsDirs: [join(args.toHome, 'sessions')],
     strictErrors: true,
     includeCompressedCodex: true
   })
   const inSource = await findCodexStoreRollout(join(args.fromHome, 'sessions'), args.rolloutId)
-  const targetCompressed = inTarget?.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ?? false
-
-  if (inTarget && !targetCompressed) {
-    // Plain rollout in target: only replace when source holds a strictly newer non-empty `.zst`.
-    if (!inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
-      return
-    }
-    const transcriptPath = await realpath(inSource)
-    const [targetStats, sourceStats] = await Promise.all([
-      stat(inTarget, { bigint: true }),
-      stat(transcriptPath, { bigint: true })
-    ])
-    if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
-      return
-    }
-    const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
-    if (args.checkNamed) {
-      await args.checkNamed()
-    }
-    // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
-    await replaceStaleTarget(inTarget, () =>
-      installReplacingIfPresent(rolloutTwinPath(inTarget), install)
-    )
+  if (inTarget && !inTarget.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
+    await replaceOutdatedPlain(args, inTarget, inSource)
     return
   }
 
-  let found: string | null = inSource
-  let replaceTargetCompressed = false
-  if (inTarget && targetCompressed && inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
-    const plainFallback = await resolveSessionFilePath('codex', args.rolloutId)
-    const [targetStats, sourceStats, plainStats] = await Promise.all([
-      stat(inTarget, { bigint: true }),
-      stat(inSource, { bigint: true }),
-      plainFallback ? stat(plainFallback, { bigint: true }).catch(() => null) : null
-    ])
-    if (
-      plainFallback &&
-      plainStats &&
-      plainStats.mtimeNs >= sourceStats.mtimeNs &&
-      plainWins(plainStats, targetStats)
-    ) {
-      found = plainFallback
-    } else if (
-      sourceStats.size > 0n &&
-      (targetStats.size === 0n || sourceStats.mtimeNs > targetStats.mtimeNs)
-    ) {
-      replaceTargetCompressed = true
-    } else {
-      return
-    }
-  } else {
-    found = inSource ?? (await resolveSessionFilePath('codex', args.rolloutId))
-  }
+  const found = await (inTarget && inSource?.endsWith(COMPRESSED_ROLLOUT_SUFFIX)
+    ? chooseOverCompressedTarget(args.rolloutId, inTarget, inSource)
+    : findRolloutAnywhere(args.rolloutId, inSource))
   if (!found) {
-    // Never saved; Codex's own resume refusal decides what happens next.
     return
   }
   // A bridged symlink names its source; the file itself is what gets linked or copied.
-  const transcriptPath = await realpath(found)
+  const transcriptPath = await realpath(found.path)
+  const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
+  if (!inTarget) {
+    await install()
+    return
+  }
   // Codex reads a plain rollout first, so one joins a compressed target only with newer turns.
   if (
-    inTarget &&
-    !replaceTargetCompressed &&
+    !found.replacesTarget &&
     (await isRolloutTwinKeptFromStore(transcriptPath, rolloutTwinPath(inTarget)))
   ) {
     return
   }
-  const install = () => installRolloutIntoHome(transcriptPath, args.toHome, args.checkNamed)
-  if (inTarget && args.checkNamed) {
+  if (args.checkNamed) {
     await args.checkNamed()
   }
-  if (inTarget && replaceTargetCompressed) {
-    // An older plain twin moves aside first, or Codex would read it before the newer `.zst`.
-    await installReplacingIfPresent(rolloutTwinPath(inTarget), () =>
-      replaceStaleTarget(inTarget, install)
-    )
-  } else if (inTarget) {
-    // A plain twin the target's `.zst` already outdated would refuse the newer plain its name.
-    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
-  } else {
-    await install()
-  }
+  // An older plain twin moves aside first, or Codex would read it before a newer `.zst`, and it
+  // would refuse a newer plain its name.
+  await installReplacingIfPresent(
+    rolloutTwinPath(inTarget),
+    found.replacesTarget ? () => replaceStaleTarget(inTarget, install) : install
+  )
 }

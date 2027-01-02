@@ -147,6 +147,9 @@ export class RuntimeHostStatusOwner {
         }
       }
     )
+    if (options.force && this.snapshot.verification === 'unavailable') {
+      this.update({ verification: 'checking' })
+    }
     this.startRequest(retry)
     return result
   }
@@ -227,7 +230,9 @@ export class RuntimeHostStatusOwner {
     this.request = { controller, outage, retryAt }
     this.requestKind = kind ? 'fresh' : 'ordinary'
     const verified = this.snapshot.verification === 'verified'
-    if (kind !== 'wsl' && (recheck ? verified : !verified)) {
+    // Background retries of an offline host keep showing it as offline.
+    const offline = this.failures > 0 && this.snapshot.transport !== 'ready'
+    if (kind !== 'wsl' && !offline && (recheck ? verified : !verified)) {
       this.update({ verification: 'checking' })
     }
     void this.verify(controller, kind === 'send')

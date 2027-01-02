@@ -30,6 +30,7 @@ export const automationSchema = z.looseObject({
   bot: salvagedOptional('bot', z.looseObject({ botId: z.string() })),
   once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
   createdAt: salvagedOptional('createdAt', z.number()),
+  updatedAt: z.number().catch(0),
   baseBranch: z.string().nullable(),
   reuseSession: z.boolean(),
   precheck: z.object({ command: z.string(), timeoutSeconds: z.number() }).nullable(),

@@ -8,7 +8,6 @@ import {
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
-import { HiddenExperimentalGroup } from './HiddenExperimentalGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
@@ -31,8 +30,6 @@ type ExperimentalPaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Host picked in Settings; host-owned experimental rows read and write this host. */
   hostScope?: SettingsHostScope
-  /** Unlocked by Option-clicking the Experimental title. */
-  hiddenExperimentalUnlocked?: boolean
   /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
   optInOnlyExperimentRows: OptInOnlyExperimentVisibility
 }
@@ -41,7 +38,6 @@ export function ExperimentalPane({
   settings,
   updateSettings,
   hostScope = LOCAL_SETTINGS_HOST_SCOPE,
-  hiddenExperimentalUnlocked = false,
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
   const t = useTranslate()
@@ -120,8 +116,6 @@ export function ExperimentalPane({
           updateSettings={updateSettings}
         />
       </SettingsGroup>
-
-      {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}
     </div>
   )
 }

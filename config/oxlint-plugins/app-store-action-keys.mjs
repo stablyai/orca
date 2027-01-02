@@ -232,7 +232,7 @@ const ACTION_KEY_LIST = [
   'setTabLayout setTabLocalOnlyScrollback setTabPaneExpanded setTabViewMode setTaskListPosition',
   'setTaskResumeState setTeammateViewReturnTarget setTerminalArtifactGrant',
   'setTerminalStartupRestorationReady setUIZoomLevel setUnifiedTabColor',
-  'setUnrestoredPortForwards setUpdateCardCollapsed setUpdateStartedInSettings setUpdateStatus setUpstreamStatus',
+  'setUnrestoredPortForwards setUpdateCardCollapsed setUpdateStatus setUpstreamStatus',
   'setUsageMachine setUsagePercentageDisplay setVisibleItemPageReviewWorktreeIds',
   'setVisibleReviewCardWorktreeIds setVisibleWorkspaceHostIds setWorkspaceBoardColumnWidth',
   'setWorkspaceBoardOpacity setWorkspaceHostOrder setWorkspaceHostScope setWorkspacePortScan',

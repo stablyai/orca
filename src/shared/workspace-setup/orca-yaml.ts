@@ -61,7 +61,7 @@ function normalizeSharedDirectories(value: unknown): string[] {
       segments.includes('..') ||
       segments.includes('.') ||
       segments.includes('') ||
-      segments.includes('.git')
+      segments.some((segment) => segment.toLowerCase() === '.git')
     ) {
       continue
     }

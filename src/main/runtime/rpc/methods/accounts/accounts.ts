@@ -6,7 +6,7 @@ import { DATA_ACCOUNT_METHODS } from './data-account-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
 import { WORKER_LOGIN_METHODS } from './worker-login-methods'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
-import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
+import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
@@ -129,8 +129,8 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: HostAccountLaunchEnvParams,
-    handler: async (params, { runtime, clientKind }) => {
-      if (clientKind === 'mobile') {
+    handler: async (params, { runtime, clientKind, caller, plugin }) => {
+      if (clientKind === 'mobile' || plugin !== undefined || isAgentRpcCaller(caller)) {
         throw new Error('Only the Orca desktop that owns this host can set its accounts.')
       }
       runtime.parts.host.accounts.setHostLaunchEnv(params)

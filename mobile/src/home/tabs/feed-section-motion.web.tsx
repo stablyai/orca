@@ -63,11 +63,14 @@ export function GlidingSection(props: {
     scroller?.addEventListener('scroll', noteScroll, { passive: true })
     // Runs between layout and paint, for a change in this section or any above it, so none is seen to jump.
     const observer = new ResizeObserver(() => {
+      if (list.offsetHeight === 0) {
+        return
+      }
       const next = node.offsetTop
       const moved = top - next + (scroller?.scrollTop ?? 0) - scrolled
       top = next
       noteScroll()
-      if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
+      if (moved === 0 || !latest.current.glides) {
         return
       }
       if (Math.abs(moved) > SECTION_GLIDE_MAX) {

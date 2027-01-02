@@ -44,7 +44,9 @@ export const TERMINAL_SETTINGS_STORAGE_KEYS = [
   /** Per-page browser view mode choices from other pages, so mounted pages merge current choices. */
   'orca:browserViewModes',
   /** Groups left on Everywhere from other pages, so an open page adds to the current list. */
-  'orca:botGroupItemsEverywhere'
+  'orca:botGroupItemsEverywhere',
+  /** The one-time line about shared bots was closed. */
+  'orca:sharedBotsNoticeSeen'
 ] as const
 
 export const PAGE_STORAGE_EXACT_KEYS = [
@@ -86,6 +88,8 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:hiddenTaskSources',
   /** Bot groups whose Items list was left on Everywhere. */
   'orca:botGroupItemsEverywhere',
+  /** The one-time line about shared bots was closed. */
+  'orca:sharedBotsNoticeSeen',
   /** Resources opened from a workspace: that workspace, or every one on its host. */
   'orca:fleetResourcesScope'
 ] as const
@@ -145,6 +149,7 @@ export const NEGOTIATED_PAGE_STORAGE_KEYS = [
   'orca:nativeChat:recentMentions',
   'orca:hiddenTaskSources',
   'orca:botGroupItemsEverywhere',
+  'orca:sharedBotsNoticeSeen',
   CLOSED_BOT_GROUP_THREADS_PREFIX,
   'orca:fleetResourcesScope'
 ] as const

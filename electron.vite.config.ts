@@ -22,6 +22,7 @@ import { createSucraseUnusedTransformersPlugin } from './config/build-plugins/su
 import { createKatexWoff2OnlyPlugin } from './config/build-plugins/katex-woff2-only'
 import { createRendererChunkGrouping } from './config/build-plugins/renderer-chunk-groups'
 import { createRendererCssSupportedFallbacksPlugin } from './config/build-plugins/renderer-css-supported-fallbacks'
+import { createRendererOneByteOutputPlugin } from './config/build-plugins/renderer-one-byte-output'
 import { createMinifyLocaleJsonPlugin } from './config/build-plugins/minify-locale-json'
 import { createPdfjsViewerAssetsPlugin } from './config/build-plugins/pdfjs-viewer-assets'
 import { createInlinedWasmAssetsPlugin } from './config/build-plugins/inlined-wasm-assets'
@@ -283,6 +284,7 @@ export const electronViteConfig: UserConfig = {
       rendererChunkGrouping.plugin,
       tailwindcss(),
       createRendererCssSupportedFallbacksPlugin(),
+      createRendererOneByteOutputPlugin(),
       createKatexWoff2OnlyPlugin(),
       createMinifyLocaleJsonPlugin(),
       createPdfjsViewerAssetsPlugin(),

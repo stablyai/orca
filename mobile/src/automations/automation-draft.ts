@@ -1,3 +1,4 @@
+import { draftTextHash } from '../drafts/durable-draft-rows'
 import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -13,6 +14,7 @@ import {
   automationSetupKey,
   workspaceMatchesSetup
 } from './automation-target-inventory'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import { acceptsAutomationDraftSchedule } from '#shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
@@ -77,6 +79,87 @@ export function automationDraftEdits(
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
   return automationDraftEdits(original, draft) !== null
+}
+
+/** Wire-comparable fields of a draft (excludes local-only *Edited flags and setupTrustHash). */
+export const COMPARABLE_AUTOMATION_DRAFT_FIELDS: readonly (keyof AutomationDraft)[] = [
+  'name',
+  'prompt',
+  'agentId',
+  'surface',
+  'setupId',
+  'workspaceId',
+  'workspaceMode',
+  'rrule',
+  'timezone',
+  'baseBranch',
+  'setupDecision',
+  'reuseSession',
+  'extraAgentArgs',
+  'precheckCommand',
+  'precheckTimeout',
+  'grace'
+]
+
+/** Compact field-hash digest of a trimmed sent form so reconciliation stays exact without large strings. */
+export type TrimmedSentForm = Record<string, string>
+
+/** Normalizes a draft field to its wire-equivalent representation for reconciliation comparisons. */
+export function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
+  if (key === 'name' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'reuseSession') {
+    return draft.workspaceMode === 'existing' && Boolean(value)
+  }
+  if (key === 'baseBranch') {
+    return draft.workspaceMode === 'new_per_run' ? value : ''
+  }
+  if (key === 'setupDecision') {
+    return draft.workspaceMode === 'new_per_run' ? value : 'inherit'
+  }
+  if (key === 'precheckCommand' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'precheckTimeout') {
+    return draft.precheckCommand.trim() ? value : '60'
+  }
+  if (key === 'rrule' && typeof value === 'string') {
+    return canonicalAutomationSchedule(value)
+  }
+  if (key === 'extraAgentArgs' && typeof value === 'string') {
+    return value.trim() ? value : ''
+  }
+  return value
+}
+
+export const UNDEFINED_DRAFT_FIELD_HASH = draftTextHash('\0undefined')
+
+/** 64-bit hash of a wire-normalized draft field; string fields match `draftTextHash` directly for text-start checks. */
+export function normalizedDraftFieldHash(
+  key: string,
+  value: unknown,
+  draft: AutomationDraft
+): string {
+  const normalized = normalizedDraftField(key, value, draft)
+  if (typeof normalized === 'string') {
+    return draftTextHash(normalized)
+  }
+  return normalized === undefined
+    ? UNDEFINED_DRAFT_FIELD_HASH
+    : draftTextHash(`\0${JSON.stringify(normalized)}`)
+}
+
+export function hashSentAutomationForm(form: AutomationDraft): TrimmedSentForm {
+  const entries = new Map(Object.entries(form))
+  const digest: TrimmedSentForm = {}
+  for (const key of COMPARABLE_AUTOMATION_DRAFT_FIELDS) {
+    digest[key] = normalizedDraftFieldHash(key, entries.get(key), form)
+  }
+  if (form.setupTrustHash !== undefined) {
+    digest.setupTrustHash = normalizedDraftFieldHash('setupTrustHash', form.setupTrustHash, form)
+  }
+  return digest
 }
 
 // The host checks arguments for an agent or surface this build doesn't know.
