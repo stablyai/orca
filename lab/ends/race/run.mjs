@@ -1,0 +1,4 @@
+import{spawnSync}from'node:child_process';import*as fs from'node:fs';import{join}from'node:path';import{tmpdir}from'node:os'
+const here=import.meta.dirname
+for(const v of process.argv.slice(2)){let left=0,tmp=0,bad=0,n=+(process.env.N??400);const d=fs.mkdtempSync(join(tmpdir(),'race-'));for(let i=0;i<n;i++){const r=spawnSync(process.execPath,[join(here,'child.cjs'),join(here,v),d,String((i%40)*25),'stop'],{encoding:'utf8'});if(r.status||r.stdout)bad++;for(const f of fs.readdirSync(d)){f.endsWith('.tmp')?tmp++:left++;fs.rmSync(join(d,f))}}
+const f=spawnSync(process.execPath,[join(here,'child.cjs'),join(here,v),join(d,'missing'),'0','fail'],{encoding:'utf8'});console.log(v,'stops',n,'file left',left,'draft left',tmp,'bad exits',bad,'| write fails: exit',f.status,f.stdout+f.stderr);fs.rmSync(d,{recursive:true,force:true})}

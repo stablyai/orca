@@ -1,0 +1,52 @@
+name: scratch node daemon ends
+on:
+  push:
+    branches: [nwparker/scratch-node-daemon-ends]
+permissions:
+  contents: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 20
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          persist-native-cache: 'false'
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Before and after the change
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Under out/, because the registry addon loads only for code inside the app's own folders.
+          mkdir -p out/ends/old; cp lab/ends/*.mjs out/ends/
+          node lab/ends/build.cjs "$(pwd -W)" "$(pwd -W)/out/ends"
+          git checkout -q cfa7c44fa16d9f7ae44f1e79ed01f68b5bce953b -- src config/tsconfig.node.json
+          node lab/ends/build.cjs "$(pwd -W)" "$(pwd -W)/out/ends/old"
+      - name: How each end is counted
+        shell: bash
+        run: node out/ends/run.mjs "$(cygpath -w "$(command -v bun)")" "$(pwd -W)/out/ends/old/session.mjs"
+      - if: always()
+        shell: bash
+        run: node out/ends/time.mjs
+      - if: always()
+        shell: bash
+        run: |
+          git checkout -q HEAD -- src config/tsconfig.node.json; mkdir -p out/race; cp lab/ends/race/* out/race/
+          node out/race/b.cjs "$(pwd -W)" "$(pwd -W)/out/race/new.cjs"
+          N=300 node out/race/run.mjs new.cjs
+          node out/race/cost.cjs "$(pwd -W)/out/race/new.cjs"
+          powershell -NoProfile -Command 'Set-MpPreference -DisableRealtimeMonitoring $false; (Get-MpComputerStatus).RealTimeProtectionEnabled'
+          node out/race/cost.cjs "$(pwd -W)/out/race/new.cjs"
+          node out/ends/time.mjs
