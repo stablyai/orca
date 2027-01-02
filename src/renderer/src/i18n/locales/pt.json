@@ -16411,6 +16411,9 @@
           "livePorts_other": "{{count}} portas ativas",
           "livePorts_many": "{{count}} portas ativas"
         },
+        "WorktreeCardPortRows": {
+          "openTerminal": "Abrir o terminal que executa a porta {{port}}"
+        },
         "WorkspaceKanbanDrawer": {
           "statusDropRefused": "Este status pertence a outro host.",
           "statusDropPartiallyRefused": "Alguns espaços de trabalho não podem usar um status de outro host.",

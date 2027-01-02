@@ -193,7 +193,7 @@ export function enrichPort(
       kind: 'workspace',
       ...(port.socketId ? { socketId: port.socketId } : {}),
       owner,
-      ...(advertised ? { advertisedUrl: advertised.origin } : {})
+      ...(advertised ? { advertisedUrl: advertised.origin, advertisedPtyId: advertised.ptyId } : {})
     }
   }
   if (isContainerProcess(port)) {
