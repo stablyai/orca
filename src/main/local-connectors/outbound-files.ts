@@ -259,14 +259,19 @@ export async function sendLocalFiles(input: {
   journal: ConnectorReplyJournal | null | undefined
   paneKey: string
   replyId: string
-  target: { key: { source: ConnectorSource; externalId: string }; place?: string; turnId: number }
+  target: {
+    key: { source: ConnectorSource; externalId: string }
+    place?: string
+    turnId: number
+    provenRequest?: string
+  }
   text?: string
   files: readonly { path: string; name: string }[]
   /** How many of `files`, in order, the app took; also before a later one's refusal is thrown. */
   onSent?: (count: number) => Promise<void>
 }): Promise<{ status: 'posted'; place?: string; local: true; files: number; posts: number }> {
   const { paneKey, replyId, journal, runtime } = input
-  const { key, place, turnId } = input.target
+  const { key, place, turnId, provenRequest } = input.target
   const { source, externalId } = key
   const plugin =
     source === 'plugin' ? runtime.parts.bots.chatAppHostLifecycle?.filesTo(externalId) : undefined
@@ -305,7 +310,8 @@ export async function sendLocalFiles(input: {
   if (!send) {
     throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  const save = () => queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+  const save = () =>
+    queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId, provenRequest })
   const caption = text && bridge?.captionFor?.(externalId, reply.id, text)
   if (text && !caption) {
     await save()

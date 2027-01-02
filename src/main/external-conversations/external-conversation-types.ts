@@ -59,6 +59,8 @@ export type ReplyTarget = {
   slackPlace?: SlackPlace
   /** The delivery whose answer the running turn owes this conversation: its opener's stamp. */
   answerDeliveryId?: string
+  /** `answerDeliveryId`, only when the running turn is proven to be the one that request opened. */
+  provenRequest?: string
 }
 
 export function replyTargetOf(

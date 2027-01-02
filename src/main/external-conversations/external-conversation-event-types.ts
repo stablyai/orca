@@ -151,6 +151,8 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  /** Whether the running turn's own record names `turnOpener`; absent or false when unproven. */
+  turnNamesOpener?: (sessionId: string) => boolean
   /** Whether the chat's only work is a `/compact`, from its send on. */
   runsCommand?: (sessionId: string) => boolean
   /** The turn-opening message behind an open async question, kept once its turn ends. */

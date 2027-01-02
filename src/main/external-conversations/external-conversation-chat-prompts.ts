@@ -290,6 +290,8 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
+    turnNamesOpener: (sessionId: string) =>
+      currentChat(chats)?.publishedWork(sessionId)?.activeTurnNamesOpener === true,
     // The summary knows it from its send on, but not while a message waits behind it.
     runsCommand: (sessionId: string) =>
       currentChat(chats)?.readStatusSummary?.(sessionId)?.commandOnly === true ||

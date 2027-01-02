@@ -41,7 +41,8 @@ CREATE INDEX IF NOT EXISTS journal_connector_replies_open
 // claimed it. quiet_rule: the quiet-marker rule the row was admitted under. tools_ran: a turn done
 // without an answer ran a tool call that may have changed something. empty_retried: its empty turn
 // was retried once. stop_covers_at: the `at` of a person's Stop, saved while the row was open, whose
-// cloud tells a message it takes back as covered by the turn it stopped.
+// cloud tells a message it takes back as covered by the turn it stopped. silent_for: posts
+// without a sound, in the turn of that request's delivery.
 const ADDED_COLUMNS = [
   ['took_ms', 'INTEGER'],
   ['turn_started_at', 'INTEGER'],
@@ -55,7 +56,8 @@ const ADDED_COLUMNS = [
   ['directed_slack_ref', 'TEXT'],
   ['ack_message_id', 'TEXT'],
   ['acknowledgements', 'INTEGER'],
-  ['binding_id', 'TEXT']
+  ['binding_id', 'TEXT'],
+  ['silent_for', 'TEXT']
 ] as const
 
 /** Creates the table, and adds the columns a table an earlier build made lacks. */

@@ -500,6 +500,7 @@ describe('item question cards in a Feishu / Lark or Telegram chat', () => {
             telegramClient as unknown as TelegramBotApiClient,
             {
               addMessageToThread: async () => {},
+              clearSilentPosts: async () => {},
               chatIdNow: (_bot: string, id: number) => id
             } as unknown as TelegramStateStore,
             { kind: 'dm', telegramBotId: '900', chatId: 7001 },

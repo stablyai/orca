@@ -206,6 +206,9 @@ export async function sendTelegramFiles(
         .addMessageToThread(target.telegramBotId, externalId, sent.message.message_id)
         .catch(() => undefined)
     }
+    await deps.stateStore
+      .clearSilentPosts(target.telegramBotId, externalId, sent.message.message_id)
+      .catch(() => undefined)
   }
   return { sent: files.length }
 }

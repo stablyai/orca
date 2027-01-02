@@ -109,6 +109,9 @@ export async function postTelegramPrompt(
         ? undefined
         : buildPromptKeyboard(token, listed ? numbered : options, isApproval)
   })
+  await stateStore
+    .clearSilentPosts(target.telegramBotId, externalId, msg.message_id)
+    .catch(() => undefined)
   if (masked) {
     return null
   }
@@ -206,6 +209,9 @@ export async function putTelegramItemCard(
           console.warn('[telegram] item card not kept in its thread', error)
         )
     }
+    await stateStore
+      .clearSilentPosts(target.telegramBotId, externalId, messageId)
+      .catch(() => undefined)
     return telegramItemCardRef(chatId, messageId)
   }
   return post(chatNow).catch((error: unknown) => {

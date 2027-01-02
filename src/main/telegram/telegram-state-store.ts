@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { groupIdNow, groupIds, withGroupIdsNow } from '../local-connectors/moved-groups'
+import { forgetSilentPosts, silentPostsIn } from './telegram-answer-progress'
 import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
+  mergeSeenPerson,
   moveBotGroup,
   parsePersistedTelegramState,
   pruneSeenMessages,
@@ -16,6 +18,7 @@ import {
   TELEGRAM_SEEN_MESSAGE_TTL_MS,
   upsertPendingStatusMessage,
   type PersistedTelegramState,
+  type TelegramAnswerProgressWrite,
   type TelegramOwnPost,
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
@@ -147,19 +150,7 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    const prev = bot.seenPeople[person.userId]
-    const { seenInDm: incomingDm, ...rest } = person
-    const seenInDm =
-      incomingDm === true || prev?.seenInDm === true
-        ? true
-        : incomingDm === false && !(prev && prev.seenInDm === undefined)
-          ? false
-          : prev?.seenInDm
-    bot.seenPeople[person.userId] = {
-      ...rest,
-      ...(seenInDm !== undefined ? { seenInDm } : {}),
-      lastSeenAt: now
-    }
+    bot.seenPeople[person.userId] = mergeSeenPerson(bot.seenPeople[person.userId], person, now)
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
       const entries = Object.entries(bot.seenPeople).sort(
         (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
@@ -295,11 +286,31 @@ export class TelegramStateStore {
   async saveAnswerProgress(
     telegramBotId: string,
     answerKey: string,
-    progress: { chunksSent: number; posted: boolean },
+    progress: TelegramAnswerProgressWrite,
     now = Date.now()
   ): Promise<void> {
     await this.load()
+    this.setAnswerProgress(telegramBotId, answerKey, progress, now)
+  }
+
+  /** For a loaded store: written at once, so nothing changes between the caller's check and this. */
+  setAnswerProgress(
+    telegramBotId: string,
+    answerKey: string,
+    progress: TelegramAnswerProgressWrite,
+    now: number
+  ): void {
     recordSentAnswerProgress(this.ensureBot(telegramBotId).sentAnswers, answerKey, progress, now)
+    this.schedulePersist()
+  }
+
+  silentPosts = (botId: string, conversationId: string): Map<string, number> =>
+    silentPostsIn(this.state.bots[botId], conversationId)
+
+  /** This post rang in the conversation, so the silent ones above it need no notice. */
+  async clearSilentPosts(botId: string, conversationId: string, messageId: number): Promise<void> {
+    await this.load()
+    forgetSilentPosts(this.state.bots[botId], conversationId, messageId)
     this.schedulePersist()
   }
 

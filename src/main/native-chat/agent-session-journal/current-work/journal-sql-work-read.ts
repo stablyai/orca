@@ -30,6 +30,7 @@ import type {
 } from './journal-work-read'
 import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-attempt-ended'
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
+import { journalCanonicalItemId } from '../history/journal-sql-item-reads'
 import { readJournalDomainVisibleItem } from '../items/journal-domain-visible-item'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
 import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
@@ -104,6 +105,11 @@ export function readJournalSqlWorkState(
         )
       : [],
     activeTurnOpener,
+    ...(activeTurnOpener &&
+    activeTurn &&
+    turnNamesOpener(context, activeTurn.item, activeTurnOpener)
+      ? { activeTurnNamesOpener: true as const }
+      : {}),
     ...(activeTurnBegunBy && activeTurnBegunBy.itemId !== activeTurnOpener?.itemId
       ? { activeTurnBegunBy }
       : {}),
@@ -281,6 +287,19 @@ function newestTurnOpener(context: JournalSqlStatusContext): AgentJournalRenderI
     }
   }
   return null
+}
+
+function turnNamesOpener(
+  context: JournalSqlStatusContext,
+  turnItem: AgentJournalRenderItem,
+  opener: AgentJournalRenderItem
+): boolean {
+  const userItemId = readAgentJournalTurn(turnItem.body)?.userItemId
+  const { db, prefix } = context.scope
+  // Claude names the opener by its echo's id, an alias of the message row.
+  return (
+    userItemId !== undefined && journalCanonicalItemId(db, prefix)(userItemId) === opener.itemId
+  )
 }
 
 /** Opener of the turn that asked `questionItemId`, so a later agent-mail turn cannot steal attribution. */

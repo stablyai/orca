@@ -262,11 +262,16 @@ type TelegramAnswer = {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  disableNotification?: boolean
+  /** Quotes `replyToMessageId` in a private chat too, while it still exists. */
+  explicitReply?: 'if_present'
   /** Goes under the last chunk. */
   replyMarkup?: TelegramInlineKeyboardMarkup
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
+  /** Each message Telegram took, reply.md included. */
+  onSent?: (messageId: number) => Promise<void>
 }
 
 export function formatTelegramAnswer(
@@ -325,6 +330,7 @@ export async function deliverTelegramAnswer(p: TelegramAnswer): Promise<Telegram
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
     }
     if (docMsg) {
+      await p.onSent?.(docMsg.message_id)
       await noteInThread(docMsg)
       return [docMsg]
     }
@@ -340,9 +346,12 @@ export async function deliverTelegramAnswer(p: TelegramAnswer): Promise<Telegram
         disableWebPagePreview: true,
         messageThreadId,
         replyToMessageId: i === 0 ? reply : undefined,
+        explicitReply: p.explicitReply,
+        disableNotification: p.disableNotification,
         replyMarkup: i === chunks.length - 1 ? p.replyMarkup : undefined
       })
     )
+    await p.onSent?.(msg.message_id)
     await p.onChunkSent?.()
     sent.push(msg)
     await noteInThread(msg)

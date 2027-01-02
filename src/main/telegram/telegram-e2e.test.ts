@@ -626,7 +626,7 @@ describe('Telegram connector offline E2E', () => {
     expect(told).toEqual([['Does Friday work?', 'Our route.\n\nSent route.txt'], []])
   })
 
-  it('sends only the working status without a sound: a silent answer would be missed', async () => {
+  it('sends the working status without a sound, but not the answer or a post no request is proven for', async () => {
     await attachScoutAndPip()
     fake.pushUpdate(SCOUT_TOKEN, {
       update_id: 1,

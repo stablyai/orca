@@ -38,17 +38,21 @@ export type TelegramBotApiClientOptions = {
   requestTimeoutMs?: number
 }
 
-type TelegramMediaUploadCommon = {
+type TelegramPostCommon = {
   chatId: number | string
   chatType?: TelegramChatType
-  filename: string
-  mimeType?: string
-  caption?: string
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
-  explicitReply?: boolean
+  disableNotification?: boolean
   signal?: AbortSignal
+}
+
+type TelegramMediaUploadCommon = TelegramPostCommon & {
+  explicitReply?: boolean
+  filename: string
+  mimeType?: string
+  caption?: string
   timeoutMs?: number
 }
 
@@ -133,19 +137,14 @@ export class TelegramBotApiClient {
     )
   }
 
-  sendMessage(params: {
-    chatId: number | string
-    chatType?: TelegramChatType
-    text: string
-    parseMode?: TelegramParseMode
-    messageThreadId?: number
-    replyToMessageId?: number
-    explicitReply?: boolean
-    replyMarkup?: TelegramInlineKeyboardMarkup
-    disableWebPagePreview?: boolean
-    disableNotification?: boolean
-    signal?: AbortSignal
-  }): Promise<TelegramMessage> {
+  sendMessage(
+    params: TelegramPostCommon & {
+      text: string
+      explicitReply?: boolean | 'if_present'
+      replyMarkup?: TelegramInlineKeyboardMarkup
+      disableWebPagePreview?: boolean
+    }
+  ): Promise<TelegramMessage> {
     return this.transport.callJson(
       'sendMessage',
       stripUndefined({
