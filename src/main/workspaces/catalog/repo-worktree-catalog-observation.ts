@@ -163,6 +163,12 @@ export function onWorktreeCatalogHeadsPatched(listener: (repoId: string) => void
   return () => headsPatchedListeners.delete(listener)
 }
 
+export function notifyWorktreeCatalogHeadsPatched(repoId: string): void {
+  for (const listener of headsPatchedListeners) {
+    listener(repoId)
+  }
+}
+
 export function patchMatchingCatalogEntries<
   TEntry extends {
     repoId: string

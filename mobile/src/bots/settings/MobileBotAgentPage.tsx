@@ -29,7 +29,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SheetBot } from '../core/bot-sheet-operations'
-import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { useBotAgentLabel, useBotAgentLabels } from '../core/mobile-bot-sheet-copy'
 import { useNewBotAgentChoices } from '../create/MobileNewBotPickers'
 import { useBotModelChoices } from './use-bot-model-choices'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
@@ -53,6 +53,7 @@ export function MobileBotAgentPage(props: {
   // The host's `agents` also has ones it would install first; as on desktop, those show only when none is ready.
   const ready = read?.agents.filter((agent) => read.unavailable?.[agent] === undefined)
   const choices = ready?.length ? ready : (read?.agents ?? null)
+  const agentLabel = useBotAgentLabels()
   const [switching, setSwitching] = useState<BotAgent | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [legacyToggled, setLegacyToggled] = useState<boolean | null>(null)
@@ -159,7 +160,7 @@ export function MobileBotAgentPage(props: {
       )
     }
     if (switching) {
-      const agent = botAgentLabel(switching)
+      const agent = agentLabel(switching)
       return (
         <ConfirmContent
           title={t('bots.agentSwitch.title', 'Switch {{name}} to {{agent}}?', {
@@ -190,7 +191,7 @@ export function MobileBotAgentPage(props: {
           {agents.map((agent) => (
             <CheckRow
               key={agent}
-              label={botAgentLabel(agent)}
+              label={agentLabel(agent)}
               radio
               checked={agent === bot.agent}
               disabled={props.disabled}
@@ -204,7 +205,7 @@ export function MobileBotAgentPage(props: {
         </SettingsSection>
         {modelChoices && modelChoices.models.length > 0 ? (
           <SettingsSection
-            title={botAgentLabel(bot.agent)}
+            title={agentLabel(bot.agent)}
             footer={
               bot.launch
                 ? undefined
@@ -273,7 +274,7 @@ const AGENT_SLOT = '\uFFFC'
 function AgentSwitchDetails({ agent }: { agent: BotAgent }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const label = botAgentLabel(agent)
+  const label = useBotAgentLabel(agent)
   const [before, after] = t(
     'bots.agentSwitch.homeChatContinuesOn',
     'Home Chat continues on {{agent}}',

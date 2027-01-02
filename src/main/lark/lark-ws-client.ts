@@ -15,6 +15,7 @@
  */
 import * as tls from 'node:tls'
 import WebSocket, { type RawData } from 'ws'
+import { createEnvProxiedWebSocket } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
 import {
   applyLarkWsConfig,
@@ -151,7 +152,7 @@ export class LarkWsClient {
       try {
         const handshakeTimeout =
           (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
-        ws = new WebSocket(url, {
+        ws = createEnvProxiedWebSocket(url, {
           agent: this.wsAgentFor(url),
           ...(this.ca ? { ca: this.ca } : {}),
           perMessageDeflate: false,
