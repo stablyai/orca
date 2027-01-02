@@ -21805,16 +21805,13 @@
           "e2ed5acd8c": "Orca no pudo leer este archivo. Comprueba que todavía existe y que puedes abrirlo, e inténtalo de nuevo.",
           "visualUnreadable": "No se pudo leer esta visualización para compartirla.",
           "6d475e9b25": "Solo los archivos HTML y Markdown locales se pueden compartir como artefactos.",
-          "29a406be09": "Los artefactos deben contener texto.",
-          "stopped": "Se dejó de compartir. El enlace ya no funciona.",
-          "stopFailed": "No se pudo dejar de compartir. Es posible que el enlace siga funcionando."
+          "29a406be09": "Los artefactos deben contener texto."
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "Abrir enlace",
           "copied": "Copiado",
           "updateAndCopy": "Actualizar y copiar enlace",
-          "manage": "Gestionar artefactos compartidos",
-          "stop": "Dejar de compartir",
+          "manage": "Gestionar artefactos",
           "publishing": "Publicando…",
           "shared": "Este archivo está compartido",
           "live": "Tu enlace ya está activo",

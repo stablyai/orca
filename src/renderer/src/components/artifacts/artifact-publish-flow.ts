@@ -79,7 +79,6 @@ export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | Prepare
 
 export type PublishedArtifact = {
   shareUrl: string
-  slug: string
   change: ArtifactPublishResult['change']
   copied: boolean
 }
@@ -137,7 +136,7 @@ export async function publishArtifactFromSurface(
         if (isAbandoned()) {
           showArtifactPublishedToast(result.value, request.fileName, copied)
         }
-        return { shareUrl, slug: item.artifact.slug, change, copied }
+        return { shareUrl, change, copied }
       }
       if (result.status === 'unconfigured') {
         toast.error(
@@ -214,32 +213,6 @@ async function turnSharingBackOff(run: symbol): Promise<void> {
   } catch (error) {
     console.error('Failed to turn artifact sharing back off:', error)
   }
-}
-
-/** Takes down exactly the link just created, even if the file has since been shared again. */
-export async function stopSharingArtifact(slug: string): Promise<boolean> {
-  try {
-    const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.delete', { id: slug })
-    if (result.status === 'ok') {
-      toast.success(
-        translate(
-          'auto.components.artifacts.artifact-publish-flow.stopped',
-          'Sharing stopped. The link no longer works.'
-        )
-      )
-      return true
-    }
-    console.error('Failed to stop sharing artifact:', result.status)
-  } catch (error) {
-    console.error('Failed to stop sharing artifact:', error)
-  }
-  toast.error(
-    translate(
-      'auto.components.artifacts.artifact-publish-flow.stopFailed',
-      'Could not stop sharing. The link may still work.'
-    )
-  )
-  return false
 }
 
 /** The team is only known once signed in; the popover then shows its notice. */

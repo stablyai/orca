@@ -22865,16 +22865,13 @@
           "e2ed5acd8c": "Orca bu dosyayı okuyamadı. Dosyanın hâlâ mevcut olduğunu ve açabildiğinizi kontrol edip tekrar deneyin.",
           "visualUnreadable": "Bu görsel paylaşılmak üzere okunamadı.",
           "6d475e9b25": "Yalnızca yerel HTML ve Markdown dosyaları artifact olarak paylaşılabilir.",
-          "29a406be09": "Artifact'ler metin içermelidir.",
-          "stopped": "Paylaşım durduruldu. Bağlantı artık çalışmıyor.",
-          "stopFailed": "Paylaşım durdurulamadı. Bağlantı hâlâ çalışıyor olabilir."
+          "29a406be09": "Artifact'ler metin içermelidir."
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "Bağlantıyı aç",
           "copied": "Kopyalandı",
           "updateAndCopy": "Güncelle ve bağlantıyı kopyala",
-          "manage": "Paylaşılan artifact'leri yönet",
-          "stop": "Paylaşımı durdur",
+          "manage": "Artifact'leri yönet",
           "publishing": "Yayınlanıyor…",
           "shared": "Bu dosya paylaşılıyor",
           "live": "Bağlantınız yayında",

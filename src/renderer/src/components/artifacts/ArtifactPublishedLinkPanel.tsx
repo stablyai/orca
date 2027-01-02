@@ -10,24 +10,19 @@ export function ArtifactPublishedLinkPanel({
   shareUrl,
   justShared,
   copied,
-  busy,
   publishing,
   onCopy,
   onUpdate,
-  onStop,
   onManage
 }: {
   /** Null while a first link is being made. */
   shareUrl: string | null
   justShared: PublishedArtifact | null
   copied: boolean
-  busy: boolean
   publishing: boolean
   onCopy: () => void
   /** Absent once the link shows the current file, or while sharing is off. */
   onUpdate?: () => void
-  /** Undoes a link made this visit, so it skips the delete confirmation. */
-  onStop?: () => void
   onManage: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -90,7 +85,7 @@ export function ArtifactPublishedLinkPanel({
               {openLabel}
             </TooltipContent>
           </Tooltip>
-          <Button type="button" size="sm" disabled={busy || !shareUrl} onClick={onCopy}>
+          <Button type="button" size="sm" disabled={publishing || !shareUrl} onClick={onCopy}>
             {/* Both labels share one grid cell, so swapping them never resizes the button. */}
             <span className="grid justify-items-center">
               <span className={cn('col-start-1 row-start-1', copied && 'invisible')}>
@@ -109,7 +104,6 @@ export function ArtifactPublishedLinkPanel({
             variant="outline"
             size="sm"
             className="h-auto min-h-8 w-full whitespace-normal"
-            disabled={busy}
             onClick={onUpdate}
           >
             <RefreshCw />
@@ -121,18 +115,16 @@ export function ArtifactPublishedLinkPanel({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-border/60 px-2 py-1.5">
-        <Button type="button" variant="ghost-muted" size="xs" disabled={busy} onClick={onManage}>
-          {t(
-            'auto.components.artifacts.ArtifactPublishedLinkPanel.manage',
-            'Manage shared artifacts'
-          )}
+      <div className="flex border-t border-border/60 px-2 py-1.5">
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs"
+          disabled={publishing}
+          onClick={onManage}
+        >
+          {t('auto.components.artifacts.ArtifactPublishedLinkPanel.manage', 'Manage artifacts')}
         </Button>
-        {onStop ? (
-          <Button type="button" variant="ghost-muted" size="xs" disabled={busy} onClick={onStop}>
-            {t('auto.components.artifacts.ArtifactPublishedLinkPanel.stop', 'Stop sharing')}
-          </Button>
-        ) : null}
       </div>
     </>
   )

@@ -22879,16 +22879,13 @@
           "e2ed5acd8c": "Orca couldn't read this file. Check that it still exists and you can open it, then try again.",
           "visualUnreadable": "Couldn't read this visual to share it.",
           "6d475e9b25": "Only local HTML and Markdown files can be shared as artifacts.",
-          "29a406be09": "Artifacts must contain text.",
-          "stopped": "Sharing stopped. The link no longer works.",
-          "stopFailed": "Could not stop sharing. The link may still work."
+          "29a406be09": "Artifacts must contain text."
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "Open link",
           "copied": "Copied",
           "updateAndCopy": "Update and copy link",
-          "manage": "Manage shared artifacts",
-          "stop": "Stop sharing",
+          "manage": "Manage artifacts",
           "publishing": "Publishing…",
           "shared": "This file is shared",
           "live": "Your link is live",

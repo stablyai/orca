@@ -15,7 +15,6 @@ import { useArtifactSharingAccess } from './use-artifact-sharing-access'
 import { usePublishedArtifactLink } from './use-published-artifact-link'
 import {
   publishArtifactFromSurface,
-  stopSharingArtifact,
   type ArtifactRequestSource,
   type PublishedArtifact,
   type PreparedArtifactRequest
@@ -64,7 +63,6 @@ function ArtifactShareControl({
   const [sharing, setSharing] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [lastShare, setLastShare] = useState<PublishedArtifact | null>(null)
-  const [stopping, setStopping] = useState(false)
   // A read whose notice the sharer has to see before it goes out.
   const [held, setHeld] = useState<PreparedArtifactRequest | null>(null)
   const shareVisit = useRef(0)
@@ -77,7 +75,6 @@ function ArtifactShareControl({
       shareVisit.current += 1
       setSharing(false)
       setUploading(false)
-      setStopping(false)
       setLastShare(null)
       setHeld(null)
     }
@@ -144,19 +141,6 @@ function ArtifactShareControl({
   }
 
   const justShared = lastShare && lastShare.shareUrl === publishedLink ? lastShare : null
-  const stopSharing = async (slug: string): Promise<void> => {
-    const visit = shareVisit.current
-    setStopping(true)
-    const stopped = await stopSharingArtifact(slug)
-    if (shareVisit.current !== visit) {
-      return
-    }
-    setStopping(false)
-    if (stopped) {
-      setOpen(false)
-    }
-  }
-
   const openArtifactsSettings = (): void => {
     setOpen(false)
     appStoreActions.openSettingsTarget({ pane: 'artifacts', repoId: null })
@@ -187,11 +171,7 @@ function ArtifactShareControl({
       shareUrl={publishedLink}
       justShared={justShared}
       copied={copied}
-      busy={sharing || stopping}
       publishing={sharing}
-      onStop={
-        justShared?.change === 'created' ? () => void stopSharing(justShared.slug) : undefined
-      }
       onCopy={() => publishedLink && void copyLink(publishedLink)}
       onUpdate={sharingEnabled && !justShared ? () => void publish() : undefined}
       onManage={() => {

@@ -22303,16 +22303,13 @@
           "e2ed5acd8c": "O Orca não conseguiu ler este arquivo. Verifique se ele ainda existe e se você consegue abri-lo e tente novamente.",
           "6d475e9b25": "Somente arquivos HTML e Markdown locais podem ser compartilhados como artefatos.",
           "29a406be09": "Artefatos precisam conter texto.",
-          "visualUnreadable": "Não foi possível ler este conteúdo visual para compartilhá-lo.",
-          "stopped": "Compartilhamento encerrado. O link não funciona mais.",
-          "stopFailed": "Não foi possível parar de compartilhar. Talvez o link ainda funcione."
+          "visualUnreadable": "Não foi possível ler este conteúdo visual para compartilhá-lo."
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "Abrir link",
           "copied": "Copiado",
           "updateAndCopy": "Atualizar e copiar link",
-          "manage": "Gerenciar artefatos compartilhados",
-          "stop": "Parar de compartilhar",
+          "manage": "Gerenciar artefatos",
           "publishing": "Publicando…",
           "shared": "Este arquivo está compartilhado",
           "live": "Seu link está no ar",

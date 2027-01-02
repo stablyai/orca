@@ -21468,16 +21468,13 @@
           "e2ed5acd8c": "Orca 无法读取此文件。请确认该文件仍然存在且可以打开，然后再试。",
           "visualUnreadable": "无法读取此可视化内容以进行分享",
           "6d475e9b25": "只有本地 HTML 和 Markdown 文件可作为产物分享",
-          "29a406be09": "产物必须包含文本",
-          "stopped": "已停止分享，链接不再有效",
-          "stopFailed": "无法停止分享，链接可能仍然有效"
+          "29a406be09": "产物必须包含文本"
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "打开链接",
           "copied": "已复制",
           "updateAndCopy": "更新并复制链接",
-          "manage": "管理已分享的产物",
-          "stop": "停止分享",
+          "manage": "管理产物",
           "publishing": "正在发布…",
           "shared": "此文件已分享",
           "live": "链接已上线",

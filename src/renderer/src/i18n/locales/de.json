@@ -22865,16 +22865,13 @@
           "e2ed5acd8c": "Orca konnte diese Datei nicht lesen. Prüfe, ob sie noch existiert und sich öffnen lässt, und versuche es erneut.",
           "visualUnreadable": "Diese Visualisierung konnte nicht zum Teilen gelesen werden.",
           "6d475e9b25": "Nur lokale HTML- und Markdown-Dateien können als Artefakte geteilt werden.",
-          "29a406be09": "Artefakte müssen Text enthalten.",
-          "stopped": "Teilen beendet. Der Link funktioniert nicht mehr.",
-          "stopFailed": "Das Teilen konnte nicht beendet werden. Der Link funktioniert möglicherweise noch."
+          "29a406be09": "Artefakte müssen Text enthalten."
         },
         "ArtifactPublishedLinkPanel": {
           "openLink": "Link öffnen",
           "copied": "Kopiert",
           "updateAndCopy": "Aktualisieren und Link kopieren",
-          "manage": "Geteilte Artefakte verwalten",
-          "stop": "Nicht mehr teilen",
+          "manage": "Artefakte verwalten",
           "publishing": "Wird veröffentlicht…",
           "shared": "Diese Datei ist geteilt",
           "live": "Dein Link ist online",
