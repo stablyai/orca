@@ -63,6 +63,25 @@ export function isTimedPRRead(method: string, params: unknown): boolean {
   )
 }
 
+/** Files' read of one open inner repo; a Source Control read of a submodule is not one. */
+export function isInnerRepoStatusRead(
+  method: string,
+  params: unknown
+): params is { uncommittedOnly: true; admissionTier?: unknown } {
+  return (
+    method === 'git.submoduleStatus' &&
+    typeof params === 'object' &&
+    params !== null &&
+    'uncommittedOnly' in params &&
+    params.uncommittedOnly === true
+  )
+}
+
+/** One-reply reads that hold a place in the queue until answered, each on a connection of its own. */
+export function isQueuedSubscriptionRead(method: string, params: unknown): boolean {
+  return isTimedPRRead(method, params) || isInnerRepoStatusRead(method, params)
+}
+
 // A streamed page's frame acks pace its frames: slow calls must not hold them and starve the stream.
 function isStreamControlRuntimeMethod(method: string): boolean {
   return method === 'browser.screencast.ack'
@@ -102,6 +121,7 @@ export class RuntimeRpcCallQueuePool {
     // Chunked uploads are bulk traffic: cap in-flight writes and keep foreground RPC slots free.
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
+    const innerRepo = isInnerRepoStatusRead(method, params)
     const timedKey = `${selector}\u0000timed-pr`
     const queueKey = isLongWaitRuntimeMethod(method)
       ? `${selector}\u0000long-wait`
@@ -117,9 +137,13 @@ export class RuntimeRpcCallQueuePool {
                 ? `${selector}\u0000bulk-write`
                 : timedPR
                   ? timedKey
-                  : selector
+                  : innerRepo
+                    ? `${selector}\u0000inner-repo-status`
+                    : selector
     const read = limitedRead(method)
-    const background = !timedPR && isBackgroundRuntimeMethod(method)
+    const background = innerRepo
+      ? params.admissionTier === 'background'
+      : !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)
     // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
     // needs no waiting slot, but still counts toward the retained byte limit.
@@ -149,7 +173,7 @@ export class RuntimeRpcCallQueuePool {
 
     const queue = this.getQueue(
       queueKey,
-      timedPR
+      timedPR || innerRepo
         ? Math.min(this.concurrency, 2)
         : bulkRead
           ? Math.min(this.concurrency, bulkReads)

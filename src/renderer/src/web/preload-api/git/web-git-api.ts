@@ -36,7 +36,8 @@ async function callAbortableRuntimeStatus<TResult>(
       environment.id,
       method,
       params,
-      undefined,
+      // Inner repo reads hold one of two places, so a stuck one must end.
+      method === 'git.submoduleStatus' ? 150_000 : undefined,
       controller.signal
     )
     updateEnvironmentFromResponse(environment, response)

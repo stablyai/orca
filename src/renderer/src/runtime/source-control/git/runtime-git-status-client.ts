@@ -127,6 +127,9 @@ async function callLocalGitStatus<Args extends { requestToken?: string }>(
   }
 }
 
+// Two at a time per paired computer: ten open repos in each of two windows, at 15 seconds a read.
+const QUEUED_INNER_REPO_REPLY_TIMEOUT_MS = 150_000
+
 export async function getRuntimeGitSubmoduleStatus(
   context: RuntimeGitContext,
   submodulePath: string,
@@ -158,7 +161,10 @@ export async function getRuntimeGitSubmoduleStatus(
     target,
     'git.submoduleStatus',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area, ...options },
-    { timeoutMs: 15_000, ...(signal ? { signal } : {}) }
+    {
+      timeoutMs: 15_000,
+      ...(signal ? { signal, responseTimeoutMs: QUEUED_INNER_REPO_REPLY_TIMEOUT_MS } : {})
+    }
   )
 }
 
