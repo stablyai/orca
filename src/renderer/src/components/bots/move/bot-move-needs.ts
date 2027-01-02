@@ -1,5 +1,5 @@
 // What a person has to sign in to again once the bot has moved. Every bot on a computer can use its GitHub and
-// Linear, so both computers are asked, and what the new one doesn't answer counts as lacking.
+// Linear, so both computers are asked. Only what is known to lack is named; the rest is said to be unchecked.
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
 import type { IMessageCard } from '#shared/connector-imessage-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -20,12 +20,13 @@ const ASKS_MS = 5_000
 export type BotMoveNeeds = {
   /** Names of apps, in the order they are told. */
   apps: string[]
-  /** Null when they couldn't be read. */
-  tools: string[] | null
+  tools: string[]
   /** Programs that the bot's tools start and the new computer doesn't have. */
   programs: string[]
-  /** Why the bot's agent can't work there yet; null when it can, or nobody knows. */
+  /** Why the bot's agent can't work there yet. */
   agent: 'missing' | 'signed-out' | null
+  /** Something that matters failed, or wasn't answered in time. */
+  unchecked: boolean
 }
 
 async function askStep(target: RuntimeClientTarget, step: BotMoveStep): Promise<BotMoveStepReply> {
@@ -79,22 +80,11 @@ async function needsOfTools(
       : null
   ])
   return {
-    tools: tools?.tools ?? null,
-    composio: tools?.composio === true && composio?.key !== 'ok',
-    programs: there ? programs.filter((each) => !there.includes(each)) : []
+    tools: tools?.tools ?? [],
+    composio: composio !== null && composio.key !== 'ok',
+    programs: there ? programs.filter((each) => !there.includes(each)) : [],
+    unchecked: !tools || (tools.composio && !composio) || (programs.length > 0 && !there)
   }
-}
-
-async function agentThere(
-  bot: Bot,
-  to: RuntimeClientTarget,
-  orNull: OrNull
-): Promise<BotMoveNeeds['agent']> {
-  const listing = await orNull(
-    callRuntimeRpc(to, 'agentSession.modelCatalog', { agent: bot.agent, waitForListing: true })
-  )
-  const reason = listing?.unavailable?.reason
-  return reason === 'notSignedIn' ? 'signed-out' : reason ? 'missing' : null
 }
 
 export async function readBotMoveNeeds(
@@ -104,7 +94,7 @@ export async function readBotMoveNeeds(
 ): Promise<BotMoveNeeds> {
   const late = new Promise<null>((done) => setTimeout(() => done(null), ASKS_MS))
   const orNull: OrNull = (work) => Promise.race([work.catch(() => null), late])
-  const [gh, ghThere, linear, linearThere, imessage, own, agent] = await Promise.all([
+  const [gh, ghThere, linear, linearThere, imessage, own, listing] = await Promise.all([
     orNull(hasGh(from)),
     orNull(hasGh(to)),
     orNull(hasLinear(from)),
@@ -117,18 +107,35 @@ export async function readBotMoveNeeds(
       ).then((result) => result.ok && result.value?.botId === bot.id)
     ),
     needsOfTools(bot, from, to, orNull),
-    agentThere(bot, to, orNull)
+    orNull(
+      callRuntimeRpc(to, 'agentSession.modelCatalog', { agent: bot.agent, waitForListing: true })
+    )
   ])
+  const noAgent = listing?.unavailable?.reason
   const apps = [
-    gh && !ghThere && 'GitHub',
+    gh && ghThere === false && 'GitHub',
     // Its sign-in stays, and with it the bot's permission to use it.
     botGoogleAccess(bot).kind !== 'off' && 'Google',
-    linear && !linearThere && 'Linear',
+    linear && linearThere === false && 'Linear',
     botTelegramBots(bot).length > 0 && 'Telegram',
     botLarkApps(bot).length > 0 && 'Lark',
     imessage && 'iMessage',
     ...botPluginAccounts(bot).map(({ appName }) => appName),
     own.composio && 'Composio'
   ].filter((name): name is string => Boolean(name))
-  return { apps: [...new Set(apps)], tools: own.tools, programs: own.programs, agent }
+  // Without it here, it doesn't matter there.
+  const isUnknown = (here: boolean | null, there: boolean | null) =>
+    here === null || (here && there === null)
+  return {
+    apps: [...new Set(apps)],
+    tools: own.tools,
+    programs: own.programs,
+    agent: noAgent === 'notSignedIn' ? 'signed-out' : noAgent ? 'missing' : null,
+    unchecked:
+      own.unchecked ||
+      listing === null ||
+      imessage === null ||
+      isUnknown(gh, ghThere) ||
+      isUnknown(linear, linearThere)
+  }
 }
