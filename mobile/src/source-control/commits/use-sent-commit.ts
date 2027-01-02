@@ -126,8 +126,8 @@ export function useSentCommit(draftKeys: SentCommitDraftKeys, requests: Requests
         }
         return { wasMade: false, isLatest: false }
       }
-      // Separate rows load independently; wait for both before deciding `isLatest` or clearing the draft.
-      if (wasMade && (!isDurableDraftLoaded(messageKey) || !isDurableDraftLoaded(sentKey))) {
+      // Separate rows load independently; wait for both before forgetting or clearing so an unread legacy record cannot resurface.
+      if (!isDurableDraftLoaded(messageKey) || !isDurableDraftLoaded(sentKey)) {
         const [messageReady, sentReady] = await Promise.all([
           isDurableDraftLoaded(messageKey) ||
             loadDurableDraftFields(messageKey, undefined, 'retry'),

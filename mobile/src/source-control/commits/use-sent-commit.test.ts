@@ -492,6 +492,78 @@ describe('useSentCommit', () => {
     act(() => tree.unmount())
   })
 
+  // Race: a failed recovery of the sibling row runs before messageKey loads an older legacy sent record.
+  it('waits for messageKey on failed recovery so an unread legacy sent record is cleared too', async () => {
+    const store = createInMemoryDeviceStore()
+    const keys = commitKeys('wt-failed-vs-unread-legacy')
+    store.writeRaw(
+      keys.messageKey,
+      encodeDeviceStoreValue({
+        message: 'Retried commit text',
+        sent: JSON.stringify({ id: 'older-made-legacy', message: 'Retried commit text' })
+      })
+    )
+    store.writeRaw(
+      keys.sentKey,
+      encodeDeviceStoreValue({
+        sent: JSON.stringify({
+          id: 'newer-failed-sent',
+          messageHash: draftTextHash('Retried commit text')
+        })
+      })
+    )
+    store.gateRead(keys.messageKey)
+
+    let api!: ReturnType<typeof useSentCommit>
+    const Harness = () => {
+      useDurableDraftField(keys.messageKey, 'message')
+      api = useSentCommit(keys, {
+        sendCommitRequest: async () => ({ recovered: false }),
+        recoverCommitRequest: async () => false
+      })
+      return null
+    }
+
+    let tree!: ReturnType<typeof create>
+    act(() => {
+      tree = create(createElement(Harness))
+    })
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(api.sentCommit).toEqual({
+      id: 'newer-failed-sent',
+      messageHash: draftTextHash('Retried commit text')
+    })
+
+    let settled = false
+    let outcome!: { wasMade: boolean; isLatest: boolean }
+    const recovery = api.recoverCommitRequest('newer-failed-sent').then((res) => {
+      settled = true
+      outcome = res
+    })
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(settled).toBe(false)
+
+    await act(async () => {
+      store.releaseRead()
+      await recovery
+      await Promise.all([
+        flushDurableDraftFields(keys.sentKey),
+        flushDurableDraftFields(keys.messageKey)
+      ])
+    })
+    expect(settled).toBe(true)
+    expect(outcome).toEqual({ wasMade: false, isLatest: true })
+    expect(api.sentCommit).toBeNull()
+    expect(store.readDecoded(keys.sentKey)).toBeNull()
+    expect(store.readDecoded(keys.messageKey)).toEqual({ message: 'Retried commit text' })
+    act(() => tree.unmount())
+  })
+
   // Race: legacy messageKey.sent loads before sentKey (which holds a newer commit) finishes reading.
   it('waits for sentKey before treating a legacy recovery as latest', async () => {
     const store = createInMemoryDeviceStore()
