@@ -75,6 +75,7 @@ export function createTabParts(
     ptyHost,
     sessions,
     agents,
+    bots,
     browser,
     layout,
     chatHost: later.chatHost,

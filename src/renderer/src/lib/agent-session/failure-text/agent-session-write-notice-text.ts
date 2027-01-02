@@ -2,6 +2,7 @@
 
 import { translate } from '@/i18n/i18n'
 import { expiredAttachmentsSentence } from '#shared/agent-session/failures/agent-session-attachment-failure-words'
+import { promptAnswerProblemSentence } from '#shared/agent-session/failures/agent-session-prompt-answer-words'
 import {
   agentSessionFailureSentence,
   type AgentSessionFailureWordsContext
@@ -156,6 +157,7 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
   compactAfterSending: () =>
     translate('components.native-chat.writeNotice.compactAfterSending', COPY.compactAfterSending),
   pendingWork: () => translate('components.native-chat.writeNotice.pendingWork', COPY.pendingWork),
+  botPaused: () => translate('components.native-chat.writeNotice.botPaused', COPY.botPaused),
   queueTooLarge: () =>
     translate('components.native-chat.writeNotice.queueTooLarge', COPY.queueTooLarge),
   shrinkQueue: () => translate('components.native-chat.writeNotice.shrinkQueue', COPY.shrinkQueue),
@@ -163,6 +165,8 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.messageTooLarge', COPY.messageTooLarge),
   shortenMessage: () =>
     translate('components.native-chat.writeNotice.shortenMessage', COPY.shortenMessage),
+  promptAnswerInvalid: () =>
+    translate('components.native-chat.writeNotice.promptAnswerInvalid', COPY.promptAnswerInvalid),
   optionRejected: () =>
     translate('components.native-chat.writeNotice.optionRejected', COPY.optionRejected),
   pickDropsApprovals: () =>
@@ -211,12 +215,14 @@ export function agentSessionWriteNoticeText(parts: readonly AgentSessionWriteNot
                 part.expiredAttachmentNames,
                 sayAgentSessionFailureTranslated
               )
-            : agentSessionFailureSentence(
-                part.failure,
-                part.surface,
-                part.context,
-                sayAgentSessionFailureTranslated
-              )
+            : 'answerProblem' in part
+              ? promptAnswerProblemSentence(part.answerProblem, sayAgentSessionFailureTranslated)
+              : agentSessionFailureSentence(
+                  part.failure,
+                  part.surface,
+                  part.context,
+                  sayAgentSessionFailureTranslated
+                )
     )
   )
 }

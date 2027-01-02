@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 
-// Chromium's `disabled:` and the `none:` marker name no usable bus, like an unset address.
-const NO_SESSION_BUS_ADDRESSES = ['', 'autolaunch:', 'disabled:', 'none:']
+// Child processes can fall back to a discovered socket for these placeholders.
+export const NO_SESSION_BUS_ADDRESSES: readonly string[] = ['', 'autolaunch:', 'disabled:', 'none:']
 
 // Address escapes are bytes, so a multi-byte UTF-8 path decodes as a whole.
 function unescapeAddressValue(value: string): string {

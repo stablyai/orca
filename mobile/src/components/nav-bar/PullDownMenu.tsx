@@ -9,6 +9,7 @@ import {
   type RefObject
 } from 'react'
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,6 +22,7 @@ import { Check } from 'lucide-react-native'
 import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
+import { BACKDROP_BUTTON } from '../bottom-drawer/bottom-drawer-styles'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
@@ -35,16 +37,14 @@ import {
   WIDE_MENU_WIDTH,
   type PullDownMenuPlacement
 } from './pull-down-menu-placement'
-import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
-import { EASE_OUT } from '../motion/sheet-motion-values'
-import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { PullDownMenuPanel } from './PullDownMenuPanel'
+import { MOTION_ROLES } from '../motion/motion-roles'
 import { fadeOutLikeness } from './menu-likeness'
 import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
-const { menuOpen, menuClose } = MOTION_ROLES
 // A sheet still settling over a moving keyboard carries the button with it.
 const KEYBOARD_SETTLE_MS = 300
 
@@ -164,7 +164,7 @@ export function PullDownMenu({
       setPresented(false)
       setPlacement(null)
       setClosedOn(null)
-    }, menuClose.opacityMs)
+    }, MOTION_ROLES.menuClose.opacityMs)
     return () => clearTimeout(timer)
   }, [presented, visible])
 
@@ -237,7 +237,7 @@ export function PullDownMenu({
   const content = (
     <>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={BACKDROP_BUTTON}
         onPress={onClose}
         disabled={!visible}
         accessibilityRole="button"
@@ -343,10 +343,15 @@ function PullDownMenuRow({
       disabled={disabled || action.disabled || action.loading}
       {...pressReadAhead}
       onPress={onPress}
-      accessibilityRole="menuitem"
+      // ARIA allows aria-checked only on menuitemcheckbox; native keeps menuitem.
+      accessibilityRole={
+        Platform.OS === 'web' && action.checked !== undefined ? 'menuitemcheckbox' : 'menuitem'
+      }
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
       accessibilityHint={action.hint}
       accessibilityState={action.checked === undefined ? undefined : { checked: action.checked }}
+      // The page reads only the aria form.
+      aria-checked={action.checked}
     >
       {({ pressed }) => (
         <MotionView
@@ -365,7 +370,7 @@ function PullDownMenuRow({
           <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : 2}
             >
               {action.label}
             </Text>
@@ -393,76 +398,9 @@ function PullDownMenuRow({
   )
 }
 
-// Mounted only while placed, so a closed menu in every row of a list carries no motion state.
-function PullDownMenuPanel({
-  nodeRef,
-  visible,
-  placement,
-  align,
-  children
-}: {
-  nodeRef: RefObject<unknown>
-  visible: boolean
-  placement: PullDownMenuPlacement
-  align: PullDownMenuProps['align']
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  // Drawn small and clear first, then grows: its motion needs a drawn element to start from.
-  const [drawn, setDrawn] = useState(false)
-  const open = visible && drawn
-  const fade = useMotionState(
-    { opacity: open ? 1 : 0 },
-    { duration: open ? menuOpen.opacityMs : menuClose.opacityMs, curve: EASE_OUT }
-  )
-  const grow = useMotionState(
-    { scale: open ? 1 : visible ? menuOpen.fromScale : menuClose.toScale },
-    { duration: open ? menuOpen.scaleMs : menuClose.opacityMs, curve: EASE_OUT }
-  )
-  const fadeRef = fade.ref
-  const outerRef = useCallback(
-    (node: unknown) => {
-      fadeRef(node)
-      nodeRef.current = node
-      setDrawn(node != null)
-    },
-    [fadeRef, nodeRef]
-  )
-  return (
-    <MotionView ref={outerRef} style={[styles.placed, placement, fade.style]}>
-      <MotionView
-        ref={grow.ref}
-        style={[
-          styles.menu,
-          { maxHeight: placement.maxHeight },
-          // Grows out of the button it hangs from rather than from its own middle.
-          {
-            transformOrigin: `${'top' in placement ? 'top' : 'bottom'} ${align === 'center' ? 'center' : align === 'start' ? 'left' : 'right'}`
-          },
-          grow.style
-        ]}
-        accessibilityRole="menu"
-      >
-        {children}
-      </MotionView>
-    </MotionView>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
-  placed: { position: 'absolute' },
+const stylesSheet = themedStyleSheet((colors) => ({
   // Above any sheet sharing the window.
   inWindow: { ...StyleSheet.absoluteFill, zIndex: 1200, elevation: 1200 },
-  // Casts the shadow without overflow: 'hidden', which clips CALayer shadows on iOS.
-  menu: {
-    borderRadius: radii.surface,
-    backgroundColor: colors.sheetGroup,
-    shadowColor: '#000',
-    shadowOpacity: scheme === 'dark' ? 0.45 : 0.18,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12
-  },
   // Clips pressed-row highlights and scroll content to the continuous rounded border.
   menuClip: {
     flexShrink: 1,

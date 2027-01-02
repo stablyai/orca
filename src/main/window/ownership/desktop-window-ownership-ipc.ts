@@ -54,7 +54,7 @@ type FollowUpRelease = {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
-export type DesktopWindowOwnershipIpcCore = Pick<
+type DesktopWindowOwnershipIpcCore = Pick<
   DesktopWindowOwnershipCore,
   | 'ownerOf'
   | 'isWindowClosing'

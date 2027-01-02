@@ -2,15 +2,15 @@ import type { WslRunningDistrosRead } from '../../discovery/wsl-background-distr
 import { confirmsRunning, EXIT_SETTLE_MS } from './wsl-orcad-liveness-evidence'
 import type { Supervised, WslOrcadLivenessDependencies } from './wsl-orcad-liveness-state'
 
-export const WSL_ORCAD_STOPPING_POLL_MS = 1_000
-export const WSL_ORCAD_STOPPING_WINDOW_MS = 5_000
+const WSL_ORCAD_STOPPING_POLL_MS = 1_000
+const WSL_ORCAD_STOPPING_WINDOW_MS = 5_000
 
 /**
  * After a watch or holder exit, a distro the list still names is usually stopping: read only the
  * running list (never boots) until it drops the distro or the window ends, before any exec into
  * it. An exec while it stops is slow to fail and, landing after the stop, boots it.
  */
-export async function readRunningWhileDistroMayBeStopping(args: {
+async function readRunningWhileDistroMayBeStopping(args: {
   distro: string
   key: string
   exitedAt: number | null

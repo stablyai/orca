@@ -19,12 +19,12 @@ import { ownerOfTab } from '../app-window-routing'
 
 type MainWindowPresentation = { readonly inBackground?: boolean }
 
-export type SelectWorkspaceMainWindowOpener = {
+type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
   open: (options?: MainWindowPresentation) => BrowserWindow | Promise<BrowserWindow>
 }
 
-export type SelectWorkspaceOptions = {
+type SelectWorkspaceOptions = {
   focus?: boolean
   revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */

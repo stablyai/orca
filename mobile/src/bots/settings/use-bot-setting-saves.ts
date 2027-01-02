@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { applyBotUpdates, type BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botUpdate, type SheetBot } from '../core/bot-sheet-operations'
@@ -36,6 +37,20 @@ const withChange = (bot: SheetBot, change: Change): SheetBot =>
 /** Each bot's last save, by its host and id, for the app session: one at a time, so a later save builds on
  *  what the host took and no older reply lands over a newer one, also after Settings closes and reopens. */
 const lastSaves = new Map<string, Promise<boolean>>()
+/** The changes each of them is still sending, so a page opened again meanwhile draws them too. */
+const sendingChanges = new Map<string, readonly Change[]>()
+const NO_CHANGES: readonly Change[] = []
+const listeners = createListenerSet()
+
+function changeSending(key: string, next: (held: readonly Change[]) => readonly Change[]): void {
+  const changes = next(sendingChanges.get(key) ?? NO_CHANGES)
+  if (changes.length > 0) {
+    sendingChanges.set(key, changes)
+  } else {
+    sendingChanges.delete(key)
+  }
+  listeners.notify()
+}
 
 /** The bot with its plain changes drawn from the tap, and their saves. One the host refuses is taken off
  *  again. `saving` is a change the page waits for. */
@@ -49,11 +64,12 @@ export function useBotSettingSaves({
   onFailed: (error: unknown, updates: Updates) => void
 }) {
   const [saving, setSaving] = useState(false)
-  const [sending, setSending] = useState<readonly Change[]>([])
+  const key = `${hostKey}\n${saved.id}`
+  const readSending = () => sendingChanges.get(key) ?? NO_CHANGES
+  const sending = useSyncExternalStore(listeners.subscribe, readSending, readSending)
   const bot = useMemo(() => sending.reduce(withChange, saved), [saved, sending])
 
   const send = (host: RpcClient, change: Change): Promise<boolean> => {
-    const key = `${hostKey}\n${saved.id}`
     const sent = (lastSaves.get(key) ?? Promise.resolve()).then(async () => {
       const updates = change(readListedHostBots(hostKey).find(({ id }) => id === saved.id) ?? saved)
       try {
@@ -80,9 +96,9 @@ export function useBotSettingSaves({
     if (!client) {
       return false
     }
-    setSending((current) => [...current, change])
+    changeSending(key, (held) => [...held, change])
     const ok = await send(client, change)
-    setSending((current) => current.filter((entry) => entry !== change))
+    changeSending(key, (held) => held.filter((entry) => entry !== change))
     return ok
   }
 

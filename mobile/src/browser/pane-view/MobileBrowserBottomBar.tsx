@@ -46,7 +46,7 @@ type Props = {
   setAddressFocused: (focused: boolean) => void
   /** A blank tab has nothing to show yet, so the address takes focus once it can be typed in. */
   focusWhenReady: boolean
-  navigateToAddress: () => void
+  navigateToAddress: (address: string) => void
   showStop: boolean
   stopPage: () => void
   reloadPage: () => void
@@ -175,7 +175,7 @@ function AddressPill({
         onChangeText={setAddressValue}
         onFocus={() => setAddressFocused(true)}
         onBlur={() => setAddressFocused(false)}
-        onSubmitEditing={navigateToAddress}
+        onSubmitEditing={(event) => navigateToAddress(event.nativeEvent.text)}
         selectTextOnFocus
         selection={addressFocused ? undefined : { start: 0, end: 0 }}
         autoCapitalize="none"
@@ -187,7 +187,8 @@ function AddressPill({
         returnKeyType="go"
         placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
-        editable={!controlsDisabled}
+        // A dropped link must not take the field from someone typing in it.
+        editable={addressFocused || !controlsDisabled}
       />
       {addressFocused ? null : (
         <>

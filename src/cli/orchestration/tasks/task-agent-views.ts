@@ -35,7 +35,10 @@ export const TASK_LIST_VIEW: OrchestrationAgentView<
       deps: task.deps && task.deps !== '[]' ? task.deps : undefined,
       parentId: task.parent_id ?? undefined,
       dispatchId: task.dispatch_id ?? undefined,
-      assignee: task.assignee_handle ?? undefined
+      assignee: task.assignee_handle ?? undefined,
+      lastAttempt: task.failed_attempt_status,
+      lastFailure:
+        task.last_failure == null ? undefined : sliceAtCodeUnitLimit(task.last_failure, 200)
     })),
     runId: r.runId,
     legacyReadOnly: r.legacyReadOnly || undefined

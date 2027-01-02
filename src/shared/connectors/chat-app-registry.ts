@@ -166,17 +166,20 @@ type WrongSourceRefusal = {
   readonly message: string
 }
 
-/** Refusal when a ref or link belongs to another app; preserves base `invalid_argument` for GitHub/Linear. */
+/** Refusal when a ref or link belongs to another app; preserves base `invalid_argument` for GitHub/Linear.
+ *  `findsNames`: input may be a name, and a channel or workspace may be called ENG-42, never acme/api#17. */
 export function wrongSourceRefusal(
   expected: ConnectorSource,
   input: string | undefined,
-  options?: { explicitOnly?: boolean }
+  options?: { explicitOnly?: boolean; findsNames?: boolean }
 ): WrongSourceRefusal | null {
   if (input === undefined) {
     return null
   }
-  const detected = options?.explicitOnly ? explicitRefSourceOf(input) : refSourceOf(input)
-  if (!detected || detected === expected) {
+  const explicit = explicitRefSourceOf(input)
+  const detected = options?.explicitOnly ? explicit : refSourceOf(input)
+  const isName = options?.findsNames && !explicit && detected === 'linear'
+  if (!detected || detected === expected || isName) {
     return null
   }
   const expectedLabel = CONNECTOR_SOURCE_NAMES[expected]

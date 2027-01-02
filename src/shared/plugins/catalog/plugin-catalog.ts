@@ -6,9 +6,9 @@ import { pluginCatalogReleaseSchema, type PluginCatalogRelease } from './plugin-
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import {
   catalogV2GitSourceSchema,
+  createMarketplaceEntryFields,
+  createMarketplaceHeaderFields,
   marketplaceCategorySchema,
-  marketplaceEntryFields,
-  marketplaceHeaderFields,
   PLUGIN_MARKETPLACE_CATEGORY_LIMIT,
   PLUGIN_MARKETPLACE_ENTRY_LIMIT,
   shouldYieldCatalogSlice,
@@ -47,7 +47,7 @@ function tolerantList<Item extends z.ZodType>(item: Item, limit: number) {
 export const pluginCatalogEntrySchema = lazyZodSchema(() =>
   z
     .object({
-      id: marketplaceEntryFields.id,
+      id: createMarketplaceEntryFields().id,
       source: catalogV2GitSourceSchema,
       ownerId: z
         .number()
@@ -116,7 +116,7 @@ export const pluginCatalogDocumentSchema = lazyZodSchema(() =>
       .optional()
       .meta(pluginFieldDoc('JSON Schema URL for editor completion. Ignored by Orca.', NEXT)),
     catalogVersion: catalogVersionSchema,
-    ...marketplaceHeaderFields,
+    ...createMarketplaceHeaderFields(),
     plugins: z
       .array(pluginCatalogEntrySchema)
       .max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)

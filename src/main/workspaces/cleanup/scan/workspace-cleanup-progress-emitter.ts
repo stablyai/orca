@@ -34,7 +34,7 @@ export type WorkspaceCleanupScanRepoProgress = {
   onErrors?: (errors: WorkspaceCleanupScanError[]) => void
 }
 
-export type WorkspaceCleanupProgressEmitter = {
+type WorkspaceCleanupProgressEmitter = {
   addDiscovered: (count: number) => void
   addCandidate: (candidate: WorkspaceCleanupCandidate) => void
   addErrors: (errors: WorkspaceCleanupScanError[]) => void

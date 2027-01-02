@@ -10,6 +10,7 @@ import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-cont
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { operationGitContext, type SourceControlOperationTarget } from '../listing/operation-target'
 import type { MemberProof } from './task-folder-member-review'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 
 export function unchangedIndex(before: GitStatusEntry[], after: GitStatusEntry[]): boolean {
   const previous = new Map<string, GitStatusEntry>()
@@ -70,10 +71,11 @@ export function unchangedUpstream(
 }
 
 export function reviewedPushLease(upstream: GitUpstreamStatus | undefined) {
-  if (!upstream?.hasUpstream || !upstream.upstreamName || !upstream.upstreamOid) {
+  const lease = displayedPushLease(upstream)
+  if (!lease) {
     throw new SyncRequiresReviewError('Refresh and review the remote branch before force pushing.')
   }
-  return { upstreamName: upstream.upstreamName, upstreamOid: upstream.upstreamOid }
+  return lease
 }
 
 export function memberReviewChangedError(): SyncRequiresReviewError {

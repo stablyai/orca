@@ -1,3 +1,4 @@
+import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -7,6 +8,7 @@ import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
@@ -32,12 +34,23 @@ import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/d
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
 
+function daemonSpawnEnv({ env, envToDelete }: PtySpawnOptions): PtySpawnOptions['env'] {
+  // A running daemon can inherit its own matching marker. Shadow it for the merge so that
+  // clearing the marker via envToDelete leaves the profile's explicitly supplied folder alone.
+  return env?.[CUSTOM_CLI_AGENT_ID_ENV] &&
+    env.CODEX_HOME &&
+    envToDelete?.includes('ORCA_CODEX_HOME')
+    ? { ...env, ORCA_CODEX_HOME: '' }
+    : env
+}
+
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
   return intent === 'interactive' && claim !== undefined ? 'automatic-restore' : intent
 }
 
 export type DaemonPtySpawnContext = {
+  minted: boolean
   opts: PtySpawnOptions
   operation: PendingDaemonSpawnOperation
   historyRecovery: HistoryRecoveryContext
@@ -60,6 +73,7 @@ export type DaemonPtySpawnContext = {
 }
 
 type SpawnRequestParts = {
+  routing: Pick<DaemonPtyEventRouting, 'screenFirst'>
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'trackCreateOrAttach'>
@@ -85,7 +99,7 @@ export class DaemonPtySpawnRequest {
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts } = context
+      const { opts, sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
       }
@@ -102,11 +116,14 @@ export class DaemonPtySpawnRequest {
         rows: context.effectiveRows,
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
-        env: opts.env,
+        env: daemonSpawnEnv(opts),
         envToDelete: opts.envToDelete,
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
+        ...(!context.attachOnly && opts.userWroteCommand
+          ? { userWroteCommand: true as const }
+          : {}),
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
@@ -139,7 +156,7 @@ export class DaemonPtySpawnRequest {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.parts.client)
-      const created = await this.parts.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+      const request = () =>
         opts.signal
           ? this.parts.client.request<CreateOrAttachResult>(
               'createOrAttach',
@@ -148,6 +165,13 @@ export class DaemonPtySpawnRequest {
               opts.signal
             )
           : this.parts.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      const { routing, focusTracker } = this.parts
+      const claim = !!opts.agentSessionEnsure
+      const created = await focusTracker.trackCreateOrAttach(
+        sessionId,
+        opts.isNewSession || context.minted
+          ? request
+          : () => routing.screenFirst(sessionId, answeringConnection, request, claim)
       )
       return { ...created, answeringConnection }
     }

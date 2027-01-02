@@ -332,7 +332,7 @@ describe('desktop Store guard when backend owns core', () => {
 })
 it('forwards backend WSL stop notes preserving monotonic order across IPC lag and Date jumps', async () => {
   const [reask, actions, gate, scope, win] = await Promise.all([
-    import('../../backend/backend-wsl-reask'),
+    import('../../backend/backend-wsl-reask-ipc-registration'),
     import('./backend-desktop-host-actions'),
     import('../../wsl/discovery/wsl-background-distro-gate'),
     import('../../wsl/discovery/wsl-user-act-scope'),
@@ -346,7 +346,7 @@ it('forwards backend WSL stop notes preserving monotonic order across IPC lag an
   const note = gate.noteWslDistroMayHaveStopped
   const dispatch = (raw: unknown) => {
     const p = BackendRuntimeCoreIpcHostParamsSchema.parse(raw)
-    return p.op === 'send' ? null : actions.handleDesktopHostAction(p)
+    return p.op === 'send' || p.op === 'plugin' ? null : actions.handleDesktopHostAction(p)
   }
   let [mono, wall, origin, pause] = [500_000, 1_700_000_000_000, 495_000, 0]
   const tick = () => (pause ? ((mono += pause), (pause = 0), mono - 100) : mono)

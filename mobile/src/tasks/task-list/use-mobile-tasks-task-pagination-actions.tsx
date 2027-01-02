@@ -8,8 +8,10 @@ import {
 } from '#shared/work-items/work-item-empty-page'
 import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { useCallback, useState } from 'react'
 import { useAskedRefresh } from '../../components/list/use-asked-refresh'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -17,6 +19,7 @@ import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { buildPartialRepositoryNotice } from '../repositories/mobile-tasks-repository-presentation'
 import { linearAccountConnect } from './mobile-task-list-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 
 export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel) {
   const {
@@ -119,7 +122,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       setLinearConnectState('error')
       setLinearConnectError(
         err instanceof Error
-          ? err.message
+          ? loadErrorLine(err, translate)
           : translate('tasks.workspaceSshGate.connectionFailed', 'Connection failed')
       )
     }
@@ -247,12 +250,17 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           ]
         })
       try {
-        const readPage = (page: number) =>
-          fetchGitHubItemsPage(client, requestRepos, page, isCurrent, { wakeWslDistro: retry })
+        const readPage = async (page: number) => {
+          const read = await fetchGitHubItemsPage(client, requestRepos, page, isCurrent, {
+            wakeWslDistro: retry
+          })
+          const failed = read.failedRepoIds.length > 0 && (await failedWithConnection(client))
+          return failed || !isCurrent() ? null : read
+        }
         // A row that moved up onto the last loaded page is on no later one.
         if (githubPagesShifted && targetPage > 0) {
           const lastLoaded = await readPage(targetPage - 1)
-          if (!isCurrent()) {
+          if (!lastLoaded) {
             return
           }
           append(lastLoaded.items)
@@ -267,7 +275,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           setGithubPagesShifted(false)
         }
         const page = await readPage(targetPage)
-        if (!isCurrent()) {
+        if (!page) {
           return
         }
         // A repo already missing rows on page one must not stall the rest.
@@ -360,11 +368,14 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       tasksSupported
     ]
   )
-  // Refresh and Retry are user acts: bypass cached repos and allow starting a stopped WSL distro.
+  // Refresh and Retry are user acts: bypass cached repos and lists, and allow starting a stopped WSL distro.
   const refreshTasks = useCallback(() => {
+    if (client) {
+      readGitHubListsFresh(client)
+    }
     void repoListReload().catch(() => {})
     return loadTasks({ silent: true, wakeWslDistro: true })
-  }, [loadTasks, repoListReload])
+  }, [client, loadTasks, repoListReload])
   const [pullingTasks, pullTasks] = useAskedRefresh(refreshTasks)
   return {
     ...model,

@@ -65,6 +65,7 @@ export function getStoredSettings(): GlobalSettings {
       stored.worktreeCardStyleInSettings !== migratedStored.worktreeCardStyleInSettings ||
       stored.terminalEqualizeSplitsNoticePending !==
         migratedStored.terminalEqualizeSplitsNoticePending ||
+      stored.paneHeaderOverflowMigrated !== migratedStored.paneHeaderOverflowMigrated ||
       stored.nativeChatComposerDetails !== migratedStored.nativeChatComposerDetails ||
       stored.nativeChatMarkNewMessages !== migratedStored.nativeChatMarkNewMessages ||
       prefNorm.needsChatUiChoiceCarry(stored) ||

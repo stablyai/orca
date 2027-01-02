@@ -11,11 +11,11 @@ import { isTomlContentLine } from './config-toml-syntax'
 
 // Decode registration names so equivalent quoted headers reconcile as one entry.
 
-export const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
+const CODEX_REGISTRATION_ROOTS = ['marketplaces', 'plugins'] as const
 
 export type CodexRegistrationRoot = (typeof CODEX_REGISTRATION_ROOTS)[number]
 
-export type CodexRegistrationField = {
+type CodexRegistrationField = {
   raw: string
   /** Multiline values cannot be rewritten by line edits. */
   multiline: boolean
@@ -34,7 +34,7 @@ export type CodexRegistrationEntry = {
   fields: ReadonlyMap<string, CodexRegistrationField>
 }
 
-export function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
+function getCodexRegistrationKey(root: CodexRegistrationRoot, name: string): string {
   return `${root}:${name}`
 }
 

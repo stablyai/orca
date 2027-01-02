@@ -10,6 +10,7 @@ import {
 } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
 import { projectGroupSetupExample } from '#shared/project/groups/project-group-setup-example'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { shallow } from '@/store/shallow'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -59,14 +60,14 @@ function GroupHooksEditor({
   support: ProjectGroupHookSupport
 }): React.JSX.Element | null {
   const hostId = getRepoExecutionHostId(group)
-  const { inspection, saving, fieldset, updateHookSettings } = useGroupHookSettings(
+  const { hookSettings, inspection, saving, updateHookSettings } = useGroupHookSettings(
     group,
     hostId,
     support
   )
-  const owner = projectGroupHookOwner(
-    inspection ? { ...group, hookSettings: inspection.hookSettings } : group
-  )
+  const yamlPresentation = groupHookYamlPresentation(support.archive)
+  const { copyText, status } = useClipboardTextCopyFeedback(yamlPresentation.template)
+  const owner = projectGroupHookOwner({ ...group, hookSettings })
   const [repos, groups, platform] = useAppStoreWithHostStatuses((state, statuses) => {
     const facts = getFolderWorkspaceAgentLaunchFact(state, statuses, group)
     return [
@@ -81,7 +82,6 @@ function GroupHooksEditor({
   const example = platform
     ? projectGroupSetupExample(getFolderSourceRepos(repos, groups, group), platform)
     : undefined
-  const yamlPresentation = groupHookYamlPresentation(support.archive)
   const inspectionReady =
     inspection !== null && !inspection.unavailable && inspection.status !== 'error'
   const canUpgradeToMultiRepoProject =
@@ -94,11 +94,7 @@ function GroupHooksEditor({
   return (
     <div className="min-w-0 space-y-5">
       {canUpgradeToMultiRepoProject ? <MultiRepoUpgradeBanner group={group} /> : null}
-      <fieldset
-        ref={fieldset}
-        disabled={support.pending || !inspectionReady || saving}
-        className="min-w-0"
-      >
+      <fieldset disabled={support.pending || !inspectionReady || saving} className="min-w-0">
         <RepositoryHooksSection
           repo={owner}
           showArchive={yamlPresentation.archive}
@@ -107,8 +103,8 @@ function GroupHooksEditor({
           hasHooksFile={inspection?.hasHooks ?? false}
           hooksInspectionReady={inspectionReady}
           mayNeedUpdate={inspection?.mayNeedUpdate ?? false}
-          copiedTemplate={false}
-          onCopyTemplate={() => void window.api.ui.writeClipboardText(yamlPresentation.template)}
+          copiedTemplate={status === 'copied'}
+          onCopyTemplate={() => void copyText()}
           setupExample={example}
           onUpdateHookSettings={updateHookSettings}
         />

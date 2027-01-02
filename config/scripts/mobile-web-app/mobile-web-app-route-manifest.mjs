@@ -8,7 +8,7 @@ export const MOBILE_WEB_APP_ROUTE_ROOT = 'h'
 /** App screens a page draws too, by route file. The rest of mobile/app stays the app's own (pairing, sign-in, troubleshooting). */
 export const MOBILE_WEB_APP_SCREENS = new Map([
   ['./index.tsx', 'app/index.web.tsx'],
-  ['./settings.tsx', 'src/settings/screens/settings-home.tsx'],
+  ['./settings.tsx', 'app/settings.web.tsx'],
   ['./appearance-settings.tsx', 'src/settings/appearance-settings-screen.tsx'],
   ['./browser-settings.tsx', 'src/settings/browser-settings-screen.tsx'],
   ['./native-chat-settings.tsx', 'src/settings/native-chat-settings-screen.tsx'],

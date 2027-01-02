@@ -117,9 +117,12 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'
-    | 'move-tab-to-workspace'
     | 'agent-cli-update-failed'
   modalData: Record<string, unknown>
+  /** An orca.yaml question shown over the New workspace dialog, so what was typed there stays. Only opening another dialog declines it. */
+  hookQuestionOverComposer: Record<string, unknown> | null
+  askHookQuestion: (question: Record<string, unknown>) => void
+  closeHookQuestion: () => void
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
   closeModal: () => void
   /** Unified sidebar only; always empty while it is off. */
@@ -227,6 +230,8 @@ export type UISliceContextual = {
   markWorktreeCardsV2IntroNoticeSeen: () => void
   worktreeCardsMinimalDisplayIntroSeen: boolean
   markWorktreeCardsMinimalDisplayIntroSeen: () => void
+  threadsStatusTipSeen: boolean
+  markThreadsStatusTipSeen: () => void
   appRailIntroSeen: boolean
   markAppRailIntroSeen: () => Promise<void>
   /** Open App rail intro: the announcement card, or a preview that shows the rail without saving it. Not persisted. */
@@ -252,4 +257,7 @@ export type UISliceContextual = {
   hideWslMovedProject: (project: Pick<WslMovedProject, 'kind' | 'id' | 'distro'>) => void
   /** Drops hidden keys of projects no longer moved, so a later move lists again. */
   retainHiddenWslMovedProjects: (projects: readonly WslMovedProject[]) => void
+  /** Project picker option ids in pin order, which is also their shortcut order. */
+  pinnedProjectIds: readonly string[]
+  setPinnedProjectIds: (ids: readonly string[]) => void
 }

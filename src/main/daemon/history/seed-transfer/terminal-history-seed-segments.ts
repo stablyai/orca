@@ -7,7 +7,7 @@ import {
 import { buildDefaultTabStopSequence } from '#shared/terminal/replay/terminal-tab-stop-restore'
 import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 
-export type HistorySeedSource = {
+type HistorySeedSource = {
   modes: { alternateScreen: boolean }
   scrollbackAnsi?: string
   snapshotAnsi: string

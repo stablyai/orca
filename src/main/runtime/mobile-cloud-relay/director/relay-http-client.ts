@@ -1,6 +1,7 @@
 import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { isCanonicalHttpsOrigin } from '#shared/remote-runtime/relay/canonical-https-origin'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
@@ -19,7 +20,6 @@ import {
 } from '../region-selection/relay-region-correction-protocol'
 import {
   isAllowedRelayOrigin,
-  isCanonicalHttpsOrigin,
   relayAlternateCellUrls,
   relayAuthOrigin
 } from './relay-origin-validation'

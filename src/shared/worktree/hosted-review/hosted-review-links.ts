@@ -33,5 +33,9 @@ export const CLEARED_HOSTED_REVIEW_LINK_UPDATES: Pick<
 }
 
 export function canonicalHostedReviewBranchIdentity(branch: string): string {
-  return branch.replace(/^refs\/heads\//, '').trim()
+  // macOS Git composes the names it is given, so a decomposed one reads back differently.
+  return branch
+    .replace(/^refs\/heads\//, '')
+    .trim()
+    .normalize('NFC')
 }

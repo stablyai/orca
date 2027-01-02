@@ -18,7 +18,7 @@ import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { errorMessage } from '#shared/errors/error-message'
 import { writePluginFileAtomically } from '../installation/plugin-atomic-file-write'
 
-export const PLUGIN_MARKETPLACE_SOURCE_LIMIT = 64
+const PLUGIN_MARKETPLACE_SOURCE_LIMIT = 64
 export const PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN = /^[0-9a-f]{32}$/
 
 const sourceIdSchema = lazyZodSchema(() => z.string().regex(PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN))
@@ -74,7 +74,7 @@ const seededDefaultsSchema = lazyZodSchema(() =>
     seeded: z.array(z.string().max(64)).max(16)
   })
 )
-export type PluginMarketplaceDefaultSource = 'community'
+type PluginMarketplaceDefaultSource = 'community'
 
 const SOURCE_FILE_MAX_BYTES = 2 * 1024 * 1024
 const SNAPSHOT_FILE_MAX_BYTES = 16 * 1024 * 1024

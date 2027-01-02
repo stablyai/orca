@@ -1,3 +1,4 @@
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { closeEnvironmentStore } from '#shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
@@ -21,7 +22,7 @@ import {
 import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
-import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
+import { ORCAD_EXIT_FAILED, resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
 import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -60,6 +61,11 @@ export type OrcadShutdownTrigger = (
 ) => boolean
 
 let installedShutdown: OrcadShutdownTrigger | null = null
+
+/** A failed start cleans up by itself; this bounds that, so a stuck cleanup cannot keep the process. */
+export function stopFailedOrcadStart(): void {
+  installedShutdown?.('a start that could not publish', undefined, ORCAD_EXIT_FAILED)
+}
 
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(
@@ -198,10 +204,12 @@ export async function startOrcadAgentSessionRecordStoreOpen(
 }
 
 /** Relayed chats are handed back to the daemon, which keeps them; the daemon disconnect runs after. */
-export async function stopOrcadStructuredAgentSessions(): Promise<void> {
+export async function stopOrcadStructuredAgentSessions(
+  reason: AgentSessionResumeTrigger = 'quit'
+): Promise<void> {
   const { stopHostStructuredAgentSessionsWithRelayHandback } =
     await import('../../provider-relay/host-daemon-provider-relay-route')
-  await stopHostStructuredAgentSessionsWithRelayHandback()
+  await stopHostStructuredAgentSessionsWithRelayHandback(reason)
 }
 
 export async function startOrcadWithLifecycle<T extends object>(

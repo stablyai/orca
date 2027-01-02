@@ -11,6 +11,7 @@ import type {
 import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
@@ -79,7 +80,7 @@ function announce(fresh: readonly HostAccessRequest[]): void {
   }
   toast.info(
     translate('bots.accessRequest.toast', '{{person}} asked for access to {{name}}', {
-      person: first.requester.name || first.requester.handle,
+      person: accessRequestPerson(first),
       name: botOf(first)?.name ?? ''
     }),
     {

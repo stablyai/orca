@@ -17,6 +17,7 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import {
+  type CodexThreadItem,
   codexNonMessageIdentity,
   isCodexMessageItemType
 } from '../items/codex-thread-item-identity'
@@ -230,6 +231,47 @@ export async function verifyTurns(
   return { confirmed, current }
 }
 
+/** Whether history shows this item's end, which its saved row may still lack. */
+function helperItemEnded(
+  { threadId, turnId }: KeptCodexTurn,
+  item: CodexThreadItem,
+  {
+    imported,
+    retry,
+    running
+  }: {
+    imported?: CombinedHelper
+    retry: ReadonlySet<string>
+    running?: ReadonlySet<string>
+  }
+): boolean {
+  const savedLength = imported?.commands.get(
+    agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, item.id))
+  )
+  if (retry.has(threadId) && item.status !== 'inProgress') {
+    return true
+  }
+  if (imported && item.type === 'agentMessage' && imported.replies.has(item.id)) {
+    return true
+  }
+  if (imported && item.type === 'fileChange' && item.status === 'completed') {
+    return true
+  }
+  if (!snapshotTools.includes(item.type) || codexItemRunState(item) === 'running') {
+    return false
+  }
+  if (running?.has(`${threadId}\u0000${item.id}`)) {
+    return true
+  }
+  if (!imported) {
+    return false
+  }
+  return (
+    savedLength === undefined ||
+    (item.type === 'commandExecution' && (codexCommandOutput(item)?.length ?? 0) > savedLength)
+  )
+}
+
 export function settleRestoredHelpers(
   {
     translator,
@@ -272,21 +314,9 @@ export function settleRestoredHelpers(
         : []
     if (!inherited) {
       const imported = inherited === false ? coalesced.get(threadId) : undefined
+      const restored = { imported, retry, running }
       for (const item of items) {
-        const command = item.type === 'commandExecution'
-        const length = imported?.commands.get(
-          agentJournalItemKey(codexNonMessageIdentity(threadId, turnId, item.id))
-        )
-        const ended =
-          (retry.has(threadId) && item.status !== 'inProgress') ||
-          (item.type === 'agentMessage' && imported?.replies.has(item.id)) ||
-          (imported && item.type === 'fileChange' && item.status === 'completed') ||
-          (snapshotTools.includes(item.type) &&
-            codexItemRunState(item) !== 'running' &&
-            (running?.has(`${threadId}\u0000${item.id}`) ||
-              (imported &&
-                (length === undefined ||
-                  (command && (codexCommandOutput(item)?.length ?? 0) > length)))))
+        const ended = helperItemEnded(turn, item, restored)
         if (
           ended ||
           (inherited === false &&

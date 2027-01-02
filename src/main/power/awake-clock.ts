@@ -36,6 +36,8 @@ export type AwakeClock = {
   now(): number
   /** Not suspended, and awake for at least `settleMs` since the last wake. */
   settled(settleMs: number): boolean
+  /** Increments on every suspend, resume, or observed sleep gap. */
+  sleepGeneration(): number
   suspend(): void
   resume(): void
 }
@@ -63,6 +65,7 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
   let runningSince = createdAt.monotonic
   /** Awake reading at the last wake; null until the machine is seen to wake. */
   let lastWakeAt: number | null = null
+  let sleepEvents = 0
   let sample = { ...createdAt }
   let lastReadAt = createdAt.monotonic
   let beating = false
@@ -77,6 +80,7 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
     slept += Math.max(0, resumedAt - suspendedAt)
     suspendedAt = null
     lastWakeAt = awake(resumedAt)
+    sleepEvents += 1
   }
 
   /** Reads both clocks and records any stretch the process did not run as a wake. */
@@ -96,6 +100,7 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
         // A suspension's span is excluded on resume; outside one, exclude the gap now.
         slept += counterGap ? sinceMonotonic : 0
         lastWakeAt = awake(monotonic)
+        sleepEvents += 1
       }
     }
     if (suspendedAt !== null && monotonic - runningSince >= LOST_RESUME_MS) {
@@ -130,12 +135,17 @@ export function createAwakeClock(sources: AwakeClockSources = SYSTEM_SOURCES): A
         suspendedAt === null && (lastWakeAt === null || awake(monotonic) - lastWakeAt >= settleMs)
       )
     },
+    sleepGeneration() {
+      read()
+      return sleepEvents
+    },
     suspend() {
       // Dark wake can re-suspend without a resume; keep the earliest stamp.
       const monotonic = read()
       if (suspendedAt === null) {
         suspendedAt = monotonic
         runningSince = monotonic
+        sleepEvents += 1
       }
     },
     resume() {

@@ -14,7 +14,6 @@ import {
   candidateReadRequest,
   freshRetryAt,
   isBudgetedBackground,
-  isMergeabilityPendingOutcome,
   refreshKey,
   sameAliasRequestIdentity,
   visibleCandidateAfterOutcome
@@ -63,7 +62,7 @@ export class PRRefreshQueueScheduler {
     priority: number,
     aliases: GitHubPRRefreshAlias[],
     windowId?: number,
-    options?: { pendingMergeabilityDelayMs?: number; plannedRetryAt?: number }
+    options?: { plannedRetryAt?: number }
   ): void {
     if (outcome.kind === 'upstream-error') {
       const retryCandidate = this.visibility.candidate(key, candidate)
@@ -92,15 +91,10 @@ export class PRRefreshQueueScheduler {
     }
     const followUpCandidate = this.visibility.candidate(key, refreshed)
     // Before this outcome goes stale, a follow-up would only be served it again from the exact cache.
-    const regularDueAt = Math.max(
+    const dueAt = Math.max(
       automaticDueAt(followUpCandidate) ?? Number.POSITIVE_INFINITY,
       freshRetryAt(visibleCandidateAfterOutcome(followUpCandidate, outcome)) ?? 0
     )
-    const pendingDueAt =
-      options?.pendingMergeabilityDelayMs !== undefined && isMergeabilityPendingOutcome(outcome)
-        ? outcome.fetchedAt + options.pendingMergeabilityDelayMs
-        : null
-    const dueAt = pendingDueAt === null ? regularDueAt : Math.min(regularDueAt, pendingDueAt)
     if (!Number.isFinite(dueAt)) {
       const pending = this.queue.get(key)
       if (
@@ -114,19 +108,12 @@ export class PRRefreshQueueScheduler {
       }
       return
     }
-    this.queue.setVisibleFollowUp({
-      key,
-      candidate: followUpCandidate,
-      aliases: new Map(aliases.map((alias) => [alias.cacheKey, alias])),
-      reason: 'visible',
+    this.queueVisible(key, followUpCandidate, aliases, {
       priority,
       dueAt,
-      queuedAt: this.queue.nextOrder(),
-      bypassBackgroundBudget: pendingDueAt !== null,
       followUp: true,
       windowId
     })
-    this.schedule(Math.max(0, dueAt - Date.now()))
   }
 
   /** Queues the automatic follow-up the current cadence gives a visible row whose timed work came
@@ -147,20 +134,13 @@ export class PRRefreshQueueScheduler {
     if (dueAt === null || !this.visibility.has(key)) {
       return
     }
-    const gatedDueAt = Math.max(dueAt, this.queue.backgroundGateUntil(key))
-    this.queue.setVisibleFollowUp({
-      key,
-      candidate: current,
-      aliases: new Map(aliases.map((alias) => [alias.cacheKey, alias])),
-      reason: 'visible',
+    this.queueVisible(key, current, aliases, {
       priority,
-      dueAt: gatedDueAt,
-      queuedAt: this.queue.nextOrder(),
+      dueAt: Math.max(dueAt, this.queue.backgroundGateUntil(key)),
       followUp: !foreground,
       foreground,
       windowId
     })
-    this.schedule(Math.max(0, gatedDueAt - Date.now()))
   }
 
   /** A full provider read of a visible row's exact request that the row's own queue did not run
@@ -236,18 +216,33 @@ export class PRRefreshQueueScheduler {
     if (!this.visibility.has(key)) {
       return
     }
+    this.queueVisible(key, candidate, aliases, {
+      priority,
+      dueAt: retryAt,
+      errorRetry: true,
+      windowId
+    })
+  }
+
+  /** Puts a shown row's next read into the queue and wakes the queue when it is due. */
+  private queueVisible(
+    key: string,
+    candidate: GitHubPRRefreshCandidate,
+    aliases: GitHubPRRefreshAlias[],
+    plan: Pick<
+      PRRefreshQueueEntry,
+      'priority' | 'dueAt' | 'followUp' | 'foreground' | 'errorRetry' | 'windowId'
+    >
+  ): void {
     this.queue.setVisibleFollowUp({
       key,
       candidate,
       aliases: new Map(aliases.map((alias) => [alias.cacheKey, alias])),
       reason: 'visible',
-      priority,
-      dueAt: retryAt,
       queuedAt: this.queue.nextOrder(),
-      errorRetry: true,
-      windowId
+      ...plan
     })
-    this.schedule(retryAt - Date.now())
+    this.schedule(Math.max(0, plan.dueAt - Date.now()))
   }
 
   ordered(): PRRefreshQueueEntry[] {

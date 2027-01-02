@@ -98,25 +98,47 @@ const managedAgentUpdateSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+const modelCatalogRelistSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      outcome: z.enum([
+        'succeeded',
+        'not_signed_in',
+        'cli_missing',
+        'command_not_runnable',
+        'wait_expired',
+        'unfinished',
+        'failed'
+      ])
+    })
+    .strict()
+)
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
-  // Main-owned provider-accepted prompts; legacy message_sent includes commands and queued writes.
+  // Main-owned provider-accepted prompts; native_chat_message_sent also counts commands and queued writes.
   native_chat_prompt_submitted: nativeChatMessageSentSchema,
   native_chat_picker_item_accepted: nativeChatPickerItemAcceptedSchema,
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
+  native_chat_send_cut: lazyZodSchema(() =>
+    z.object({ result: z.enum(['returned', 'in_doubt']) }).strict()
+  ),
   claude_added_model_refused: claudeAddedModelRefusedSchema,
-  managed_agent_update: managedAgentUpdateSchema
+  managed_agent_update: managedAgentUpdateSchema,
+  model_catalog_relist: modelCatalogRelistSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>
   z
     .object({
       panel: z.enum(['bot', 'group']),
-      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed'])
+      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed']),
+      sample_rate: z.literal(0.05).optional()
     })
     .strict()
+    .refine((v) => v.sample_rate === undefined || v.result === 'shown')
 )
 
 export const telemetryOptedInSchema = lazyZodSchema(() =>

@@ -35,7 +35,7 @@ const WSL_HOST_LOGIN_ENV_NAMES: readonly string[] = [
   'XDG_RUNTIME_DIR'
 ]
 
-export function wslHostLoginEnvironmentOverlay(
+function wslHostLoginEnvironmentOverlay(
   shellEnv: NodeJS.ProcessEnv,
   current: NodeJS.ProcessEnv
 ): Record<string, string> {
@@ -50,7 +50,7 @@ export function wslHostLoginEnvironmentOverlay(
 }
 
 /** Failed login probes retain the launch environment; non-WSL hosts remain unchanged. */
-export async function adoptWslHostLoginEnvironment(
+async function adoptWslHostLoginEnvironment(
   env: NodeJS.ProcessEnv = process.env,
   // Reuse PATH probe markers to suppress interactive rc behavior within its startup budget.
   resolveShellEnv: () => Promise<NodeJS.ProcessEnv> = () =>

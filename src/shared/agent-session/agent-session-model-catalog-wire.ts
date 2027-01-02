@@ -11,12 +11,11 @@ export type AgentSessionFastModeSupport = {
 
 /** Read the host catalog store outside session queues. unknown keeps the static seed; older hosts lack this additive read method. */
 export type AgentSessionModelCatalogResult = {
-  /** The host is running the listing this answer is waiting on (its first for the account, or
-   *  the probe re-checking `unavailable`); a `waitForListing` read answers when it lands. Absent
-   *  from a host that predates it; such a host sends it only with `unknown`. */
+  /** The answer is provisional. A reader still showing the picker should request the listing
+   *  again, either to wait for ongoing work or to reacquire a scope invalidated during the read.
+   *  Older hosts may omit this field or send it only with `unknown`. */
   listingInProgress?: true
-  /** A `waitForListing` read ran out of budget while its listing still ran. The answer remains
-   *  provisional with `listingInProgress`; a reader still showing the picker may wait again. */
+  /** A waiting read ran out of budget before a definitive answer. */
   waitExpired?: true
   /** Why no chat can start under the account, as the host's probe last found it. Absent is
    *  unknown, which shows nothing; an older host never sends it. */

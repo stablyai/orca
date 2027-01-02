@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store'
 import { StrictDescendantPathIndex } from '@/lib/workspace/paths/strict-descendant-path-index'
+import { shareUnreadableRefusal } from '@/runtime/repo-hooks/unreadable-archive-refusal'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import type { Worktree } from '#shared/worktree/types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -12,7 +13,11 @@ import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-oper
 import type { WorktreeRemovalTarget } from '#shared/worktree/removal/removal'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
-import { isConfirmedWorktree, type WorktreeDeleteWithToastOptions } from './worktree-delete-request'
+import {
+  isConfirmedWorktree,
+  type WorktreeDeleteSource,
+  type WorktreeDeleteWithToastOptions
+} from './worktree-delete-request'
 import { beginWorktreeSnapshotPruneBatch } from './worktree-snapshot-prune-batch'
 import { runWorktreeDeleteWithToast } from './run-worktree-delete-with-toast'
 import { showLazyPreservedBranchBatchToast } from './preserved-branches/load-preserved-branch-batch-toast'
@@ -27,10 +32,7 @@ function clearWorktreeDeleteTargetState(target: Pick<Worktree, 'id' | 'hostId'>)
   }
 }
 
-type WorktreeDeleteTarget = Pick<
-  Worktree,
-  'id' | 'instanceId' | 'displayName' | 'repoId' | 'path' | 'hostId' | 'runtimeOwnerEnvironmentId'
->
+type WorktreeDeleteTarget = WorktreeDeleteSource & Pick<Worktree, 'displayName' | 'repoId' | 'path'>
 
 function getDeleteHost(target: Pick<Worktree, 'hostId'>): string {
   return target.hostId ?? LOCAL_EXECUTION_HOST_ID
@@ -136,10 +138,17 @@ function planDeleteOrder(
 
 export async function runWorktreeDeletesInParallel(
   targets: readonly WorktreeDeleteTarget[],
-  options: WorktreeDeleteWithToastOptions = {},
+  {
+    mayForce,
+    ...options
+  }: WorktreeDeleteWithToastOptions & {
+    /** Narrows `force` to the targets whose changes the user confirmed. */
+    mayForce?: (target: WorktreeDeleteTarget) => boolean
+  } = {},
   /** Delete with Descendants: each child's lineage parent, which must wait for the child and stay if it stays. */
   lineageParentIdentityByIdentity?: ReadonlyMap<HostScopedWorktreeKey, HostScopedWorktreeKey>
 ): Promise<WorktreeRemovalTarget[]> {
+  const startedAt = performance.now()
   // A destructive command must run once per identity even if a refresh duplicated rows.
   const targetsByIdentity = new Map(
     targets.map((target) => [getWorktreeHostIdentity(target), target])
@@ -237,11 +246,16 @@ export async function runWorktreeDeletesInParallel(
         if (!currentTarget || !isConfirmedWorktree(currentTarget, target)) {
           clearWorktreeDeleteTargetState(target)
           listChanged = true
-          // A replaced target still passes a kept descendant on to its own lineage parent.
-          return descendantKept
+          // A replacement is still on disk, so what contains it stays; a vanished row only passes on its children's.
+          return descendantKept || currentTarget !== undefined
         }
         // A remaining child lives below this target or in its lineage, so deleting it is unsafe.
         if (descendantKept) {
+          shareUnreadableRefusal(
+            [...(prerequisitesByTarget.get(target) ?? [])],
+            currentTarget,
+            startedAt
+          )
           clearWorktreeDeleteTargetState(target)
           return true
         }
@@ -250,8 +264,10 @@ export async function runWorktreeDeletesInParallel(
           target.displayName,
           {
             ...options,
-            // A normal confirmation never waives fresh dirty checks for a multi-repo task.
-            ...(currentTarget.taskFolderRoot ? { force: false } : {}),
+            // A normal confirmation never waives fresh dirty checks for a multi-repo task, or for changes it did not show.
+            ...(currentTarget.taskFolderRoot || mayForce?.(target) === false
+              ? { force: false }
+              : {}),
             suppressPreservedBranchToast: aggregatePreservedBranches,
             ...(snapshotPruneBatch ? { snapshotPruneBatchId: snapshotPruneBatch.batchId } : {}),
             onPreservedBranch

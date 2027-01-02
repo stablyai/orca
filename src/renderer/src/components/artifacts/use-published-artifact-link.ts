@@ -25,10 +25,13 @@ export function usePublishedArtifactLink({
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)
+  // A publish that signed in first records under the account it ended with, not the one it began with.
+  const latestLookupKey = useRef(lookupKey)
   const currentLookup = linkLookup?.key === lookupKey ? linkLookup : null
 
   useEffect(() => {
     const sequence = ++lookupSequence.current
+    latestLookupKey.current = lookupKey
     if (!open || !lookupKey) {
       setLinkLookup(null)
       return
@@ -56,8 +59,10 @@ export function usePublishedArtifactLink({
     shareUrl: currentLookup?.shareUrl ?? null,
     retry: () => setLookupRevision((current) => current + 1),
     recordPublished: (shareUrl) => {
-      if (lookupKey) {
-        setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl })
+      const key = latestLookupKey.current
+      if (key) {
+        lookupSequence.current += 1
+        setLinkLookup({ key, status: 'loaded', shareUrl })
       }
     }
   }

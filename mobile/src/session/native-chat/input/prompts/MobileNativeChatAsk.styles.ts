@@ -31,6 +31,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.separator
   },
+  // The scroll view brings the side padding.
+  tabsInScroll: { marginHorizontal: 0, marginTop: 0 },
   tabsContent: {
     paddingHorizontal: ASK_CARD_PADDING,
     gap: spacing.xs,

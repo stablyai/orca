@@ -15,6 +15,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -25,12 +26,9 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { radii } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
 import {
   botMcpAppLine,
@@ -60,16 +58,6 @@ const CATEGORY: Record<AddConnectorOption['id'], BotAppCategory | null> = {
   linear: 'docs',
   google: 'mail',
   webhooks: null
-}
-
-/** An app's own logo, its corners rounded so a full-square logo reads as a small app tile. */
-export function AppLogoMark({ slug }: { slug: string }) {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={styles.logo}>
-      <AppLogo slug={slug} size={ICON} />
-    </View>
-  )
 }
 
 export function MobileBotAddConnector(props: {
@@ -247,7 +235,11 @@ export function MobileBotAddConnector(props: {
   }
 
   const nothing =
-    shown.length === 0 && mcpShown.length === 0 && apps.length === 0 && !catalog.loading
+    shown.length === 0 &&
+    mcpShown.length === 0 &&
+    apps.length === 0 &&
+    !catalog.loading &&
+    !catalog.failed
   return (
     <>
       <SheetHeader
@@ -299,7 +291,7 @@ export function MobileBotAddConnector(props: {
                   <ListRow
                     emphasis="content"
                     key={app.id}
-                    leading={<AppLogoMark slug={app.id} />}
+                    leading={<AppLogo slug={app.id} />}
                     title={app.name}
                     subtitle={botMcpAppLine(app, t)}
                     subtitleLines={1}
@@ -324,7 +316,7 @@ export function MobileBotAddConnector(props: {
                   <ListRow
                     emphasis="content"
                     key={app.slug}
-                    leading={<AppLogoMark slug={app.slug} />}
+                    leading={<AppLogo slug={app.slug} />}
                     title={app.name}
                     subtitle={own ? composioCuratedAppLine(own, t) : undefined}
                     subtitleLines={1}
@@ -344,6 +336,11 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.composio.unreadShort', 'Couldn’t load Composio’s apps.')}
+                  wrapTitle
+                  subtitle={t('bots.composio.checkAgain', 'Check again')}
+                  subtitleColor={colors.accentBlue}
+                  disabled={props.disabled}
+                  onPress={catalog.retry ?? undefined}
                 />
               ) : catalog.more ? (
                 <ListRow
@@ -376,7 +373,3 @@ export function MobileBotAddConnector(props: {
     </>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  logo: { borderRadius: radii.mark, overflow: 'hidden' }
-}))

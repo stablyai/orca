@@ -5,7 +5,7 @@ import {
   WslDistroConfirmedStoppedError
 } from '../connection/wsl-orcad-connection-errors'
 
-export type FailedSupervisedConnect = {
+type FailedSupervisedConnect = {
   /** The connect's generation is still the entry's. */
   current: () => boolean
   /** Whether `ensure` returned, so the failure came from arming its connection. */

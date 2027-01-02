@@ -222,6 +222,13 @@ export async function removeUnusedRemote(
   if (!unused()) {
     return false
   }
+  const { stdout } = await execGit(
+    ['config', '--get', '--default', '', 'remote.pushDefault'],
+    repoPath
+  )
+  if (stdout.trim() === name) {
+    return false
+  }
   try {
     // A new owner may register while Git admission or the spawn worker is pending.
     await execGit(['remote', 'remove', name], repoPath, unused)

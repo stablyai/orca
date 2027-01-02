@@ -4,10 +4,11 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore
 } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { ScrollView, type ScrollViewInstance, Text, View } from 'react-native'
 import { botTaskAttachment } from '#shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '#shared/bots/work/bot-take-over'
 import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
@@ -84,6 +85,7 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
     setHasNote(hasNote)
     return () => setHasNote(false)
   }, [hasNote, setHasNote])
+  const list = useRef<ScrollViewInstance>(null)
   const [failure, fail] = useState<string | null>(null)
   const [selection] = useState(() => createSelection(heading, () => fail(null)))
   useLayoutEffect(selection.follow, [selection])
@@ -96,7 +98,7 @@ export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetP
         belowTitle={<PickedTask target={target} />}
         leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
-      <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={list} style={styles.bots} keyboardShouldPersistTaps="handled">
         {hostKeys.map((key) => (
           <HostSlot key={key} hostKey={key} {...slotProps} />
         ))}

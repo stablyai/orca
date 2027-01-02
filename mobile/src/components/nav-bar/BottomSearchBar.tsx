@@ -16,8 +16,10 @@ import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { hexToRgb } from '#shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useKeyboardLeaving } from '../../platform/keyboard/keyboard-leaving'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useNavRailHasRoom } from '../../layout/nav-rail'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostOs } from '../../platform/host-os'
@@ -29,8 +31,10 @@ import { MotionView } from '../motion/css-transition'
 import { useKeyboardFollow, useRaisedByKeyboard } from '../motion/keyboard-follow'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
+import { useRouteShown } from '../../navigation/route-shown'
 import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 import { TabBarHeightContext } from './above-tab-bar'
+import { RailSearchBar } from './RailSearchBar'
 import { useSecondTabTap } from './second-tab-tap'
 
 /** The fade over the field: part of the covered height, but only the page shows in it. */
@@ -70,7 +74,7 @@ type BarButton = {
   plain?: boolean
 }
 
-type BottomSearchBarProps = {
+export type BottomSearchBarProps = {
   value: string
   onChangeText: (text: string) => void
   placeholder: string
@@ -110,8 +114,19 @@ type BottomSearchBarProps = {
   inColumn?: boolean
 }
 
+export type SearchBarProps = BottomSearchBarProps & {
+  autoFocus?: boolean
+  /** Close was pressed. */
+  onClosed?: () => void
+}
+
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
-export function BottomSearchBar({
+export function BottomSearchBar(props: BottomSearchBarProps) {
+  const inRail = useNavRailHasRoom() && !props.inSheet
+  return inRail ? <RailSearchBar {...props} Bar={SearchBar} /> : <SearchBar {...props} />
+}
+
+function SearchBar({
   value,
   onChangeText,
   placeholder,
@@ -131,15 +146,19 @@ export function BottomSearchBar({
   inSheet = false,
   roomBelow,
   grouped = false,
-  hidden = false,
+  hidden: hiddenProp = false,
   prominent = false,
-  inColumn = false
-}: BottomSearchBarProps) {
+  inColumn = false,
+  autoFocus = false,
+  onClosed
+}: SearchBarProps) {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
+  const routeShown = useRouteShown()
+  const hidden = hiddenProp || (!inSheet && !routeShown)
   const barRef = useRef<HostInstance>(null)
   const keyboardHeight = useWindowBottomKeyboardHeight(
     aboveNavigationBar ? 0 : insets.bottom,
@@ -157,7 +176,9 @@ export function BottomSearchBar({
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const searchInputRef = useRef<TextInputInstance>(null)
-  const [focused, setFocused] = useState(false)
+  const [holdsFocus, setFocused] = useState(false)
+  const keyboardLeaving = useKeyboardLeaving()
+  const focused = holdsFocus && !keyboardLeaving
   const [barHeight, setBarHeight] = useState(0)
   const [shown, setShown] = useState(true)
   const coveredHeight = barHeight + lift
@@ -167,11 +188,11 @@ export function BottomSearchBar({
     }
   }, [barHeight, coveredHeight, onCoveredHeightChange])
   useEffect(() => {
-    if (hidden && focused) {
+    if (hidden && holdsFocus) {
       searchInputRef.current?.blur()
       setFocused(false)
     }
-  }, [hidden, focused])
+  }, [hidden, holdsFocus])
   useMobileDictationClearance(hidden || !shown ? 0 : coveredHeight)
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
   // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
@@ -185,6 +206,7 @@ export function BottomSearchBar({
     }
     setFocused(false)
     Keyboard.dismiss()
+    onClosed?.()
   }
   useSecondTabTap(searching && !hidden ? closeSearch : null)
   // iOS has no Back button, and its edge swipe leaves the screen, search or not.
@@ -255,6 +277,7 @@ export function BottomSearchBar({
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
+            autoFocus={autoFocus}
             onFocus={() => {
               setFocused(true)
               onFocus?.()
@@ -364,17 +387,18 @@ function RoundButton({
         prominent && styles.prominent,
         emphasis && styles.buttonEmphasis,
         lit && styles.buttonLit,
-        pressed && styles.pressed,
-        button.disabled && styles.disabled
+        pressed && styles.pressed
       ]}
     >
-      <Icon
-        size={20}
-        color={emphasis ? colors.onCreateActionFill : colors.textPrimary}
-        strokeWidth={2.2}
-      />
+      <View style={button.disabled && styles.disabled}>
+        <Icon
+          size={20}
+          color={emphasis ? colors.onCreateActionFill : colors.textPrimary}
+          strokeWidth={2.2}
+        />
+      </View>
       {lit ? (
-        <View style={styles.badge}>
+        <View style={[styles.badge, button.disabled && styles.disabled]}>
           <Text style={styles.badgeText}>{badge}</Text>
         </View>
       ) : null}

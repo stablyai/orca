@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { View, Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -6,8 +6,10 @@ import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
+import { useHoldTaps, useReadBeforePress } from '../bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
+import { useTapAfterFlick } from '../list/use-tap-after-flick'
 
 type ContentProps = {
   /** Above a centred title, e.g. a security confirm's shield tile. */
@@ -16,6 +18,8 @@ type ContentProps = {
   message?: string | readonly string[]
   /** Under the message, e.g. what a security confirm grants, one row each. */
   details?: ReactNode
+  /** What `details` say, where they can change, or which question it is, where the next can read the same. */
+  detailsId?: string
   confirmLabel?: string
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
@@ -48,6 +52,7 @@ export function ConfirmContent({
   title,
   message,
   details,
+  detailsId,
   confirmLabel,
   cancelLabel,
   destructive = false,
@@ -60,6 +65,31 @@ export function ConfirmContent({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const holdTaps = useHoldTaps()
+  // Pulling a sheet with unsaved text brings the question up, and its answer comes right behind.
+  const cancel = useTapAfterFlick(() => {
+    holdTaps()
+    onCancelPress?.()
+    onCancel()
+  }, confirmInSheet?.busy === true)
+  const wasRead = useReadBeforePress(
+    [title, message, confirmLabel, confirmInSheet?.ready, detailsId].flat().join('\n')
+  )
+  const confirm = useTapAfterFlick(
+    () => {
+      if (!wasRead()) {
+        return
+      }
+      holdTaps()
+      if (destructive) {
+        triggerMediumImpact()
+      }
+      onConfirm?.()
+      if (!confirmInSheet) {
+        onCancel()
+      }
+    },
+    confirmInSheet !== undefined && (confirmInSheet.busy || !confirmInSheet.ready)
+  )
   const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
   const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
@@ -85,17 +115,14 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <RisenSheetRows style={styles.buttons}>
+      {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
+      <ReadFirst key={[title, message, confirmLabel].flat().join('\n')} style={styles.buttons}>
         {cancelLabel === null ? null : (
           <MobilePendingButton
             label={cancelLabel ?? t('common.cancel', 'Cancel')}
             numberOfLines={0}
             disabled={confirmInSheet?.busy}
-            onPress={() => {
-              holdTaps()
-              onCancelPress?.()
-              onCancel()
-            }}
+            {...cancel}
             spinnerColor={colors.textSecondary}
             style={[styles.button, styles.cancelButton]}
             labelStyle={styles.cancelText}
@@ -106,23 +133,54 @@ export function ConfirmContent({
           numberOfLines={0}
           pending={confirmInSheet?.busy}
           disabled={confirmInSheet?.ready === false}
-          onPress={() => {
-            holdTaps()
-            if (destructive) {
-              triggerMediumImpact()
-            }
-            onConfirm?.()
-            if (!confirmInSheet) {
-              onCancel()
-            }
-          }}
+          {...confirm}
           spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
           style={[styles.button, destructive ? styles.destructiveButton : styles.confirmButton]}
           labelStyle={destructive ? styles.destructiveText : styles.confirmText}
         />
-      </RisenSheetRows>
+      </ReadFirst>
     </>
   )
+}
+
+/** For a sheet that holds unsaved text: `leave` and every other way out ask first, in the sheet's own place.
+ *  Leaving the question any way but Discard goes back to the text. */
+export function useDiscardQuestion({
+  unsaved,
+  subject,
+  onClose
+}: {
+  unsaved: boolean
+  subject: string
+  onClose: () => void
+}) {
+  const t = useMobileTranslation()
+  const [discard, setDiscard] = useState<{ run: () => void } | null>(null)
+  if (discard && !unsaved) {
+    setDiscard(null)
+  }
+  const keep = () => setDiscard(null)
+  const question = discard ? (
+    <ConfirmContent
+      title={t('automations.mobile.discardChangesTitle', 'Discard changes?')}
+      message={subject}
+      confirmLabel={t('automations.mobile.discard', 'Discard')}
+      cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
+      destructive
+      confirmInSheet={{ ready: true, busy: false }}
+      // It stays up as the sheet leaves, and goes with the text.
+      onConfirm={discard.run}
+      onCancel={keep}
+    />
+  ) : null
+  return {
+    leave: (run: () => void) => (unsaved ? setDiscard({ run }) : run()),
+    question,
+    dismissProps: {
+      dismissible: !unsaved,
+      onDismissBlocked: discard ? keep : () => setDiscard({ run: onClose })
+    }
+  }
 }
 
 function keyedMessageLines(lines: readonly string[]): { key: string; text: string }[] {

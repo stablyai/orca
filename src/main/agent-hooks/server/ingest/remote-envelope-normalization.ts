@@ -50,6 +50,7 @@ export type RemoteAgentStatusEnvelope = {
   agentPresence?: unknown
   endedByUser?: unknown
   hookEventName?: string
+  unboundCodexStop?: unknown
   source?: unknown
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
@@ -81,6 +82,7 @@ export type RemoteAgentStatusEnvelope = {
 
 export type RemoteEnvelopeFields = {
   hookEventName?: string
+  unboundCodexStop?: true
   source?: AgentHookSource
   providerPromptId?: string
   grokPromptBoundary?: true
@@ -233,6 +235,10 @@ export function normalizeRemoteEnvelopeFields(envelope: RemoteEnvelopeFacts): Re
   return {
     hookEventName,
     source,
+    unboundCodexStop:
+      source === 'codex' && hookEventName === 'Stop' && envelope.unboundCodexStop === true
+        ? true
+        : undefined,
     providerPromptId: readProviderPromptId(envelope.providerPromptId, source),
     grokPromptBoundary:
       source === 'grok' && envelope.grokPromptBoundary === true ? true : undefined,

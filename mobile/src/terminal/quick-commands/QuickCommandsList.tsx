@@ -1,15 +1,15 @@
 import { View, Text, Pressable, StyleSheet } from 'react-native'
-import { Check, Plus, Search } from 'lucide-react-native'
+import { Check, Plus } from 'lucide-react-native'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
-import { composerInputStylesSheet } from '../../components/composer-input/composer-input-styles'
-import { TextField } from '../../components/composer-input/TextField'
+import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { supportsTerminalAgentQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
@@ -28,6 +28,8 @@ type ListProps = {
   loading: boolean
   disabled: boolean
   error: string | null
+  /** Reads the list again after a failed load. */
+  onRetry: (() => void) | null
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
@@ -42,12 +44,12 @@ export function QuickCommandsList({
   loading,
   disabled,
   error,
+  onRetry,
   onQueryChange,
   onLaunch,
   onEdit,
   onAdd
 }: ListProps) {
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -58,25 +60,23 @@ export function QuickCommandsList({
   return (
     <View style={styles.listBody}>
       {showSearch ? (
-        <TextField
-          leading={<Search size={16} color={colors.textMuted} />}
-          style={composerInputStyles.filledField}
+        <MobileSearchField
           value={query}
           onChangeText={onQueryChange}
           placeholder={t('session.quickCommandsList.searchPlaceholder', 'Search quick commands...')}
-          autoCapitalize="none"
-          autoCorrect={false}
-          // Why: bound pasted text before it reaches the per-keystroke JS
-          // search path; useful queries are far smaller than this budget.
+          // Bound pasted text before it reaches the per-keystroke JS search path.
           maxLength={QUICK_COMMAND_SEARCH_QUERY_MAX_LENGTH}
         />
       ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {onRetry ? (
+        <SheetSecondaryButton label={t('common.retry', 'Retry')} onPress={onRetry} />
+      ) : null}
 
       {loading && !hasVisible ? <WaitSpinner style={styles.loading} /> : null}
 
-      {!loading && totalCount === 0 ? (
+      {!loading && !onRetry && totalCount === 0 ? (
         <Text style={styles.empty}>
           {t('session.quickCommandsList.emptyState', 'No quick commands yet.')}
         </Text>
@@ -170,7 +170,7 @@ export function QuickCommandAgentPicker({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={styles.group}>
+    <View style={styles.group} accessibilityRole="radiogroup">
       {QUICK_COMMAND_SUPPORTED_AGENTS.map((agent, index) => (
         <Pressable
           key={agent.id}
@@ -180,8 +180,9 @@ export function QuickCommandAgentPicker({
             pressed && styles.pressed
           ]}
           onPress={() => onSelect(agent.id)}
-          accessibilityRole="button"
-          accessibilityState={{ selected: selected === agent.id }}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: selected === agent.id }}
+          aria-checked={selected === agent.id}
         >
           <View style={styles.rowIcon}>
             <MobileAgentIcon agentId={agent.id} size={16} />

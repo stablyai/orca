@@ -1,4 +1,5 @@
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
+import { armDeadlineAfterSpawn } from '../../provider-process/provider-child'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
@@ -201,17 +202,15 @@ async function runCodexAppServerSessionOnce<T>(
     failPending(error)
     rejectDeadline(error)
   }
-  const deadline =
+  const cancelDeadline =
     invocation.timeoutMs === null
       ? undefined
-      : setTimeout(
-          () =>
-            endSession(
-              new CodexAppServerTimeoutError(
-                `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
-              )
-            ),
-          invocation.timeoutMs
+      : armDeadlineAfterSpawn(child, invocation.timeoutMs, () =>
+          endSession(
+            new CodexAppServerTimeoutError(
+              `codex app-server session exceeded ${invocation.timeoutMs}ms (${invocation.command})`
+            )
+          )
         )
   const onAbort = (): void => endSession(new Error('codex app-server session stopped'))
   if (invocation.signal?.aborted) {
@@ -336,7 +335,7 @@ async function runCodexAppServerSessionOnce<T>(
     }
     // Ends stdin, gives a supervisor its full stop time (a direct child 1.5 s), then the tree.
     await managed.close()
-    clearTimeout(deadline)
+    cancelDeadline?.()
     invocation.signal?.removeEventListener('abort', onAbort)
   }
 }

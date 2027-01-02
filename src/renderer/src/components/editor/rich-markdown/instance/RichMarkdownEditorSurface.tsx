@@ -33,19 +33,23 @@ import { focusRichMarkdownEditorFromSearch } from '../search/rich-markdown-searc
 
 function shouldFocusEmptyEditorFromSurfaceClick(
   event: React.MouseEvent<HTMLDivElement>,
-  editor: Editor | null
+  editor: Editor | null,
+  hasStarters: boolean
 ): boolean {
-  if (!editor?.isEmpty || event.button !== 0) {
-    return false
-  }
   const target = event.target
-  if (!(target instanceof Element)) {
+  if (
+    (!editor?.isEmpty && !hasStarters) ||
+    event.button !== 0 ||
+    !(target instanceof Element) ||
+    (hasStarters && !editor?.isEmpty && target.closest('.ProseMirror'))
+  ) {
     return false
   }
   return !target.closest('.rich-markdown-editor-shell button, .rich-markdown-editor-shell input')
 }
 
 type RichMarkdownEditorSurfaceProps = {
+  scrollCacheKey: string
   editor: Editor | null
   editorFontZoomLevel: number
   rootElement: HTMLDivElement | null
@@ -54,6 +58,8 @@ type RichMarkdownEditorSurfaceProps = {
   scrollContainerRef: React.RefObject<HTMLDivElement | null>
   scrollContainerCallbackRef: (node: HTMLDivElement | null) => void
   headerSlot?: React.ReactNode
+  pageStartersSlot?: React.ReactNode
+  hasPageStarters?: boolean
   reviewRailExpanded: boolean
   reviewRailVisible: boolean
   notePositions: RichMarkdownReviewNotePosition[]
@@ -147,6 +153,8 @@ export function RichMarkdownEditorSurface({
   scrollContainerRef,
   scrollContainerCallbackRef,
   headerSlot,
+  pageStartersSlot,
+  hasPageStarters = false,
   reviewRailExpanded,
   reviewRailVisible,
   notePositions,
@@ -199,7 +207,8 @@ export function RichMarkdownEditorSurface({
   onSubmitReviewCommentEdit,
   onReviewNoteContentResize,
   onNavigateTableOfContentsItem,
-  onCloseTableOfContents
+  onCloseTableOfContents,
+  scrollCacheKey
 }: RichMarkdownEditorSurfaceProps): React.JSX.Element {
   const wrapCode = useRichMarkdownCodeWrap(editor)
   return (
@@ -210,6 +219,9 @@ export function RichMarkdownEditorSurface({
         scrollContainerRef={scrollContainerRef}
       >
         <MarkdownTableOfContentsPanel
+          key={scrollCacheKey}
+          stateKey={scrollCacheKey}
+          itemsReady={showTableOfContents}
           items={tableOfContentsItems}
           onClose={onCloseTableOfContents ?? (() => {})}
           onNavigate={onNavigateTableOfContentsItem}
@@ -222,6 +234,7 @@ export function RichMarkdownEditorSurface({
         onFocusLeave={onFocusLeave}
         scrollContainerRef={scrollContainerRef}
         reviewRailExpanded={reviewRailExpanded}
+        hasPageStarters={hasPageStarters}
         annotationPopoverFrom={annotationPopover?.from}
       >
         <RichMarkdownToolbar
@@ -238,15 +251,16 @@ export function RichMarkdownEditorSurface({
             className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
-              if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
+              if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor, hasPageStarters)) {
                 return
               }
               // Blank notes have no native caret line box; still allow clicking empty document space to focus.
               event.preventDefault()
-              editor?.commands.focus('start')
+              editor?.commands.focus(hasPageStarters ? undefined : 'start')
             }}
           >
-            <EditorContent className="h-full" editor={editor} />
+            <EditorContent className="h-full rich-markdown-editor-content" editor={editor} />
+            {pageStartersSlot}
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer

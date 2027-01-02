@@ -3,10 +3,17 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_SESSION,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
@@ -28,6 +35,11 @@ const CANCEL = 'session/cancel'
 const SESSION = 'native-session'
 const MAIL_TEXT = 'Follow the coordinator instructions.'
 const STEERING = { steering: { supported: true } }
+const CHATS = {
+  omp: { spec: acpLaunchSpecFor('omp')!, home: 'PI_CODING_AGENT_DIR' },
+  cursor: { spec: CURSOR_LAUNCH_SPEC, home: 'CURSOR_CONFIG_DIR' },
+  dsh: { spec: DSH_LAUNCH_SPEC, home: 'DSH_HOME' }
+} as const
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
@@ -38,7 +50,7 @@ afterEach(async () => {
 
 async function openChat(
   meta: unknown,
-  provider: 'omp' | 'cursor' = 'omp',
+  provider: keyof typeof CHATS = 'omp',
   options: {
     dialect?: AcpDialect
     stopGraceMs?: number
@@ -46,7 +58,7 @@ async function openChat(
   } = {}
 ) {
   const spec = {
-    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
+    ...CHATS[provider].spec,
     ...(options.dialect ? { dialect: options.dialect } : {}),
     resumePreference: 'resume' as const
   }
@@ -118,7 +130,7 @@ async function openChat(
       agent: provider,
       providerHandle: undefined,
       accountHome: {
-        variable: provider === 'omp' ? 'PI_CODING_AGENT_DIR' : 'CURSOR_CONFIG_DIR',
+        variable: CHATS[provider].home,
         path: join(tmpdir(), 'agent-account')
       }
     },
@@ -138,7 +150,7 @@ async function openChat(
     )
     return frames()[index]!
   }
-  const send = rig.send('Keep working.')
+  const send = rig.send('Keep working.', undefined, { typedBy: { by: 'host' } })
   expect(await send.result).toMatchObject({ ok: true })
   const first = await request(PROMPT)
   await eventually(async () => {
@@ -280,4 +292,98 @@ describe('ACP orchestration mail steering', () => {
       expect(chat.methods()).toEqual([PROMPT, EXTENSION, PROMPT])
     }
   )
+
+  it('hands queued work to DSH during its own rounds, once it asks nothing', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const { agent, rig } = chat
+    const prompt = (text: string) => ({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
+    const startRound = (round: number) =>
+      agent.notify('session/update', {
+        sessionId: SESSION,
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          messageId: `round-${round}`,
+          content: { type: 'text', text: `Round ${round}` }
+        }
+      })
+    const working = () =>
+      vi.waitFor(() => expect(chat.adapter.queueBoundaryState(HOST_TEST_SESSION)).toBe('drain'))
+    await chat.finish()
+    startRound(1)
+    await working()
+    const question = agent.request(7, 'session/request_permission', {
+      sessionId: SESSION,
+      toolCall: { toolCallId: 'call-1', title: 'Run a command' },
+      options: [{ optionId: 'yes', name: 'Allow', kind: 'allow_once' }]
+    })
+    const asked = await vi.waitFor(async () => {
+      const page = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+      const item = (page.ok ? page.page.items : []).find(({ body }) => body.kind === 'approval')
+      expect(item).toBeDefined()
+      return item!
+    })
+    expect(await rig.send('Also check this.', 'queue-if-active').result).toMatchObject({ ok: true })
+    await rig.host.flushStreamedEvents(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+    const answer = { itemId: asked.itemId, expectedRevision: asked.revision, optionId: 'yes' }
+    const method = 'agentSession.respondTo:approval'
+    await rig.host.mutations.respondToPrompt(QUEUED_RIG_CALLER, {
+      envelope: rig.envelope(answer, method, hostTestOperationId()),
+      kind: 'approval',
+      ...answer
+    })
+    await question
+
+    const next = await chat.request(PROMPT, 1)
+    expect(next.params).toEqual(prompt('Also check this.'))
+    agent.reply(next, { stopReason: 'end_turn' })
+    await chat.endedTurns(3)
+    startRound(2)
+    await working()
+    await chat.mail()
+    expect((await chat.request(PROMPT, 2)).params).toEqual(prompt(MAIL_TEXT))
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT])
+  })
+
+  it('ends a DSH turn that only waits for input with queued mail, never with a message', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const { agent, rig } = chat
+    const call = (sessionUpdate: string, toolCallId: string, rest: object) =>
+      agent.notify('session/update', {
+        sessionId: SESSION,
+        update: { sessionUpdate, toolCallId, ...rest }
+      })
+    expect(await rig.send('Also check this.', 'queue-if-active').result).toMatchObject({ ok: true })
+    const draft = await chat.mail()
+    call('tool_call', 'wait', { title: 'wait_agent', status: 'in_progress', rawInput: {} })
+    await chat.request(CANCEL)
+    call('tool_call_update', 'wait', { status: 'failed', content: [] })
+    agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect((await chat.request(PROMPT, 1)).params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: MAIL_TEXT }]
+    })
+    await eventually(async () => {
+      expect(await chat.submissions(draft)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+    expect(chat.methods()).toEqual([PROMPT, CANCEL, PROMPT])
+  })
+
+  it('cancels a working DSH turn for mail a person sends now', async () => {
+    const chat = await openChat(undefined, 'dsh')
+    const draft = await chat.mail()
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bash',
+        title: 'bash',
+        status: 'in_progress',
+        rawInput: {}
+      }
+    })
+    expect(await chat.rig.sendNow(draft)).toMatchObject({ ok: true })
+    await chat.request(CANCEL)
+    expect(chat.methods()).toEqual([PROMPT, CANCEL])
+  })
 })

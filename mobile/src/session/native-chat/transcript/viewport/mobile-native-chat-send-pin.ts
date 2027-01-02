@@ -1,3 +1,4 @@
+import { roomAround } from '../../../../components/motion/room-around'
 import { scrollEase, scrollEaseMs } from '../../../../components/motion/scroll-ease.web'
 import {
   newestUserRow,
@@ -20,7 +21,14 @@ export type MobileNativeChatPinScroller = {
   getBoundingClientRect: () => { top: number; bottom: number }
 }
 type Box = HTMLElement
-type Room = { key: string; messageId?: string; content: Box; count: number; answered: boolean }
+type Room = {
+  key: string
+  messageId?: string
+  content: Box
+  count: number
+  answered: boolean
+  height: number
+}
 type Expected = {
   after: string | null
   count: number
@@ -43,6 +51,8 @@ export type MobileNativeChatSendPin<
   answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
+  /** Only gives the room the size it needs in this view. */
+  fitRoom: (s: S) => void
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
@@ -74,7 +84,7 @@ function sentRoom(
   const answered =
     row?.pendingSend !== undefined ||
     (row !== undefined && expected?.settledIds?.has(row.id) === true)
-  return { key, messageId: row?.id, content, count: userRowCount(cur), answered }
+  return { key, messageId: row?.id, content, count: userRowCount(cur), answered, height: 0 }
 }
 
 /** A shortened chat clamps the scroll; go on from there so regrowth cannot throw the ease back up. */
@@ -161,10 +171,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     room.key = found.key
     const { content } = room
-    const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
-    if (content.style.minHeight !== next) {
-      content.style.minHeight = next
+    const { above } = roomAround(found.el, content)
+    const height = above + s.clientHeight - topPadding(content)
+    // The same place reads a hair apart while the chat moves; rounded, it would flip between two heights.
+    if (Math.abs(height - room.height) >= 0.1) {
+      room.height = height
+      content.style.minHeight = `${height}px`
     }
   }
 
@@ -398,6 +410,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       extent = reach(s)
       return owned
     },
+    fitRoom,
     // Keeps a pending expectation: a send follows the end until its echo draws, then pins it.
     easeToEnd: (s) => {
       endEase()

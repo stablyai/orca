@@ -43,6 +43,7 @@ export function buildRelayHookEnvelope(
     hasExplicitPrompt: event.hasExplicitPrompt,
     promptInteractionKey: event.promptInteractionKey,
     hookEventName: event.hookEventName,
+    ...(event.unboundCodexStop ? { unboundCodexStop: true } : {}),
     providerPromptId: event.providerPromptId,
     grokPromptBoundary: event.grokPromptBoundary,
     ...(event.opensTurn ? { opensTurn: true } : {}),

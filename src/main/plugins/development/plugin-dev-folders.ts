@@ -23,7 +23,7 @@ export type PluginDevFolderService = PluginCliApprovalService & {
   getDiscovered: () => readonly DiscoveredPlugin[]
 }
 
-export type PluginDevFolderWrites = {
+type PluginDevFolderWrites = {
   setDevPluginPaths: (paths: string[]) => void
   applyConsent: (request: PluginConsentRequest) => Promise<void>
 }

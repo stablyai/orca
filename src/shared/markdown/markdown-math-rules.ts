@@ -119,20 +119,103 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** Shell variables, prices and route params (`users.$id`, `routes/$slug`, `($locale)`) stay literal:
- *  math rarely ends in `./(` or CJK text right before a name, so that `$` belongs to the name. */
-export function rejectsSingleDollarClose(
-  previous: string | undefined,
-  next: string | undefined
+// A name or path before the next variable, as in `$HOME/bin:$PATH` or `$USER@$HOST`.
+const SHELL_VARIABLE = /^(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::[-+=?][^{}\s]*)?\})(?:\/[^$\r\n]*)?[:@]$/
+const NAME_AFTER_MARK = /(?:\\?[_*])+[A-Za-z0-9]/y
+const SHELL_ARGUMENT = /^(?:[A-Za-z_]\w*|\{[^}\n]+\}|@)(?:[./:-][^"\n]*)?"./s
+const VARIABLE_BEFORE_PROSE =
+  /^\w{2,}\s+"$|^(?:\w+|\{\w+\})(?:[:./@]\S*)?(?:[.,;:)]\s|\s+(?:--?\w|[\p{L}\d.]+[:;,]?\s|[A-Z_]\w*=|\\?[*~\p{Ps}]))/u
+const PROSE_BEFORE_MATH = /(?:[:="]|\sO\(|[\s\\*~\p{Ps}][*~\p{Ps}\p{Sm}-])$/u
+
+function isShellArgument(
+  variable: string,
+  before: string | undefined,
+  next: string,
+  startsName: boolean
 ): boolean {
-  const code = next?.charCodeAt(0) ?? -1
   return (
-    isMathDelimiterSpace(previous) ||
-    isDigit(code) ||
-    (previous !== undefined &&
-      ('./('.includes(previous) || CJK_TEXT.test(previous)) &&
-      (isAsciiLetter(code) || next === '_' || next === '{'))
+    SHELL_ARGUMENT.test(variable) ||
+    (startsName && before === '@' && /^[A-Za-z_]\w*=$/.test(variable)) ||
+    (startsName && before === '"' && /^[A-Z_]\w*"$/.test(variable)) ||
+    (/[\p{L}_@{(\\]/u.test(next) &&
+      VARIABLE_BEFORE_PROSE.test(variable) &&
+      PROSE_BEFORE_MATH.test(variable))
   )
+}
+
+// A double quote can be a prime in math or a shell argument boundary.
+function isQuotedMathExpression(body: string, before: string | undefined, next: string): boolean {
+  if (
+    !/[\p{L}\p{N}\p{Pe}]['"′″]+$/u.test(body) ||
+    !/"\s*(?:[-\p{Sm}!^*/(,]|\\(?!(?:\\\\)*[[\]]))/u.test(body)
+  ) {
+    return false
+  }
+  const quotedPair =
+    (body.endsWith('"') || body.endsWith("'")) &&
+    /[A-Za-z_{(@*#?!$\\-]/.test(next) &&
+    (before === '"' || (body.endsWith('"') && /"(?:\s+[-+]\S|[-/.]\w{2}|\\+[a-z]"$)/i.test(body)))
+  return !quotedPair
+}
+
+/** A single `$` cannot close math after whitespace, before a digit or where it starts a variable or route param. */
+export function singleDollarRejection(
+  body: string,
+  next: string | undefined,
+  before: string | undefined
+): boolean | 'checkName' {
+  const previous = body.at(-1)
+  const code = next?.charCodeAt(0) ?? -1
+  if (!previous || isMathDelimiterSpace(previous) || isDigit(code)) {
+    return true
+  }
+  if (!next) {
+    return false
+  }
+  const name = isAsciiLetter(code) || next === '_' || next === '{'
+  if (name && ('./('.includes(previous) || CJK_TEXT.test(previous))) {
+    return true
+  }
+  const pair =
+    (name || next === '\\' || next === '*') &&
+    body.length > 2 &&
+    (previous === ':' || previous === '@')
+  const argument =
+    (before !== undefined && ':@"/='.includes(before)) ||
+    (previous === '"' && /"\s+(?:[-+>][^"\s]*\s+)?"$/.test(body))
+  if (argument && next === '\\' && CJK_TEXT.test(previous) && /^\w+/.test(body)) {
+    return true
+  }
+  if (!pair && !argument) {
+    return false
+  }
+  // Rich Markdown escapes punctuation in table cells and can save _NAME_ as *NAME*.
+  const unescaped = body.includes('\\_') ? body.replaceAll('\\_', '_') : body
+  const variable = unescaped.replace(/^(\{?_*)\*+(\w+)\*+/, '$1_$2_')
+  if (pair && SHELL_VARIABLE.test(variable) && !/\\[^`*_[\]~]/.test(variable)) {
+    // The next mark can close emphasis around math or start an emphasized variable.
+    return next === '_' || next === '*' || next === '\\' ? 'checkName' : true
+  }
+  return (
+    argument &&
+    isShellArgument(variable, before, next, name) &&
+    !isQuotedMathExpression(unescaped, before, next) &&
+    !isFinishedExpression(body)
+  )
+}
+
+export function rejectsSingleDollarClose(
+  body: string,
+  text: string,
+  close: number,
+  before: string | undefined
+): boolean {
+  const rejection = singleDollarRejection(body, text[close + 1], before)
+  if (rejection !== 'checkName') {
+    return rejection
+  }
+  NAME_AFTER_MARK.lastIndex = close + 1
+  return NAME_AFTER_MARK.test(text)
 }
 
 /** `\[1, 2\]` is an escaped citation, not display math. */

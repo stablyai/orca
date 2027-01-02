@@ -114,6 +114,15 @@ describe('mobile crash reports', () => {
     expect(
       iosTerminationReasonLine(`Namespace FRONTBOARD, Code 0x8badf00d ${context}`, signal)
     ).toBe('Namespace FRONTBOARD, Code 0x8badf00d')
+    expect(
+      iosTerminationReasonLine(`Namespace FRONTBOARD, Code 2343432205 ${context}`, signal)
+    ).toBe('Namespace FRONTBOARD, Code 2343432205')
+    expect(
+      iosTerminationReasonLine(`Namespace RUNNINGBOARD, Code 0xdeadfa11 ${context}`, signal)
+    ).toBe('Namespace RUNNINGBOARD, Code 0xdeadfa11')
+    expect(
+      iosTerminationReasonLine(`Namespace RUNNINGBOARD, Code 0x12345678 ${context}`, signal)
+    ).toBe(WITHHELD_MESSAGE)
     expect(iosTerminationReasonLine(`Namespace devbox, Code 0x8badf00d ${context}`, signal)).toBe(
       WITHHELD_MESSAGE
     )
@@ -231,10 +240,12 @@ describe('mobile crash reports', () => {
     // The window the caller draws around the native record must hold the error's own time.
     const window = { from: NOW - 60_000, to: NOW + 5_000 }
     expect(store.takeNativeEcho({ from: NOW - 3_600_000, to: NOW - 1_800_000 })).toBe(false)
-    // A native record from another build is another crash.
-    expect(store.takeNativeEcho({ ...window, build: '0.0.39 211' })).toBe(false)
+    // iOS reuses build numbers across versions.
+    expect(store.takeNativeEcho({ ...window, build: '0.0.40 211' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '0.0.39 212' })).toBe(false)
+    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(false)
     expect(store.takeNativeEcho({ ...window, build: '0.0.40 212' })).toBe(true)
-    expect(store.takeNativeEcho({ ...window, build: '212' })).toBe(true)
+    expect(store.takeNativeEcho(window)).toBe(true)
     expect(store.takeNativeEcho(window)).toBe(false)
   })
 })

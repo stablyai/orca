@@ -17,7 +17,7 @@ export const ACP_HANDLE_TRANSPORT = 'acp'
 
 const ACP_OPTION_KEYS: ReadonlySet<string> = new Set(['model', 'effort'])
 
-export function isAcpStructuredOptionKey(key: string): boolean {
+function isAcpStructuredOptionKey(key: string): boolean {
   return ACP_OPTION_KEYS.has(key)
 }
 
