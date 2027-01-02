@@ -1,5 +1,6 @@
 // The desktop's Request access wording, from the shared table, for the phone's bot sheet.
 import type { BotAccessHost } from '#shared/bots/access/bot-access-copy'
+import { gitHubReachCopy } from '#shared/bots/access/bot-access-copy'
 import { accessRequestIdentity, accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import {
@@ -196,7 +197,9 @@ export function accessDecisionCopy(
             connector: row.connector,
             text:
               row.connector === 'github' && grant.gitHubAs
-                ? mobileBotAccessCopy(t, 'reachGitHubAs', { account: grant.gitHubAs })
+                ? mobileBotAccessCopy(t, gitHubReachCopy(grant.gitHubAs), {
+                    account: grant.gitHubAs
+                  })
                 : mobileBotAccessCopy(t, CONNECTOR_CONFIRM_COPY[row.connector], { name: bot.name })
           }
       }

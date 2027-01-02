@@ -34852,7 +34852,8 @@
       "reachOwnName": "Работать в {{service}} от имени {{name}}",
       "controlBriefAsApp": "Они могут поручать {{name}} работу на GitHub от имени {{account}}.",
       "controlBriefIfAddedAsApp": "Любой, кого вы добавите, сможет поручать {{name}} работу на GitHub от имени {{account}}.",
-      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}"
+      "reachGitHubAs": "Комментировать, делать ревью и отправлять изменения на GitHub от имени {{account}}",
+      "reachGitHubAsBots": "Работать на GitHub от имени orca-bots"
     },
     "automations": {
       "failed": "Ошибка",
@@ -35818,6 +35819,7 @@
       "worksAs": {
         "account": "Работает как @{{name}} через gh ({{host}}).",
         "app": "Работает как orca-bots. Чтобы работа шла от вашего имени, выполните <code>gh auth login</code> ({{host}}).",
+        "appHere": "Работает как orca-bots. Чтобы работа шла от вашего имени, выполните <code>gh auth login</code>.",
         "appNoGh": "Работает как orca-bots. Чтобы открывать пул-реквесты, нужен gh ({{host}}).",
         "copy": "Копировать {{text}}",
         "thisComputer": "этот компьютер",
