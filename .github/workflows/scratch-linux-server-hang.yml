@@ -30,9 +30,7 @@ jobs:
           git log -1 --format=%H
           mkdir bundles
           bash scratch/hang/bundle.sh bundles
-          for name in driver desktop switch; do test -s bundles/$name.cjs; done
-          grep -q startFence bundles/desktop.cjs
-          sha256sum bundles/*
+          bash scratch/hang/bundle_before.sh bundles
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: driver
@@ -64,14 +62,14 @@ jobs:
         with:
           pattern: server-*-${{ matrix.arch }}
           path: built
-          # Same product code: only files under scratch/ and this one changed since.
+          # Same server code: only the desktop's side and files under scratch/ changed since.
           run-id: 53322773851
           github-token: ${{ github.token }}
       - run: bash scratch/hang/setup.sh
       - run: sudo mkdir -p /opt/probe && sudo gcc -O1 -shared -fPIC -o /opt/probe/spin.so scratch/hang/spin.c -lpthread
       - name: Cases
         run: >-
-          sudo env PROBE_DRIVER="$PWD/driver/driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
+          sudo env PROBE_DRIVER="$PWD/driver/${{ matrix.side }}driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
           PROBE_V1="$(cat built/server-node1-*/app-version)" PROBE_V2="$(cat built/server-node2-*/app-version)"
           PYTHONDONTWRITEBYTECODE=1 python3 scratch/hang/${{ matrix.script || 'retry' }}.py ${{ matrix.rows }} ${{ matrix.rounds }} ${{ matrix.first }}
       - if: always()

@@ -488,3 +488,28 @@ In run 53319944023 the updating desktop stopped with the new server running and 
 Changed in the script: the desktop stops itself when the command before the record's has ended, so SSH's time limit for the next one has not started.
 
 If the pilot passes, all five rows are counted in a run of their own on both chips, 4 cases each for `publish_*` and 2 each for `finish_*`, with this rule unchanged.
+
+# Counted run 53322773851: not passed
+
+`two_gaveup-1` on arm64 is a FAIL and a fault of the product. Two desktops acted on a server that had given up. One moved the host to its Node server, and lost the start lock to the other one for about 60 ms before it could start that server. It did not try again, the other one found nothing left to do, and the host stayed without a server until the script itself asked it something 357 s later. The remaining jobs are read for further faults only; nothing of this run counts.
+
+The change: a move to the Node server is finished only once that server has been ready. Until then any desktop's retry starts it. Everything that decides this is read under the start lock right before the start: the record, the failure mark, no unfinished update, no running server, no ready line. The move removes an old ready line under the same lock, so no times are compared.
+
+# Between the move and the start of the Node server
+
+Written before its first pilot. Every case: a Bun server gives up its start, and a desktop that has moved the host to the Node server stops itself right after it gave the start lock back.
+
+| Row                | What happens then                                                                                                                                                                                               | Must follow                                 | Pilot, per chip | Counted, per chip |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | --------------- | ----------------- |
+| `handover_overlap` | The failed case step by step: the other desktop had looked before the move, now gets the lock and stops with it; the first asks for the lock; 0.5 s later the other goes on, finds nothing to do and gives it back | One Node server, both desktops back         | 2               | 4                 |
+| `handover_busy`    | Somebody else has the real start lock for 25 s and does nothing with it; the desktop goes on after 1 s                                                                                                           | One Node server, the desktop back           | 2               | 4                 |
+| `handover_gone`    | The desktop is killed there                                                                                                                                                                                     | The other desktop starts the Node server    | 2               | 4                 |
+| `handover_stop`    | The user clicks Stop in the other desktop, up to three times until it says stopped; then the desktop goes on                                                                                                    | For 300 s nothing starts, no server on record | 2             | 2                 |
+| `handover_idle`    | The Node server is started, is ready, and ends cleanly as after idling; then the desktop goes on                                                                                                                 | For 300 s nothing starts                    | 2               | 2                 |
+
+- Time limit: 180 s from the moment the host is free again: one try at the 60 s pace, 35 s until the dead server's lock may be taken, one more try and a start. Nobody clicks anything.
+- PASS also needs: never two servers at once, one Node server at the end after at most two starts, every desktop that is left signed in, the terminals survive (`stop` and `idle` have none: a Stop is refused with terminals open).
+- INVALID: a desktop did not stop at the wanted point, with the record and the lock as they should be there; nobody asked for the lock while it was held (`overlap`, `busy`); fewer than three looks in the 300 s of `idle`.
+- The same rows with the desktop code before this change, x64, two cases each: `overlap`, `busy` and `gone` must FAIL, or they prove nothing. `idle` may fail there too. `stop` is not run there, since nothing may start.
+- The pilot uses the servers of run 53322773851: the change is in the desktop only. The counted run gets new ones.
+- The rows for an unfinished update run in the same pilot, with the new desktop code, in place of run 53323570439.

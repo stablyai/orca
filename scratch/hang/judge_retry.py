@@ -217,6 +217,37 @@ def judge(directory):
                 answer = woken['answer'] or {}
                 demands |= {'wrote nothing': not woken['changed'] and not woken['state_changed'] and not woken['stages_left'] and not woken['install_lock'], 'its next command was refused on the host': bool(refused),
                             'told as taken over': answer.get('name') == 'OrcadFenceLostError' and answer.get('startFailure') is False and 'took over' in answer.get('text', '')}
+    elif kind.startswith('handover'):
+        up, quiet = one(events, 'handover'), one(events, 'quiet')
+        scene = up or quiet
+        if not scene or up and not one(events, 'moved'):
+            return name, 'INVALID', {**facts, 'bad': bad + ['ended early']}
+        how, freed, more = scene['how'], scene['freed'], scene['more']
+        facts |= {'stops': [[d, p, round(t - freed, 2), 'on Node' if node else 'on Bun', 'locked' if lock else 'free'] for d, p, t, node, lock in scene['stops']], 'more': more,
+                  'server starts after it': [[s[0], round(s[2] - freed, 1)] for s in servers if s[2] > freed]}
+        where = [(p, node, lock) for _, p, _, node, lock in scene['stops']]
+        if where != {'overlap': [('take', False, False), ('take', False, False), ('moved', True, False), ('lock', True, True)]}.get(how, [('moved', True, False)]): bad.append('not stopped where it should be')
+        if how in ('overlap', 'busy') and not more['asked']: bad.append('nobody asked while the lock was held')
+        if how == 'busy' and not more['held'].get('held'): bad.append('the lock was not held')
+        if quiet:
+            facts |= {'tries': quiet['tries'], 'watched': quiet['watched']}
+            if quiet['watched'] < 300 or quiet['tries'] < 3 and how == 'idle': bad.append('not watched long enough')
+            if [s for s in quiet['before'] if s[3]]: bad.append('a server still ran')
+            demands |= {'no start': len(quiet['after']) == len(quiet['before']) and not any(s[3] for s in quiet['after']), 'never two servers at once': all(len(s[5]) <= 1 for s in quiet['seen'])}
+            if how == 'stop':
+                demands['Stop answered as stopped'] = bool(more['clicks'][-1]) and more['clicks'][-1].get('outcome') == 'unlinked'
+                demands['the record names no server'] = quiet['active'] is None
+        else:
+            end, answers = one(events, 'moved'), one(events, 'answers')
+            shells = terminals(end, events, end['health'] or {})
+            left = more.get('left') or list(desks)
+            node = [s for s in servers if s[0] == 'node']
+            facts |= {'time': {k: round(t - freed, 1) for k, t in up['at'].items()}, 'terminals': {k: v for k, v in shells.items() if v is not True},
+                      'said': [[round(e['t'] - freed, 1), k, e['text'][:110]] for k, d in desks.items() for e in d if e['kind'] == 'console' and 'Node server' in e['text']]}
+            demands |= {'every desktop left is back in time': up['all'] and set(up['at']) == {'node', *left} and all(t <= up['limit'] for t in facts['time'].values()),
+                        'one Node server at the end': [s[1] for s in node if s[3]] == [(end['health'] or {}).get('pid')] and sum(bool(s[3]) for s in servers) == 1, 'at most one repeated Node start': len(node) <= 2,
+                        'never two servers at once': all(len(s[5]) <= 1 for s in end['seen']), 'nobody asked': not [t for t in asked if scene['stops'][0][2] < t < max(up['at'].values(), default=freed + up['limit'])],
+                        'signed in': all(x and x['ok'] for x in answers['answers'].values()) and all(answers['up'].values()), 'terminals survive': not any(v is False for v in shells.values())}
     elif kind.startswith('stopped'):
         down = one(events, 'still-down')
         if not down or down['watched'] < 600 and not down['started_since']:

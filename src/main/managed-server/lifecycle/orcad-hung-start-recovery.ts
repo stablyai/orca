@@ -9,6 +9,7 @@ import { ORCAD_NOT_PUBLISHED_MESSAGE } from '../../orcad/serve-startup/orcad-pub
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import { clearFenceOfGoneDesktop } from '../activation/orcad-activation-fence-hold'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { readOrcadSlotProcess } from '../activation/orcad-interrupted-start'
 import { orcadLaunchBlockedCause } from '../activation/orcad-launch-blocked'
@@ -16,7 +17,7 @@ import { isOrcadLaunchFailure } from '../activation/orcad-launch-failure'
 import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import { ORCAD_LOG_FILENAME, ORCAD_PID_FILENAME } from '../install/orcad-remote-host-support'
-import { leaveFailedBunServer } from './orcad-bun-departure'
+import { leaveFailedBunServer, nodeServerStillOwed } from './orcad-bun-departure'
 import { orcadBoundPort } from './orcad-managed-bound-port'
 import {
   getManagedOrcadCrashLoopBrake,
@@ -73,22 +74,23 @@ export async function recoverHungOrcadStart(input: HungStartInput): Promise<Hung
   const alive = await readOrcadSlotProcess(slot, orcadSlotDir(slot, active))
   const ended = alive ? null : await readEndedStart(slot, active)
   const seen = `${active} ${alive?.pid ?? ended?.pid}`
-  if (ended && !ended.gaveUp) {
+  const left =
+    (alive || ended?.gaveUp) &&
+    (await leaveFailedBunServer(
+      slot,
+      alive
+        ? { reason: 'It hung before it was ready.', silent: true, hungStartOnly: true }
+        : { reason: 'It gave up before it was ready.', silent: false }
+    ))
+  if (left) {
+    console.warn(
+      `[orcad] The Bun server on ${input.target.label} ${alive ? 'hung in' : 'gave up'} its start; running the Node server.`
+    )
+  } else if (!(await nodeServerStillOwed(slot))) {
     return { recovered: false, seen }
   }
-  const left = await leaveFailedBunServer(
-    slot,
-    alive
-      ? { reason: 'It hung before it was ready.', silent: true, hungStartOnly: true }
-      : { reason: 'It gave up before it was ready.', silent: false }
-  )
-  if (!left) {
-    return { recovered: false, seen }
-  }
-  console.warn(
-    `[orcad] The Bun server on ${input.target.label} ${alive ? 'hung in' : 'gave up'} its start; running the Node server.`
-  )
-  return { recovered: await startInItsPlace(input, slot), seen }
+  // The host changed, so a start that fails now is tried again at the quick pace.
+  return { recovered: await startInItsPlace(input, slot), seen: left ? 'moved' : seen }
 }
 
 /** A server that stops cleanly takes its lock away, and one killed from outside never wrote the line. */
@@ -122,10 +124,15 @@ async function startInItsPlace(
 ): Promise<boolean> {
   const listener = getManagedOrcadStartListener()
   const start = () =>
-    wakeManagedOrcadUnlessCrashLooping(environment.id, target.label, slot, () =>
-      listener?.starting(target)
+    wakeManagedOrcadUnlessCrashLooping(
+      environment.id,
+      target.label,
+      slot,
+      () => listener?.starting(target),
+      () => nodeServerStillOwed(slot)
     )
   try {
+    await clearFenceOfGoneDesktop(slot)
     const wake = await start().catch(async (error: unknown) => {
       // A server that hung in its event loop kept its lock fresh: the host then refuses to launch at all.
       if (!isOrcadLaunchFailure(error) && !orcadLaunchBlockedCause(error)?.retry) {
@@ -136,7 +143,10 @@ async function startInItsPlace(
     })
     forgetManagedOrcadServingVerdict(environment.id)
     if (wake.outcome !== 'started') {
-      return wake.outcome === 'serving'
+      console.warn(
+        `[orcad] The Node server on ${target.label} was not started now: ${wake.outcome}.`
+      )
+      return false
     }
     listener?.settled(target, environment.id, {
       state: 'started',

@@ -1,6 +1,28 @@
 [
   {
     "arch": "x64",
+    "part": "pilot-before",
+    "side": "before/",
+    "rows": "handover_overlap+handover_busy+handover_gone+handover_idle",
+    "rounds": 2,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "pilot-handover",
+    "rows": "handover_overlap+handover_busy+handover_gone+handover_stop+handover_idle",
+    "rounds": 2,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "pilot-handover",
+    "rows": "handover_overlap+handover_busy+handover_gone+handover_stop+handover_idle",
+    "rounds": 2,
+    "first": 1
+  },
+  {
+    "arch": "x64",
     "part": "pilot-i",
     "rows": "finish_stop+finish_kill+finish_running+publish_drop+publish_holder",
     "rounds": 1,

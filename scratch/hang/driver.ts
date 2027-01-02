@@ -29,6 +29,7 @@ import { initialOrcadActivationAdmissionCommand } from '../../src/main/managed-s
 import { createOrcadActivationTransaction } from '../../src/main/managed-server/activation/orcad-activation-transaction-transitions'
 import { writeOrcadActivationTransaction } from '../../src/main/managed-server/activation/orcad-activation-transaction-store'
 import { decommissionRemoteOrcad } from '../../src/main/managed-server/install/orcad-remote-decommission'
+import { withOrcadActivationLock } from '../../src/main/managed-server/activation/orcad-activation-lock'
 import { readFileSync } from 'node:fs'
 import { get } from 'node:http'
 
@@ -319,6 +320,18 @@ async function run(): Promise<void> {
       })
     )
     say({ written: true })
+  } else if (command === 'hold') {
+    // Has the start lock for so many seconds and does nothing with it.
+    const began = Date.now() / 1000
+    const held = await withOrcadActivationLock(
+      options,
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, Number(rest[0]) * 1000))
+        return true
+      },
+      () => false
+    )
+    say({ held, began, ended: Date.now() / 1000 })
   } else if (command === 'exec') {
     say({ out: await execCommand(conn, rest.join(' ')) })
   } else {

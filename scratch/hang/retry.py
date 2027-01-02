@@ -917,6 +917,119 @@ def slow(case, how):
         case.note('slow', how=how, slow_for=slow_for, alive=alive, ended_early=ended, published_early=early, published=case.published(), same=started(case.pid) == case.ticks, up=done, servers=len(case.servers()), answer=d.ask())
     guarded(case, body)
 
+STEPS = {'overlap': {'a': 'take,lock', 'b': 'take,moved'}, 'gone': {'a': 'moved', 'b': 'moved'}, 'busy': {'a': 'moved'}, 'stop': {'a': 'moved', 'b': ''}, 'idle': {'a': 'moved', 'b': ''}}
+QUIET_FOR = 300
+def handover(case, how):
+    """A Bun server gave up. One desktop moves the host to the Node server and stops itself before it starts that server.
+    `overlap`: the other desktop has the start lock for a moment just when the first one asks for it again. `busy`: somebody has it for 25 s.
+    `gone`: the first desktop is killed there. `stop`: the user clicks Stop meanwhile. `idle`: the Node server runs and ends cleanly meanwhile."""
+    def body():
+        arm = f'/tmp/arm-{case.user}'
+        case.prepare()
+        case.first_server(terminals=how not in ('stop', 'idle'))
+        before = case.daemons()
+        for name, steps in STEPS[how].items():
+            d = Desktop(case, name, next(NEXT) + 500, case.pairing, extra={'PROBE_STEPS': steps, 'PROBE_ARM': arm})
+            case.desktops.append(d)
+            case.connected(d)
+        a, b = case.desktops[0], case.desktops[-1]
+        case.stop_first()
+        case.install_hang('gaveup')
+        case.connect(a)
+        case.second_server()
+        helper(case, lambda: case.watch('gaveup', 0))
+        if not wait(lambda: started(case.pid) != case.ticks, 120, 0.02):
+            raise RuntimeError('the server did not give up')
+        # The Connect that started it has its own last steps.
+        wait(lambda: (a.last('connect-done') or {}).get('t', 0) > case.began, 2, 0.02)
+        open(arm, 'w').close()
+        case.note('armed', gave_up=time.time())
+        stops = []
+        def frozen(d, point, limit=90):
+            if not wait(lambda: (d.last('paused-at') or {}).get('point') == point and read(f'/proc/{d.process.pid}/stat').rpartition(') ')[2][0] == 'T', limit, 0.005):
+                raise RuntimeError(f'desktop {d.name} never came to {point}')
+            lock = f'{case.home}/{FENCE}/.install-lock'
+            stops.append([d.name, point, time.time(), json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active') == NODE, os.path.exists(lock)])
+        def go(d): d.process.send_signal(signal.SIGCONT)
+        more = {}
+        if how == 'overlap':
+            frozen(a, 'take'); frozen(b, 'take')
+            go(b); frozen(b, 'moved')
+            go(a); frozen(a, 'lock')
+            at = time.time()
+            go(b)
+            more['asked'] = wait(lambda: any(e['kind'] == 'exec' and e.get('takes') and e['t'] >= at for e in list(b.events)), 15, 0.005)
+            time.sleep(0.5)
+            go(a)
+        elif how == 'busy':
+            frozen(a, 'moved')
+            held = []
+            helper(case, lambda: held.append(case.drive('hold', '25')))
+            if not wait(lambda: os.path.exists(f'{case.home}/{FENCE}/.install-lock/.orca-fence-owner'), 30, 0.02):
+                raise RuntimeError('nobody took the lock')
+            time.sleep(1)
+            at = time.time()
+            go(a)
+            wait(lambda: held, 60)
+            more['held'], more['asked'] = held[0], any(e['kind'] == 'exec' and at <= e['t'] <= held[0]['ended'] and (e.get('takes') or 'install-lock' in (e.get('head') or '')) for e in list(a.events))
+        elif how == 'gone':
+            if not wait(lambda: any(d.last('paused-at') for d in case.desktops), 90, 0.005):
+                raise RuntimeError('nobody moved the host')
+            first = next(d for d in case.desktops if d.last('paused-at'))
+            os.remove(arm)
+            frozen(first, 'moved', 5)
+            first.process.kill()
+            case.desktops.remove(first)
+            more['left'] = [d.name for d in case.desktops]
+        elif how == 'stop':
+            frozen(a, 'moved')
+            clicks = []
+            for _ in range(3):
+                clicked = time.time()
+                b.tell('stop')
+                wait(lambda: (b.last('stop-done') or {}).get('began', 0) >= clicked - 0.05, 240)
+                clicks.append(b.last('stop-done'))
+                if clicks[-1] and clicks[-1].get('outcome') == 'unlinked': break
+                time.sleep(5)
+            more['clicks'] = clicks
+        else:
+            frozen(a, 'moved')
+            more['woke'] = case.drive('wake', '1')['wakes'][0]['outcome']
+            if not wait(lambda: case.node(), 120):
+                raise RuntimeError('the Node server never was ready')
+            time.sleep(5)
+            pid = case.node()['health']['pid']
+            os.kill(pid, signal.SIGTERM)
+            if not wait(lambda: started(pid) is None, 60):
+                raise RuntimeError('the Node server did not stop')
+            more['lock_left'] = os.path.exists(f'{case.data}/orcad.lock')
+        freed = time.time()
+        if how in ('stop', 'idle'):
+            servers = case.servers()
+            go(a)
+            time.sleep(QUIET_FOR)
+            case.note('quiet', how=how, freed=freed, stops=stops, more=more, before=servers, after=case.servers(), watched=round(time.time() - freed, 1), tries=len([t for t in tried(a) if t >= freed]),
+                      active=json.loads(read(f'{case.home}/.orca-remote/orcad-active.json')).get('active'), seen=case.seen)
+            return
+        up_at = {}
+        def all_up():
+            if case.node():
+                up_at.setdefault('node', time.time())
+                for d in case.desktops:
+                    if d.up(): up_at.setdefault(d.name, next(e['t'] for e in reversed(d.events) if e['kind'] == 'status'))
+            return len(up_at) == len(case.desktops) + 1
+        # One try at the 60 s pace, 35 s for the dead server's lock, one more try and a start.
+        limit = 180
+        wait(lambda: all_up() or 'node' in up_at and time.time() - up_at['node'] > 8, limit)
+        soon = case.terminals('look') if case.node() else {'error': 'no Node server'}
+        ok = wait(all_up, max(1, freed + limit - time.time()))
+        case.note('handover', how=how, freed=freed, stops=stops, more=more, limit=limit, at=up_at, all=ok)
+        time.sleep(60)
+        answers = {d.name: d.ask() for d in case.desktops}
+        case.note('answers', answers=answers, up={d.name: d.up() for d in case.desktops})
+        last_look(case, case.desktops[0], before, ok, soon)
+    guarded(case, body)
+
 KINDS = ('main-early', 'publish-main', 'loop-mid')
 def run(row, n):
     part = row.split('_')
@@ -934,6 +1047,8 @@ def run(row, n):
         updating(Retry(row, n), part[1])
     elif part[0] == 'finish':
         updating(Retry(row, n), 'quits', part[1])
+    elif part[0] == 'handover':
+        handover(Retry(row, n), part[1])
     elif part[0] in ('repair', 'main'):
         reinstalled(Retry(row, n), part[1], part[2])
     elif part[0] == 'moved':

@@ -131,6 +131,32 @@ async function underReclaimableFence<T>(
   return result
 }
 
+/** For a start no user asked for: `owed` names the version to start, and decides it under the fence. */
+export function startOwedOrcad(
+  options: OrcadSlotOptions,
+  owed: () => Promise<string | null>,
+  onStarting: () => void = () => {},
+  mayLaunch: () => boolean = () => true
+): Promise<OrcadManagedGatedWake> {
+  return withReclaimableOrcadFence(
+    options,
+    async (): Promise<OrcadManagedGatedWake> => {
+      const version = await owed()
+      if (!version) {
+        return { outcome: 'not-activated' }
+      }
+      if (!mayLaunch()) {
+        return { outcome: 'launch-refused' }
+      }
+      return {
+        outcome: 'started',
+        readiness: await startRepairingOnce(options, version, onStarting)
+      }
+    },
+    () => ({ outcome: 'fenced' })
+  )
+}
+
 /** An unverifiable slot may still be mid-launch under the dropped fence. */
 async function interruptedRunSettled(options: OrcadSlotOptions): Promise<boolean> {
   const { active } = await readOrcadActivationRecord(options)

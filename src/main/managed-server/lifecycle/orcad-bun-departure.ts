@@ -10,6 +10,7 @@ import { readOrcadActivationRecord } from '../activation/orcad-activation-record
 import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
 import {
   orcadSlotDir,
+  slotLiveness,
   slotProvenStopped,
   type OrcadSlotOptions
 } from '../activation/orcad-recovery-slot'
@@ -22,6 +23,8 @@ import {
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
 import { orcadNodeSlotRuntimeCommand } from '../install/orcad-remote-runtime'
+import { orcadLivenessProvenExited } from '../install/launch/orcad-remote-launch'
+import { execOrcadRemote, readOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 import {
   orcadStopFreedTheHost,
@@ -97,10 +100,44 @@ export async function leaveFailedBunServer(
       if (!noted || orcadSlotToRun(noted.state, pair.bun) !== pair.node) {
         return false
       }
+      // A ready line from an earlier run would hide that this start is still owed.
+      await execOrcadRemote(options, `rm -f ${readinessPath(options, pair.node)}`)
       return (await moveOrcadRecordToNode(options, noted.state, pair.bun)) !== null
     },
     () => false
   )
+}
+
+const readinessPath = (options: OrcadSlotOptions, version: string): string =>
+  quotePosixShell(
+    joinRemotePath(options.host, orcadSlotDir(options, version), ORCAD_READINESS_FILENAME)
+  )
+
+/**
+ * The Node server a failed Bun server was replaced by, while it has never been ready: whoever moved the
+ * host may be gone. Once it was ready, somebody or something ended it, so it stays stopped.
+ */
+export async function nodeServerStillOwed(options: OrcadSlotOptions): Promise<string | null> {
+  const { active, rolledBackFrom } = await readOrcadActivationRecord(options)
+  if (options.host.os !== 'linux' || !active || !rolledBackFrom) {
+    return null
+  }
+  const state = await readOrcadRuntimeFallbackState(options)
+  if (
+    !state ||
+    orcadSlotToRun(state, rolledBackFrom) !== active ||
+    active === rolledBackFrom ||
+    (await readOrcadActivationTransaction(options)) ||
+    !orcadLivenessProvenExited(await slotLiveness(options, orcadSlotDir(options, active)))
+  ) {
+    return null
+  }
+  const ready = await readOrcadRemote(
+    options,
+    `f=${readinessPath(options, active)}; [ -e "$f" ] || { echo NEVER; exit 0; }; ` +
+      `grep -aq orca_server_ready "$f"; case $? in 0) echo READY;; 1) echo NEVER;; *) exit 65;; esac`
+  )
+  return ready.trim() === 'NEVER' ? active : null
 }
 
 /** Asked on the host itself, so a slow or broken tunnel never counts as a stuck server; nor does a paused one.

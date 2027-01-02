@@ -2,6 +2,7 @@
 // oxlint-disable-next-line no-restricted-imports -- SAFETY: a lab script, never part of the app's start.
 import { Client } from 'ssh2'
 import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import type { Duplex } from 'node:stream'
 
 const say = (kind: string, more: object = {}): void =>
@@ -46,8 +47,24 @@ const pause = (what: string, head: string): void => {
   resumed = true
   say('resumed')
 }
+// Several stops in one desktop, in this order, from the moment the script puts the file there.
+// `take`: before it asks for the start lock; `lock`: before its first command under that lock; `moved`: once it has moved
+// the host to the Node server and given the lock back, before it asks for the lock again to start that server.
+const steps = (process.env.PROBE_STEPS ?? '').split(',').filter(Boolean)
+const due = (step: string): boolean =>
+  steps[0] === step && existsSync(process.env.PROBE_ARM ?? '/nonexistent')
+let stepHolder = false
+const stopAt = (head: string): void => {
+  say('paused-at', { point: steps.shift(), head })
+  stepHolder = false
+  process.kill(process.pid, 'SIGSTOP')
+  say('went-on')
+}
 /** Every line the product logs. */
 export const logged = (text: string): void => {
+  if (due('moved') && text.includes('; running the Node server')) {
+    stopAt('')
+  }
   if (
     pauseAt === 'repair' &&
     !resumed &&
@@ -65,6 +82,11 @@ const sending = (command: string): Sent => {
   const what = whatOf(command)
   const isHolder = command.includes('orca-install-lock-holder') && command.includes('HOLDER_READY')
   const fenced = command.includes('.orca-fence-owner')
+  const takes = command.includes('lock_made=')
+  if ((takes && due('take')) || (stepHolder && fenced && !isHolder && due('lock'))) {
+    stopAt(plain(label).slice(0, 110))
+  }
+  stepHolder ||= isHolder
   const stop =
     !resumed &&
     ((pauseAt === 'lock' && holderAsked && !isHolder && fenced) ||
@@ -80,7 +102,12 @@ const sending = (command: string): Sent => {
   const last = pauseAt === 'publish' && readyWritten && !resumed
   readyWritten ||= command.includes('candidate-ready')
   const at = Date.now() / 1000
-  say('exec', { what, held, head: what === 'other' ? plain(label).slice(0, 110) : undefined })
+  say('exec', {
+    what,
+    held,
+    ...(takes ? { takes } : {}),
+    head: what === 'other' ? plain(label).slice(0, 110) : undefined
+  })
   return { what, held, at, last }
 }
 const exec = Client.prototype.exec as (...args: unknown[]) => Client
