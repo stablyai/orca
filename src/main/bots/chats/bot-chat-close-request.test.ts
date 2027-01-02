@@ -154,14 +154,20 @@ describe('orca bot chats close', () => {
       }
     })
     /** Runs the command from `from` (else the owner's own terminal): each chat's status or reason. */
-    const close = async (chatIds: string[], from?: OrcaSessionId, terminalHandle?: string) => {
+    const close = async (
+      chatIds: string[],
+      from?: OrcaSessionId,
+      terminalHandle?: string,
+      extraContext?: Partial<Pick<RpcContext, 'caller' | 'pairedDeviceId'>>
+    ) => {
       const { chats } = await BOT_CHATS_CLOSE_METHOD.handler(
         { bot: 'Finish Bot', chatIds, ...(from ? { callerSessionId: from } : {}) },
         asStub<RpcContext>({
           runtime,
           caller: { kind: 'local-cli' },
           callerScope: { kind: 'host' },
-          ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {})
+          ...(terminalHandle ? { orchestrationCompatibilityEvidence: { terminalHandle } } : {}),
+          ...extraContext
         })
       )
       return chats.map((chat) => (chat.status === 'refused' ? chat.reason : chat.status))
@@ -371,5 +377,53 @@ describe('orca bot chats close', () => {
     )
     expect(place(TASK_CHAT)).toBe('tab')
     expect(await close([TASK_CHAT], OTHER_HOME)).toEqual(['closed'])
+  })
+
+  it('lets the owner desktop (local or paired) close a viewed chat while still refusing paired CLI', async () => {
+    const { r, tabPeople, close, place } = await setup()
+    const leave = await r.host.subscribe({ id: 'viewer', sessionId: TASK_CHAT, emit: () => {} })
+    try {
+      // Paired CLI stays refused even when targeting a valid side chat.
+      await expect(
+        close([TASK_CHAT], undefined, undefined, {
+          caller: { kind: 'paired-device', deviceId: 'desk-1', agent: true },
+          pairedDeviceId: 'desk-1'
+        })
+      ).rejects.toThrow('Run this on the computer the bot lives on.')
+
+      // Teammate viewing still blocks the owner desktop.
+      tabPeople.set(TASK_CHAT, ['owner', 'teammate:finish-bot:acct-mate'])
+      expect(
+        await close([TASK_CHAT], undefined, undefined, { caller: { kind: 'desktop' } })
+      ).toEqual(['A teammate has it open.'])
+      tabPeople.clear()
+
+      // Teammate viewing via subscription without a tab still blocks the owner desktop.
+      const leaveMate = await r.host.subscribe({
+        id: 'mate-viewer',
+        sessionId: TASK_CHAT,
+        teammate: true,
+        emit: () => {}
+      })
+      try {
+        expect(
+          await close([TASK_CHAT], undefined, undefined, { caller: { kind: 'desktop' } })
+        ).toEqual(['Someone is looking at it.'])
+        expect(place(TASK_CHAT)).toBe('tab')
+      } finally {
+        leaveMate()
+      }
+
+      // Owner paired desktop closes the idle chat even while subscribed.
+      expect(
+        await close([TASK_CHAT], undefined, undefined, {
+          caller: { kind: 'paired-device', deviceId: 'desk-1' },
+          pairedDeviceId: 'desk-1'
+        })
+      ).toEqual(['closed'])
+      expect(place(TASK_CHAT)).toBe('closed')
+    } finally {
+      leave()
+    }
   })
 })

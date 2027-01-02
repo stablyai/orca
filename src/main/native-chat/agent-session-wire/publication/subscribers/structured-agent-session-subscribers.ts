@@ -106,6 +106,19 @@ export class AgentSessionSubscribers {
     return this.bySession.get(sessionId)?.size ?? 0
   }
 
+  hasTeammateSubscriber(sessionId: string): boolean {
+    const session = this.bySession.get(sessionId)
+    if (!session) {
+      return false
+    }
+    for (const subscriber of session.values()) {
+      if (subscriber.teammate) {
+        return true
+      }
+    }
+    return false
+  }
+
   open(
     input: AgentSessionSubscribeInput & { journal: AgentSessionJournal; fence: number }
   ): () => void {

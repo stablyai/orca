@@ -201,6 +201,19 @@ export function botChatOffersDelete(chat: BotChatTreeChat): boolean {
   return !chat.run && !((chat.origin === 'home' || chat.homeOf !== undefined) && !chat.closed)
 }
 
+/** Close chat's rows: an open non-Home chat of the owner's (a thread-linked chat with no tab is
+ *  already off the sidebar). */
+export function botChatOffersClose(chat: BotChatTreeChat): boolean {
+  return (
+    !chat.run &&
+    !chat.closed &&
+    chat.origin !== 'home' &&
+    chat.homeOf === undefined &&
+    chat.person === undefined &&
+    (!isConnectorChatOrigin(chat.origin) || chat.tab !== false)
+  )
+}
+
 /** Each client's `t`: the desktop's and the phone's both fit. */
 export type BotChatTranslate = (
   key: string,
