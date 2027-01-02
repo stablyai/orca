@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { PluginUsageRows } from './PluginUsageReading'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { ClaudeSwitcherMenu } from '../accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
@@ -32,6 +33,7 @@ export function StatusBarUsageMenuPanel({
     isProviderRefreshing,
     isRefreshing,
     ownerUsage,
+    pluginUsage,
     remoteOwner,
     statusBarUsageMode,
     usageMachine,
@@ -46,6 +48,11 @@ export function StatusBarUsageMenuPanel({
         remoteOwner.wslDistro !== undefined
       }
       providers={answeredUsageProviders}
+      supplementalRows={
+        pluginUsage.length > 0 ? (
+          <PluginUsageRows readings={pluginUsage} display={usagePercentageDisplay} />
+        ) : undefined
+      }
       loading={loading}
       display={usagePercentageDisplay}
       machine={usageMachine}

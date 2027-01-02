@@ -323,6 +323,11 @@ export async function buildPluginList(
           ...(command.replaces ? ({ replaces: command.replaces } satisfies AddsReplaces) : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
+        ...(plugin.manifest.contributes.usageProviders?.length
+          ? ({
+              usageProviders: plugin.manifest.contributes.usageProviders
+            } satisfies Adds<'usageProviders'>)
+          : {}),
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),

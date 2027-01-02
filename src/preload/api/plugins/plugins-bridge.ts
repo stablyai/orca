@@ -1,4 +1,8 @@
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
+import {
+  PLUGIN_USAGE_CHANGED_CHANNEL,
+  type PluginUsageReading
+} from '#shared/plugins/contributions/plugin-usage-provider-contribution'
 import { ipcRenderer } from 'electron'
 import { subscribePluginPanelPush } from './plugin-panel-push-bridge'
 import type {
@@ -134,6 +138,13 @@ export const pluginsApi = {
     }
   },
   statusBarState: () => ipcRenderer.invoke('plugins:statusBarState'),
+  usageState: () => ipcRenderer.invoke('plugins:usageState'),
+  onUsageChanged: (callback): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, readings: PluginUsageReading[]) =>
+      callback(readings)
+    ipcRenderer.on(PLUGIN_USAGE_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(PLUGIN_USAGE_CHANGED_CHANNEL, listener)
+  },
   editorSaveHook: (event) => ipcRenderer.invoke('plugins:editorSaveHook', event),
   onStatusBarChanged: (callback): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, overrides: PluginStatusBarOverrides) =>

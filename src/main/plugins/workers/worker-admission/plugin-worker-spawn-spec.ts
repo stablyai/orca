@@ -6,7 +6,8 @@ import { pluginNeedsResidentWorker } from './plugin-resident-worker'
 
 export function buildPluginWorkerSpawnSpec(
   plugin: ValidDiscoveredPlugin,
-  grantedCapabilities: readonly PluginCapabilityKind[]
+  grantedCapabilities: readonly PluginCapabilityKind[],
+  desktopUsage = false
 ): PluginWorkerSpawnSpec {
   if (!plugin.manifest.main) {
     throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
@@ -20,7 +21,9 @@ export function buildPluginWorkerSpawnSpec(
     // Why not a dev folder's consent hash: that names only its manifest and recipes, not its code.
     reviewedContentHash: plugin.contentHash,
     ...(plugin.isDev ? { devRevision: plugin.devRevision ?? null, allowProposed: true } : {}),
-    ...(pluginNeedsResidentWorker(plugin.manifest) ? { keepWarm: true as const } : {}),
+    ...(pluginNeedsResidentWorker(plugin.manifest, desktopUsage)
+      ? { keepWarm: true as const }
+      : {}),
     ...(pluginHoldsConnection(plugin.manifest) ? { holdsConnection: true as const } : {}),
     grantedCapabilities
   }

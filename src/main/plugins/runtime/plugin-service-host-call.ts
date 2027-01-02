@@ -71,6 +71,7 @@ export type PluginHostCaller = {
   click?: PluginLinkClick
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
+  workerLifetime?: AbortSignal
 }
 
 type FindApprovedPlugin = (
@@ -90,6 +91,7 @@ function createPluginHostCallScope(
     callerWebContentsId: caller?.webContentsId,
     click: caller?.click,
     signal: caller?.signal,
+    workerLifetime: caller?.workerLifetime,
     log,
     panel: caller?.panel,
     pluginName: admitted.manifest.name,
@@ -116,11 +118,12 @@ export function resolvePluginServiceHostCallPolicy(input: {
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
   /** The service's desktop sinks; each is absent where this Orca has none. */
-  sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
+  sinks: Pick<PluginServiceOptions, 'statusBar' | 'usage' | 'appearance' | 'editorTypography'>
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
+  const usage = input.sinks.usage
   const scope = plugin
     ? createPluginHostCallScope(
         plugin,
@@ -143,6 +146,16 @@ export function resolvePluginServiceHostCallPolicy(input: {
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
+            publishUsage:
+              plugin && usage
+                ? (report, lifetime) =>
+                    usage.publish(
+                      plugin.pluginKey,
+                      plugin.manifest.contributes.usageProviders ?? [],
+                      report,
+                      lifetime
+                    )
+                : undefined,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(

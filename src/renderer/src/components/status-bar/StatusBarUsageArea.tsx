@@ -39,6 +39,12 @@ import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-sha
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
+import {
+  PluginUsageChip,
+  PluginUsageMeasurements,
+  pluginUsageChipFacts,
+  pluginUsageDescriptions
+} from './usage/PluginUsageReading'
 import type { StatusBarUsageView } from './usage/status-bar-usage-view'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -143,6 +149,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     anyVisible,
     isEmptyUsageState,
     isRefreshing,
+    pluginUsage,
     remoteOwner,
     showEmptyUsageCta,
     statusBarUsageMode,
@@ -168,7 +175,11 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     ]
   }))
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
-  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
+  const allChips: UsageChipFacts[] = [
+    ...chipFacts,
+    ...waiting.map((row) => row.chip),
+    ...pluginUsageChipFacts(pluginUsage)
+  ]
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
@@ -179,7 +190,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
   const shownWaiting = waiting.filter((row) => !usageLayout.collapsed.includes(row.provider))
   const hiddenWaiting = waiting.filter((row) => usageLayout.collapsed.includes(row.provider))
+  const shownPluginUsage = pluginUsage.filter(({ key }) => !usageLayout.collapsed.includes(key))
+  const hiddenPluginUsage = pluginUsage.filter(({ key }) => usageLayout.collapsed.includes(key))
   const showUnitLabel =
+    shownPluginUsage.length > 0 ||
     shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t)) ||
     shownWaiting.some((row) => row.chip.percentage[usageLayout.level])
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
@@ -195,6 +209,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
     rosterProviders
       .filter((p) => !getUsageChipDescription(p, t))
       .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
+      .concat(pluginUsageDescriptions(pluginUsage, usagePercentageDisplay, intlLocale))
       .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
@@ -286,10 +301,20 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     compactBar={compactBar}
                   />
                 ))}
+                {shownPluginUsage.map((reading) => (
+                  <PluginUsageChip
+                    key={reading.key}
+                    reading={reading}
+                    display={usagePercentageDisplay}
+                  />
+                ))}
                 {usageLayout.collapsed.length > 0 ? (
                   <UsageOverflowChip
                     hidden={hiddenProviders}
-                    waitingNames={hiddenWaiting.map((row) => row.name)}
+                    waitingNames={[
+                      ...hiddenWaiting.map((row) => row.name),
+                      ...hiddenPluginUsage.map(({ title }) => title)
+                    ]}
                     providerCount={allChips.length}
                     display={usagePercentageDisplay}
                     hostLabel={remoteOwner?.label}
@@ -346,7 +371,10 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
                     recoveryEnabled={false}
                     fallback={
                       <UsageRosterChunkFallback
-                        rowCount={Math.max(1, rosterProviders.length + waiting.length)}
+                        rowCount={Math.max(
+                          1,
+                          rosterProviders.length + waiting.length + pluginUsage.length
+                        )}
                         compact={compactBar}
                       />
                     }
@@ -416,6 +444,7 @@ function UsageArea({ view, menu }: UsageAreaProps): React.JSX.Element {
               </span>
             ))
           )}
+          <PluginUsageMeasurements readings={pluginUsage} display={usagePercentageDisplay} />
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}

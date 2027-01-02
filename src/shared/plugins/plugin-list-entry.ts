@@ -1,3 +1,4 @@
+import type { PluginUsageProviderContribution } from './contributions/plugin-usage-provider-contribution'
 import type { PluginBlockNotice } from './catalog/plugin-kill-list'
 import type { PluginCatalogType } from './catalog/plugin-catalog-types'
 import type { PluginExecutionProfile } from './contributions/plugin-execution-profile'
@@ -119,6 +120,8 @@ export type PluginHostListEntry = {
   }[]
   /** The manifest's status bar items; a worker's changes arrive separately. Absent on older hosts. */
   statusBarItems?: PluginStatusBarItemContribution[]
+  /** Usage provider declarations, not live readings. Absent on older hosts. */
+  usageProviders?: PluginUsageProviderContribution[]
   /** The hooks its manifest lists, so a window can skip asking when none applies. Absent on older
    *  hosts. */
   hooks?: string[]

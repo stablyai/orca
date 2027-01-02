@@ -345,6 +345,16 @@
             "$ref": "#/$defs/StatusBarItemContribution"
           }
         },
+        "usageProviders": {
+          "description": "Local desktop usage rows published by the worker.",
+          "x-orca-since": "1.4.329",
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UsageProviderContribution"
+          }
+        },
         "mcpServers": {
           "default": [],
           "description": "MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.",
@@ -1637,6 +1647,31 @@
       ],
       "additionalProperties": false,
       "description": "An item in the status bar. Requires the `declarative` profile; a `trusted-worker` can change it with `statusBar.update`."
+    },
+    "UsageProviderContribution": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "description": "Unique provider id within the plugin.",
+          "x-orca-since": "1.4.329"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Name in the desktop usage summary and menu.",
+          "x-orca-since": "1.4.329"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "description": "A read-only usage reading provided by a trusted worker on the local desktop."
     },
     "McpServerContribution": {
       "type": "object",

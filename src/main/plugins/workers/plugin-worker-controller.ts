@@ -23,6 +23,7 @@ export type PluginWorkerControllerOptions = {
   entryPath: string
   maxActive?: number
   idleReapMs?: number
+  desktopUsage?: boolean
   workerFactory?: PluginWorkerFactory
   contentVerifier: PluginContentVerifier
   capabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
@@ -33,7 +34,8 @@ export type PluginWorkerControllerOptions = {
     pluginKey: string,
     method: string,
     params: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    workerLifetime?: AbortSignal
   ) => Promise<PluginHostCallOutcome>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
@@ -85,7 +87,7 @@ export class PluginWorkerController {
       if (!capabilities) {
         throw new Error(`plugin ${plugin.pluginKey} is no longer approved`)
       }
-      const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
+      const spec = buildPluginWorkerSpawnSpec(plugin, capabilities, this.options.desktopUsage)
       this.assertCurrentApproved(spec)
       // Why before file I/O: a reconcile during resolution must see this spec and bump its stop token.
       this.registeredSpecs.set(plugin.pluginKey, spec)

@@ -224,10 +224,10 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
     z.discriminatedUnion('manifestVersion', [
       v1.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
-        const { chatApps } = manifest.contributes
-        // Why only this field: format 1 never had a floor, and manifests of today must keep passing.
-        if (enforceEngineFloor && chatApps) {
-          const used = { engines: manifest.engines, contributes: { chatApps } }
+        const { chatApps, usageProviders } = manifest.contributes
+        // Why only these fields: format 1 never had a floor, and existing manifests must keep passing.
+        if (enforceEngineFloor && (chatApps || usageProviders)) {
+          const used = { engines: manifest.engines, contributes: { chatApps, usageProviders } }
           validatePluginEngineFloor(v1, used, ctx)
         }
       }),

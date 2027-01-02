@@ -6,11 +6,18 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { StatusBarUsageArea } from '../StatusBarUsageArea'
 import { useStatusBarController } from '../composition/use-status-bar-controller'
+import {
+  emptyClaudeAccountsState,
+  emptyCodexAccountsState
+} from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 
 const NOW = Date.now()
 const HOUR = 3_600_000
@@ -117,7 +124,8 @@ const MACHINES = [
 function switchFixture(
   statusBarUsageMode: StatusBarUsageMode,
   interact: () => Promise<void>,
-  store: Partial<AppState> = {}
+  store: Partial<AppState> = {},
+  seedPlugin = false
 ) {
   return defineFixture({
     width: 640,
@@ -132,6 +140,23 @@ function switchFixture(
       ...store
     },
     setup: () => {
+      Reflect.set(window.api, 'claudeAccounts', {
+        ...window.api.claudeAccounts,
+        list: async () => emptyClaudeAccountsState()
+      })
+      Reflect.set(window.api, 'codexAccounts', {
+        ...window.api.codexAccounts,
+        list: async () => emptyCodexAccountsState()
+      })
+      if (seedPlugin) {
+        Reflect.set(window.api, 'plugins', {
+          ...window.api.plugins,
+          usageState: async () => [
+            { key: 'example/quota', title: 'Example quota', usedPercent: 37 }
+          ],
+          onUsageChanged: () => () => undefined
+        })
+      }
       // The picked machine never answers, so the roster keeps waiting.
       Reflect.set(window.api, 'runtimeEnvironments', {
         ...window.api.runtimeEnvironments,
@@ -144,6 +169,12 @@ function switchFixture(
 }
 
 export const before = switchFixture('compact', openUsage)
+export const withPluginUsage = switchFixture(
+  'compact',
+  openUsage,
+  { usageMachine: LOCAL_EXECUTION_HOST_ID },
+  true
+)
 export const waiting = switchFixture('compact', pickBuildServer)
 export const waitingDetailed = switchFixture('verbose', pickBuildServer)
 const PICKED = { usageMachine: toRuntimeExecutionHostId('env-build-server') }

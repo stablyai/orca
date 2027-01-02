@@ -36,6 +36,7 @@ type ContributionValidationManifest = {
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
     chatApps?: IdentifiedContribution[]
+    usageProviders?: IdentifiedContribution[]
   }
   capabilities: { kind: string }[]
 }
@@ -237,6 +238,21 @@ export function validatePluginManifestContributions(
       code: 'custom',
       path: ['main'],
       message: 'required when contributes.hooks is non-empty'
+    })
+  }
+  const usageProviders = manifest.contributes.usageProviders ?? []
+  rejectDuplicateValues(
+    usageProviders.map(({ id }) => id),
+    String,
+    'usageProviders',
+    'usage provider id',
+    ctx
+  )
+  if (!manifest.main && usageProviders.length > 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['main'],
+      message: 'required when contributes.usageProviders is non-empty'
     })
   }
   const chatApps = manifest.contributes.chatApps ?? []

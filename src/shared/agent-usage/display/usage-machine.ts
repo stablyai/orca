@@ -1,4 +1,8 @@
-import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../execution-host/execution-host'
 
 /** The machine the usage popover is pinned to; null follows the focused workspace. */
 export type UsageMachine = ExecutionHostId | null
@@ -10,6 +14,10 @@ export function normalizeUsageMachine(value: unknown): UsageMachine {
   }
   const parsed = parseExecutionHostId(value)
   return parsed && parsed.kind !== 'ssh' ? parsed.id : null
+}
+
+export function isLocalUsageMachine(pickedMachine: UsageMachine, remoteOwned: boolean): boolean {
+  return !remoteOwned && (pickedMachine === null || pickedMachine === LOCAL_EXECUTION_HOST_ID)
 }
 
 type UsageAreaSurface = 'menu' | 'empty' | 'none'

@@ -10,11 +10,12 @@ import { pluginHoldsConnection } from './plugin-chat-app-connection'
 /** A plugin whose worker runs for as long as the plugin is enabled: hooks must answer at once,
  *  status bar items are kept current by a worker no event ever wakes, and a chat app connection
  *  lives in the worker itself. */
-export function pluginNeedsResidentWorker(manifest: PluginManifest): boolean {
+export function pluginNeedsResidentWorker(manifest: PluginManifest, desktopUsage = false): boolean {
   return (
     manifest.main !== undefined &&
     (manifest.contributes.hooks.length > 0 ||
       manifest.contributes.statusBarItems.length > 0 ||
+      (desktopUsage && Boolean(manifest.contributes.usageProviders?.length)) ||
       pluginHoldsConnection(manifest))
   )
 }
@@ -32,7 +33,7 @@ export function pluginApprovedRevision(plugin: ValidDiscoveredPlugin): string {
 export type PluginResidentWorkerContext = Pick<
   PluginEventDeliveryContext,
   'plugins' | 'isRuntimeApproved' | 'ensureWorker'
-> & { isEnabled: () => boolean }
+> & { isEnabled: () => boolean; desktopUsage?: boolean }
 
 /**
  * Starts the workers of enabled plugins that need a resident worker, so the first hooked action
@@ -49,7 +50,7 @@ export function createPluginResidentWorkerWarmer(context: PluginResidentWorkerCo
           .filter(
             (plugin): plugin is ValidDiscoveredPlugin =>
               !isInvalidDiscoveredPlugin(plugin) &&
-              pluginNeedsResidentWorker(plugin.manifest) &&
+              pluginNeedsResidentWorker(plugin.manifest, context.desktopUsage) &&
               context.isRuntimeApproved(plugin)
           )
       : []
@@ -78,6 +79,7 @@ export function installPluginResidentWorkerWarmer(
   service.onChanged(
     createPluginResidentWorkerWarmer({
       ...service.eventDelivery,
+      desktopUsage: !!service.options.usage,
       isEnabled: () => service.options.isPluginSystemEnabled()
     })
   )

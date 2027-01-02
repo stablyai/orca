@@ -114,6 +114,7 @@ export function pluginContributionSummary(
       (newFile) => newFile.extension
     ),
     // Each item's text, or its id when it shows only an icon.
+    ...named('usageProviders', c.usageProviders ?? [], (provider) => provider.title),
     ...named('statusBarItems', c.statusBarItems, (item) => item.text || item.id),
     ...named('mcpServers', c.mcpServers, (server) => server.name, pluginMcpServerSummaryDetail),
     ...named('chatApps', c.chatApps ?? [], (chatApp) => chatApp.name)
