@@ -33,12 +33,11 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(calls = this.lane.translator.agentTurnCalls()): void {
+  restart(calls = this.lane.translator.agentTurnCalls(), at = this.now()): void {
     this.stop()
     if (calls === null || this.asking || this.disposed) {
       return
     }
-    const at = this.now()
     const sleptBefore = Date.now() - awakeNow()
     const quietMs =
       calls.running || this.lane.translator.dialect.sendsWholeMessages
@@ -48,7 +47,7 @@ export class AcpAgentTurnQuiet {
       this.timer = null
       // The computer slept, and the agent with it, so its silence says nothing.
       if (Date.now() - awakeNow() - sleptBefore > SLEPT_MS) {
-        this.restart()
+        this.restart(undefined, at)
         return
       }
       const events = this.lane.translator
