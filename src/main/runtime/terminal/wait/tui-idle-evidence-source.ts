@@ -1,5 +1,6 @@
 // Gathers each tui-idle evaluation's evidence from runtime state; tui-idle-evidence.ts ranks it.
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
+import { qoderTitleStatus } from '#shared/agent-status/title/providers/qoder-terminal-title'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   antigravityComposerHoldsDraft,
@@ -63,6 +64,7 @@ export type TuiIdleEvidenceSource = {
     agent: TuiAgent,
     options?: HookRowSelectionOptions
   ): TuiIdleHookTurn | null
+  getLastInputAt?(ptyId: string): number | null
   readScreenLines(ptyId: string | null | undefined): readonly string[] | null
   /** The painted grid on the PTY's own size, which only agents whose rules read the trusted
    *  screen, and screen vetoes, use. Absent, they have no trustworthy screen. */
@@ -298,6 +300,19 @@ export function ptyTuiIdleEvidence(
           return reason
         }
         askText = askingText(() => clearingScreenText)
+      }
+      // Without hooks Qoder reports Action Required in the title. Input since may have answered it.
+      if (
+        (agent === 'qoder' || agent === 'qoder-cn') &&
+        record.lastAgentStatus === 'permission' &&
+        titleIsCurrent &&
+        pty.lastAgentStatusObservedLive &&
+        pty.lastOscTitleEpochMs !== null &&
+        pty.lastOscTitleEpochMs >= (source.getLastInputAt?.(pty.ptyId) ?? -1) &&
+        qoderTitleStatus(pty.lastOscTitle ?? '') === 'permission' &&
+        readScreenPainted()
+      ) {
+        return 'agent-interactive-prompt'
       }
       // Dismissible agy announcement cards block tui-idle readiness only, never permission/submit guards (#51191).
       if ((agent !== null && agent !== 'antigravity') || isShellInFront(pty)) {

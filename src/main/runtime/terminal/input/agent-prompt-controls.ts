@@ -51,6 +51,7 @@ export function createAgentPromptControls(
     correlation,
     getBinding: readBinding,
     getActivity: readActivity,
+    getRawTitle: (ptyId) => output.titleTrackers.get(ptyId)?.lastTitle?.raw,
     getExplicitStatus: (handle, ptyId) =>
       agents.getFreshExplicitAgentStatusForHandle(handle, ptyId),
     getPty

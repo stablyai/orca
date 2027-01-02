@@ -14,7 +14,12 @@ import {
   type AgentPromptAftermath,
   type AgentStatusReport
 } from './agent-prompt-aftermath'
-import { isCurrentFirstPartyReport } from './terminal-command-paint-record'
+import { isQoderTurnTitle } from '#shared/agent-status/title/providers/qoder-terminal-title'
+import {
+  isCurrentCommandStatus,
+  isCurrentFirstPartyReport,
+  isShellInFront
+} from './terminal-command-paint-record'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -34,6 +39,7 @@ type AgentPromptReceiptsHost = {
     handle: string,
     ptyId: string
   ): ReturnType<typeof selectFreshExplicitAgentStatus>
+  getRawTitle(ptyId: string): string | undefined
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
 }
 
@@ -171,8 +177,22 @@ export class AgentPromptReceipts {
   /** A report an earlier program left in a reused pane says nothing about the agent there now. */
   hasCurrentStatusReport(handle: string, ptyId: string): boolean {
     const pty = this.host.getPty(ptyId)
-    return [this.host.getExplicitStatus(handle, ptyId), pty?.lastExplicitAgentStatus].some(
-      (report) => pty && report && isCurrentFirstPartyReport(pty, report)
+    if (!pty) {
+      return false
+    }
+    const agent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
+    if (
+      (agent === 'qoder' || agent === 'qoder-cn') &&
+      pty.lastAgentStatusObservedLive &&
+      pty.lastOscTitleEpochMs !== null &&
+      isCurrentCommandStatus(pty, pty.lastOscTitleEpochMs) &&
+      !isShellInFront(pty) &&
+      isQoderTurnTitle(this.host.getRawTitle(ptyId) ?? '')
+    ) {
+      return true
+    }
+    return [this.host.getExplicitStatus(handle, ptyId), pty.lastExplicitAgentStatus].some(
+      (report) => report && isCurrentFirstPartyReport(pty, report)
     )
   }
 
