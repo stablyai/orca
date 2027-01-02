@@ -187,7 +187,7 @@ async function admitTarget(
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   if (host.deps.store.isSessionExplicitlyClosed(sessionId)) {
-    // Mail to it is refused too: a chat that a person closed must not work where nobody sees it.
+    // As for mail: a closed chat must not work unseen.
     throw new AgentConversationRefusal(
       CODES.unavailable,
       `Agent ${orcaSessionId}'s chat was closed. Open it again in Orca, or start an agent with \`orca agent launch\`. Nothing was sent.`
