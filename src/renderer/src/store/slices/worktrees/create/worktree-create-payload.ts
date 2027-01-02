@@ -141,8 +141,11 @@ export type WorktreeCreateAttempt = {
 export type WorktreeCreateDelivery = {
   /** A create under this key may have reached the host, so a Retry may only look it up. */
   mayExist: boolean
-  /** That create named no parent; naming one again would read as a different create. */
-  withoutParent?: boolean
+  /** What that create took from the store. Its host compares these, so a Retry repeats them. */
+  sent?: Pick<
+    WorktreeCreateAttempt,
+    'parentWorkspace' | 'crossStoreParent' | 'crossStoreParentInferredFrom'
+  > & { settings: Readonly<Record<string, boolean | undefined>> }
 }
 
 /** Fields both transports spell the same way; one builder keeps IPC and RPC payloads from drifting. */

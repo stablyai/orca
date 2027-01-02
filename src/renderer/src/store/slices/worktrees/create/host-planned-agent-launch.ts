@@ -35,9 +35,11 @@ export async function createWorktreeOnRuntimeHost(
     WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
   )
   const { delivery } = attempt
+  let resent = delivery?.mayExist && !attempt.withoutRetryKey ? delivery.sent : undefined
   const send = async (): Promise<RpcResultByMethod['worktree.create']> => {
     const mayExist = delivery?.mayExist === true
     const ownCheck = unanswered || mayExist
+    looksUp &&= mayExist
     let sent = false
     try {
       const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
@@ -53,19 +55,27 @@ export async function createWorktreeOnRuntimeHost(
           ...(mayExist ? { pinCompatibilityRuntimeId: true } : {}),
           beforeSend: () => {
             sent = true
+            if (delivery && !attempt.withoutRetryKey && !resent) {
+              const { parentWorkspace, crossStoreParent, crossStoreParentInferredFrom } = attempt
+              delivery.sent = {
+                parentWorkspace,
+                crossStoreParent,
+                crossStoreParentInferredFrom,
+                settings: clientCreateSettings
+              }
+            }
           }
         }
       )
       if (delivery) {
         delivery.mayExist = true
-        delivery.withoutParent = !attempt.parentWorkspace
       }
       return created
     } catch (error) {
       if (delivery && sent) {
         delivery.mayExist = mayExistAfter(error, mayExist, looksUp && !attempt.withoutRetryKey)
-        if (!mayExist) {
-          delivery.withoutParent = !attempt.parentWorkspace
+        if (isParentRefusal(error)) {
+          delivery.sent = undefined
         }
         if (attempt.withoutRetryKey && looksUp && isOutcomeOpen(error)) {
           throw Object.assign(new Error('The lost create has no key to look it up by.'), {
@@ -94,16 +104,20 @@ export async function createWorktreeOnRuntimeHost(
   let looksUp = false
   let legacyRequest: WorktreeCreateRequest | undefined
   const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
-  const params = (): Record<string, unknown> => ({
-    ...(hostPlansLaunch && !agentRefused
-      ? creationLaunch
-        ? buildRuntimeWorktreeCreateParams(request, attempt, undefined, creationLaunch)
-        : buildRuntimeWorktreeCreateParams(withLegacy(), attempt, launch)
-      : buildRuntimeWorktreeCreateParams(withLegacy(), attempt)),
-    // Why: an older host's own store defaults would otherwise override the user's choices.
-    ...(hostOwnsCreateSettings ? {} : clientCreateSettings),
-    ...(looksUp && !attempt.withoutRetryKey ? { clientMutationReplayOnly: true } : {})
-  })
+  const params = (): Record<string, unknown> => {
+    const { settings, ...parent } = resent ?? { settings: clientCreateSettings }
+    const asked = { ...attempt, ...parent }
+    return {
+      ...(hostPlansLaunch && !agentRefused
+        ? creationLaunch
+          ? buildRuntimeWorktreeCreateParams(request, asked, undefined, creationLaunch)
+          : buildRuntimeWorktreeCreateParams(withLegacy(), asked, launch)
+        : buildRuntimeWorktreeCreateParams(withLegacy(), asked)),
+      // Why: an older host's own store defaults would otherwise override the user's choices.
+      ...(hostOwnsCreateSettings ? {} : settings),
+      ...(looksUp && !attempt.withoutRetryKey ? { clientMutationReplayOnly: true } : {})
+    }
+  }
   const unanswered =
     hostOwnsCreateSettings === null || (launchCapability !== null && hostPlansLaunch === null)
   // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
@@ -120,15 +134,27 @@ export async function createWorktreeOnRuntimeHost(
       return params()
     }
   }
+  const callForKnownAgent = async (): Promise<CreatedWorktreeResult> => {
+    try {
+      return await call()
+    } catch (error) {
+      if (!hostPlansLaunch || !isUnknownAgentRefusal(error)) {
+        throw error
+      }
+      // Why: a host older than the agent refuses its name while validating, before creating anything.
+      agentRefused = true
+      return call()
+    }
+  }
   try {
-    return await call()
+    return await callForKnownAgent()
   } catch (error) {
-    if (!hostPlansLaunch || !isUnknownAgentRefusal(error)) {
+    if (!resent || !isParentRefusal(error)) {
       throw error
     }
-    // Why: a host older than the agent refuses its name while validating, before creating anything.
-    agentRefused = true
-    return call()
+    // The host made nothing and refuses the earlier parent, so the parent resolved now applies.
+    resent = undefined
+    return callForKnownAgent()
   }
 }
 
@@ -152,12 +178,15 @@ function mayExistAfter(error: unknown, before: boolean, lookedUp: boolean): bool
 
 function isCreateFailure(error: unknown): boolean {
   return (
-    error instanceof RuntimeRpcCallError &&
-    !isRuntimeRequestUnsent(error) &&
-    (error.code === 'runtime_error' ||
-      error.code === WORKTREE_CREATE_COLLISION_CODE ||
-      error.code.startsWith('LINEAGE_'))
+    isParentRefusal(error) ||
+    (error instanceof RuntimeRpcCallError &&
+      !isRuntimeRequestUnsent(error) &&
+      (error.code === 'runtime_error' || error.code === WORKTREE_CREATE_COLLISION_CODE))
   )
+}
+
+function isParentRefusal(error: unknown): boolean {
+  return error instanceof RuntimeRpcCallError && error.code.startsWith('LINEAGE_')
 }
 
 /** Null when the host gave no answer: that is not an older host. A compat block still stops the create. */

@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createWorktreeOnRuntimeHost } from './host-planned-agent-launch'
-import type { WorktreeCreateDelivery } from './worktree-create-payload'
+import type { WorktreeCreateAttempt, WorktreeCreateDelivery } from './worktree-create-payload'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -101,18 +101,21 @@ const LOST = { code: 'remote_runtime_unavailable', message: 'closed' }
 const UNSENT = { ...LOST, data: { requestSent: false } }
 const FAILED = { code: 'runtime_error', message: 'disk full' }
 
-/** One creation retried through each host answer: whether each send could only look it up. */
-async function lookups(
+type StoreReads = Pick<WorktreeCreateAttempt, 'parentWorkspace'> & { nestWorkspaces?: boolean }
+
+/** One creation retried through each host answer, reading the store afresh each time: what was sent. */
+async function sends(
   environmentId: string,
   answers: readonly object[],
-  capabilities: readonly string[]
-): Promise<boolean[]> {
+  capabilities: readonly string[],
+  reads: readonly StoreReads[] = []
+): Promise<Record<string, unknown>[]> {
   replaceRuntimeEnvironmentRevisions([{ id: environmentId, createdAt: 1, pairingRevision: 1 }])
-  const sent: boolean[] = []
+  const sent: Record<string, unknown>[] = []
   const call = async ({ method, params }: { method: string; params: Record<string, unknown> }) => {
     const reply = { id: '1', _meta: { runtimeId: environmentId } }
     if (method !== 'status.get') {
-      sent.push(params.clientMutationReplayOnly === true)
+      sent.push(params)
       return { ...reply, ok: false, error: answers[sent.length - 1] }
     }
     const result = {
@@ -125,16 +128,20 @@ async function lookups(
   }
   vi.stubGlobal('window', { api: { runtimeEnvironments: { call } } })
   const delivery: WorktreeCreateDelivery = { mayExist: false }
-  for (const _ of answers) {
+  for (let retry = 0; sent.length < answers.length; retry += 1) {
+    const { parentWorkspace, ...settings } = reads[retry] ?? {}
     await createWorktreeOnRuntimeHost(
       environmentId,
       { repoId: 'r', name: 'n', creationId: 'c' },
-      { name: 'n', delivery },
-      {}
+      { name: 'n', parentWorkspace, delivery },
+      settings
     ).catch(() => {})
   }
   return sent
 }
+
+const lookups = async (...args: Parameters<typeof sends>): Promise<boolean[]> =>
+  (await sends(...args)).map((params) => params.clientMutationReplayOnly === true)
 
 // A second create here is a second workspace, with a second agent on the same prompt.
 it('only looks up a create whose answer was lost, until the host says it failed', async () => {
@@ -156,4 +163,29 @@ it('only looks up a create whose answer was lost, until the host says it failed'
     false
   ])
   expect(await lookups('before-lookups', [LOST, LOST], [])).toEqual([false, false])
+})
+
+// The host takes a changed parent or setting for another create, and makes a second workspace.
+it('repeats the parent and settings a lost create was sent with', async () => {
+  const then = { parentWorkspace: 'worktree:r::/p', nestWorkspaces: true } as const
+  const now = { nestWorkspaces: false }
+  const asked = (sent: Record<string, unknown>[]) =>
+    sent.map(({ parentWorkspace, nestWorkspaces }) => ({ parentWorkspace, nestWorkspaces }))
+  expect(asked(await sends('older', [LOST, LOST], [], [then, now]))).toEqual([then, then])
+  // A current host owns the setting, so only the parent goes out.
+  const { parentWorkspace } = then
+  expect(asked(await sends('current', [LOST, LOST], RUNTIME_CAPABILITIES, [then, now]))).toEqual([
+    { parentWorkspace, nestWorkspaces: undefined },
+    { parentWorkspace, nestWorkspaces: undefined }
+  ])
+  const refused = { code: 'LINEAGE_PARENT_NOT_FOUND', message: 'gone' }
+  expect(asked(await sends('refused', [LOST, refused, LOST], [], [then, now]))).toEqual([
+    then,
+    then,
+    { parentWorkspace: undefined, nestWorkspaces: false }
+  ])
+  expect(asked(await sends('failed-first', [FAILED, LOST], [], [then, now]))).toEqual([
+    then,
+    { parentWorkspace: undefined, nestWorkspaces: false }
+  ])
 })
