@@ -248,7 +248,11 @@ export function useDiffSearch(
   showWhitespace: boolean | undefined,
   sideBySide: boolean
 ): { results: SearchResults | undefined; clearResults: () => void } {
-  const [state, setState] = useState<{ query: SearchQuery; results: SearchResults }>()
+  const [state, setState] = useState<{
+    query: SearchQuery
+    generation: number
+    results: SearchResults
+  }>()
   const { ignoreTrimWhitespace } = buildDiffEditorWhitespaceOptions(showWhitespace)
   const scans = useRef(new Map<string, Scan>())
   const getRegistry = useEffectEvent(() => registry)
@@ -269,14 +273,15 @@ export function useDiffSearch(
       query,
       !!ignoreTrimWhitespace,
       !sideBySide,
-      (results) => setState({ query, results })
+      (results) => setState({ query, generation, results })
     )
   }, [editors, generation, query, ignoreTrimWhitespace, sideBySide])
   useLayoutEffect(() => {
     changes.current?.()
   }, [changes, sections])
   return {
-    results: state && state.query === query ? state.results : undefined,
+    results:
+      state && state.query === query && state.generation === generation ? state.results : undefined,
     clearResults: () => setState(undefined)
   }
 }

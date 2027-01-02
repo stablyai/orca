@@ -368,6 +368,7 @@ export default function CombinedDiffViewer({
 
   return (
     <CombinedDiffSearch
+      key={viewStateKey}
       toolbar={toolbar}
       isVisible={isVisible}
       generation={generation}

@@ -6,7 +6,14 @@ import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-ke
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { DiffSearchEditors, DiffSearchEditorsContext } from './diff-search-editors'
-import { findTarget, matchPosition, useDiffHighlights, type Target } from './diff-search-navigation'
+import {
+  findTarget,
+  isRevealed,
+  matchPosition,
+  resolvePosition,
+  useDiffHighlights,
+  type Target
+} from './diff-search-navigation'
 import type { SearchPosition, SearchQuery } from './diff-search-types'
 import { useDiffSearch } from './use-diff-search'
 import { DiffSearchBar } from './DiffSearchBar'
@@ -79,7 +86,6 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
   const [editors] = useState(() => new DiffSearchEditors())
   const [source, setSource] = useState<{
     target: HTMLElement
-    generation: number
     seed: ReturnType<DiffSearchEditors['origin']>
     content?: string
   }>()
@@ -90,10 +96,10 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     regex: false
   })
   const [position, setPosition] = useState<SearchPosition>()
-  const revealFirst = useRef(false)
+  const followMatch = useRef(false)
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
-  const open = !!source && source.generation === generation && isVisible
+  const open = !!source && isVisible
   const selection = source?.seed?.selection
   const section = selection && sections[sectionIndexByKey.get(selection.key) ?? -1]
   const content =
@@ -111,7 +117,9 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     showWhitespace,
     sideBySide
   )
-  const current = findTarget(results, position, sectionIndexByKey)
+  const anchor = resolvePosition(position, sectionIndexByKey, sections)
+  const current = findTarget(results, anchor, sectionIndexByKey)
+  const needsReveal = current && !isRevealed(position, current)
   const { cancel, reveal } = useDiffHighlights(editors, results, current, viewport)
 
   useLayoutEffect(() => {
@@ -125,14 +133,14 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
   }, [cancel, activeQuery, generation, sideBySide, showWhitespace])
 
   function stopNavigation(): void {
-    revealFirst.current = false
+    followMatch.current = false
     cancel()
   }
   function change(next: SearchQuery, start: SearchPosition | undefined): void {
     clearResults()
     setQuery(next)
     setPosition(start)
-    revealFirst.current = !!next.text
+    followMatch.current = !!next.text
   }
   function close(): void {
     clearResults()
@@ -185,7 +193,6 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
     const start = seed?.selection && sections[sectionIndexByKey.get(seed.selection.key) ?? -1]
     setSource({
       target,
-      generation,
       seed,
       content:
         seed?.selection?.side === 'original' ? start?.originalContent : start?.modifiedContent
@@ -207,21 +214,22 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
       props.scrollToIndex(index)
     }
     if (target) {
-      setPosition(matchPosition(target))
+      followMatch.current = true
+      setPosition(matchPosition(target, sections[index]))
       reveal(target)
     }
     input.current?.focus({ preventScroll: true })
   }
 
-  // Partial results can arrive out of order. Reveal once and yield to manual scrolling.
-  const revealInitial = useEffectEvent(() => {
-    if (revealFirst.current && current && document.activeElement === input.current) {
+  // Settle the new target before advancing, without pulling a reader back after manual scrolling.
+  const revealCurrent = useEffectEvent(() => {
+    if (followMatch.current && needsReveal && current && document.activeElement === input.current) {
       navigate(current.key, current)
     }
   })
   useLayoutEffect(() => {
     if (results?.pending === 0) {
-      revealInitial()
+      revealCurrent()
     }
   }, [results])
 
@@ -250,12 +258,10 @@ export function CombinedDiffSearch(props: Props): React.JSX.Element {
             close={close}
             visit={(key) => navigate(key)}
             move={(offset) => {
-              const target = findTarget(
-                results,
-                position,
-                sectionIndexByKey,
-                revealFirst.current && offset > 0 ? 0 : offset
-              )
+              const target =
+                needsReveal && offset > 0
+                  ? current
+                  : findTarget(results, anchor, sectionIndexByKey, offset)
               if (target) {
                 navigate(target.key, target)
               }

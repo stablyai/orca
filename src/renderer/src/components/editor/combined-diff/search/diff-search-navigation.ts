@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { editor, IRange } from 'monaco-editor'
+import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
   COMBINED_DIFF_HEADER_SELECTOR,
   COMBINED_DIFF_ROW_SELECTOR
@@ -9,9 +10,34 @@ import type { DiffLayout, Match, SearchPosition, SectionResult } from './diff-se
 import { highlightDeletions } from './inline-deletions'
 import type { SearchResults } from './use-diff-search'
 
-export type Target = { key: string; match: Match }
+export type Target = { key: string; match: Match; localIndex: number; sectionCount: number }
 
-export function matchPosition({ key, match }: Target): SearchPosition | undefined {
+// Only follow a path when the original area disappeared. A branch row can share that path.
+export function resolvePosition(
+  position: SearchPosition | undefined,
+  indices: ReadonlyMap<string, number>,
+  sections: readonly DiffSection[]
+): SearchPosition | undefined {
+  const path = position?.hit?.uncommittedPath
+  if (!position || !path || indices.has(position.key)) {
+    return position
+  }
+  const moved = sections.find((section) => section.area !== undefined && section.path === path)
+  return moved ? { ...position, key: moved.key } : position
+}
+
+export function isRevealed(position: SearchPosition | undefined, target: Target): boolean {
+  if (!position?.hit || position.key !== target.key) {
+    return false
+  }
+  const range = target.match[position.side]
+  return range?.startLineNumber === position.lineNumber && range.startColumn === position.column
+}
+
+export function matchPosition(
+  { key, match, localIndex, sectionCount }: Target,
+  section: DiffSection
+): SearchPosition | undefined {
   const range = match.modified ?? match.original
   if (!range) {
     return
@@ -20,7 +46,8 @@ export function matchPosition({ key, match }: Target): SearchPosition | undefine
     key,
     side: match.modified ? 'modified' : 'original',
     lineNumber: range.startLineNumber,
-    column: range.startColumn
+    column: range.startColumn,
+    hit: { localIndex, sectionCount, uncommittedPath: section.area ? section.path : undefined }
   }
 }
 
@@ -61,6 +88,10 @@ function startIndex(
   let before = 0
   for (const [key, section] of results.sections) {
     if (key === position.key) {
+      // An edit above a hit can move it in either direction without changing its ordinal.
+      if (position.hit?.sectionCount === section.matches.length) {
+        return before + position.hit.localIndex
+      }
       let low = 0
       let high = section.matches.length
       while (low < high) {
@@ -102,12 +133,15 @@ export function findTarget(
   if (!results?.count) {
     return
   }
+  if (results.pending && position?.hit && !results.sections.has(position.key)) {
+    return
+  }
   const start = position ? startIndex(results, position, indices) : 0
   const index = (start + offset + results.count) % results.count
   let local = index
   for (const [key, { matches }] of results.sections) {
     if (local < matches.length) {
-      return { key, match: matches[local], index }
+      return { key, match: matches[local], index, localIndex: local, sectionCount: matches.length }
     }
     local -= matches.length
   }

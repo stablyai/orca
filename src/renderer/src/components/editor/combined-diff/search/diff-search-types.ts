@@ -1,7 +1,13 @@
 import type { IRange } from 'monaco-editor'
 
 export type Side = 'original' | 'modified'
-export type SearchPosition = { key: string; side: Side; lineNumber: number; column: number }
+export type SearchPosition = {
+  key: string
+  side: Side
+  lineNumber: number
+  column: number
+  hit?: { localIndex: number; sectionCount: number; uncommittedPath?: string }
+}
 export type SearchSelection = { key: string; side: Side; range: IRange }
 export type SearchQuery = {
   text: string
