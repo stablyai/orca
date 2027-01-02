@@ -163,8 +163,7 @@ export function useCsvTableEditor({
       return
     }
     // Typing alone marks the file dirty, so after a replacement only a stored draft still needs saving.
-    const wasDirty =
-      fileId !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
+    const wasDirty = useAppStore.getState().editorDrafts[fileId ?? ''] !== undefined
     const moved = movedCsvCellEdit(
       draft,
       editedDocument.current,
