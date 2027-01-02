@@ -232,11 +232,12 @@ export function isNativeChatThoughtHeadline(
  *  holds up the turn, or the headline of a thought still open, says anything more. `thinking` walks
  *  the turn, so it is asked only where the answer matters. */
 export function codexActivityStands(
-  { retry, text }: AgentSessionTurnActivity,
+  { retry, text, mcpProgressCallId }: AgentSessionTurnActivity,
   thinking: () => boolean
 ): boolean {
   return (
     retry !== undefined ||
+    mcpProgressCallId !== undefined ||
     text === NATIVE_CHAT_COMPACTING_ACTIVITY ||
     isWaitActivity(text) ||
     (text !== 'Thinking through the request' && thinking())
@@ -246,9 +247,16 @@ export function codexActivityStands(
 /** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn.
  *  A timed wait is a step of its own, so it shows below text whose end is unknown. */
 export function nativeChatLiveLineYields(
-  line: Parameters<typeof describeNativeChatActiveTurnLabel>[0],
+  line: Parameters<typeof describeNativeChatActiveTurnLabel>[0] & { mcpProgressCallId?: string },
   tail: NativeChatLiveTail
 ): boolean {
+  if (line.mcpProgressCallId && !line.stopping && !line.retry) {
+    return (
+      tail.kind !== 'running' ||
+      tail.agentId !== null ||
+      tail.call.callId !== line.mcpProgressCallId
+    )
+  }
   if (tail.kind === 'quiet') {
     return false
   }

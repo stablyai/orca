@@ -90,15 +90,7 @@ export function createCodexJournalTranslatorWriters(deps: CodexJournalTranslator
     if (activity !== undefined) {
       // A command's activity belongs to its journal turn, such as a /compact's.
       const journalTurnId = commands.journalTurnId(event.threadId, turnId)
-      deps.sink.setActivity?.(
-        activity
-          ? {
-              turnId: journalTurnId,
-              text: activity.text,
-              ...(activity.retry ? { retry: activity.retry } : {})
-            }
-          : null
-      )
+      deps.sink.setActivity?.(activity ? { ...activity, turnId: journalTurnId } : null)
     }
     return admission
   }

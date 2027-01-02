@@ -64,7 +64,12 @@ function sameAgentSessionTurnActivity(
   left: AgentSessionTurnActivity | null | undefined,
   right: AgentSessionTurnActivity | null | undefined
 ): boolean {
-  if (left?.turnId !== right?.turnId || left?.text !== right?.text) {
+  // Two running tools can report the same counter without changing the journal cursor.
+  if (
+    left?.turnId !== right?.turnId ||
+    left?.text !== right?.text ||
+    left?.mcpProgressCallId !== right?.mcpProgressCallId
+  ) {
     return false
   }
   const leftRetry = left?.retry

@@ -19,7 +19,7 @@ const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 type ActivityText = string | null | undefined
 
 export type ProviderFrameActivityUpdate =
-  | { text: string; retry?: AgentSessionTurnRetryActivity }
+  | { text: string; retry?: AgentSessionTurnRetryActivity; mcpProgressCallId?: string }
   | null
   | undefined
 
@@ -123,7 +123,18 @@ function codexProviderFrameActivity(
     })
   }
   if (method === 'item/mcpToolCall/progress') {
-    return textActivity(providerActivityText(stringField(source, 'message')))
+    const message = stringField(source, 'message')?.trim()
+    const itemId = stringField(source, 'itemId')
+    // Progress counters lack the letters required of ordinary activity headlines.
+    if (
+      itemId &&
+      message &&
+      message.length <= MAX_PROVIDER_ACTIVITY_LENGTH &&
+      /^(?:(?:100(?:\.0+)?|\d{1,2}(?:\.\d+)?) *%|\d+ *\/ *[1-9]\d*)$/.test(message)
+    ) {
+      return { text: message, mcpProgressCallId: itemId }
+    }
+    return textActivity(providerActivityText(message))
   }
   if (method === 'item/reasoning/summaryTextDelta') {
     const headline = reasoningHeadline(reasoningText)

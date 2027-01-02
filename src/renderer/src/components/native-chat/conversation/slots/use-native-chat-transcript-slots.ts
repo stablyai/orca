@@ -95,6 +95,7 @@ type UseNativeChatTranscriptSlotsInput = Omit<
       tailRow: 'awaiting-input' | 'activity' | null
       stopping?: boolean
       activityText?: string | null
+      mcpProgressCallId?: string
       retry?: AgentSessionTurnRetryActivity | null
       waitingFor?: string | null
       delivering?: boolean
