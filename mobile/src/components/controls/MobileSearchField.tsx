@@ -27,6 +27,7 @@ type MobileSearchFieldProps = {
   /** Override clear-button visibility (default: value is non-empty). */
   showClear?: boolean
   clearAccessibilityLabel?: string
+  nativeID?: string
   autoFocus?: boolean
   /** Re-run delayed focus when this identity changes (e.g. each time search opens). */
   focusKey?: unknown
@@ -47,6 +48,7 @@ export function MobileSearchField({
   onClear,
   showClear,
   clearAccessibilityLabel,
+  nativeID,
   autoFocus = false,
   focusKey,
   returnKeyType = 'search',
@@ -101,6 +103,7 @@ export function MobileSearchField({
 
   return (
     <TextField
+      nativeID={nativeID}
       inputRef={inputRef}
       leading={<Search size={16} color={colors.textMuted} />}
       trailing={

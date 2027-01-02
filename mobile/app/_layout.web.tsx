@@ -1,6 +1,7 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
+import { captureSearchFocus } from '../src/platform/keyboard/search-return-focus'
 import { useMobileSearchKey } from '../src/platform/keyboard/use-mobile-search-key'
 import { useRouteHandoff } from '../src/navigation/route-handoff'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
@@ -26,10 +27,24 @@ export default function PageRootLayout() {
   const homePanes = useHomePanes()
   const transparent = isOverlayPageRoute(pathname)
   const router = useRouteHandoff()
+  const returnFocus = useRef<ReturnType<typeof captureSearchFocus>>(null)
+  useEffect(() => {
+    const restore = () => {
+      returnFocus.current?.()
+      returnFocus.current = null
+    }
+    window.addEventListener('orca-search-return', restore)
+    return () => window.removeEventListener('orca-search-return', restore)
+  }, [])
   // Let terminal fields consume Ctrl+K first. Home focuses its own search in place.
   useMobileSearchKey(
     'k',
-    pathname === '/' || transparent ? null : () => router.push('/?search=1'),
+    pathname === '/' || transparent
+      ? null
+      : () => {
+          returnFocus.current = captureSearchFocus(true)
+          router.push('/?search=1')
+        },
     false
   )
   const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height])

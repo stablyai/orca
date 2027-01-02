@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View, type TextInputInstance } from 'react-native'
 import { ChevronDown, ChevronUp, X } from 'lucide-react-native'
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
@@ -7,6 +7,7 @@ import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { RouteBackActiveContext, ScreenCoveredContext } from '../../../../navigation/route-shown'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
+import { captureSearchFocus } from '../../../../platform/keyboard/search-return-focus'
 import { useMobileSearchKey } from '../../../../platform/keyboard/use-mobile-search-key'
 import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -48,6 +49,18 @@ export function useMobileChatFind(args: {
     select(null)
     setLanded(null)
   }
+  const returnFocus = useRef<{
+    scope: string
+    restore: ReturnType<typeof captureSearchFocus>
+  } | null>(null)
+  // Back can arrive from the native bridge outside a React input event. Wait for the search
+  // field to unmount before moving the caret, and never carry focus across chats.
+  useLayoutEffect(() => {
+    if (visible) return
+    const origin = returnFocus.current
+    returnFocus.current = null
+    if (active && origin?.scope === scope) origin.restore?.()
+  }, [visible, active, scope])
   const close = () => {
     setOpened(null)
     change('')
@@ -57,11 +70,12 @@ export function useMobileChatFind(args: {
     if (visible) {
       input.current?.focus()
     } else {
+      returnFocus.current = { scope, restore: captureSearchFocus(true) }
       change('')
       setOpened(scope)
     }
   }
-  useMobileSearchKey('f', active ? open : null)
+  useMobileSearchKey('f', active ? (visible ? close : open) : null)
   useBackClaim(visible && active ? close : null)
   if (opened !== null && opened !== scope) {
     close()

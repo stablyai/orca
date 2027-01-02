@@ -92,7 +92,9 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     Keyboard.dismiss()
   }, [])
   const dismiss = props.onDismissSearch ?? done
-  useMobileSearchKey('escape', open && props.active && !startOpen ? dismiss : null)
+  const closeSearch = open && props.active && !startOpen ? dismiss : null
+  useMobileSearchKey('escape', closeSearch)
+  useMobileSearchKey('k', closeSearch)
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {
@@ -148,6 +150,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       prominent
       inColumn
       focusSearch={props.focusSearch}
+      searchShortcutPage={!!props.onDismissSearch}
       onFocus={() => {
         props.onFocusHandled?.()
         if (!open) {

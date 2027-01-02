@@ -198,6 +198,10 @@ class OrcaMobileWebShellModule : Module() {
         view.setAppPage(value)
       }
 
+      AsyncFunction("restoreSearchFocus") { view: OrcaMobileWebShellView ->
+        view.restoreSearchFocus()
+      }
+
       AsyncFunction("postBridgeMessage") { view: OrcaMobileWebShellView, json: String ->
         view.postBridgeMessage(json)
       }

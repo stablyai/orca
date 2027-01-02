@@ -52,6 +52,7 @@ export type OrcaMobileWebShellViewHandle = {
   // Post raw JSON; reject over-cap messages or unavailable receivers (no page handshake, navigation, load failure, renderer gone) so host requests cannot silently hang.
   // Resolve does not prove delivery: iOS reports callAsyncJavaScript failures, Android’s void postMessage only proves enqueue. Require a page acknowledgment for delivery.
   postBridgeMessage: (json: string) => Promise<void>
+  restoreSearchFocus?: () => Promise<void>
 }
 
 // Render activated generation at private origin; retry by remounting under a new key to reinstall fences. postBridgeMessage cannot report load success.

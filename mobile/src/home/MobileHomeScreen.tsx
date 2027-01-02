@@ -3,8 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHasBeside } from '../navigation/open-beside'
-import { useMobileSearchKey } from '../platform/keyboard/use-mobile-search-key'
 import { useBackClaim } from '../navigation/use-back-claim'
+import { useMobileSearchKey } from '../platform/keyboard/use-mobile-search-key'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
 import { AccountStartScreen } from '../account/screens/AccountStartScreen'
@@ -121,7 +121,8 @@ export function MobileHomeScreen({ searchOnOpen = false }: { searchOnOpen?: bool
           }
           setFocusSearch(true)
         }
-      : null
+      : null,
+    false
   )
   const automationsHasFab =
     automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'

@@ -93,6 +93,7 @@ export type BottomSearchBarProps = {
   /** For screens that search on Return rather than as you type. */
   onSubmitEditing?: () => void
   focusSearch?: boolean
+  searchShortcutPage?: boolean
   onFocus?: () => void
   onBlur?: () => void
   /** Close's way out of search, e.g. back to a preset query; defaults to emptying the field. */
@@ -143,6 +144,7 @@ function SearchBar({
   onClear,
   hasSearch,
   focusSearch,
+  searchShortcutPage,
   editable,
   accessibilityLabel,
   inSheet = false,
@@ -277,6 +279,7 @@ function SearchBar({
           <MobileSearchField
             inputRef={searchInputRef}
             autoFocus={focusSearch}
+            nativeID={searchShortcutPage ? 'orca-global-search' : undefined}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}
