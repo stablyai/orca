@@ -251,14 +251,19 @@ export type UISlicePersistence = {
   persistedUIWriteBaseline: PersistedUIWriteBaseline | null
   /** Preserve local values during in-flight writes so echoes cannot revert newer flip-backs. */
   persistedUIWriteInFlightCounts: Partial<Record<keyof PersistedUIWriteBaseline, number>>
+  /** Panel keys owned by in-flight width writes, so a flip-back to the old width survives hydration. */
+  persistedUIWriteInFlightPanelWidths: Record<string, number>
   /** Baseline hydration generation fences old acks so they cannot erase intervening remote writes. */
   persistedUIWriteBaselineGeneration: number
-  notePersistedUIWriteStarted: (fields: readonly (keyof PersistedUIWriteBaseline)[]) => void
+  notePersistedUIWriteStarted: (
+    fields: readonly (keyof PersistedUIWriteBaseline)[],
+    panelWidths?: readonly string[]
+  ) => void
   /** Settle an in-flight write: fold the acked patch into the baseline (null = rejected, leaving the fields dirty so the next change re-flushes them). */
   notePersistedUIWriteSettled: (
     fields: readonly (keyof PersistedUIWriteBaseline)[],
     flushed: Partial<PersistedUIWriteBaseline> | null,
-    options?: { sentAtGeneration: number }
+    options?: { sentAtGeneration?: number; panelWidths?: readonly string[] }
   ) => void
   uiZoomLevel: number
   setUIZoomLevel: (level: number) => void

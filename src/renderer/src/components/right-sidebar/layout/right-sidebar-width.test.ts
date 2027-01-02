@@ -9,6 +9,12 @@ import {
   panelWidthsForWrite
 } from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import { clampRightSidebarPanelWidth, selectRightSidebarPanelWidth } from './right-sidebar-width'
+import {
+  changedPanelWidthKeys,
+  panelWidthWriteWaitsForSettlement,
+  reconcilePersistedPanelWidths
+} from '@/store/slices/ui/persisted-ui-write-baseline'
+import { createUiPersistenceActions } from '@/store/slices/ui/ui-slice-persistence-actions'
 
 describe('selectRightSidebarPanelWidth', () => {
   it('keeps Bot Home and File Explorer widths apart', () => {
@@ -114,6 +120,132 @@ describe('panelWidthsForWrite', () => {
     expect(panelWidthsForWrite(write, baseline, true)).toEqual({
       rightSidebarWidthByPanel: { 'bot-activity': 500 },
       uiZoomLevel: 1
+    })
+  })
+})
+
+describe('panelWidthWriteWaitsForSettlement', () => {
+  it('defers a paired web panel-width delta until the in-flight width write settles', () => {
+    const widthChange = { rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 500 } }
+    expect(
+      panelWidthWriteWaitsForSettlement(widthChange, { rightSidebarWidthByPanel: 1 }, true)
+    ).toBe(true)
+    expect(panelWidthWriteWaitsForSettlement(widthChange, {}, true)).toBe(false)
+    expect(
+      panelWidthWriteWaitsForSettlement(widthChange, { rightSidebarWidthByPanel: 1 }, false)
+    ).toBe(false)
+    expect(
+      panelWidthWriteWaitsForSettlement(
+        { acknowledgedAgentsByPaneKey: { pane: 1 } },
+        { rightSidebarWidthByPanel: 1 },
+        true
+      )
+    ).toBe(false)
+  })
+})
+
+describe('changedPanelWidthKeys', () => {
+  it('names the panels a write changes, including a panel dropped or flipped back', () => {
+    expect(
+      changedPanelWidthKeys(
+        { explorer: 300, 'bot-activity': 500 },
+        { explorer: 300, 'bot-activity': 400 }
+      )
+    ).toEqual(['bot-activity'])
+    expect(changedPanelWidthKeys({ explorer: 300 }, { explorer: 300 })).toEqual([])
+    expect(changedPanelWidthKeys({}, { explorer: 300 })).toEqual(['explorer'])
+  })
+})
+
+describe('reconcilePersistedPanelWidths', () => {
+  it('keeps a web client width for the panel desktop is not editing', () => {
+    // Explorer=300, Bot=400; desktop resizes Bot to 500; web saves Explorer=600.
+    expect(
+      reconcilePersistedPanelWidths(
+        { explorer: 600, 'bot-activity': 400 },
+        { explorer: 300, 'bot-activity': 500 },
+        { explorer: 300, 'bot-activity': 400 },
+        {}
+      )
+    ).toEqual({ explorer: 600, 'bot-activity': 500 })
+  })
+
+  it('keeps an in-flight panel the user flipped back to its old width', () => {
+    expect(
+      reconcilePersistedPanelWidths(
+        { explorer: 600, 'bot-activity': 500 },
+        { explorer: 300, 'bot-activity': 400 },
+        { explorer: 300, 'bot-activity': 400 },
+        { 'bot-activity': 1 }
+      )
+    ).toEqual({ explorer: 600, 'bot-activity': 400 })
+  })
+
+  it('takes the incoming value for panels neither edited locally nor in flight', () => {
+    expect(
+      reconcilePersistedPanelWidths(
+        { explorer: 600, 'bot-activity': 450 },
+        { explorer: 300, 'bot-activity': 400 },
+        { explorer: 300, 'bot-activity': 400 },
+        {}
+      )
+    ).toEqual({ explorer: 600, 'bot-activity': 450 })
+  })
+})
+
+describe('in-flight panel widths', () => {
+  it('recomputes the delta against the settled baseline instead of an unsettled one', () => {
+    // Explorer=300, Bot=400. A paired web client sends Explorer=350, then restores Explorer=300
+    // and resizes Bot=500 before the acknowledgement arrives.
+    const store: Record<string, unknown> = {}
+    type Args = Parameters<typeof createUiPersistenceActions>
+    const actions = createUiPersistenceActions(
+      ((partial: unknown) => {
+        const next =
+          typeof partial === 'function'
+            ? (partial as unknown as (s: Record<string, unknown>) => Record<string, unknown>)(store)
+            : partial
+        Object.assign(store, next)
+      }) as unknown as Args[0],
+      (() => store) as unknown as Args[1]
+    )
+    Object.assign(store, actions)
+    const noteStarted = actions.notePersistedUIWriteStarted!
+    const noteSettled = actions.notePersistedUIWriteSettled!
+    store.persistedUIWriteBaseline = {
+      rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 400 }
+    }
+    noteStarted(['rightSidebarWidthByPanel'], ['explorer'])
+    expect(store.persistedUIWriteInFlightCounts).toEqual({ rightSidebarWidthByPanel: 1 })
+    expect(store.persistedUIWriteInFlightPanelWidths).toEqual({ explorer: 1 })
+
+    const next = { explorer: 300, 'bot-activity': 500 }
+    expect(
+      panelWidthWriteWaitsForSettlement(
+        { rightSidebarWidthByPanel: next },
+        store.persistedUIWriteInFlightCounts as never,
+        true
+      )
+    ).toBe(true)
+
+    noteSettled(
+      ['rightSidebarWidthByPanel'],
+      { rightSidebarWidthByPanel: { explorer: 350, 'bot-activity': 400 } },
+      {
+        sentAtGeneration: store.persistedUIWriteBaselineGeneration as number,
+        panelWidths: ['explorer']
+      }
+    )
+    expect(store.persistedUIWriteInFlightCounts).toEqual({})
+    expect(store.persistedUIWriteInFlightPanelWidths).toEqual({})
+    const settled = (
+      store.persistedUIWriteBaseline as { rightSidebarWidthByPanel: Record<string, number> }
+    ).rightSidebarWidthByPanel
+    expect(settled).toEqual({ explorer: 350, 'bot-activity': 400 })
+
+    expect(changedPanelWidthKeys(next, settled).sort()).toEqual(['bot-activity', 'explorer'])
+    expect(panelWidthsChangedSinceBaseline({ rightSidebarWidthByPanel: next }, settled)).toEqual({
+      rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 500 }
     })
   })
 })

@@ -36,10 +36,12 @@ import {
   withWslMovedSetupScriptDismissals
 } from '../../repos/wsl-moved-repo-ui-retention'
 
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   capturePersistedUIWriteBaseline,
   diffPersistedUIWriteFields,
-  PERSISTED_UI_WRITE_BASELINE_FIELDS
+  PERSISTED_UI_WRITE_BASELINE_FIELDS,
+  reconcilePersistedPanelWidths
 } from './persisted-ui-write-baseline'
 import {
   hydrateTrustedOrcaHooks,
@@ -241,9 +243,27 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           // Another window saves the lists it loaded, which can predate this window's plugin page changes.
           Object.assign(hydrated, keepOwnPluginPages(hydrated, s))
         }
-        Object.assign(hydrated, pending, localMarks)
-        // In-flight fields too: a flip-back to the baseline value diffs empty.
+        // Panel widths reconcile per panel: start from the incoming map and overlay only the panels
+        // edited locally, so a desktop window's pending resize of one panel does not replace a web
+        // client's newer width for another. In-flight width entries keep their local value even when
+        // flipped back to the previous baseline (that diff is empty) until the write settles.
+        const { rightSidebarWidthByPanel: _pendingWidths, ...pendingOther } = pending
+        Object.assign(hydrated, pendingOther, localMarks)
+        const reconciledWidths = reconcilePersistedPanelWidths(
+          hydrated.rightSidebarWidthByPanel,
+          local.rightSidebarWidthByPanel,
+          previousBaseline?.rightSidebarWidthByPanel,
+          s.persistedUIWriteInFlightPanelWidths
+        )
+        if (!persistedUIValuesEqual(hydrated.rightSidebarWidthByPanel, reconciledWidths)) {
+          hydrated.rightSidebarWidthByPanel = reconciledWidths
+        }
+        // In-flight fields too: a flip-back to the baseline value diffs empty. Widths are handled
+        // per panel above, since a whole-field override would restore panels this window did not edit.
         for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
+          if (field === 'rightSidebarWidthByPanel') {
+            continue
+          }
           if (s.persistedUIWriteInFlightCounts[field]) {
             Object.assign(hydrated, { [field]: local[field] })
           }

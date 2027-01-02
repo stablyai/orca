@@ -17,9 +17,11 @@ import {
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   capturePersistedUIWriteBaseline,
+  changedPanelWidthKeys,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
   createPersistedUIWriteSelector,
+  panelWidthWriteWaitsForSettlement,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -70,6 +72,19 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
     }
     const state = useAppStore.getState()
     const baseline = state.persistedUIWriteBaseline
+    if (
+      panelWidthWriteWaitsForSettlement(
+        changed,
+        state.persistedUIWriteInFlightCounts,
+        isWebClientLocation()
+      )
+    ) {
+      // A paired web width write sends a delta against the baseline, which only moves when the
+      // in-flight write settles. Sending now could omit a panel restored to its old width, so wait
+      // for settlement and let the trailing diff compute the next delta against the folded baseline.
+      scheduleTrailing()
+      return
+    }
     let marks: Partial<WebChatReadMarks> | undefined
     if (isWebClientLocation()) {
       const {
@@ -119,7 +134,16 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
       return
     }
     const sentAtGeneration = state.persistedUIWriteBaselineGeneration
-    state.notePersistedUIWriteStarted(fields)
+    // Widths this write carries that differ from the baseline: hydration keeps these panels local
+    // even if the user flips one back to its old width while the write is in flight.
+    const sentPanelWidths =
+      changed.rightSidebarWidthByPanel === undefined
+        ? []
+        : changedPanelWidthKeys(
+            changed.rightSidebarWidthByPanel,
+            baseline?.rightSidebarWidthByPanel
+          )
+    state.notePersistedUIWriteStarted(fields, sentPanelWidths)
     let request: Promise<void>
     try {
       // A paired web client has no live UI updates; send only panel widths this write changed
@@ -150,7 +174,9 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
       }
     } catch {
       // Settle even synchronous failure so fields cannot stay pinned against hydration forever.
-      useAppStore.getState().notePersistedUIWriteSettled(fields, null)
+      useAppStore.getState().notePersistedUIWriteSettled(fields, null, {
+        panelWidths: sentPanelWidths
+      })
       return
     }
     // Use two-argument then so an ack-handler throw cannot trigger double settlement in the rejection branch.
@@ -160,11 +186,16 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
         if (latest.persistedUIWriteBaselineGeneration === sentAtGeneration) {
           adoptChatReadMarkAliases(changed)
         }
-        latest.notePersistedUIWriteSettled(fields, changed, { sentAtGeneration })
+        latest.notePersistedUIWriteSettled(fields, changed, {
+          sentAtGeneration,
+          panelWidths: sentPanelWidths
+        })
         scheduleTrailing()
       },
       () => {
-        useAppStore.getState().notePersistedUIWriteSettled(fields, null)
+        useAppStore.getState().notePersistedUIWriteSettled(fields, null, {
+          panelWidths: sentPanelWidths
+        })
         // Flush newer pending edits, not the rejected patch itself; terminal failures must not loop.
         const state = useAppStore.getState()
         const baseline = state.persistedUIWriteBaseline

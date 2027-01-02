@@ -6,13 +6,21 @@ export function createUiPersistenceActions(set: AppStoreSet, _get: AppStoreGet):
     persistedUIReady: false,
     persistedUIWriteBaseline: null,
     persistedUIWriteInFlightCounts: {},
-    notePersistedUIWriteStarted: (fields) =>
+    persistedUIWriteInFlightPanelWidths: {},
+    notePersistedUIWriteStarted: (fields, panelWidths) =>
       set((s) => {
         const counts = { ...s.persistedUIWriteInFlightCounts }
         for (const field of fields) {
           counts[field] = (counts[field] ?? 0) + 1
         }
-        return { persistedUIWriteInFlightCounts: counts }
+        const panels = { ...s.persistedUIWriteInFlightPanelWidths }
+        for (const panel of panelWidths ?? []) {
+          panels[panel] = (panels[panel] ?? 0) + 1
+        }
+        return {
+          persistedUIWriteInFlightCounts: counts,
+          persistedUIWriteInFlightPanelWidths: panels
+        }
       }),
     persistedUIWriteBaselineGeneration: 0,
     notePersistedUIWriteSettled: (fields, flushed, options) =>
@@ -26,6 +34,15 @@ export function createUiPersistenceActions(set: AppStoreSet, _get: AppStoreGet):
             delete counts[field]
           }
         }
+        const panels = { ...s.persistedUIWriteInFlightPanelWidths }
+        for (const panel of options?.panelWidths ?? []) {
+          const next = (panels[panel] ?? 0) - 1
+          if (next > 0) {
+            panels[panel] = next
+          } else {
+            delete panels[panel]
+          }
+        }
         // Fold only with a matching baseline generation; hydration during the round trip supersedes sent values. Skipping stale/unguarded folds preserves the diff for a trailing flush.
         const foldable =
           flushed &&
@@ -34,6 +51,7 @@ export function createUiPersistenceActions(set: AppStoreSet, _get: AppStoreGet):
           options.sentAtGeneration === s.persistedUIWriteBaselineGeneration
         return {
           persistedUIWriteInFlightCounts: counts,
+          persistedUIWriteInFlightPanelWidths: panels,
           ...(foldable
             ? { persistedUIWriteBaseline: { ...s.persistedUIWriteBaseline!, ...flushed } }
             : {})

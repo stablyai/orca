@@ -245,3 +245,56 @@ function assignSameNameWireField<K extends SameNameWriteField>(
 ): void {
   ;(update as Record<SameNameWriteField, unknown>)[field] = value
 }
+
+/** Panel keys whose values differ between a write snapshot and the baseline, including dropped keys. */
+export function changedPanelWidthKeys(
+  widths: Readonly<Record<string, number>> | undefined,
+  baseline: Readonly<Record<string, number>> | undefined
+): string[] {
+  const panels = new Set([...Object.keys(widths ?? {}), ...Object.keys(baseline ?? {})])
+  return [...panels].filter((panel) => widths?.[panel] !== baseline?.[panel])
+}
+
+/** A paired web client persists only the widths that differ from the acknowledged baseline. While a
+ *  width write is in flight that baseline has not folded it, so a second delta could omit a panel
+ *  restored to its previous width and ordered acknowledgements would fold both snapshots. Desktop
+ *  windows replace the whole record, so they keep writing while the earlier write settles. */
+export function panelWidthWriteWaitsForSettlement(
+  changed: Partial<PersistedUIWriteBaseline>,
+  inFlightCounts: Partial<Record<keyof PersistedUIWriteBaseline, number>>,
+  pairedWebClient: boolean
+): boolean {
+  return (
+    pairedWebClient &&
+    changed.rightSidebarWidthByPanel !== undefined &&
+    (inFlightCounts.rightSidebarWidthByPanel ?? 0) > 0
+  )
+}
+
+/** Hydration starts from the incoming width map and overlays only the panels edited locally since the
+ *  previous baseline. Panels owned by an in-flight write keep their local value even when the user
+ *  flipped them back to the baseline value (that diff is empty), so an echo cannot revive the sent
+ *  width before the trailing write restores it. */
+export function reconcilePersistedPanelWidths(
+  incoming: Readonly<Record<string, number>> | undefined,
+  local: Readonly<Record<string, number>> | undefined,
+  previousBaseline: Readonly<Record<string, number>> | undefined,
+  inFlightPanels: Readonly<Record<string, number>> | undefined
+): Record<string, number> {
+  const merged: Record<string, number> = { ...(incoming ?? {}) }
+  if (previousBaseline === undefined) {
+    return merged
+  }
+  const panels = new Set([...Object.keys(local ?? {}), ...Object.keys(previousBaseline)])
+  for (const panel of panels) {
+    const width = local?.[panel]
+    if (width !== previousBaseline[panel] || (inFlightPanels?.[panel] ?? 0) > 0) {
+      if (width === undefined) {
+        delete merged[panel]
+      } else {
+        merged[panel] = width
+      }
+    }
+  }
+  return merged
+}
