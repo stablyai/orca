@@ -27,6 +27,7 @@ import {
   showWorkspaceListThen
 } from '@/components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
@@ -238,6 +239,16 @@ export function createAppCommandHandlers(
       }
     ],
     [
+      'workspace.togglePin',
+      () => {
+        if (!workspaceChromeActive || floatingWorkspaceFocused || !activeWorktreeId) {
+          return false
+        }
+        const toggle = getCurrentWorkspacePinAction(activeWorktreeId)
+        return toggle ? claim('workspace.togglePin', toggle) : false
+      }
+    ],
+    [
       'workspace.openBoard',
       () => {
         // A new profile has no board, so its (user-bound) chord falls through like any unbound key.
@@ -301,4 +312,29 @@ export function createAppCommandHandlers(
     ['sidebar.checks.toggle', () => revealRightSidebarTab('sidebar.checks.toggle', 'checks')],
     ['sidebar.ports.toggle', () => revealRightSidebarTab('sidebar.ports.toggle', 'ports')]
   ])
+}
+
+function getCurrentWorkspacePinAction(activeWorktreeId: string): (() => void) | null {
+  const store = useAppStore.getState()
+  if (
+    isFloatingWorkspaceId(activeWorktreeId) ||
+    store.activeModal !== 'none' ||
+    selectPendingCreationShown(store) ||
+    selectStartPageShown(store) ||
+    hasVisibleOverlay()
+  ) {
+    return null
+  }
+  const target = readSidebarRevealTarget()
+  if (target.section !== 'projects' || target.worktreeId !== activeWorktreeId) {
+    return null
+  }
+  const hostId = target.executionHostId ?? undefined
+  const row = store.getKnownWorktreeById(target.worktreeId, hostId)
+  if (!row || row.isArchived) {
+    return null
+  }
+  // Without a focused host, let the sidebar action reject same-ID copies on different hosts.
+  const pinTarget = hostId ? row : { id: row.id }
+  return () => store.setWorktreesPinnedAndReveal([pinTarget], !row.isPinned)
 }
