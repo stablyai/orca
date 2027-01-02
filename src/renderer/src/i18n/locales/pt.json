@@ -1969,7 +1969,8 @@
         "update": "Atualizar",
         "save": "Salvar",
         "saveChip": "Salvar senha",
-        "updateChip": "Atualizar senha"
+        "updateChip": "Atualizar senha",
+        "targetChanged": "Os logins salvos para este site mudaram. Confirme para atualizar esta entrada."
       },
       "fill": {
         "noUsername": "(sem nome de usuário)",

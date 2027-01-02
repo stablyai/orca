@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type {
   BrowserPasswordSavePrompt,
+  BrowserPasswordSavePromptEntry,
   BrowserPasswordSavePromptMode,
   BrowserPasswordSavePromptResponse,
   BrowserPasswordSavePromptResult
@@ -30,12 +31,12 @@ type PendingPrompt = {
 // Chrome keeps the save offer reachable from the key icon until the user moves on; five minutes here.
 const SAVE_PROMPT_TTL_MS = 5 * 60 * 1000
 
-// Why main keeps the password: the renderer only ever learns the site and usernames of an offer.
+// Why main keeps the password: the renderer only ever learns the site, ids and usernames of an offer.
 const prompts = new Map<string, PendingPrompt>()
 
-function sameStringSet(
-  a: readonly string[] | undefined,
-  b: readonly string[] | undefined
+function sameSavedEntries(
+  a: readonly BrowserPasswordSavePromptEntry[] | undefined,
+  b: readonly BrowserPasswordSavePromptEntry[] | undefined
 ): boolean {
   if (a === b) {
     return true
@@ -43,8 +44,14 @@ function sameStringSet(
   if (!a || !b || a.length !== b.length) {
     return false
   }
-  const bSet = new Set(b)
-  return a.every((value) => bSet.has(value))
+  const bById = new Map(b.map((entry) => [entry.id, entry.username]))
+  return a.every((entry) => bById.get(entry.id) === entry.username)
+}
+
+function toSavedEntries(
+  exact: readonly { id: string; username: string }[]
+): BrowserPasswordSavePromptEntry[] {
+  return exact.map(({ id, username }) => ({ id, username }))
 }
 
 function sendPromptToRenderer(pending: PendingPrompt): void {
@@ -82,14 +89,13 @@ function syncPromptWithVault(promptId: string, options: { forceEmit?: boolean } 
   const nextUsernameEditable =
     nextMode === 'update' && pending.prompt.usernameEditable ? true : undefined
   const canEditUsername = nextMode === 'save' || Boolean(nextUsernameEditable)
-  const nextSavedUsernames =
-    canEditUsername && exact.length > 0 ? exact.map((entry) => entry.username) : undefined
+  const nextSavedEntries = canEditUsername && exact.length > 0 ? toSavedEntries(exact) : undefined
 
   const changed =
     nextExistingEntryId !== pending.existingEntryId ||
     nextMode !== pending.prompt.mode ||
     nextUsernameEditable !== pending.prompt.usernameEditable ||
-    !sameStringSet(nextSavedUsernames, pending.prompt.savedUsernames)
+    !sameSavedEntries(nextSavedEntries, pending.prompt.savedEntries)
 
   if (!changed && !options.forceEmit) {
     return
@@ -102,8 +108,9 @@ function syncPromptWithVault(promptId: string, options: { forceEmit?: boolean } 
     origin: pending.prompt.origin,
     username: pending.prompt.username,
     mode: nextMode,
+    ...(nextExistingEntryId ? { targetEntryId: nextExistingEntryId } : {}),
     ...(nextUsernameEditable ? { usernameEditable: true } : {}),
-    ...(nextSavedUsernames ? { savedUsernames: nextSavedUsernames } : {})
+    ...(nextSavedEntries ? { savedEntries: nextSavedEntries } : {})
   }
   sendPromptToRenderer(pending)
 }
@@ -152,11 +159,12 @@ export function offerBrowserPasswordSave(input: {
       closePrompt(promptId)
     }
   }
+  const existingEntryId = decision.kind === 'update' ? decision.entryId : null
   const inferredUpdate = decision.kind === 'update' && Boolean(decision.inferredUsername)
   const canEditUsername = decision.kind === 'save' || inferredUpdate
-  const savedUsernames =
+  const savedEntries =
     canEditUsername && matches.value.exact.length > 0
-      ? matches.value.exact.map((entry) => entry.username)
+      ? toSavedEntries(matches.value.exact)
       : undefined
   const prompt: BrowserPasswordSavePrompt = {
     promptId: randomUUID(),
@@ -164,8 +172,9 @@ export function offerBrowserPasswordSave(input: {
     origin: login.origin,
     username: decision.username,
     mode: decision.kind,
+    ...(existingEntryId ? { targetEntryId: existingEntryId } : {}),
     ...(inferredUpdate ? { usernameEditable: true } : {}),
-    ...(savedUsernames ? { savedUsernames } : {})
+    ...(savedEntries ? { savedEntries } : {})
   }
   const unsubscribeVault = vault.subscribe((change) => {
     if (change === 'deleted') {
@@ -179,7 +188,7 @@ export function offerBrowserPasswordSave(input: {
     guestId: input.guestId,
     vault,
     password: decision.password,
-    existingEntryId: decision.kind === 'update' ? decision.entryId : null,
+    existingEntryId,
     expireTimer: setTimeout(() => closePrompt(prompt.promptId), SAVE_PROMPT_TTL_MS),
     unsubscribeVault
   })
@@ -241,7 +250,6 @@ export function respondToBrowserPasswordSavePrompt(
     return { ok: false, reason: 'failed' }
   }
   const liveExact = matches.value.exact
-  const liveSavedUsernames = liveExact.map((entry) => entry.username)
   const canEditUsername = pending.prompt.mode === 'save' || Boolean(pending.prompt.usernameEditable)
   const rawUsername =
     !canEditUsername || response.username === undefined
@@ -250,7 +258,7 @@ export function respondToBrowserPasswordSavePrompt(
   // Preserve unchanged, exact saved, or update-targeted usernames verbatim; trim other edits.
   const submittedUsername =
     rawUsername === pending.prompt.username ||
-    liveSavedUsernames.includes(rawUsername) ||
+    liveExact.some((entry) => entry.username === rawUsername) ||
     response.expectedMode === 'update'
       ? rawUsername
       : rawUsername.trim()
@@ -266,7 +274,8 @@ export function respondToBrowserPasswordSavePrompt(
     : (liveExact.find((entry) => entry.username === submittedUsername) ?? null)
   const targetEntry = existingTarget ?? matchedByUsername
   const liveMode: BrowserPasswordSavePromptMode = targetEntry ? 'update' : 'save'
-  if (response.expectedMode !== liveMode) {
+  const liveEntryId = targetEntry ? targetEntry.id : null
+  if (response.expectedMode !== liveMode || response.expectedEntryId !== liveEntryId) {
     syncPromptWithVault(response.promptId, { forceEmit: true })
     return { ok: false, reason: 'stale' }
   }

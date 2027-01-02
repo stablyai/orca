@@ -336,7 +336,8 @@
         "update": "Mettre à jour",
         "save": "Enregistrer",
         "saveChip": "Enregistrer",
-        "updateChip": "Mettre à jour"
+        "updateChip": "Mettre à jour",
+        "targetChanged": "Les identifiants enregistrés pour ce site ont changé. Confirmez pour mettre à jour cette entrée."
       },
       "fill": {
         "noUsername": "(sans nom d’utilisateur)",

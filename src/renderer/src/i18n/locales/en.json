@@ -819,7 +819,8 @@
         "update": "Update",
         "save": "Save",
         "saveChip": "Save password",
-        "updateChip": "Update password"
+        "updateChip": "Update password",
+        "targetChanged": "Saved logins for this site changed. Confirm to update this entry."
       },
       "fill": {
         "noUsername": "(no username)",

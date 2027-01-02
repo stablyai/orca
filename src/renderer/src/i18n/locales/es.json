@@ -27339,7 +27339,8 @@
         "update": "Actualizar",
         "save": "Guardar",
         "saveChip": "Guardar contraseña",
-        "updateChip": "Actualizar contraseña"
+        "updateChip": "Actualizar contraseña",
+        "targetChanged": "Los inicios de sesión guardados para este sitio cambiaron. Confirma para actualizar esta entrada."
       },
       "fill": {
         "noUsername": "(sin nombre de usuario)",

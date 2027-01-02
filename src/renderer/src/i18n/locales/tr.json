@@ -803,7 +803,8 @@
         "update": "Güncelle",
         "save": "Kaydet",
         "saveChip": "Parolayı kaydet",
-        "updateChip": "Parolayı güncelle"
+        "updateChip": "Parolayı güncelle",
+        "targetChanged": "Bu site için kayıtlı oturum açma bilgileri değişti. Bu kaydı güncellemek için onaylayın."
       },
       "fill": {
         "noUsername": "(kullanıcı adı yok)",

@@ -46,7 +46,7 @@ export function registerBrowserPasswordsCoreHandlers(ipc: IpcHandleRegistrar = i
     'browserPasswords:respondSavePrompt',
     async (event, raw): Promise<BrowserPasswordSavePromptResult> => {
       const response = readBrowserPasswordsArgs(raw)
-      const { promptId, action, username, expectedMode } = response
+      const { promptId, action, username, expectedMode, expectedEntryId } = response
       if (
         !isTrustedBrowserRenderer(event.sender) ||
         typeof promptId !== 'string' ||
@@ -56,14 +56,30 @@ export function registerBrowserPasswordsCoreHandlers(ipc: IpcHandleRegistrar = i
       }
       let parsed: BrowserPasswordSavePromptResponse
       if (action === 'save') {
-        if (expectedMode !== 'save' && expectedMode !== 'update') {
+        if (expectedMode === 'save') {
+          if (expectedEntryId !== null) {
+            return { ok: false, reason: 'failed' }
+          }
+          parsed = {
+            promptId,
+            action,
+            expectedMode,
+            expectedEntryId: null,
+            ...(typeof username === 'string' ? { username } : {})
+          }
+        } else if (expectedMode === 'update') {
+          if (typeof expectedEntryId !== 'string' || expectedEntryId.length === 0) {
+            return { ok: false, reason: 'failed' }
+          }
+          parsed = {
+            promptId,
+            action,
+            expectedMode,
+            expectedEntryId,
+            ...(typeof username === 'string' ? { username } : {})
+          }
+        } else {
           return { ok: false, reason: 'failed' }
-        }
-        parsed = {
-          promptId,
-          action,
-          expectedMode,
-          ...(typeof username === 'string' ? { username } : {})
         }
       } else {
         parsed = { promptId, action }

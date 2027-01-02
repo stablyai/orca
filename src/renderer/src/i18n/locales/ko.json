@@ -26886,7 +26886,8 @@
         "update": "업데이트",
         "save": "저장",
         "saveChip": "비밀번호 저장",
-        "updateChip": "비밀번호 업데이트"
+        "updateChip": "비밀번호 업데이트",
+        "targetChanged": "이 사이트에 저장된 로그인 정보가 변경되었습니다. 이 항목을 업데이트하려면 확인하세요."
       },
       "fill": {
         "noUsername": "(사용자 이름 없음)",

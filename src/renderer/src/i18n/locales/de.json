@@ -803,7 +803,8 @@
         "update": "Aktualisieren",
         "save": "Speichern",
         "saveChip": "Passwort speichern",
-        "updateChip": "Passwort aktualisieren"
+        "updateChip": "Passwort aktualisieren",
+        "targetChanged": "Gespeicherte Anmeldedaten für diese Website wurden geändert. Bestätige, um diesen Eintrag zu aktualisieren."
       },
       "fill": {
         "noUsername": "(kein Benutzername)",

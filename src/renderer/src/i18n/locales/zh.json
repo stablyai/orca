@@ -26603,7 +26603,8 @@
         "update": "更新",
         "save": "保存",
         "saveChip": "保存密码",
-        "updateChip": "更新密码"
+        "updateChip": "更新密码",
+        "targetChanged": "此网站保存的登录信息已更改。请确认以更新此条目。"
       },
       "fill": {
         "noUsername": "（无用户名）",

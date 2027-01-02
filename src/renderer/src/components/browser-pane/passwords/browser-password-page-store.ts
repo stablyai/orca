@@ -6,8 +6,6 @@ import type {
 
 type PageState = {
   savePrompt: BrowserPasswordSavePrompt | null
-  /** `performance.now()` when an already-open save prompt was refreshed by a vault change. */
-  savePromptRefreshedAt: number
   focusedField: BrowserPasswordFieldFocusEvent | null
   /** `performance.now()` when the focused field's list was first offered. */
   focusedFieldShownAt: number
@@ -15,7 +13,6 @@ type PageState = {
 
 const EMPTY_PAGE_STATE: PageState = {
   savePrompt: null,
-  savePromptRefreshedAt: 0,
   focusedField: null,
   focusedFieldShownAt: 0
 }
@@ -44,16 +41,12 @@ function install(): void {
   installed = true
   const api = window.api.browserPasswords
   api.onSavePrompt((prompt) => {
-    const refreshed = pages.get(prompt.browserPageId)?.savePrompt?.promptId === prompt.promptId
-    update(prompt.browserPageId, {
-      savePrompt: prompt,
-      savePromptRefreshedAt: refreshed ? performance.now() : 0
-    })
+    update(prompt.browserPageId, { savePrompt: prompt })
   })
   api.onSavePromptClosed(({ promptId }) => {
     for (const [browserPageId, state] of pages) {
       if (state.savePrompt?.promptId === promptId) {
-        update(browserPageId, { savePrompt: null, savePromptRefreshedAt: 0 })
+        update(browserPageId, { savePrompt: null })
       }
     }
   })
@@ -92,11 +85,11 @@ export function clearBrowserPasswordSavePrompt(browserPageId: string, promptId?:
   if (promptId && pages.get(browserPageId)?.savePrompt?.promptId !== promptId) {
     return
   }
-  update(browserPageId, { savePrompt: null, savePromptRefreshedAt: 0 })
+  update(browserPageId, { savePrompt: null })
 }
 
 // Chrome ignores clicks on its fill popup for this long after it appears, against clickjacking.
-const FILL_CLICK_GUARD_MS = 500
+export const FILL_CLICK_GUARD_MS = 500
 
 export function isBrowserPasswordFillClickAllowed(shownAt: number): boolean {
   return performance.now() - shownAt >= FILL_CLICK_GUARD_MS
