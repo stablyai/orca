@@ -114,3 +114,25 @@ it('moves nothing when main refuses a change to its own order', async () => {
   expect(apply).toHaveBeenCalledOnce()
   expect(order()).toEqual(['a', 'b', 'studio', 'laptop'])
 })
+
+it("tells main a reopened tab's place and pin, which the window drew first", async () => {
+  const { order, store } = await floatingPanel(['a'])
+  const tab = store.getState().createTab(FLOATING, 'g', undefined, { drawLocally: true })
+  store.getState().pinTab(tab.id, { layoutOwnerHandled: true })
+  expect(order()).toEqual([tab.id, 'a', 'studio', 'laptop'])
+  store.getState().closeTab(tab.id)
+  expect(order()).toEqual(['a', 'studio', 'laptop'])
+  apply.mockClear()
+  const closed = store.getState().recentlyClosedTabKindsByWorktree[FLOATING]![0]!
+  expect(store.getState().reopenClosedTerminalTab(FLOATING, closed.order)).toBe(true)
+  const reopened = order()[0]
+  expect(order()).toEqual([reopened, 'a', 'studio', 'laptop'])
+  expect(apply.mock.calls.map((call) => call[2])).toContainEqual({
+    type: 'moveTab',
+    tabId: reopened,
+    toGroupId: 'g',
+    index: 0,
+    afterTabId: null,
+    isPinned: true
+  })
+})

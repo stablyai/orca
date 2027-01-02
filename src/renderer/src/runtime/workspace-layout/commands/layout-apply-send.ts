@@ -210,11 +210,13 @@ export type LayoutApplyHandlers = {
 }
 
 /** Null for a change only this window draws: to a paired computer's floating chat, or a move that
- *  passes only such chats. Any other move beside one is placed among main's own tabs. */
+ *  passes only such chats. Any other move beside one is placed among main's own tabs. A move already
+ *  drawn always goes: the drawn order cannot tell what main still has to change. */
 function localMainCommand(
   state: Parameters<typeof sendLayoutApply>[0],
   worktreeId: string,
-  command: WindowLayoutCommand
+  command: WindowLayoutCommand,
+  drawn?: true
 ): WindowLayoutCommand | null {
   const paired = pairedFloatingChatIds(state, worktreeId)
   const tabId =
@@ -232,7 +234,8 @@ function localMainCommand(
   }
   const serverTabId = (id: string) => (paired.has(id) ? null : id)
   const move = serverMove(command, command.tabId, { serverTabId }, order)
-  return own[move.index] === command.tabId ? null : move
+  const passesOnlyPaired = own[move.index] === command.tabId && command.isPinned === undefined
+  return passesOnlyPaired && !drawn ? null : move
 }
 
 /** Main applies first; apply shows its result after the matching frame. Only possible paired-server ownership permits asToday (#18202); other refusals/thrown calls log and retain main’s drawing because window saves no longer persist changes. Frame-drawn paired workspaces route SERVER_ROUTED_LAYOUT_COMMANDS to their own main; other cases return false for existing caller behavior. */
@@ -248,7 +251,9 @@ export function sendLayoutApply(
   const server = environmentId
     ? serverLayoutApplyFor(environmentId, worktreeId, command, state)
     : null
-  const sent = environmentId ? server?.command : localMainCommand(state, worktreeId, command)
+  const sent = environmentId
+    ? server?.command
+    : localMainCommand(state, worktreeId, command, handlers.drawn)
   if (!sent) {
     return false
   }
