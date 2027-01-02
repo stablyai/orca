@@ -38383,7 +38383,18 @@
     "notLinked": "這個 {{review}} 未連結至這個工作區。",
     "openedAt": "建立於 {{date}}",
     "refreshing": "重新整理中…",
-    "searchLabels": "搜尋標籤"
+    "searchLabels": "搜尋標籤",
+    "couldNotLoadReviewers": "無法載入審查人",
+    "couldNotUpdateReviewers": "無法更新審查人",
+    "editReviewers": "編輯審查人",
+    "noReviewers": "沒有審查人",
+    "reviewRequested": "已請求 {{login}} 審查",
+    "reviewerApproved": "{{login}} 已核准",
+    "reviewerAskedChanges": "{{login}} 已要求變更",
+    "reviewerCommented": "{{login}} 已留言",
+    "reviewerDismissed": "{{login}} 的審查已撤銷",
+    "searchReviewers": "搜尋審查人",
+    "someReviewersNotListed": "部分審查人未列出"
   },
   "announcements": {
     "dismiss": "關閉",

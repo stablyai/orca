@@ -38355,7 +38355,18 @@
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
     "refreshing": "更新中…",
-    "searchLabels": "ラベルを検索"
+    "searchLabels": "ラベルを検索",
+    "couldNotLoadReviewers": "レビュアーを読み込めませんでした",
+    "couldNotUpdateReviewers": "レビュアーを更新できませんでした",
+    "editReviewers": "レビュアーを編集",
+    "noReviewers": "レビュアーはいません",
+    "reviewRequested": "{{login}} にレビューを依頼済み",
+    "reviewerApproved": "{{login}} が承認しました",
+    "reviewerAskedChanges": "{{login}} が変更を依頼しました",
+    "reviewerCommented": "{{login}} がコメントしました",
+    "reviewerDismissed": "{{login}} のレビューは取り消されました",
+    "searchReviewers": "レビュアーを検索",
+    "someReviewersNotListed": "一部のレビュアーは表示されていません"
   },
   "announcements": {
     "dismiss": "閉じる",
