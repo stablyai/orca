@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useOptimistic } from 'react'
+import type { Bot } from '#shared/bot-types'
 import { usePublishedPendingBots } from '../needs-you/bot-needs-you-published'
 import { useShallow } from '@/store/shallow'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -13,7 +14,7 @@ import { folderLayoutHere, withoutFoldersElsewhere } from '../folders/bot-folder
 import type { BotAskPanes } from '../folders/bot-folder-attention'
 import { arrangeFolders } from '../folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
-import { arrangePins, canPin, useBotPins } from './ordering/bot-pins'
+import { arrangePins, canPin, isSidebarBotHidden, useBotPins } from './ordering/bot-pins'
 import { botSidebarEntryKey, poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import {
   botPreviewSignal,
@@ -77,6 +78,18 @@ export function useBotSidebarList(
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
+  // Restore is available even when a second filter, like Hide sleeping bots, also applies.
+  const hiddenBots = useMemo(() => {
+    const bots = new Map<string, Bot>()
+    if (pins.hidden?.length) {
+      for (const entry of savedEntries) {
+        if (entry.kind === 'bot' && isSidebarBotHidden(entry.id, pins)) {
+          bots.set(entry.id, entry.bot)
+        }
+      }
+    }
+    return bots
+  }, [pins, savedEntries])
   const pinKeys = askSet(pins.keys)
   const permissions = new Map<string, readonly (string | null)[]>()
   const asleepIds = new Set<string>()
@@ -123,13 +136,25 @@ export function useBotSidebarList(
     (ids: readonly string[]) => setPreview({ ids, sortBy }),
     [setPreview, sortBy]
   )
+  const { visible, hidden } = useMemo(() => {
+    const hidden: BotSidebarSelectionEntry[] = []
+    if (!hiddenBots.size) {
+      return { visible: sorted, hidden }
+    }
+    const visible: BotSidebarSelectionEntry[] = []
+    for (const entry of sorted) {
+      const destination = hiddenBots.has(entry.id) ? hidden : visible
+      destination.push(entry)
+    }
+    return { visible, hidden }
+  }, [sorted, hiddenBots])
   const arranged = useMemo(() => {
     if (!preview || preview.sortBy !== sortBy) {
-      return sorted
+      return visible
     }
     const rank = new Map(preview.ids.map((id, index) => [id, index]))
-    return sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
-  }, [preview, sorted, sortBy])
+    return visible.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
+  }, [preview, visible, sortBy])
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
@@ -152,6 +177,10 @@ export function useBotSidebarList(
   return {
     homeWorkers,
     arranged: all,
+    hiddenBots,
+    hidden,
+    snapshotEntries: hidden.length && !manual ? sorted : undefined,
+    searchable: useMemo(() => (hidden.length ? [...all, ...hidden] : all), [all, hidden]),
     showOrder,
     layout: shownLayout,
     sharedLayout,
@@ -166,6 +195,7 @@ export function useBotSidebarList(
     canPin: foldersEnabled && canPin(),
     manual,
     facts,
+    summaryFacts: hidden.length ? sorted.flatMap((entry) => factById.get(entry.id) ?? []) : facts,
     elsewhere: new Map(savedEntries.map(({ id }, i) => [id, homeWorkers[i]!.elsewhere])),
     permissions: useShallow((asks: BotAskPanes) => asks)(permissions),
     savedIds
