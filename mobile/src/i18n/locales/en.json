@@ -7106,7 +7106,8 @@
         "issueClosed": "When an issue is closed",
         "deployFinished": "When a deployment finishes",
         "securityAlert": "On a security alert",
-        "workflowFinished": "When a workflow run finishes"
+        "workflowFinished": "When a workflow run finishes",
+        "releasePublished": "When a release is published"
       },
       "linear": {
         "assigned": "When assigned in Linear",

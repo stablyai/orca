@@ -70,6 +70,7 @@ export async function botAutomationCreateRules(
           github2: true,
           workflows: true,
           ciFinished: true,
+          releases: true,
           except: true,
           project: true
         },

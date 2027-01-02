@@ -24191,7 +24191,8 @@
             "issue_closed": "이슈 닫힘",
             "deploy_finished": "배포 완료",
             "security_alert": "보안 경고",
-            "workflow_finished": "워크플로 실행 완료"
+            "workflow_finished": "워크플로 실행 완료",
+            "release_published": "릴리스 게시됨"
           },
           "slack": {
             "mentioned": "멘션",
@@ -33927,6 +33928,7 @@
           "prReview": "PR 리뷰",
           "prUpdate": "PR 업데이트",
           "securityAlert": "보안 경고",
+          "release": "릴리스",
           "slackReaction": "Slack 리액션",
           "slackReply": "Slack 답글",
           "webhook": "웹훅"
@@ -34490,6 +34492,7 @@
         "githubDeployFinished": "배포가 끝날 때",
         "githubSecurityAlert": "보안 알림이 올 때",
         "githubWorkflowFinished": "워크플로 실행이 끝날 때",
+        "githubReleasePublished": "릴리스가 게시될 때",
         "linearAssigned": "Linear에서 할당될 때",
         "linearMentioned": "Linear에서 멘션될 때",
         "linearIssueCreated": "Linear 이슈가 생성될 때",

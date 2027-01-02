@@ -30,6 +30,7 @@ export class ConnectorCloudLink {
       github2: takes('triggers.github2'),
       workflows: takes('triggers.workflows'),
       ciFinished: takes('triggers.ci_finished'),
+      releases: takes('triggers.releases'),
       except: takes('triggers.except'),
       project: takes('triggers.project'),
       teams: cloud?.cloudFeatures()?.has(CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE) ?? false

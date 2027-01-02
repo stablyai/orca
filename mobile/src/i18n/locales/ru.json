@@ -9977,7 +9977,8 @@
         "issueClosed": "Когда задача закрыта",
         "deployFinished": "Когда завершён деплой",
         "securityAlert": "При оповещении безопасности",
-        "workflowFinished": "Когда завершён запуск workflow"
+        "workflowFinished": "Когда завершён запуск workflow",
+        "releasePublished": "Когда опубликован релиз"
       },
       "linear": {
         "assigned": "Когда назначен в Linear",

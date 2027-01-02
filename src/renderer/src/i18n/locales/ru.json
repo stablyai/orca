@@ -26340,7 +26340,8 @@
             "issue_closed": "Задача закрыта",
             "deploy_finished": "Развёртывание завершено",
             "security_alert": "Оповещение о безопасности",
-            "workflow_finished": "Запуск рабочего процесса завершён"
+            "workflow_finished": "Запуск рабочего процесса завершён",
+            "release_published": "Релиз опубликован"
           },
           "slack": {
             "mentioned": "Упоминание",
@@ -34503,6 +34504,7 @@
           "prReview": "проверка PR",
           "prUpdate": "обновление PR",
           "securityAlert": "предупреждение безопасности",
+          "release": "релиз",
           "slackReaction": "реакция в Slack",
           "slackReply": "ответ в Slack",
           "webhook": "вебхук"
@@ -34871,6 +34873,7 @@
         "githubDeployFinished": "Когда деплой завершён",
         "githubSecurityAlert": "При оповещении безопасности",
         "githubWorkflowFinished": "Когда завершается запуск workflow",
+        "githubReleasePublished": "Когда опубликован релиз",
         "linearAssigned": "Когда вас назначают в Linear",
         "linearMentioned": "Когда вас упоминают в Linear",
         "linearIssueCreated": "Когда создана задача Linear",

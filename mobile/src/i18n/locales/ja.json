@@ -9401,7 +9401,8 @@
         "issueClosed": "Issue がクローズされたとき",
         "deployFinished": "デプロイが完了したとき",
         "securityAlert": "セキュリティアラート発生時",
-        "workflowFinished": "ワークフローの実行が完了したとき"
+        "workflowFinished": "ワークフローの実行が完了したとき",
+        "releasePublished": "リリースが公開されたとき"
       },
       "linear": {
         "assigned": "Linear でアサインされたとき",

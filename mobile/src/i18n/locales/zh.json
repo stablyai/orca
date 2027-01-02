@@ -10215,7 +10215,8 @@
         "issueClosed": "议题关闭时",
         "deployFinished": "部署完成时",
         "securityAlert": "出现安全警报时",
-        "workflowFinished": "工作流运行完成时"
+        "workflowFinished": "工作流运行完成时",
+        "releasePublished": "发布新版本时"
       },
       "linear": {
         "assigned": "在 Linear 中被分配时",

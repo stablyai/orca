@@ -26736,7 +26736,8 @@
             "issue_closed": "Issue fechada",
             "deploy_finished": "Deploy concluído",
             "security_alert": "Alerta de segurança",
-            "workflow_finished": "Execução do workflow concluída"
+            "workflow_finished": "Execução do workflow concluída",
+            "release_published": "Versão publicada"
           },
           "slack": {
             "mentioned": "Menção",
@@ -34234,6 +34235,7 @@
           "prReview": "revisão de PR",
           "prUpdate": "atualização de PR",
           "securityAlert": "alerta de segurança",
+          "release": "versão",
           "slackReaction": "reação no Slack",
           "slackReply": "resposta no Slack",
           "webhook": "webhook"
@@ -34621,6 +34623,7 @@
         "githubDeployFinished": "Quando uma implantação terminar",
         "githubSecurityAlert": "Em um alerta de segurança",
         "githubWorkflowFinished": "Quando uma execução de workflow terminar",
+        "githubReleasePublished": "Quando uma versão for publicada",
         "linearAssigned": "Quando atribuído no Linear",
         "linearMentioned": "Quando mencionado no Linear",
         "linearIssueCreated": "Quando uma issue do Linear for criada",
