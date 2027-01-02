@@ -432,3 +432,30 @@ it('keeps native turns of a chat imported before image-only prompts were read', 
   ])
   expect(await nativeToolCalls()).toEqual(['edit_file'])
 })
+
+it('keeps native turns of a chat saved without its image when another prompt does not match', async () => {
+  const sessionId = 'session-102922-without-image-and-missed-prompt'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedTurn(live, sessionId, 1, 'Inspect the layout', 'Layout looks clean.', 'read_file')
+  await seedTurn(live, sessionId, 2, 'Original request', 'Done.', 'edit_file')
+  await seedTurn(live, sessionId, 3, 'Apply the patch', 'Patch applied.', 'edit_file')
+  await seedTurn(live, sessionId, 4, 'Verify the patch', 'Patch looks good.', 'read_file')
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    userLine(0, 'Inspect the layout'),
+    replyLine(1, 'Layout looks clean.'),
+    imageOnlyUserLine(2, join(harness.root, 'shot.jpg')),
+    replyLine(3, 'Reviewed screenshot.'),
+    userLine(4, '[Orca: xOriginal request'),
+    replyLine(5, 'Done.'),
+    userLine(6, 'Apply the patch'),
+    replyLine(7, 'Patch applied.'),
+    userLine(8, 'Verify the patch'),
+    replyLine(9, 'Patch looks good.')
+  ])
+  const reopened = await harness.openAtRest()
+  expect(reopened.journal.cursor()).toEqual(cursorBefore)
+})

@@ -24,6 +24,7 @@ import {
 } from './antigravity-transcript-source-discovery'
 import { planNormalizedAntigravityUserSteps } from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
+import { antigravityRewindIsConfirmed } from './antigravity-transcript-turn-matching'
 import { foldImageOnlyTranscriptTurns } from './antigravity-transcript-turn-overlay'
 import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 
@@ -218,7 +219,12 @@ async function runReconcile(
           const folded = matchAntigravityTranscript(baseline.journalTurns, foldedTurns)
           const unmatched = (match: typeof matched) =>
             match.journalTurns.length - match.matchedPrefix
-          if (unmatched(folded) < unmatched(matched)) {
+          const gain = unmatched(matched) - unmatched(folded)
+          if (
+            gain > 0 ||
+            (gain === 0 &&
+              !antigravityRewindIsConfirmed(folded.journalTurns, foldedTurns, folded.matchedPrefix))
+          ) {
             transcriptTurns = foldedTurns
             matched = folded
           }
