@@ -1,6 +1,5 @@
-import { evenSplitRatio } from '../tab-groups/tab-group-balance'
+import { evenSplitRatio, isEvenSplit } from '../tab-groups/tab-group-balance'
 import type { TabGroupLayoutNode } from '../tab-groups/tab-types'
-import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
 import type { LayoutTab, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import type {
   LayoutCommand,
@@ -121,7 +120,5 @@ export function visibleGroupTree(
     )!
   }
   // An even split stays even among the groups this client draws.
-  return Math.abs((node.ratio ?? 0.5) - evenSplitRatio(node)) <= SPLIT_RATIO_TOLERANCE
-    ? { ...shown, ratio: evenSplitRatio(shown) }
-    : shown
+  return isEvenSplit(node) ? { ...shown, ratio: evenSplitRatio(shown) } : shown
 }

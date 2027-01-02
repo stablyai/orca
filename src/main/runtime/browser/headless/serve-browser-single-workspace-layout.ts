@@ -118,6 +118,7 @@ export function applySingleWorkspaceBrowserLayout(
   worktreeId: string,
   command: LayoutCommand,
   now: number,
+  equalizeGroupSplits: boolean,
   customizeFacts?: (facts: LoadedWorkspaceLayout['facts']) => LoadedWorkspaceLayout['facts'],
   updateBrowserPages?: (
     pages: WorkspaceSessionState['browserPagesByWorkspace']
@@ -131,7 +132,8 @@ export function applySingleWorkspaceBrowserLayout(
     const applied = applyLayoutCommand(loaded.layout, command, {
       mintId: randomUUID,
       mintLeafId: randomUUID,
-      now: () => now
+      now: () => now,
+      equalizeGroupSplits
     })
     if (!applied.ok) {
       return null
@@ -151,7 +153,8 @@ export function applySingleWorkspaceBrowserLayout(
   const applied = applyLayoutCommand(loaded.layout, command, {
     mintId: randomUUID,
     mintLeafId: randomUUID,
-    now: () => now
+    now: () => now,
+    equalizeGroupSplits
   })
   if (!applied.ok) {
     return null

@@ -1,5 +1,6 @@
 import type { AppState } from '../../types'
 import type { RecordDraft } from '../../record-transitions/keyed-record-transitions'
+import { balanceChangedGroupRuns } from '#shared/workspace-layout/tab-groups/tab-group-balance'
 import { collapseWorktreeGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 
 export type GroupLayoutDrafts = {
@@ -24,6 +25,7 @@ export function collapseEmptiedKeptGroups(
         group.tabOrder.length === 0 &&
         (before.find((prior) => prior.id === group.id)?.tabOrder.length ?? 0) > 0
     )
+    const layoutBefore = drafts.layout.get(worktreeId)
     for (const group of emptied) {
       const layout = drafts.layout.get(worktreeId)
       if (groups.length <= 1 || !layout) {
@@ -36,7 +38,7 @@ export function collapseEmptiedKeptGroups(
         activeGroupId,
         group.id,
         groups[0]?.id ?? null,
-        equalize
+        false
       )
       if (collapsed.layout) {
         drafts.layout.set(worktreeId, collapsed.layout)
@@ -46,6 +48,11 @@ export function collapseEmptiedKeptGroups(
       if (collapsed.activeGroupId !== undefined) {
         drafts.activeGroups.set(worktreeId, collapsed.activeGroupId)
       }
+    }
+    const collapsedLayout = drafts.layout.get(worktreeId)
+    if (equalize && collapsedLayout) {
+      // Once, after every removal: a passing merge must not reset a row that ends up unchanged.
+      drafts.layout.set(worktreeId, balanceChangedGroupRuns(layoutBefore, collapsedLayout))
     }
     // An absent entry is written even when empty, as the record spread this replaces did.
     if (stored === undefined || groups !== stored) {

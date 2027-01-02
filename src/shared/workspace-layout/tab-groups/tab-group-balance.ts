@@ -1,3 +1,4 @@
+import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
 import type { TabGroupLayoutNode } from './tab-types'
 
 type Split = Extract<TabGroupLayoutNode, { type: 'split' }>
@@ -41,6 +42,20 @@ export function evenSplitRatio(split: Split): number {
   const first = slotNodes(split.first, split.direction).length
   const second = slotNodes(split.second, split.direction).length
   return Math.round((first / (first + second)) * 1000) / 1000
+}
+
+export function isEvenSplit(split: Split): boolean {
+  return Math.abs((split.ratio ?? 0.5) - evenSplitRatio(split)) <= SPLIT_RATIO_TOLERANCE
+}
+
+/** A ratio dragged onto the even one, moved just past it so a client hiding groups keeps the drag. */
+export function draggedSplitRatio(split: Split, ratio: number): number {
+  if (!isEvenSplit({ ...split, ratio })) {
+    return ratio
+  }
+  const even = evenSplitRatio(split)
+  const step = SPLIT_RATIO_TOLERANCE + 0.001
+  return ratio < even ? even - step : even + step
 }
 
 /** Gives equal shares in each row or column that gained, lost or reordered groups; others keep their sizes. */

@@ -33,7 +33,8 @@ export function findSavedBrowserPage(
 export function withOpenedServeBrowserTab(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
-  page: ServeBrowserPageState & { profileId?: string; groupId?: string }
+  page: ServeBrowserPageState & { profileId?: string; groupId?: string },
+  equalizeGroupSplits: boolean
 ): WorkspaceSessionState | null {
   if (findSavedBrowserPage(session, page.worktreeId, page.pageId)) {
     return null
@@ -53,6 +54,7 @@ export function withOpenedServeBrowserTab(
       ...(page.groupId ? { groupId: page.groupId } : {})
     },
     now,
+    equalizeGroupSplits,
     (facts) => ({
       ...facts,
       browserTabs: {
@@ -253,6 +255,8 @@ export function withServeBrowserTabProfile(
     page.worktreeId,
     command,
     Date.now(),
+    // A profile change moves no group.
+    false,
     undefined,
     undefined,
     { browserTabsOnly: true }
@@ -264,7 +268,8 @@ export function withClosedServeBrowserTab(
   hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   worktreeId: string,
-  pageId: string
+  pageId: string,
+  equalizeGroupSplits: boolean
 ): WorkspaceSessionState | null {
   const saved = findSavedBrowserPage(session, worktreeId, pageId)
   if (!saved) {
@@ -282,6 +287,7 @@ export function withClosedServeBrowserTab(
       force: true
     },
     Date.now(),
+    equalizeGroupSplits,
     undefined,
     (pages) => {
       if (!pages || !Object.hasOwn(pages, saved.tabId)) {

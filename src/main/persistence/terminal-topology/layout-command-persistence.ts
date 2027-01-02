@@ -112,7 +112,7 @@ export class LayoutCommandPersistence {
     const context = this.topology()
     const live = {
       leadChatOf: this.leadChatOf,
-      equalizeGroupSplits: this.runtime.state.settings.terminalEqualizeSplits !== false,
+      equalizeGroupSplits: this.equalizeGroupSplits(),
       ...run.live,
       visibility: run.visibility
     }
@@ -253,7 +253,7 @@ export class LayoutCommandPersistence {
         this.runtime.ptyBindingGenerations,
         hostIds,
         (hostId) => this.sessions.getWorkspaceSession(hostId),
-        applyChatTabBatch(resolved, this.topology())
+        applyChatTabBatch(resolved, this.topology(), this.equalizeGroupSplits())
       ),
       { batchable: true }
     )
@@ -278,6 +278,7 @@ export class LayoutCommandPersistence {
           },
           { hostId: to, session: commit.getSession(to), views: heldLayouts.of(to) },
           command,
+          this.equalizeGroupSplits(),
           run?.visibility
         )
         if (!moved.sessions) {
@@ -315,6 +316,10 @@ export class LayoutCommandPersistence {
     return this.writes.runDurableMutation(
       repairDuplicatePtyPanesMutation(this.topology(), transfer)
     )
+  }
+
+  private equalizeGroupSplits(): boolean {
+    return this.runtime.state.settings.terminalEqualizeSplits !== false
   }
 
   private topology(): TerminalTopologyCommitContext {
