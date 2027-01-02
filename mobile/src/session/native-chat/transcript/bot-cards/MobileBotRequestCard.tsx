@@ -82,16 +82,19 @@ function useRequestReading(
     if (ended || !messageId || !client) {
       return
     }
-    let latest: symbol | undefined
+    let current = true
+    let issued = 0
+    let lastApplied = 0
     const read = (): void => {
-      const version = Symbol()
-      latest = version
+      const readId = issued + 1
+      issued = readId
       void botRequestOutcomeRead
         .request(client, onClient ? { messageId, onClient } : { messageId })
         .then((response) => {
           const result = botRequestOutcomeRead.interpret(response)
-          if (version === latest) {
-            // A discarded read must not hide an answer the card never displays.
+          // A later read can fail. Only a newer result already on screen supersedes this one.
+          if (current && readId > lastApplied) {
+            lastApplied = readId
             foldMobileBotRequestMail(result.mailIds ?? [])
             setReading({
               outcome: result.outcome,
@@ -108,7 +111,7 @@ function useRequestReading(
     if (!onClient && !handoffBot) {
       read()
       return () => {
-        latest = undefined
+        current = false
       }
     }
     // A paired answer comes back as peer mail. Local progress changes only the handoff card.
@@ -128,7 +131,7 @@ function useRequestReading(
       }
     })
     return () => {
-      latest = undefined
+      current = false
       stop()
     }
   }, [client, messageId, rereadKey, settled, sentAt, onClient, handoffBot])

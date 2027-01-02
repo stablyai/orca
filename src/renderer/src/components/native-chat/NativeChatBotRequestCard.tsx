@@ -76,14 +76,17 @@ function useOutcome(
     if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
-    let latest: symbol | undefined
+    let current = true
+    let issued = 0
+    let lastApplied = 0
     const read = (): void => {
-      const version = Symbol()
-      latest = version
+      const readId = issued + 1
+      issued = readId
       void callBotRpc({ hostId }, 'bots.request.outcome', { messageId })
         .then((result) => {
-          if (version === latest) {
-            // A discarded read must not hide an answer the card never displays.
+          // A later read can fail. Only a newer result already on screen supersedes this one.
+          if (current && readId > lastApplied) {
+            lastApplied = readId
             foldBotRequestMail(result.mailIds ?? [])
             lastReadings.set(readingKey, result)
             setReading(result)
@@ -98,7 +101,7 @@ function useOutcome(
         : undefined
     read()
     return () => {
-      latest = undefined
+      current = false
       stop?.()
     }
   }, [
