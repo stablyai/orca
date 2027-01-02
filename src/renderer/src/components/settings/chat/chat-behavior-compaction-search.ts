@@ -5,7 +5,6 @@ export function getChatBehaviorCompactionEntries() {
   return {
     idleCompaction: {
       targetSectionId: 'chat-idle-compaction',
-      setting: 'nativeChatIdleCompaction' as const,
       title: translate(
         'components.settings.nativeChat.idleCompactionTitle',
         'Compact idle Claude chats'
@@ -22,7 +21,6 @@ export function getChatBehaviorCompactionEntries() {
     },
     backgroundCompaction: {
       targetSectionId: 'chat-background-compaction',
-      setting: 'nativeChatBackgroundCompaction' as const,
       title: translate(
         'components.settings.nativeChat.backgroundCompactionTitle',
         'Background compaction'

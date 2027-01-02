@@ -899,8 +899,8 @@
         "antigravityEnterprise": "Antigravity nomme les chats à partir du premier message en utilisant votre quota Gemini Enterprise.",
         "antigravityApiKey": "Antigravity nomme les chats à partir du premier message, avec facturation sur votre clé API Gemini.",
         "antigravityAgentPlatform": "Antigravity nomme les chats à partir du premier message, avec facturation sur votre projet Google Cloud.",
-        "antigravityGoogle": "Antigravity nomme les chats à partir du premier message en utilisant le quota Antigravity de votre compte Google.",
-        "antigravityHostAccount": "Antigravity nomme les chats à partir du premier message avec son compte <host>sur</host>"
+        "antigravityHostAccount": "Antigravity nomme les chats à partir du premier message avec son compte <host>sur</host>",
+        "antigravityGoogle": "Antigravity nomme les chats à partir du premier message en utilisant le quota Antigravity de votre compte Google."
       },
       "providers": {
         "title": "Fournisseurs",
@@ -918,9 +918,9 @@
         "cliDescription": "Les nouveaux agents s’ouvrent dans la CLI par défaut.",
         "turnOn": "Activer",
         "turnOff": "Désactiver",
-        "toggle": "Utiliser l’interface de chat par défaut",
         "hostChatDescription": "Les nouveaux agents s’ouvrent en chat lorsqu’ils sont lancés <host>par</host>",
-        "hostCliDescription": "Les nouveaux agents s’ouvrent dans la CLI lorsqu’ils sont lancés <host>par</host>"
+        "hostCliDescription": "Les nouveaux agents s’ouvrent dans la CLI lorsqu’ils sont lancés <host>par</host>",
+        "toggle": "Utiliser l’interface de chat par défaut"
       },
       "customAcp": {
         "addButton": "Ajouter un agent",
@@ -1039,6 +1039,10 @@
         "updatedToast": "{{name}} mis à jour vers v{{version}}.",
         "updateFailed": "Impossible de mettre à jour {{name}}."
       },
+      "thisComputer": {
+        "title": "Réglages de cet ordinateur",
+        "description": "Polices, envoi, voix et plus."
+      },
       "customCli": {
         "hookHintOsc": "Émettez OSC 7501 avec app={{id}} pour signaler l’état actif/inactif en direct à Orca.",
         "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } vers http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH avec l’en-tête X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
@@ -1091,10 +1095,6 @@
         "searchCustom": "personnalisé",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
-      },
-      "thisComputer": {
-        "title": "Réglages de cet ordinateur",
-        "description": "Polices, envoi, voix et plus."
       }
     },
     "terminal": {
@@ -26583,10 +26583,10 @@
         "promptHistoryTitle": "Historique des prompts",
         "promptHistoryCopy": "Conserve sur cet appareil vos 50 derniers prompts de nouveaux chats. La désactivation les supprime.",
         "promptHistorySearchRecent": "prompts récents",
-        "promptHistorySearchPrivacy": "confidentialité",
         "promptSuggestionsFallbackHostCopy": "Prédire le prochain prompt pour Antigravity, OpenCode, Grok et les autres chats ACP. Nécessite « Prompts suggérés », à régler dans Orca <host>sur</host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} est désactivé <host>sur</host>. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
-        "resumeHostCopy": "Reprenez les chats interrompus au redémarrage d’Orca. Après un redémarrage du serveur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer."
+        "resumeHostCopy": "Reprenez les chats interrompus au redémarrage d’Orca. Après un redémarrage du serveur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer.",
+        "promptHistorySearchPrivacy": "confidentialité"
       },
       "voice": {
         "setupFailed": "Impossible de configurer la dictée.",
@@ -27168,8 +27168,8 @@
         "updateHostToChange": "Mettez à jour Orca sur {{host}} pour y modifier ce paramètre.",
         "updateFailed": "Impossible de mettre à jour le paramètre sur {{host}}.",
         "thisComputer": "Cet ordinateur",
-        "aRemoteServer": "un serveur distant",
-        "updateOrcaToChange": "Pour modifier ce paramètre, mettez à jour Orca <host>sur</host>"
+        "updateOrcaToChange": "Pour modifier ce paramètre, mettez à jour Orca <host>sur</host>",
+        "aRemoteServer": "un serveur distant"
       },
       "git": {
         "branchPrefixHostGitUsername": "Nom d'utilisateur Git sur {{host}}"

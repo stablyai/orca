@@ -299,23 +299,10 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'customCliAgents'
 ]
 
-/** Host settings that travel by settings.mutateAgentLaunch instead of settings.update. */
-const AGENT_LAUNCH_HOST_SETTINGS: readonly (keyof GlobalSettings)[] = [
-  'agentPermissionDefault',
-  'agentPermissionOverrides'
-]
-
-/** The desktop pushes these to its WSL hosts (pushWslOrcadHostChatAutoName), so there they follow this computer. */
-const PUSHED_TO_WSL_HOSTS: readonly (keyof GlobalSettings)[] = [
-  'nativeChatAutoName',
-  'antigravityChatNaming'
-]
-
-/** `host` for every setting declared above. Other host settings still on their own transports (agent
- *  defaults, notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
-export function settingScope(key: keyof GlobalSettings, onWslHost = false): SettingScope {
-  const hostOwned = key in HostOwnedSettingsSchema.shape || AGENT_LAUNCH_HOST_SETTINGS.includes(key)
-  return hostOwned && !(onWslHost && PUSHED_TO_WSL_HOSTS.includes(key)) ? 'host' : 'this-computer'
+/** `host` for every setting declared above. Host settings still on their own transports (agent launch,
+ *  notifications, workspace cleanup) are not declared yet, so only label a row whose setting you checked. */
+export function settingScope(key: keyof GlobalSettings): SettingScope {
+  return key in HostOwnedSettingsSchema.shape ? 'host' : 'this-computer'
 }
 
 /** Whether the host that sent `settings` accepts a write to `key` (settings.update is strict). */

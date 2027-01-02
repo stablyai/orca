@@ -1446,8 +1446,8 @@
         "configuredCliAgent": "Yapılandırılmış CLI ajanını kullan ({{agent}})",
         "configuredCliAgentUnknown": "Yapılandırılmış CLI ajanını kullan",
         "clearCliArguments": "Her sohbetin kendi ajanını kullanmak için CLI bağımsız değişkenlerini temizleyin.",
-        "cliArgumentsPlaceholder": "Adlandırma için yapılandırılan CLI ajanına iletilecek isteğe bağlı bağımsız değişkenler",
-        "antigravityHostAccount": "Antigravity sohbetleri ilk mesaja göre adlandırır. Kullandığı hesap: <host></host>"
+        "antigravityHostAccount": "Antigravity sohbetleri ilk mesaja göre adlandırır. Kullandığı hesap: <host></host>",
+        "cliArgumentsPlaceholder": "Adlandırma için yapılandırılan CLI ajanına iletilecek isteğe bağlı bağımsız değişkenler"
       },
       "providers": {
         "title": "Sağlayıcılar",
@@ -1465,9 +1465,9 @@
         "cliDescription": "Yeni ajanlar varsayılan olarak CLI'da açılır.",
         "turnOn": "Aç",
         "turnOff": "Kapat",
-        "toggle": "Varsayılan olarak sohbet arayüzünü kullan",
         "hostChatDescription": "Yeni ajanlar sohbette açılır. Başlatan: <host></host>",
-        "hostCliDescription": "Yeni ajanlar CLI'da açılır. Başlatan: <host></host>"
+        "hostCliDescription": "Yeni ajanlar CLI'da açılır. Başlatan: <host></host>",
+        "toggle": "Varsayılan olarak sohbet arayüzünü kullan"
       },
       "acpRegistry": {
         "addFailed": "{{name}} eklenemedi.",
@@ -1586,6 +1586,10 @@
         "statusReady": "Hazır",
         "title": "Özel ACP ajanları"
       },
+      "thisComputer": {
+        "title": "Bu bilgisayarın ayarları",
+        "description": "Yazı tipleri, gönderme, ses ve daha fazlası."
+      },
       "customCli": {
         "addTitle": "Özel CLI ajanı ekle",
         "addedSubsection": "Özel CLI · Terminal",
@@ -1638,10 +1642,6 @@
         "searchTui": "tui",
         "terminalBadge": "Terminal",
         "title": "Özel CLI ajanları"
-      },
-      "thisComputer": {
-        "title": "Bu bilgisayarın ayarları",
-        "description": "Yazı tipleri, gönderme, ses ve daha fazlası."
       }
     },
     "terminal": {
@@ -26712,10 +26712,10 @@
         "promptHistoryTitle": "İstem geçmişi",
         "promptHistoryCopy": "Yeni sohbetlerdeki son 50 isteminizi bu cihazda saklar. Kapatıldığında silinirler.",
         "promptHistorySearchRecent": "son istemler",
-        "promptHistorySearchPrivacy": "gizlilik",
         "promptSuggestionsFallbackHostCopy": "Antigravity, OpenCode, Grok ve diğer ACP sohbetlerinde sonraki istemi tahmin edin. Orca'da “Önerilen istemler” açık olmalıdır: <host></host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}}, <host></host> üzerinde devre dışı. Yeniden etkinleştirene veya başka bir tahminleyici seçene kadar Sidecar önerileri duraklatıldı.",
-        "resumeHostCopy": "Orca yeniden başladığında kesintiye uğrayan sohbetleri sürdür. Sunucu yeniden başladığında desteklenen terminal ajanlarını da yeniden aç ve çalışmakta olanlardan devam etmelerini iste."
+        "resumeHostCopy": "Orca yeniden başladığında kesintiye uğrayan sohbetleri sürdür. Sunucu yeniden başladığında desteklenen terminal ajanlarını da yeniden aç ve çalışmakta olanlardan devam etmelerini iste.",
+        "promptHistorySearchPrivacy": "gizlilik"
       },
       "voice": {
         "setupFailed": "Dikte ayarlanamadı.",
@@ -27282,8 +27282,8 @@
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "thisComputer": "Bu bilgisayar",
-        "aRemoteServer": "uzak bir sunucu",
-        "updateOrcaToChange": "Bu ayarı değiştirmek için Orca'yı güncelleyin: <host></host>"
+        "updateOrcaToChange": "Bu ayarı değiştirmek için Orca'yı güncelleyin: <host></host>",
+        "aRemoteServer": "uzak bir sunucu"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} üzerindeki Git kullanıcı adı"

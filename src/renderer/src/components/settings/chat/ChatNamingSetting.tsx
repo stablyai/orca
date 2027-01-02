@@ -15,15 +15,12 @@ import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-tex
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { matchesSettingsSearch } from '../search/settings-search'
-import {
-  SearchableSetting,
-  showsPickedHostRow,
-  usePickedHostRows
-} from '../section-layout/SearchableSetting'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { HostSentence, hostUpdateSentence } from '../host-scope/HostSentence'
+import { hostSentence, hostUpdateSentence } from '../host-scope/HostSentence'
+import { showsPickedHostRow } from '../host-scope/picked-host-rows'
 import {
   getHostSettingUpdateFailedMessage,
   useHostSetting,
@@ -56,11 +53,14 @@ export function ChatNamingSetting({
   const environmentId =
     hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
   const isRemoteHost = environmentId !== null
+  const shown = showsPickedHostRow('chat-names', hostScope.rows)
+  // A host without this group is asked nothing.
+  const available = shown && hostScope.available
   const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
 
   const autoName = useHostSetting({
     owner: hostScope.target,
-    available: hostScope.available,
+    available,
     settingKey: 'nativeChatAutoName',
     localSettings: settings,
     updateLocalSettings: updateSettings,
@@ -68,7 +68,7 @@ export function ChatNamingSetting({
   })
   const antigravityNaming = useHostSetting({
     owner: hostScope.target,
-    available: hostScope.available,
+    available,
     settingKey: 'antigravityChatNaming',
     localSettings: settings,
     updateLocalSettings: updateSettings,
@@ -77,7 +77,7 @@ export function ChatNamingSetting({
   const remoteNaming = useRemoteHostChatNaming({
     environmentId,
     isRemoteHost,
-    available: hostScope.available,
+    available,
     updateFailedMessage,
     writeLocalSourceControlAiSettings: writeSourceControlAiSettings
   })
@@ -161,7 +161,6 @@ export function ChatNamingSetting({
       ? t('settings.chat.names.configuredCliAgentUnknown', 'Use configured CLI agent')
       : t('settings.chat.names.useChatAgent', 'Use chat agent')
   const searchEntry = getChatNamingSearchEntry()
-  const shown = showsPickedHostRow(searchEntry, usePickedHostRows())
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
     return null
@@ -202,19 +201,17 @@ export function ChatNamingSetting({
         <SettingsSwitchRow
           label={t('settings.chat.names.antigravity', 'Generate chat titles with Antigravity')}
           description={
-            antigravityNaming.setting.state === 'unsupported' ? (
-              hostUpdateSentence(hostLabel, t)
-            ) : isRemoteHost ? (
-              <HostSentence
-                text={t(
-                  'settings.chat.names.antigravityHostAccount',
-                  'Antigravity names chats from the first message with its account <host>on</host>'
-                )}
-                host={hostLabel}
-              />
-            ) : (
-              antigravityNamingCopy(t, settings.antigravityChatAuth?.method)
-            )
+            antigravityNaming.setting.state === 'unsupported'
+              ? hostUpdateSentence(hostLabel, t)
+              : isRemoteHost
+                ? hostSentence(
+                    t(
+                      'settings.chat.names.antigravityHostAccount',
+                      'Antigravity names chats from the first message with its account <host>on</host>'
+                    ),
+                    hostLabel
+                  )
+                : antigravityNamingCopy(t, settings.antigravityChatAuth?.method)
           }
           checked={antigravityEnabled}
           disabled={

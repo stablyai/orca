@@ -1556,8 +1556,8 @@
         "antigravityEnterprise": "Antigravity создаёт названия чатов по первому сообщению, используя вашу квоту Gemini Enterprise.",
         "antigravityApiKey": "Antigravity создаёт названия чатов по первому сообщению. Использование оплачивается по вашему API-ключу Gemini.",
         "antigravityAgentPlatform": "Antigravity создаёт названия чатов по первому сообщению. Оплата начисляется вашему проекту Google Cloud.",
-        "antigravityGoogle": "Antigravity создаёт названия чатов по первому сообщению, используя квоту Antigravity вашей учётной записи Google.",
-        "antigravityHostAccount": "Antigravity создаёт названия чатов по первому сообщению через свою учётную запись на <host>сервере</host>"
+        "antigravityHostAccount": "Antigravity создаёт названия чатов по первому сообщению через свою учётную запись на <host>сервере</host>",
+        "antigravityGoogle": "Antigravity создаёт названия чатов по первому сообщению, используя квоту Antigravity вашей учётной записи Google."
       },
       "providers": {
         "title": "Провайдеры",
@@ -1575,9 +1575,9 @@
         "cliDescription": "Новые агенты по умолчанию открываются в CLI.",
         "turnOn": "Включить",
         "turnOff": "Выключить",
-        "toggle": "Использовать интерфейс чата по умолчанию",
         "hostChatDescription": "Новые агенты открываются в чате, если их <host>запускает</host>",
-        "hostCliDescription": "Новые агенты открываются в CLI, если их <host>запускает</host>"
+        "hostCliDescription": "Новые агенты открываются в CLI, если их <host>запускает</host>",
+        "toggle": "Использовать интерфейс чата по умолчанию"
       },
       "customAcp": {
         "addButton": "Добавить агента",
@@ -1696,6 +1696,10 @@
         "updatedToast": "{{name}} обновлён до v{{version}}.",
         "updateFailed": "Не удалось обновить {{name}}."
       },
+      "thisComputer": {
+        "title": "Настройки этого компьютера",
+        "description": "Шрифты, отправка, голос и другое."
+      },
       "customCli": {
         "hookHintOsc": "Отправляйте OSC 7501 с app={{id}}, чтобы сообщать Orca текущее состояние «работает/простаивает».",
         "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } на http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH с заголовком X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
@@ -1748,10 +1752,6 @@
         "searchCustom": "пользовательский",
         "searchHooks": "хуки",
         "searchOsc": "osc 7501"
-      },
-      "thisComputer": {
-        "title": "Настройки этого компьютера",
-        "description": "Шрифты, отправка, голос и другое."
       }
     },
     "terminal": {
@@ -27694,10 +27694,10 @@
         "promptHistoryTitle": "История запросов",
         "promptHistoryCopy": "Хранить на этом устройстве последние 50 запросов из новых чатов. При отключении они удаляются.",
         "promptHistorySearchRecent": "недавние запросы",
-        "promptHistorySearchPrivacy": "конфиденциальность",
         "promptSuggestionsFallbackHostCopy": "Прогнозировать следующий промпт для Antigravity, OpenCode, Grok и других чатов ACP. Нужны «Предлагаемые промпты»: они включаются в Orca на <host>сервере</host>",
         "promptSuggestionsPredictorDisabledHostNote": "Агент {{agent}} отключён на <host>сервере</host>. Дополнительные подсказки приостановлены, пока вы снова не включите его или не выберете другого агента для подсказок.",
-        "resumeHostCopy": "Возобновлять прерванные чаты при перезапуске Orca. После перезагрузки также открывать поддерживаемых агентов терминала и просить тех, кто работал, продолжить."
+        "resumeHostCopy": "Возобновлять прерванные чаты при перезапуске Orca. После перезагрузки также открывать поддерживаемых агентов терминала и просить тех, кто работал, продолжить.",
+        "promptHistorySearchPrivacy": "конфиденциальность"
       },
       "voice": {
         "setupFailed": "Не удалось настроить диктовку.",
@@ -28294,8 +28294,8 @@
         "updateHostToChange": "Обновите Orca на {{host}}, чтобы изменить там эту настройку.",
         "updateFailed": "Не удалось обновить настройку на {{host}}.",
         "thisComputer": "Этот компьютер",
-        "aRemoteServer": "удалённого сервера",
-        "updateOrcaToChange": "Чтобы изменить эту настройку, обновите Orca на <host>сервере</host>"
+        "updateOrcaToChange": "Чтобы изменить эту настройку, обновите Orca на <host>сервере</host>",
+        "aRemoteServer": "удалённого сервера"
       },
       "git": {
         "branchPrefixHostGitUsername": "Имя пользователя Git на {{host}}"

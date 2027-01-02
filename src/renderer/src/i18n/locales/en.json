@@ -1434,8 +1434,8 @@
         "antigravityEnterprise": "Antigravity names chats from the first message using your Gemini Enterprise quota.",
         "antigravityApiKey": "Antigravity names chats from the first message, billed to your Gemini API key.",
         "antigravityAgentPlatform": "Antigravity names chats from the first message, billed to your Google Cloud project.",
-        "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota.",
-        "antigravityHostAccount": "Antigravity names chats from the first message with its account <host>on</host>"
+        "antigravityHostAccount": "Antigravity names chats from the first message with its account <host>on</host>",
+        "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota."
       },
       "providers": {
         "title": "Providers",
@@ -1453,9 +1453,9 @@
         "cliDescription": "New agents open in the CLI by default.",
         "turnOn": "Turn on",
         "turnOff": "Turn off",
-        "toggle": "Use Chat UI by default",
         "hostChatDescription": "New agents open in chat when started <host>by</host>",
-        "hostCliDescription": "New agents open in the CLI when started <host>by</host>"
+        "hostCliDescription": "New agents open in the CLI when started <host>by</host>",
+        "toggle": "Use Chat UI by default"
       },
       "customAcp": {
         "addButton": "Add agent",
@@ -1574,6 +1574,10 @@
         "updatedToast": "Updated {{name}} to v{{version}}.",
         "updateFailed": "Could not update {{name}}."
       },
+      "thisComputer": {
+        "title": "This computer’s settings",
+        "description": "Fonts, sending, voice and more."
+      },
       "customCli": {
         "hookHintOsc": "Emit OSC 7501 with app={{id}} to report live working/idle status to Orca.",
         "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } to http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH with header X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
@@ -1626,10 +1630,6 @@
         "searchCustom": "custom",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
-      },
-      "thisComputer": {
-        "title": "This computer’s settings",
-        "description": "Fonts, sending, voice and more."
       }
     },
     "terminal": {
@@ -26734,10 +26734,10 @@
         "promptHistoryTitle": "Prompt history",
         "promptHistoryCopy": "Keep your last 50 new-chat prompts on this device. Turning it off deletes them.",
         "promptHistorySearchRecent": "recent prompts",
-        "promptHistorySearchPrivacy": "privacy",
         "promptSuggestionsFallbackHostCopy": "Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats. Requires Suggested prompts, set in Orca <host>on</host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} is disabled <host>on</host>. Sidecar suggestions are paused until you re-enable it or pick another predictor.",
-        "resumeHostCopy": "Continue interrupted chats when Orca restarts. After a reboot, also reopen supported terminal agents and ask those that were working to continue."
+        "resumeHostCopy": "Continue interrupted chats when Orca restarts. After a reboot, also reopen supported terminal agents and ask those that were working to continue.",
+        "promptHistorySearchPrivacy": "privacy"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",
@@ -27323,8 +27323,8 @@
         "updateHostToChange": "Update Orca on {{host}} to change this setting there.",
         "updateFailed": "Couldn't update the setting on {{host}}.",
         "thisComputer": "This computer",
-        "aRemoteServer": "a remote server",
-        "updateOrcaToChange": "To change this setting, update Orca <host>on</host>"
+        "updateOrcaToChange": "To change this setting, update Orca <host>on</host>",
+        "aRemoteServer": "a remote server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git username on {{host}}"

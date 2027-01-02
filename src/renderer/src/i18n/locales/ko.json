@@ -93,8 +93,8 @@
         "antigravityEnterprise": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Gemini Enterprise 할당량을 사용합니다.",
         "antigravityApiKey": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Gemini API 키에 비용이 청구됩니다.",
         "antigravityAgentPlatform": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google Cloud 프로젝트에 비용이 청구됩니다.",
-        "antigravityGoogle": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google 계정의 Antigravity 할당량을 사용합니다.",
-        "antigravityHostAccount": "Antigravity가 첫 메시지로 채팅 이름을 생성합니다. 사용하는 계정: <host></host>"
+        "antigravityHostAccount": "Antigravity가 첫 메시지로 채팅 이름을 생성합니다. 사용하는 계정: <host></host>",
+        "antigravityGoogle": "Antigravity가 첫 메시지로 채팅 이름을 생성하며 Google 계정의 Antigravity 할당량을 사용합니다."
       },
       "providers": {
         "title": "공급자",
@@ -112,9 +112,9 @@
         "cliDescription": "새 에이전트를 기본적으로 CLI로 엽니다.",
         "turnOn": "켜기",
         "turnOff": "끄기",
-        "toggle": "기본적으로 채팅 UI 사용",
         "hostChatDescription": "새 에이전트를 채팅으로 엽니다. 시작한 곳: <host></host>",
-        "hostCliDescription": "새 에이전트를 CLI로 엽니다. 시작한 곳: <host></host>"
+        "hostCliDescription": "새 에이전트를 CLI로 엽니다. 시작한 곳: <host></host>",
+        "toggle": "기본적으로 채팅 UI 사용"
       },
       "acpRegistry": {
         "addFailed": "{{name}} 추가에 실패했습니다.",
@@ -233,6 +233,10 @@
         "statusReady": "준비됨",
         "title": "사용자 지정 ACP 에이전트"
       },
+      "thisComputer": {
+        "title": "이 컴퓨터의 설정",
+        "description": "글꼴, 보내기, 음성 등."
+      },
       "customCli": {
         "addTitle": "사용자 지정 CLI 에이전트 추가",
         "addedSubsection": "사용자 지정 CLI · 터미널",
@@ -285,10 +289,6 @@
         "searchTui": "tui",
         "terminalBadge": "터미널",
         "title": "사용자 지정 CLI 에이전트"
-      },
-      "thisComputer": {
-        "title": "이 컴퓨터의 설정",
-        "description": "글꼴, 보내기, 음성 등."
       }
     },
     "terminal": {
@@ -25370,10 +25370,10 @@
         "promptHistoryTitle": "프롬프트 기록",
         "promptHistoryCopy": "새 채팅에서 보낸 최근 프롬프트 50개를 이 기기에 보관합니다. 끄면 삭제됩니다.",
         "promptHistorySearchRecent": "최근 프롬프트",
-        "promptHistorySearchPrivacy": "개인정보 보호",
         "promptSuggestionsFallbackHostCopy": "Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. Orca에서 ‘추천 프롬프트’를 켜야 합니다: <host></host>",
         "promptSuggestionsPredictorDisabledHostNote": "<host></host>에서 {{agent}}이(가) 비활성화되었습니다. 다시 활성화하거나 다른 제안 생성 에이전트를 선택할 때까지 추가 요청 제안이 일시 중지됩니다.",
-        "resumeHostCopy": "Orca를 다시 시작하면 중단된 채팅을 재개합니다. 재부팅하면 지원되는 터미널 에이전트도 다시 열고 작업 중이던 에이전트에 계속 진행하도록 요청합니다."
+        "resumeHostCopy": "Orca를 다시 시작하면 중단된 채팅을 재개합니다. 재부팅하면 지원되는 터미널 에이전트도 다시 열고 작업 중이던 에이전트에 계속 진행하도록 요청합니다.",
+        "promptHistorySearchPrivacy": "개인정보 보호"
       },
       "voice": {
         "setupFailed": "받아쓰기를 설정하지 못했습니다.",
@@ -25940,8 +25940,8 @@
         "updateHostToChange": "이 설정을 변경하려면 {{host}}의 Orca를 업데이트하세요.",
         "updateFailed": "{{host}}의 설정을 업데이트하지 못했습니다.",
         "thisComputer": "이 컴퓨터",
-        "aRemoteServer": "원격 서버",
-        "updateOrcaToChange": "이 설정을 변경하려면 Orca를 업데이트하세요: <host></host>"
+        "updateOrcaToChange": "이 설정을 변경하려면 Orca를 업데이트하세요: <host></host>",
+        "aRemoteServer": "원격 서버"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}}의 Git 사용자 이름"

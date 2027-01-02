@@ -12,25 +12,28 @@ import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/set
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
-import {
-  getChatTurnActivitySearchEntries,
-  getChatTurnActivityTitle
-} from './chat-turn-activity-search'
+import { getChatTurnActivityTitle } from './chat-turn-activity-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
-import {
-  PickedHostRowsProvider,
-  SearchableSetting,
-  showsPickedHostRow
-} from '../section-layout/SearchableSetting'
+import { PickedHostRowsContext, SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { pickedHostRows } from '../host-scope/use-settings-host-navigation'
-import { getChatInlineVisualsSearchEntry } from './chat-inline-visuals-search'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  isDisconnectedRuntimeHostState,
+  isRuntimeHostKnownUnreachable,
+  runtimeHostConnectionStateForEntry
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { Button } from '../../ui/button'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { appStoreActions } from '@/store/actions'
+
+const isOffline = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isRuntimeHostKnownUnreachable(entry?.snapshot) ||
+  isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
 
 /** Ends another host's page: the way to what this app saves itself. */
 function ThisComputerSettingsRow(): React.JSX.Element {
@@ -71,7 +74,7 @@ export function ChatSettingsSection({
   hasUnsavedChatPromptChanges = false,
   searchEntries,
   showDesktopOnlySettings,
-  hostScope,
+  hostScope: pickedScope,
   isMounted
 }: {
   settings: GlobalSettings
@@ -92,17 +95,17 @@ export function ChatSettingsSection({
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
+  const { rows } = pickedScope
+  // Values from before the server went offline can't be changed, so they don't show.
+  const offline = useRuntimeHostStatusSelector(
+    rows ? runtimeTargetEnvironmentId(pickedScope.target) : null,
+    isOffline
+  )
+  const hostScope = rows && offline ? { ...pickedScope, available: false } : pickedScope
   const showAllBehavior = matchesSettingsSearch(query, [
     { title },
     { title: getChatBehaviorTitle(t) }
   ])
-  const rows = useAppStoreKey('runtimeEnvironments', (environments) =>
-    pickedHostRows(hostScope.target, environments)
-  )
-  // A group with no row left goes with its heading.
-  const showsAny = (entries: readonly SettingsSearchEntry[]): boolean =>
-    entries.some((entry) => showsPickedHostRow(entry, rows))
-  const appearanceEntries = getChatAppearanceSearchEntries(t)
   return (
     <SettingsSection
       id="chat"
@@ -112,7 +115,7 @@ export function ChatSettingsSection({
       forceVisible={hasUnsavedChatPromptChanges}
     >
       {isMounted ? (
-        <PickedHostRowsProvider value={rows}>
+        <PickedHostRowsContext.Provider value={rows}>
           {showDesktopOnlySettings ? (
             <>
               <SearchableSetting
@@ -137,8 +140,8 @@ export function ChatSettingsSection({
               </SearchableSetting>
             </>
           ) : null}
-          {showsAny(appearanceEntries) &&
-          matchesSettingsSearch(query, [{ title }, ...appearanceEntries]) ? (
+          {!rows &&
+          matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
             <SettingsGroup id="chat-appearance" title={appearanceTitle}>
               <AppearanceChatSection
                 settings={settings}
@@ -152,7 +155,7 @@ export function ChatSettingsSection({
               />
             </SettingsGroup>
           ) : null}
-          {showsAny(getChatTurnActivitySearchEntries(t)) ? (
+          {rows ? null : (
             <ChatTurnActivitySetting
               settings={settings}
               updateSettings={updateSettings}
@@ -161,8 +164,8 @@ export function ChatSettingsSection({
                 { title: getChatTurnActivityTitle(t) }
               ])}
             />
-          ) : null}
-          {showDesktopOnlySettings && showsAny([getChatInlineVisualsSearchEntry()]) ? (
+          )}
+          {showDesktopOnlySettings && !rows ? (
             <NativeChatInlineVisualsSetting
               settings={settings}
               updateSettings={updateSettings}
@@ -188,8 +191,8 @@ export function ChatSettingsSection({
               }
             />
           ) : null}
-          {rows === 'all' ? null : <ThisComputerSettingsRow />}
-        </PickedHostRowsProvider>
+          {rows ? <ThisComputerSettingsRow /> : null}
+        </PickedHostRowsContext.Provider>
       ) : null}
     </SettingsSection>
   )

@@ -1443,8 +1443,8 @@
         "antigravityEnterprise": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Gemini Enterprise 配額。",
         "antigravityApiKey": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Gemini API 金鑰。",
         "antigravityAgentPlatform": "Antigravity 使用第一則訊息為聊天命名，費用計入你的 Google Cloud 專案。",
-        "antigravityGoogle": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Google 帳戶的 Antigravity 配額。",
-        "antigravityHostAccount": "Antigravity 使用第一則訊息為聊天命名，所用帳戶位於 <host></host>"
+        "antigravityHostAccount": "Antigravity 使用第一則訊息為聊天命名，所用帳戶位於 <host></host>",
+        "antigravityGoogle": "Antigravity 使用第一則訊息為聊天命名，會使用你的 Google 帳戶的 Antigravity 配額。"
       },
       "providers": {
         "title": "提供者",
@@ -1462,9 +1462,9 @@
         "cliDescription": "新代理程式預設以 CLI 開啟。",
         "turnOn": "開啟",
         "turnOff": "關閉",
-        "toggle": "預設使用聊天介面",
         "hostChatDescription": "新代理程式以聊天開啟，啟動來源：<host></host>",
-        "hostCliDescription": "新代理程式以 CLI 開啟，啟動來源：<host></host>"
+        "hostCliDescription": "新代理程式以 CLI 開啟，啟動來源：<host></host>",
+        "toggle": "預設使用聊天介面"
       },
       "customAcp": {
         "addButton": "新增代理程式",
@@ -1583,6 +1583,10 @@
         "updatedToast": "已將 {{name}} 更新至 v{{version}}。",
         "updateFailed": "無法更新 {{name}}。"
       },
+      "thisComputer": {
+        "title": "這台電腦的設定",
+        "description": "字型、傳送、語音等。"
+      },
       "customCli": {
         "hookHintOsc": "送出包含 app={{id}} 的 OSC 7501，即可向 Orca 回報即時的工作中／閒置狀態。",
         "hookHintHttpStatus": "以 POST 請求將 JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } 傳送至 http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH 並附上 X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN 標頭。",
@@ -1635,10 +1639,6 @@
         "searchCustom": "自訂",
         "searchHooks": "掛鉤",
         "searchOsc": "OSC 7501"
-      },
-      "thisComputer": {
-        "title": "這台電腦的設定",
-        "description": "字型、傳送、語音等。"
       }
     },
     "terminal": {
@@ -26709,10 +26709,10 @@
         "promptHistoryTitle": "提示詞記錄",
         "promptHistoryCopy": "在此裝置上保留新聊天中最近送出的 50 則提示詞。關閉後會將其刪除。",
         "promptHistorySearchRecent": "最近的提示詞",
-        "promptHistorySearchPrivacy": "隱私",
         "promptSuggestionsFallbackHostCopy": "為 Antigravity、OpenCode、Grok 和其他 ACP 聊天預測下一個提示詞。必須在 Orca 中開啟「建議的提示詞」：<host></host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} 在 <host></host> 上已停用。透過額外請求產生的建議已暫停，重新啟用它或改選其他代理程式後才會恢復。",
-        "resumeHostCopy": "Orca 重新啟動時會恢復中斷的聊天。伺服器重新開機後，也會重新開啟支援的終端機代理程式，並要求當時正在工作的代理程式繼續執行任務。"
+        "resumeHostCopy": "Orca 重新啟動時會恢復中斷的聊天。伺服器重新開機後，也會重新開啟支援的終端機代理程式，並要求當時正在工作的代理程式繼續執行任務。",
+        "promptHistorySearchPrivacy": "隱私"
       },
       "voice": {
         "setupFailed": "無法設定聽寫。",
@@ -27259,8 +27259,8 @@
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能在該處變更此設定。",
         "updateFailed": "無法更新 {{host}} 上的設定。",
         "thisComputer": "這台電腦",
-        "aRemoteServer": "遠端伺服器",
-        "updateOrcaToChange": "若要變更此設定，請更新 Orca：<host></host>"
+        "updateOrcaToChange": "若要變更此設定，請更新 Orca：<host></host>",
+        "aRemoteServer": "遠端伺服器"
       },
       "orcaAccount": {
         "server": {

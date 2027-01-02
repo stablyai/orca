@@ -34,6 +34,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { matchesSettingsSearch } from '../search/settings-search'
+import { showsPickedHostRow } from '../host-scope/picked-host-rows'
 
 // Edit this machine’s runtime; older paired hosts ignore queueing and send follow-ups immediately.
 const STRUCTURED_CHAT_HOST: RuntimeClientTarget = { kind: 'local' }
@@ -71,10 +72,12 @@ export function ChatBehaviorSetting({
     )
   const entries = getChatBehaviorEntriesByKey()
   const promptHistoryOffered = needsPromptHistory(settings)
+  const permissionEntry =
+    settings.nativeChatPermissionMode === undefined
+      ? null
+      : getChatPermissionSearchEntry(hostScope.rows !== undefined || typedPermissions)
   const rows = [
-    ...(settings.nativeChatPermissionMode !== undefined
-      ? [getChatPermissionSearchEntry(typedPermissions)]
-      : []),
+    ...(permissionEntry ? [permissionEntry] : []),
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
@@ -95,7 +98,7 @@ export function ChatBehaviorSetting({
     entries.continueInTerminalButton,
     entries.promptSuggestions,
     entries.shellEnvironment
-  ]
+  ].filter(({ targetSectionId }) => showsPickedHostRow(targetSectionId ?? '', hostScope.rows))
   if (!forceVisible && !matchesSettingsSearch(query, rows)) {
     return null
   }
@@ -112,12 +115,20 @@ export function ChatBehaviorSetting({
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton === true
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
-      <ChatPermissionSetting
-        settings={settings}
-        hostScope={hostScope}
-        updateSettings={updateSettings}
-        forceVisible={forceVisible}
-      />
+      {permissionEntry ? (
+        <SearchableSetting
+          {...permissionEntry}
+          id="chat-permissions"
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <ChatPermissionSetting
+            settings={settings}
+            hostScope={hostScope}
+            updateSettings={updateSettings}
+          />
+        </SearchableSetting>
+      ) : null}
       <SearchableSetting
         {...entries.resumeOnRestart}
         id={entries.resumeOnRestart.targetSectionId}
@@ -130,7 +141,7 @@ export function ChatBehaviorSetting({
           settingKey="nativeChatResumeWorkOnRestart"
           label={entries.resumeOnRestart.title}
           description={
-            hostScope.target.kind === 'local'
+            !hostScope.rows
               ? entries.resumeOnRestart.description
               : t(
                   'components.settings.nativeChat.resumeHostCopy',
@@ -420,8 +431,6 @@ export function ChatBehaviorSetting({
       </SearchableSetting>
       <SearchableSetting
         {...entries.promptSuggestions}
-        // Suggested prompts is this computer's; the switch under it is the host's.
-        setting="nativeChatPromptSuggestionsFallback"
         id={entries.promptSuggestions.targetSectionId}
         forceVisible={forceVisible}
         className="max-w-none"

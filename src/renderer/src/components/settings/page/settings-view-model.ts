@@ -9,10 +9,7 @@ import { findSettingsPageRow } from '../navigation/settings-pages'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
-import {
-  chatRowNeedsThisComputer,
-  pickedHostRows
-} from '../host-scope/use-settings-host-navigation'
+import { needsThisComputer } from '../host-scope/picked-host-rows'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
@@ -36,7 +33,6 @@ export function useSettingsNavigationActions(
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
     | 'releaseNativeAccounts'
-    | 'runtimeEnvironments'
     | 'settingsHostScope'
     | 'setSettingsHostChoice'
   >,
@@ -56,7 +52,6 @@ export function useSettingsNavigationActions(
     setSettingsSearchQuery,
     settingsSearchQuery,
     releaseNativeAccounts,
-    runtimeEnvironments,
     settingsHostScope,
     setSettingsHostChoice
   } = model
@@ -152,8 +147,8 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
-      const rows = pickedHostRows(settingsHostScope.target, runtimeEnvironments)
-      if (chatRowNeedsThisComputer(sectionId, result.isPane ? undefined : result.entry, rows)) {
+      const rowId = result.isPane ? undefined : result.targetId
+      if (needsThisComputer(sectionId, rowId, settingsHostScope.rows)) {
         setSettingsHostChoice(LOCAL_SETTINGS_HOST_SCOPE.target)
       }
       setProjectSubPage(result.entry.projectSubPage ?? null)
@@ -174,13 +169,12 @@ export function useSettingsNavigationActions(
       pendingFocusTargetRef,
       pendingFocusWatchRef,
       releaseNativeAccounts,
-      runtimeEnvironments,
       setHighlightedSettingsTarget,
       setProjectSubPage,
       setMcpServerSubPage,
       setPendingNavRequestTick,
       setSettingsHostChoice,
-      settingsHostScope.target
+      settingsHostScope.rows
     ]
   )
 

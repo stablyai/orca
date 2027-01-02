@@ -1446,8 +1446,8 @@
         "antigravityEnterprise": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür dein Gemini-Enterprise-Kontingent.",
         "antigravityApiKey": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über deinen Gemini-API-Schlüssel.",
         "antigravityAgentPlatform": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über dein Google-Cloud-Projekt.",
-        "antigravityGoogle": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Kontingent deines Google-Kontos.",
-        "antigravityHostAccount": "Antigravity benennt Chats anhand der ersten Nachricht über sein Konto <host>auf</host>"
+        "antigravityHostAccount": "Antigravity benennt Chats anhand der ersten Nachricht über sein Konto <host>auf</host>",
+        "antigravityGoogle": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Kontingent deines Google-Kontos."
       },
       "providers": {
         "title": "Anbieter",
@@ -1465,9 +1465,9 @@
         "cliDescription": "Neue Agenten öffnen sich standardmäßig in der CLI.",
         "turnOn": "Aktivieren",
         "turnOff": "Deaktivieren",
-        "toggle": "Chat-Oberfläche standardmäßig verwenden",
         "hostChatDescription": "Neue Agenten öffnen sich im Chat, gestartet <host>von</host>",
-        "hostCliDescription": "Neue Agenten öffnen sich in der CLI, gestartet <host>von</host>"
+        "hostCliDescription": "Neue Agenten öffnen sich in der CLI, gestartet <host>von</host>",
+        "toggle": "Chat-Oberfläche standardmäßig verwenden"
       },
       "customAcp": {
         "addButton": "Agenten hinzufügen",
@@ -1586,6 +1586,10 @@
         "updatedToast": "{{name}} auf v{{version}} aktualisiert.",
         "updateFailed": "{{name}} konnte nicht aktualisiert werden."
       },
+      "thisComputer": {
+        "title": "Einstellungen dieses Computers",
+        "description": "Schriften, Senden, Spracheingabe und mehr."
+      },
       "customCli": {
         "hookHintOsc": "Sende OSC 7501 mit app={{id}}, um Orca den Live-Status „arbeitet/inaktiv“ zu melden.",
         "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } an http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH mit Header X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
@@ -1638,10 +1642,6 @@
         "searchCustom": "benutzerdefiniert",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
-      },
-      "thisComputer": {
-        "title": "Einstellungen dieses Computers",
-        "description": "Schriften, Senden, Spracheingabe und mehr."
       }
     },
     "terminal": {
@@ -26712,10 +26712,10 @@
         "promptHistoryTitle": "Prompt-Verlauf",
         "promptHistoryCopy": "Behält deine letzten 50 Prompts aus neuen Chats auf diesem Gerät. Beim Ausschalten werden sie gelöscht.",
         "promptHistorySearchRecent": "letzte Prompts",
-        "promptHistorySearchPrivacy": "Datenschutz",
         "promptSuggestionsFallbackHostCopy": "Nächste Prompts für Antigravity, OpenCode, Grok und andere ACP-Chats vorhersagen. Benötigt „Vorgeschlagene Prompts“, einstellbar in Orca <host>auf</host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} ist deaktiviert <host>auf</host>. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
-        "resumeHostCopy": "Unterbrochene Chats beim Neustart von Orca fortsetzen. Nach einem Neustart des Servers auch unterstützte Terminal-Agenten wieder öffnen und zuvor arbeitende Agenten zum Fortfahren auffordern."
+        "resumeHostCopy": "Unterbrochene Chats beim Neustart von Orca fortsetzen. Nach einem Neustart des Servers auch unterstützte Terminal-Agenten wieder öffnen und zuvor arbeitende Agenten zum Fortfahren auffordern.",
+        "promptHistorySearchPrivacy": "Datenschutz"
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -27282,8 +27282,8 @@
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
         "thisComputer": "Dieser Computer",
-        "aRemoteServer": "einem Remote-Server",
-        "updateOrcaToChange": "Um diese Einstellung zu ändern, aktualisiere Orca <host>auf</host>"
+        "updateOrcaToChange": "Um diese Einstellung zu ändern, aktualisiere Orca <host>auf</host>",
+        "aRemoteServer": "einem Remote-Server"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"

@@ -11,72 +11,48 @@ import { Button } from '../../ui/button'
 import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import {
-  isDisconnectedRuntimeHostState,
-  runtimeHostConnectionStateForEntry
-} from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useStructuredAgentSessionOwnPermissionState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { useHostAgentPermissionSettings } from '@/runtime/agent-launch-settings/use-host-agent-permission-settings'
 import { hostUpdateSentence } from '../host-scope/HostSentence'
 import { useSettingsHostLabel } from '../host-scope/use-host-setting'
 
-/** The host seeds every chat from its agent's one stored permission. */
+/** The host seeds every chat from its agent's one stored permission. Mounted only while its row shows: it reads that host. */
 export function ChatPermissionSetting({
   settings,
   hostScope,
-  updateSettings,
-  forceVisible
+  updateSettings
 }: {
   settings: GlobalSettings
-  /** The host picked in Settings; the list shows what its new chats get. */
   hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const own = useChatPermissionSettings(settings)
+  const { capability, settings: permissionSettings } = useChatPermissionSettings(
+    settings,
+    hostScope
+  )
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const serverId = hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
-  const serverCapability = useStructuredAgentSessionOwnPermissionState(hostScope.target)
-  const serverPermissions = useHostAgentPermissionSettings(
-    serverCapability === 'supported' ? serverId : null
-  )
-  const capability = serverId === null ? own.capability : serverCapability
-  const permissionSettings = serverId === null ? own.settings : serverPermissions
-  // A server still being checked isn't down yet.
-  const unreachable = useRuntimeHostStatusSelector(serverId, (entry) =>
-    isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
-  )
+  const picked = hostScope.rows !== undefined
   const supported = capability === 'supported'
-  const serverNote =
-    serverId === null
-      ? null
+  const modern = picked || capability !== 'unsupported'
+  const serverNote = !picked
+    ? null
+    : !hostScope.available
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
       : capability === 'unsupported'
         ? hostUpdateSentence(hostLabel, t)
-        : !hostScope.available || (unreachable && !permissionSettings)
-          ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
-          : null
-  const modern = serverId !== null || capability !== 'unsupported'
+        : null
   const openSettingsTarget = appStoreActions.openSettingsTarget
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
-  const entry = getChatPermissionSearchEntry(supported || serverId !== null)
+  const entry = getChatPermissionSearchEntry(picked || supported)
   const agents = PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent))
   return (
-    <SearchableSetting
-      {...entry}
-      id="chat-permissions"
-      forceVisible={forceVisible}
-      className="max-w-none"
-    >
+    <>
       <SettingsRow
         label={entry.title}
         description={serverNote ?? entry.description}
@@ -127,6 +103,6 @@ export function ChatPermissionSetting({
           })}
         </SettingsGroupScrollRows>
       ) : null}
-    </SearchableSetting>
+    </>
   )
 }

@@ -1,4 +1,3 @@
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
@@ -20,8 +19,6 @@ export type SettingsSearchEntry = {
   targetSectionId?: string
   /** Scroll target for settings search only; unlike targetSectionId it adds no Cmd-J row. */
   settingsSearchTargetId?: string
-  /** A setting the row edits, for pages that keep only the picked host's rows; without it the row is this computer's. */
-  setting?: keyof GlobalSettings
 }
 
 export const SETTINGS_SEARCH_QUERY_MAX_BYTES = 2 * 1024

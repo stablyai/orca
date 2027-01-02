@@ -2932,8 +2932,8 @@
         "antigravityEnterprise": "O Antigravity nomeia chats pela primeira mensagem usando sua cota do Gemini Enterprise.",
         "antigravityApiKey": "O Antigravity nomeia chats pela primeira mensagem, com cobrança na sua chave de API do Gemini.",
         "antigravityAgentPlatform": "O Antigravity nomeia chats pela primeira mensagem, com cobrança no seu projeto do Google Cloud.",
-        "antigravityGoogle": "O Antigravity nomeia chats pela primeira mensagem usando a cota do Antigravity da sua conta Google.",
-        "antigravityHostAccount": "O Antigravity nomeia chats pela primeira mensagem com a conta dele <host>em</host>"
+        "antigravityHostAccount": "O Antigravity nomeia chats pela primeira mensagem com a conta dele <host>em</host>",
+        "antigravityGoogle": "O Antigravity nomeia chats pela primeira mensagem usando a cota do Antigravity da sua conta Google."
       },
       "providers": {
         "title": "Provedores",
@@ -2951,9 +2951,9 @@
         "cliDescription": "Novos agentes abrem na CLI por padrão.",
         "turnOn": "Ativar",
         "turnOff": "Desativar",
-        "toggle": "Usar a interface de chat por padrão",
         "hostChatDescription": "Novos agentes abrem no chat quando iniciados <host>por</host>",
-        "hostCliDescription": "Novos agentes abrem na CLI quando iniciados <host>por</host>"
+        "hostCliDescription": "Novos agentes abrem na CLI quando iniciados <host>por</host>",
+        "toggle": "Usar a interface de chat por padrão"
       },
       "customAcp": {
         "addButton": "Adicionar agente",
@@ -3072,6 +3072,10 @@
         "updatedToast": "{{name}} atualizado para v{{version}}.",
         "updateFailed": "Não foi possível atualizar {{name}}."
       },
+      "thisComputer": {
+        "title": "Configurações deste computador",
+        "description": "Fontes, envio, voz e mais."
+      },
       "customCli": {
         "hookHintOsc": "Emita OSC 7501 com app={{id}} para relatar o status ativo/inativo ao vivo ao Orca.",
         "hookHintHttpStatus": "POST JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } para http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH com o cabeçalho X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.",
@@ -3124,10 +3128,6 @@
         "searchCustom": "personalizado",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
-      },
-      "thisComputer": {
-        "title": "Configurações deste computador",
-        "description": "Fontes, envio, voz e mais."
       }
     },
     "terminal": {
@@ -28087,10 +28087,10 @@
         "promptHistoryTitle": "Histórico de prompts",
         "promptHistoryCopy": "Mantém neste dispositivo seus últimos 50 prompts de novos chats. Ao desativar, eles são excluídos.",
         "promptHistorySearchRecent": "prompts recentes",
-        "promptHistorySearchPrivacy": "privacidade",
         "promptSuggestionsFallbackHostCopy": "Preveja o próximo prompt para Antigravity, OpenCode, Grok e outros chats ACP. Requer “Prompts sugeridos”, definido no Orca <host>em</host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} está desativado <host>em</host>. As sugestões do Sidecar estão pausadas até você reativá-lo ou escolher outro preditor.",
-        "resumeHostCopy": "Retoma os chats interrompidos quando o Orca reinicia. Após a reinicialização do servidor, também reabre os agentes de terminal compatíveis e pede aos que estavam trabalhando que continuem."
+        "resumeHostCopy": "Retoma os chats interrompidos quando o Orca reinicia. Após a reinicialização do servidor, também reabre os agentes de terminal compatíveis e pede aos que estavam trabalhando que continuem.",
+        "promptHistorySearchPrivacy": "privacidade"
       },
       "voice": {
         "setupFailed": "Não foi possível configurar o ditado.",
@@ -28672,8 +28672,8 @@
         "updateHostToChange": "Atualize o Orca em {{host}} para alterar esta configuração lá.",
         "updateFailed": "Não foi possível atualizar a configuração em {{host}}.",
         "thisComputer": "Este computador",
-        "aRemoteServer": "um servidor remoto",
-        "updateOrcaToChange": "Para alterar esta configuração, atualize o Orca <host>em</host>"
+        "updateOrcaToChange": "Para alterar esta configuração, atualize o Orca <host>em</host>",
+        "aRemoteServer": "um servidor remoto"
       },
       "git": {
         "branchPrefixHostGitUsername": "Nome de usuário do Git em {{host}}"

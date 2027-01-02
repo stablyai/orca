@@ -45,7 +45,6 @@ import {
   buildSettingsProjectList,
   removeSettingsProjectFromAllHosts
 } from '../navigation/settings-project-list'
-import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {
@@ -71,7 +70,7 @@ export function useSettingsStoreModel() {
   const updateProject = appStoreActions.updateProject
   const updateRepo = appStoreActions.updateRepo
   const removeProject = appStoreActions.removeProject
-  const settingsNavigationTarget = useAppStoreKey('settingsNavigationTarget')
+  const requestedNavigationTarget = useAppStoreKey('settingsNavigationTarget')
   const clearSettingsTarget = appStoreActions.clearSettingsTarget
   const settingsProjectHostSelection = useAppStoreKey('settingsProjectHostSelection')
   const settingsProjectSetupSelection = useAppStoreKey('settingsProjectSetupSelection')
@@ -172,7 +171,7 @@ export function useSettingsStoreModel() {
   )
   // A pending target must not start on its own section, or a toggle link would close Settings as it opens.
   const [activeSectionId, setActiveSectionId] = useState(() =>
-    settingsNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
+    requestedNavigationTarget ? 'general' : useAppStore.getState().lastSettingsSectionId
   )
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
@@ -197,33 +196,19 @@ export function useSettingsStoreModel() {
   const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
   const defaultScope = defaultScopeHost(settings)
   const {
-    settingsHostChoice,
+    settingsNavigationTarget,
+    settingsHostScope,
     setSettingsHostChoice,
     nativeAccounts,
     releaseNativeAccounts,
     consumeSettingsNavigation
-  } = useSettingsHostNavigation(settingsNavigationTarget, defaultScope)
-  const defaultRuntimeEnvironmentId =
-    defaultScope.kind === 'environment' ? defaultScope.environmentId : null
-  // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
-  const savedEnvironmentIdsKey = runtimeEnvironments.map((environment) => environment.id).join('\n')
-  // Web clients use their serving host and cannot offer host selection.
-  const settingsHostScope = useMemo(
-    () =>
-      resolveSettingsHostScope({
-        choice: isWebClient ? null : settingsHostChoice,
-        defaultEnvironmentId: defaultRuntimeEnvironmentId,
-        savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
-        catalogHydrated: runtimeEnvironmentCatalogHydrated
-      }),
-    [
-      defaultRuntimeEnvironmentId,
-      isWebClient,
-      runtimeEnvironmentCatalogHydrated,
-      savedEnvironmentIdsKey,
-      settingsHostChoice
-    ]
-  )
+  } = useSettingsHostNavigation({
+    link: requestedNavigationTarget,
+    defaultEnvironmentId: defaultScope.kind === 'environment' ? defaultScope.environmentId : null,
+    environments: runtimeEnvironments,
+    catalogHydrated: runtimeEnvironmentCatalogHydrated,
+    isWebClient
+  })
 
   return {
     hookSettingsGroups,

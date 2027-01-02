@@ -226,28 +226,25 @@ export function renderDesktopCapabilitySettingsSections(
         {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
       </SettingsSection>
 
-      {/* Dictation runs on this computer, so no other host's page has it. */}
-      {model.settingsHostScope.target.kind === 'local' ? (
-        <SettingsSection
-          id="voice"
-          title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
-          description={t(
-            'components.settings.voice.pageDescription',
-            'Talk instead of typing in any pane.'
-          )}
-          searchEntries={navigation.getSectionSearchEntries('voice')}
-        >
-          {view.isSectionMounted('voice') ? (
-            <VoicePane
-              settings={model.settings}
-              updateSettings={model.updateSettings}
-              writeSourceControlAiSettings={
-                context.interactions.writeSourceControlAiSettingsOrThrow
-              }
-            />
-          ) : null}
-        </SettingsSection>
-      ) : null}
+      <SettingsSection
+        id="voice"
+        title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
+        // Dictation runs on this computer, so no other host's page has it.
+        isActive={model.settingsHostScope.rows ? false : undefined}
+        description={t(
+          'components.settings.voice.pageDescription',
+          'Talk instead of typing in any pane.'
+        )}
+        searchEntries={navigation.getSectionSearchEntries('voice')}
+      >
+        {view.isSectionMounted('voice') ? (
+          <VoicePane
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            writeSourceControlAiSettings={context.interactions.writeSourceControlAiSettingsOrThrow}
+          />
+        ) : null}
+      </SettingsSection>
     </>
   ) : null
 }

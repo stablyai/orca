@@ -1,76 +1,78 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { SettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  resolveSettingsHostScope,
+  type SettingsHostScope
+} from '@/runtime/hosts/selection/settings-host-scope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
-import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { SettingsSearchEntry } from '../search/settings-search'
-import { showsPickedHostRow, type PickedHostRows } from '../section-layout/SearchableSetting'
-import { CHAT_NAME_AGENT_SECTION_ID, getChatNamingSearchEntry } from '../chat/chat-naming-search'
-import { getChatSectionSearchEntries } from '../navigation/settings-navigation-interface-sections'
+import { isChatNameRow, needsThisComputer } from './picked-host-rows'
 
-export function pickedHostRows(
-  target: RuntimeClientTarget,
-  environments: readonly PublicKnownRuntimeEnvironment[]
-): PickedHostRows {
-  if (target.kind === 'local') {
-    return 'all'
-  }
-  const environment = runtimeEnvironmentById(environments, target.environmentId)
-  return environment && isWslHostRuntimeEnvironment(environment) ? 'wsl-host' : 'host'
-}
-
-/** Whether the picked host's Chat & voice leaves this row out, so opening it means picking this computer. */
-export function chatRowNeedsThisComputer(
-  sectionId: string,
-  /** Absent for the page itself. */
-  row: Pick<SettingsSearchEntry, 'setting'> | undefined,
-  rows: PickedHostRows
-): boolean {
-  return sectionId === 'voice'
-    ? rows !== 'all'
-    : sectionId === 'chat' && row !== undefined && !showsPickedHostRow(row, rows)
-}
-
-/** The host a link picks: its own, or this computer when the picked host's page leaves the row out. */
-function settingsTargetHost(
-  target: SettingsNavigationTarget,
-  rows: PickedHostRows
+function linkedHost(
+  link: SettingsNavigationTarget,
+  rows: SettingsHostScope['rows']
 ): RuntimeClientTarget | null {
-  if (target.hostScope) {
-    return target.hostScope
-  }
-  const rowId = target.pane === 'chat' ? target.sectionId : undefined
-  const row =
-    rowId === CHAT_NAME_AGENT_SECTION_ID
-      ? getChatNamingSearchEntry()
-      : rowId && getChatSectionSearchEntries().find((entry) => entry.targetSectionId === rowId)
-  return chatRowNeedsThisComputer(target.pane, row || undefined, rows)
-    ? LOCAL_SETTINGS_HOST_SCOPE.target
-    : null
+  return (
+    link.hostScope ??
+    (needsThisComputer(link.pane, link.sectionId, rows) ? LOCAL_SETTINGS_HOST_SCOPE.target : null)
+  )
 }
 
-/** A chat-scoped account view lasts only for this Settings visit. */
-export function useSettingsHostNavigation(
-  target: SettingsNavigationTarget | null,
-  /** Shown until this visit picks a host. */
-  defaultHost: RuntimeClientTarget
-) {
+/** Decides which computer Settings shows, and which of its rows. A chat-scoped account view lasts
+ *  only for this Settings visit. */
+export function useSettingsHostNavigation(args: {
+  link: SettingsNavigationTarget | null
+  defaultEnvironmentId: string | null
+  environments: readonly PublicKnownRuntimeEnvironment[]
+  catalogHydrated: boolean
+  /** Web clients use their serving host, offer no host selection and show every row. */
+  isWebClient: boolean
+}) {
+  const { link, defaultEnvironmentId, environments, catalogHydrated, isWebClient } = args
   const [visit, setVisit] = useState<{
     choice: RuntimeClientTarget | null
     nativeAccounts: boolean
   }>({ choice: null, nativeAccounts: false })
-  const rows = useAppStoreKey('runtimeEnvironments', (environments) =>
-    pickedHostRows(visit.choice ?? defaultHost, environments)
+  // Key by IDs so status-only catalog changes cannot restart host-scoped loads.
+  const savedIdsKey = environments.map(({ id }) => id).join('\n')
+  const wslIdsKey = environments
+    .filter(isWslHostRuntimeEnvironment)
+    .map(({ id }) => id)
+    .join('\n')
+  const scopeFor = useCallback(
+    (choice: RuntimeClientTarget | null): SettingsHostScope => {
+      const savedEnvironmentIds = savedIdsKey.split('\n')
+      const scope = resolveSettingsHostScope({
+        choice: isWebClient ? null : choice,
+        defaultEnvironmentId,
+        savedEnvironmentIds,
+        catalogHydrated
+      })
+      if (isWebClient || scope.target.kind === 'local') {
+        return scope
+      }
+      const { environmentId } = scope.target
+      const known = catalogHydrated || savedEnvironmentIds.includes(environmentId)
+      const wsl = wslIdsKey.split('\n').includes(environmentId)
+      return { ...scope, rows: wsl ? 'wsl' : known ? 'server' : 'unknown' }
+    },
+    [catalogHydrated, defaultEnvironmentId, isWebClient, savedIdsKey, wslIdsKey]
   )
+  const { rows } = scopeFor(visit.choice)
+  // Only the catalog says whether the host has chat names of its own, so that link waits for it.
+  const target =
+    link && !link.hostScope && rows === 'unknown' && isChatNameRow(link.sectionId) ? null : link
+  // Pending navigation owns the first frame, before its effect clears the target.
+  const choice = (target && linkedHost(target, rows)) ?? visit.choice
+  const settingsHostScope = useMemo(() => scopeFor(choice), [choice, scopeFor])
   const consumeSettingsNavigation = useCallback(
     (next: SettingsNavigationTarget) => {
       setVisit((previous) => ({
-        choice: settingsTargetHost(next, rows) ?? previous.choice,
+        choice: linkedHost(next, rows) ?? previous.choice,
         nativeAccounts: next.pane === 'accounts' && next.intent === 'native-accounts'
       }))
     },
@@ -83,9 +85,9 @@ export function useSettingsHostNavigation(
   const setSettingsHostChoice = useCallback((choice: RuntimeClientTarget) => {
     setVisit({ choice, nativeAccounts: false })
   }, [])
-  // Pending navigation owns the first frame, before its effect clears the target.
   return {
-    settingsHostChoice: (target && settingsTargetHost(target, rows)) ?? visit.choice,
+    settingsNavigationTarget: target,
+    settingsHostScope,
     nativeAccounts: target
       ? target.pane === 'accounts' && target.intent === 'native-accounts'
       : visit.nativeAccounts,

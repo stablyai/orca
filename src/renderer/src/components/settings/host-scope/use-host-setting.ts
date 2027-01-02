@@ -74,10 +74,13 @@ export function useServerSettingValue<T>(args: {
     setContact({ connected: hostConnected, regained: contact.regained + (hostConnected ? 1 : 0) })
   }
   const regainedContact = contact.regained
-  // A slower reply to an earlier write, or one from the previous host, must not undo a later state.
-  const generation = useRef(0)
-  // The failed write whose re-read the effect owes.
-  const owedReread = useRef<{ ownerKey: string; written: number } | null>(null)
+  // A read sent before an edit must not undo it.
+  const edits = useRef(0)
+  // Each host's latest unanswered edit: no read may undo it, and only its own reply settles the value.
+  const unansweredEdits = useRef(new Map<string, number>())
+  const shownOwner = useRef<string | null>(null)
+  // The host whose failed write the effect owes a re-read.
+  const owedReread = useRef<string | null>(null)
   // Only the explicit retry forces afterPending so later host switches still share one settings.get.
   const owedRetry = useRef<string | null>(null)
   const settle = useCallback(
@@ -111,33 +114,27 @@ export function useServerSettingValue<T>(args: {
   }, [ownerKey])
 
   useEffect(() => {
-    const owed = owedReread.current
+    shownOwner.current = ownerKey
+    const rereading = owedReread.current !== null && owedReread.current === ownerKey
     owedReread.current = null
-    const rereading = owed !== null && owed.ownerKey === ownerKey
     const retryPending = owedRetry.current
     owedRetry.current = null
     const retrying = retryPending !== null && retryPending === ownerKey
-    // A later edit took over the failed write: its own reply settles the value.
-    if (rereading && owed.written !== generation.current) {
+    if (!environmentId || !ownerKey || unansweredEdits.current.has(ownerKey)) {
       return
     }
-    // The re-read stands in for its failed write, so a later edit still outranks it.
-    // Bumped for this computer too: a failed write for the host just left must not re-read it.
-    const loaded = rereading ? owed.written : ++generation.current
-    if (!environmentId || !ownerKey) {
-      return
-    }
+    const loaded = edits.current
     let current = true
     // A read already under way may predate the failed write, so its re-read waits for a newer answer.
     const read = readHostSettings(environmentId, retrying || rereading, connectionEpoch)
     void read.result.then(
       (result) => {
-        if (current && loaded === generation.current) {
+        if (current && loaded === edits.current) {
           settle(ownerKey, result.settings)
         }
       },
       (error: unknown) => {
-        if (current && loaded === generation.current) {
+        if (current && loaded === edits.current) {
           console.error('Failed to load host settings:', error)
           failRead(ownerKey)
         }
@@ -177,7 +174,16 @@ export function useServerSettingValue<T>(args: {
       if (!environmentId || !ownerKey) {
         return false
       }
-      const written = ++generation.current
+      const written = ++edits.current
+      unansweredEdits.current.set(ownerKey, written)
+      // False once a later edit took over; a host no longer shown is read again when it is.
+      const settles = (): boolean => {
+        if (unansweredEdits.current.get(ownerKey) !== written) {
+          return false
+        }
+        unansweredEdits.current.delete(ownerKey)
+        return shownOwner.current === ownerKey
+      }
       if (shown !== undefined) {
         setRemote((prev) => ({
           ownerKey,
@@ -195,7 +201,7 @@ export function useServerSettingValue<T>(args: {
             expectedEnvironmentPairingRevision: pairingRevision
           }
         )
-        if (written === generation.current) {
+        if (settles()) {
           settle(ownerKey, result.settings)
         }
         return true
@@ -206,10 +212,10 @@ export function useServerSettingValue<T>(args: {
           description: errorMessage(error)
         })
         onFailure?.()
-        // Put back what the host really has, unless a later edit or another host took over.
+        // Put back what the host really has.
         // The effect does the read, so closing Settings or switching host starts none.
-        if (written === generation.current) {
-          owedReread.current = { ownerKey, written }
+        if (settles()) {
+          owedReread.current = ownerKey
           setRereads((count) => count + 1)
         }
         return false

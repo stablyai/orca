@@ -100,9 +100,9 @@
         "cliDescription": "新規 Agent はデフォルトで CLI で開きます。",
         "turnOn": "オンにする",
         "turnOff": "オフにする",
-        "toggle": "デフォルトでチャット UI を使用",
         "hostChatDescription": "新規 Agent をチャットで開きます。起動元：<host></host>",
-        "hostCliDescription": "新規 Agent を CLI で開きます。起動元：<host></host>"
+        "hostCliDescription": "新規 Agent を CLI で開きます。起動元：<host></host>",
+        "toggle": "デフォルトでチャット UI を使用"
       },
       "permissionsAgentsLink": "設定 → Agent",
       "permissionsTitle": "新しいチャットの権限",
@@ -128,8 +128,8 @@
         "antigravityEnterprise": "Antigravity が最初のメッセージからチャット名を生成します。Gemini Enterprise のクォータを使用します。",
         "antigravityApiKey": "Antigravity が最初のメッセージからチャット名を生成します。Gemini API キーに課金されます。",
         "antigravityAgentPlatform": "Antigravity が最初のメッセージからチャット名を生成します。Google Cloud プロジェクトに課金されます。",
-        "antigravityGoogle": "Antigravity が最初のメッセージからチャット名を生成します。Google アカウントの Antigravity クォータを使用します。",
-        "antigravityHostAccount": "Antigravity が最初のメッセージからチャット名を生成します。使用するアカウント：<host></host>"
+        "antigravityHostAccount": "Antigravity が最初のメッセージからチャット名を生成します。使用するアカウント：<host></host>",
+        "antigravityGoogle": "Antigravity が最初のメッセージからチャット名を生成します。Google アカウントの Antigravity クォータを使用します。"
       },
       "providers": {
         "title": "プロバイダー",
@@ -255,6 +255,10 @@
         "statusReady": "準備完了",
         "title": "カスタム ACP Agent"
       },
+      "thisComputer": {
+        "title": "このコンピュータの設定",
+        "description": "フォント、送信、音声など。"
+      },
       "customCli": {
         "addTitle": "カスタム CLI Agent を追加",
         "addedSubsection": "カスタム CLI · ターミナル",
@@ -307,10 +311,6 @@
         "searchTui": "tui",
         "terminalBadge": "ターミナル",
         "title": "カスタム CLI Agent"
-      },
-      "thisComputer": {
-        "title": "このコンピュータの設定",
-        "description": "フォント、送信、音声など。"
       }
     },
     "terminal": {
@@ -25368,10 +25368,10 @@
         "promptHistoryTitle": "プロンプト履歴",
         "promptHistoryCopy": "新しいチャットで送信した直近 50 件のプロンプトをこのデバイスに保存します。オフにすると削除されます。",
         "promptHistorySearchRecent": "最近のプロンプト",
-        "promptHistorySearchPrivacy": "プライバシー",
         "promptSuggestionsFallbackHostCopy": "Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。Orca の「プロンプトの提案」を有効にする必要があります：<host></host>",
         "promptSuggestionsPredictorDisabledHostNote": "{{agent}} は <host></host> で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
-        "resumeHostCopy": "Orca の再起動時に中断したチャットを再開します。サーバーの再起動後は、対応するターミナル Agent も開き直し、作業中だったものに続行を指示します。"
+        "resumeHostCopy": "Orca の再起動時に中断したチャットを再開します。サーバーの再起動後は、対応するターミナル Agent も開き直し、作業中だったものに続行を指示します。",
+        "promptHistorySearchPrivacy": "プライバシー"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",
@@ -25689,8 +25689,8 @@
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
         "thisComputer": "このコンピュータ",
-        "aRemoteServer": "リモートサーバー",
-        "updateOrcaToChange": "この設定を変更するには、Orca を更新してください：<host></host>"
+        "updateOrcaToChange": "この設定を変更するには、Orca を更新してください：<host></host>",
+        "aRemoteServer": "リモートサーバー"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"
