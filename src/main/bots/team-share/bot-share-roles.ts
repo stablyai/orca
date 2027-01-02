@@ -70,6 +70,8 @@ function withChanges(
   return next
 }
 
+const shareStands = (share: BotShare): boolean => share.kind === 'invite' || botShareUsable(share)
+
 type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
 export class BotShareRoles {
@@ -80,7 +82,7 @@ export class BotShareRoles {
   private writing: Promise<void> = Promise.resolve()
   private readonly accessListeners = new Set<(people: readonly Person[]) => void>()
   private pausedSeen = ''
-  private outsideSeen: ReadonlyMap<string, Person | null> = new Map()
+  private outsideSeen = '[]'
   private signIns: (SignIn & { person: Person })[] = []
 
   constructor(
@@ -115,7 +117,7 @@ export class BotShareRoles {
     return (
       this.teamOf(botId) !== undefined ||
       this.someMember(botId) ||
-      (isBotLevelsReleased() && this.sharesOf(botId).some(botShareUsable))
+      (isBotLevelsReleased() && this.sharesOf(botId).some(shareStands))
     )
   }
 
@@ -125,7 +127,7 @@ export class BotShareRoles {
     return (
       people.some(({ role }) => role === 'member' || isBotLevelsReleased()) ||
       this.sharesOf(botId).some(
-        (share) => botShareOwnLevel(share) === 'member' && botShareUsable(share)
+        (share) => botShareOwnLevel(share) === 'member' && shareStands(share)
       )
     )
   }
@@ -321,26 +323,23 @@ export class BotShareRoles {
     this.endWhatTheyHaveOpen(people.filter((person) => this.accessOf(person) === 'paused'))
   }
 
-  /** A team's rule or its members changed by themselves: closes what those now outside have open, and the
+  /** A team's rule or its members changed by themselves: closes what those outside have open, and the
    *  shared bots read differently. */
   followTeamRule(): void {
-    const outside = new Map<string, Person | null>()
-    for (const { id: botId, shares = [] } of this.deps.bots()) {
-      for (const share of shares.filter((entry) => botShareOutside(entry) === true)) {
-        const { accountId } = share.kind === 'account' ? share : {}
-        outside.set(`${botId} ${share.shareId}`, accountId ? { botId, accountId } : null)
-      }
-      for (const person of this.teamOf(botId)?.people ?? []) {
-        if (botShareOutside(person) !== false) {
-          outside.set(`${botId} ${person.accountId}`, null)
-        }
-      }
-    }
-    const before = this.outsideSeen
-    this.outsideSeen = outside
-    const fresh = [...outside].filter(([key]) => !before.has(key))
-    if (fresh.length > 0 || [...before.keys()].some((key) => !outside.has(key))) {
-      this.endWhatTheyHaveOpen(fresh.flatMap(([, person]) => person ?? []))
+    const outside = this.deps.bots().flatMap(({ id: botId, shares = [] }) =>
+      [
+        ...shares.filter((share) => botShareOutside(share) === true),
+        ...(this.teamOf(botId)?.people ?? []).filter((person) => botShareOutside(person) !== false)
+      ].map((person) => ({
+        botId,
+        accountId: 'accountId' in person ? person.accountId : '',
+        email: person.email
+      }))
+    )
+    const seen = JSON.stringify(outside)
+    if (seen !== this.outsideSeen) {
+      this.outsideSeen = seen
+      this.endWhatTheyHaveOpen(outside.filter((person) => this.accessOf(person) === 'none'))
       this.deps.changed()
     }
   }

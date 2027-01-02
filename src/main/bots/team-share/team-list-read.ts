@@ -6,7 +6,7 @@ import { TEAM_ROLES, type BotTeam } from '#shared/bots/sharing/bot-share-role'
 import { BotShareEmailSchema, normalizeShareEmail } from '#shared/bots/sharing/bot-team-shares'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-request-error'
 import type { BotInviteCloudCall } from './bot-invite-email'
@@ -76,12 +76,7 @@ function teamListOf({ status, body }: Answer, ownerId: string, at: number): Team
       })
     }
   }
-  return {
-    kind: 'team',
-    people: [...people.values()],
-    members: everybody,
-    at
-  }
+  return { kind: 'team', people: [...people.values()], members: everybody, at }
 }
 
 export async function askForTeam(
@@ -135,7 +130,6 @@ export class TeamLists {
   private readonly askedAt = new Map<string, number>()
   private readonly last = new Map<string, TeamListRead>()
   private good: Map<string, readonly TeamMember[]> | null = null
-  private writing: Promise<unknown> = Promise.resolve()
 
   constructor(
     private readonly deps: {
@@ -181,20 +175,15 @@ export class TeamLists {
     return this.good
   }
 
-  private async keep(team: SeenTeam, members: readonly TeamMember[]): Promise<void> {
-    if (isDeepStrictEqual(this.lastGood(team), members)) {
-      return
+  private keep(team: SeenTeam, members: readonly TeamMember[]): void {
+    if (!isDeepStrictEqual(this.lastGood(team), members)) {
+      const lists = this.goodLists().set(keyOf(team), members)
+      try {
+        writeSecureFile(this.deps.membersFile(), JSON.stringify(Object.fromEntries(lists)))
+      } catch (error) {
+        console.warn('[bots] could not keep who is on the team', error)
+      }
     }
-    this.goodLists().set(keyOf(team), members)
-    this.writing = this.writing
-      .then(() =>
-        writeSecureFileAsync(
-          this.deps.membersFile(),
-          JSON.stringify(Object.fromEntries(this.goodLists()))
-        )
-      )
-      .catch((error: unknown) => console.warn('[bots] could not keep who is on the team', error))
-    await this.writing
   }
 
   private async ask(team: SeenTeam, at: number): Promise<TeamListRead> {
@@ -212,7 +201,7 @@ export class TeamLists {
       : null
     const read = answer && asOwner() ? teamListOf(answer, ownerId, at) : null
     if (read?.members) {
-      await this.keep(team, read.members)
+      this.keep(team, read.members)
     }
     if (!read || read.kind === 'unread') {
       this.last.delete(keyOf(team))

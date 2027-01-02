@@ -133,11 +133,11 @@ export class BotTeamEveryone {
   /** Opening Share shows a rule that is new at once, where the regular check takes up to 15 minutes. */
   private async refreshRules(): Promise<void> {
     const now = Date.now()
-    if (Math.abs(now - this.rulesAskedAt) >= WINDOW_GAP_MS) {
+    if (
+      Math.abs(now - this.rulesAskedAt) >= WINDOW_GAP_MS &&
+      (await this.deps.rules.refresh().catch(() => false))
+    ) {
       this.rulesAskedAt = now
-      if (!(await this.deps.rules.refresh().catch(() => false))) {
-        this.rulesAskedAt = -Infinity
-      }
     }
   }
 

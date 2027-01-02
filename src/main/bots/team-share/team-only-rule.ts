@@ -43,17 +43,17 @@ export class TeamOnlyRule {
     )
   }
 
+  /** A team whose members were never read is asked again at once. */
   async read(gapMs: number): Promise<void> {
-    await Promise.all(this.teams().map((team) => this.deps.lists.read(team, gapMs)))
+    const { lists } = this.deps
+    await Promise.all(
+      this.teams().map((team) => lists.read(team, lists.lastGood(team) ? gapMs : 0))
+    )
   }
 
   /** Refuses a new share with somebody who isn't on the team, or may not be. */
   async assertInside(people: readonly BotSharePerson[], gapMs: number): Promise<void> {
-    await Promise.all(
-      this.teams().map((team) =>
-        this.deps.lists.read(team, this.deps.lists.lastGood(team) ? gapMs : 0)
-      )
-    )
+    await this.read(gapMs)
     const outside = people.map((person) => this.isOutside(person))
     if (outside.includes(true)) {
       throw new BotFailureError('shareOutsideTeam')

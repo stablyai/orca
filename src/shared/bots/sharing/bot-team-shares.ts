@@ -455,7 +455,8 @@ export function botAccountShare(
 export type BotShareAnswer = { shareId: string; accountId: string; answer: 'accepted' | 'declined' }
 
 /** The list with that account's share marked accepted or declined at `at`; a decline takes an older yes
- *  back. The same list once it is accepted or declined already, or the share isn't that account's (removed, or shared again under a new id). */
+ *  back. The same list for a second yes, one after a no, or a share that isn't that account's (removed, or
+ *  shared again under a new id). */
 export function withBotShareAnswer(
   shares: readonly BotShare[],
   answer: BotShareAnswer,

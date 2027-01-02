@@ -78,7 +78,7 @@ function rig(shares: BotShare[] = []) {
       account: () => SEEN.ownerId
     })
     roles.onAccessChanged((people) =>
-      state.closed.push(...people.map(({ accountId }) => accountId.slice(5)))
+      state.closed.push(...people.flatMap(({ accountId }) => accountId.slice(5) || []))
     )
     const records = {
       list: () => state.bots,
