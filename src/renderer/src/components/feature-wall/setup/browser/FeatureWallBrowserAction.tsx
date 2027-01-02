@@ -12,7 +12,9 @@ import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { track } from '@/diagnostics/telemetry/telemetry'
+import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 import { useAppStore } from '@/store/index'
 import {
   bundledSkillInstallNeedsAttention,
@@ -38,6 +40,29 @@ import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/o
 import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '#shared/errors/error-message'
 
+/** As "Open browser" on the start page, which needs no project. */
+async function openBrowserWithoutProject(): Promise<void> {
+  const intent = watchChatOpenIntent()
+  let opening = false
+  try {
+    const { startThread } = await import('@/components/sidebar/threads/start-thread')
+    await startThread(null, intent.moved, {
+      agent: null,
+      quickTab: 'browser',
+      onOpening: () => {
+        opening = true
+      }
+    })
+  } catch (error) {
+    // Opening the workspace ends the watch too, so from then on every failure is shown.
+    if (opening || !intent.moved()) {
+      toast.error(errorMessage(error))
+    }
+  } finally {
+    intent.stop()
+  }
+}
+
 export function BrowserAction(props: { done: boolean }): React.JSX.Element {
   const t = useTranslate()
   const targetWorktree = useSetupTargetWorktree()
@@ -52,7 +77,15 @@ export function BrowserAction(props: { done: boolean }): React.JSX.Element {
 
   const handleTryIt = useCallback(() => {
     if (!targetWorktree) {
-      promptForSetupGuideProject(openModal)
+      if (
+        isSecondaryAppWindow() ||
+        useAppStore.getState().settings?.experimentalUnifiedSidebar !== true
+      ) {
+        promptForSetupGuideProject(openModal)
+        return
+      }
+      closeModal()
+      void openBrowserWithoutProject()
       return
     }
     closeModal()
