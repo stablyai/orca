@@ -18,6 +18,7 @@ import { useMobileSessionNativeChatHostOutage } from './native-chat/status/mobil
 import { MobileAgentMessageProvider } from './native-chat/transcript/agent-messages/MobileAgentMessageProvider'
 import { MobileNativeChatForkProvider } from './MobileNativeChatForkProvider'
 import { useMobileAgentMessageNavigation } from './use-mobile-agent-message-navigation'
+import { useOpenAgentHandoff } from './use-open-agent-handoff'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -33,8 +34,6 @@ import { useOpenUrlInOrca } from '../browser/tab-navigation/use-open-url-in-orca
 import { useMobileTerminalLinkOpen } from '../terminal/session/links/use-mobile-terminal-link-open'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
-import { buildWorktreeNavigationActions } from '../agent-history/worktree-navigation-actions'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useOpenHostAccounts } from '../accounts/use-open-mobile-accounts'
 import { useChatAccountSignIn } from '../accounts/sign-in/use-chat-account-sign-in'
 import { useHostProfile } from '../host-catalog/use-host-profile'
@@ -149,37 +148,7 @@ export function MobileSessionActiveContent(props: {
     onSignedIn: showToast,
     openAccounts: openNativeChatAccounts
   })
-  const { router, isFloatingWorkspaceRoute } = controller.route
-  const { worktreeName } = controller.workspace
-  const { hostCapabilities } = controller.connection
-  const colors = useMobileColors()
-  const openHandoff = useMemo(
-    () =>
-      !isFloatingWorkspaceRoute
-        ? buildWorktreeNavigationActions({
-            hostId,
-            worktreeId,
-            worktreeName: worktreeName || '',
-            executionHost,
-            hostCapabilities,
-            navigate: (target) => router.push(target),
-            onDone: () => {},
-            t,
-            colors
-          }).find(({ id }) => id === 'handoffAgentSession')?.onPress
-        : undefined,
-    [
-      isFloatingWorkspaceRoute,
-      hostId,
-      worktreeId,
-      worktreeName,
-      executionHost,
-      hostCapabilities,
-      router,
-      t,
-      colors
-    ]
-  )
+  const openHandoff = useOpenAgentHandoff(controller)
   const navigateToSender = useCallback(
     (senderWorktreeId: string, paneKey: string) => {
       const execution = executionHost ? `&executionHost=${encodeURIComponent(executionHost)}` : ''
