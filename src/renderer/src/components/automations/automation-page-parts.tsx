@@ -123,14 +123,21 @@ export function getAutomationRunStatusLabel(
 }
 
 export function formatAutomationPrecheckSkipDetail(
-  detail: AutomationPrecheckSkipDetail,
+  { problem, exitCode, stderrLine }: AutomationPrecheckSkipDetail,
   t: Translate = translate
 ): string {
-  return detail.exitCode === null
-    ? detail.stderrLine
+  if (problem) {
+    const label =
+      problem === 'timedOut'
+        ? t('automations.runFailures.precheckTimedOut', 'Precheck timed out')
+        : t('automations.runFailures.precheckDidNotFinish', "Precheck didn't finish")
+    return stderrLine ? `${label} · ${stderrLine}` : label
+  }
+  return exitCode === null
+    ? stderrLine
     : t('automations.runFailures.precheckExitLine', 'Exit {{exitCode}} · {{line}}', {
-        exitCode: detail.exitCode,
-        line: detail.stderrLine
+        exitCode,
+        line: stderrLine
       })
 }
 

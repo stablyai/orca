@@ -106,7 +106,12 @@ export function AutomationRecentRunsRail({
                       ) : null}
                       {detail ? (
                         <span
-                          className="block truncate text-xs text-muted-foreground"
+                          className={cn(
+                            'block truncate text-xs',
+                            skipDetail?.problem
+                              ? 'text-status-warning-text'
+                              : 'text-muted-foreground'
+                          )}
                           title={detail}
                         >
                           {detail}
