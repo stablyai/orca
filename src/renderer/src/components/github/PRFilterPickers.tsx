@@ -112,6 +112,39 @@ function pickerFallbackText(
   return error ?? emptyText ?? t('auto.components.github.PRFilterPickers.noMatches', 'No matches')
 }
 
+function PickerStatusMessage(props: {
+  hasItems: boolean
+  hasMatches: boolean
+  customValue: string | null
+  loading: boolean
+  queryTooLarge: boolean
+  error: string | null
+  emptyText?: string
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  // Why: cmdk hides CommandEmpty whenever Clear, @me, Unassigned, or a typed value is mounted.
+  if (
+    !props.hasItems ||
+    (!props.loading &&
+      !props.queryTooLarge &&
+      !props.error &&
+      (props.hasMatches || props.customValue))
+  ) {
+    return null
+  }
+  const message = pickerFallbackText({ ...props, customValue: null }, t)
+  return (
+    <div
+      data-slot="command-empty"
+      cmdk-empty=""
+      role="presentation"
+      className="px-3 py-2 text-center text-xs text-muted-foreground wrap-anywhere"
+    >
+      {message}
+    </div>
+  )
+}
+
 // Allow external authors/reviewers missing from the collaborator-only assignable-user list.
 export function customPickerValue(
   filtered: PickerOption[],
@@ -228,6 +261,15 @@ export function SingleSelectList({
             </CommandItem>
           )
         })}
+        <PickerStatusMessage
+          hasItems={Boolean(customValue || activeValue || filtered.length > 0)}
+          hasMatches={filtered.length > 0}
+          customValue={customValue}
+          loading={loading}
+          queryTooLarge={queryTooLarge}
+          error={error}
+          emptyText={emptyText}
+        />
       </CommandList>
     </Command>
   )
@@ -322,6 +364,15 @@ export function MultiSelectList({
             </CommandItem>
           )
         })}
+        <PickerStatusMessage
+          hasItems={Boolean(customValue || selected.length > 0 || filtered.length > 0)}
+          hasMatches={filtered.length > 0}
+          customValue={customValue}
+          loading={loading}
+          queryTooLarge={queryTooLarge}
+          error={error}
+          emptyText={emptyText}
+        />
       </CommandList>
     </Command>
   )
