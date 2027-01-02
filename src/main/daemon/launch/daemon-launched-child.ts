@@ -179,7 +179,8 @@ async function launchDaemonChildInEitherScope(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
       errorMessage(error)
     )
-    return launchDaemonChildAttempt(options, false, signal)
+    // Its own nonce, so stopping this attempt can't erase the first one's crash record.
+    return launchDaemonChildAttempt({ ...options, launchNonce: randomUUID() }, false, signal)
   }
 }
 
