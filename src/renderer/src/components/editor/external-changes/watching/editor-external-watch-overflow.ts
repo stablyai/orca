@@ -144,6 +144,12 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
   }
   const state = useAppStore.getState()
   const paired: OpenFile[] | undefined = resync && target.runtimeEnvironmentId ? [] : undefined
+  const markedGone: OpenFile[] = []
+  const owner = {
+    ...target,
+    connectionId: target.connectionId,
+    runtimeEnvironmentId: target.runtimeEnvironmentId ?? null
+  }
   const probes: EditTabProbe[] = []
   for (const file of openFilesForWorktree(state.openFiles, target.worktreeId)) {
     if (
@@ -154,19 +160,13 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     }
     // Why: compare dirty tabs asynchronously; autosave stays free to run its own guarded check.
     if (file.isDirty) {
+      if (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') {
+        markedGone.push(file)
+      }
       if (paired) {
         paired.push(file)
       } else if (resync) {
-        scheduleEditorSelfMoveEchoVerification(
-          {
-            ...target,
-            connectionId: target.connectionId,
-            runtimeEnvironmentId: target.runtimeEnvironmentId ?? null
-          },
-          [file.id],
-          false,
-          true
-        )
+        scheduleEditorSelfMoveEchoVerification(owner, [file.id], false, true)
       }
       continue
     }
@@ -182,11 +182,10 @@ export function reconcileEditorTabsAfterOverflow(target: OverflowTarget, resync:
     }
     probes.push(claimEditTabProbe(file, notification))
   }
-  if (paired && target.runtimeEnvironmentId) {
-    const { connectionId, runtimeEnvironmentId } = target
-    const owner = { ...target, connectionId, runtimeEnvironmentId }
+  if (paired) {
     void verifyPairedDrafts(owner, state.openFiles, paired)
   }
+  settleTabsWithoutOwnEvent(owner, markedGone)
   if (probes.length > 0) {
     void reloadEditTabsUnlessGone(target, probes)
   }
@@ -254,8 +253,8 @@ export function hasPendingEditTabProbe(fileId: string): boolean {
   return probeGenerationByFileId.has(fileId)
 }
 
-/** Settles tabs below a deleted or created folder from disk: watchers report a moved folder only by its own path. */
-export function settleTabsBelowChangedFolder(
+/** Settles tabs from disk when no event names their path: a folder above them moved, or an overflow dropped it. */
+export function settleTabsWithoutOwnEvent(
   target: EditorExternalWatchTarget,
   files: readonly OpenFile[]
 ): void {
@@ -263,8 +262,8 @@ export function settleTabsBelowChangedFolder(
   settleTabsFromDisk(target, files, (row) => (row && 'exists' in row ? row.exists : undefined))
 }
 
-/** A delete plus a create in another letter case is a rename only where the volume folds case, which the tab's own path answers. */
-export function settleCaseOnlyRenamedTabs(
+/** Settles deleted tabs that may still be on disk: the volume may fold a case-only rename, or an overflow dropped the create. */
+export function settleDeletedTabs(
   target: EditorExternalWatchTarget,
   files: readonly OpenFile[]
 ): void {

@@ -126,6 +126,24 @@ describe('editor external watch folder deletes', () => {
     expect(await marksAfter([], [[create('a.ts')]])).toEqual([])
   })
 
+  // Data loss: a save before `git add` skips a marked tab, so the text typed in it was not staged.
+  it('unmarks an unsaved diff when an overflow dropped the return of its file', async () => {
+    const overflow: FsChangeEvent[] = [{ kind: 'overflow', absolutePath: root }]
+    const open = (): void => {
+      openEditTab('a.ts')
+      useAppStore.setState(({ openFiles: [tab] }) => ({
+        openFiles: [{ ...tab, id: 'diff', mode: 'diff', diffSource: 'unstaged', isDirty: true }]
+      }))
+    }
+    expect(await marksAfter(open, [[del('a.ts')]])).toEqual(['a.ts:deleted'])
+    expect(await marksAfter([], [overflow])).toEqual(['a.ts:deleted'])
+    expect(await marksAfter([], [{ disk: ['a.ts'] }, overflow])).toEqual([])
+    // The overflow can also arrive while the delete still waits for its debounce.
+    expect(await marksAfter([], [[del('a.ts')], { disk: ['a.ts'] }, overflow])).toEqual([])
+    const checked = vi.mocked(scheduleEditorChangedOnDiskMark).mock.calls
+    expect(checked.map(([, , fileIds]) => fileIds)).toEqual([['diff'], ['diff']])
+  })
+
   it('marks every tab below a folder moved away, but not tabs in prefix siblings', async () => {
     // The @parcel/watcher fallback reports `mv dir dir2` as exactly these two events.
     const open = ['dir/a.ts', 'dir/sub/b.ts', 'dir2/c.ts', 'dirx.ts', 'other/dir/d.ts']

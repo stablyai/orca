@@ -33,8 +33,8 @@ import { scheduleCleanTabReloads } from './editor-external-watch-clean-tab-reloa
 import {
   hasPendingEditTabProbe,
   reconcileEditorTabsAfterOverflow,
-  settleCaseOnlyRenamedTabs,
-  settleTabsBelowChangedFolder,
+  settleDeletedTabs,
+  settleTabsWithoutOwnEvent,
   supersedeOverflowProbesForBatch,
   takesDeletedMark
 } from './editor-external-watch-overflow'
@@ -100,7 +100,7 @@ function clearMarksOfReturnedFiles(
     }
   }
   if (belowCreatedFolder.length > 0) {
-    settleTabsBelowChangedFolder(target, belowCreatedFolder)
+    settleTabsWithoutOwnEvent(target, belowCreatedFolder)
   }
 }
 
@@ -191,6 +191,7 @@ export function buildEditorExternalWatchEventHandler(
   dispose: () => void
 } {
   const pendingDeletes = new Map<string, PendingDelete>()
+  let overflowCount = 0
   const folderDeleteTimers = new Set<ReturnType<typeof setTimeout>>()
   const clearPendingDelete = (key: string): void => {
     clearTimeout(pendingDeletes.get(key)?.timer)
@@ -275,23 +276,34 @@ export function buildEditorExternalWatchEventHandler(
       }
       const files = useAppStore.getState().openFiles.filter((file) => fileIds.has(file.id))
       if (files.length > 0) {
-        settleTabsBelowChangedFolder(target, files)
+        settleTabsWithoutOwnEvent(target, files)
       }
     }, EXTERNAL_MUTATION_DEBOUNCE_MS)
     folderDeleteTimers.add(timer)
   }
 
   /** Marks the file's tabs as deleted, unless the file comes back within the debounce. */
-  const scheduleDeletedMark = (key: string, fileIds: readonly string[]): void => {
+  const scheduleDeletedMark = (
+    target: EditorExternalWatchTarget,
+    key: string,
+    fileIds: readonly string[]
+  ): void => {
     clearPendingDelete(key)
+    const overflowsBefore = overflowCount
     const timer = setTimeout(() => {
       pendingDeletes.delete(key)
       // Why: the debounce window lets a tab close or leave edit mode, so re-check before writing to avoid tombstoning a stale tab.
       const state = useAppStore.getState()
-      for (const file of state.openFiles) {
-        if (fileIds.includes(file.id) && takesDeletedMark(file)) {
-          state.setExternalMutation(file.id, 'deleted')
-        }
+      const files = state.openFiles.filter(
+        (file) => fileIds.includes(file.id) && takesDeletedMark(file)
+      )
+      // Why: an overflow may have dropped the create that would have cancelled this mark.
+      if (overflowCount !== overflowsBefore) {
+        settleDeletedTabs(target, files)
+        return
+      }
+      for (const file of files) {
+        state.setExternalMutation(file.id, 'deleted')
       }
     }, EXTERNAL_MUTATION_DEBOUNCE_MS)
     pendingDeletes.set(key, { fileIds, timer })
@@ -316,6 +328,7 @@ export function buildEditorExternalWatchEventHandler(
     }
     for (const [key, tabs] of tabsByPendingKey(target, deletedEditors)) {
       scheduleDeletedMark(
+        target,
         key,
         tabs.map(({ file }) => file.id)
       )
@@ -340,7 +353,7 @@ export function buildEditorExternalWatchEventHandler(
     const deletedEditors = withoutOwnMoveSources(target, batchPaths.deletedOpenEditors)
     markDeletedEditors(payload, target, deletedEditors, openFilesAtStart)
     if (batchPaths.caseOnlyRenamedEditors.length > 0) {
-      settleCaseOnlyRenamedTabs(target, batchPaths.caseOnlyRenamedEditors)
+      settleDeletedTabs(target, batchPaths.caseOnlyRenamedEditors)
     }
     if (batchPaths.openEditorsBelowDeletedFolders.length > 0) {
       scheduleFolderDeleteSettle(target, batchPaths.openEditorsBelowDeletedFolders)
@@ -348,6 +361,7 @@ export function buildEditorExternalWatchEventHandler(
     clearMarksOfReturnedFiles(target, batchPaths)
 
     if (payload.events.some((event) => event.kind === 'overflow')) {
+      overflowCount += 1
       reconcileEditorTabsAfterOverflow(target, payload.resync === true)
       return
     }
