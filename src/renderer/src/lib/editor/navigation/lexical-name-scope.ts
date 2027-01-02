@@ -1,4 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import type { TreeSitterGrammarId } from './language-grammar-registry'
 
 /** Nodes between a bound name and the statement or parameter list that binds it. */
 const PATTERN_TYPE =
@@ -433,4 +434,28 @@ function isReadInPythonPattern(node: Node, parent: Node): boolean {
     default:
       return false
   }
+}
+
+// A name bound inside one of these is not visible to the rest of the module or package.
+export const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<string>>> = {
+  python: new Set(['function_definition', 'class_definition']),
+  go: new Set(['block']),
+  rust: new Set(['block', 'impl_item', 'trait_item', 'mod_item'])
+}
+
+export function isModuleLevelName(nameNode: Node, scopeTypes: ReadonlySet<string>): boolean {
+  // A Go method's name is a `field_identifier`, reachable only through its receiver.
+  return (
+    nameNode.type !== 'field_identifier' &&
+    !(nameNode.parent && isInsideScope(nameNode.parent, scopeTypes))
+  )
+}
+
+export function isInsideScope(statement: Node, scopeTypes: ReadonlySet<string>): boolean {
+  for (let node = statement.parent; node; node = node.parent) {
+    if (scopeTypes.has(node.type)) {
+      return true
+    }
+  }
+  return false
 }

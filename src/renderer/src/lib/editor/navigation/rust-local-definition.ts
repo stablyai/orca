@@ -1,4 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { isRustCrateRoot } from './language-import-resolvers'
 import { findNameNodeAtCursor } from './lexical-name-scope'
 
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
@@ -25,16 +26,19 @@ function findTraitType(user: Node, name: string): Node | null {
   return null
 }
 
-/** The local declaration that the name at the 1-based cursor refers to. */
-export function findRustLocalDeclaration(
+export function rustNameAtCursor(
   tree: Tree,
   symbolName: string,
   lineNumber: number,
   column: number
-): Node | null {
+): { user: Node | null; local: Node | null } {
   const user =
     findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
     findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
+  return { user, local: findRustLocalDeclaration(user, symbolName) }
+}
+
+function findRustLocalDeclaration(user: Node | null, symbolName: string): Node | null {
   if (user?.type === 'type_identifier') {
     return findTraitType(user, symbolName)
   }
@@ -53,6 +57,84 @@ export function findRustLocalDeclaration(
     }
   }
   return null
+}
+
+// Give the import resolver just the selected leaf, even in `use crate::{a::sum, b::{sum as total}}`.
+export function rustAliasedUseSource(
+  user: Node,
+  imports: readonly Node[],
+  hasSameFileSite: boolean,
+  relativePath?: string
+): string | null {
+  if (user.type !== 'identifier' || user.text.startsWith('r#')) {
+    return null
+  }
+  const path =
+    user.parent?.type === 'scoped_identifier' && user.parent.childForFieldName('name')?.equals(user)
+      ? user.parent
+      : user
+  const clause = path.parent
+  if (clause?.type !== 'use_as_clause' || !clause.childForFieldName('path')?.equals(path)) {
+    return null
+  }
+  const parts: string[] = []
+  for (
+    let node: Node | null = clause;
+    node && node.type !== 'use_declaration';
+    node = node.parent
+  ) {
+    if (node.type === 'use_list') {
+      continue
+    }
+    let part = node.childForFieldName('path')
+    while (part?.type === 'scoped_identifier') {
+      const name = part.childForFieldName('name')
+      if (!name) {
+        return null
+      }
+      parts.push(name.text)
+      part = part.childForFieldName('path')
+    }
+    if (!part) {
+      return null
+    }
+    parts.push(part.text)
+  }
+  const names = parts.toReversed()
+  // The file-based resolver cannot start a relative path from inside an inline module.
+  if (names[0] !== 'crate') {
+    for (let node = clause.parent; node; node = node.parent) {
+      if (node.type === 'mod_item') {
+        return null
+      }
+    }
+  }
+  // The file resolver anchors crate:: at src, which can be a different Cargo target.
+  if (
+    names[0] === 'crate' &&
+    relativePath &&
+    /(?:^|\/)(?:tests|examples|benches|src\/bin)\//.test(relativePath.replaceAll('\\', '/'))
+  ) {
+    return null
+  }
+  const otherRoot = names[0] === 'crate' && relativePath && !isRustCrateRoot(relativePath)
+  if (hasSameFileSite && !otherRoot) {
+    const first = names[0] === 'self' || names[0] === 'crate' ? 1 : 0
+    // Keep local members, module declarations and items in inline modules ahead of other crate roots.
+    if (
+      first === names.length - 1 ||
+      user.tree.rootNode.namedChildren.some(
+        (node) =>
+          node?.type === 'mod_item' &&
+          node.childForFieldName('body') &&
+          node.childForFieldName('name')?.text === names[first]
+      )
+    ) {
+      return null
+    }
+  }
+  const modules = imports.filter((node) => node.type === 'mod_item').map((node) => node.text)
+  return [...modules, `use ${names.join('::')};`].join('\n')
 }
 
 /** `r#opts` and `opts` are the same name. */

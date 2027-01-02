@@ -62,6 +62,12 @@ const RUST_PATH_SEP = /\s*::\s*/
 const MAX_RUST_USE_NESTING_DEPTH = 16
 const RUST_CRATE_ROOT_DIR = /(?:^|\/)(?:tests|examples|benches|src\/bin)$/
 
+export function isRustCrateRoot(relativePath: string): boolean {
+  const parts = relativePath.replaceAll('\\', '/').split('/')
+  const file = parts.pop()
+  return file === 'main.rs' || file === 'lib.rs' || RUST_CRATE_ROOT_DIR.test(parts.join('/'))
+}
+
 const RUST_PATH_KEYWORDS: ReadonlySet<string> = new Set(['crate', 'super', 'self'])
 
 type RustUseLeaf = { prefix: readonly string[]; item: string }

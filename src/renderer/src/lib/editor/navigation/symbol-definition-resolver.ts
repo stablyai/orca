@@ -245,15 +245,17 @@ export async function resolveSymbolDefinitions(
     host,
     cacheScopeKey
   )
-  const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const findSites = host.findDefinitions ?? findDefinitionsInText
   const owners = sameFile?.javaStaticOwners
-  const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(
-      owners
-        ? await findDefinitionsInText(grammarId, content, symbolName, owners)
-        : await findSites(grammarId, content, symbolName),
-      content
-    )
+  const findDefs: typeof findSites = goPackage
+    ? findModuleNames
+    : async (grammarId, content, symbolName) =>
+        withLineContent(
+          owners
+            ? await findDefinitionsInText(grammarId, content, symbolName, owners)
+            : await findSites(grammarId, content, symbolName),
+          content
+        )
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -290,7 +292,7 @@ export async function resolveSymbolDefinitions(
       signal: request.signal,
       host,
       preferJavaEnum: Boolean(owners),
-      findDefs
+      findDefs: sameFile?.rustUseSource ? findModuleNames : findDefs
     })
     if (request.signal?.aborted) {
       return []
@@ -521,8 +523,10 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
-const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
-  (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
+const findModuleNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) => {
+  const { sites } = await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })
+  return withLineContent(sites, args[1])
+}
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
 async function confirmGoPackage(
@@ -540,7 +544,7 @@ async function confirmGoPackage(
     symbolName: qualifier.name,
     cacheScopeKey,
     host,
-    findDefs: findGoPackageNames
+    findDefs: findModuleNames
   })
   return siblingDeclarations.length > 0 ? null : qualifier
 }
