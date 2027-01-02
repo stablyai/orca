@@ -6,7 +6,7 @@ import { getPresentStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
 import {
-  getEphemeralVmRecipeResultProjectRoot,
+  getEphemeralVmRecipeResultConnection,
   type EphemeralVmRecipeDoctorCheck,
   type EphemeralVmRecipeDoctorResult
 } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
@@ -188,6 +188,7 @@ async function doctorRecipeWithProvision(
     }
   }
 
+  const connection = getEphemeralVmRecipeResultConnection(start.result)
   const checks: EphemeralVmRecipeDoctorCheck[] = [
     ...baseline.checks,
     {
@@ -198,9 +199,18 @@ async function doctorRecipeWithProvision(
     {
       id: 'recipe.result.project_root',
       status: 'pass',
-      message: `Recipe returned projectRoot: ${getEphemeralVmRecipeResultProjectRoot(start.result)}`
+      message: `Recipe returned projectRoot: ${connection.projectRoot}`
     }
   ]
+  if (connection.type === 'ssh') {
+    checks.push({
+      id: 'recipe.result.ssh.unverified',
+      status: 'warn',
+      message:
+        'Orca validated the recipe output without checking SSH access or the remote project directory.',
+      remediation: 'Verify both before opening a workspace on the host.'
+    })
+  }
   for (const warning of getEphemeralVmRecipeResultWarnings(start.result)) {
     checks.push({
       id: warning.id,
