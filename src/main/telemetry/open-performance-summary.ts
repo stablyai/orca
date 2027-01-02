@@ -1,5 +1,6 @@
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
+  CHAT_MESSAGE_SEARCH_OUTCOMES,
   isSlowWorkspaceOpenBand,
   openPerformanceCountSchema,
   type OpenPerformanceCountInput,
@@ -129,9 +130,19 @@ export function recordOpenPerformanceCount(payload: unknown): boolean {
   const data = parsed.data
   if (data.kind === 'chat_history') {
     // Rides on a summary the other counts send; leaving the day unset never sends one for this alone.
-    counts.chat_history_shown = (counts.chat_history_shown ?? 0) + 1
+    const add = (key: OpenPerformanceCountKey, times = 1): void => {
+      counts[key] = (counts[key] ?? 0) + times
+    }
+    if (data.shown) {
+      add('chat_history_shown')
+    }
     if (data.picked) {
-      counts.chat_history_name_picked = (counts.chat_history_name_picked ?? 0) + 1
+      add(`chat_history_${data.picked}_picked`)
+    }
+    for (const outcome of CHAT_MESSAGE_SEARCH_OUTCOMES) {
+      if (data.searches[outcome]) {
+        add(`chat_messages_${outcome}`, data.searches[outcome])
+      }
     }
     return true
   }

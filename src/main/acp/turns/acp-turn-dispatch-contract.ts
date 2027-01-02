@@ -26,6 +26,8 @@ export type AcpDispatchSettlement = { clientMessageId: string } & (
 // `adopted`: an earlier app's prompt, whose acceptance no replay settles.
 export type AcpTurnSend = {
   liveTurnId?: string
+  automaticRelease?: true
+  unwatched?: true
   clientMessageId: string
   prompt: ContentBlock[]
   requestedAt: number
@@ -52,6 +54,10 @@ export type AcpStructuredTurnsDeps = {
   /** The agent has yet to say whether it steers; a steer waits for the answer instead of cancelling. */
   steeringUnconfirmed?: boolean
   withdrawRequests: () => void
+  /** A card waits for the person's answer. */
+  requestsOpen?: () => boolean
+  /** An earlier app started this agent, so this one missed some of what it did. */
+  agentKept?: boolean
   /** Withdraw requests the agent abandoned when this prompt answered. */
   withdrawPromptRequests: (clientMessageId: string) => void
   lane: AcpStructuredLane

@@ -50,6 +50,7 @@ export async function createPluginWindowActions(
         message: z.string(),
         retryAfterMs: z.number().optional()
       })
+      .strict()
       .safeParse(reply)
     if (failure.success) {
       const { code, message, retryAfterMs } = failure.data
@@ -116,10 +117,7 @@ export async function createPluginWindowActions(
     )
     setPluginHostRendererRequest(async (body, pluginKey, scope) => {
       const key = pluginHostWindowKey(runtime, body)
-      scope.assertActive()
-      const reply = await call({ kind: 'view', pluginKey, key, body }, scope.signal)
-      scope.assertActive()
-      return pluginViewReplySchema.parse(reply)
+      return pluginViewReplySchema.parse(await ask({ kind: 'view', pluginKey, key, body }, scope))
     })
   }
   return { frames, bindHostViews }

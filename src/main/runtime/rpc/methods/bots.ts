@@ -7,6 +7,7 @@ import {
   BotActivityRead,
   BotAvatarRead,
   BotAvatarUpload,
+  BotChat,
   BotChatReset,
   BotDelete,
   BotDeletePlanRead,
@@ -45,6 +46,11 @@ import { deleteBotHandler, readBotDeletePlan } from './bots/roster/delete-cleanu
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
+import { skillScanWithoutPaths } from '../../../bots/skills/skill-scan-without-paths'
+import {
+  teammateProjectChoices,
+  teammateSkillRepoIds
+} from '../../../bots/workspaces/bot-project-choices'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
@@ -53,7 +59,7 @@ import {
   changedBotAnswer
 } from '../../../bots/team-share/bot-share-scoped-view'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
+import { FULL_ACCESS_SCOPED, MEMBER_FILTERED, MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
@@ -154,27 +160,57 @@ export const BOT_METHODS = [
   }),
   BOT_CONNECTION_SET,
   defineMethod({
+    // Only a teammate's Orca asks: its owner's lists the projects itself.
+    name: 'bots.projectChoices',
+    ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: FULL_ACCESS_SCOPED },
+    params: BotChat,
+    handler: ({ botId }, { runtime }) => {
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+      return teammateProjectChoices(runtime, bot ?? {})
+    }
+  }),
+  defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotSkillProjectsScan,
-    handler: async (params, { runtime }) => {
-      const bot = params.botId
-        ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
-        : undefined
+    handler: async (params, context) => {
+      const { runtime } = context
+      const botOf = (id: string | undefined) =>
+        runtime.parts.bots.records.list().find((entry) => entry.id === id)
+      const bot = botOf(params.botId)
+      const share = botShareScopeOf(context)
+      // A teammate hears only of the projects they are offered, and those the shared bot has.
+      const shared = botOf(share?.botId)
+      const offered = share
+        ? teammateSkillRepoIds(teammateProjectChoices(runtime, shared ?? {}), shared)
+        : null
+      const repos = runtime.parts.catalog.listRepos()
       const [projects, own] = await Promise.all([
-        botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
+        botSkillProjectViews(
+          params.repoIds,
+          offered ? repos.filter(({ id }) => offered.has(id)) : repos
+        ),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
-      ])
-      return own
-        ? ({ projects, own } satisfies RpcResultByMethod['bots.skillProjects.scan'])
+      ]).catch((error: unknown) => {
+        if (!share) {
+          throw error
+        }
+        // The error may name the owner's folders, which stay on this computer.
+        console.warn('[bots] could not read skills for a teammate', { botId: share.botId, error })
+        throw new Error('The skills can’t be read right now.')
+      })
+      const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
+        ? { projects, own }
         : { projects }
+      return share ? skillScanWithoutPaths(scan) : scan
     }
   }),
   defineMethod({
     name: 'bots.avatar.upload',
     ...notShared('workspace'),
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: FULL_ACCESS_SCOPED },
     params: BotAvatarUpload,
     handler: async (params, context) =>
       changedBotAnswer(

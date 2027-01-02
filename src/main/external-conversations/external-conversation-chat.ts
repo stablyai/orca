@@ -15,7 +15,7 @@ import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lif
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '#shared/agent-session/agent-session-wire'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { isBotAgent } from '#shared/bot-types'
 import {
   findLinkForSession,
   sameConversation,
@@ -104,7 +104,7 @@ export function liveLinkAgent(
   link: Pick<ExternalConversationLink, 'sessionId' | 'agent'>
 ): ExternalConversationLink['agent'] {
   const live = agentOf?.(link.sessionId)
-  return live && isNativeChatAgent(live) ? live : link.agent
+  return live && isBotAgent(live) ? live : link.agent
 }
 
 /** Live provider of a session on `chats`, or undefined when absent. */

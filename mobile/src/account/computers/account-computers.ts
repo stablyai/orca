@@ -1,4 +1,7 @@
-import type { ComputersAnswer, ListedComputer } from '#shared/connector-computer-contract'
+import type {
+  ComputersAnswer,
+  ListedComputer
+} from '#shared/connectors/connector-computer-contract'
 import { isLeftover } from '../../host-catalog/host-metadata-store'
 import { isConfirmed, type ComputerKeys } from './computer-keys'
 import {

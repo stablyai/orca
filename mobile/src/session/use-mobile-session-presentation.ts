@@ -50,7 +50,7 @@ export function useMobileSessionPresentation(
   const { visibleTabs } = scope.bulkClose
   // A strip drawn from cache has no active tab until the host's snapshot lands, so the body shows a state, not an empty frame.
   const nothingActive = scope.selection.activeSessionTab === null && !activeHandle
-  const showLoadingState = connState === 'connected' && !terminalsLoaded && nothingActive
+  const showLoadingState = presentedConnState === 'connected' && !terminalsLoaded && nothingActive
   // The tab asked for stands in front until the computer's own is both open and listed.
   const pendingTabCovers = pendingTab !== null && pendingTab.fromTabId === activeSessionTabId
   const pendingTabShown =
@@ -66,7 +66,10 @@ export function useMobileSessionPresentation(
     }
   }, [pendingTabDone, setPendingTab])
   const showEmptyState =
-    connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
+    presentedConnState === 'connected' &&
+    terminalsLoaded &&
+    visibleTabs.length === 0 &&
+    !activeHandle
 
   useInitialSessionTerminalAutoCreate({
     client,

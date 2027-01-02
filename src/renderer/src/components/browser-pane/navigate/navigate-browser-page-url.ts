@@ -1,6 +1,6 @@
 import { restartStoppedAttach } from '@/lib/browser/guest/browser-page-deferred-attach'
 import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
-import { queueKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import { queueKagiPrivateInitialNavigation } from '@/lib/browser/kagi-private-initial-navigation'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'

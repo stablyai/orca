@@ -8,7 +8,7 @@ import { typography } from '../../../theme/mobile-theme'
 import { serifFontFamily } from '../../../theme/mobile-serif-font'
 import { createListenerSet } from '#shared/collections/listener-set'
 
-export const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
+const NATIVE_CHAT_TEXT_KEY = 'orca:nativeChatText'
 // Builds from the serif-default change honor a saved `font: 'system'` only with this mark, so saves keep it.
 const SETTINGS_VERSION = 2
 // The font the reader picked, or null while the chat follows the default. Saves write `font` only when one
@@ -18,7 +18,7 @@ let pickedFont: NativeChatFont | null = null
 
 export type NativeChatFont = 'system' | 'serif' | 'mono'
 export type NativeChatLineSpacing = 'compact' | 'default' | 'relaxed'
-export type NativeChatTextSettings = {
+type NativeChatTextSettings = {
   /** Points; 14 is the chat's original type scale. */
   size: number
   font: NativeChatFont
@@ -134,7 +134,7 @@ function watchScreen(): void {
 }
 
 /** Rereads storage; the page calls it when the app republishes storage after a Settings change. */
-export function reloadNativeChatTextSettings(): Promise<void> {
+function reloadNativeChatTextSettings(): Promise<void> {
   const readAt = changeCount
   // Read after this runtime's queued saves land, so a reread never adopts storage from before them.
   return writes
