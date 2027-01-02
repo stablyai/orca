@@ -507,3 +507,29 @@ it("keeps a room handoff unsent at restart as an unattended card, but not Orca's
   expect(f.attempt('handoff')?.admittedPersonal).toBe(false)
   expect(f.card('continue')).toBeUndefined()
 })
+
+it('preserves the failing agent on a notSignedIn rejection across journal SQLite persistence', () => {
+  const f = fixture()
+  const antigravitySignedOut = agentSessionFailureWords(
+    { kind: 'notSignedIn' },
+    { surface: 'rejection', agentName: 'Antigravity' }
+  )
+  f.seed('signed-out-card', message('signed-out'))
+  f.admit('signed-out', {}, { messageId: 'signed-out-card', expect: 'waiting' })
+  f.dispatch({
+    clientMessageId: 'signed-out',
+    state: 'rejected',
+    fence: 1,
+    reason: antigravitySignedOut.reason,
+    rejection: antigravitySignedOut.rejection
+  })
+  f.restart()
+  expect(f.attempt('signed-out')?.submission.rejection).toMatchObject({
+    kind: 'notSignedIn',
+    agent: 'antigravity'
+  })
+  expect(f.card('signed-out-card')?.returnedRejection).toMatchObject({
+    kind: 'notSignedIn',
+    agent: 'antigravity'
+  })
+})

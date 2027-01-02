@@ -64,6 +64,8 @@ export type WorkspaceCleanupRemoveResult = {
 }
 export type WorkspaceCleanupRemoveOptions = {
   approvedCandidates?: readonly WorkspaceCleanupCandidate[]
+  /** For deletes dispatched after their batch ended: work to discard must be confirmed again. */
+  approvalExpired?: boolean
   snapshotPruneBatchId?: string
   unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
   getConsentAttemptId?: (identity: string) => string | undefined
@@ -106,6 +108,7 @@ export async function removeWorkspaceCleanupCandidates(
       return enrichWorkspaceCleanupCandidates(candidates, state, { applyDismissals: false })
     },
     {
+      approvalExpired: options?.approvalExpired,
       unverifiedRemovalConsent: options?.unverifiedRemovalConsent,
       getConsentAttemptId: options?.getConsentAttemptId
     }

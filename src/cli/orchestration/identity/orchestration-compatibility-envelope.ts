@@ -61,8 +61,10 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
 ])
 
 const NAMES_CHAT_OR_TERMINAL: ReadonlySet<string> = new Set([
+  'automation.cancelRun',
   'automation.create',
   'automation.delete',
+  'automation.rerun',
   'automation.update',
   ...BOT_ITEM_READ_METHOD_NAMES
 ])

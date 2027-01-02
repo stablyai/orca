@@ -46,7 +46,13 @@ import { queuedMessagesBlockRewind } from '#shared/agent-session/lifecycle/rewin
 import { useStructuredAgentSessionRewind } from '../../messages/actions/use-structured-agent-session-rewind'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
 
-export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) {
+export function useStructuredAgentSession(
+  args: StructuredAgentSessionViewArgs &
+    Pick<
+      Parameters<typeof useStructuredAgentSessionOptions>[0],
+      'onProviderObserved' | 'providerSwitchFence'
+    >
+) {
   const {
     agent,
     hostStopping = false,
@@ -104,6 +110,10 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
+    ...(args.onProviderObserved ? { onProviderObserved: args.onProviderObserved } : {}),
+    ...(args.providerSwitchFence !== undefined
+      ? { providerSwitchFence: args.providerSwitchFence }
+      : {}),
     fence: state.fence,
     turnId: transportState.turnId,
     hasTurn: transportState.latestTurn != null || transportState.submissions.length > 0,
@@ -277,6 +287,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     /** Client minus host clock, for background work that outlives its turn. */
     hostClockOffsetMs,
     subagentRoster: transportState.subagentRoster,
+    askers: transportEnabled ? state.askers : undefined,
     messages,
     status: transportEnabled ? state.status : 'ready',
     /** Last send-return reason; failed reads use readRefusal, never raw read error text. */

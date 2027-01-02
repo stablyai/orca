@@ -294,8 +294,10 @@ export async function deliverBotRunResult(
 export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults {
   const chats = runtimeBotChats(runtime)
   return {
-    watch: async () =>
-      watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
+    watch: async () => {
+      const host = await requireStructuredHost(runtime)
+      return watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host })
+    },
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
       if (notStarted) {

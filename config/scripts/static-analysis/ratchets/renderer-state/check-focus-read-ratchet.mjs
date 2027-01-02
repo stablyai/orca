@@ -369,7 +369,7 @@ function focusSources(all) {
   let readers
   do {
     // Star exports forward readers without ever naming them.
-    const patterns = names.map(RegExp.escape)
+    const patterns = names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`))
     if (!searched.size) {
       patterns.push(STAR_REEXPORT_STATEMENT.source)
     }

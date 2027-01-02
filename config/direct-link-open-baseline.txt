@@ -21,7 +21,6 @@
 1 src/renderer/src/components/native-chat/media/images/NativeChatMarkdownImage.tsx
 1 src/renderer/src/components/onboarding/ThemeLookCarousel.tsx
 1 src/renderer/src/components/onboarding/landing/Landing.tsx
-1 src/renderer/src/components/settings/accounts/codex/CodexLoginLinkNotice.tsx
 1 src/renderer/src/components/settings/accounts/sign-in/HostAccountSignInPrompt.tsx
 1 src/renderer/src/components/settings/general/GeneralSupportSection.tsx
 1 src/renderer/src/components/settings/updates/ReleaseChannelSection.tsx

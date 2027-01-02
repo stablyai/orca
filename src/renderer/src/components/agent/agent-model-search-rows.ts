@@ -5,7 +5,12 @@ import type {
 } from './AgentModelPickerSection'
 import { pickerModelName, rowDetail } from './agent-launch-model-label'
 import { agentStartBlocked } from './agent-model-start-detail'
-import { choiceMatches, setupRowKey, type AgentPickerChoice } from './agent-picker-search-rows'
+import {
+  AGENT_SETTINGS_CHOICE,
+  choiceMatches,
+  setupRowKey,
+  type AgentPickerChoice
+} from './agent-picker-search-rows'
 import type { AgentDedicatedChoices } from '#shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { searchAgentPickerModelsForgivingly } from '#shared/agent-launch/picker/agent-launch-picker-forgiving-search'
@@ -103,7 +108,8 @@ export function agentModelSearchSections({
       title: agents.length ? t('agentPicker.models', 'Models') : undefined,
       rows: models
     },
-    { key: 'found-others', rows: others },
+    { key: 'found-others', rows: others.filter((row) => row.key !== AGENT_SETTINGS_CHOICE) },
+    { key: AGENT_SETTINGS_CHOICE, rows: others.filter((row) => row.key === AGENT_SETTINGS_CHOICE) },
     // Enter takes the first row, so an agent that can't answer yet waits below everything else.
     agentSection('blocked-agents', agents.filter(agentStartBlocked))
   ]

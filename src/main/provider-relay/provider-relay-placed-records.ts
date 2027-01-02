@@ -23,7 +23,7 @@ export function providerRelayRecordsInstalled(): boolean {
   return records !== null
 }
 
-export type ProviderRelayPlacedRun = {
+type ProviderRelayPlacedRun = {
   record: AgentSessionRecord
   placement: Extract<AgentSessionRunPlacement, { kind: 'relayed' }>
 }

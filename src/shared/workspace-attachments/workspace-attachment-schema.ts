@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { normalizeWorkspaceAttachment } from './workspace-attachment-normalization'
 import type { WorkspaceAttachment } from '../worktree/types'
 
-const WorkspaceAttachmentSchema = lazyZodSchema(() =>
+export const WorkspaceAttachmentSchema = lazyZodSchema(() =>
   z.unknown().transform((value, ctx): WorkspaceAttachment => {
     const item = normalizeWorkspaceAttachment(value)
     if (!item) {

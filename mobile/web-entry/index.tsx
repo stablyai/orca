@@ -83,6 +83,8 @@ import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
+import { startIgnoringRepeatTaps } from '../src/platform/repeat-tap.web'
+import { startTappingBesideGlides } from '../src/platform/tap-beside-glide.web'
 import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -311,11 +313,15 @@ bootstrapShellPage({
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
       motionMs: () => client.getShellSession()?.keyboardMotionMs,
+      move: () => client.getShellSession()?.keyboardMove,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startTappingBesideGlides()
+    // First, so a tap it ignores is not handed to what was pressed.
+    startIgnoringRepeatTaps()
     startOpeningWhatWasPressed()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(

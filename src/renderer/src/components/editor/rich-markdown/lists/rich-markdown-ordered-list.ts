@@ -4,6 +4,7 @@ import { Plugin } from '@tiptap/pm/state'
 import { isPartOfLinkAt } from '../links/rich-markdown-link-mark'
 import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
 import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-tokenizer'
+import { orderedTaskListToken } from './rich-markdown-ordered-task-list'
 
 const NUMBERED_LINE = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
 
@@ -58,7 +59,10 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     name: 'orderedList',
     level: 'block',
     start: () => -1,
-    tokenize: (src, _tokens, lexer) => tokenizeRichMarkdownOrderedList(src, lexer)
+    tokenize: (src, _tokens, lexer) => {
+      const token = tokenizeRichMarkdownOrderedList(src, lexer)
+      return token && orderedTaskListToken(token, lexer)
+    }
   },
   addProseMirrorPlugins() {
     return (this.parent?.() ?? []).map((plugin) => {

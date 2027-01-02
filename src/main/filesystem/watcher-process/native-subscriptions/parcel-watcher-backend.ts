@@ -4,7 +4,7 @@ import type * as ParcelWatcher from '@parcel/watcher'
  * Pin the native OS backend on Windows and macOS so @parcel/watcher never probes Watchman via popen().
  * Linux stays unpinned so hosts with Watchman retain Watchman coverage if inotify watch limits exhaust.
  */
-export function defaultParcelWatcherBackend(
+function defaultParcelWatcherBackend(
   platform: NodeJS.Platform = process.platform
 ): ParcelWatcher.BackendType | undefined {
   if (platform === 'win32') {

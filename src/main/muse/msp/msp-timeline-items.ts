@@ -21,7 +21,7 @@ import type {
 import { safeParseMspArgs } from './msp-subagent-stream'
 import { isMspRecord, mspGoalSchema, type MspItem, type MspTurnCompleted } from './msp-protocol'
 
-export function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' | 'skipped' {
+function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'completed' | 'skipped' {
   if (raw === 'inProgress' || raw === 'in_progress') {
     return 'in_progress'
   }
@@ -34,7 +34,7 @@ export function mapMspTodoStatus(raw: string): 'pending' | 'in_progress' | 'comp
   return 'pending'
 }
 
-export function mapMspGoalStatus(raw: string): AgentJournalThreadGoalStatus {
+function mapMspGoalStatus(raw: string): AgentJournalThreadGoalStatus {
   switch (raw) {
     case 'active':
     case 'paused':

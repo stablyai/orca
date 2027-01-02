@@ -170,7 +170,11 @@ export function ProjectWindowsRuntimeSetting({
                 onValueChange={handleDistroChange}
                 disabled={wslCapabilitiesLoading || !wslAvailable}
               >
-                <SelectTrigger size="sm" className="w-full min-w-52">
+                <SelectTrigger
+                  size="sm"
+                  aria-label={t('auto.components.RunTargetCombobox.wslDistro', 'WSL distro')}
+                  className="w-full min-w-52"
+                >
                   <SelectValue
                     placeholder={t(
                       'auto.components.settings.ProjectWindowsRuntimeSetting.selectDistro',

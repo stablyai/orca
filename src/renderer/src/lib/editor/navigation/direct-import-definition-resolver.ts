@@ -1,8 +1,10 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import {
+  buildRelativeImportCandidates,
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
+  PYTHON_PACKAGE_INIT_PATH,
   resolveFirstExistingCandidatePaths,
   toModuleStartTarget
 } from './import-candidate-paths'
@@ -50,7 +52,6 @@ export type ResolveDirectImportParams = {
 
 const MAX_MULTI_CANDIDATE_FILES = 8
 const MAX_PYTHON_REEXPORT_DEPTH = 4
-const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -69,6 +70,11 @@ export async function resolveDirectImportDefinitions(
     host
   } = params
   const allowAliasImports = family === 'ecmascript'
+  const followPythonReexport =
+    !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+      ? (reexport: ResolveDirectImportParams) =>
+          resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+      : null
   const importText =
     importStatementsText ??
     (family === 'python' ? stripPythonTripleQuotedStrings(sourceText) : sourceText)
@@ -101,6 +107,24 @@ export async function resolveDirectImportDefinitions(
     }
     if (resolvedImport && localImport.isNamespace) {
       return [toModuleStartTarget(resolvedImport)]
+    }
+    if (
+      family === 'python' &&
+      !params.passive &&
+      resolvedImport &&
+      /(?:^|\/)__init__\.pyi$/.test(resolvedImport.relativePath)
+    ) {
+      const { importedName } = localImport
+      const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+        resolvedImport.relativePath,
+        `.${importedName}`,
+        'python'
+      ).filter((path) => /\.pyi?$/.test(path))
+      return resolvePythonFromImport(
+        { candidates: [resolvedImport.relativePath], importedName, pythonSubmoduleCandidates },
+        params,
+        followPythonReexport
+      )
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     let targetContent: string | null = null
@@ -140,11 +164,10 @@ export async function resolveDirectImportDefinitions(
               return renamed
             }
           }
-          const sites = await params.findDefs(
-            targetGrammar.id,
-            fileData.content,
-            localImport.importedName
-          )
+          const sites =
+            family === 'python' && PYTHON_PACKAGE_INIT_PATH.test(resolvedImport.relativePath)
+              ? await pythonModuleSites(targetContent, localImport.importedName)
+              : await params.findDefs(targetGrammar.id, targetContent, localImport.importedName)
           if (signal?.aborted) {
             return []
           }
@@ -186,6 +209,7 @@ export async function resolveDirectImportDefinitions(
   // 2. Language-specific local imports: Rust, PHP, Python absolute packages, Java imports, and C/C++ headers/siblings.
   const langImport = await findLanguageImportMatch({
     family,
+    passive: params.passive,
     worktreePath,
     relativePath,
     sourceText,
@@ -206,9 +230,7 @@ export async function resolveDirectImportDefinitions(
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-              : null
+            followPythonReexport
           )
         : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {
@@ -365,18 +387,14 @@ async function resolvePythonPackageAlias(
   if (!data || data.isBinary || data.content.length > MAX_PARSE_BYTES || signal?.aborted) {
     return []
   }
-  // A class method with the original name cannot be imported from the module.
-  const { sites } = await scanSameFileDefinitions(
-    'python',
-    data.content,
-    alias.importedName,
-    1,
-    1,
-    {
-      moduleScopeOnly: true
-    }
-  )
-  return signal?.aborted
-    ? []
-    : withLineContent(sites, data.content).map((site) => ({ ...target, ...site }))
+  const sites = await pythonModuleSites(data.content, alias.importedName)
+  return signal?.aborted ? [] : sites.map((site) => ({ ...target, ...site }))
+}
+
+// A nested function or class method does not bind a name on the module.
+async function pythonModuleSites(content: string, name: string) {
+  const { sites } = await scanSameFileDefinitions('python', content, name, 1, 1, {
+    moduleScopeOnly: true
+  })
+  return withLineContent(sites, content)
 }

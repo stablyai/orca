@@ -15,7 +15,7 @@ const LITERAL_HEAD = /^[A-Za-z0-9._/\\:-]+$/
 const PROBE_NEUTRAL_FLAGS = new Set(['--auto', '--standalone'])
 const LITERAL_MODEL = /^[A-Za-z0-9._/:@#+-]+$/
 
-export type OpenCodeRootModelRewrite = {
+type OpenCodeRootModelRewrite = {
   /** The command without its root model option, with `--standalone` so a private server reads the overlay. */
   command: string
   model: string

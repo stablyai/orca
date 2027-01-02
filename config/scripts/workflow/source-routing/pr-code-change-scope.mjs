@@ -119,6 +119,14 @@ function changesMobileWebApp(changedFiles) {
 }
 
 const CROSS_VERSION_WIRE_PREFIXES = [
+  'src/shared/rpc-contract/client-ui/task-resume-state-params.ts',
+  'src/shared/rpc-contract/client-ui/client-ui-params.ts',
+  'src/shared/ui-chrome/ui-chrome-types.ts',
+  'src/shared/remote-runtime/pairing/pairing-local-ui-fields.ts',
+  'src/renderer/src/store/slices/ui/ui-slice-task-actions.ts',
+  'src/renderer/src/web/preload-api/preferences/web-ui-api.ts',
+  'src/renderer/src/web/preload-api/preferences/web-new-host-ui-keys.ts',
+  'src/renderer/src/web/preload-api/preferences/web-status-bar-compat.ts',
   'tests/e2e/cross-version-wire/',
   // COMPAT(legacy-relay-bridge): the bridge is proven against a real 1.4.224 relay here.
   'src/main/ssh/legacy-relay/',
@@ -299,6 +307,9 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
 // Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
 const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
 
+// Content moved into these trees is still built and audited by their own CI.
+const DESKTOP_SCOPE_LOST_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, MIRRORED_SLACK_CARD_PREFIX]
+
 // The main and preload builds read these from inside otherwise skipped trees.
 const MAIN_BUNDLE_PREFIXES = [
   'src/renderer/src/i18n/locales/',
@@ -389,6 +400,10 @@ export function needsMobileDependencies(changedFiles) {
   return changedFiles.length === 0 || changedFiles.some((file) => file.startsWith('mobile/'))
 }
 
+export function isDesktopScopeLostPath(file) {
+  return matchesPrefix(file, DESKTOP_SCOPE_LOST_PREFIXES)
+}
+
 export const DAEMON_INIT_TEST_SUPPORT =
   'src/main/daemon/providers/lifecycle/testing/daemon-init-dependency-mocks.ts'
 
@@ -413,7 +428,7 @@ export function classifyPrJobs(
   const bundleFiles = isDaemonInitTestSupportChange(changedFiles, allowDaemonInitTestSupport)
     ? changedFiles.filter((file) => file !== DAEMON_INIT_TEST_SUPPORT)
     : changedFiles
-  const jobs = Object.fromEntries(
+  const rawJobs = Object.fromEntries(
     PR_CHECK_JOBS.map((job) => [
       job,
       shouldRun &&
@@ -425,6 +440,7 @@ export function classifyPrJobs(
           ))
     ])
   )
+  const jobs = preserveDesktopScopeJobs(rawJobs, changedFiles)
   // Keep repo-wide audits outside desktop should_run: mobile-only diffs still need lint; formatted/docs paths also require whole-tree formatting.
   jobs.static_analysis =
     jobs.static_analysis ||
@@ -446,6 +462,18 @@ export function classifyPrJobs(
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
   }
+}
+
+function preserveDesktopScopeJobs(jobs, changedFiles) {
+  if (!changedFiles.some(isDesktopScopeLostPath)) {
+    return jobs
+  }
+  return Object.fromEntries(
+    Object.entries(jobs).map(([job, enabled]) => [
+      job,
+      enabled || (ALWAYS_ON_CODE_JOBS.has(job) && job !== 'static_analysis')
+    ])
+  )
 }
 
 function jobDetector(job) {

@@ -8,6 +8,7 @@ import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from '../chats/bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
+import { botRulesBlock } from './bot-preamble'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
 const FOLDER = '/home/me/.orca/bots/scout'
@@ -202,4 +203,84 @@ it('keeps owner chats private and scopes even identical work to the current audi
   expect(await chat.send()).toBeNull()
   account = 'lee'
   expect((await chat.send())?.text).toBe('Build')
+})
+
+// Told that its opening instructions are current when they are not, a bot goes on under replaced rules.
+it('tells a compacted Codex bot its opening rules are current only when they are', async () => {
+  const owner = { name: 'Scout', choices: BOT_WORK_CHOICE_DEFAULTS }
+  const files = { soul: 'Be brief.', memory: '- 2026-11-01 ships on Fridays' }
+  const readText = async (path: string) => (path.endsWith('SOUL.md') ? files.soul : files.memory)
+  const none = undefined
+  const context = createBotTurnContext(
+    { readText, replaceText: async () => false, writeText: async () => false },
+    ...([none, none, none, none, none, none, none] as const),
+    () => owner
+  )
+  let held: string | null = null
+  const launch = (created: boolean) =>
+    context.launched(
+      's1',
+      'b1',
+      FOLDER,
+      files,
+      created,
+      {
+        block: botRulesBlock('codex', owner, []),
+        agent: 'codex',
+        name: owner.name,
+        delivered: created,
+        recorded: held,
+        rebuilt: false
+      },
+      !created
+    )
+  const opened = (created: boolean) =>
+    context.openedInstructions?.('s1', { context: 'C1', source: 'opening-or-launch', created })
+  const rules = async (at = 'C1') => {
+    const plan = await context.plan('s1', HELLO, held, 'm1', at)
+    plan?.given(TAKEN)
+    held = plan?.instructionsKey ?? held
+    return plan?.standing?.rules
+  }
+  const compacted = () => {
+    held = null
+    context.compacted?.('s1', undefined, 'C1')
+    return rules()
+  }
+  const whole = expect.stringContaining('Your name is Juno.')
+  const current = expect.stringMatching(/^\[Orca: Your name .* are current\./)
+
+  launch(true)
+  opened(true)
+  await rules()
+  owner.name = 'Juno'
+  expect(await rules()).toEqual(whole)
+  expect(await compacted()).toEqual(whole)
+  expect(await compacted()).toEqual(whole)
+  owner.name = 'Scout'
+  expect(await compacted()).toEqual(current)
+
+  owner.name = 'Juno'
+  launch(false)
+  opened(false)
+  expect(await rules()).toEqual(whole)
+  expect(await compacted()).toEqual(current)
+  held = null
+  expect(await rules('C2')).toEqual(whole)
+
+  launch(false)
+  context.openedInstructions?.('s1', null)
+  expect(await compacted()).toEqual(whole)
+
+  // The new process brings the new rules only with the next compaction, and the last turn was refused.
+  launch(false)
+  opened(false)
+  held = null
+  context.compacted?.('s1', undefined, 'C1')
+  await context.plan('s1', HELLO, held, 'm2', 'C1')
+  owner.name = 'Nova'
+  launch(false)
+  opened(false)
+  expect(await rules()).toEqual(expect.stringContaining('Your name is Nova.'))
+  expect(await compacted()).toEqual(current)
 })

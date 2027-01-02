@@ -16,7 +16,7 @@ export function mobileTasksListShowsError(model: ConnectionPresentationModel): b
     return false
   }
   if (!model.tasksSupported) {
-    return true
+    return !model.showsKeptRows
   }
   if (model.loading || (model.displayedEntries.length === 0 && model.streamsLoadingMore)) {
     return false

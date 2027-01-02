@@ -61,6 +61,9 @@ export function parseDispatchBriefContext(
   }
 }
 
+const STARTED_AS_WORKER = `assignee_orca_session_id = ?1
+      AND process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || ?1`
+
 export class DispatchBriefStore extends OrchestrationStore {
   recordDispatchBriefContext(dispatchId: string, context: DispatchBriefContext): void {
     const hasFields =
@@ -112,9 +115,12 @@ export class DispatchBriefStore extends OrchestrationStore {
   /** Whom the newest Dispatch of a chat started as a worker acts for (`acts_for`), by the chat's root;
    *  null for any other chat, one that was only handed a task included. */
   workerChatStamp(root: string): string | null {
-    const worker = `assignee_orca_session_id = ?1
-      AND process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || ?1`
-    return this.readText('acts_for', worker, root)
+    return this.readText('acts_for', STARTED_AS_WORKER, root)
+  }
+
+  /** The Dispatch `workerChatStamp` reads. */
+  workerChatDispatch(root: string): string | null {
+    return this.readText('id', STARTED_AS_WORKER, root)
   }
 
   /** The Dispatch Orca recorded a mail from. */

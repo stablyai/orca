@@ -95,6 +95,25 @@ describe('another bot asking on Feishu/Lark', () => {
     )
   })
 
+  it('includes the receiving bot among the reviewers an allowed app tagged', async () => {
+    const h = await start()
+    await ask(h, {
+      id: 'om_review',
+      words: '@_user_2 @_user_3 please review',
+      mentions: [
+        { key: '@_user_1', id: { open_id: SCOUT.self }, name: 'Scout' },
+        { key: '@_user_2', id: { open_id: 'ou_alex' }, name: 'Alex' },
+        { key: '@_user_3', id: { open_id: 'ou_sam' }, name: 'Sam' }
+      ]
+    })
+    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
+    const { asker } = h.fake.turns[0]!
+    expect(asker).toMatchObject({ app: true, role: 'member', userId: PIP.seenByOther })
+    expect(connectorAskerPrompt('lark', asker!).text).toContain(
+      '[Orca: tagged in their message: you, <@ou_alex|Alex>, <@ou_sam|Sam>]'
+    )
+  })
+
   it('stays silent for every other bot message, so two bots can never answer refusals', async () => {
     const h = await start([])
     await ask(h, { id: 'om_unlisted' })

@@ -9,7 +9,7 @@ import type {
   TelegramStateTransition
 } from './telegram-poller'
 
-export type TelegramDiagnosticsBundle = {
+type TelegramDiagnosticsBundle = {
   schemaVersion: 1
   generatedAt: string
   platform: string

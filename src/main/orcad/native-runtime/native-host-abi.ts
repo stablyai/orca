@@ -15,7 +15,7 @@ export type NativeHostAbi = {
 type ReportHeader = { glibcVersionRuntime?: unknown }
 
 /** Node omits glibcVersionRuntime on musl; non-Linux hosts need no libc slot dimension. */
-export function detectLibcFromReportHeader(
+function detectLibcFromReportHeader(
   platform: NodeJS.Platform,
   header: unknown
 ): { libc: LibcFlavor; glibcVersion: string | null } {

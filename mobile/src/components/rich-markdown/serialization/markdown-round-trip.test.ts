@@ -8,6 +8,7 @@ import {
 import { createRichMarkdownEditorScope } from '../document/document-scope'
 import { markdownToHtml } from './markdown-to-html'
 import { currentMarkdown } from '../editing/editor-content'
+import { withSourceStyle } from '../source-style'
 
 describe('the editor document, from markdown and back', () => {
   it('renders and serializes nested bullet, ordered and task lists with indentation intact', () => {
@@ -289,5 +290,29 @@ describe('the editor document, from markdown and back', () => {
       '<p>Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside <a href="https://example.com">docs</a></p>'
     )
     expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
+  it('saves an edited note with every line nobody edited as the file spells it', async () => {
+    const file = [
+      '---\ntitle: "Shop"\n---\n',
+      'Books, records.\r\n',
+      '* Fast: _under_ 50 ms',
+      '* Small\r\n',
+      '~~~sh\r\nnpm start\r\n~~~\r\n',
+      '| Name | Default |',
+      '|------|--------:|',
+      '| PORT | 3000 |\r\n',
+      '- [X] __books__ &amp; more',
+      ''
+    ].join('\r\n')
+    const { scope, editor } = surface(file.slice(file.indexOf('Books')))
+    editor.querySelector('p')!.append(' Tickets.')
+    editor.querySelector('ul')!.insertAdjacentHTML('beforeend', '<li><p>New</p></li>')
+    const head = file.slice(0, file.indexOf('Books'))
+    const edited = `${head}${currentMarkdown(scope).replace(/\n/g, '\r\n')}\r\n`
+
+    expect(await withSourceStyle(file, edited)).toBe(
+      file.replace('records.', 'records. Tickets.').replace('* Small', '* Small\r\n* New')
+    )
   })
 })

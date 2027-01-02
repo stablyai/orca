@@ -113,6 +113,11 @@ export async function inspectRuntimeTerminalProcess(
   }
 }
 
+/** Whether an agent in this local terminal waits for its prompt editor, which a restart would end. */
+export async function isPromptEditorOpenInTerminal(ptyId: string): Promise<boolean> {
+  return (await window.api?.pty?.isPromptEditorOpen?.(ptyId).catch(() => false)) ?? false
+}
+
 /**
  * Forces a fresh, uncached foreground scan for a pane whose cached inspection
  * is suspect (issue #11064: the cached read can flap to the shell for a live

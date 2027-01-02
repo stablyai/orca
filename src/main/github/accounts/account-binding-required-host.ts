@@ -12,7 +12,7 @@ import {
   type SshConfigResolutionContext
 } from '../repositories/github-ssh-host-alias-resolution'
 
-export type SshAliasHostnameResolver = (
+type SshAliasHostnameResolver = (
   alias: string,
   context: SshConfigResolutionContext
 ) => Promise<{ hostname: string | null }>

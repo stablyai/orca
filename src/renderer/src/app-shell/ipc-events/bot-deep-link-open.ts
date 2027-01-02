@@ -21,7 +21,7 @@ import {
 } from '@/components/bots/connectors/connector-trip-copy'
 import { isAccountLinkOpen, openAccountLink } from '@/components/bots/connectors/account-link-open'
 import { openTeamsSetup } from '@/components/bots/teams/teams-setup-request'
-import { redeemConnectorLink, redeemTeamsLink } from '@/lib/connector-connect-state'
+import { redeemConnectorLink, redeemTeamsLink } from '@/lib/bots/connectors/connector-connect-state'
 import { isConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'

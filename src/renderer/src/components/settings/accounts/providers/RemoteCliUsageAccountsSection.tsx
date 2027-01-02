@@ -18,6 +18,7 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
+import { UsageUpdatedAge } from '../../../status-bar/usage/provider-usage-panel'
 import { useUsageAfterReset } from '../../../status-bar/usage/useResetCountdownClock'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
@@ -284,6 +285,11 @@ export function RemoteCliUsageAccountsSection({
                   {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
                     when: grokWindow.resetDescription
                   })}
+                </span>
+              ) : null}
+              {usage?.status === 'error' ? (
+                <span className="text-muted-foreground">
+                  <UsageUpdatedAge updatedAt={usage.updatedAt} />
                 </span>
               ) : null}
             </div>

@@ -21,6 +21,7 @@ import {
   linearAssignedIssueListRead,
   linearIssueSearchRead
 } from '../../tasks/providers/mobile-task-source-search-operations'
+import { throwLinearReadFailure } from '../../tasks/providers/linear/linear-issue-read-failure'
 import { PER_REPO_FETCH_LIMIT } from '#shared/work-items/work-item-pagination'
 import type { MrStateFilter } from './mobile-composer-source-types'
 
@@ -79,7 +80,7 @@ export async function searchLinearIssues(
 ): Promise<LinearIssue[]> {
   const link = findLinkInText(query, parseLinearIssueUrlIntent)
   const trimmed = link?.identifier ?? getSmartWorkspaceLinearSearchQuery(query)
-  const found = trimmed
+  const { items: found, errors } = trimmed
     ? linearIssueSearchRead.interpret(
         await linearIssueSearchRead.request(client, {
           query: trimmed,
@@ -97,6 +98,9 @@ export async function searchLinearIssues(
   const issues = link
     ? found.filter((issue) => isSmartWorkspaceLinearIssueIntentMatch(link, issue))
     : found
+  if (issues.length === 0) {
+    throwLinearReadFailure(errors)
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: linearIssueRowSchema requires all nine members this row is read for (`id`, `identifier`, `title`, `url`, `updatedAt`, `priority`, `labels`, `state`, `team`), so the only gap left is `labelIds`: the schema salvages it to `string[] | undefined` while the shared LinearIssue declares it `string[]`. No mobile code reads it.
   return issues as LinearIssue[]
 }

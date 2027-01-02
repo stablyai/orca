@@ -64,7 +64,7 @@ let recordWindowCount = 0
 let recordsSuppressed = 0
 
 /** Persist fatal/near-fatal evidence before default handling. */
-export function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, error: unknown): void {
+function recordFatalMainProcessError(kind: FatalMainProcessErrorKind, error: unknown): void {
   // Cap rejection storms only; never lose the final uncaught-exception record to their exhausted window.
   if (kind === 'main_unhandled_rejection') {
     const now = Date.now()

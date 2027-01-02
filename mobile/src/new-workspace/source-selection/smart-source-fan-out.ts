@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { linearIssueReadFailureMessage } from '#shared/secure-storage/integration-credential-errors'
+import { mobileLinearIssueReadFailure } from '../../tasks/providers/linear/linear-issue-read-failure'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import type { LinearIssue } from '#shared/linear/issue-types'
@@ -140,7 +140,7 @@ export async function fanOutSmartSearch(args: FanOutArgs): Promise<SmartFanOutRe
     fail(gitlab.reason)
   }
   if (linear.status === 'rejected') {
-    fail(new Error(linearIssueReadFailureMessage(linear.reason)))
+    fail(new Error(mobileLinearIssueReadFailure(linear.reason)))
   }
   if (jira.status === 'rejected') {
     fail(jira.reason)

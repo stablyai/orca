@@ -29,7 +29,7 @@ export class RemoteNodeRuntimeSelfTestError extends RelayHostAnsweredError {
   }
 }
 
-export class RemoteNodeRuntimeNoexecError extends RelayHostAnsweredError {
+class RemoteNodeRuntimeNoexecError extends RelayHostAnsweredError {
   constructor(
     readonly output: string,
     storeDir = 'Orca’s runtime folder'
@@ -52,7 +52,7 @@ export function assertRemoteNodeRuntimeStoreExecutable(probe: string, storeDir: 
   }
 }
 
-export class RemoteWindowsBuildUnsupportedError extends RelayHostAnsweredError {
+class RemoteWindowsBuildUnsupportedError extends RelayHostAnsweredError {
   constructor(readonly build: string) {
     super(
       `The host runs Windows build ${build}, older than the Windows 10 / Server 2016 Orca's Node runtime needs.`
@@ -61,7 +61,7 @@ export class RemoteWindowsBuildUnsupportedError extends RelayHostAnsweredError {
   }
 }
 
-export class RemoteNodeRuntimeNoExtractorError extends RelayHostAnsweredError {
+class RemoteNodeRuntimeNoExtractorError extends RelayHostAnsweredError {
   constructor() {
     super(
       "The host has neither System32\\tar.exe nor PowerShell's Expand-Archive to unpack Orca's Node runtime."
@@ -92,14 +92,14 @@ function installHint(library: string): string {
     : 'Install the package that provides it.'
 }
 
-export class RemoteNodeRuntimeSecurityModifiedError extends RelayHostAnsweredError {
+class RemoteNodeRuntimeSecurityModifiedError extends RelayHostAnsweredError {
   constructor(readonly detail: string) {
     super(`Security software on the host removed or modified the pinned Node runtime: ${detail}`)
     this.name = 'RemoteNodeRuntimeSecurityModifiedError'
   }
 }
 
-export function parseRemoteRuntimeExitReport(text: string): {
+function parseRemoteRuntimeExitReport(text: string): {
   exitStatus: number | null
   output: string
 } {

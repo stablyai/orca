@@ -26,6 +26,7 @@ import { resolveMobileHistoryScreenView } from './mobile-history-screen-state'
 import type { MobileGitHistoryItem } from './git-history-reply-schema'
 import { BranchBaseRow, renderCommitRow } from './MobileCommitListRows'
 import { SectionHeader } from '../../components/list/ListGroup'
+import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { SourceControlErrorText } from '../changes/SourceControlErrorText'
 import { MobileNextStepButtonBar } from '../panel/next-step-bar-frame'
@@ -52,6 +53,7 @@ export type MobileGitHistoryListProps = {
   busyAction?: string | null
   actionError?: string | null
   // The branch's remote step (Push, Force Push, Publish Branch or Sync) from the shared decision.
+  pushId?: string
   pushLabel?: string
   pushDirection?: 'up' | 'both'
   pushDisabled?: boolean
@@ -79,6 +81,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   review = null,
   busyAction = null,
   actionError = null,
+  pushId,
   pushLabel,
   pushDirection = 'up',
   pushDisabled = false,
@@ -126,6 +129,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
     retryAction()
   }
 
+  // Force Push can take the place of Push.
+  const once = usePressOnce(pushId)
   const runHere = useCallback(
     (action: () => Promise<unknown>) => {
       setRanHere(true)
@@ -283,11 +288,12 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
           <SheetPrimaryButton
+            key={pushId}
             label={pushLabel ?? ''}
             icon={pushDirection === 'both' ? ArrowDownUp : ArrowUp}
             busy={pushBusy}
             disabled={pushDisabled || !connected}
-            onPress={() => runHere(push)}
+            onPress={once(() => runHere(push))}
           />
         </MobileNextStepButtonBar>
       ) : null}

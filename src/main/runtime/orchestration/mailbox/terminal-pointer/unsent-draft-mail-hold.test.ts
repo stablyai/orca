@@ -2,6 +2,8 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { rendererSerializerReadiness } from '../../../../ipc/pty/pane/serializer-state'
+import { seedHeadlessTerminalFromSpawnResult } from '../../../../ipc/pty/pane/terminal-spawn-restore'
 import {
   createBoundRun,
   createDatabase,
@@ -44,6 +46,20 @@ function claudeComposer(beforeCursor = '', afterCursor = ''): string {
 const unfocusedComposer: typeof claudeComposer = (beforeCursor, afterCursor) =>
   `\x1b[?1049h\x1b[?1004h\x1b[?25l${claudeComposer(beforeCursor, afterCursor)}`
 
+/** The draft's last line starts with a prompt sign, as a command copied from a terminal does. */
+const copiedPromptComposer: typeof claudeComposer = (beforeCursor) =>
+  beforeCursor
+    ? `${claudeComposer(beforeCursor).replace('❯ ', '❯ why\r\n  ❯ ')}\x1b[23;${beforeCursor.length + 5}H`
+    : claudeComposer()
+
+/** A draft taller than the box: no prompt sign, and an empty last row, as Claude Code 2.1.358 paints it. */
+const scrolledComposer: typeof claudeComposer = (beforeCursor) =>
+  beforeCursor
+    ? unfocusedComposer(beforeCursor)
+        .replace(`${RULE}\r\n❯ `, `─── ↑ 6 more ${RULE}\r\n  `)
+        .replace(`\r\n${RULE}`, `\r\n\r\n─── ↓ 7 more ${RULE}`)
+    : unfocusedComposer()
+
 async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent = 'claude') {
   vi.useFakeTimers()
   const db = createDatabase('orca-unsent-draft-mail-hold-')
@@ -82,17 +98,127 @@ async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent =
   }
 }
 
+it('drops an unused screen before the next process prints ahead of its reply', async () => {
+  const db = createDatabase('orca-mail-reattach-')
+  try {
+    const { runtime } = await createRuntime(db, { headless: true, launchAgent: 'claude' })
+    const { ptyHost, screens, ingestion } = runtime.parts
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      attach: async (id) => {
+        screens.headlessRetention.attachScreens.set(id, {
+          data: 'old draft',
+          cols: 80,
+          rows: 24,
+          connection: 1
+        })
+        return false
+      }
+    })
+    ptyHost.mainDaemonAttachments.forget(PTY_ID)
+    ptyHost.mainDaemonAttachments.ensure(PTY_ID)
+    expect(await ptyHost.mainDaemonAttachments.pending(PTY_ID)).toBe(false)
+    ingestion.onPtyData(PTY_ID, 'new', 1)
+    screens.synchronizePtyOutputSequenceFromProvider(
+      PTY_ID,
+      { generation: 'reset', value: 0, connection: 2 },
+      0
+    )
+    await screens.headlessTerminals.get(PTY_ID)!.writeChain
+    expect(
+      screens.terminalScreens.caughtUpModel(PTY_ID)?.emulator.getVisibleLines()[0].trimEnd()
+    ).toBe('new')
+  } finally {
+    db.close()
+  }
+})
+
+it('drops an unused attach screen when the window serializer is ready', async () => {
+  const db = createDatabase('orca-mail-reattach-')
+  try {
+    const { runtime } = await createRuntime(db, { headless: true, launchAgent: 'claude' })
+    const { screens } = runtime.parts
+    const { attachScreens } = screens.headlessRetention
+    const data = claudeComposer('unsent draft')
+    attachScreens.set(PTY_ID, { data, cols: 80, rows: 40, connection: 1 })
+    rendererSerializerReadiness.markReady(PTY_ID)
+
+    seedHeadlessTerminalFromSpawnResult(screens, { id: PTY_ID, isReattach: true, snapshot: data })
+
+    expect(attachScreens.has(PTY_ID)).toBe(false)
+  } finally {
+    rendererSerializerReadiness.clear(PTY_ID)
+    db.close()
+  }
+})
+
+it('keeps mail out of an unsent draft when the first output after restart announces idle', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-mail-restart-')
+  try {
+    const size = { cols: 160, rows: 40 }
+    const { runtime, write } = await createRuntime(db, {
+      headless: true,
+      launchAgent: 'claude',
+      size
+    })
+    const { ptyHost, screens, ingestion, mail } = runtime.parts
+    const run = createBoundRun(db, 'Restart')
+    insertDirectRunMessage(db, run.id, 'Worker finished')
+    const data = claudeComposer('do not deploy unless ')
+    const attachReply = Promise.withResolvers<void>()
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      attach: async (id) => {
+        screens.headlessRetention.attachScreens.set(id, { data, ...size, connection: 1 })
+        ingestion.onPtyData(id, '\x1b7\x1b[19;1HFinished\x1b8\x1b]0;✳ Claude Code\x07', 1)
+        await attachReply.promise
+        screens.synchronizePtyOutputSequenceFromProvider(
+          id,
+          { generation: 'continued', value: data.length, connection: 1 },
+          0
+        )
+        screens.seedHeadlessTerminal(id, data, size)
+        return true
+      }
+    })
+    ptyHost.mainDaemonAttachments.forget(PTY_ID)
+    ptyHost.mainDaemonAttachments.ensure(PTY_ID)
+    const attachment = ptyHost.mainDaemonAttachments.pending(PTY_ID)
+    try {
+      await vi.advanceTimersByTimeAsync(5_000)
+      mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      attachReply.resolve()
+      await attachment
+    }
+    await vi.advanceTimersByTimeAsync(5 * MINUTE)
+    expect(write).not.toHaveBeenCalled()
+    const lines = screens.headlessTerminals.get(PTY_ID)?.emulator.getVisibleLines() ?? []
+    expect(lines.join('\n')).toContain('do not deploy unless ')
+    ingestion.onPtyData(PTY_ID, claudeComposer(), 2)
+    await screens.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(1)
+  } finally {
+    db.close()
+  }
+})
+
 it.each([
   { box: 'focused', composer: claudeComposer },
-  { box: 'full-screen, unfocused', composer: unfocusedComposer }
+  { box: 'full-screen, unfocused', composer: unfocusedComposer },
+  { box: 'scrolled', composer: scrolledComposer },
+  { box: 'copied-prompt', composer: copiedPromptComposer }
 ])('never submits a draft left unsent in a $box box, however old', async ({ composer }) => {
   const claude = await claudeWithMail(composer)
+  const facts = claude.runtime.parts.records.terminalRunFacts
   try {
-    claude.runtime.parts.records.terminalRunFacts.recordInput(
-      PTY_ID,
-      'driving',
-      'do not deploy unless '
-    )
+    // Left by earlier mail: a draft that can't be read must not pass for it.
+    facts.noteTypedMailNotice(PTY_ID, 'You have 1 message.')
+    facts.recordInput(PTY_ID, 'driving', 'do not deploy unless ')
     await claude.paint(composer('do not deploy unless '))
     const deliveredAt = claude.sendMail()
 

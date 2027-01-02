@@ -27,10 +27,13 @@ const CSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // URL validates candidates later; exclude terminal punctuation here.
-const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
+const URL_CANDIDATE_PATTERN =
+  /\bhttps?:\/\/[^\s<>"'`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff09\u3011\u300d\u300f\u3009\u300b]+/gi
 
 export type CacheKey = string
-export type ListenerScanState = { kind: 'absent' } | { kind: 'present'; pid?: number }
+type ObservedListener = { kind: 'present'; pid?: number; host?: string }
+export type ObservedListeners = ReadonlyMap<number, ObservedListener>
+export type ListenerScanState = { kind: 'absent' } | ObservedListener
 
 export function cacheKey(worktreeId: string, port: number): CacheKey {
   return `${worktreeId}::${port}`
@@ -151,7 +154,12 @@ export function extractUrlCandidates(cleaned: string): URL[] {
     if (candidate.length > URL_CANDIDATE_LIMIT) {
       continue
     }
-    while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
+    while (
+      candidate.length > 0 &&
+      /[.,;:!?)\]}>'"`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff09\u3011\u300d\u300f\u3009\u300b]/.test(
+        candidate.slice(-1)
+      )
+    ) {
       candidate = candidate.slice(0, -1)
     }
     // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].
@@ -288,15 +296,19 @@ export function formatHostForOrigin(url: URL): string {
 
 export function observedListenersByPort(
   observations: readonly AdvertisedUrlListenerObservation[]
-): Map<number, number | undefined> {
-  const observed = new Map<number, number | undefined>()
-  for (const observation of observations) {
-    const existing = observed.get(observation.port)
-    if (!observed.has(observation.port)) {
-      observed.set(observation.port, observation.pid)
-    } else if (existing !== observation.pid) {
-      // Multiple host-specific listeners on one port make PID attribution ambiguous; keep presence only.
-      observed.set(observation.port, undefined)
+): ObservedListeners {
+  const observed = new Map<number, ObservedListener>()
+  for (const { port, pid, host, terminalPtyId } of observations) {
+    const address = terminalPtyId === undefined ? undefined : host
+    const existing = observed.get(port)
+    if (!existing) {
+      observed.set(port, { kind: 'present', pid, host: address })
+    } else if (existing.pid !== pid) {
+      // Independent listeners on one port provide no single PID to validate against.
+      observed.set(port, { kind: 'present' })
+    } else if (existing.host !== address) {
+      // One process can bind both IPv4 and IPv6.
+      existing.host = undefined
     }
   }
   return observed

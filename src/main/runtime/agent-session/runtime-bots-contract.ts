@@ -27,6 +27,7 @@ import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questio
 import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import type { Late } from '../parts/late'
 import type { RuntimeProjects } from '../repositories/runtime-projects-contract'
+import type { ChatTabs } from '../session-tabs/chat/chat-tabs-contract'
 import type { StructuredChatHost } from '../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalInput } from '../terminal/input/terminal-input-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
@@ -119,6 +120,7 @@ export type RuntimeBotsDeps = {
     | 'restoredMailRedrive'
   >
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
+  chats: Late<ChatTabs, 'structuredAgentSessionLaunchContinuation'>
   commands: Late<RuntimeCommands, 'automationController' | 'automations'>
   workspaceRemoval: Late<WorkspaceRemoval, 'teammateWorkspaceEnding'>
   projects: Late<RuntimeProjects, 'projectGroups' | 'worktreeLineage'>

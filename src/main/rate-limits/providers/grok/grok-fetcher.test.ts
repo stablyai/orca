@@ -1,25 +1,12 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import type * as GrokCliUsageModule from './grok-cli-usage'
-import type * as GrokAuthModule from './grok-auth'
 import { fetchGrokRateLimits } from './grok-fetcher'
 
 const fetchMock = vi.hoisted(() => vi.fn())
-const rereadMocks = vi.hoisted(() => ({
-  refreshGrokCliSession: vi.fn(async () => true),
-  readGrokAuthSessionAsync: vi.fn()
-}))
-
 vi.mock('../../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: fetchMock })
 }))
-vi.mock('./grok-cli-usage', async (importOriginal) => {
-  const actual = await importOriginal<typeof GrokCliUsageModule>()
-  return { ...actual, refreshGrokCliSession: rereadMocks.refreshGrokCliSession }
-})
-vi.mock('./grok-auth', async (importOriginal) => {
-  const actual = await importOriginal<typeof GrokAuthModule>()
-  return { ...actual, readGrokAuthSessionAsync: rereadMocks.readGrokAuthSessionAsync }
-})
 
 const weekStart = '2026-12-23T15:17:12.170144+00:00'
 const weekEnd = '2026-12-30T15:17:12.170144+00:00'
@@ -110,52 +97,143 @@ it.each([
   expect(result.weekly).toBeNull()
 })
 
-const rereadCursorIdentities: [string | null, string | null, string | undefined][] = [
-  ['cursor-user', null, 'cursor-user'],
-  [null, null, undefined]
-]
+const cursor = grokSession(null, 'cursor', freshSessionAtMs)
+const mixed = {
+  status: 'ok' as const,
+  session: grokSession(null, 'B', expiredSessionAtMs),
+  freshCursorSession: cursor
+}
 
-it.each(rereadCursorIdentities)(
-  'reports the reread Cursor login identity %s without sending its token to billing',
-  async (userId, email, expectedIdentity) => {
-    fetchMock.mockClear()
-    rereadMocks.refreshGrokCliSession.mockClear()
-    rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({
-      status: 'ok',
-      session: grokSession(email, userId, freshSessionAtMs),
-      cursorIssued: true
+function grokCli(stderr: string, stdout = '', code = 1): GrokCliUsageModule.GrokCliCommandOptions {
+  return {
+    resolveCommand: async () => 'grok',
+    resolveEnvironment: async () => ({}),
+    resolveCwd: () => process.cwd(),
+    runCommand: async ({ args }) => ({
+      signal: null,
+      timedOut: false,
+      ...(args?.[0] === '--help'
+        ? { code: 0, stdout: 'Commands:\n  usage\n  models\n', stderr: '' }
+        : { code, stdout, stderr })
     })
+  }
+}
 
-    const result = await fetchGrokRateLimits({
+const refusal = "Error: `grok usage` can't show your plan's usage here yet."
+
+it.each([
+  ['xAI alone', undefined, []],
+  ['xAI alongside a legacy CLI login', cursor, ['--help']]
+] as const)(
+  'leaves expired %s signed in for Grok to refresh',
+  async (name, freshCursorSession, expected) => {
+    const commands: string[] = []
+    const failure = await fetchGrokRateLimits({
+      ...grokCli(''),
       authReadResult: {
         status: 'ok',
-        session: grokSession('a@example.com', null, expiredSessionAtMs)
+        session: { ...mixed.session, accessToken: name },
+        freshCursorSession
       },
-      onBeforeAuthReread: async () => {}
+      runCommand: async ({ args }) => {
+        commands.push(args?.join(' ') ?? '')
+        return {
+          code: 0,
+          signal: null,
+          timedOut: false,
+          stdout: 'Commands:\n  models\n  sessions\n',
+          stderr: ''
+        }
+      }
     })
-
-    expect(result.usageMetadata?.loginIdentity).toBe(expectedIdentity)
-    expect(result.usageMetadata?.failureKind).toBe('delegated-refresh-required')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(commands).toEqual(expected)
+    expect(failure.usageMetadata).toMatchObject({
+      failureKind: 'delegated-refresh-required',
+      loginIdentity: 'B'
+    })
   }
 )
 
-it('returns unavailable when the reread finds Grok auth missing', async () => {
-  fetchMock.mockClear()
-  rereadMocks.refreshGrokCliSession.mockClear()
-  rereadMocks.readGrokAuthSessionAsync.mockResolvedValue({ status: 'missing' })
+it('keeps only unreset usage of the confirmed login after a mixed Grok plan refusal (#83090)', async () => {
+  const failure = await fetchGrokRateLimits({
+    authReadResult: mixed,
+    ...grokCli('', 'can’t show your \x1b[31mplan’s\x1b[0m usage here yet')
+  })
+  const previous = {
+    ...failure,
+    status: 'ok' as const,
+    weekly: {
+      usedPercent: 64,
+      windowMinutes: 10080,
+      resetsAt: freshSessionAtMs,
+      resetDescription: null
+    },
+    usageMetadata: { loginIdentity: 'B' }
+  }
+  expect(
+    applyStalePolicy(failure, { ...previous, usageMetadata: { loginIdentity: 'A' } }).weekly
+  ).toBeNull()
+  expect(applyStalePolicy(failure, { ...previous, usageMetadata: {} }).weekly).toBeNull()
+  expect(applyStalePolicy(failure, previous).weekly?.usedPercent).toBe(64)
+  expect(
+    applyStalePolicy(failure, { ...previous, weekly: { ...previous.weekly, resetsAt: 1 } }).weekly
+  ).toBeNull()
+  expect(failure.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+})
 
-  const result = await fetchGrokRateLimits({
+// Grok 2.0.31 renews and rewrites a Cursor login inside `usage --json` once 5 minutes or less are left.
+it.each([
+  ['expired', 0],
+  ['about to be renewed by Grok', Date.UTC(2030, 0, 1, 0, 9)],
+  ['undated', null]
+])('never runs Grok on a Cursor login that is %s', async (_case, expiresAtMs) => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2030, 0, 1) })
+  onTestFinished(() => void vi.useRealTimers())
+  const runCommand = vi.fn()
+  const reading = await fetchGrokRateLimits({
+    ...grokCli(''),
     authReadResult: {
       status: 'ok',
-      session: grokSession('a@example.com', null, expiredSessionAtMs)
+      session: grokSession(null, 'C', expiresAtMs),
+      cursorIssued: true
     },
-    onBeforeAuthReread: async () => {}
+    runCommand
   })
+  expect(runCommand).not.toHaveBeenCalled()
+  expect(reading.usageMetadata).toMatchObject({
+    failureKind: 'delegated-refresh-required',
+    loginIdentity: 'C'
+  })
+})
 
-  expect(result).toMatchObject({
-    status: 'unavailable',
-    error: 'Not signed in to Grok — run grok login'
+it('drops Cursor usage when xAI has the same email but neither login has a user ID', async () => {
+  const email = 'shared@example.com'
+  const authReadResult = {
+    status: 'ok' as const,
+    session: grokSession(email, null, expiredSessionAtMs),
+    freshCursorSession: grokSession(email, null, freshSessionAtMs)
+  }
+  const reading = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":64}', 0)
   })
-  expect(fetchMock).not.toHaveBeenCalled()
+  const previous = applyStalePolicy(reading, null)
+  expect(previous.weekly?.usedPercent).toBe(64)
+
+  const failure = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(applyStalePolicy(failure, previous).weekly).toBeNull()
+})
+
+it('treats a Cursor-only Grok plan refusal as unavailable for that login', async () => {
+  const authReadResult = { status: 'ok' as const, session: cursor, cursorIssued: true as const }
+  const refused = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(refused).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { unsupportedUsage: true }
+  })
+  const next = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":32}', 0)
+  })
+  expect(next.weekly?.usedPercent).toBe(32)
 })

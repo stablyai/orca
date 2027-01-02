@@ -17,6 +17,11 @@ import {
   type WorkerReleaseFixture
 } from './worker-release.test-fixture'
 
+const autoReleaseDeadline = new Date('2027-01-01T00:00:00Z').getTime()
+
+const pastAutoReleaseAt = () =>
+  new Date(autoReleaseDeadline).toISOString().slice(0, 19).replace('T', ' ')
+
 const workerGeneration = '11111111-1111-4111-8111-111111111111'
 
 /** Release must act on, and report, only its own dispatch's custody of a worker terminal. */
@@ -145,11 +150,11 @@ describe('worker release stays within its own custody', () => {
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
-          `UPDATE worker_terminal_resources SET auto_release_at = datetime('now', '-1 minute'),
+          `UPDATE worker_terminal_resources SET auto_release_at = ?,
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
-        .run(dispatchId)
-      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+        .run(pastAutoReleaseAt(), dispatchId)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(autoReleaseDeadline)).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
       vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
       const notified = vi.mocked(runtime.parts.mail.notifyMessageArrived).mock.calls.length
@@ -204,11 +209,11 @@ describe('worker release stays within its own custody', () => {
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
-          `UPDATE worker_terminal_resources SET auto_release_at = datetime('now', '-1 minute'),
+          `UPDATE worker_terminal_resources SET auto_release_at = ?,
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
-        .run(dispatchId)
-      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+        .run(pastAutoReleaseAt(), dispatchId)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(autoReleaseDeadline)).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
       vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
 
@@ -272,11 +277,11 @@ describe('worker release stays within its own custody', () => {
       const { dispatchId } = await startSettledWorker()
       db.db
         .prepare(
-          `UPDATE worker_terminal_resources SET auto_release_at = datetime('now', '-1 minute'),
+          `UPDATE worker_terminal_resources SET auto_release_at = ?,
              auto_release_dispatch_id = owner_dispatch_id WHERE owner_dispatch_id = ?`
         )
-        .run(dispatchId)
-      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(Date.now())).toBe(1)
+        .run(pastAutoReleaseAt(), dispatchId)
+      expect(db.terminalAutoRelease.claimDueWorkerTerminalAutoReleases(autoReleaseDeadline)).toBe(1)
       const closing = deferred<{ handle: string; tabId: string; ptyKilled: boolean }>()
       vi.mocked(runtime.parts.tabClose.closeTerminal).mockImplementationOnce(() => closing.promise)
       const notified = vi.mocked(runtime.parts.mail.notifyMessageArrived).mock.calls.length

@@ -6,10 +6,12 @@ import { MobileNativeChatRowOverlaysContext } from '../transcript/message-action
 export function MobileNativeChatComposerSlot({
   hidden,
   readOnly,
+  dimmed,
   children
 }: {
   hidden: boolean
   readOnly: boolean
+  dimmed: boolean
   children: ReactNode
 }): React.JSX.Element {
   const { reportComposerPresent } = useContext(MobileNativeChatRowOverlaysContext)
@@ -18,7 +20,7 @@ export function MobileNativeChatComposerSlot({
     reportComposerPresent?.(present)
     return () => reportComposerPresent?.(false)
   }, [reportComposerPresent, present])
-  return <View style={hidden ? styles.hidden : undefined}>{children}</View>
+  return <View style={[hidden && styles.hidden, dimmed && styles.dimmed]}>{children}</View>
 }
 
-const styles = StyleSheet.create({ hidden: { display: 'none' } })
+const styles = StyleSheet.create({ hidden: { display: 'none' }, dimmed: { opacity: 0.5 } })

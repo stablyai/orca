@@ -210,7 +210,8 @@
 @supports (top: anchor(--native-chat-rows bottom)) {
   .native-chat-latest-loading {
     position-anchor: --native-chat-rows;
-    top: calc(anchor(bottom) - 2px);
+    /* An anchor trails its scroller by a frame, so never below the end room. */
+    top: min(anchor(bottom) + 4px, 100% - var(--native-chat-end-room) + 4px);
     bottom: auto;
   }
 }

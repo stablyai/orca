@@ -5,11 +5,16 @@ import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '#shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import {
+  answersNothing,
   clearChat,
   cleared,
+  commandRefused,
+  compactOf,
   directCommandOf,
   sayInOrcasWords
 } from './external-conversation-direct-command'
+import { Compactions } from './external-conversation-compact'
+import { notePostsInChat } from './connector-post-note'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -78,6 +83,7 @@ export class ExternalConversationSeam {
     (key) => findLink(this.deps.store, key)?.link.account
   )
   private readonly releaseRemovals: () => void
+  private readonly compactions: Compactions
   /** Links whose chat was deleted: dropped, and the cloud told the thread is free. */
   readonly goneChats: GoneChats
 
@@ -94,6 +100,11 @@ export class ExternalConversationSeam {
       }
     })
     followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
+    this.compactions = new Compactions({ ...deps, chats: deps.unwatchedChatHost }, this.signal)
+  }
+
+  flushSlackHolds(): void {
+    this.deps.flushSlackHolds?.()
   }
 
   dispose(reason: 'connectors_disabled'): void {
@@ -110,7 +121,7 @@ export class ExternalConversationSeam {
     this.audiences.dropCloud()
   }
 
-  answer(
+  async answer(
     host: ExternalConversationHost,
     key: ConversationKey,
     promptId: string,
@@ -121,7 +132,8 @@ export class ExternalConversationSeam {
     if (given.text !== undefined && meta?.asker && meta.deliveryId) {
       const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
       // A command answers nothing: its question stays open unless its chat was cleared.
-      if (directCommandOf(key, words)) {
+      const asked = this.linkedChat(key)?.sessionId
+      if (await answersNothing(host.chat, key, asked, words)) {
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
           sent.outcome === 'accepted' && !sent.cleared ? refused('prompt_unsupported') : sent
         )
@@ -204,6 +216,7 @@ export class ExternalConversationSeam {
       this.audiences.any
     ))
     this.chatDeliveries.stopFollowing()
+    this.compactions.retry()
     if (host.account) {
       claimLinks(this.deps.store, host.account)
     }
@@ -261,6 +274,8 @@ export class ExternalConversationSeam {
       })
     })
   }
+
+  compacting = (account: string): string[] => this.compactions.pending(account)
 
   /** Its delivery receipts: what an earlier process's received delivery came to (never run again),
    *  and the receipts a batch's later sends settle through (connector-delivery-batches). */
@@ -341,24 +356,31 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
-    if (chat.bot && directCommandOf(key, message) === 'new') {
-      if (!message.reply) {
-        return refused('agent_not_reachable')
-      }
+    this.compactions.retry()
+    const command = chat.bot ? directCommandOf(key, message) : null
+    if (command && !message.reply) {
+      return refused('agent_not_reachable')
+    }
+    // The bot's Chat is others' too, and the next message leaves it for a chat of its own.
+    if (command === 'compact' && chat.bot?.kind === 'bot-chat') {
+      return this.say(key, chat.sessionId, message, commandRefused(['notDoneCommand']))
+    }
+    const compact = command && (await compactOf(host.chat, key, chat.sessionId, message))
+    if (compact) {
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      await notePostsInChat(key.source, chat, message.sentBefore ?? [])
+      const why =
+        typeof compact === 'string'
+          ? compact
+          : await this.compactions.run(key, chat.sessionId, message, signal, compact)
+      return typeof why === 'string' ? this.say(key, chat.sessionId, message, why) : why
+    }
+    if (command === 'new') {
       this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
       const why = await clearChat(host.chat, key, chat.sessionId, message.deliveryId, signal)
-      if (why && typeof why !== 'string') {
-        return why
-      }
-      const line = { ...message.reply, deliveryId: message.deliveryId }
-      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared()).catch(
-        () => false
-      )
-      this.deps.repliesFilled()
-      // Once cleared it is taken, said or not: a second delivery could clear newer words.
-      return said || !why
-        ? { outcome: 'accepted', answered: true, ...(why ? {} : { cleared: true }) }
-        : refused('agent_not_reachable')
+      return why && typeof why !== 'string'
+        ? why
+        : this.say(key, chat.sessionId, message, why ?? cleared(), why === null)
     }
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
@@ -383,6 +405,23 @@ export class ExternalConversationSeam {
       recordLastTurn(this.deps, key, 'conversation', loc)
     }
     return delivered
+  }
+
+  /** Orca's own answer to a command that runs no turn. */
+  private async say(
+    key: ConversationKey,
+    sessionId: string,
+    { reply, deliveryId }: ConnectorMessage & { deliveryId: string },
+    prose: string,
+    cleared = false
+  ): Promise<Delivery> {
+    const line = { ...reply!, deliveryId }
+    const said = await sayInOrcasWords(key, sessionId, line, prose).catch(() => false)
+    this.deps.repliesFilled()
+    // Once cleared it is taken, said or not: a second delivery could clear newer words.
+    return said || cleared
+      ? { outcome: 'accepted', answered: true, ...(cleared ? { cleared } : {}) }
+      : refused('agent_not_reachable')
   }
 
   private async deliver(

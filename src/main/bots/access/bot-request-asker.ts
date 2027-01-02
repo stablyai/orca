@@ -48,7 +48,7 @@ export type BotActingTurn = {
   /** Who asked this turn: its stamped people, or the owner for a message typed in Orca. Labels and
    *  answer routes read this; every check reads askers. */
   askedBy: BotRequestAsker[]
-  /** Whom the turn is for (`whomTurnIsFor`): the person who opened it, or everyone its opening
+  /** Whom the turn is for (`turnIsFor` in bot-turn-window.ts): the person who opened it, or everyone its opening
    *  request or message acts for and its chat's people; whoever joins later changes nothing. `notOwner`: one of them is
    *  not the owner, though Orca can't name them. `asked`: whom the opening alone is for, nobody
    *  where Orca keeps no record of who asked. */

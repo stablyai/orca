@@ -15,7 +15,7 @@ import { isSshHostHeldAsleep } from '../ssh-host-sleep-hold'
 const STALE_BACKGROUND_ATTEMPT_MS = 5_000
 
 /** What the reconnect ladder reads from its connection; getters so each read sees the live state. */
-export type SshConnectionReconnectHost = {
+type SshConnectionReconnectHost = {
   targetId: string
   label: string
   isDisposed: () => boolean

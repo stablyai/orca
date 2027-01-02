@@ -12,6 +12,7 @@ import {
 import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { copyUnsavedHookScript } from './copy-unsaved-hook-script'
 import { areHookSettingsDraftsEqual, getHookSettingsDraft } from './repository-hook-settings-draft'
 import type { UpdateHookSettings } from './use-repository-hook-settings-draft'
 
@@ -91,17 +92,23 @@ export function useGroupHookSettings(
   // Stable, because the draft goes back to the stored settings whenever this changes.
   const updateHookSettings = useCallback<UpdateHookSettings>(
     (_settings, change) => {
-      const save: Promise<boolean> = lastSave.current.then(async () => {
+      const answered = lastSave.current.then(async () => {
         const saved = await useAppStore
           .getState()
           .updateProjectGroup(group.id, change, { hostId })
           .catch(() => false)
         if (!saved) {
-          toast.error(translate('sessionHistory.settings.saveError', 'Could not save. Try again.'))
+          toast.error(
+            translate('sessionHistory.settings.saveError', 'Could not save. Try again.'),
+            copyUnsavedHookScript(`${hostId}:${group.id}`, change)
+          )
         }
+        return saved
+      })
+      const save: Promise<void> = answered.then(async (saved) => {
         // A save queued behind this one settles for both.
         if (lastSave.current !== save) {
-          return saved
+          return
         }
         if (!saved) {
           // The host may have stored it although its answer was lost.
@@ -110,11 +117,11 @@ export function useGroupHookSettings(
           setFailures((count) => count + 1)
         }
         setSaving(false)
-        return saved
       })
       lastSave.current = save
       setSaving(true)
-      return save
+      // A closing window waits for the answer, not for the inspection after a failure.
+      return answered
     },
     [group.id, hostId]
   )

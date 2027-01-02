@@ -140,9 +140,9 @@ export function HostScreenOverlays({
               routeHost={actionServer.routeHost ?? undefined}
               computer={computer}
               onCancel={confirmOnly ? closeActionSheet : () => state.setConfirmDelete(null)}
-              onDelete={() => {
+              onDelete={(force) => {
                 if (state.confirmDelete) {
-                  void actions.handleDeleteWorktree(state.confirmDelete)
+                  void actions.handleDeleteWorktree(state.confirmDelete, force)
                 }
                 state.setConfirmDelete(null)
                 state.setActionTarget(null)
@@ -282,6 +282,7 @@ export function HostScreenOverlays({
         hostId={hostId}
         hostLabelById={state.hostLabelById}
         existingWorktrees={catalog.launcherWorktrees}
+        existingWorktreesLoading={catalog.launcherWorktreesLoading}
         // Use the platform opener: React Native Linking.openURL resolves without opening anything inside the shell’s WebView.
         openExternalUrl={openExternalLink}
         onCreated={(worktreeId, worktreeName, warning, executionHost) => {

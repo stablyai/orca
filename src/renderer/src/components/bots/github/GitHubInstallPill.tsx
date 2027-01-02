@@ -9,8 +9,8 @@ import {
   expandGitHubInstall,
   gitHubInstallChanged,
   type GitHubInstallRecord
-} from '@/lib/bot-github-install-record'
-import { useConnectorConnect } from '@/lib/connector-connect-state'
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { useConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { ConnectorSetupPill } from '../connectors/connector-setup-surface'
 import { addedOnGitHub } from './github-install-trip'
 

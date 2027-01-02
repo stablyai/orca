@@ -76,7 +76,12 @@ export function TextInputModal({
   }
 
   return (
-    <BottomDrawer visible={visible} onClose={onCancel} onAfterClose={onAfterClose}>
+    <BottomDrawer
+      visible={visible}
+      dismissible={value === defaultValue}
+      onClose={onCancel}
+      onAfterClose={onAfterClose}
+    >
       <TextInputSheetContent
         {...sheetProps}
         value={value}
@@ -133,9 +138,15 @@ export function TextInputSheetContent({
       <SheetHeader
         title={title}
         {...(subtitle !== undefined ? { subtitle } : {})}
-        leading={{ label: cancelLabel ?? t('common.cancel', 'Cancel'), onPress: onCancel }}
+        leading={{
+          label: cancelLabel ?? t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: onCancel
+        }}
         trailing={{
           label: submitLabel ?? t('common.save', 'Save'),
+          // A word of its own, e.g. Retry, says more than the tick.
+          ...(submitLabel === undefined && { symbol: 'check' as const }),
           onPress: handleSubmit,
           disabled: !filled,
           busy

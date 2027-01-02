@@ -155,6 +155,16 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
+export function removalPreflightError(error: unknown, path: string, force: boolean): Error {
+  if (error instanceof CheckoutIdentityRefusal) {
+    return error
+  }
+  if (error instanceof WorktreeStatusRefusal) {
+    return new Error([error.message, path, error.stdout?.trim()].filter(Boolean).join('\n'))
+  }
+  return new Error(formatWorktreeRemovalError(error, path, force))
+}
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -244,15 +254,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
   } catch (error) {
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+    throw removalPreflightError(error, canonicalWorktreePath, force)
   }
   return {
     refreshed,

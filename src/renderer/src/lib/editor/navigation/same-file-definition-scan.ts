@@ -1,4 +1,6 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { findCppLocalDeclaration } from './cpp-local-definition'
+import { findCSharpLocalDeclaration, findCSharpLocalFunction } from './csharp-local-definition'
 import {
   findGoLocalDeclaration,
   findGoPackageQualifier,
@@ -11,6 +13,9 @@ import {
   findNameNodeAtCursor,
   findScope,
   isInScope,
+  isScopedName,
+  mayMeanOther,
+  mayOutliveBlock,
   pickInnermostBindings
 } from './lexical-name-scope'
 import type {
@@ -160,11 +165,17 @@ export async function scanSameFileDefinitions(
         return unavailable
       }
       const { importNodes } = captures
-      if (!moduleScopeOnly && captures.localFunctions?.length) {
+      if (!moduleScopeOnly && captures.localFunctions) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        const local = captures.localFunctions.length
+          ? findCSharpLocalFunction(user, captures.localFunctions)
+          : null
         if (local) {
           return { sites: [nodeToSite(local)], importStatementsText: null }
+        }
+        const variable = findCSharpLocalDeclaration(user)
+        if (variable) {
+          return { sites: [], importStatementsText: null, localBinding: nodeToSite(variable) }
         }
       }
       const localBinding =
@@ -174,11 +185,12 @@ export async function scanSameFileDefinitions(
       if (localBinding) {
         return { sites: [], importStatementsText: null, localBinding: nodeToSite(localBinding) }
       }
-      if (grammarId === 'go' && !moduleScopeOnly) {
+      if ((grammarId === 'go' || grammarId === 'cpp') && !moduleScopeOnly) {
         const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-        const local = user && findGoLocalDeclaration(user)
+        const findLocal = grammarId === 'go' ? findGoLocalDeclaration : findCppLocalDeclaration
+        const local = user && findLocal(user)
         if (local) {
-          // Hover shows the line of a listed `var` or `const`, but has none for a parameter.
+          // Hover shows the line of a listed `var`, `const` or `Lock guard(mutex);`, but has none for a parameter.
           const isListed = captures.definitionNodes.some((node) => node.id === local.id)
           return isListed
             ? { sites: [nodeToSite(local)], importStatementsText: null }
@@ -198,10 +210,16 @@ export async function scanSameFileDefinitions(
         /^(?:type|namespace)_identifier$/.test(
           findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
         )
-      const definitionNodes = keepReachablePrivateNames(
-        captures.definitionNodes,
-        lineNumber,
-        column
+      const reachableNodes = keepReachablePrivateNames(captures.definitionNodes, lineNumber, column)
+      const definitionNodes = (
+        scopeTypes && !moduleScopeOnly
+          ? dropHiddenDefinitions(
+              findNameNodeAtCursor(tree, symbolName, lineNumber, column),
+              grammarId,
+              sourceText,
+              reachableNodes
+            )
+          : reachableNodes
       ).filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
@@ -252,82 +270,6 @@ export async function scanSameFileDefinitions(
   )
 }
 
-/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
-function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
-  if (user?.type !== 'identifier') {
-    return null
-  }
-  const reference = user.parent?.type === 'generic_name' ? user.parent : user
-  const parent = reference.parent
-  if (
-    parent?.type !== 'invocation_expression' &&
-    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
-  ) {
-    return null
-  }
-
-  const byBlock = new Map<number, Node>()
-  let topLevel: Node | null = null
-  for (const name of names) {
-    const owner = name.parent?.parent
-    if (owner?.type === 'block') {
-      byBlock.set(owner.id, name)
-    } else if (owner?.type === 'global_statement') {
-      topLevel = name
-    }
-  }
-  for (let scope = parent.parent; scope; scope = scope.parent) {
-    // Top-level statements share a scope that does not extend into types in the same file.
-    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
-    if (!local) {
-      continue
-    }
-    // Variables and parameters cannot bind a name with explicit type arguments.
-    const statement = reference === user ? scope.childWithDescendant(user) : null
-    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
-  }
-  return null
-}
-
-const CSHARP_BINDING_SCOPE =
-  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
-
-function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
-  const symbol = user.text
-  const bindings = statement.descendantsOfType([
-    'variable_declarator',
-    'parameter',
-    'implicit_parameter',
-    'foreach_statement',
-    'catch_declaration',
-    'declaration_expression',
-    'declaration_pattern',
-    'recursive_pattern'
-  ])
-  return bindings.some((binding) => {
-    if (!binding) {
-      return false
-    }
-    if (binding.type === 'foreach_statement') {
-      return (
-        binding.childForFieldName('left')?.text === symbol &&
-        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
-      )
-    }
-    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
-    if (name?.text !== symbol) {
-      return false
-    }
-    // A pattern or out variable may occur deep inside an expression in a sibling function.
-    for (let scope = binding.parent; scope; scope = scope.parent) {
-      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
-        return isInScope(scope, user)
-      }
-    }
-    return false
-  })
-}
-
 /** The first parameter, loop variable or other name in the nearest scope that binds the plain name at the cursor.
  * Null when that scope has a definition the queries list, or an import of the name. */
 function findLocalBinding(
@@ -339,15 +281,7 @@ function findLocalBinding(
   column: number
 ): Node | null {
   const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-  // `<label>` is an HTML tag, whatever `label` means here.
-  const isHtmlTag = /^jsx_\w+_element$/.test(user?.parent?.type ?? '') && /^[a-z]/.test(symbolName)
-  // The `ts` in the types `ts.Node` and `ts.server.Project` is a namespace, never a parameter.
-  let qualified = user?.parent
-  while (qualified?.type === 'nested_identifier') {
-    qualified = qualified.parent
-  }
-  const isTypeQualifier = qualified?.type === 'nested_type_identifier'
-  if (!user || !isPlainName(user) || isHtmlTag || isTypeQualifier) {
+  if (!user || !isPlainName(user) || isTagOrTypeQualifier(user)) {
     return null
   }
   const bindings = pickInnermostBindings(findNameBindings(sourceText, symbolName, user), user)
@@ -368,6 +302,54 @@ function findLocalBinding(
     bindings.find((found) => !isExpressionName(found)) ??
     bindings[0]
   return isImported ? null : binding.node
+}
+
+/** Leaves out the same-named definitions that the variable at the cursor cannot mean: in another block, behind a nearer
+ * one, or a member. Keeps them all when the one it means is not listed or not certain. */
+function dropHiddenDefinitions(
+  user: Node | null,
+  grammarId: TreeSitterGrammarId,
+  sourceText: string,
+  definitionNodes: Node[]
+): Node[] {
+  // After a syntax error the blocks may be read wrong.
+  if (!user || definitionNodes.length < 2 || user.tree.rootNode.hasError) {
+    return definitionNodes
+  }
+  // `const { name } = this` declares a variable and reads the member, so only that click keeps members.
+  const readsMember = user.type === 'shorthand_property_identifier_pattern'
+  if (!(readsMember || isPlainName(user)) || isTagOrTypeQualifier(user)) {
+    return definitionNodes
+  }
+  const bindings = pickInnermostBindings(findNameBindings(sourceText, user.text, user), user)
+  const visible = new Set(bindings.map(({ node }) => node.id))
+  const isUncertain =
+    !definitionNodes.some((node) => visible.has(node.id)) ||
+    mayMeanOther(sourceText, bindings, user) ||
+    (grammarId === 'javascript' &&
+      definitionNodes.some(
+        (node) => !visible.has(node.id) && mayOutliveBlock(node, bindings[0].scope, user)
+      ))
+  if (isUncertain) {
+    return definitionNodes
+  }
+  const isMember = isMemberHiddenFrom(user)
+  return definitionNodes.filter(
+    (node) => visible.has(node.id) || !(isScopedName(node) || (!readsMember && isMember(node)))
+  )
+}
+
+/** `<label>` is an HTML tag and the `ts` in the types `ts.Node` and `ts.server.Project` a namespace, whatever variable has
+ * that name. */
+function isTagOrTypeQualifier(user: Node): boolean {
+  let qualified = user.parent
+  if (/^jsx_\w+_element$/.test(qualified?.type ?? '') && /^[a-z]/.test(user.text)) {
+    return true
+  }
+  while (qualified?.type === 'nested_identifier') {
+    qualified = qualified.parent
+  }
+  return qualified?.type === 'nested_type_identifier'
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */

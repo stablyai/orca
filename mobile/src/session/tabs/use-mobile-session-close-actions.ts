@@ -11,6 +11,7 @@ import { sessionTabClose } from './mobile-session-tab-write-operations'
 import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { asksAboutUnsavedNote } from './unsaved-note-question'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
@@ -75,8 +76,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     activeSessionTabIdRef,
     selectedSessionTabIdRef
   } = scope.tabState
-  const { setFileDocs, setMarkdownDocs, setDiscardMarkdownTarget } = scope.documents
-  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { setFileDocs, setMarkdownDocs } = scope.documents
   const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
   const { renameTarget, setRenameTarget } = scope.sheets
   const { terminalRefs } = scope.streams
@@ -91,7 +91,6 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   const { unsubscribeTerminal } = scope.subscriptions
   const { subscribeToTerminal } = scope.terminalSubscriber
   const { fetchTerminals } = scope.terminalList
-  const { switchSessionTab } = scope.tabSwitching
   const terminalRenameWrite = useHostMutation(terminalRename, { hostId, client })
   const chatRenameWrite = useHostMutation(chatRename, { hostId, client })
   const supportsExpectedChatRename = useOptionalRouteCapability(
@@ -194,17 +193,26 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     }
   }
 
+  const askAboutUnsavedNote = (tab: MobileSessionTab): boolean =>
+    asksAboutUnsavedNote(
+      scope,
+      tab,
+      () => void handleCloseSessionTab(tab, undefined, { ignoreMissing: true, noteSettled: true })
+    )
+
   /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
    *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
    *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
+    options: {
+      expectedTerminal?: string
+      ignoreMissing?: boolean
+      noteSettled?: boolean
+    } = {}
   ): Promise<boolean> {
-    // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
-    if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
-      setDiscardMarkdownTarget?.(tab)
+    if (!options.noteSettled && askAboutUnsavedNote(tab)) {
       return false
     }
     if (!client) {
@@ -222,14 +230,14 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
         : undefined
     if (landing) {
-      switchSessionTab(landing)
+      switchSessionTabRef.current?.(landing, { landing: true })
     }
     // A tab that stays open takes you back to it, unless you've moved on since.
     const keepTab = (error?: RpcFailure['error']) => {
       showCloseFailed(error)
       // The latest switch: the one this close captured still thinks the closed tab is open.
       if (landing && activeSessionTabIdRef.current === landing.id) {
-        switchSessionTabRef.current?.(tab)
+        switchSessionTabRef.current?.(tab, { landing: true })
       }
     }
     try {
@@ -333,6 +341,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     terminalRenameWrite,
     chatRenameWrite,
     handleCloseTerminal,
+    askAboutUnsavedNote,
     handleCloseSessionTab
   }
 }

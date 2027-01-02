@@ -22,6 +22,7 @@ import {
   githubProjectViewListRead,
   githubProjectViewTableRead
 } from './mobile-task-project-board-operations'
+import { failedWithConnection } from '../../transport/rpc/lost-reply'
 import type { ProjectBoardRepositories } from './use-project-board-repositories'
 import type { ProjectBoardRows } from './use-project-board-rows'
 import type { ProjectBoardSettings } from './use-project-board-settings'
@@ -123,11 +124,15 @@ export function useMobileTasksProjectLoadingActions(
   const [loadingViews, setLoadingViews] = useState(false)
   const projectSelectionRef = useRef<{ activeLookupKey?: string } | null>(null)
   const projectAddRef = useRef<symbol | null>(null)
+  // The picked project whose views could not be read, for Refresh and Retry.
+  const failedPickRef = useRef<GitHubProjectRef | null>(null)
   // Only the latest table load may write the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
+  const shownBoardRef = useRef('')
   const clearActiveGitHubProject = useCallback(() => {
     projectTableLoadRef.current += 1
     projectSelectionRef.current = null
+    failedPickRef.current = null
     setGithubProjectTable(null)
     setLoadingTable(null)
     setLoadingViews(false)
@@ -145,6 +150,7 @@ export function useMobileTasksProjectLoadingActions(
       projectListLoadRef.current = { started: 0, landed: 0 }
       latest.current.client = null
       projectAddRef.current = null
+      failedPickRef.current = null
     }
   }, [client])
 
@@ -208,23 +214,25 @@ export function useMobileTasksProjectLoadingActions(
   )
 
   const loadGitHubProjectTable = useCallback(
-    async (
-      options: { force?: boolean; queryOverride?: string; refresh?: boolean } = {}
-    ): Promise<void> => {
+    async (queryOverride?: string): Promise<void> => {
+      if (!client || connState !== 'connected' || !tasksSupported) {
+        return
+      }
       const load = ++projectTableLoadRef.current
-      if (
-        !client ||
-        connState !== 'connected' ||
-        !tasksSupported ||
-        !activeGitHubProject ||
-        !activeGitHubProjectViewId
-      ) {
+      if (!activeGitHubProject || !activeGitHubProjectViewId) {
         setGithubProjectTable(null)
         // An older load still running no longer clears the spinner.
         setLoadingTable(null)
         return
       }
-      setLoadingTable(options.refresh ? 'refresh' : 'load')
+      const board = JSON.stringify([
+        githubProjectKey(activeGitHubProject),
+        activeGitHubProjectViewId,
+        queryOverride
+      ])
+      // Read again, by a refresh or after a drop, a board stays up meanwhile and when that fails.
+      const again = shownBoardRef.current === board
+      setLoadingTable(again ? 'refresh' : 'load')
       setGithubProjectError('')
       try {
         const reply = await githubProjectViewTableRead.request(
@@ -235,7 +243,7 @@ export function useMobileTasksProjectLoadingActions(
             ownerType: activeGitHubProject.ownerType,
             projectNumber: activeGitHubProject.number,
             viewId: activeGitHubProjectViewId,
-            ...(options.queryOverride !== undefined ? { queryOverride: options.queryOverride } : {})
+            ...(queryOverride !== undefined ? { queryOverride } : {})
           },
           { timeoutMs: 60_000 }
         )
@@ -248,8 +256,9 @@ export function useMobileTasksProjectLoadingActions(
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires `project.id` and the `selectedView` container the five reads below go through; nothing deeper, because the recorded table carries an empty `rows` and a `project` with no owner, so this corpus has no evidence for a deeper requirement.
         const data = result.data as GitHubProjectTable
+        shownBoardRef.current = board
         setGithubProjectTable(data)
-        setGithubProjectSearch(options.queryOverride ?? data.selectedView.filter ?? '')
+        setGithubProjectSearch(queryOverride ?? data.selectedView.filter ?? '')
         setGithubProjectViews((current) =>
           current.some((view) => view.id === data.selectedView.id)
             ? current
@@ -264,10 +273,16 @@ export function useMobileTasksProjectLoadingActions(
               ]
         )
       } catch (err) {
+        const dropped = await failedWithConnection(client)
         if (load !== projectTableLoadRef.current || latest.current.client !== client) {
           return
         }
-        setGithubProjectTable(null)
+        if (!again) {
+          setGithubProjectTable(null)
+        }
+        if (dropped) {
+          return
+        }
         setGithubProjectError(
           err instanceof Error
             ? err.message
@@ -327,6 +342,7 @@ export function useMobileTasksProjectLoadingActions(
           : projectSelectionRef.current === selection)
       if (!paste) {
         projectSelectionRef.current = selection
+        failedPickRef.current = null
         setLoadingViews(true)
       }
       const setError = paste ? setGithubProjectPasteError : setGithubProjectError
@@ -358,6 +374,9 @@ export function useMobileTasksProjectLoadingActions(
         return true
       } catch (err) {
         if (isCurrent()) {
+          if (!paste) {
+            failedPickRef.current = project
+          }
           setError(
             (err instanceof Error && err.message) ||
               translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
@@ -373,6 +392,12 @@ export function useMobileTasksProjectLoadingActions(
     },
     [client, commitGitHubProjectView, loadGitHubProjectViews, taskStateHydrated, tasksSupported]
   )
+
+  const retryGitHubProjectPick = useCallback(async (): Promise<void> => {
+    if (failedPickRef.current) {
+      await selectGitHubProject(failedPickRef.current)
+    }
+  }, [selectGitHubProject])
 
   const cancelGitHubProjectAdd = useCallback((closing = true) => {
     if (!closing) {
@@ -464,6 +489,7 @@ export function useMobileTasksProjectLoadingActions(
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
+    retryGitHubProjectPick,
     cancelGitHubProjectAdd,
     resolveGitHubProjectFromInput
   }

@@ -12,6 +12,7 @@ import {
 import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-install-hold'
 import type { RpcContext } from '../core'
 import { transferStep, withChatTransfer } from './chat-move-transfer'
+import { CHAT_MOVE_METHODS } from './chat-move'
 
 const here = randomUUID()
 const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
@@ -26,7 +27,8 @@ vi.mock('../../hosts/management/remote-server-updater', () => ({
 }))
 vi.mock('./structured-sessions/creation/structured-agent-session-gate', () => ({
   requireInstalledStructuredHost: mocks.host,
-  structuredCallerFor: () => ({ callerKey: 'person' })
+  structuredCallerFor: () => ({ callerKey: 'person' }),
+  requireStructuredAgentAudience: () => {}
 }))
 
 it('cancelling after the last write but before the lock leaves neither computer a chat file', async () => {
@@ -162,5 +164,94 @@ describe('files of a move on this computer', () => {
     expect(await files()).toEqual([`in-${file.id}`])
     await step(first, { action: 'release' })
     expect(await files()).toEqual([])
+  })
+
+  it('continues the released chat when retry stopSource rejects on currentWork', async () => {
+    const stepMethod = CHAT_MOVE_METHODS.find((m) => m.name === 'chatMove.step')!
+    const identity = {
+      installationId: here,
+      targetInstallationId: randomUUID(),
+      sessionId: 'chat-retry',
+      targetSessionId: randomUUID()
+    }
+    const cut = {
+      work: { kind: 'turn' as const, id: 'turn-1' },
+      latestUserItemId: null,
+      clientMessageId: 'msg-1'
+    }
+    let locked: ({ state: 'locked'; cut: typeof cut } & typeof identity) | null = {
+      ...identity,
+      state: 'locked',
+      cut
+    }
+    const continueAfterMove = vi.fn(async () => {})
+    const currentWork = vi.fn(async () => {
+      throw new Error('sql reader failed')
+    })
+    mocks.host.mockResolvedValue({
+      serialize: async (_id: string, fn: () => Promise<unknown>) => fn(),
+      hasSession: () => false,
+      publishConversationName: () => {},
+      currentWork,
+      continueAfterMove,
+      deps: {
+        store: {
+          chatMove: () => locked,
+          moveChat: async () => {
+            locked = null
+            return 'released'
+          },
+          requireWritableRecord: () => ({
+            location: {
+              executionHostId: 'local',
+              workspaceId: 'floating-terminal-worktree',
+              workspaceKind: 'git-worktree'
+            }
+          }),
+          getConversation: () => undefined
+        }
+      }
+    })
+    const db = {
+      inbox: { hasUnreadMessages: () => false },
+      dispatchLookup: {
+        getActiveDispatchForIdentity: () => null,
+        getActiveDispatchForTerminal: () => null,
+        hasRecordedStructuredWorkerSession: () => false
+      },
+      runs: { runsBoundToCoordinator: () => [] },
+      dispatches: { listDispatchesCreatedByAny: () => [] },
+      workerTerminals: {
+        getWorkerTerminalResourceByProcessIncarnation: () => null,
+        listWorkerTerminals: () => []
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test harness for chatMove.step finish retry
+    const rpcCtx = {
+      caller: { kind: 'desktop' },
+      connectionId: 'conn-1',
+      runtime: {
+        parts: {
+          bots: { records: { list: () => [] } },
+          events: {
+            subscriptions: { registerOwned: () => ({ releaseIfCurrent: () => {} }) }
+          },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      }
+    } as unknown as RpcContext
+    const emitted: unknown[] = []
+    await stepMethod.handler(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stepMethod is chatMove.step whose params are ChatMoveStep
+      { ...identity, action: 'finish', answer: 'cancelled', retry: randomUUID() } as never,
+      rpcCtx,
+      (value: unknown) => emitted.push(value)
+    )
+    expect(currentWork).toHaveBeenCalledTimes(1)
+    expect(continueAfterMove).toHaveBeenCalledWith(identity.sessionId, cut, 'here')
+    expect(emitted).toEqual([
+      'checking',
+      { state: 'released', retryFailure: 'invalid', outcome: 'pending' }
+    ])
   })
 })

@@ -84,6 +84,23 @@ export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
     AiVaultRowResumeParams,
     z
       .object({
+        agent: AiVaultAgentSchema,
+        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+        executionHostId: z.string().optional(),
+        chatFolder: z
+          .object({
+            cwd: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+            createdAt: z.string().max(64).optional(),
+            updatedAt: z.string().max(64).optional(),
+            latestCwd: z.string().max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
+            // Unused, but the first apps that ask send it, and a refusal reads as an older host.
+            resumeCommand: z.string().max(32_768).optional()
+          })
+          .strict()
+      })
+      .strict(),
+    z
+      .object({
         agent: z.literal('opencode2'),
         filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
         executionHostId: z.string(),

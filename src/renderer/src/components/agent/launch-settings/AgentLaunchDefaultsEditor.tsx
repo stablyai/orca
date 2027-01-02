@@ -257,6 +257,7 @@ export function AgentDefaultEnvInput({
   const { pending, settled, write } = useAgentLaunchFieldWrite()
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
   const envDraftErrorId = useId()
+  const hasEnvDraftErrorText = envDraftError !== null && envDraftError !== 'stray-word'
   const commitEnv = (): void => {
     if (pending || draft === null) {
       return
@@ -320,7 +321,7 @@ export function AgentDefaultEnvInput({
           }
           spellCheck={false}
           aria-invalid={envDraftError ? true : undefined}
-          aria-describedby={envDraftError ? envDraftErrorId : undefined}
+          aria-describedby={hasEnvDraftErrorText ? envDraftErrorId : undefined}
           variant="code"
           className="h-7 flex-1"
         />
@@ -353,7 +354,7 @@ export function AgentDefaultEnvInput({
           </Button>
         )}
       </div>
-      {envDraftError && (
+      {hasEnvDraftErrorText && (
         <p id={envDraftErrorId} className="mt-1 text-[11px] text-destructive">
           {envDraftError === 'too-large'
             ? t(

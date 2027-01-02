@@ -1,5 +1,5 @@
 import type { SearchMatch } from '#shared/file-search/code-search-types'
-import { isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Lines whose text up to the match end fits a 220px sidebar keep their start. */
 const FULL_PREFIX_MAX_CHARS = 26
@@ -29,17 +29,13 @@ export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPrevi
   if (before.length <= CONTEXT_MAX_CHARS) {
     return { before, ...parts }
   }
-  let start = before.length - CONTEXT_MAX_CHARS
-  // Never cut between the halves of a surrogate pair, which would render a replacement character.
-  if (isLowSurrogate(before.charCodeAt(start))) {
-    start += 1
-  }
-  const tail = before.slice(start)
+  const tail = sliceTailAtCodeUnitLimit(before, CONTEXT_MAX_CHARS)
+  const start = before.length - tail.length
   // Start at a word boundary so context never opens on a word fragment.
   const boundary = tail.search(WORD_START)
   // Two units hold the whole code point before the cut.
   const startsOnWord = ENDS_OUTSIDE_WORD.test(before.slice(Math.max(0, start - 2), start))
   const keepsTail = startsOnWord || boundary === -1 || STARTS_UNSPACED.test(tail)
-  const context = keepsTail ? tail : tail.slice(boundary)
+  const context = keepsTail ? tail.replace(/^\p{M}+/u, '') : tail.slice(boundary)
   return { before: `…${context}`, ...parts }
 }

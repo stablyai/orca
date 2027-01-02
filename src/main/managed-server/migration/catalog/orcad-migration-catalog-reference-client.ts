@@ -13,7 +13,7 @@ import {
 } from './orcad-migration-request'
 
 /** Unlike migration-unsupported, this refusal cannot prove no earlier stage exists. */
-export const ORCAD_MIGRATION_DESTINATION_ABORT_BY_REFERENCE_UNSUPPORTED =
+const ORCAD_MIGRATION_DESTINATION_ABORT_BY_REFERENCE_UNSUPPORTED =
   'orcad_migration_destination_abort_by_reference_unsupported:Update Orca on this host to cancel this move.'
 
 /** Abort by manifest identity when the full request cannot fit the sealed frame. */

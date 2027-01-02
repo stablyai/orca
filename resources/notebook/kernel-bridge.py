@@ -10,6 +10,7 @@ import json
 import os
 import queue
 import sys
+import sysconfig
 import threading
 import time
 
@@ -37,8 +38,6 @@ def send(frame):
 
 def externally_managed():
     """PEP 668: pip refuses to install into this interpreter outside a virtual environment."""
-    import sysconfig
-
     if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
         return False
     return os.path.isfile(os.path.join(sysconfig.get_path("stdlib"), "EXTERNALLY-MANAGED"))
@@ -89,7 +88,21 @@ def exit_when_dead(manager):
         os._exit(1)
 
 
+def put_environment_first_on_path():
+    """Make `!pip`, `!python` and `%%bash` cells use this environment, as if it were activated."""
+    conda = os.path.isdir(os.path.join(sys.prefix, "conda-meta"))
+    # Why: outside an environment this folder holds system tools, whose order is the user's choice.
+    if sys.prefix == sys.base_prefix and not conda:
+        return
+    folders = [sysconfig.get_path("scripts")]
+    if conda and os.name == "nt":
+        # Windows conda keeps python.exe at the environment root, not in Scripts.
+        folders.insert(0, sys.prefix)
+    os.environ["PATH"] = os.pathsep.join([*folders, os.environ.get("PATH") or os.defpath])
+
+
 def main():
+    put_environment_first_on_path()
     manager = KernelManager()
     # Why: a user-level "python3" kernelspec may point at another interpreter; run this one.
     manager._kernel_spec = KernelSpec(

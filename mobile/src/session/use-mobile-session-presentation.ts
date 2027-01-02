@@ -59,12 +59,14 @@ export function useMobileSessionPresentation(
     pendingTabCovers || (pendingTab && !visibleTabs.some((tab) => tab.id === activeSessionTabId))
       ? pendingTab
       : null
-  const pendingTabLanded = pendingTab !== null && pendingTabShown === null
+  // Its page is empty, so once the computer is known to be away the tab behind it comes back.
+  const pendingTabDone =
+    pendingTab !== null && (pendingTabShown === null || presentedConnState !== 'connected')
   useEffect(() => {
-    if (pendingTabLanded) {
+    if (pendingTabDone) {
       setPendingTab(null)
     }
-  }, [pendingTabLanded, setPendingTab])
+  }, [pendingTabDone, setPendingTab])
   const showEmptyState =
     connState === 'connected' && terminalsLoaded && visibleTabs.length === 0 && !activeHandle
 
@@ -121,7 +123,7 @@ export function useMobileSessionPresentation(
       ? // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
         (place ?? (showLoadingState ? '' : mobileSessionStatusLabel('connected', t)))
       : statusLine.withRetrySuffix
-        ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
+        ? t('session.presentation.tapToRetry', '{{status}} · Retry', {
             status: statusLine.label
           })
         : statusLine.label

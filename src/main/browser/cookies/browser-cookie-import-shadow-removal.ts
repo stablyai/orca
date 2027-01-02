@@ -62,7 +62,7 @@ function addLandedToIndex(index: GroupLandedIndex, imported: CookieCoordinate): 
 const anyPathMatches = (livePath: string, list: readonly CookieCoordinate[] | undefined): boolean =>
   list !== undefined && list.some((imported) => pathMatches(livePath, imported.path))
 
-// Equivalent to domainsOverlap(live, imported) && pathMatches(live.path, imported.path):
+// True when an imported cookie shares a host with `live` and its path matches too.
 // Chromium sends longer paths first, so only an equal or deeper live path can shadow the import.
 function shadowsAnyLanded(live: CookieCoordinate, index: GroupLandedIndex): boolean {
   if (anyPathMatches(live.path, index.byExactDomain.get(live.domain))) {

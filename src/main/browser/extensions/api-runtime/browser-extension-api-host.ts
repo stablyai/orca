@@ -1,3 +1,7 @@
+import {
+  beginSavedBrowserTabLoad,
+  forgetSavedBrowserTabConsumer
+} from '../tabs-and-windows/backend-saved-browser-tabs'
 import { ipcMain } from 'electron'
 import {
   BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
@@ -181,9 +185,13 @@ function listenToSession(sess: Electron.Session): void {
       sweepRunningWorkers(sess, state)
     }
   })
-  sess.extensions.on('extension-unloaded', (_event, extension) =>
+  sess.extensions.on('extension-loaded', (_event, extension) => {
+    void beginSavedBrowserTabLoad(sess, extension.id)
+  })
+  sess.extensions.on('extension-unloaded', (_event, extension) => {
+    forgetSavedBrowserTabConsumer(sess, extension.id)
     forgetExtensionContexts(sess, extension.id)
-  )
+  })
 }
 
 /** Called by the session loader whenever a local browser-profile session starts running extensions. */

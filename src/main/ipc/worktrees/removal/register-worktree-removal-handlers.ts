@@ -20,6 +20,7 @@ import {
   getWorktreeRemovalInFlightKey,
   getWorktreeRemovalOptionsKey
 } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
+import { settleTerminalServiceForRemoval } from '../../../workspaces/removal/execution/worktree-removal-ownership'
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
   withNestedBranchContext,
@@ -55,7 +56,8 @@ export function registerWorktreeRemovalHandlers(
     return previewNestedWorktreeRemoval(context, repo, worktreePath, getRepoExecutionHostId(repo))
   })
 
-  const remove = async (args: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
+  const remove = async (request: RemoveWorktreeArgs): Promise<RemoveWorktreeResult> => {
+    const args = await settleTerminalServiceForRemoval(context, request)
     const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
     const repo = resolveRepoForExecutionHost(store, repoId, args.hostId)
     if (!repo) {

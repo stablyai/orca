@@ -1,3 +1,5 @@
+import type { BackendRpcDispatch } from '#shared/backend/backend-port-rpc-limits'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { EventEmitter } from 'node:events'
 import { BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '#shared/backend/backend-notebook-ipc-channels'
@@ -25,9 +27,15 @@ type SyntheticSenderEntry = {
   serialHead: number
   serialDraining: boolean
 }
-type SenderSendHandler = (senderId: number, channel: string, args: unknown[]) => unknown
+type SenderSendHandler = (
+  senderId: number,
+  channel: string,
+  args: unknown[],
+  dispatch?: BackendRpcDispatch
+) => unknown
 
 const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
+  'plugins:panelPush',
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
 ])
@@ -174,13 +182,50 @@ export type BackendCoreIpcHost = {
   invoke(
     params: BackendRuntimeCoreIpcInvokeParams,
     signal: AbortSignal,
-    owner?: SyntheticSender
+    owner?: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   notify(params: BackendRuntimeCoreIpcNotifyParams): void
   cleanupSender(senderId: number): void
   hasLiveSender(senderId: number): boolean
   syntheticSenderCount(): number
   dispose(): void
+}
+
+async function invokeProvision(
+  event: CoreIpcInvokeEvent,
+  handler: IpcHandleListener,
+  args: unknown[],
+  signal: AbortSignal,
+  send: SenderSendHandler
+): Promise<unknown> {
+  const sender = event.sender
+  const dispatch: BackendRpcDispatch = {}
+  const outputSender = Object.assign({}, sender, {
+    send(channel: string, ...payload: unknown[]) {
+      if (!sender.isDestroyed()) {
+        void send(sender.id, channel, payload, dispatch)
+      }
+    }
+  })
+  try {
+    return await handler({ ...event, sender: outputSender }, ...args)
+  } finally {
+    // The reply bypasses the FIFO. Wait only for this create's last queued chunk to leave it.
+    if (dispatch.waiting && !sender.isDestroyed()) {
+      const gone = new AbortController()
+      const stop = () => gone.abort()
+      sender.once('destroyed', stop)
+      try {
+        await waitForPromiseWithSignal(
+          dispatch.waiting.promise,
+          AbortSignal.any([signal, gone.signal])
+        ).catch(() => {})
+      } finally {
+        sender.removeListener('destroyed', stop)
+      }
+    }
+  }
 }
 
 /** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
@@ -197,9 +242,12 @@ export function createBackendCoreIpcHost(options?: {
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
-  const createEvent = (sender: SyntheticSender): CoreIpcInvokeEvent =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers only read event.sender.
-    ({ sender }) as unknown as CoreIpcInvokeEvent
+  const createEvent = (
+    sender: SyntheticSender,
+    ports?: Electron.MessagePortMain[]
+  ): CoreIpcInvokeEvent =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend core IPC handlers read the synthetic sender and optional transferred ports.
+    ({ sender, ports }) as unknown as CoreIpcInvokeEvent
 
   return {
     registrar: {
@@ -233,7 +281,7 @@ export function createBackendCoreIpcHost(options?: {
       }
     },
     windowSenders,
-    async invoke(params, signal, owner): Promise<unknown> {
+    async invoke(params, signal, owner, ports): Promise<unknown> {
       if (disposed) {
         throw new Error('Backend core IPC host is disposed.')
       }
@@ -282,7 +330,16 @@ export function createBackendCoreIpcHost(options?: {
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }
-        return await handler(createEvent(sender), ...params.args)
+        if (params.channel === 'ephemeralVm:provision' && options?.sendToRenderer) {
+          return await invokeProvision(
+            createEvent(sender),
+            handler,
+            params.args,
+            signal,
+            options.sendToRenderer
+          )
+        }
+        return await handler(createEvent(sender, ports), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)

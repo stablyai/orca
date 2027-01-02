@@ -193,7 +193,7 @@ export function AutomationListFilterMenu({
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={(open) => !open && setAgentQuery('')}>
       <DropdownMenuTrigger asChild>
         <RailPageFilterButton activeCount={activeCount} />
       </DropdownMenuTrigger>
@@ -278,7 +278,7 @@ export function AutomationListFilterMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <DropdownMenuSeparator />
-        <DropdownMenuSub>
+        <DropdownMenuSub onOpenChange={(open) => !open && setAgentQuery('')}>
           <DropdownMenuSubTrigger>{agentLabel}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-h-80 overflow-y-auto scrollbar-sleek">
             <div className="p-1">

@@ -7,6 +7,7 @@ import type {
   SourceControlCommitAreaPrimaryActionDecision,
   SourceControlRemoteOpKind
 } from '#shared/source-control/decisions/source-control-primary-action-decision-types'
+import { displayedPushLease } from '#shared/git/remotes/git-upstream-status'
 import { resolveSourceControlCommitAreaPrimaryActionDecision } from '#shared/source-control/decisions/source-control-primary-action-decision'
 
 import {
@@ -192,6 +193,8 @@ export function buildMobileSourceControlPrimaryAction(
 }
 
 type MobileBranchRemoteAction = {
+  /** What a press does, whatever its label says. */
+  id: string
   label: string
   /** Sync both ways or send up (push, publish). */
   direction: 'up' | 'both'
@@ -220,6 +223,7 @@ export function buildMobileBranchRemoteAction(
     decision.requiresForceWithLease === true &&
     getMobileForcePushBlockedReason(args.review, t) !== undefined
   return {
+    id: decision.requiresForceWithLease ? 'force_push' : decision.kind,
     label: getMobilePrimaryActionLabel(decision, 0, t),
     direction: decision.kind === 'sync' ? 'both' : 'up',
     disabled: decision.disabled || ioBusy || forcePushBlocked,
@@ -311,7 +315,12 @@ async function runMobilePrimaryAction(
     case 'push': {
       const params = {
         pushTarget,
-        ...(decision.requiresForceWithLease ? { forceWithLease: true } : {})
+        ...(decision.requiresForceWithLease
+          ? {
+              forceWithLease: true,
+              pushLease: displayedPushLease(args.heldUpstreamStatus ?? args.status?.upstreamStatus)
+            }
+          : {})
       }
       await handlers.runActionSheetGitSequence(
         decision.requiresForceWithLease ? 'force-push' : 'push',

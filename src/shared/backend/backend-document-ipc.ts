@@ -1,3 +1,4 @@
+import { SSH_TERMINAL_OUTPUT } from './backend-ssh-ipc-channels'
 import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 // Direct: small reads, status, streams. Changes and large content: main.
 import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
@@ -27,7 +28,45 @@ export function backendRuntimeUnavailableResponse(id: string, message: string): 
   }
 }
 
+export const SPEECH_IPC_CHANNELS = [
+  'speech:cleanUpDictation',
+  'speech:cancelDictationCleanup',
+  'speech:getCatalog',
+  'speech:getModelStates',
+  'speech:getOpenAiApiKeyStatus',
+  'speech:saveOpenAiApiKey',
+  'speech:clearOpenAiApiKey',
+  'speech:getOpenAiCompatibleProvider',
+  'speech:saveOpenAiCompatibleProvider',
+  'speech:clearOpenAiCompatibleProvider',
+  'speech:downloadModel',
+  'speech:cancelDownload',
+  'speech:deleteModel',
+  'speech:startDictation',
+  'speech:feedAudio',
+  'speech:stopDictation',
+  'speech:cancelDictation'
+] as const
+
+export const SPEECH_REPLAY_CHANNELS = ['speech:replaceAudio', 'speech:audioBehind'] as const
+
+export const SPEECH_PUSH_CHANNELS = [
+  'speech:replay',
+  'speech:coverage',
+  'speech:ready',
+  'speech:partial',
+  'speech:final',
+  'speech:pending',
+  'speech:stopped',
+  'speech:error',
+  'speech:downloadProgress'
+] as const
+
 const invokes = new Set<string>([
+  'speech:replaceAudio',
+  'speech:startDictation',
+  'speech:stopDictation',
+  'speech:cancelDictation',
   ...BACKEND_EMULATOR_INVOKES,
   'git:status',
   'git:cancelStatus',
@@ -63,6 +102,8 @@ const invokes = new Set<string>([
   'nativeChat:resolveGrokTranscriptPath',
   'nativeChat:conversationNameFailureOutput'
 ] satisfies (
+  | (typeof SPEECH_IPC_CHANNELS)[number]
+  | (typeof SPEECH_REPLAY_CHANNELS)[number]
   | (typeof BACKEND_EMULATOR_INVOKES)[number]
   | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
@@ -70,11 +111,15 @@ const invokes = new Set<string>([
 
 // Keep file and folder watches with their replies on main so a port change cannot reorder deletions.
 const pushes = new Set<string>([
+  ...SPEECH_PUSH_CHANNELS,
   ...BACKEND_EMULATOR_PUSHES,
+  ...SSH_TERMINAL_OUTPUT,
   'fs:localLogTailChanged',
   'nativeChat:appended'
 ] satisfies (
   | (typeof BACKEND_EMULATOR_PUSHES)[number]
+  | (typeof SSH_TERMINAL_OUTPUT)[number]
+  | (typeof SPEECH_PUSH_CHANNELS)[number]
   | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]
 )[])
@@ -96,9 +141,16 @@ const unavailableMessages = new Set([
   'Orca disconnected. Try again after it reconnects.'
 ])
 
+// Electron keeps only the text of an error, so the whole sentence is what identifies it.
+const IPC_INVOKE_WRAPPER = /^Error invoking remote method '[^']*': Error: /
+
+export function isForwardedCoreDisconnect(message: string): boolean {
+  return unavailableMessages.has(message.replace(IPC_INVOKE_WRAPPER, ''))
+}
+
 export function coreIpcError(error: unknown): unknown {
   if (error instanceof Error && unavailableMessages.has(error.message)) {
-    return Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+    return Object.assign(new Error(error.message), {
       code: BACKEND_RUNTIME_UNAVAILABLE_CODE
     })
   }

@@ -33,7 +33,7 @@ import { useMobileBrowserRequest } from '../page-interaction/use-mobile-browser-
 import { notePositionedWheelSupport } from '../page-interaction/use-mobile-browser-wheel-queue'
 
 type MobileBrowserStreamArgs = {
-  addressFocusedRef: { current: boolean }
+  keepsTypedAddressRef: { current: boolean }
   binaryScreencastGranted: boolean
   browserViewMode: MobileBrowserViewMode
   busyRef: { current: boolean }
@@ -85,7 +85,7 @@ function noPictureMessage(hostName: string | null): string {
 
 export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
   const {
-    addressFocusedRef,
+    keepsTypedAddressRef,
     binaryScreencastGranted,
     browserViewMode,
     busyRef,
@@ -288,7 +288,7 @@ export function useMobileBrowserStream(args: MobileBrowserStreamArgs) {
           return
         }
         handleBrowserScreencastEvent({
-          addressFocusedRef,
+          keepsTypedAddressRef,
           busyRef,
           clearStartupTimer,
           event: payload as ScreencastEvent,

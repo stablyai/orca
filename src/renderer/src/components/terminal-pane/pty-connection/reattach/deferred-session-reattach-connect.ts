@@ -19,6 +19,7 @@ import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
 import { showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
@@ -138,7 +139,7 @@ function connectDeferredSessionReattach(
       if (heldForStoppedDistro) {
         return
       }
-      if (message.includes(PANE_OWNER_UNVERIFIED_ERROR)) {
+      if (message.includes(PANE_OWNER_UNVERIFIED_ERROR) || findDataAccountRefusal(message)) {
         paneOwnerUnverified = true
       }
       if (message.includes(PANE_OWNER_CHANGED_ERROR)) {
@@ -302,6 +303,10 @@ function connectDeferredSessionReattach(
         session.deps.clearTabPtyId(session.deps.tabId, deferredReattachSessionId)
         return startFreshInstead()
       }
+      session.transport.earlyPaste?.shellStarted(
+        session.transport.getPtyId() ?? deferredReattachSessionId,
+        options.afterMainStart
+      )
       const accepted = await session.handleReattachResult(
         result,
         deferredReattachSessionId,
@@ -333,7 +338,8 @@ function connectDeferredSessionReattach(
       }
       if (
         message.includes(PANE_OWNER_UNVERIFIED_ERROR) ||
-        message.includes(PANE_OWNER_CHANGED_ERROR)
+        message.includes(PANE_OWNER_CHANGED_ERROR) ||
+        findDataAccountRefusal(message)
       ) {
         outputCallbacks.callbacks.onError(message)
         armPaneOwnerRetry(session, outputCallbacks.generation, retryHeldPane, coldRestoreStartup)

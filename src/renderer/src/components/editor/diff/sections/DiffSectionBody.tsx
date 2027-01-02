@@ -27,6 +27,7 @@ import {
   PLUGIN_SYNTAX_EDITOR_OPTIONS,
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
+import { markdownModelLanguage } from '@/lib/monaco-languages/register-markdown'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -263,7 +264,7 @@ export function DiffSectionBody({
         <DiffEditor
           height="100%"
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
-          language={language}
+          language={markdownModelLanguage(language, section.path)}
           original={section.originalContent}
           modified={modified}
           theme={monacoTheme}

@@ -166,7 +166,7 @@ export function createWslMoveDriverDeps(
 ): WslMoveDriverDeps {
   const { wslMoveTerminals } = runtime.parts.hostMoves
   const userDataPath = app.getPath('userData')
-  ensureWslMoveStartupRegisteredInMain(userDataPath, store)
+  const browser = ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
     listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
     liveSessions: (scope) => listWslMoveLiveSessions(store.getWorkspaceSession(), scope, use),
@@ -223,7 +223,7 @@ export function createWslMoveDriverDeps(
       savedTabs: wslMoveOpenableTabs(store),
       gitDistroOf: (repo) => getWorktreeMirrorDistro(store, repo)
     }),
-    connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
+    connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect, browser),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     checkDistro: (distro) => checkWslMoveDistroNow(userDataPath, distro),
     exportManifest: (request) => exportWslMoveManifest(store, request),

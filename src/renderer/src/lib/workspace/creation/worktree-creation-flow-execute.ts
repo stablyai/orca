@@ -1,4 +1,5 @@
 import { prepareWorktreeCreationHooks, setupCreateArgs } from './worktree-creation-hook-preparation'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -76,7 +77,7 @@ export async function executeWorktreeCreation(
       linkedIssue: preparedRequest.linkedIssue,
       linkedPR: preparedRequest.linkedPR,
       pushTarget: preparedRequest.pushTarget,
-      createdWithAgent: preparedRequest.agent ?? undefined,
+      createdWithAgent: isTuiAgent(preparedRequest.agent) ? preparedRequest.agent : undefined,
       linkedLinearIssue: preparedRequest.linkedLinearIssue,
       branchNameOverride: preparedRequest.branchNameOverride,
       workspaceStatus: preparedRequest.workspaceStatus,

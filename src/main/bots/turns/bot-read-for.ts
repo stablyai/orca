@@ -10,6 +10,7 @@ import {
   type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
 import { inlineUntrusted } from '#shared/quoted-text-fence'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import {
   formatOrcaSessionAddress,
@@ -17,6 +18,7 @@ import {
 } from '#shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { dispatchCreator } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import { stampedActsFor } from '../access/bot-stamped-askers'
 import { requireStructuredHost } from '../chats/bot-chat-session'
@@ -194,16 +196,26 @@ export async function whomCallerWorksFor(
   terminal: { terminalHandle?: string; paneKey?: string } | undefined,
   botId?: string
 ): Promise<BotRequestAsker | undefined> {
-  const { bots, records, agents, orchestration } = runtime.parts
-  const bot = sessionId ? botOfSession(bots.records, sessionId) : null
-  const judgedBy = botId ?? bot?.id ?? ''
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    return relayedUnlessAlone(turn, limitedTo(runtime, judgedBy, openerOf(turn)))
+    return relayedUnlessAlone(turn, limitedTo(runtime, botId ?? bot.id, openerOf(turn)))
   }
+  const helper = await helperWorksFor(runtime, sessionId, terminal)
+  return helper && limitedTo(runtime, botId ?? helper.bot?.id ?? '', helper.asked)
+}
+
+/** Who asked for the work of a caller outside any bot's home, as `whomCallerWorksFor` finds them, and the
+ *  bot whose chat started it. */
+export async function helperWorksFor(
+  runtime: OrcaRuntimeService,
+  sessionId: string | undefined,
+  terminal: { terminalHandle?: string; paneKey?: string } | undefined
+): Promise<{ asked: readonly BotRequestAsker[]; bot: Bot | null } | undefined> {
+  const { bots, records, agents, orchestration } = runtime.parts
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
-    return { kind: 'owner' }
+    return { asked: OWNER_ACTS_FOR, bot: null }
   }
   const root = sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : null
   const { terminalHandle = '', paneKey } = (!sessionId && terminal) || {}
@@ -221,7 +233,13 @@ export async function whomCallerWorksFor(
     db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
     (over && (await agents.isTerminalRunningAgent(handle)) ? over : undefined)
   const people = stamp ? stampedActsFor(stamp) : task && db.dispatchBriefs.workersActedFor(task.id)
-  return people && limitedTo(runtime, judgedBy, whoAsked(people))
+  if (!people) {
+    return undefined
+  }
+  const id = (stamp && root && db.dispatchBriefs.workerChatDispatch(root)) || task?.id
+  const dispatch = id ? db.dispatches.getDispatchContextById(id) : undefined
+  const starter = dispatch && dispatchCreator(db, dispatch).sessionId
+  return { asked: whoAsked(people), bot: starter ? botOfSession(bots.records, starter) : null }
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */

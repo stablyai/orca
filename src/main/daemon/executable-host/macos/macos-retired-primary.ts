@@ -1,14 +1,21 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
-import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  readDaemonPidRecordAsync,
+  sameEndpointIdentity
+} from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
 import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-start-time'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { DaemonStartError } from '../../launch/daemon-start-error'
 import { DAEMON_SHUTDOWN_TIMEOUT_MS } from '../../launch/daemon-shutdown-deadline'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  CHATS_ASIDE_PROTOCOL_VERSION,
+  PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
 import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
 import { listRunningMacPrimaryJobs, readMacDaemonRecoveryJob } from './macos-retired-daemon-jobs'
@@ -50,6 +57,18 @@ export async function discoverRetiredMacPrimary(
     getAppEnvironment().getPath('userData'),
     runtimeDir ?? getDaemonRuntimeDirPath()
   )
+}
+
+/** Whether the primary slot belongs to a daemon that gave its address to a successor but still hosts chats. */
+export async function hasMacPrimaryMovedAside(runtimeDir: string): Promise<boolean> {
+  const aside = await readDaemonPidRecordAsync(
+    getDaemonPidPath(runtimeDir, CHATS_ASIDE_PROTOCOL_VERSION)
+  )
+  if (!aside) {
+    return false
+  }
+  const owner = await discoverRetiredMacPrimary(runtimeDir).catch(() => null)
+  return owner?.pid === aside.pid && owner.launchNonce === aside.launchNonce
 }
 
 /** Explicit Restart covers both primary slots across all supported protocols. */

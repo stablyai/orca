@@ -1,7 +1,8 @@
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
-  isQuickOpenQueryTooLarge
+  isQuickOpenQueryTooLarge,
+  lowerQuickOpenText
 } from '../../../../../shared/quick-open/quick-open-path-search'
 import {
   parseQuickOpenQueryTarget,
@@ -10,10 +11,12 @@ import {
 } from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
   DEFAULT_SEARCH_ENGINE,
+  SCOPED_CODE_NAME,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
@@ -172,6 +175,26 @@ function findFilesAtTarget(
   }
 }
 
+/** The files at a line of a listed file, as in `Makefile:30`; null for any other text. */
+function findListedFileLine(
+  query: string,
+  fileList: RuntimeFileListState,
+  limit: number
+): ReturnType<typeof findFilesAtTarget> | null {
+  if (fileList.loading || fileList.loadError) {
+    return null
+  }
+  // Why: this runs on each keystroke, so text that holds no line never scans the file list.
+  if (parseQuickOpenQueryTarget(query).line === undefined) {
+    return null
+  }
+  const found = findFilesAtTarget(query, fileList.files, limit)
+  const namesListedFile =
+    found.target.line !== undefined &&
+    found.existingFiles.some((file) => isFileNamedBy(found.target.pathQuery, file))
+  return namesListedFile ? found : null
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -228,8 +251,38 @@ export function getTabEntryOptions(
     }
   }
 
+  if (SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
+    const status = fileListStatusOption(fileList, t)
+    const { target, existingFiles } = findFilesAtTarget(
+      trimmed,
+      status ? [] : fileList.files,
+      limit
+    )
+    const scopedName = lowerQuickOpenText(trimmed)
+    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter(
+      (file) =>
+        isFileNamedBy(target.pathQuery, file) ||
+        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+    )
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    // Reserve a search slot even when file names fill the list.
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
+      limit,
+      status
+    )
+  }
+
   const explicitUrl = classifyExplicitUrl(trimmed, t)
-  if (explicitUrl) {
+  // Why: a name such as `Makefile` or `main.c` reads as a URL scheme before a colon, which is
+  // refused; `make` and compilers print exactly that for a file in their own folder.
+  const listedFileLine =
+    explicitUrl?.kind === 'blocked'
+      ? findListedFileLine(trimmed, fileList, Math.max(clampActionLimit(limit), 1))
+      : null
+  if (explicitUrl && !listedFileLine) {
     return explicitUrl.kind === 'blocked'
       ? [blockedOption('invalid-url', explicitUrl.message)]
       : toOptions([explicitUrl], limit)
@@ -276,11 +329,8 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const { target, existingFiles } = findFilesAtTarget(
-    trimmed,
-    fileList.files,
-    Math.max(actionLimit, 1)
-  )
+  const { target, existingFiles } =
+    listedFileLine ?? findFilesAtTarget(trimmed, fileList.files, Math.max(actionLimit, 1))
   const namesLine = target.line !== undefined
   const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 

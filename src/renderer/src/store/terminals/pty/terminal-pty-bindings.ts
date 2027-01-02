@@ -14,7 +14,10 @@ import {
   getPendingActivationSpawnCount
 } from './terminal-pty-identities'
 import { omitUnverifiedPtyLossTabIds } from './terminal-unverified-pty-loss'
-import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
+import {
+  clearWorktreeSleepIntent,
+  forgetTabStoppedBySleep
+} from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { omitDisownedPtyIds } from './terminal-disowned-pty-sources'
 import type { TerminalSlice } from '../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -221,6 +224,7 @@ export function createTerminalPtyBindingActions(
       })
       // Why: a bound PTY means the workspace is awake by any route (CLI, automation, client wake), not only activation.
       clearWorktreeSleepIntent(worktreeId)
+      forgetTabStoppedBySleep(tabId)
       // Why: activation spawns come from clicking a worktree, not work in it — skip the lastActivityAt stamp and sortEpoch bump; other spawn reasons still bump.
       // A remount reattaching its own live PTY (e.g. a hidden prewarm) is not new work either.
       if (worktreeId && !wasActivationSpawn && !wasAlreadyBound && !isRemoteRuntimeMirror) {

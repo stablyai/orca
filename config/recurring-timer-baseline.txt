@@ -14,7 +14,7 @@
 1 src/main/browser/extensions/native-messaging/browser-extension-native-ports.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts
 1 src/main/cli/appimage/appimage-serve-preparation.ts
-1 src/main/codex-accounts/login/codex-login-session.ts
+1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 1 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 1 src/main/composio/composio-upkeep.ts
 1 src/main/crash-reporting/memory/pre-gone-host-memory.ts
@@ -36,7 +36,7 @@
 1 src/main/native-chat/agent-session-wire/host/structured-agent-session-lease-renewer.ts
 1 src/main/native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue.ts
 1 src/main/native-chat/agent-session-wire/termination/structured-agent-session-idle-sweep.ts
-1 src/main/notifications/desktop-presence-reporter.ts
+1 src/main/notifications/desktop-away-state.ts
 1 src/main/orca-profiles/orca-server-sign-in.ts
 1 src/main/orcad/browser-providers/orcad-browser-install-park.ts
 1 src/main/orcad/diagnostics/orcad-event-loop-watchdog.ts

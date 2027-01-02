@@ -12,6 +12,7 @@ import type { LauncherPlace } from './launcher-places'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
 import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
+import type { SentPlace, WorkspaceSend } from '../sent/sent-workspaces'
 
 const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
 
@@ -24,6 +25,9 @@ export function useLauncherThreadStart(args: {
   repoServer: ExecutionHostId | undefined
   place: LauncherPlace | null
   placeName: string
+  /** The project that workspace belongs to. */
+  project: string
+  hostLabelById: ReadonlyMap<ExecutionHostId, string> | undefined
   bot: LauncherBot | null
   agent: string
   prompt: string
@@ -39,6 +43,10 @@ export function useLauncherThreadStart(args: {
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false)
   const retry = useRef<{ target: string; text: string; id: string } | null>(null)
+  // Where a start with no answer yet went.
+  const unanswered = useRef<SentPlace | null>(null)
+  // Set once the launcher closed on a start with no answer yet: how it ends is told there.
+  const left = useRef<WorkspaceSend | null>(null)
   const closed = useRef(false)
   useEffect(() => {
     closed.current = false
@@ -53,6 +61,14 @@ export function useLauncherThreadStart(args: {
       return
     }
     inFlight.current = true
+    const server = bot ? serverOf(bot.executionHost) : args.repoServer
+    unanswered.current = {
+      project: bot ? '' : args.project,
+      executionHost: server,
+      computer: server && args.hostLabelById?.get(server),
+      thread: true,
+      workspace: bot ? undefined : args.placeName
+    }
     setStarting(true)
     try {
       const target =
@@ -86,7 +102,19 @@ export function useLauncherThreadStart(args: {
               hostSettings: args.hostSettings
             })
           : null
+      unanswered.current = null
       if (!result) {
+        return
+      }
+      if (left.current) {
+        await left.current.finish(
+          result.kind === 'failed'
+            ? { failed: result.message, uncertain: result.uncertain }
+            : {
+                created: result.thread,
+                restore: prompt.trim() && !result.promptSent ? 'prompt' : undefined
+              }
+        )
         return
       }
       if (result.kind === 'failed') {
@@ -110,9 +138,35 @@ export function useLauncherThreadStart(args: {
       }
     } finally {
       inFlight.current = false
+      unanswered.current = null
       setStarting(false)
     }
   }
 
-  return { starting, start }
+  return {
+    starting,
+    start,
+    /** Closes on a start that has no answer yet; false when there is nothing left to wait for. */
+    leave: (
+      send: (
+        withPrompt: boolean,
+        source: null,
+        place: SentPlace,
+        withNote: boolean
+      ) => WorkspaceSend
+    ): boolean => {
+      // A second Back while the sheet slides away has nothing more to hand over.
+      if (left.current) {
+        return true
+      }
+      if (!unanswered.current) {
+        return false
+      }
+      // The text goes along, so it can't be sent a second time.
+      left.current = send(true, null, unanswered.current, false)
+      // Unlike a new workspace's, its request goes out as good as at once.
+      void left.current.ask()
+      return true
+    }
+  }
 }

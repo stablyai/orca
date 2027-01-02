@@ -165,6 +165,15 @@ export class BrowserHostCommandLedger {
     return this.closed
   }
 
+  hasOutstandingPageClose(browserPageId: string, generation: number): boolean {
+    const page = this.pages.get(browserPageId)
+    if (page?.generation !== generation || !page.terminalCommandIssued) {
+      return false
+    }
+    const close = page.records.get(page.nextIssueSequence - 1)
+    return close?.resultAdmission === 'placed-page' && !close.settled
+  }
+
   hasOutstandingPageCreation(browserPageId: string, generation: number): boolean {
     return hasOutstandingBrowserHostPageCreation(this.pages.get(browserPageId), generation)
   }

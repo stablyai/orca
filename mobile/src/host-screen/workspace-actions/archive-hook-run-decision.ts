@@ -1,4 +1,5 @@
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import { EMPTY_ORCA_HOOK_CONTENT_HASH } from '#shared/hashing/orca-hook-content-hash'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { isFolderWorkspaceInstanceId } from '#shared/worktree/id'
@@ -9,6 +10,8 @@ import {
   usesVersionedOrcaHookTrust,
   wasOrcaHookPreviouslyApproved
 } from '../../new-workspace/creation/setup-hook-trust'
+import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { worktreeArchiveHookTrustRead } from '../host-screen-operations'
@@ -16,7 +19,9 @@ import type { RowClients } from './use-host-worktree-delete'
 
 type ArchiveHookDecision =
   /** `unreachable`: a read got no reply, so whether a script must run first is unknown. */
-  | { kind: 'run' | 'skip' | 'unreachable'; approvedScript?: true }
+  | { kind: 'skip' | 'unreachable' }
+  /** The hash is the approved version; whole-project trust and a project without a script have none. */
+  | { kind: 'run'; approvedArchiveHash?: string }
   | {
       kind: 'ask'
       prompt: OrcaHookTrustPrompt
@@ -25,6 +30,8 @@ type ArchiveHookDecision =
     }
 
 const READ_OPTIONS = { failWhenDisconnected: true } as const
+// The row is hidden meanwhile, and the delete goes on without this answer.
+const OPTIONAL_TRUST_READ_TIMEOUT_MS = 5_000
 
 // Host refusals are replies; a request that throws or rejects got none.
 async function replyOrNull(send: () => Promise<RpcResponse>): Promise<RpcResponse | null> {
@@ -32,6 +39,29 @@ async function replyOrNull(send: () => Promise<RpcResponse>): Promise<RpcRespons
     return await send()
   } catch {
     return null
+  }
+}
+
+function isWholeProjectTrusted(
+  trust: PersistedTrustedOrcaHooks,
+  repos: readonly { id: string }[] | null,
+  repoId: string
+): boolean {
+  return !usesVersionedOrcaHookTrust(repos, repoId) && Boolean(trust[hostRepoId(repoId)]?.all)
+}
+
+/** Unreadable trust counts as none: the delete goes on, and only a script that really appears is refused. */
+async function readTrustOrNone(client: RpcClient): Promise<PersistedTrustedOrcaHooks> {
+  try {
+    const ui = newWorkspaceUiStateRead.interpret(
+      await newWorkspaceUiStateRead.request(client, undefined, {
+        ...READ_OPTIONS,
+        timeoutMs: OPTIONAL_TRUST_READ_TIMEOUT_MS
+      })
+    )
+    return ui.accepted ? (ui.value?.trustedOrcaHooks ?? {}) : {}
+  } catch {
+    return {}
   }
 }
 
@@ -62,10 +92,17 @@ export async function decideArchiveHookRun(
     }
     const archiveTrust = hooks.value
     if (archiveTrust === null) {
-      return { kind: 'run' }
+      // As desktop: "no script" is what was approved, so one that appears before the delete is refused.
+      return isWholeProjectTrusted(
+        await readTrustOrNone(args.desktopClient),
+        args.repos,
+        trustRepoId
+      )
+        ? { kind: 'run' }
+        : { kind: 'run', approvedArchiveHash: EMPTY_ORCA_HOOK_CONTENT_HASH }
     }
     if (archiveTrust.contentHash === args.approvedArchiveHash) {
-      return { kind: 'run', approvedScript: true }
+      return { kind: 'run', approvedArchiveHash: archiveTrust.contentHash }
     }
     // Trust lives on the paired desktop, whichever host owns the workspace.
     const uiReply = await replyOrNull(() =>
@@ -90,7 +127,9 @@ export async function decideArchiveHookRun(
         sharedFolderArchive
       })
     ) {
-      return { kind: 'run' }
+      return isWholeProjectTrusted(trust, args.repos, trustRepoId)
+        ? { kind: 'run' }
+        : { kind: 'run', approvedArchiveHash: archiveTrust.contentHash }
     }
     return {
       kind: 'ask',

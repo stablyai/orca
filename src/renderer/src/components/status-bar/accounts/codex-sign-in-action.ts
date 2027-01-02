@@ -8,6 +8,10 @@ import {
   resolveCodexRestartPromptAccountLabel
 } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import { getRuntimeSentenceLabel } from '@/lib/provider-accounts/account-runtime-label'
+import {
+  getCodexAccountErrorDescription,
+  isCodexAccountCancellation
+} from '@/lib/provider-accounts/provider-account-action-errors'
 import { beginSignInAttempt } from '@/lib/provider-accounts/sign-in-retry-toast'
 import { getCodexStatusActiveId } from './status-bar-codex-accounts'
 import {
@@ -102,13 +106,17 @@ export async function signInCodexAccount(
       )
     )
   } catch (error) {
+    if (isCodexAccountCancellation(error)) {
+      return
+    }
     console.error('Failed to re-authenticate Codex account from status bar:', error)
     toast.error(
       translate(
         'auto.components.status.bar.StatusBar.codexSignInFailedOnRuntime',
         'Codex sign-in failed on {{runtime}}.',
         { runtime: runtimeLabel }
-      )
+      ),
+      { description: getCodexAccountErrorDescription(error) }
     )
   } finally {
     if (mountedRef.current) {
