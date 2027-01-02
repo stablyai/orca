@@ -191,7 +191,7 @@ export function reserveGroupMailTurn(
   // A reply about what the member asked for or started posts where it ends, below newer posts.
   const mailFollowUp = roots.some((root) => root.sourceSessionId === member.sessionId)
   const parentOperationIds = [...new Set(roots.flatMap((root) => root.operationId ?? []))]
-  // A member's reply was sent in the answering turn, so the turn that asked is named by what it replies to.
+  // A reply's own operation is the turn that answered; what it replies to names the one that asked.
   const askedBy = asker ? (peerAskTurn(groups, mails[0]!) ?? first.operationId) : undefined
   const source =
     askedBy && !groups.store.peerMailOperation(guessedOperation(askedBy))
