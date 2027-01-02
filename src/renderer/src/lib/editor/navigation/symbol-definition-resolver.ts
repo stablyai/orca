@@ -141,6 +141,11 @@ export async function resolveSymbolDefinitions(
     return cached
   }
 
+  const remember = (targets: SymbolDefinitionTarget[]): SymbolDefinitionTarget[] => {
+    resolutionCache.set(cacheKey, targets)
+    return targets
+  }
+
   const allowAliasImports = grammar.family === 'ecmascript'
   const cacheScopeKey = `${request.runtimeEnvironmentId ?? 'local'}\0${request.worktreeId ?? ''}`
   const hasWorktree = Boolean(request.worktreePath)
@@ -167,9 +172,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (resolvedImport) {
-      const results = [toModuleStartTarget(resolvedImport)]
-      resolutionCache.set(cacheKey, results)
-      return results
+      return remember([toModuleStartTarget(resolvedImport)])
     }
   }
 
@@ -219,8 +222,7 @@ export async function resolveSymbolDefinitions(
       return []
     }
     if (privateResult) {
-      resolutionCache.set(cacheKey, privateResult)
-      return privateResult
+      return remember(privateResult)
     }
   }
 
@@ -235,9 +237,7 @@ export async function resolveSymbolDefinitions(
   }
   if (sameFile?.localBindingTarget) {
     // Hover has no declaration line to show for a parameter or loop variable.
-    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
-    resolutionCache.set(cacheKey, localResult)
-    return localResult
+    return remember(request.passive ? [] : [sameFile.localBindingTarget])
   }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
@@ -271,8 +271,7 @@ export async function resolveSymbolDefinitions(
   }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
-    resolutionCache.set(cacheKey, sameFileResult)
-    return sameFileResult
+    return remember(sameFileResult)
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
@@ -297,8 +296,7 @@ export async function resolveSymbolDefinitions(
     }
     const keepsOwnField = !cursorOnImportLine && keepsJavaField(sameFile, directHits)
     if (directHits.length > 0 && !keepsOwnField) {
-      resolutionCache.set(cacheKey, directHits)
-      return directHits
+      return remember(directHits)
     }
   }
 
@@ -309,20 +307,17 @@ export async function resolveSymbolDefinitions(
     }
     const importLineResult = pickSameFileResult(sameFile)
     if (importLineResult) {
-      resolutionCache.set(cacheKey, importLineResult)
-      return importLineResult
+      return remember(importLineResult)
     }
   }
 
   // Function-local definitions out of the cursor's scope stay reachable when nothing else binds the name.
   if (sameFile.outOfScopeTargets.length > 0) {
-    resolutionCache.set(cacheKey, sameFile.outOfScopeTargets)
-    return sameFile.outOfScopeTargets
+    return remember(sameFile.outOfScopeTargets)
   }
 
   if (!hasWorktree || request.disableWorkspaceSearch) {
-    resolutionCache.set(cacheKey, [])
-    return []
+    return remember([])
   }
 
   // 4. Cross-file grep-then-parse via ripgrep + tree-sitter.
@@ -428,8 +423,7 @@ export async function resolveSymbolDefinitions(
       )
     : []
   if (importedTypes.length > 0) {
-    resolutionCache.set(cacheKey, importedTypes)
-    return importedTypes
+    return remember(importedTypes)
   }
   readCandidates.clear()
 
