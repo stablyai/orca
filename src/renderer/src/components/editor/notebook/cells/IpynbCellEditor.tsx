@@ -68,7 +68,7 @@ type IpynbCellSourceProps = {
   source: string
   editing: IpynbEditingCell | null
   editorRef: RefObject<editor.IStandaloneCodeEditor | null>
-  /** The open editor's caret and scroll before it last took its text from outside. */
+  /** The open editor's caret and scroll before it last took its text from outside or closed. */
   viewStateRef: RefObject<editor.ICodeEditorViewState | null>
   onActivate: () => void
   onDeactivate: () => void
@@ -125,7 +125,8 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
       {editing ? (
         <IpynbSourceEditor
           {...props}
-          press={press}
+          // An editor that comes back with its caret was not pressed here; this press was for another one.
+          press={editing.viewState ? null : press}
           onEscape={() => {
             leftByEscapeRef.current = true
             onDeactivate()
@@ -390,6 +391,7 @@ function IpynbSourceEditor({
       cleanupFindShortcut()
       leaveCellKeybinding.dispose()
       leaveCellCommand.dispose()
+      viewStateRef.current = editorInstance.saveViewState()
       editorInstance.dispose()
       model.dispose()
       editorRef.current = null
