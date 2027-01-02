@@ -28859,7 +28859,10 @@
       "copyUploadedPaths": "Pfade kopieren",
       "copyUploadedPathsFailed": "Die Pfade der hochgeladenen Dateien konnten nicht kopiert werden.",
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
-      "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
+      "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden.",
+      "skippedSymlinkOnlyFolders_one": "{{count}} Ordner übersprungen.",
+      "skippedSymlinkOnlyFolders_other": "{{count}} Ordner übersprungen.",
+      "skippedSymlinkOnlyFoldersDescription": "Es wurden nur symbolische Links gefunden."
     },
     "manualRecoveryBanner": {
       "title": "Dieses Terminal reagiert nicht mehr",
