@@ -373,18 +373,18 @@ def stopped(case, how):
     guarded(case, body)
 
 def in_gap(case):
-    """Somebody clicks Stop between the end of the hung server and the start of the Node server."""
+    """Somebody clicks Stop between the end of a server that gave up and the start of the Node server."""
     def body():
         case.prepare()
         case.first_server(terminals=False)
         d = case.desktop()
         case.connected(d)
         case.stop_first()
-        case.install_hang('loop-mid')
+        case.install_hang('gaveup')
         case.connect(d)
         case.second_server()
-        helper(case, lambda: case.watch('loop-mid', 0))
-        if not wait(lambda: any(e['kind'] == 'console' and 'hung in its start; running the Node server' in e['text'] for e in d.events), 540):
+        helper(case, lambda: case.watch('gaveup', 0))
+        if not wait(lambda: any(e['kind'] == 'console' and 'gave up its start; running the Node server' in e['text'] for e in d.events), 540):
             raise RuntimeError('never recovered')
         time.sleep(5)
         def click(name):

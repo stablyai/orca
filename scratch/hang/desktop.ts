@@ -131,7 +131,7 @@ const registry = {
   getSshTargets: () => [target],
   getSettings: () => ({}),
   // Only what a Stop releases on this computer afterwards.
-  updateSshTarget: () => target,
+  parts: { sshTargets: { updateSshTarget: () => target } },
   flushPendingOrThrowAsync: async () => {}
 }
 

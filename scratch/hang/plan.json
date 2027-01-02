@@ -1,16 +1,16 @@
 [
   {
     "arch": "x64",
-    "part": "pilot-d",
-    "rows": "before_gaveup_0+two_gaveup+gap+stopped_old-line+before_publish-main_1+before_loop-mid_0+before_main-early_0",
-    "rounds": 1,
+    "part": "pilot-e",
+    "rows": "gap",
+    "rounds": 2,
     "first": 1
   },
   {
     "arch": "arm64",
-    "part": "pilot-d",
-    "rows": "before_gaveup_0+two_gaveup+gap+stopped_old-line+before_publish-main_1+before_loop-mid_0+before_main-early_0",
-    "rounds": 1,
+    "part": "pilot-e",
+    "rows": "gap",
+    "rounds": 2,
     "first": 1
   }
 ]

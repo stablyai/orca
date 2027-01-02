@@ -74,8 +74,8 @@ def judge(directory):
                     'terminals survive': not any(v is False for v in held.values())}
         if gaveup:
             # Nothing to find hung and nothing to stop: the server must have ended by itself and said so.
-            for name in ('found hung by the check', 'nothing stopped before that'):
-                del demands[name]
+            for needless in ('found hung by the check', 'nothing stopped before that'):
+                del demands[needless]
             demands['never called hung'] = not any(c['said'].startswith('HUNG') for c in every)
             demands['it ended itself'] = gone is not None and 55 <= gone - second['began'] <= 95 and not any(e['kind'] == 'exec' and e['what'] == 'kill' for d in desks.values() for e in d)
         if when == 'before': demands['one stop, by one desktop'] = len(takers) == 1
