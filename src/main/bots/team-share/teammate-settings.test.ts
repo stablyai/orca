@@ -456,6 +456,8 @@ describe('who has the bot', () => {
     levels.released = false
     expect(await add('no@example.com')).toMatchObject({ ok: false })
     levels.released = true
+    await saveTeam(r, team(null))
+    const told = vi.spyOn(r.runtime.parts.bots.teamBotReports, 'add')
 
     expect(await add('kim@example.com')).toMatchObject({
       ok: true,
@@ -479,6 +481,13 @@ describe('who has the bot', () => {
     expect(await mate.call('bots.teamShares.setLevel', own)).toMatchObject({ ok: false })
     expect(await take(kim?.shareId)).toMatchObject({ ok: true })
     expect(shares()).toHaveLength(before - 1)
+    // The team's audit log names the Admin, never the owner.
+    expect(
+      told.mock.calls.flat(2).map(({ event }) => [event.action, event.actor, event.byEmail])
+    ).toEqual([
+      ['access_given', TEAMMATE.accountId, true],
+      ['access_removed', TEAMMATE.accountId, true]
+    ])
 
     await setLevel(r, 'member')
     expect(await add('no@example.com')).toMatchObject(refusedAsMember)

@@ -75,12 +75,12 @@ export function shareListChanges(
         changes.push({ action: 'access_removed', ...by, byEmail: true })
       }
     } else if (share.declinedAt === undefined && !accountIn(after, share.accountId)) {
-      // Nobody takes away what the team gives: that ends as the person leaves the team.
-      changes.push(
-        botShareOwnLevel(share)
-          ? { action: 'access_removed', ...by, person: share.accountId }
-          : { action: 'access_ended', actor: share.accountId }
-      )
+      if (botShareOwnLevel(share)) {
+        changes.push({ action: 'access_removed', ...by, person: share.accountId })
+      } else if (share.acceptedAt !== undefined) {
+        // Nobody takes away what the team gives: that ends as the person leaves the team.
+        changes.push({ action: 'access_ended', actor: share.accountId })
+      }
     }
   }
   return changes

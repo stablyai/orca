@@ -118,6 +118,7 @@ describe('what a team’s audit log is told of its bots', () => {
 
     // Also where a call once started what now runs by itself.
     as(undefined, () => host.save([], [fromTeam]))
+    as(undefined, () => host.save([fromTeam], []))
     as(undefined, () => host.save([{ ...fromTeam, acceptedAt: 2 }], []))
     expect(await host.lines()).toEqual([{ action: 'access_ended', actor: 'usr_cleo' }])
   })
