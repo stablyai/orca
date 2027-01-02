@@ -85,3 +85,9 @@ export function readGhSignIn(): Promise<LocalSignIns['gh']> {
   }
   return ghSignIn.read
 }
+
+/** The login gh is signed in with here now, not as last read: null for none, '' where it can't be read. */
+export async function ghLoginNow(): Promise<string | null> {
+  const gh = await askGhSignIn()
+  return gh === 'signed-out' || gh === 'missing' ? null : ((await readGhLogin()) ?? '')
+}
