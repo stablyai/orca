@@ -22,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
@@ -59,7 +60,7 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
     access: { kind: 'reads', targets: { session: 'session' } },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused', viewWindow: 'own-fact' },
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED, viewWindow: 'own-fact' },
     params: SessionWorkersParams,
     handler: async (params, { runtime }): Promise<OrchestrationSessionWorkersResult> => ({
       workers: await readSessionWorkers(runtime, params.session, { lostTerminalsEnded: true }),
