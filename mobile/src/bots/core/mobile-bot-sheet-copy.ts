@@ -10,9 +10,7 @@ import {
   subscribeRegisteredAgentMarks
 } from '../../agents/registered-agent-marks'
 import { formatAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
-import {
-  formatAutomationSchedule as formatLocalizedAutomationSchedule
-} from '../../automations/automation-schedule-label'
+import { formatAutomationSchedule as formatLocalizedAutomationSchedule } from '../../automations/automation-schedule-label'
 import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
 import { foldBotStatus, type BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import { rollUpBotStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
