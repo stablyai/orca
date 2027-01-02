@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { getRemoteFetchRefspecs } from '../refs/fork-remotes/fork-remote-refspec'
 import { composeWorktreeId } from '#shared/worktree/id'
 import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
@@ -26,6 +26,7 @@ const execFileAsync = promisify(execFile)
 const tempPaths: string[] = []
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const path of tempPaths.splice(0)) {
     rmSync(path, { recursive: true, force: true })
   }
@@ -255,7 +256,7 @@ it.skipIf(process.platform === 'win32')(
     execFileSync('mkfifo', [started, gate])
     const ssh = join(repoPath, 'ssh.sh')
     writeFileSync(ssh, `#!/bin/sh\n: > '${started}'\ncat '${gate}'\nexit 1\n`, { mode: 0o755 })
-    git('config', 'core.sshCommand', ssh)
+    vi.stubEnv('GIT_SSH_COMMAND', `'${ssh}'`)
     git('config', 'ssh.variant', 'simple')
     git('remote', 'add', 'origin', 'git@github.com:stablyai/orca.git')
     const setUp = (branchName: string) =>
