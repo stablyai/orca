@@ -16,26 +16,59 @@ import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import {
+  isDisconnectedRuntimeHostState,
+  runtimeHostConnectionStateForEntry
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useStructuredAgentSessionOwnPermissionState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { useHostAgentPermissionSettings } from '@/runtime/agent-launch-settings/use-host-agent-permission-settings'
+import { hostUpdateSentence } from '../host-scope/HostSentence'
+import { useSettingsHostLabel } from '../host-scope/use-host-setting'
 
 /** The host seeds every chat from its agent's one stored permission. */
 export function ChatPermissionSetting({
   settings,
+  hostScope,
   updateSettings,
   forceVisible
 }: {
   settings: GlobalSettings
+  /** The host picked in Settings; the list shows what its new chats get. */
+  hostScope: SettingsHostScope
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { capability, settings: permissionSettings } = useChatPermissionSettings(settings)
+  const own = useChatPermissionSettings(settings)
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const serverId = hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const serverCapability = useStructuredAgentSessionOwnPermissionState(hostScope.target)
+  const serverPermissions = useHostAgentPermissionSettings(
+    serverCapability === 'supported' ? serverId : null
+  )
+  const capability = serverId === null ? own.capability : serverCapability
+  const permissionSettings = serverId === null ? own.settings : serverPermissions
+  // A server still being checked isn't down yet.
+  const unreachable = useRuntimeHostStatusSelector(serverId, (entry) =>
+    isDisconnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
+  )
   const supported = capability === 'supported'
-  const modern = capability !== 'unsupported'
+  const serverNote =
+    serverId === null
+      ? null
+      : capability === 'unsupported'
+        ? hostUpdateSentence(hostLabel, t)
+        : !hostScope.available || (unreachable && !permissionSettings)
+          ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+          : null
+  const modern = serverId !== null || capability !== 'unsupported'
   const openSettingsTarget = appStoreActions.openSettingsTarget
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
-  const entry = getChatPermissionSearchEntry(supported)
+  const entry = getChatPermissionSearchEntry(supported || serverId !== null)
   const agents = PERMISSION_CHOICE_AGENTS.filter((agent) => agentChatPermissionModes(agent))
   return (
     <SearchableSetting
@@ -46,13 +79,13 @@ export function ChatPermissionSetting({
     >
       <SettingsRow
         label={entry.title}
-        description={entry.description}
+        description={serverNote ?? entry.description}
         control={
           modern ? (
             <Button
               variant="link"
               size="xs"
-              disabled={!supported}
+              disabled={!supported || serverNote !== null}
               onClick={() => openSettingsTarget({ pane: 'agents', repoId: null })}
             >
               {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
@@ -66,7 +99,7 @@ export function ChatPermissionSetting({
           )
         }
       />
-      {modern ? (
+      {modern && serverNote === null ? (
         // Why: one row per agent; past five they scroll under the header row.
         <SettingsGroupScrollRows
           rowCount={agents.length}

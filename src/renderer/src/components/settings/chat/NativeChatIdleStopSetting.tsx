@@ -10,9 +10,9 @@ import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translat
 import { formatMinutesDuration } from '@/i18n/ui-intl-formatters'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { hostUpdateSentence } from '../host-scope/HostSentence'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
-  getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
   useSettingsHostLabel
@@ -65,9 +65,7 @@ export function NativeChatIdleStopSetting({
   return (
     <SettingsRow
       label={title}
-      description={
-        setting.state === 'unsupported' ? getHostSettingUnsupportedNote(hostLabel, t) : description
-      }
+      description={setting.state === 'unsupported' ? hostUpdateSentence(hostLabel, t) : description}
       labelId={labelId}
       control={
         <Select

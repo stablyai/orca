@@ -8,6 +8,11 @@ import { cancelPendingSettingsDeepLinkTargetWatch } from '../navigation/settings
 import { findSettingsPageRow } from '../navigation/settings-pages'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
+import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
+import {
+  chatRowNeedsThisComputer,
+  pickedHostRows
+} from '../host-scope/use-settings-host-navigation'
 import {
   getSettingsEntryHostSelection,
   getSettingsProjectSelectedSetup,
@@ -31,6 +36,9 @@ export function useSettingsNavigationActions(
     | 'setSettingsSearchQuery'
     | 'settingsSearchQuery'
     | 'releaseNativeAccounts'
+    | 'runtimeEnvironments'
+    | 'settingsHostScope'
+    | 'setSettingsHostChoice'
   >,
   interactions: SettingsInteractionController
 ) {
@@ -47,7 +55,10 @@ export function useSettingsNavigationActions(
     setPendingNavRequestTick,
     setSettingsSearchQuery,
     settingsSearchQuery,
-    releaseNativeAccounts
+    releaseNativeAccounts,
+    runtimeEnvironments,
+    settingsHostScope,
+    setSettingsHostChoice
   } = model
   const {
     confirmDiscardSourceControlAiPromptChanges,
@@ -141,6 +152,10 @@ export function useSettingsNavigationActions(
         }
         releaseNativeAccounts()
       }
+      const rows = pickedHostRows(settingsHostScope.target, runtimeEnvironments)
+      if (chatRowNeedsThisComputer(sectionId, result.isPane ? undefined : result.entry, rows)) {
+        setSettingsHostChoice(LOCAL_SETTINGS_HOST_SCOPE.target)
+      }
       setProjectSubPage(result.entry.projectSubPage ?? null)
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
@@ -159,10 +174,13 @@ export function useSettingsNavigationActions(
       pendingFocusTargetRef,
       pendingFocusWatchRef,
       releaseNativeAccounts,
+      runtimeEnvironments,
       setHighlightedSettingsTarget,
       setProjectSubPage,
       setMcpServerSubPage,
-      setPendingNavRequestTick
+      setPendingNavRequestTick,
+      setSettingsHostChoice,
+      settingsHostScope.target
     ]
   )
 

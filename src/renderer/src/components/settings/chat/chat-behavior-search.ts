@@ -15,6 +15,7 @@ export const getChatBehaviorTitle = (t: Translate = translate): string =>
 export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   resumeOnRestart: {
     targetSectionId: NATIVE_CHAT_RESUME_SETTING_SECTION_ID,
+    setting: 'nativeChatResumeWorkOnRestart' as const,
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.resumeTitle',
       'Resume running agents on restart'
@@ -30,6 +31,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   autoContinueAfterUsageLimit: {
     targetSectionId: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID,
+    setting: 'nativeChatAutoContinueAfterUsageLimit' as const,
     title: translate(
       'components.settings.nativeChat.usageLimitContinueTitle',
       'Resume chats when usage limits reset'
@@ -45,6 +47,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   idleStop: {
     targetSectionId: 'chat-idle-stop',
+    setting: 'nativeChatIdleStopMinutes' as const,
     title: translate('components.settings.nativeChat.idleStopTitle', 'Stop idle agents after'),
     description: translate(
       'components.settings.nativeChat.idleStopCopy',
@@ -59,6 +62,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   ...getChatBehaviorCompactionEntries(),
   claudeArtifactTool: {
     targetSectionId: 'chat-claude-artifact-tool',
+    setting: 'nativeChatClaudeArtifactTool' as const,
     title: translate('components.settings.nativeChat.claudeArtifactToolTitle', 'Claude Artifacts'),
     description: translate(
       'components.settings.nativeChat.claudeArtifactToolCopy',
@@ -229,6 +233,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   shellEnvironment: {
     targetSectionId: 'chat-shell-environment',
+    setting: 'nativeChatInheritShellEnvironment' as const,
     title: translate(
       'auto.components.settings.ExperimentalPane.nativeChat.shellEnvTitle',
       'Share shell variables with chats'
@@ -246,5 +251,10 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
 }))
 
 export function getChatBehaviorSearchEntries(t?: Translate): SettingsSearchEntry[] {
-  return [{ title: getChatBehaviorTitle(t) }, ...Object.values(getChatBehaviorEntriesByKey())]
+  const entries = getChatBehaviorEntriesByKey()
+  // The group is on every host's page, as its first row is.
+  return [
+    { title: getChatBehaviorTitle(t), setting: entries.resumeOnRestart.setting },
+    ...Object.values(entries)
+  ]
 }

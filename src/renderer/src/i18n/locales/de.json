@@ -1447,8 +1447,7 @@
         "antigravityApiKey": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über deinen Gemini-API-Schlüssel.",
         "antigravityAgentPlatform": "Antigravity benennt Chats anhand der ersten Nachricht, abgerechnet über dein Google-Cloud-Projekt.",
         "antigravityGoogle": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Kontingent deines Google-Kontos.",
-        "followsThisComputer": "{{host}} übernimmt die Einstellung dieses Computers. Wähle diesen Computer im Host-Menü aus, um sie zu ändern.",
-        "antigravityRemoteHost": "Antigravity benennt Chats anhand der ersten Nachricht und nutzt dafür das Antigravity-Konto von {{host}}."
+        "antigravityHostAccount": "Antigravity benennt Chats anhand der ersten Nachricht über sein Konto <host>auf</host>"
       },
       "providers": {
         "title": "Anbieter",
@@ -1466,7 +1465,9 @@
         "cliDescription": "Neue Agenten öffnen sich standardmäßig in der CLI.",
         "turnOn": "Aktivieren",
         "turnOff": "Deaktivieren",
-        "toggle": "Chat-Oberfläche standardmäßig verwenden"
+        "toggle": "Chat-Oberfläche standardmäßig verwenden",
+        "hostChatDescription": "Neue Agenten öffnen sich im Chat, gestartet <host>von</host>",
+        "hostCliDescription": "Neue Agenten öffnen sich in der CLI, gestartet <host>von</host>"
       },
       "customAcp": {
         "addButton": "Agenten hinzufügen",
@@ -1637,6 +1638,10 @@
         "searchCustom": "benutzerdefiniert",
         "searchHooks": "hooks",
         "searchOsc": "osc 7501"
+      },
+      "thisComputer": {
+        "title": "Einstellungen dieses Computers",
+        "description": "Schriften, Senden, Spracheingabe und mehr."
       }
     },
     "terminal": {
@@ -26635,13 +26640,11 @@
         "promptSuggestionsCopy": "Zum Übernehmen Tab drücken. Jeder Vorschlag zählt als zusätzliche Claude- oder Codex-Anfrage.",
         "promptSuggestionsFallbackTitle": "Nächsten Prompt für andere Agenten vorschlagen",
         "promptSuggestionsFallbackCopy": "Für Antigravity, OpenCode, Grok und andere ACP-Chats wird der nächste Prompt über eine schnelle zusätzliche Anfrage an einen aktivierten Agenten vorhergesagt.",
-        "promptSuggestionsFallbackRemoteCopy": "Nächste Prompts für Antigravity, OpenCode, Grok und andere ACP-Chats auf {{host}} vorhersagen. Dafür muss „Vorgeschlagene Prompts“ auf {{host}} aktiviert sein.",
         "promptSuggestionsPredictorTitle": "Agent für Vorschläge",
         "promptSuggestionsPredictorCopy": "Welcher aktivierte Agent bei Verfügbarkeit über eine zusätzliche Anfrage Vorschläge erstellt. Claude- und Codex-Chats verwenden immer ihre eigenen Vorschläge.",
         "promptSuggestionsPredictorAuto": "Automatisch (schnellster verfügbarer Agent)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (deaktiviert)",
         "promptSuggestionsPredictorDisabledNote": "{{agent}} ist deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} ist auf {{host}} deaktiviert. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "nächster Prompt",
         "promptSuggestionsSearchGhost": "Geistertext",
@@ -26659,7 +26662,6 @@
         "usageLimitContinueSearchLimit": "Nutzungslimit",
         "usageLimitContinueSearchReset": "Zurücksetzen",
         "usageLimitContinueToggleLabel": "Fortsetzen von Chats beim Zurücksetzen eines Nutzungslimits ein-/ausschalten",
-        "usageLimitContinueUnsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "usageLimitContinueUpdateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
         "openedPullRequestsSearchPr": "PR",
         "hiddenMcpApp": "{{server}}-Apps sind ausgeblendet",
@@ -26710,7 +26712,10 @@
         "promptHistoryTitle": "Prompt-Verlauf",
         "promptHistoryCopy": "Behält deine letzten 50 Prompts aus neuen Chats auf diesem Gerät. Beim Ausschalten werden sie gelöscht.",
         "promptHistorySearchRecent": "letzte Prompts",
-        "promptHistorySearchPrivacy": "Datenschutz"
+        "promptHistorySearchPrivacy": "Datenschutz",
+        "promptSuggestionsFallbackHostCopy": "Nächste Prompts für Antigravity, OpenCode, Grok und andere ACP-Chats vorhersagen. Benötigt „Vorgeschlagene Prompts“, einstellbar in Orca <host>auf</host>",
+        "promptSuggestionsPredictorDisabledHostNote": "{{agent}} ist deaktiviert <host>auf</host>. Vorschläge über zusätzliche Anfragen sind pausiert, bis er wieder aktiviert oder ein anderer Agent für Vorschläge ausgewählt wird.",
+        "resumeHostCopy": "Unterbrochene Chats beim Neustart von Orca fortsetzen. Nach einem Neustart des Servers auch unterstützte Terminal-Agenten wieder öffnen und zuvor arbeitende Agenten zum Fortfahren auffordern."
       },
       "voice": {
         "setupFailed": "Das Diktat konnte nicht eingerichtet werden.",
@@ -26913,8 +26918,7 @@
           "edit": "Bearbeiten",
           "removeLabel": "OpenAI-kompatiblen Anbieter entfernen",
           "setUp": "Einrichten"
-        },
-        "localOnlyNotice": "In jedem Bereich auf diesem Computer diktieren. {{host}} behält seine eigenen Einstellungen."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Kompatibilitätseinstellungen gelten nur für diesen Computer. {{host}} behält seine eigenen Einstellungen."
@@ -27278,7 +27282,8 @@
         "updateHostToChange": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung konnte auf {{host}} nicht aktualisiert werden.",
         "thisComputer": "Dieser Computer",
-        "aRemoteServer": "einem Remote-Server"
+        "aRemoteServer": "einem Remote-Server",
+        "updateOrcaToChange": "Um diese Einstellung zu ändern, aktualisiere Orca <host>auf</host>"
       },
       "git": {
         "branchPrefixHostGitUsername": "Git-Benutzername auf {{host}}"

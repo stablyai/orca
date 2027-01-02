@@ -9,6 +9,7 @@ export function getChatLaunchEntriesByKey(t: Translate = translate) {
   return {
     default: {
       targetSectionId: CHAT_LAUNCH_DEFAULT_SECTION_ID,
+      setting: 'agentDefaultSurface',
       title: t('settings.chat.launch.toggle', 'Use Chat UI by default'),
       keywords: searchKeywords(
         [

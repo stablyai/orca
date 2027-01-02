@@ -100,7 +100,9 @@
         "cliDescription": "新規 Agent はデフォルトで CLI で開きます。",
         "turnOn": "オンにする",
         "turnOff": "オフにする",
-        "toggle": "デフォルトでチャット UI を使用"
+        "toggle": "デフォルトでチャット UI を使用",
+        "hostChatDescription": "新規 Agent をチャットで開きます。起動元：<host></host>",
+        "hostCliDescription": "新規 Agent を CLI で開きます。起動元：<host></host>"
       },
       "permissionsAgentsLink": "設定 → Agent",
       "permissionsTitle": "新しいチャットの権限",
@@ -127,8 +129,7 @@
         "antigravityApiKey": "Antigravity が最初のメッセージからチャット名を生成します。Gemini API キーに課金されます。",
         "antigravityAgentPlatform": "Antigravity が最初のメッセージからチャット名を生成します。Google Cloud プロジェクトに課金されます。",
         "antigravityGoogle": "Antigravity が最初のメッセージからチャット名を生成します。Google アカウントの Antigravity クォータを使用します。",
-        "followsThisComputer": "{{host}} はこのコンピュータの設定を使います。変更するにはホストメニューでこのコンピュータを選択してください。",
-        "antigravityRemoteHost": "Antigravity が最初のメッセージからチャット名を生成します。{{host}} の Antigravity アカウントを使用します。"
+        "antigravityHostAccount": "Antigravity が最初のメッセージからチャット名を生成します。使用するアカウント：<host></host>"
       },
       "providers": {
         "title": "プロバイダー",
@@ -306,6 +307,10 @@
         "searchTui": "tui",
         "terminalBadge": "ターミナル",
         "title": "カスタム CLI Agent"
+      },
+      "thisComputer": {
+        "title": "このコンピュータの設定",
+        "description": "フォント、送信、音声など。"
       }
     },
     "terminal": {
@@ -25306,13 +25311,11 @@
         "promptSuggestionsCopy": "Tab で候補を採用します。候補ごとに Claude または Codex のリクエストが 1 回追加されます。",
         "promptSuggestionsFallbackTitle": "他の Agent 向けに次のプロンプトを提案",
         "promptSuggestionsFallbackCopy": "有効な Agent に高速な追加リクエストを送り、Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。",
-        "promptSuggestionsFallbackRemoteCopy": "Antigravity、OpenCode、Grok などの ACP チャットで、{{host}} 上で次のプロンプトを予測します。{{host}} で「プロンプトの提案」を有効にする必要があります。",
         "promptSuggestionsPredictorTitle": "提案を生成する Agent",
         "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
         "promptSuggestionsPredictorDisabledNote": "{{agent}} は無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
-        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} は {{host}} で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
@@ -25320,7 +25323,6 @@
         "composerSpellcheckCopy": "チャットの入力欄でスペルミスに下線を引き、システムのテキスト置換を適用します。",
         "composerSpellcheckSearchSpelling": "スペルチェック",
         "composerSpellcheckSearchAutocorrect": "自動修正",
-        "usageLimitContinueUnsupported": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "usageLimitContinueUpdateFailed": "{{host}} の設定を更新できませんでした。",
         "usageLimitContinueForcedBySwitching": "「アカウントを自動で切り替え」がオンの間は常にオンになります。",
         "idleCompactionTitle": "アイドル状態の Claude チャットを圧縮",
@@ -25366,7 +25368,10 @@
         "promptHistoryTitle": "プロンプト履歴",
         "promptHistoryCopy": "新しいチャットで送信した直近 50 件のプロンプトをこのデバイスに保存します。オフにすると削除されます。",
         "promptHistorySearchRecent": "最近のプロンプト",
-        "promptHistorySearchPrivacy": "プライバシー"
+        "promptHistorySearchPrivacy": "プライバシー",
+        "promptSuggestionsFallbackHostCopy": "Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。Orca の「プロンプトの提案」を有効にする必要があります：<host></host>",
+        "promptSuggestionsPredictorDisabledHostNote": "{{agent}} は <host></host> で無効になっています。再び有効にするか、提案を生成する別の Agent を選択するまで、追加リクエストによる提案は一時停止されます。",
+        "resumeHostCopy": "Orca の再起動時に中断したチャットを再開します。サーバーの再起動後は、対応するターミナル Agent も開き直し、作業中だったものに続行を指示します。"
       },
       "voice": {
         "setupFailed": "音声入力を設定できませんでした。",
@@ -25569,8 +25574,7 @@
           "description": "読み込まれている間は、音声入力がすぐに始まります。",
           "always": "常に",
           "never": "保持しない"
-        },
-        "localOnlyNotice": "このコンピュータのどのペインでも音声入力できます。{{host}} は独自の設定を保持します。"
+        }
       },
       "advanced": {
         "localOnlyNotice": "互換性設定はこのコンピュータにのみ適用されます。{{host}} は独自の設定を保持します。"
@@ -25685,7 +25689,8 @@
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
         "thisComputer": "このコンピュータ",
-        "aRemoteServer": "リモートサーバー"
+        "aRemoteServer": "リモートサーバー",
+        "updateOrcaToChange": "この設定を変更するには、Orca を更新してください：<host></host>"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"

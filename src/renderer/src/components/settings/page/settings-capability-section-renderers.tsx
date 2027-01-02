@@ -14,7 +14,7 @@ import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-ho
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+import type { SettingsRenderContext } from './settings-render-context'
 
 export function renderAgentsSettingsSection(
   context: SettingsRenderContext,
@@ -212,7 +212,6 @@ export function renderDesktopCapabilitySettingsSections(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <>
       <SettingsSection
@@ -227,28 +226,28 @@ export function renderDesktopCapabilitySettingsSections(
         {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
       </SettingsSection>
 
-      <SettingsSection
-        id="voice"
-        title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
-        description={
-          serverName === null
-            ? t('components.settings.voice.pageDescription', 'Talk instead of typing in any pane.')
-            : t(
-                'components.settings.voice.localOnlyNotice',
-                'Dictate in any pane on this computer. {{host}} keeps its own settings.',
-                { host: serverName }
-              )
-        }
-        searchEntries={navigation.getSectionSearchEntries('voice')}
-      >
-        {view.isSectionMounted('voice') ? (
-          <VoicePane
-            settings={model.settings}
-            updateSettings={model.updateSettings}
-            writeSourceControlAiSettings={context.interactions.writeSourceControlAiSettingsOrThrow}
-          />
-        ) : null}
-      </SettingsSection>
+      {/* Dictation runs on this computer, so no other host's page has it. */}
+      {model.settingsHostScope.target.kind === 'local' ? (
+        <SettingsSection
+          id="voice"
+          title={t('auto.components.settings.Settings.5063bb47a5', 'Voice')}
+          description={t(
+            'components.settings.voice.pageDescription',
+            'Talk instead of typing in any pane.'
+          )}
+          searchEntries={navigation.getSectionSearchEntries('voice')}
+        >
+          {view.isSectionMounted('voice') ? (
+            <VoicePane
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              writeSourceControlAiSettings={
+                context.interactions.writeSourceControlAiSettingsOrThrow
+              }
+            />
+          ) : null}
+        </SettingsSection>
+      ) : null}
     </>
   ) : null
 }

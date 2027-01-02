@@ -1557,8 +1557,7 @@
         "antigravityApiKey": "Antigravity создаёт названия чатов по первому сообщению. Использование оплачивается по вашему API-ключу Gemini.",
         "antigravityAgentPlatform": "Antigravity создаёт названия чатов по первому сообщению. Оплата начисляется вашему проекту Google Cloud.",
         "antigravityGoogle": "Antigravity создаёт названия чатов по первому сообщению, используя квоту Antigravity вашей учётной записи Google.",
-        "followsThisComputer": "{{host}} использует настройку этого компьютера. Чтобы изменить её, выберите этот компьютер в меню «Сервер».",
-        "antigravityRemoteHost": "Antigravity создаёт названия чатов по первому сообщению, используя учётную запись Antigravity на {{host}}."
+        "antigravityHostAccount": "Antigravity создаёт названия чатов по первому сообщению через свою учётную запись на <host>сервере</host>"
       },
       "providers": {
         "title": "Провайдеры",
@@ -1576,7 +1575,9 @@
         "cliDescription": "Новые агенты по умолчанию открываются в CLI.",
         "turnOn": "Включить",
         "turnOff": "Выключить",
-        "toggle": "Использовать интерфейс чата по умолчанию"
+        "toggle": "Использовать интерфейс чата по умолчанию",
+        "hostChatDescription": "Новые агенты открываются в чате, если их <host>запускает</host>",
+        "hostCliDescription": "Новые агенты открываются в CLI, если их <host>запускает</host>"
       },
       "customAcp": {
         "addButton": "Добавить агента",
@@ -1747,6 +1748,10 @@
         "searchCustom": "пользовательский",
         "searchHooks": "хуки",
         "searchOsc": "osc 7501"
+      },
+      "thisComputer": {
+        "title": "Настройки этого компьютера",
+        "description": "Шрифты, отправка, голос и другое."
       }
     },
     "terminal": {
@@ -27613,7 +27618,6 @@
         "usageLimitContinueSearchLimit": "лимит использования",
         "usageLimitContinueSearchReset": "сброс",
         "usageLimitContinueToggleLabel": "Переключить продолжение чатов при сбросе лимита использования",
-        "usageLimitContinueUnsupported": "Обновите Orca на {{host}}, чтобы изменить там этот параметр.",
         "usageLimitContinueUpdateFailed": "Не удалось обновить параметр на {{host}}.",
         "idleStopTitle": "Останавливать неактивных агентов через",
         "idleStopCopy": "Освобождать память до следующего сообщения, которое перезапустит агента. Выберите «Никогда» для агентов, работающих между ходами.",
@@ -27638,7 +27642,6 @@
         "promptSuggestionsCopy": "Нажмите Tab для принятия. Каждая подсказка считается дополнительным запросом Claude или Codex.",
         "promptSuggestionsFallbackTitle": "Предлагать следующий промпт для других агентов",
         "promptSuggestionsFallbackCopy": "Для прогноза следующего промпта в чатах Antigravity, OpenCode, Grok и других чатах ACP включённому агенту отправляется быстрый дополнительный запрос.",
-        "promptSuggestionsFallbackRemoteCopy": "Прогнозировать следующий промпт на {{host}} для Antigravity, OpenCode, Grok и других чатов ACP. На {{host}} нужно включить параметр «Предлагаемые промпты».",
         "promptSuggestionsPredictorTitle": "Агент для подсказок",
         "promptSuggestionsPredictorCopy": "Выберите, какой из включённых агентов при доступности будет создавать подсказки по дополнительному запросу. В чатах Claude и Codex всегда используются их собственные подсказки.",
         "promptSuggestionsPredictorAuto": "Автоматически (самый быстрый из доступных)",
@@ -27680,7 +27683,6 @@
         "bareGitHubReferencesSearchAutolink": "автоссылка",
         "bareGitHubReferencesSearchPreview": "предпросмотр",
         "promptSuggestionsPredictorDisabledNote": "Агент {{agent}} отключён. Дополнительные подсказки приостановлены, пока вы снова не включите его или не выберете другого агента для подсказок.",
-        "promptSuggestionsPredictorDisabledRemoteNote": "Агент {{agent}} отключён на {{host}}. Дополнительные подсказки приостановлены, пока вы снова не включите его или не выберете другого агента для подсказок.",
         "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "hiddenMcpApp": "Приложения {{server}} скрыты",
         "mcpAppsCopy": "Открывать интерактивные приложения, которые возвращают некоторые инструменты. Когда отключено, выберите «Показать приложение» у вызова инструмента, чтобы открыть его.",
@@ -27692,7 +27694,10 @@
         "promptHistoryTitle": "История запросов",
         "promptHistoryCopy": "Хранить на этом устройстве последние 50 запросов из новых чатов. При отключении они удаляются.",
         "promptHistorySearchRecent": "недавние запросы",
-        "promptHistorySearchPrivacy": "конфиденциальность"
+        "promptHistorySearchPrivacy": "конфиденциальность",
+        "promptSuggestionsFallbackHostCopy": "Прогнозировать следующий промпт для Antigravity, OpenCode, Grok и других чатов ACP. Нужны «Предлагаемые промпты»: они включаются в Orca на <host>сервере</host>",
+        "promptSuggestionsPredictorDisabledHostNote": "Агент {{agent}} отключён на <host>сервере</host>. Дополнительные подсказки приостановлены, пока вы снова не включите его или не выберете другого агента для подсказок.",
+        "resumeHostCopy": "Возобновлять прерванные чаты при перезапуске Orca. После перезагрузки также открывать поддерживаемых агентов терминала и просить тех, кто работал, продолжить."
       },
       "voice": {
         "setupFailed": "Не удалось настроить диктовку.",
@@ -27890,7 +27895,6 @@
           "correctionWordDescription": "Произнесите его, чтобы отменить только что сказанное: «в четыре, {{word}}, в пять».",
           "correctionWordOff": "Нет"
         },
-        "localOnlyNotice": "Диктуйте в любой панели на этом компьютере. {{host}} хранит собственные настройки.",
         "keepLoaded": {
           "label": "Держать модель загруженной",
           "description": "Пока модель загружена, диктовка начинается сразу.",
@@ -28290,7 +28294,8 @@
         "updateHostToChange": "Обновите Orca на {{host}}, чтобы изменить там эту настройку.",
         "updateFailed": "Не удалось обновить настройку на {{host}}.",
         "thisComputer": "Этот компьютер",
-        "aRemoteServer": "удалённого сервера"
+        "aRemoteServer": "удалённого сервера",
+        "updateOrcaToChange": "Чтобы изменить эту настройку, обновите Orca на <host>сервере</host>"
       },
       "git": {
         "branchPrefixHostGitUsername": "Имя пользователя Git на {{host}}"

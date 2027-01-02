@@ -12,13 +12,53 @@ import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/set
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
-import { getChatTurnActivityTitle } from './chat-turn-activity-search'
+import {
+  getChatTurnActivitySearchEntries,
+  getChatTurnActivityTitle
+} from './chat-turn-activity-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
+import {
+  PickedHostRowsProvider,
+  SearchableSetting,
+  showsPickedHostRow
+} from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { pickedHostRows } from '../host-scope/use-settings-host-navigation'
+import { getChatInlineVisualsSearchEntry } from './chat-inline-visuals-search'
+import { Button } from '../../ui/button'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
+
+/** Ends another host's page: the way to what this app saves itself. */
+function ThisComputerSettingsRow(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        label={t('settings.chat.thisComputer.title', 'This computer’s settings')}
+        description={t('settings.chat.thisComputer.description', 'Fonts, sending, voice and more.')}
+        control={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              appStoreActions.openSettingsTarget({
+                pane: 'chat',
+                repoId: null,
+                hostScope: { kind: 'local' }
+              })
+            }
+          >
+            {t('sessionHistory.settings.open', 'Open')}
+          </Button>
+        }
+      />
+    </SettingsGroup>
+  )
+}
 
 export function ChatSettingsSection({
   settings,
@@ -56,6 +96,13 @@ export function ChatSettingsSection({
     { title },
     { title: getChatBehaviorTitle(t) }
   ])
+  const rows = useAppStoreKey('runtimeEnvironments', (environments) =>
+    pickedHostRows(hostScope.target, environments)
+  )
+  // A group with no row left goes with its heading.
+  const showsAny = (entries: readonly SettingsSearchEntry[]): boolean =>
+    entries.some((entry) => showsPickedHostRow(entry, rows))
+  const appearanceEntries = getChatAppearanceSearchEntries(t)
   return (
     <SettingsSection
       id="chat"
@@ -65,7 +112,7 @@ export function ChatSettingsSection({
       forceVisible={hasUnsavedChatPromptChanges}
     >
       {isMounted ? (
-        <>
+        <PickedHostRowsProvider value={rows}>
           {showDesktopOnlySettings ? (
             <>
               <SearchableSetting
@@ -74,7 +121,11 @@ export function ChatSettingsSection({
                 className="max-w-none"
                 forceVisible={matchesSettingsSearch(query, [{ title }])}
               >
-                <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
+                <AgentDefaultSurfaceSection
+                  settings={settings}
+                  hostScope={hostScope}
+                  presentation="switch"
+                />
               </SearchableSetting>
               <SearchableSetting
                 {...launchEntries.agents}
@@ -86,7 +137,8 @@ export function ChatSettingsSection({
               </SearchableSetting>
             </>
           ) : null}
-          {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
+          {showsAny(appearanceEntries) &&
+          matchesSettingsSearch(query, [{ title }, ...appearanceEntries]) ? (
             <SettingsGroup id="chat-appearance" title={appearanceTitle}>
               <AppearanceChatSection
                 settings={settings}
@@ -100,15 +152,17 @@ export function ChatSettingsSection({
               />
             </SettingsGroup>
           ) : null}
-          <ChatTurnActivitySetting
-            settings={settings}
-            updateSettings={updateSettings}
-            forceVisible={matchesSettingsSearch(query, [
-              { title },
-              { title: getChatTurnActivityTitle(t) }
-            ])}
-          />
-          {showDesktopOnlySettings ? (
+          {showsAny(getChatTurnActivitySearchEntries(t)) ? (
+            <ChatTurnActivitySetting
+              settings={settings}
+              updateSettings={updateSettings}
+              forceVisible={matchesSettingsSearch(query, [
+                { title },
+                { title: getChatTurnActivityTitle(t) }
+              ])}
+            />
+          ) : null}
+          {showDesktopOnlySettings && showsAny([getChatInlineVisualsSearchEntry()]) ? (
             <NativeChatInlineVisualsSetting
               settings={settings}
               updateSettings={updateSettings}
@@ -134,7 +188,8 @@ export function ChatSettingsSection({
               }
             />
           ) : null}
-        </>
+          {rows === 'all' ? null : <ThisComputerSettingsRow />}
+        </PickedHostRowsProvider>
       ) : null}
     </SettingsSection>
   )

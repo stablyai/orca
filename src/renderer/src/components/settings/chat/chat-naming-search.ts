@@ -5,6 +5,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 
 export const getChatNamingSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-names',
+  setting: 'nativeChatAutoName',
   title: translate('settings.chat.names.title', 'Chat names'),
   description: translate(
     'settings.chat.names.description',

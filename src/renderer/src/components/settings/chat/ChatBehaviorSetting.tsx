@@ -114,6 +114,7 @@ export function ChatBehaviorSetting({
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting
         settings={settings}
+        hostScope={hostScope}
         updateSettings={updateSettings}
         forceVisible={forceVisible}
       />
@@ -128,7 +129,14 @@ export function ChatBehaviorSetting({
           hostScope={hostScope}
           settingKey="nativeChatResumeWorkOnRestart"
           label={entries.resumeOnRestart.title}
-          description={entries.resumeOnRestart.description}
+          description={
+            hostScope.target.kind === 'local'
+              ? entries.resumeOnRestart.description
+              : t(
+                  'components.settings.nativeChat.resumeHostCopy',
+                  'Continue interrupted chats when Orca restarts. After a reboot, also reopen supported terminal agents and ask those that were working to continue.'
+                )
+          }
           ariaLabel={t(
             'auto.components.settings.ExperimentalPane.nativeChat.resumeToggleLabel',
             'Toggle automatic resume after a restart'
@@ -412,6 +420,8 @@ export function ChatBehaviorSetting({
       </SearchableSetting>
       <SearchableSetting
         {...entries.promptSuggestions}
+        // Suggested prompts is this computer's; the switch under it is the host's.
+        setting="nativeChatPromptSuggestionsFallback"
         id={entries.promptSuggestions.targetSectionId}
         forceVisible={forceVisible}
         className="max-w-none"

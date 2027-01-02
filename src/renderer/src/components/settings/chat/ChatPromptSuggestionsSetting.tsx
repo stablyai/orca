@@ -23,9 +23,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { HostSentence, hostUpdateSentence } from '../host-scope/HostSentence'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
-  getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
   useServerSettingValue,
@@ -174,33 +174,39 @@ export function ChatPromptSuggestionsSetting({
 
   return (
     <div>
-      <SettingsSwitchRow
-        label={title}
-        description={description}
-        checked={masterEnabled}
-        ariaLabel={title}
-        onChange={() => updateSettings({ nativeChatPromptSuggestions: !masterEnabled })}
-      />
+      {isRemoteHost ? null : (
+        <SettingsSwitchRow
+          label={title}
+          description={description}
+          checked={masterEnabled}
+          ariaLabel={title}
+          onChange={() => updateSettings({ nativeChatPromptSuggestions: !masterEnabled })}
+        />
+      )}
       {showHostControls ? (
-        <div className="ml-2 border-l border-border/60 pl-4">
+        <div className={isRemoteHost ? undefined : 'ml-2 border-l border-border/60 pl-4'}>
           <SettingsSwitchRow
             label={t(
               'components.settings.nativeChat.promptSuggestionsFallbackTitle',
               'Suggest next prompt for other agents'
             )}
             description={
-              fallback.setting.state === 'unsupported'
-                ? getHostSettingUnsupportedNote(hostLabel, t)
-                : isRemoteHost
-                  ? t(
-                      'components.settings.nativeChat.promptSuggestionsFallbackRemoteCopy',
-                      'Predict follow-ups on {{host}} for Antigravity, OpenCode, Grok, and other ACP chats. Requires Suggested prompts to be enabled on {{host}}.',
-                      { host: hostLabel }
-                    )
-                  : t(
-                      'components.settings.nativeChat.promptSuggestionsFallbackCopy',
-                      'Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats using a fast sidecar request on an enabled agent.'
-                    )
+              fallback.setting.state === 'unsupported' ? (
+                hostUpdateSentence(hostLabel, t)
+              ) : isRemoteHost ? (
+                <HostSentence
+                  text={t(
+                    'components.settings.nativeChat.promptSuggestionsFallbackHostCopy',
+                    'Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats. Requires Suggested prompts, set in Orca <host>on</host>'
+                  )}
+                  host={hostLabel}
+                />
+              ) : (
+                t(
+                  'components.settings.nativeChat.promptSuggestionsFallbackCopy',
+                  'Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats using a fast sidecar request on an enabled agent.'
+                )
+              )
             }
             checked={fallbackEnabled}
             disabled={
@@ -224,7 +230,7 @@ export function ChatPromptSuggestionsSetting({
               )}
               description={
                 predictorSetting.state === 'unsupported'
-                  ? getHostSettingUnsupportedNote(hostLabel, t)
+                  ? hostUpdateSentence(hostLabel, t)
                   : t(
                       'components.settings.nativeChat.promptSuggestionsPredictorCopy',
                       'Which enabled agent generates sidecar follow-ups when available. Claude and Codex chats always keep their native suggestions.'
@@ -235,17 +241,22 @@ export function ChatPromptSuggestionsSetting({
                 savedPredictorDisabled &&
                 currentPredictor.mode === 'agent' ? (
                   <p role="note" className="mt-1 select-text text-xs text-status-warning-text">
-                    {isRemoteHost
-                      ? t(
-                          'components.settings.nativeChat.promptSuggestionsPredictorDisabledRemoteNote',
-                          '{{agent}} is disabled on {{host}}. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
-                          { agent: predictorOptionLabel(currentPredictor.agentId), host: hostLabel }
-                        )
-                      : t(
-                          'components.settings.nativeChat.promptSuggestionsPredictorDisabledNote',
-                          '{{agent}} is disabled. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
+                    {isRemoteHost ? (
+                      <HostSentence
+                        text={t(
+                          'components.settings.nativeChat.promptSuggestionsPredictorDisabledHostNote',
+                          '{{agent}} is disabled <host>on</host>. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
                           { agent: predictorOptionLabel(currentPredictor.agentId) }
                         )}
+                        host={hostLabel}
+                      />
+                    ) : (
+                      t(
+                        'components.settings.nativeChat.promptSuggestionsPredictorDisabledNote',
+                        '{{agent}} is disabled. Sidecar suggestions are paused until you re-enable it or pick another predictor.',
+                        { agent: predictorOptionLabel(currentPredictor.agentId) }
+                      )
+                    )}
                   </p>
                 ) : undefined
               }

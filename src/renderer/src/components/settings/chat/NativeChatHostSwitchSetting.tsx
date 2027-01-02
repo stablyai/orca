@@ -2,6 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { HostOwnedSwitchKey } from '#shared/settings/host-owned-settings'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { hostUpdateSentence } from '../host-scope/HostSentence'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useHostSetting, useSettingsHostLabel } from '../host-scope/use-host-setting'
 import { appStoreActions } from '@/store/actions'
@@ -43,13 +44,7 @@ export function NativeChatHostSwitchSetting({
     <SettingsSwitchRow
       label={label}
       description={
-        setting.state === 'unsupported' || readOnly
-          ? t(
-              'components.settings.nativeChat.usageLimitContinueUnsupported',
-              'Update Orca on {{host}} to change this setting there.',
-              { host: hostLabel }
-            )
-          : description
+        setting.state === 'unsupported' || readOnly ? hostUpdateSentence(hostLabel, t) : description
       }
       checked={enabled}
       // A paired web client learns its host's value after load; until then it has none to show.

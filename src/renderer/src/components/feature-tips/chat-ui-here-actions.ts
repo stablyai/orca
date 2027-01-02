@@ -76,6 +76,12 @@ export async function setAgentDefaultSurfaceFromFeatureTip(
 
 export function openChatUiFeatureTipSettings(): void {
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
-  openSettingsTarget({ pane: 'chat', repoId: null, sectionId: CHAT_LAUNCH_DEFAULT_SECTION_ID })
+  openSettingsTarget({
+    pane: 'chat',
+    repoId: null,
+    // The tip changes this computer's default, whatever host the Settings picker last showed.
+    hostScope: { kind: 'local' },
+    sectionId: CHAT_LAUNCH_DEFAULT_SECTION_ID
+  })
   openSettingsPage()
 }

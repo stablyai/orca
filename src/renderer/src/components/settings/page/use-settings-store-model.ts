@@ -195,14 +195,14 @@ export function useSettingsStoreModel() {
   // Option-click unlocks hidden experiments for this session only.
   const [hiddenExperimentalUnlocked, setHiddenExperimentalUnlocked] = useState(false)
   const optInOnlyExperimentRows = useOptInOnlyExperimentRows(settings, hiddenExperimentalUnlocked)
+  const defaultScope = defaultScopeHost(settings)
   const {
     settingsHostChoice,
     setSettingsHostChoice,
     nativeAccounts,
     releaseNativeAccounts,
     consumeSettingsNavigation
-  } = useSettingsHostNavigation(settingsNavigationTarget)
-  const defaultScope = defaultScopeHost(settings)
+  } = useSettingsHostNavigation(settingsNavigationTarget, defaultScope)
   const defaultRuntimeEnvironmentId =
     defaultScope.kind === 'environment' ? defaultScope.environmentId : null
   // Key by IDs so status-only catalog changes cannot restart host-scoped loads.

@@ -4,6 +4,7 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 
 const getTypedEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-permissions',
+  setting: 'agentPermissionDefault',
   title: translate('settings.chat.permissionsTitle', 'Permissions for new chats'),
   description: translate(
     'settings.chat.permissionsDescriptionOwnAgents',
@@ -13,6 +14,7 @@ const getTypedEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
 
 const getLegacyEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-permissions',
+  setting: 'agentPermissionDefault',
   title: translate('settings.chat.permissionsTitle', 'Permissions for new chats'),
   description: translate(
     'settings.chat.permissionsDescription',

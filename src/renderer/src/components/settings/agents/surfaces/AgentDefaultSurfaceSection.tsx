@@ -26,8 +26,10 @@ import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
-  useSettingsHostLabel
+  useSettingsHostLabel,
+  type HostSetting
 } from '../../host-scope/use-host-setting'
+import { HostSentence, hostUpdateSentence } from '../../host-scope/HostSentence'
 import {
   agentSettingsSaveFailed,
   showKeptSurfaceNotice,
@@ -118,6 +120,93 @@ function SurfaceTile({
   )
 }
 
+/** Keeps the exact size of the text or button a server has not answered for yet. */
+function LoadingBar({ children }: { children: ReactNode }): JSX.Element {
+  return (
+    <span aria-hidden className="relative inline-block">
+      <span className="invisible">{children}</span>
+      <span className="palette-skeleton-static absolute inset-x-0 inset-y-[20%] rounded-[4px]" />
+    </span>
+  )
+}
+
+/** Chat UI on or off for the agents a server starts itself. */
+function ServerDefaultSurfaceSwitch({
+  setting,
+  readOnly,
+  hostLabel,
+  onChoose
+}: {
+  setting: HostSetting<AgentDefaultSurface>
+  readOnly: boolean
+  hostLabel: string
+  onChoose: (next: AgentDefaultSurface) => void
+}): JSX.Element {
+  const t = useTranslate()
+  const loading = setting.state === 'loading'
+  const ready = setting.state === 'ready'
+  const inChat = loading || (ready && setting.value === 'chat')
+  const title = !(loading || ready)
+    ? t('settings.appearance.chat.title', 'Chat UI')
+    : inChat
+      ? t('settings.chat.launch.on', 'Chat UI is on')
+      : t('settings.chat.launch.off', 'Chat UI is off')
+  const description =
+    setting.state === 'error' ? (
+      t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+    ) : setting.state === 'unsupported' || readOnly ? (
+      hostUpdateSentence(hostLabel, t)
+    ) : (
+      <HostSentence
+        text={
+          inChat
+            ? t(
+                'settings.chat.launch.hostChatDescription',
+                'New agents open in chat when started <host>by</host>'
+              )
+            : t(
+                'settings.chat.launch.hostCliDescription',
+                'New agents open in the CLI when started <host>by</host>'
+              )
+        }
+        host={hostLabel}
+      />
+    )
+  const button = (
+    <Button
+      variant={inChat ? 'outline' : 'default'}
+      disabled={!ready || readOnly}
+      onClick={() => onChoose(inChat ? 'terminal' : 'chat')}
+    >
+      {inChat
+        ? t('settings.chat.launch.turnOff', 'Turn off')
+        : t('settings.chat.launch.turnOn', 'Turn on')}
+    </Button>
+  )
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        label={
+          <span className="text-lg font-semibold">
+            {loading ? <LoadingBar>{title}</LoadingBar> : title}
+          </span>
+        }
+        description={loading ? <LoadingBar>{description}</LoadingBar> : description}
+        // The empty space keeps the card's height when the server comes back.
+        control={
+          loading ? (
+            <LoadingBar>{button}</LoadingBar>
+          ) : ready ? (
+            button
+          ) : (
+            <span className="block h-9" />
+          )
+        }
+      />
+    </SettingsGroup>
+  )
+}
+
 /** The picked host's default surface; on This computer, agents set on their own Installed row keep their choice. */
 export function AgentDefaultSurfaceSection({
   settings,
@@ -169,6 +258,16 @@ export function AgentDefaultSurfaceSection({
       },
       onError: agentSettingsSaveFailed
     })
+  }
+  if (presentation === 'switch' && onServer) {
+    return (
+      <ServerDefaultSurfaceSwitch
+        setting={hostScope.available ? hostSurface.setting : { state: 'error' }}
+        readOnly={hostSurface.readOnly}
+        hostLabel={hostLabel}
+        onChoose={choose}
+      />
+    )
   }
   if (presentation === 'switch') {
     return (

@@ -17,6 +17,25 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { BarChart3, Bell, Keyboard, MessageSquare, Palette, TextCursorInput } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
+import type { SettingsSearchEntry } from '@/components/settings/search/settings-search'
+
+/** Every row of Settings → Chat UI, in search order. */
+export function getChatSectionSearchEntries(
+  t?: Translate,
+  showDesktopOnlySettings = true,
+  typedPermissions = false
+): SettingsSearchEntry[] {
+  return [
+    ...(showDesktopOnlySettings ? getChatLaunchSearchEntries(t) : []),
+    getChatPermissionSearchEntry(typedPermissions),
+    ...getChatAppearanceSearchEntries(t),
+    ...getChatTurnActivitySearchEntries(t),
+    ...getChatBehaviorSearchEntries(t),
+    ...(showDesktopOnlySettings
+      ? [getChatNamingSearchEntry(), getChatInlineVisualsSearchEntry()]
+      : [])
+  ]
+}
 
 export function buildInterfaceSettingsSections(
   {
@@ -66,20 +85,15 @@ export function buildInterfaceSettingsSections(
       title: t('settings.appearance.chat.title', 'Chat UI'),
       description: t('settings.chat.description', 'Choose how chats look and behave.'),
       icon: MessageSquare,
-      searchEntries: [
-        ...(showDesktopOnlySettings ? getChatLaunchSearchEntries(t) : []),
-        getChatPermissionSearchEntry(typedChatPermissions),
-        ...getChatAppearanceSearchEntries(t),
-        ...getChatTurnActivitySearchEntries(t),
-        ...getChatBehaviorSearchEntries(t).filter(
-          (entry) =>
-            (hostQueuesMessages || entry.targetSectionId !== 'chat-queue-follow-ups') &&
-            (showPromptHistory || entry.targetSectionId !== 'chat-prompt-history')
-        ),
-        ...(showDesktopOnlySettings
-          ? [getChatNamingSearchEntry(), getChatInlineVisualsSearchEntry()]
-          : [])
-      ],
+      searchEntries: getChatSectionSearchEntries(
+        t,
+        showDesktopOnlySettings,
+        typedChatPermissions
+      ).filter(
+        (entry) =>
+          (hostQueuesMessages || entry.targetSectionId !== 'chat-queue-follow-ups') &&
+          (showPromptHistory || entry.targetSectionId !== 'chat-prompt-history')
+      ),
       group: 'interface'
     },
     {

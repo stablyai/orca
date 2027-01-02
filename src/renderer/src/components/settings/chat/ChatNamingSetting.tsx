@@ -14,18 +14,17 @@ import { SourceControlActionRecipeRow } from '../source-control/SourceControlAct
 import { useGlobalTextActionRecipeDraft } from '../source-control/use-global-text-action-recipe-draft'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
-import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { matchesSettingsSearch } from '../search/settings-search'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
+import {
+  SearchableSetting,
+  showsPickedHostRow,
+  usePickedHostRows
+} from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { HostSentence, hostUpdateSentence } from '../host-scope/HostSentence'
 import {
-  LOCAL_SETTINGS_HOST_SCOPE,
-  type SettingsHostScope
-} from '@/runtime/hosts/selection/settings-host-scope'
-import {
-  getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useHostSetting,
   useSettingsHostLabel
@@ -56,28 +55,20 @@ export function ChatNamingSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const environmentId =
     hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
-  // The desktop pushes its switches and recipe to WSL hosts (pushWslOrcadHostChatAutoName), so they follow this computer.
-  const followsThisComputer = useAppStateValue((state) =>
-    state.runtimeEnvironments.some(
-      (entry) => entry.id === environmentId && isWslHostRuntimeEnvironment(entry)
-    )
-  )
-  const isRemoteHost = !followsThisComputer && environmentId !== null
-  const settingOwner = followsThisComputer ? LOCAL_SETTINGS_HOST_SCOPE.target : hostScope.target
-  const settingAvailable = followsThisComputer ? true : hostScope.available
+  const isRemoteHost = environmentId !== null
   const updateFailedMessage = getHostSettingUpdateFailedMessage(hostLabel, t)
 
   const autoName = useHostSetting({
-    owner: settingOwner,
-    available: settingAvailable,
+    owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'nativeChatAutoName',
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage
   })
   const antigravityNaming = useHostSetting({
-    owner: settingOwner,
-    available: settingAvailable,
+    owner: hostScope.target,
+    available: hostScope.available,
     settingKey: 'antigravityChatNaming',
     localSettings: settings,
     updateLocalSettings: updateSettings,
@@ -95,11 +86,9 @@ export function ChatNamingSetting({
   const antigravityEnabled =
     antigravityNaming.setting.state === 'ready' && antigravityNaming.setting.value
 
-  const draftOwnerKey = followsThisComputer
-    ? `wsl:${environmentId}`
-    : isRemoteHost
-      ? `env:${environmentId}@${remoteNaming.pairingRevision ?? ''}`
-      : 'local'
+  const draftOwnerKey = isRemoteHost
+    ? `env:${environmentId}@${remoteNaming.pairingRevision ?? ''}`
+    : 'local'
   const {
     config,
     recipe,
@@ -172,11 +161,7 @@ export function ChatNamingSetting({
       ? t('settings.chat.names.configuredCliAgentUnknown', 'Use configured CLI agent')
       : t('settings.chat.names.useChatAgent', 'Use chat agent')
   const searchEntry = getChatNamingSearchEntry()
-  const followsDescription = t(
-    'settings.chat.names.followsThisComputer',
-    '{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.',
-    { host: hostLabel }
-  )
+  const shown = showsPickedHostRow(searchEntry, usePickedHostRows())
   // Skip the whole group, not just its row, so a filtered-out row leaves no titled empty card.
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
     return null
@@ -190,9 +175,9 @@ export function ChatNamingSetting({
     isRemoteHost && (!hostScope.available || remoteNaming.state === 'error')
       ? updateFailedMessage
       : isRemoteHost && remoteNaming.state === 'unsupported'
-        ? getHostSettingUnsupportedNote(hostLabel, t)
+        ? hostUpdateSentence(hostLabel, t)
         : null
-  return (
+  const group = (
     // The anchor wraps the group so navigation lands on the Chat names heading.
     <SettingsGroup id="chat-names" title={searchEntry.title}>
       <SearchableSetting
@@ -203,43 +188,36 @@ export function ChatNamingSetting({
         <SettingsSwitchRow
           label={t('settings.chat.names.enable', 'Name chats automatically')}
           description={
-            followsThisComputer
-              ? followsDescription
-              : autoName.setting.state === 'unsupported'
-                ? getHostSettingUnsupportedNote(hostLabel, t)
-                : searchEntry.description
+            autoName.setting.state === 'unsupported'
+              ? hostUpdateSentence(hostLabel, t)
+              : searchEntry.description
           }
           checked={enabled}
-          disabled={
-            followsThisComputer ||
-            !hostScope.available ||
-            autoName.setting.state !== 'ready' ||
-            autoName.readOnly
-          }
+          disabled={!hostScope.available || autoName.setting.state !== 'ready' || autoName.readOnly}
           onChange={() => void autoName.update(!enabled)}
         />
-        <span ref={clearDirtyOnUnmount} />
       </SearchableSetting>
       {/* Manual names need it too; a chosen naming agent names Antigravity chats instead. */}
       {showAntigravityRow ? (
         <SettingsSwitchRow
           label={t('settings.chat.names.antigravity', 'Generate chat titles with Antigravity')}
           description={
-            followsThisComputer
-              ? followsDescription
-              : antigravityNaming.setting.state === 'unsupported'
-                ? getHostSettingUnsupportedNote(hostLabel, t)
-                : isRemoteHost
-                  ? t(
-                      'settings.chat.names.antigravityRemoteHost',
-                      'Antigravity names chats from the first message using {{host}}’s Antigravity account.',
-                      { host: hostLabel }
-                    )
-                  : antigravityNamingCopy(t, settings.antigravityChatAuth?.method)
+            antigravityNaming.setting.state === 'unsupported' ? (
+              hostUpdateSentence(hostLabel, t)
+            ) : isRemoteHost ? (
+              <HostSentence
+                text={t(
+                  'settings.chat.names.antigravityHostAccount',
+                  'Antigravity names chats from the first message with its account <host>on</host>'
+                )}
+                host={hostLabel}
+              />
+            ) : (
+              antigravityNamingCopy(t, settings.antigravityChatAuth?.method)
+            )
           }
           checked={antigravityEnabled}
           disabled={
-            followsThisComputer ||
             !hostScope.available ||
             antigravityNaming.setting.state !== 'ready' ||
             antigravityNaming.readOnly
@@ -250,9 +228,7 @@ export function ChatNamingSetting({
       {enabled || dirty ? (
         <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
           <div className="space-y-3 pt-1 pb-2">
-            {followsThisComputer ? (
-              <p className="text-[12px] text-muted-foreground">{followsDescription}</p>
-            ) : remoteRecipeUnavailableNote ? (
+            {remoteRecipeUnavailableNote ? (
               <p className="text-[12px] text-muted-foreground">{remoteRecipeUnavailableNote}</p>
             ) : isRemoteHost && remoteNaming.state === 'loading' ? null : (
               <>
@@ -329,6 +305,13 @@ export function ChatNamingSetting({
         </SettingsGroupDisclosure>
       ) : null}
     </SettingsGroup>
+  )
+  return (
+    <>
+      {/* Stays while a host without this group is picked, so unsaved edits of the others are kept. */}
+      <span ref={clearDirtyOnUnmount} hidden />
+      {shown ? group : null}
+    </>
   )
 }
 
