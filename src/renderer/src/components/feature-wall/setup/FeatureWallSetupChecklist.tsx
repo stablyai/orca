@@ -50,7 +50,7 @@ type FeatureWallSetupChecklistProps = {
   onBrowserUseSkillInstalledChange: (installed: boolean) => void
   /** Modal keeps a compact rail; embedded (settings pane) gets more column breathing room. */
   layout?: FeatureWallSetupChecklistLayout
-  /** Settings > Setup guide shows one fixed host; Getting started owns its own Host menu. */
+  /** Settings > Setup guide shows the default host; Getting started owns its own Host menu. */
   hostScope?: SettingsHostScope
 }
 

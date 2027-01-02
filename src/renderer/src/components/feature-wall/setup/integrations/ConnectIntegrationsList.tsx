@@ -148,7 +148,7 @@ export function ConnectIntegrationsList({
   hostScope: providedHostScope,
   defaultHost = LOCAL_TARGET
 }: {
-  /** Provided by Settings > Setup guide, which shows one fixed host and no Host menu. */
+  /** Provided by Settings > Setup guide, which shows the default host and no Host menu. */
   hostScope?: SettingsHostScope
   /** Seeds the Getting started Host menu when no page scope is passed. */
   defaultHost?: RuntimeClientTarget
