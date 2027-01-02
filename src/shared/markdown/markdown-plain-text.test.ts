@@ -14,6 +14,54 @@ it('resolves shortcut references only when they are defined', () => {
   expect(markdownPlainText(source)).toBe('Read Guide, Logo, [TODO], [^1] and [Guide][missing].')
 })
 
+// Why: a defined `[0]` was resolved inside an address, so the preview showed a different address.
+it.each([
+  'https://example.org/?items[0]=a',
+  'https://example.org/[0]/a',
+  'http://[::1]/',
+  'http://[::1]:8080/[0]/a?b[1]=c&d[0]=e',
+  'https://example.org/?a![0]',
+  'https://example.org/?a[0][]=1',
+  'https://example.org/?a[0][1]=1',
+  'https://example.org/[0](x)/b',
+  'https://example.org/?a_[0]=1',
+  'https://example.org/?a[0]=b_&c[1]=2'
+])('keeps defined labels inside the bare address %s', (url) => {
+  const defs = '\n\n[0]: /a\n[1]: /b\n[::1]: /c\n[guide]: /g'
+  expect(markdownPlainText(`See ${url} then [Guide].${defs}`)).toBe(`See ${url} then Guide.`)
+})
+
+it('resolves links that directly follow an emphasized address', () => {
+  const defs = '\n\n[0]: /a\n[guide]: /g'
+  expect(markdownPlainText(`**https://example.org/?a[0]=1**[Guide]${defs}`)).toBe(
+    'https://example.org/?a[0]=1Guide'
+  )
+  expect(markdownPlainText(`_**https://example.org/[0]**[Guide](/g)_${defs}`)).toBe(
+    'https://example.org/[0]Guide'
+  )
+})
+
+it.each([
+  ['https://e.org/[User Guide]', 'https://e.org/User Guide'],
+  ['https://e.org/[docs](/x "Title")', 'https://e.org/docs'],
+  ['https://e.org/_[User Guide](/x)', 'https://e.org/_User Guide']
+])('resolves the link in %s, which runs past the address', (source, expected) => {
+  expect(markdownPlainText(`${source}\n\n[user guide]: /g`)).toBe(expected)
+})
+
+it.each([
+  ['*https://e.org/?a=*[Guide]', 'https://e.org/?a=Guide'],
+  ['**https://e.org/?a=**[Guide]&amp;', 'https://e.org/?a=Guide&'],
+  ['**https://e.org/?a=**[Guide]&amp;.', 'https://e.org/?a=Guide&.'],
+  ['**https://e.org/?a=**[Guide](/g)&amp;more', 'https://e.org/?a=Guide&more'],
+  ['**https://e.org/?a=**[Guide](/g)&amp;b=1&amp;more', 'https://e.org/?a=Guide&b=1&more'],
+  ['**https://e.org/?a=**[Guide]*x*', 'https://e.org/?a=Guidex'],
+  ['*https://e.org/[0]/*a**[Guide]', 'https://e.org/[0]/aGuide'],
+  ['**https://e.org/[0]**&amp;_[Guide]_', 'https://e.org/[0]&Guide']
+])('ends the emphasized address and resolves what follows in %s', (source, expected) => {
+  expect(markdownPlainText(`${source}\n\n[0]: /a\n[guide]: /g`)).toBe(expected)
+})
+
 it('preserves quoted file patterns with wildcard extensions', () => {
   // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
   expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(
@@ -77,6 +125,16 @@ describe('markdownPlainText HTML entities', () => {
         'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(R&amp;D notes)\n```html\n&amp;\n```'
       )
     ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(R&D notes) &amp;')
+  })
+
+  it('keeps query separators when a mark does not end the address', () => {
+    const url = 'https://e.org/?a=_[0]=1&amp;b=2'
+    expect(markdownPlainText(`${url}\n\n[0]: /a`)).toBe(url)
+    expect(markdownPlainText(`**${url}**\n\n[0]: /a`)).toBe(url)
+  })
+
+  it('decodes prose in parentheses after a mark that follows an address', () => {
+    expect(markdownPlainText('https://e.org/_(R&amp;D notes)')).toBe('https://e.org/_(R&D notes)')
   })
 
   it('keeps Markdown digit limits and invalid characters separate from HTML decoding', () => {

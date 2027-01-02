@@ -14,7 +14,7 @@ export type DelimToken = {
   origCount: number
   canOpen: boolean
   canClose: boolean
-  literal?: { start: number; entities: { index: number; value: string }[] }
+  literal?: { start: number; deferred: { index: number; value: string }[] }
 }
 
 export type InlineToken = string | DelimToken
@@ -234,10 +234,11 @@ export function matchDelimiters(tokens: InlineToken[], boundary?: number): numbe
       }
       // A matched closing mark ends a wrapped URL. Keep URL-internal marks and references literal.
       if (closer.literal && opener.start < closer.literal.start) {
-        for (const entity of closer.literal.entities) {
-          tokens[entity.index] = entity.value
+        const { deferred } = closer.literal
+        for (let last = deferred.at(-1); last && last.index > closerIdx; last = deferred.at(-1)) {
+          tokens[last.index] = last.value
+          deferred.pop()
         }
-        closer.literal.entities.length = 0
       }
       const used = opener.count >= 2 && closer.count >= 2 ? 2 : 1
       opener.count -= used
