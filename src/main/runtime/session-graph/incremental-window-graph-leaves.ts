@@ -8,7 +8,25 @@ import type { LeafRecordReuse } from './unchanged-leaf-record'
 
 const EMPTY_LEAF_KEY_SET: ReadonlySet<string> = new Set()
 
-/** Collects candidate leaves for incremental install (touched + dirty-PTY + provisionally retained leaves, or all bound leaves when `dirtyPtyIds` is null). */
+/** Adds a leaf the delta left untouched in its composed form; false when the composer no longer has it. */
+function addComposedLeaf(
+  candidateLeaves: Map<string, RuntimeSyncedLeaf>,
+  leafKey: string,
+  graphDelta: ComposedGraphDelta,
+  removedLeafKeySet: ReadonlySet<string>
+): boolean {
+  if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
+    return true
+  }
+  const composed = graphDelta.getComposedLeaf(leafKey)
+  if (!composed) {
+    return false
+  }
+  candidateLeaves.set(leafKey, composed)
+  return true
+}
+
+/** Collects candidate leaves for incremental install (touched + dirty-PTY + provisionally retained leaves, or all bound leaves when `dirtyPtyIds` is null). Null when a needed leaf is not composed. */
 export function collectIncrementalCandidateLeaves(
   graphDelta: ComposedGraphDelta,
   leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]>,
@@ -29,47 +47,26 @@ export function collectIncrementalCandidateLeaves(
       }
     }
     for (const group of leavesByPtyId.values()) {
-      for (const existingLeaf of group) {
-        const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
-        if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
-          continue
-        }
-        const composed = graphDelta.getComposedLeaf(leafKey)
-        if (!composed) {
+      for (const { tabId, leafId } of group) {
+        const leafKey = getLeafKey(tabId, leafId)
+        if (!addComposedLeaf(candidateLeaves, leafKey, graphDelta, removedLeafKeySet)) {
           return null
         }
-        candidateLeaves.set(leafKey, composed)
       }
     }
     return candidateLeaves
   }
   for (const ptyId of dirtyPtyIds) {
-    const group = leavesByPtyId.get(ptyId)
-    if (!group) {
-      continue
-    }
-    for (const existingLeaf of group) {
-      const leafKey = getLeafKey(existingLeaf.tabId, existingLeaf.leafId)
-      if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
-        continue
-      }
-      const composed = graphDelta.getComposedLeaf(leafKey)
-      if (!composed) {
+    for (const { tabId, leafId } of leavesByPtyId.get(ptyId) ?? []) {
+      const leafKey = getLeafKey(tabId, leafId)
+      if (!addComposedLeaf(candidateLeaves, leafKey, graphDelta, removedLeafKeySet)) {
         return null
       }
-      candidateLeaves.set(leafKey, composed)
     }
   }
-  if (provisionalRetainedLeafKeys.size > 0) {
-    for (const leafKey of provisionalRetainedLeafKeys) {
-      if (removedLeafKeySet.has(leafKey) || candidateLeaves.has(leafKey)) {
-        continue
-      }
-      const composed = graphDelta.getComposedLeaf(leafKey)
-      if (!composed) {
-        return null
-      }
-      candidateLeaves.set(leafKey, composed)
+  for (const leafKey of provisionalRetainedLeafKeys) {
+    if (!addComposedLeaf(candidateLeaves, leafKey, graphDelta, removedLeafKeySet)) {
+      return null
     }
   }
   return candidateLeaves
