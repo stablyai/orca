@@ -125,14 +125,12 @@ export function markDocumentTouched(node: Element): void {
 /** A box that comes back must not pull the focus from what the user is using now. A document it is in doesn't
  *  count until it is touched: that took the focus because the box was not there yet. */
 export function mayTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
-  const active = document.activeElement
-  const found = closestTrackedDocument(active)
+  const found = closestTrackedDocument(document.activeElement)
   if (found) {
     return found[0].contains(textarea) && !found[1].touched
   }
-  // The tab pressed to come back can hold the focus; a button beside the document was chosen after that.
-  const scope = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
-  return !typingFocusTarget() && !scope?.contains(active)
+  // The tab or view button pressed to come back can hold the focus.
+  return !typingFocusTarget()
 }
 
 /** A saved note can also come back by scrolling, so outside its document only its own tab gives the focus up. */
