@@ -30,7 +30,8 @@ export function useActiveTabWorkspace(worktreeId: string, groupId: string): stri
   // A background window retains a selected tab. Use main's window signal so a focused
   // browser guest still counts, while a hidden or minimized window drops its context.
   const foreground = useWindowActive(enabled)
-  const panelFocused = useFloatingPanelFocused(foreground)
+  const panelOpen = useAppStoreKeyWhen(foreground, 'floatingWorkspacePanelOpen', Boolean, false)
+  const panelFocused = useFloatingPanelFocused(panelOpen)
   const floating = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   const t = useTranslate()
   // The panel owns focus independently of the underlying view and its active worktree.
