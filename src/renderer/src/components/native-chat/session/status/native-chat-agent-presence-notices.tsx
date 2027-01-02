@@ -159,8 +159,7 @@ function exitActions(
       ? {
           action: {
             label: t('components.native-chat.toggle.showTerminal', 'Show terminal'),
-            onClick: onShowTerminal,
-            primary: true
+            onClick: onShowTerminal
           }
         }
       : {}
@@ -171,7 +170,6 @@ function exitActions(
     action: {
       label: primary.label,
       onClick: primary.onClick,
-      primary: true,
       disabled: restarting || primary.disabled === true,
       status: (
         <>
