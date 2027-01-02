@@ -234,10 +234,13 @@ export function MobileNativeChatView({
     [onSend, onStructuredSendSettled]
   )
   const sendToHost = structuredActivityUi ? sendStructured : onSend
+  const heldBot = useContext(MobileHeldBotContext)
+  const botHeld = heldBot !== null
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
+    held:
+      member || heldBot === 'moved' || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     send: sendToHost,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -279,7 +282,6 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
-  const botHeld = useContext(MobileHeldBotContext) !== null
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
