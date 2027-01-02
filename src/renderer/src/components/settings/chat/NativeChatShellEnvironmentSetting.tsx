@@ -144,6 +144,7 @@ export function NativeChatShellEnvironmentSetting({
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostArgs = {
     owner: hostScope.target,
+    available: hostScope.available,
     localSettings: settings,
     updateLocalSettings: updateSettings,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
