@@ -28507,9 +28507,9 @@
         "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez."
       },
       "statusTip": {
-        "title": "Regrouper les fils par statut",
+        "title": "Grouper les fils par statut",
         "body": "Voyez d’un coup d’œil ce qui requiert votre attention et ce qui est terminé. Modifiez ce choix à tout moment dans Options des fils.",
-        "accept": "Regrouper par statut"
+        "accept": "Grouper par statut"
       }
     },
     "agentElsewhere": "dans {{workspace}}"
