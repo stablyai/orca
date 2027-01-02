@@ -2982,7 +2982,14 @@
       "modeOff": "Выкл.",
       "modeOffDescription": "Фоновые проверки отключены. Проверить обновления можно вручную в любой момент.",
       "teamDisabled": "Отключено вашей командой",
-      "teamRequired": "Обязательно по правилам вашей команды"
+      "teamRequired": "Обязательно по правилам вашей команды",
+      "autoRestartWhenIdleTitle": "Перезапускать автоматически при простое",
+      "autoRestartWhenIdleDescription": "Перезапускает приложение после загрузки обновления, если ничего не будет прервано. Если есть активная работа, повторит попытку позже.",
+      "autoRestartUnavailableProgramFiles": "Недоступно для установок Windows в Program Files, так как установка обновлений требует прав администратора.",
+      "autoRestartUnavailableLinuxPackage": "Недоступно для этого пакета Linux, так как Orca не может устанавливать обновления автоматически.",
+      "keywordRestart": "перезапуск",
+      "keywordIdle": "простой",
+      "keywordUnattended": "автономный"
     },
     "cloudConsole": {
       "manageInBrowser": "Управлять в браузере",

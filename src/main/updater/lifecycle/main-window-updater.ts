@@ -5,7 +5,10 @@ import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
-import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import {
+  resolveAutomaticUpdateMode,
+  resolveAutoRestartAfterUpdateWhenIdle
+} from '#shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
@@ -149,6 +152,8 @@ function buildUpdaterSetupOptions(
       normalizeUpdateDelayDays(nativeSettings.getSettings().updateDelayDays),
     getAutomaticUpdateMode: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()),
     getAutomaticUpdates: () => resolveAutomaticUpdateMode(nativeSettings.getSettings()) === 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () =>
+      resolveAutoRestartAfterUpdateWhenIdle(nativeSettings.getSettings()),
     areAutomaticUpdatesKnown: options?.areAutomaticUpdatesKnown,
     onBeforeQuitFailure: options?.onBeforeUpdateQuitFailure,
     installMode: options?.updateInstallMode

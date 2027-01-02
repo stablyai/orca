@@ -25,6 +25,13 @@ const RuntimeStatusResult = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() }).passthrough()
 )
 
+export class ElectronSidecarSpawnHeldError extends Error {
+  constructor() {
+    super('Electron browser sidecar launch deferred while an app update is holding the bundle.')
+    this.name = 'ElectronSidecarSpawnHeldError'
+  }
+}
+
 export type LaunchedElectronSidecar = {
   child: ReturnType<typeof spawnProcess>
   metadata: RuntimeMetadata
@@ -124,12 +131,17 @@ export async function launchElectronSidecarRuntime(options: {
     timeoutMs?: number
   ) => Promise<unknown>
   onSpawn: (child: ReturnType<typeof spawnProcess>) => void
+  /** Checked after the last async prep step right before spawning so an install hold stops late launches. */
+  isSpawnHeld?: () => boolean | Promise<boolean>
   signal?: AbortSignal
 }): Promise<LaunchedElectronSidecar> {
-  const { executablePath, profile, request, onSpawn, signal } = options
+  const { executablePath, profile, request, onSpawn, isSpawnHeld, signal } = options
   const userDataPath = profile.path
   const port = await reserveLoopbackPort()
   signal?.throwIfAborted()
+  if (isSpawnHeld && (await isSpawnHeld())) {
+    throw new ElectronSidecarSpawnHeldError()
+  }
   const child = spawnProcess({
     program: executablePath,
     args: [

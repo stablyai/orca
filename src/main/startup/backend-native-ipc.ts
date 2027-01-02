@@ -332,7 +332,11 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   }
   options.registerFirstSettingsSnapshot?.(hydrateKeybindings)
   const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
-    if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
+    if (
+      'automaticUpdateMode' in updates ||
+      'automaticUpdates' in updates ||
+      'autoRestartAfterUpdateWhenIdle' in updates
+    ) {
       applyAutomaticUpdatesSetting()
     }
     const modeChanged =

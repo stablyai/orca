@@ -16,6 +16,7 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
+import { isWindowsProtectedInstallDirectory } from './windows-protected-install-dir'
 
 export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'chatMove' | 'wslMove'>
 export type BackendInstallCheck = {
@@ -40,6 +41,8 @@ export class InstallPreparation {
       teamRules: TeamUpdateRules
       handoff: InstallHandoff
       requiredRestart: RequiredTeamRestart
+      onAutomaticInstallHeld?: (version: string) => void
+      onAutomaticInstallCancelled?: (version: string) => void
     }
   ) {}
 
@@ -83,7 +86,11 @@ export class InstallPreparation {
       return false
     }
     const automatic = trigger === 'automatic'
-    if (automatic && !settings.isAutomaticDownloadAndInstallEnabled()) {
+    if (
+      automatic &&
+      (!settings.isAutoRestartWhenIdleEnabled() ||
+        (process.platform === 'win32' && isWindowsProtectedInstallDirectory(process.execPath)))
+    ) {
       this.cancelAutomaticInstall(version)
       return false
     }
@@ -101,28 +108,48 @@ export class InstallPreparation {
 
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
-    if (!wslHold) {
+    if (wslHold) {
+      recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
+      if (!automatic) {
+        requiredRestart.sendInstallFailure({
+          state: 'error',
+          version,
+          retryAction: 'install',
+          message: wslHold.message
+        })
+        return false
+      }
+    }
+    if (automatic) {
+      this.holdAutomaticInstall(version)
+    } else {
       // Live sessions deliberately hold the restart; a clicked update then waits for Restart to Update.
       status.send(
         { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
         { force: true }
       )
-      return false
     }
-    recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
-    requiredRestart.sendInstallFailure({
-      state: 'error',
-      version,
-      retryAction: 'install',
-      message: wslHold.message
-    })
     return false
+  }
+
+  holdAutomaticInstall(version: string): void {
+    const { settings, status } = this.updater
+    if (!settings.isAutoRestartWhenIdleEnabled()) {
+      status.send({ state: 'downloaded', version }, { force: true })
+      return
+    }
+    status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+    this.updater.onAutomaticInstallHeld?.(version)
   }
 
   cancelAutomaticInstall(version: string): void {
     const { status, handoff } = this.updater
     handoff.reset()
     status.send({ state: 'downloaded', version }, { force: true })
+  }
+
+  resumeAutomaticInstallIfEnabled(version: string): void {
+    this.updater.onAutomaticInstallCancelled?.(version)
   }
 
   async prepareRenderer(version: string): Promise<boolean> {

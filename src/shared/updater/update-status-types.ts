@@ -172,3 +172,9 @@ export type QuitAndInstallAdmission =
 export type InstallReadiness =
   | { ok: true }
   | { ok: false; reason: InstallRefusalReason | 'wsl-move-hold' }
+
+type AutoRestartAfterUpdateUnavailableReason = 'windows-program-files' | 'unsupported-linux-package'
+
+export type AutoRestartAfterUpdateAvailability =
+  | { supported: true }
+  | { supported: false; reason: AutoRestartAfterUpdateUnavailableReason }

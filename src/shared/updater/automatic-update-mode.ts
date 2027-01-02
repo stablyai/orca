@@ -20,6 +20,8 @@ export type UpdateGlobalSettings = {
   updateDelayDays?: number
   automaticUpdateMode?: AutomaticUpdateMode
   automaticUpdates?: boolean
+  /** Opt-in: restart automatically after an update downloads when nothing would be interrupted. */
+  autoRestartAfterUpdateWhenIdle?: boolean
   /** Whether Orca checks for updates to installed agent CLIs; absent/true enables checks. */
   checkAgentCliUpdates?: boolean
   agentCliUpdateMode?: AgentCliUpdateMode
@@ -73,4 +75,12 @@ export function automaticUpdateSettingsForMode(mode: AutomaticUpdateMode): {
     automaticUpdateMode: mode,
     automaticUpdates: mode === 'auto'
   }
+}
+
+export function resolveAutoRestartAfterUpdateWhenIdle(
+  settings?: {
+    autoRestartAfterUpdateWhenIdle?: unknown
+  } | null
+): boolean {
+  return settings?.autoRestartAfterUpdateWhenIdle === true
 }

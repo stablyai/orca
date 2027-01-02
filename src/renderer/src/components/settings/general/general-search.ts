@@ -12,6 +12,7 @@ import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general
 import { getGeneralSupportSearchEntries } from './general-support-search'
 import {
   getAutomaticUpdatesSearchEntry,
+  getAutoRestartAfterUpdateSearchEntry,
   getCheckForUpdatesSearchEntry,
   getRemoteServerUpdatesSearchEntry,
   getServerAutomaticUpdatesSearchEntry,
@@ -187,6 +188,7 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
 
 type GeneralUpdateSearchOptions = {
   includeAppUpdates?: boolean
+  includeAutoRestartAfterUpdate?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
   /** The Updates heading and its Star action; false when the group has no row to show. */
@@ -199,6 +201,8 @@ export function getGeneralUpdateSearchEntries(
   options: GeneralUpdateSearchOptions = {}
 ): SettingsSearchEntry[] {
   const includeAppUpdates = options.includeAppUpdates ?? !isWebClientLocation()
+  const includeAutoRestartAfterUpdate =
+    includeAppUpdates && (options.includeAutoRestartAfterUpdate ?? true)
   const includeUpdateDelay = includeAppUpdates && (options.includeUpdateDelay ?? true)
   const includeRemoteServerUpdates = options.includeRemoteServerUpdates === true
   return [
@@ -207,6 +211,7 @@ export function getGeneralUpdateSearchEntries(
       : options.selfUpdatingServerLabel !== undefined
         ? [getServerAutomaticUpdatesSearchEntry(options.selfUpdatingServerLabel)]
         : []),
+    ...(includeAutoRestartAfterUpdate ? [getAutoRestartAfterUpdateSearchEntry()] : []),
     ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
     ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
   ]

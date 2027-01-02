@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -21,6 +22,7 @@ import {
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import {
   MAX_COORDINATION_JSON_BYTES,
+  openServeBundlePark,
   readMacBundleIdentitySync,
   resolveRealMacAppBundleSync
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-park'
@@ -30,7 +32,8 @@ import {
   commitServeSupervisorParkOnQuit,
   parkServeSupervisorsForInstall,
   pendingServeSupervisorQuitCommit,
-  releaseServeSupervisorPark
+  releaseServeSupervisorPark,
+  ServeSupervisorParkCommitRefusedError
 } from '../lifecycle/serve-supervisor-install-park'
 import {
   decideMacUpdateReopenGuard,
@@ -245,6 +248,170 @@ describe('decideMacUpdateReopenGuard', () => {
     await releaseServeSupervisorPark()
     expect(decide()).toBe('continue')
     expect(readFileSync(fixture.parkPath, 'utf8')).not.toContain('userDataDir')
+  })
+
+  it('refuses automatic installs without writing park.json when a registered serve supervisor is live, while manual installs still park it', async () => {
+    rmSync(fixture.parkPath, { force: true })
+    let now = fixture.baseNow
+    const advanceClock = async (ms: number): Promise<void> => {
+      now += ms
+    }
+    const childPid = 999_001
+    const servePark = openServeBundlePark({
+      executable: fixture.execPath,
+      label: 'com.stablyai.orca.serve',
+      platform: 'darwin',
+      userDataRoot: fixture.macUserDataRoot,
+      now: () => now
+    })
+    expect(servePark).not.toBeNull()
+    servePark!.heartbeat(childPid)
+    try {
+      // Automatic install with a registered Electron serve blocker holds before writing park.json.
+      const refusedWithBlocker = await parkServeSupervisorsForInstall(
+        fixture.execPath,
+        [childPid],
+        {
+          macUserDataRoot: fixture.macUserDataRoot,
+          listBlockers: async () => [childPid],
+          allowParkSupervisors: false,
+          now: () => now,
+          sleep: advanceClock,
+          ackWaitMs: 10
+        }
+      )
+      expect(refusedWithBlocker).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(existsSync(fixture.parkPath)).toBe(false)
+      expect(servePark!.pendingPark()).toBeNull()
+      expect(servePark!.holds()).toBe(false)
+
+      // Automatic install with no NSRunningApplication blockers still holds for a live registered supervisor (e.g. orcad).
+      const refusedWithoutBlockers = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => [],
+        allowParkSupervisors: false,
+        now: () => now,
+        sleep: advanceClock,
+        ackWaitMs: 10
+      })
+      expect(refusedWithoutBlockers).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(existsSync(fixture.parkPath)).toBe(false)
+      expect(servePark!.holds()).toBe(false)
+
+      // Manual install still parks the live registered supervisor as before.
+      let remainingBlockers = [childPid]
+      const manualParked = await parkServeSupervisorsForInstall(fixture.execPath, [childPid], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => remainingBlockers,
+        allowParkSupervisors: true,
+        now: () => now,
+        sleep: async (ms) => {
+          now += ms
+          const pending = servePark!.pendingPark()
+          if (pending) {
+            servePark!.ack(pending.attemptId)
+            remainingBlockers = []
+          }
+        },
+        ackWaitMs: 5_000
+      })
+      expect(manualParked).toEqual({ kind: 'parked' })
+      expect(existsSync(fixture.parkPath)).toBe(true)
+      await releaseServeSupervisorPark()
+      rmSync(fixture.parkPath, { force: true })
+
+      // Once the supervisor unregisters, automatic installs proceed cleanly.
+      servePark!.unregister()
+      const automaticAfterStop = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => [],
+        allowParkSupervisors: false,
+        now: () => now
+      })
+      expect(automaticAfterStop).toEqual({ kind: 'parked' })
+      // While the automatic block-new-only park is active, new launches are held without stopping existing children.
+      expect(servePark!.holds()).toBe(true)
+      expect(servePark!.stopsRunningChild?.()).toBe(false)
+      // Once committed for the native install, blockNewOnly clears so late-started helpers are stopped.
+      await commitServeSupervisorPark(
+        async () => [],
+        () => now,
+        { sourceVersion: '1.0.0', targetVersion: '1.1.0' }
+      )
+      const committedOnDisk: unknown = JSON.parse(readFileSync(fixture.parkPath, 'utf8'))
+      expect(committedOnDisk).toMatchObject({ phase: 'commit' })
+      expect(committedOnDisk).not.toHaveProperty('blockNewOnly')
+      expect(servePark!.holds()).toBe(true)
+      expect(servePark!.stopsRunningChild?.()).toBe(true)
+      await releaseServeSupervisorPark()
+      rmSync(fixture.parkPath, { force: true })
+
+      // commitServeSupervisorPark throws typed ServeSupervisorParkCommitRefusedError on probe failure, late blockers, or expiry.
+      for (const scenario of [
+        {
+          list: async () => {
+            throw new Error('osascript timeout')
+          },
+          commitAt: now,
+          reason: 'probe_failed',
+          pids: []
+        },
+        {
+          list: async () => [7777],
+          commitAt: now,
+          reason: 'running_instances',
+          pids: [7777]
+        },
+        {
+          list: async () => [],
+          commitAt: now + 2 * 60_000,
+          reason: 'expired',
+          pids: []
+        }
+      ]) {
+        await parkServeSupervisorsForInstall(fixture.execPath, [], {
+          macUserDataRoot: fixture.macUserDataRoot,
+          listBlockers: async () => [],
+          allowParkSupervisors: false,
+          now: () => now
+        })
+        const caught = await commitServeSupervisorPark(
+          scenario.list,
+          () => scenario.commitAt
+        ).catch((error: unknown) => error)
+        expect(caught).toBeInstanceOf(ServeSupervisorParkCommitRefusedError)
+        expect(caught).toMatchObject({
+          reason: scenario.reason,
+          pids: scenario.pids
+        })
+        expect(servePark!.holds()).toBe(false)
+        rmSync(fixture.parkPath, { force: true })
+      }
+
+      // Race: a supervisor registers between the initial registration snapshot and writing park.json.
+      let nowCalls = 0
+      let sawStopsRunningChildWhileParked: boolean | null = null
+      const racedResult = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => {
+          sawStopsRunningChildWhileParked = servePark!.stopsRunningChild?.() ?? servePark!.holds()
+          return []
+        },
+        allowParkSupervisors: false,
+        now: () => {
+          nowCalls += 1
+          if (nowCalls === 2) {
+            servePark!.heartbeat(childPid)
+          }
+          return now
+        }
+      })
+      expect(sawStopsRunningChildWhileParked).toBe(false)
+      expect(racedResult).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(servePark!.holds()).toBe(false)
+    } finally {
+      servePark!.unregister()
+    }
   })
 
   it('refreshes committedAt when deferred macOS staging finishes after 95s before quit', async () => {

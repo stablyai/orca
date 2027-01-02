@@ -14,6 +14,7 @@ import type { ExternalChromiumLaunch } from './chromium/external-chromium-browse
 import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
 import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
+import { ElectronSidecarSpawnHeldError } from './electron/electron-sidecar-launch'
 import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
 import {
   openWindowsBrowserInstallPark,
@@ -195,14 +196,19 @@ async function startElectronServeProvider(
       label: ORCAD_BROWSER_PARK_LABEL,
       env: environment
     })
+  const isSpawnHeld = park ? () => park.holds() : undefined
   // Launching the app while an installer replaces it fails or aborts the install; the watcher starts it once the hold ends.
-  const parked = park ? await park.holds() : false
+  let parked = isSpawnHeld ? await isSpawnHeld() : false
   signal?.throwIfAborted()
   if (!parked) {
     try {
-      await processHandle.start(signal)
+      await processHandle.start(signal, { isSpawnHeld })
     } catch (error) {
-      return cleanupFailedProvider(processHandle, error)
+      if (error instanceof ElectronSidecarSpawnHeldError) {
+        parked = true
+      } else {
+        return cleanupFailedProvider(processHandle, error)
+      }
     }
   }
   const helper = {
@@ -210,7 +216,7 @@ async function startElectronServeProvider(
     stop: () => processHandle.stop(),
     start: async (restartSignal: AbortSignal) => {
       try {
-        await processHandle.start(restartSignal)
+        await processHandle.start(restartSignal, { isSpawnHeld })
         setRuntimeBrowserUnavailableCause(null)
       } catch (error) {
         await processHandle.stop()

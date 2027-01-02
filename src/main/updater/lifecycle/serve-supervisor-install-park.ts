@@ -29,6 +29,8 @@ export type ServeInstallParkResult =
 type ParkDeps = {
   macUserDataRoot: string
   listBlockers: () => Promise<number[]>
+  /** Automatic idle restarts hold instead of stopping registered serve supervisors. */
+  allowParkSupervisors?: boolean
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   ackWaitMs?: number
@@ -98,6 +100,7 @@ export async function parkServeSupervisorsForInstall(
 ): Promise<ServeInstallParkResult> {
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
+  const allowParkSupervisors = deps.allowParkSupervisors ?? true
   const appBundle = macAppBundleOf(executable)
   if (!appBundle) {
     // Supervisors never register outside an .app, so there is nothing to park.
@@ -112,8 +115,9 @@ export async function parkServeSupervisorsForInstall(
     return { kind: 'refused', reason: 'unregistered', pids: blockers }
   }
   const dir = bundleCoordinationDir(bundle, deps.macUserDataRoot)
+  const registrations = await liveRegistrations(dir, now())
   const byChild = new Map<number, ServeSupervisorRegistration>()
-  for (const registration of await liveRegistrations(dir, now())) {
+  for (const registration of registrations) {
     if (registration.childPid !== null) {
       byChild.set(registration.childPid, registration)
     }
@@ -121,6 +125,12 @@ export async function parkServeSupervisorsForInstall(
   const unregistered = blockers.filter((pid) => !byChild.has(pid))
   if (unregistered.length > 0) {
     return { kind: 'refused', reason: 'unregistered', pids: unregistered }
+  }
+  if (!allowParkSupervisors && (blockers.length > 0 || registrations.length > 0)) {
+    const supervisorBlockers = [
+      ...new Set([...blockers, ...registrations.map((entry) => entry.childPid ?? entry.pid)])
+    ]
+    return { kind: 'refused', reason: 'busy', pids: supervisorBlockers }
   }
   const existing = parseServeParkRecord(await readJson(parkRecordPath(dir)))
   if (
@@ -143,10 +153,40 @@ export async function parkServeSupervisorsForInstall(
     parkDeadlineAt: createdAt + SERVE_PARK_DEADLINE_MS,
     commitDeadlineAt: null,
     bundleBefore: await readBundleIdentity(bundle),
-    supervisorPids
+    supervisorPids,
+    ...(!allowParkSupervisors ? { blockNewOnly: true } : {})
   }
   await writeRecordDurably(dir, record)
   activePark = { dir, record }
+
+  // Store-load barrier for automatic idle restarts: park.json is now durable on disk (blocking new launches),
+  // so rechecking registrations and blockers catches any supervisor/child that started before the write.
+  if (!allowParkSupervisors) {
+    const postWriteRegistrations = await liveRegistrations(dir, now())
+    const postWriteBlockers = await deps.listBlockers().catch(() => null)
+    if (
+      postWriteRegistrations.length > 0 ||
+      postWriteBlockers === null ||
+      postWriteBlockers.length > 0
+    ) {
+      await releaseServeSupervisorPark()
+      const racingPids = [
+        ...new Set([
+          ...(postWriteBlockers ?? []),
+          ...postWriteRegistrations.map((entry) => entry.childPid ?? entry.pid)
+        ])
+      ]
+      return {
+        kind: 'refused',
+        reason:
+          postWriteRegistrations.length === 0 && (postWriteBlockers?.length ?? 0) > 0
+            ? 'unregistered'
+            : 'busy',
+        pids: racingPids.length > 0 ? racingPids : [process.pid]
+      }
+    }
+    return { kind: 'parked' }
+  }
 
   const deadline = createdAt + (deps.ackWaitMs ?? SERVE_PARK_ACK_WAIT_MS)
   let missing = supervisorPids
@@ -179,6 +219,20 @@ export async function parkServeSupervisorsForInstall(
 /** Margin so a supervisor polling at the park deadline cannot resume while commit is written. */
 const COMMIT_DEADLINE_MARGIN_MS = 5_000
 
+type ServeSupervisorParkCommitRefusalReason = 'probe_failed' | 'running_instances' | 'expired'
+
+/** Commit refused before native install because the final blocker check failed, found a late blocker, or expired. */
+export class ServeSupervisorParkCommitRefusedError extends Error {
+  constructor(
+    readonly reason: ServeSupervisorParkCommitRefusalReason,
+    message: string,
+    readonly pids: readonly number[] = []
+  ) {
+    super(message)
+    this.name = 'ServeSupervisorParkCommitRefusedError'
+  }
+}
+
 export type DesktopRestartCommitMetadata = {
   sourceVersion: string
   targetVersion: string
@@ -198,16 +252,25 @@ export async function commitServeSupervisorPark(
   const blockers = await listBlockers().catch(() => null)
   if (blockers === null || blockers.length > 0) {
     await releaseServeSupervisorPark()
-    throw new Error('An Orca server started again before the install began.')
+    throw new ServeSupervisorParkCommitRefusedError(
+      blockers === null ? 'probe_failed' : 'running_instances',
+      'An Orca server started again before the install began.',
+      blockers ?? []
+    )
   }
   const nowMs = now()
   if (nowMs + COMMIT_DEADLINE_MARGIN_MS >= activePark.record.parkDeadlineAt) {
     // Expired holds may have restarted servers that block ShipIt; abort installation.
     await releaseServeSupervisorPark()
-    throw new Error('Paused Orca serve services resumed before the install began.')
+    throw new ServeSupervisorParkCommitRefusedError(
+      'expired',
+      'Paused Orca serve services resumed before the install began.'
+    )
   }
+  // Commit only runs after verifying zero blockers; drop blockNewOnly so late-started helpers are stopped.
+  const { blockNewOnly: _blockNewOnly, ...parkRecord } = activePark.record
   const record: ServeParkRecord = {
-    ...activePark.record,
+    ...parkRecord,
     phase: 'commit',
     commitDeadlineAt: nowMs + SERVE_COMMIT_DEADLINE_MS,
     ...(desktopRestart
@@ -313,6 +376,7 @@ export async function releaseServeSupervisorPark(): Promise<void> {
   }
   await pendingWrite
   const {
+    blockNewOnly: _blockNewOnly,
     committedAt: _committedAt,
     desktopRestart: _desktopRestart,
     sourceVersion: _sourceVersion,

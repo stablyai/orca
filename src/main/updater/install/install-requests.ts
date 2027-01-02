@@ -38,7 +38,8 @@ export class InstallRequests {
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       quitTimeInstall: Pick<QuitTimeInstall, 'isMacStagingDeferred'>
       requiredRestart: Pick<RequiredTeamRestart, 'recordAttempt'>
-      installer: Pick<UpdateInstaller, 'run'>
+      installer: Pick<UpdateInstaller, 'run' | 'promoteInFlightAutomatic'>
+      onNonAutomaticRequest?: () => void
     }
   ) {}
 
@@ -51,8 +52,14 @@ export class InstallRequests {
     if (feed.isSelectingBuild || (isLocalWindowInstall(trigger) && chatMoveInstallHeld())) {
       return { accepted: false, reason: 'busy' }
     }
+    if (trigger !== 'automatic') {
+      this.updater.onNonAutomaticRequest?.()
+    }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
+      if (trigger !== 'automatic') {
+        this.updater.installer.promoteInFlightAutomatic(trigger, isCurrentTeamRestart)
+      }
       if (isLocalWindowInstall(trigger)) {
         dropWaitingMacQuit()
       }
@@ -88,7 +95,7 @@ export class InstallRequests {
     if (process.platform === 'darwin') {
       setMacInstallPreflightInProgress(true)
     }
-    handoff.request(() => void this.install(trigger, isCurrentTeamRestart))
+    handoff.request(() => void this.install(trigger, isCurrentTeamRestart), trigger)
     return { accepted: true }
   }
 

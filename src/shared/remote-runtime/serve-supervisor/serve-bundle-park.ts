@@ -39,8 +39,10 @@ export type ServeBundlePark = {
   /** A park the installer is asking for now, or null. */
   pendingPark: () => { attemptId: string } | null
   ack: (attemptId: string) => void
-  /** True while the shared record says this bundle must stay stopped. */
+  /** True while the shared record says this bundle must not launch new children. */
   holds: () => boolean
+  /** True while the shared record requires stopping an already-running child. */
+  stopsRunningChild?: () => boolean
 }
 
 function writeJsonAtomic(path: string, value: unknown): void {
@@ -156,6 +158,19 @@ export function openServeBundlePark(input: {
     input.userDataRoot ?? macCoordinationRoot(homedir())
   )
   const registrationPath = join(supervisorsDir(dir), `${process.pid}.json`)
+  const evaluateHold = (requireStopRunning: boolean): boolean => {
+    const record = readServeParkRecordSync(dir)
+    if (requireStopRunning && record?.phase === 'park' && record.blockNewOnly === true) {
+      return false
+    }
+    return (
+      decideServeParkHold(record, {
+        now: now(),
+        installerAlive: record ? isProcessAlive(record.installerPid) : false,
+        bundleNow: readMacBundleIdentitySync(realBundle)
+      }) === 'hold'
+    )
+  }
   return {
     heartbeat: (childPid) => {
       const registration: ServeSupervisorRegistration = {
@@ -181,6 +196,7 @@ export function openServeBundlePark(input: {
     pendingPark: () => {
       const record = readServeParkRecordSync(dir)
       return record?.phase === 'park' &&
+        record.blockNewOnly !== true &&
         record.supervisorPids.includes(process.pid) &&
         decideServeParkHold(record, {
           now: now(),
@@ -200,15 +216,7 @@ export function openServeBundlePark(input: {
         // No ack means the installer gives up and the park ends; never a stuck service.
       }
     },
-    holds: () => {
-      const record = readServeParkRecordSync(dir)
-      return (
-        decideServeParkHold(record, {
-          now: now(),
-          installerAlive: record ? isProcessAlive(record.installerPid) : false,
-          bundleNow: readMacBundleIdentitySync(realBundle)
-        }) === 'hold'
-      )
-    }
+    holds: () => evaluateHold(false),
+    stopsRunningChild: () => evaluateHold(true)
   }
 }

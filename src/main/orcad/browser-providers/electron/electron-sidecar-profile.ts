@@ -48,13 +48,13 @@ async function createTemporaryElectronSidecarProfile(
 export async function launchOnElectronSidecarProfile(
   orcadUserDataPath: string,
   launch: (profile: ElectronSidecarProfile) => Promise<void>,
-  readyForRetry: () => Promise<boolean>
+  readyForRetry: (error: unknown) => Promise<boolean>
 ): Promise<void> {
   const profile = await prepareElectronSidecarProfile(orcadUserDataPath)
   try {
     await launch(profile)
   } catch (error) {
-    if (!profile.persistent || !(await readyForRetry())) {
+    if (!profile.persistent || !(await readyForRetry(error))) {
       throw error
     }
     // A saved profile this app can't open (a newer build's state, damage) must not cost the host its browser.

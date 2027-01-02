@@ -6,6 +6,7 @@ import { UpdateCheckResults } from './checks/update-check-results'
 import { UpdateCheckRun } from './checks/update-check-run'
 import { UpdateCheckSchedule } from './checks/update-check-schedule'
 import { UpdateChecks } from './checks/update-checks'
+import { AutomaticIdleRestart } from './install/automatic-idle-restart'
 import { InstallHandoff } from './install/install-handoff'
 import { InstallPreparation } from './install/install-preparation'
 import { InstallRequests } from './install/install-requests'
@@ -93,7 +94,8 @@ export function createUpdaterCollaborators() {
     chosenBuilds,
     nudges,
     handoff,
-    macStaging
+    macStaging,
+    onDownloadedBackgroundCheck: () => automaticIdleRestart.retryIfHeld()
   })
   const monitors = new UpdateCheckMonitors({
     settings,
@@ -121,7 +123,9 @@ export function createUpdaterCollaborators() {
     status,
     teamRules,
     handoff,
-    requiredRestart
+    requiredRestart,
+    onAutomaticInstallHeld: (version) => automaticIdleRestart.onHeld(version),
+    onAutomaticInstallCancelled: (version) => automaticIdleRestart.onCancelled(version)
   })
   const installer = new UpdateInstaller({
     settings,
@@ -144,7 +148,18 @@ export function createUpdaterCollaborators() {
     preparation,
     quitTimeInstall,
     requiredRestart,
-    installer
+    installer,
+    onNonAutomaticRequest: () => automaticIdleRestart.yieldToNonAutomaticRequest()
+  })
+  const automaticIdleRestart = new AutomaticIdleRestart({
+    settings,
+    feed,
+    available,
+    status,
+    teamRules,
+    quitTimeInstall,
+    handoff,
+    requestInstall: (isCurrent) => installs.request('automatic', isCurrent)
   })
   const downloads = new UpdateDownloads({
     settings,
@@ -160,6 +175,7 @@ export function createUpdaterCollaborators() {
     handoff,
     preparation,
     installs,
+    automaticIdleRestart,
     recheck: (options) => checks.checkFromMenu(options)
   })
 
@@ -184,6 +200,7 @@ export function createUpdaterCollaborators() {
     preparation,
     installer,
     installs,
+    automaticIdleRestart,
     downloads
   }
 }

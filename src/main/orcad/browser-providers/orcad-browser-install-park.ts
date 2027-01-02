@@ -159,7 +159,7 @@ export function watchOrcadBrowserInstallPark(
       restartDelayMs = RESTART_RETRY_MIN_MS
       stopPollingIfEventDriven()
     } catch (error) {
-      if (controller.signal.aborted) {
+      if (controller.signal.aborted || (await park.holds())) {
         return
       }
       restartAt = now() + restartDelayMs
@@ -192,8 +192,9 @@ export function watchOrcadBrowserInstallPark(
     }
     const pending = park.pendingPark()
     const attemptId = pending && !acked.has(pending.attemptId) ? pending.attemptId : null
-    // Unacknowledged committed installs still require the helper to stop.
-    if (attemptId !== null || (!parked && (await park.holds()))) {
+    // Unacknowledged committed installs still require the helper to stop; block-new-only parks do not.
+    const shouldStopRunning = park.stopsRunningChild ? park.stopsRunningChild() : await park.holds()
+    if (attemptId !== null || (!parked && shouldStopRunning)) {
       if (closed) {
         return
       }

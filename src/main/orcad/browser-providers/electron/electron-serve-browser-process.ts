@@ -14,7 +14,10 @@ import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bu
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
 import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
-import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
+import {
+  ElectronSidecarSpawnHeldError,
+  launchElectronSidecarRuntime
+} from './electron-sidecar-launch'
 import {
   launchOnElectronSidecarProfile,
   stopAnsweringElectronSidecar,
@@ -73,19 +76,32 @@ export class ElectronServeBrowserProcess {
     private readonly orcadUserDataPath: string
   ) {}
 
-  async start(signal?: AbortSignal): Promise<void> {
+  async start(
+    signal?: AbortSignal,
+    options?: { isSpawnHeld?: () => boolean | Promise<boolean> }
+  ): Promise<void> {
     this.sidecarCapabilities = []
     this.defaultProfileCache.reset()
     signal?.throwIfAborted()
     await launchOnElectronSidecarProfile(
       this.orcadUserDataPath,
-      (profile) => this.launch(profile, signal),
-      // Retry only an app that exited on its own, after this attempt is cleaned up.
-      async () => (this.pid() === null && !signal?.aborted ? this.stop().then(() => true) : false)
+      (profile) => this.launch(profile, signal, options?.isSpawnHeld),
+      // Retry only an app that exited on its own, after this attempt is cleaned up; never treat a held launch as profile damage.
+      async (error) =>
+        !(error instanceof ElectronSidecarSpawnHeldError) &&
+        this.pid() === null &&
+        !signal?.aborted &&
+        !(await options?.isSpawnHeld?.())
+          ? this.stop().then(() => true)
+          : false
     )
   }
 
-  private async launch(profile: ElectronSidecarProfile, signal?: AbortSignal): Promise<void> {
+  private async launch(
+    profile: ElectronSidecarProfile,
+    signal?: AbortSignal,
+    isSpawnHeld?: () => boolean | Promise<boolean>
+  ): Promise<void> {
     this.sidecarProfile = profile
     const launched = await launchElectronSidecarRuntime({
       executablePath: this.executablePath,
@@ -94,6 +110,7 @@ export class ElectronServeBrowserProcess {
       onSpawn: (child) => {
         this.child = child
       },
+      isSpawnHeld,
       signal
     })
     this.sidecarCapabilities = launched.capabilities

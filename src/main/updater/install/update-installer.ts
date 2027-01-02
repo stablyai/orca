@@ -10,7 +10,8 @@ import {
 } from '../lifecycle/install-failure-message'
 import {
   commitServeSupervisorPark,
-  refreshDesktopRestartCommit
+  refreshDesktopRestartCommit,
+  ServeSupervisorParkCommitRefusedError
 } from '../lifecycle/serve-supervisor-install-park'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
@@ -45,6 +46,11 @@ function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcome[
 /** Runs one admitted restart into the native installer, and rolls it back if that fails. */
 export class UpdateInstaller {
   private activeTrigger: AppUpdateOutcome['trigger'] = 'manual'
+  private activeRun: {
+    trigger: UpdateInstallTrigger
+    isCurrent?: () => boolean
+    needsTeamAttemptRecord?: boolean
+  } | null = null
 
   constructor(
     private readonly updater: {
@@ -58,6 +64,27 @@ export class UpdateInstaller {
       requiredRestart: RequiredTeamRestart
     }
   ) {}
+
+  /** Promotes an in-flight automatic idle attempt so a user/team request arriving mid-preflight is not lost. */
+  promoteInFlightAutomatic(
+    trigger: Exclude<UpdateInstallTrigger, 'automatic'>,
+    isCurrent?: () => boolean
+  ): boolean {
+    if (
+      !this.activeRun ||
+      this.activeRun.trigger !== 'automatic' ||
+      this.updater.handoff.isNativeInvoked
+    ) {
+      return false
+    }
+    this.activeRun.trigger = trigger
+    this.activeRun.isCurrent = isCurrent
+    if (trigger === 'team-policy') {
+      this.activeRun.needsTeamAttemptRecord = true
+    }
+    this.activeTrigger = installOutcomeTrigger(trigger)
+    return true
+  }
 
   async run(trigger: UpdateInstallTrigger, isCurrentTeamRestart?: () => boolean): Promise<void> {
     const {
@@ -78,14 +105,22 @@ export class UpdateInstaller {
     handoff.clearRequestTimer()
 
     const pendingVersion = status.pendingInstallVersion()
-    this.activeTrigger = installOutcomeTrigger(trigger)
+    const runState: {
+      trigger: UpdateInstallTrigger
+      isCurrent?: () => boolean
+      needsTeamAttemptRecord?: boolean
+    } = { trigger, isCurrent: isCurrentTeamRestart }
+    this.activeTrigger = installOutcomeTrigger(runState.trigger)
     const canProceed = (blockers?: InstallBlockers): boolean => {
-      if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
+      if (runState.isCurrent && !runState.isCurrent()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
+        if (runState.trigger === 'automatic') {
+          preparation.resumeAutomaticInstallIfEnabled(pendingVersion)
+        }
         return false
       }
-      return preparation.canProceed(pendingVersion, trigger, blockers)
+      return preparation.canProceed(pendingVersion, runState.trigger, blockers)
     }
     if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
       this.recordOutcome('deferred', 'serve_unsupervised')
@@ -123,6 +158,7 @@ export class UpdateInstaller {
     }
     check.stop()
     handoff.begin()
+    this.activeRun = runState
     let preparingProfile = false
 
     try {
@@ -137,11 +173,22 @@ export class UpdateInstaller {
         }
         preparingProfile = false
       }
+      if (runState.needsTeamAttemptRecord) {
+        runState.needsTeamAttemptRecord = false
+        const recordSaved = await requiredRestart.recordAttempt(pendingVersion, true)
+        if (!recordSaved || !handoff.isInProgress || !canProceed()) {
+          if (!recordSaved) {
+            handoff.reset()
+            status.notifyWindow('updater:quitAndInstallAborted')
+          }
+          return
+        }
+      }
       status.send(
         { state: 'downloaded', version: pendingVersion, installing: true },
         { force: true }
       )
-      if (!(await preflightMacInstall(this.updater, pendingVersion))) {
+      if (!(await preflightMacInstall(this.updater, pendingVersion, () => runState.trigger))) {
         this.recordOutcome('deferred', 'running_instances')
         return
       }
@@ -153,7 +200,7 @@ export class UpdateInstaller {
         span.setAttribute('updater.macosInstallerReady', macInstallerReady)
         recordUpdaterLifecycle('quit_and_install_started', {
           version: pendingVersion || null,
-          trigger,
+          trigger: runState.trigger,
           macInstallerReady
         })
         span.addEvent('pre_quit_cleanup_start')
@@ -164,13 +211,13 @@ export class UpdateInstaller {
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
         if (
-          !isLocalWindowInstall(trigger) &&
+          !isLocalWindowInstall(runState.trigger) &&
           !(await preparation.prepareRenderer(pendingVersion))
         ) {
           this.recordOutcome('failed', 'prepare_failed')
           return
         }
-        if (trigger === 'after-staging') {
+        if (runState.trigger === 'after-staging') {
           await preparation.renewRenderer()
         }
         if (!canProceed()) {
@@ -194,11 +241,37 @@ export class UpdateInstaller {
                   : undefined
               })()
             : undefined
-        await commitServeSupervisorPark(
-          () => getMacUpdateRunningInstances(),
-          Date.now,
-          desktopRestart
-        )
+        try {
+          await commitServeSupervisorPark(
+            () => getMacUpdateRunningInstances(),
+            Date.now,
+            desktopRestart
+          )
+        } catch (error) {
+          if (
+            error instanceof ServeSupervisorParkCommitRefusedError &&
+            runState.trigger === 'automatic'
+          ) {
+            handoff.reset()
+            status.notifyWindow('updater:quitAndInstallAborted')
+            preparation.holdAutomaticInstall(pendingVersion)
+            recordUpdaterLifecycle(
+              error.reason === 'probe_failed'
+                ? 'macos_running_instances_check_failed'
+                : 'macos_install_blocked_by_running_instances',
+              error.reason === 'probe_failed'
+                ? undefined
+                : {
+                    pids: error.pids.slice(0, 10).join(', '),
+                    count: error.pids.length,
+                    reason: error.reason
+                  }
+            )
+            this.recordOutcome('deferred', 'running_instances')
+            return
+          }
+          throw error
+        }
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
         let blockers: InstallBlockers | undefined
@@ -244,7 +317,7 @@ export class UpdateInstaller {
         installerSessionRelease.freezeWindowListForInstaller()
         // Invoke before destroying PTYs/close guards so synchronous failure leaves the app usable.
         const supervisorOwnsRelaunch = settings.installMode === 'supervised-headless-serve'
-        const silent = !isLocalWindowInstall(trigger) || supervisorOwnsRelaunch
+        const silent = !isLocalWindowInstall(runState.trigger) || supervisorOwnsRelaunch
         runWithLaunchPath(() => feed.autoUpdater().quitAndInstall(silent, !supervisorOwnsRelaunch))
         span.addEvent('native_quit_and_install_invoked')
 
@@ -326,6 +399,10 @@ export class UpdateInstaller {
           ? getPreCommitInstallFailure(error)
           : updaterCodedMessage('restartToInstallFailedMac'))
       })
+    } finally {
+      if (this.activeRun === runState) {
+        this.activeRun = null
+      }
     }
   }
 

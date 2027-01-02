@@ -86,9 +86,19 @@ export class UpdaterSetup {
   }
 
   applyAutomaticUpdatesSetting(options?: { forceImmediate?: boolean }): void {
-    const { settings, status, schedule, results, monitors, downloads, teamRules, requiredRestart } =
-      this.updater
+    const {
+      settings,
+      status,
+      schedule,
+      results,
+      monitors,
+      downloads,
+      teamRules,
+      requiredRestart,
+      automaticIdleRestart
+    } = this.updater
     if (!settings.areBackgroundChecksEnabled()) {
+      automaticIdleRestart.cancel()
       schedule.clear()
       results.cancelBackgroundCheck()
       downloads.revealSuppressedOffer()
@@ -119,12 +129,20 @@ export class UpdaterSetup {
       }
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      automaticIdleRestart.cancel()
       downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {
-      downloads.publishProgress(status.current)
+      if (settings.isAutoRestartWhenIdleEnabled()) {
+        automaticIdleRestart.syncFromSettings()
+      } else {
+        automaticIdleRestart.cancel()
+      }
     } else {
+      if (!settings.isAutoRestartWhenIdleEnabled()) {
+        automaticIdleRestart.cancel()
+      }
       downloads.downloadOfferAutomatically({ recheckMetered: true })
     }
   }

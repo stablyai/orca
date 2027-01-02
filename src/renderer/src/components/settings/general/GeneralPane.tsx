@@ -22,8 +22,13 @@ import {
   getGeneralPreviewTabsSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
-import { isUpdateDelaySettingVisible } from '../updates/updates-search'
+import {
+  isAutoRestartAfterUpdateSettingVisible,
+  isUpdateDelaySettingVisible
+} from '../updates/updates-search'
+import { useUpdaterAppVersion } from '../updates/use-updater-app-version'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getOrcaCloudTeamCapabilities } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
@@ -96,11 +101,20 @@ type GeneralPaneProps = {
 
 export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const query = useAppStoreKey('settingsSearchQuery')
-  const includeUpdateDelay = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
-    isUpdateDelaySettingVisible(
-      props.settings,
-      getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
-    )
+  const teamPolicy = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
+  )
+  const appVersion = useUpdaterAppVersion(
+    !isWebClientLocation() &&
+      teamPolicy?.disableUpdates === true &&
+      teamPolicy.minimumVersion !== undefined
+  )
+  const includeUpdateDelay = isUpdateDelaySettingVisible(props.settings, teamPolicy)
+  const includeAutoRestartAfterUpdate = isAutoRestartAfterUpdateSettingVisible(
+    props.settings,
+    teamPolicy,
+    appVersion
   )
   const updatesGroup = useUpdatesGroupSearchOptions(
     (props.hostScope ?? LOCAL_SETTINGS_HOST_SCOPE).target
@@ -110,6 +124,7 @@ export function GeneralPane(props: GeneralPaneProps): React.JSX.Element {
   const aboutMatches = matchesSettingsSearch(
     query,
     getGeneralUpdatesCardSearchEntries({
+      includeAutoRestartAfterUpdate,
       includeUpdateDelay,
       ...updatesGroup
     })

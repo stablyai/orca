@@ -50,6 +50,7 @@ export class UpdateChecks {
       nudges: Pick<UpdateNudgeCampaign, 'getPendingId' | 'isAwaitingOutcome' | 'setActive'>
       handoff: Pick<InstallHandoff, 'isAdmitted'>
       macStaging: Pick<MacStagingWatch, 'version'>
+      onDownloadedBackgroundCheck?: () => void
     }
   ) {}
 
@@ -78,17 +79,22 @@ export class UpdateChecks {
     const isNewNudgeRequest =
       (requestedNudgeId !== undefined && requestedNudgeId !== null) || nudges.isAwaitingOutcome
     const nudgeId = requestedNudgeId !== undefined ? requestedNudgeId : nudges.getPendingId()
+    const downloadedBlocksCheck =
+      status.current.state === 'downloaded' &&
+      !schedule.isTeamPolicyCheckPending &&
+      !isNewNudgeRequest
     if (
       feed.isSelectingBuild ||
       check.launchPending ||
       status.current.state === 'checking' ||
       macStaging.version !== null ||
       status.current.state === 'downloading' ||
-      (status.current.state === 'downloaded' &&
-        !schedule.isTeamPolicyCheckPending &&
-        !isNewNudgeRequest) ||
+      downloadedBlocksCheck ||
       (isPendingTeamRestart(status.current) && !schedule.isTeamPolicyCheckPending)
     ) {
+      if (downloadedBlocksCheck && !isPendingTeamRestart(status.current)) {
+        this.updater.onDownloadedBackgroundCheck?.()
+      }
       return false
     }
     // An idle pin owns the feed until it becomes disallowed by an active team policy.
