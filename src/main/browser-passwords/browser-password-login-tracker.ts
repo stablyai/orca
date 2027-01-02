@@ -82,6 +82,10 @@ function requiredAction(
   if (previous !== undefined) {
     return null
   }
+  // A different credential edit on the same form invalidates the submission even across formaction.
+  if ('formSignature' in other && other.formSignature === current.formSignature) {
+    return null
+  }
   const action = endpoint(current)
   const competing = endpoint(other)
   return competing && action !== competing ? action : null
@@ -132,41 +136,45 @@ export class BrowserPasswordLoginTracker {
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
     if (hasSecret(capture)) {
-      if (
-        this.attempt &&
-        this.attempt.stage !== 'loaded' &&
-        this.pendingCapture &&
-        (this.pendingCapture.origin !== origin ||
-          this.pendingCapture.capture.formSignature !== capture.formSignature ||
-          endpoint(this.pendingCapture.capture) !== endpoint(capture)) &&
-        (this.pendingCapture.origin !== this.attempt.origin ||
-          this.pendingCapture.capture.formSignature !== this.attempt.capture.formSignature ||
-          webEndpoint(this.pendingCapture.capture.action) !==
-            webEndpoint(this.attempt.capture.action)) &&
-        !isRecordedCompetingForm(this.attempt, this.pendingCapture)
-      ) {
-        // Preserve a competing form's constraint before another form's edit overwrites pendingCapture.
-        const competing = this.pendingCapture
-        this.attempt.requiredAction = requiredAction(
-          this.attempt.capture,
-          competing.capture,
-          this.attempt.requiredAction
-        )
-        this.attempt.competingForm =
-          this.attempt.requiredAction !== null
-            ? {
-                origin: competing.origin,
-                formSignature: competing.capture.formSignature,
-                action: endpoint(competing.capture)
-              }
-            : undefined
-      }
+      this.preservePendingCompetitor(origin, capture)
       this.pendingCapture = { origin, capture }
     } else if (
       this.pendingCapture?.origin === origin &&
       this.pendingCapture.capture.formSignature === capture.formSignature
     ) {
       this.pendingCapture = null
+    }
+  }
+
+  private preservePendingCompetitor(origin: string, capture: BrowserPasswordGuestCapture): void {
+    if (
+      this.attempt &&
+      this.attempt.stage !== 'loaded' &&
+      this.pendingCapture &&
+      (this.pendingCapture.origin !== origin ||
+        this.pendingCapture.capture.formSignature !== capture.formSignature ||
+        webEndpoint(this.pendingCapture.capture.action) !== webEndpoint(capture.action)) &&
+      (this.pendingCapture.origin !== this.attempt.origin ||
+        this.pendingCapture.capture.formSignature !== this.attempt.capture.formSignature ||
+        webEndpoint(this.pendingCapture.capture.action) !==
+          webEndpoint(this.attempt.capture.action)) &&
+      !isRecordedCompetingForm(this.attempt, this.pendingCapture)
+    ) {
+      // Preserve a competing form's constraint before another form's edit or submit replaces pendingCapture.
+      const competing = this.pendingCapture
+      this.attempt.requiredAction = requiredAction(
+        this.attempt.capture,
+        competing.capture,
+        this.attempt.requiredAction
+      )
+      this.attempt.competingForm =
+        this.attempt.requiredAction !== null
+          ? {
+              origin: competing.origin,
+              formSignature: competing.capture.formSignature,
+              action: endpoint(competing.capture)
+            }
+          : undefined
     }
   }
 
@@ -260,13 +268,24 @@ export class BrowserPasswordLoginTracker {
       }
       return
     }
+    this.preservePendingCompetitor(origin, capture)
+    const sameSubmittedForm =
+      previous?.stage === 'submitted' &&
+      previous.origin === origin &&
+      previous.capture.formSignature === capture.formSignature
     // Allow corrections after inline validation unless another form or a live load can still win.
     const overlaps =
       previous?.stage === 'submitted'
-        ? previous.requiredAction !== undefined ||
-          previous.capture.formSignature !== capture.formSignature
+        ? previous.requiredAction !== undefined || !sameSubmittedForm
         : loading && previous?.stage === 'navigating'
-    this.startAttempt(origin, capture, 'submitted', overlaps ? previous : undefined, loading)
+    this.startAttempt(
+      origin,
+      capture,
+      'submitted',
+      overlaps ? previous : undefined,
+      loading,
+      sameSubmittedForm
+    )
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
         this.dropAttempt()
@@ -413,7 +432,8 @@ export class BrowserPasswordLoginTracker {
     capture: BrowserPasswordGuestCapture,
     stage: Attempt['stage'],
     previous?: Attempt,
-    loading = false
+    loading = false,
+    sameSubmittedForm = false
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
@@ -431,12 +451,30 @@ export class BrowserPasswordLoginTracker {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
       this.usernames.clear(origin)
     }
+    // A same-form correction supersedes its own failed attempt; keep only external constraints.
+    const nextRequiredAction =
+      sameSubmittedForm && previous?.requiredAction && previous.competingForm
+        ? requiredAction(capture, previous.competingForm)
+        : requiredAction(capture, previous?.capture, previous?.requiredAction)
+    const competingForm =
+      nextRequiredAction !== null && nextRequiredAction !== undefined && previous
+        ? sameSubmittedForm
+          ? previous.competingForm
+          : previous.requiredAction === undefined
+            ? {
+                origin: previous.origin,
+                formSignature: previous.capture.formSignature,
+                action: endpoint(previous.capture)
+              }
+            : undefined
+        : undefined
     this.attempt = {
       origin,
       capture,
       candidate,
       startedAt,
-      requiredAction: requiredAction(capture, previous?.capture, previous?.requiredAction),
+      requiredAction: nextRequiredAction,
+      competingForm,
       canConfirmRetry:
         !loading &&
         previous?.stage === 'submitted' &&
