@@ -3,17 +3,21 @@ export function toggleProjectPin(pinnedIds: readonly string[], id: string): stri
   return pinnedIds.includes(id) ? pinnedIds.filter((pinned) => pinned !== id) : [...pinnedIds, id]
 }
 
-/** Moves a pin to another's place. Pins of projects this list does not show keep theirs. */
+/** Moves a shown pin to another's place. Pins this list does not show keep theirs. */
 export function moveProjectPin(
   pinnedIds: readonly string[],
+  isShown: (id: string) => boolean,
   id: string,
   overId: string
 ): readonly string[] {
-  const to = pinnedIds.indexOf(overId)
-  if (to === -1 || id === overId || !pinnedIds.includes(id)) {
+  const shown = pinnedIds.filter(isShown)
+  const to = shown.indexOf(overId)
+  if (to === -1 || id === overId || !shown.includes(id)) {
     return pinnedIds
   }
-  return pinnedIds.filter((pinned) => pinned !== id).toSpliced(to, 0, id)
+  const moved = shown.filter((pinned) => pinned !== id).toSpliced(to, 0, id)
+  let next = 0
+  return pinnedIds.map((pinned) => (isShown(pinned) ? moved[next++] : pinned))
 }
 
 export function pinnedProjectsFirst<T extends { id: string }>(
