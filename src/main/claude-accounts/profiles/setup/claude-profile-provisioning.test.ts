@@ -508,3 +508,71 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(join(fixture.profileHome, '.claude.json'), 'utf8')).not.toContain('private')
   }
 )
+
+it('shares CLAUDE.md external-include answers as a pair without overwriting on unanswered defaults', async () => {
+  const no = {
+    hasClaudeMdExternalIncludesApproved: false,
+    hasClaudeMdExternalIncludesWarningShown: true
+  }
+  const yes = {
+    hasClaudeMdExternalIncludesApproved: true,
+    hasClaudeMdExternalIncludesWarningShown: true
+  }
+  const unanswered = {
+    hasTrustDialogAccepted: true,
+    hasClaudeMdExternalIncludesApproved: false,
+    hasClaudeMdExternalIncludesWarningShown: false
+  }
+  const cases: {
+    name: string
+    initial?: Record<string, unknown>
+    steps: Record<string, unknown>[]
+    expected: Record<string, unknown>
+  }[] = [
+    { name: 'default no reaches the account', steps: [no], expected: no },
+    {
+      name: 'default false/false keeps the account no',
+      initial: no,
+      steps: [unanswered],
+      expected: { hasTrustDialogAccepted: true, ...no }
+    },
+    {
+      name: 'default false/false keeps the account yes',
+      initial: yes,
+      steps: [unanswered],
+      expected: { hasTrustDialogAccepted: true, ...yes }
+    },
+    { name: 'default no then yes gives yes', steps: [no, yes], expected: yes },
+    { name: 'default yes then no gives no', steps: [yes, no], expected: no },
+    {
+      name: 'default bare yes writes the pair',
+      steps: [{ hasClaudeMdExternalIncludesApproved: true }],
+      expected: yes
+    }
+  ]
+  const actual: Record<string, unknown> = {}
+  const expected: Record<string, unknown> = {}
+  for (const entry of cases) {
+    const fixture = profileFixture()
+    const dir = root
+    try {
+      const source = join(fixture.userHome, '.claude.json')
+      const target = join(fixture.profileHome, '.claude.json')
+      if (entry.initial) {
+        writeFileSync(target, JSON.stringify({ projects: { repo: entry.initial } }))
+      }
+      for (const step of entry.steps) {
+        writeFileSync(source, JSON.stringify({ projects: { repo: step } }))
+        await provisionClaudeProfile(fixture)
+      }
+      actual[entry.name] = JSON.parse(readFileSync(target, 'utf8')).projects?.repo
+      expected[entry.name] = entry.expected
+    } finally {
+      if (dir) {
+        rmSync(dir, { recursive: true, force: true })
+        root = undefined
+      }
+    }
+  }
+  expect(actual).toEqual(expected)
+})
