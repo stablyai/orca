@@ -1,5 +1,6 @@
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { requireSessionHandoffComplete } from '../../../../../bots/workspaces/bot-home-replacement-finalization'
+import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import { sessionHandoffPending } from '../../../../../bots/workspaces/bot-home-replacement-finalization'
 import {
   AGENT_SESSION_ACCEPTED_SEND_RUNTIME_CAPABILITY,
   AGENT_SESSION_PENDING_SEND_RESULT_RUNTIME_CAPABILITY
@@ -70,7 +71,20 @@ export async function sendStructuredAgentSessionForClient(
     bot &&
     !(await sendReceiptRecorded(host.deps.store, params.envelope.clientOperationId, context.signal))
   ) {
-    requireSessionHandoffComplete(bot, params.envelope.sessionId)
+    // A person's send heals a pending handoff like the delivery paths do; if it still is unfinished,
+    // refuse definitely so the composer keeps the text instead of reading the throw as uncertain.
+    await runtimeBotChats(context.runtime).resumePendingHandoff(bot.id, params.envelope.sessionId)
+    const fresh = botOfSession(context.runtime.parts.bots.records, params.envelope.sessionId, host)
+    if (fresh && sessionHandoffPending(fresh, params.envelope.sessionId)) {
+      return {
+        ok: false,
+        refusal: {
+          code: 'agent_session_conflict',
+          message:
+            'This Home Chat is still finishing its handoff. Your message was not sent; try again in a moment.'
+        }
+      }
+    }
   }
   // What a person writes here ends the bot's move, as what comes from outside does.
   const { departures } = context.runtime.parts.bots.records

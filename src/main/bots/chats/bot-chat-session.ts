@@ -117,8 +117,11 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   const shown = showBotHome(deps)
   /** A delivery finishes a pending Home handoff before its fence rejects it, so a one-off failure
-   *  during a replacement heals on the next send instead of failing until someone opens the bot. */
-  const resumePendingHandoff = async (host: BotChatHost, bot: Bot, sessionId: string) => {
+   *  during a replacement heals on the next send instead of failing until someone opens the bot.
+   *  Reads the bot record fresh: `open` may have just replaced the Home behind the caller's snapshot. */
+  const resumePendingHandoff = async (botId: string, sessionId: string) => {
+    const host = await deps.host()
+    const bot = requireBot(botId)
     const home = botHomes(bot).find((entry) => entry.sessionId === sessionId)
     if (!home) {
       return
@@ -142,7 +145,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   }
   const openForDelivery = async (host: BotChatHost, bot: Bot, of: BotHomeOf) => {
     const sessionId = await open(host, bot, of)
-    await resumePendingHandoff(host, bot, sessionId)
+    await resumePendingHandoff(bot.id, sessionId)
     requireSessionHandoffComplete(requireBot(bot.id), sessionId)
     return sessionId
   }
@@ -232,7 +235,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<Delivered> => {
     const root = botHomeRootOf(await deps.host())(sessionId)
     return deliverUnderLock(sessionLockKey(botId, root), botId, async (host, bot, admitting) => {
-      await resumePendingHandoff(host, bot, sessionId)
+      await resumePendingHandoff(bot.id, sessionId)
       requireSessionHandoffComplete(requireBot(botId), sessionId)
       return deliver(host, admitting, botId, sessionId, text, from, run)
     })
@@ -254,7 +257,7 @@ export function botChatSessions(deps: BotChatDependencies) {
         return admitting.send(...args)
       }
       const chat = sessionId ?? (await openForDelivery(host, bot, 'owner'))
-      await resumePendingHandoff(host, bot, chat)
+      await resumePendingHandoff(botId, chat)
       requireSessionHandoffComplete(requireBot(botId), chat)
       return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
     })
@@ -267,7 +270,8 @@ export function botChatSessions(deps: BotChatDependencies) {
     withChat,
     sendToChat: send,
     sendToSession,
-    sendCardAnswer
+    sendCardAnswer,
+    resumePendingHandoff
   }
 }
 

@@ -146,7 +146,10 @@ export function settingsHere(
                     // A replaced Chat may stay behind (cleared or deleted): null keeps the receipt parseable.
                     replaced: chatHere(receipt.replaced) ?? null,
                     // An operation id of the provider boundary, never a chat id: it needs no remapping.
-                    context: receipt.context
+                    context: receipt.context,
+                    // A root of the source host; no destination root is known here, and a stale one
+                    // would misdirect unread-mail cleanup and adoption matching.
+                    replacedRoot: undefined
                   }
                 ]
               ]

@@ -6,6 +6,7 @@ const receipt = (sessionId: string, replaced: string | null) => ({
   sessionId,
   replaced,
   context: 'provider-boundary-op',
+  replacedRoot: 'source-root',
   stage: 4
 })
 

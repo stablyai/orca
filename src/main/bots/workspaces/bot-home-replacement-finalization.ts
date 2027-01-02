@@ -30,7 +30,38 @@ export function requireSessionHandoffComplete(bot: Bot, sessionId: string): void
   }
 }
 
+export function sessionHandoffPending(bot: Bot, sessionId: string): boolean {
+  const home = botHomes(bot).find((entry) => entry.sessionId === sessionId)
+  const receipt = home ? homeHandoff(bot, home.of) : undefined
+  return receipt !== undefined && receipt.stage < 4
+}
+
 export async function finishHomeHandoff(
+  deps: Pick<BotChatDependencies, 'bots' | 'handOverRuns' | 'moveRunChat' | 'dropUnreadMail'>,
+  host: BotChatHost,
+  bot: Bot,
+  of: BotHomeOf,
+  receipt: NonNullable<ReturnType<typeof homeHandoff>>
+): Promise<RpcResultByMethod['bots.chat.reset']> {
+  // One finalizer per Home at a time, whoever holds which lock: a second overlapping run would
+  // write its own lower stage over the first's completed one and run its steps twice.
+  const key = `${bot.id}:${botHomeKey(of)}`
+  const running = finalizationsInFlight.get(key)
+  if (running) {
+    return running
+  }
+  const work = finishHomeHandoffNow(deps, host, bot, of, receipt).finally(() => {
+    if (finalizationsInFlight.get(key) === work) {
+      finalizationsInFlight.delete(key)
+    }
+  })
+  finalizationsInFlight.set(key, work)
+  return work
+}
+
+const finalizationsInFlight = new Map<string, Promise<RpcResultByMethod['bots.chat.reset']>>()
+
+async function finishHomeHandoffNow(
   deps: Pick<BotChatDependencies, 'bots' | 'handOverRuns' | 'moveRunChat' | 'dropUnreadMail'>,
   host: BotChatHost,
   bot: Bot,
