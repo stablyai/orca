@@ -1,0 +1,97 @@
+name: Account checks cross-OS verification
+
+on:
+  push:
+    branches:
+      - qa-account-checks-verify
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022, ubuntu-24.04]
+        target: [candidate, main]
+    env:
+      DO_NOT_TRACK: '1'
+      ORCA_TELEMETRY_DISABLED: '1'
+      ORCA_BACKGROUND_LAUNCH: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      QA_TARGET: ${{ matrix.target }}
+
+    steps:
+      - name: Checkout throwaway branch
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select candidate or main source
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_SHA="$(cat tests/e2e/qa-abd/base-main-sha.txt)"
+          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          echo "CANDIDATE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          if [ "$QA_TARGET" = "main" ]; then
+            cp -R tests/e2e/qa-abd "$RUNNER_TEMP/qa-abd-harness"
+            git checkout --detach "$BASE_SHA"
+            rm -rf tests/e2e/qa-abd
+            cp -R "$RUNNER_TEMP/qa-abd-harness" tests/e2e/qa-abd
+          fi
+          echo "RUN_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Install native build tools and Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          if [ -f .github/scripts/install-ubuntu-apt-packages.sh ]; then
+            bash .github/scripts/install-ubuntu-apt-packages.sh build-essential python3 ripgrep xvfb openbox x11-utils
+          else
+            sudo apt-get update && sudo apt-get install -y build-essential python3 ripgrep xvfb openbox x11-utils
+          fi
+
+      - name: Install dependencies for Electron
+        uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+          persist-native-cache: 'false'
+
+      - name: Build Electron E2E bundle
+        shell: bash
+        env:
+          VITE_EXPOSE_STORE: 'true'
+          ORCA_CI_MAIN_SOURCEMAPS: '0'
+        run: pnpm run build:electron-vite:parallel --mode e2e
+
+      - name: Run real-app verification
+        shell: bash
+        env:
+          SKIP_BUILD: '1'
+          ORCA_E2E_FORWARD_APP_LOGS: '1'
+          QA_OUTPUT_DIR: qa-abd-artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p "$QA_OUTPUT_DIR"
+          CMD=(pnpm exec playwright test tests/e2e/qa-abd/qa-abd-real-run.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list)
+          if [ "${RUNNER_OS}" = "Linux" ]; then
+            xvfb-run --auto-servernum bash .github/scripts/e2e-with-window-manager.sh "${CMD[@]}"
+          else
+            "${CMD[@]}"
+          fi
+
+      - name: Upload verification results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qa-abd-${{ matrix.os }}-${{ matrix.target }}
+          path: |
+            qa-abd-artifacts/
+            test-results/
+          retention-days: 3
+          if-no-files-found: warn
