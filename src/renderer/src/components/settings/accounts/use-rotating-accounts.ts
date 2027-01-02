@@ -18,26 +18,31 @@ function cliLoginRotates(
   claudeAccounts: ClaudeRateLimitAccountsState,
   codexAccounts: CodexRateLimitAccountsState
 ): boolean {
+  const codexLogin = codexAccounts.systemDefault?.authKind
   const login =
     provider === 'claude'
       ? claudeAccounts.systemDefaultEmail !== undefined
-      : codexAccounts.systemDefault?.authKind === 'oauth'
+      : // A host names no login it can't read, such as one in the keyring.
+        codexLogin !== 'api-key' && codexLogin !== 'none'
   const accountRuntime = { ...HOST, label: '' }
   return (
     login && cliLoginIsSaved(provider, { claudeAccounts, codexAccounts, accountRuntime }) !== true
   )
 }
 
-/** Whether a provider has two or more accounts to switch between on this machine, whichever rows are
- *  in view. Accounts inside WSL never switch automatically. */
+/** Whether a provider has two or more accounts to switch between here. Accounts inside WSL never switch
+ *  automatically, so their view has none; the profile agents show this computer's own in every view. */
 export function useRotatingAccounts({
   owner,
+  runtime,
   claude,
   codex,
   data,
   antigravityOff
 }: {
   owner: RuntimeClientTarget
+  /** Whose accounts the page shows. */
+  runtime: 'host' | 'wsl'
   claude: ClaudeRateLimitAccountsState
   codex: CodexRateLimitAccountsState
   data: ManagedDataAccounts
@@ -46,6 +51,12 @@ export function useRotatingAccounts({
 }): (provider: AutomaticAccountSwitchProvider) => boolean {
   const antigravity = useAgyAccountList(owner, HOST, { follow: antigravityOff })
   return (provider) => {
+    if (
+      runtime === 'wsl' &&
+      (provider === 'claude' || provider === 'codex' || provider === 'antigravity')
+    ) {
+      return false
+    }
     if (provider === 'claude' || provider === 'codex') {
       const { accounts } = provider === 'claude' ? claude : codex
       const saved = accounts.filter(

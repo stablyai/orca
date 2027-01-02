@@ -7,20 +7,16 @@ import type { AccountsPaneSectionModel } from './accounts-pane-types'
 /** Heads an open provider's accounts with its own automatic switching choice. */
 export function ProviderAutoSwitchLine({
   provider,
-  model: { accountRuntime, switchingProviders },
+  model: { switchingProviders },
   canRotate
 }: {
   provider: AutomaticAccountSwitchProvider
-  model: Pick<AccountsPaneSectionModel, 'accountRuntime' | 'switchingProviders'>
+  model: Pick<AccountsPaneSectionModel, 'switchingProviders'>
   /** Whether there are two or more accounts to switch between here. */
   canRotate: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // Accounts inside WSL never switch by themselves. OpenCode, Devin and Muse show this computer's own in every view.
-  const showsWsl =
-    accountRuntime.runtime !== 'host' &&
-    (provider === 'codex' || provider === 'claude' || provider === 'antigravity')
-  if (!canRotate || showsWsl || !switchingProviders) {
+  if (!canRotate || !switchingProviders) {
     return null
   }
   return (

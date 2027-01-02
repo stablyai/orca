@@ -571,16 +571,13 @@ describe('getClaudeCliLoginState', () => {
 
 // Saving for another agent, or offering it where nothing switches, changes accounts behind the user's back.
 it.each([
-  ['claude', 'host', true, true, true],
-  ['opencode', 'wsl', true, true, true],
-  ['claude', 'wsl', true, true, false],
-  ['codex', 'wsl', true, true, false],
-  ['antigravity', 'wsl', true, true, false],
-  ['claude', 'host', false, true, false],
-  ['claude', 'host', true, false, false]
+  ['claude', true, true, true],
+  ['opencode', true, true, true],
+  ['claude', false, true, false],
+  ['claude', true, false, false]
 ] as const)(
-  'auto-switch of %s on %s, several accounts %s, main switch %s: offered %s',
-  async (provider, runtime, canRotate, main, offered) => {
+  'auto-switch of %s, several accounts %s, main switch %s: offered %s',
+  async (provider, canRotate, main, offered) => {
     const save = vi.fn()
     const host = document.createElement('div')
     const line = createRoot(host)
@@ -589,10 +586,7 @@ it.each([
         createElement(ProviderAutoSwitchLine, {
           provider,
           canRotate,
-          model: {
-            accountRuntime: { runtime, label: '' },
-            switchingProviders: main ? { isOff: () => false, save } : undefined
-          }
+          model: { switchingProviders: main ? { isOff: () => false, save } : undefined }
         })
       )
     )
@@ -615,7 +609,11 @@ describe('accounts the auto-switch line counts', () => {
     authMethod: 'subscription-oauth' as const,
     managedAuthRuntime: 'host' as const
   }
-  const codexLogin = (providerAccountId: string, email: string, authKind: 'oauth' | 'api-key') => ({
+  const codexLogin = (
+    providerAccountId: string,
+    email: string,
+    authKind: 'oauth' | 'api-key' | 'none'
+  ) => ({
     hasAuth: true,
     authKind,
     email,
@@ -624,9 +622,11 @@ describe('accounts the auto-switch line counts', () => {
   })
   const other = codexLogin('acct-b', 'b@example.com', 'oauth')
   const same = codexLogin('acct-a', 'a@example.com', 'oauth')
+  const signedOut = { ...codexLogin('', '', 'none'), hasAuth: false }
   it.each([
     ['codex', 'its CLI login', { systemDefault: other }, {}, true],
-    ['codex', 'nothing', {}, {}, false],
+    ['codex', 'a login the host cannot read', {}, {}, true],
+    ['codex', 'nobody signed in to the CLI', { systemDefault: signedOut }, {}, false],
     ['codex', 'the same account as CLI login', { systemDefault: same }, {}, false],
     [
       'codex',
@@ -644,6 +644,7 @@ describe('accounts the auto-switch line counts', () => {
       const Page = ({ off, active }: { off: boolean; active: string | null }) => {
         const rotates = useRotatingAccounts({
           owner: { kind: 'local' },
+          runtime: 'host',
           codex: { accounts: [codexAccount], activeAccountId: active, ...codex },
           claude: { accounts: [claudeAccount], activeAccountId: active, ...claude },
           data: {
@@ -671,7 +672,7 @@ describe('accounts the auto-switch line counts', () => {
           createElement(ProviderAutoSwitchLine, {
             provider,
             canRotate: rotates(provider),
-            model: { accountRuntime: { runtime: 'host', label: '' }, switchingProviders: providers }
+            model: { switchingProviders: providers }
           })
         )
       }
@@ -692,6 +693,48 @@ describe('accounts the auto-switch line counts', () => {
       await act(async () => root.unmount())
     }
   )
+
+  it('offers none of them for WSL accounts, which never switch', async () => {
+    const two = [codexAccount, { ...codexAccount, id: 'b' }]
+    const profile = { label: 'Work', integrations: [], createdAt: 1 }
+    const shown: string[] = []
+    const Probe = ({ runtime }: { runtime: 'host' | 'wsl' }) => {
+      const rotates = useRotatingAccounts({
+        owner: { kind: 'local' },
+        runtime,
+        codex: { accounts: two, activeAccountId: null },
+        claude: {
+          accounts: [claudeAccount],
+          activeAccountId: null,
+          systemDefaultEmail: 'b@x.test'
+        },
+        data: {
+          accounts: {
+            opencode: {
+              accounts: [
+                { ...profile, id: 'a' },
+                { ...profile, id: 'b' }
+              ],
+              activeAccountId: null
+            }
+          },
+          error: null,
+          reload: async () => {},
+          apply: () => {}
+        },
+        antigravityOff: false
+      })
+      shown.push(
+        `${runtime}: ${(['claude', 'codex', 'opencode'] as const).filter(rotates).join(' ')}`
+      )
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(Probe, { runtime: 'host' })))
+    await act(async () => root.render(createElement(Probe, { runtime: 'wsl' })))
+    await act(async () => root.unmount())
+    expect([...new Set(shown)]).toEqual(['host: claude codex opencode', 'wsl: opencode'])
+  })
 })
 
 describe('cliLoginHint', () => {
