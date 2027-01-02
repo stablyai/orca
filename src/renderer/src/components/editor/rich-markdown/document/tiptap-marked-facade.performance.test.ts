@@ -12,11 +12,11 @@ const mixedTasks = (count: number): string =>
 
 // Guards #103792: marked lists all definitions per inline run, and nested task lists copied them.
 it.each([
-  ['linked paragraphs', paragraphs, 100],
-  ['linked paragraphs', paragraphs, 1_000],
-  ['mixed task lists', mixedTasks, 10],
-  ['mixed task lists', mixedTasks, 100]
-])('never lists or copies every definition per run: %s, %i', (_name, body, count) => {
+  ['linked paragraphs', 100, paragraphs],
+  ['linked paragraphs', 1_000, paragraphs],
+  ['mixed task lists', 10, mixedTasks],
+  ['mixed task lists', 100, mixedTasks]
+])('never lists or copies every definition per run: %s, %i', (_name, count, body) => {
   const codec = createRichMarkdownEditorCodec()
   const manager = new MarkdownManager({
     marked: codec.marked,

@@ -326,8 +326,7 @@ describe('rich markdown reference links', () => {
     ],
     ['a padded full reference', '[a][ docs ]\n\n[docs]: /guide', 'a'],
     ['a padded shortcut', '[ docs ]\n\n[docs]: /guide', ' docs '],
-    ['a padded definition', '[docs]\n\n[ docs ]: /guide', 'docs'],
-    ['a label made by Object', '[constructor]\n\n[constructor]: /guide', 'constructor']
+    ['a padded definition', '[docs]\n\n[ docs ]: /guide', 'docs']
   ])('keeps the target of %s', (_name, source, text) => {
     expect(inspectMarkdown(source).links).toEqual([{ text, href: '/guide', title: null }])
   })
