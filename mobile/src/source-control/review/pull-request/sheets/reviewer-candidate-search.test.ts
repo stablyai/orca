@@ -78,5 +78,13 @@ describe('filterReviewerCandidates', () => {
     expect(filterReviewerCandidates(accentCandidates, 'jose garcía', null)[0]?.login).toBe(
       'jgarcia'
     )
+
+    const overlappingAccentCandidates: GitHubAssignableUser[] = [
+      ...Array.from({ length: 20 }, (_, i) => user(`jose${i}`, `José X${i}`)),
+      user('target', 'Jose\u0301 Jose')
+    ]
+    expect(filterReviewerCandidates(overlappingAccentCandidates, 'Jose José', null)[0]?.login).toBe(
+      'target'
+    )
   })
 })

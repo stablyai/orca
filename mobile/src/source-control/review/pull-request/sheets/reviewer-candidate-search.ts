@@ -44,28 +44,38 @@ function hasContiguousTokens(
   return false
 }
 
-// Prefix sets form a tree, so matching longer query tokens first finds a distinct assignment if one exists.
+// Augmenting-path matching handles overlapping composed/plain prefixes (e.g. "Jose José" on NFD names).
 function matchesDistinctTokenPrefixes(
   fieldTokens: readonly string[],
-  queryTokensByLength: readonly ComposedSearchQuery[]
+  queryTokens: readonly ComposedSearchQuery[]
 ): boolean {
-  if (queryTokensByLength.length === 0 || fieldTokens.length < queryTokensByLength.length) {
+  if (queryTokens.length === 0 || fieldTokens.length < queryTokens.length) {
     return false
   }
-  const used = new Uint8Array(fieldTokens.length)
-  for (const queryToken of queryTokensByLength) {
-    let found = false
+  const assigned = new Int32Array(fieldTokens.length).fill(-1)
+  const visited = new Uint8Array(fieldTokens.length)
+
+  const assign = (queryIndex: number): boolean => {
+    const queryToken = queryTokens[queryIndex]
     for (let i = 0; i < fieldTokens.length; i += 1) {
       if (
-        used[i] === 0 &&
-        matchComposedSearchText(fieldTokens[i], queryToken, startsWithOrNull) !== null
+        visited[i] === 1 ||
+        matchComposedSearchText(fieldTokens[i], queryToken, startsWithOrNull) === null
       ) {
-        used[i] = 1
-        found = true
-        break
+        continue
+      }
+      visited[i] = 1
+      if (assigned[i] === -1 || assign(assigned[i])) {
+        assigned[i] = queryIndex
+        return true
       }
     }
-    if (!found) {
+    return false
+  }
+
+  for (let queryIndex = 0; queryIndex < queryTokens.length; queryIndex += 1) {
+    visited.fill(0)
+    if (!assign(queryIndex)) {
       return false
     }
   }
@@ -76,8 +86,7 @@ function rankReviewerCandidate(
   foldedLogin: string,
   foldedName: string,
   phraseQuery: ComposedSearchQuery,
-  queryTokens: readonly ComposedSearchQuery[],
-  queryTokensByLength: readonly ComposedSearchQuery[]
+  queryTokens: readonly ComposedSearchQuery[]
 ): number {
   if (
     matchComposedSearchText(foldedLogin, phraseQuery, equalsOrNull) !== null ||
@@ -103,15 +112,15 @@ function rankReviewerCandidate(
   }
 
   if (
-    matchesDistinctTokenPrefixes(loginTokens, queryTokensByLength) ||
-    matchesDistinctTokenPrefixes(nameTokens, queryTokensByLength)
+    matchesDistinctTokenPrefixes(loginTokens, queryTokens) ||
+    matchesDistinctTokenPrefixes(nameTokens, queryTokens)
   ) {
     return 3
   }
 
   if (
-    queryTokensByLength.length > 1 &&
-    matchesDistinctTokenPrefixes([...loginTokens, ...nameTokens], queryTokensByLength)
+    queryTokens.length > 1 &&
+    matchesDistinctTokenPrefixes([...loginTokens, ...nameTokens], queryTokens)
   ) {
     return 4
   }
@@ -145,30 +154,31 @@ export function filterReviewerCandidates(
   const phraseQuery = toComposedSearchQuery(phrase)
   const distinctWords = [...new Set(rawWords)].map(toComposedSearchQuery)
   const queryTokens = toTokens(phrase).map(toComposedSearchQuery)
-  const queryTokensByLength = [...queryTokens].sort((a, b) => b.lower.length - a.lower.length)
 
   const matched: { user: GitHubAssignableUser; rank: number }[] = []
   for (const user of users) {
     if (user.login.toLowerCase() === authorLogin) {
       continue
     }
-    const foldedLogin = foldSearchText(user.login).trim()
-    const foldedName = foldSearchText(user.name ?? '')
-      .trim()
-      .replace(/\s+/g, ' ')
-    const combined = foldedName ? `${foldedLogin}\n${foldedName}` : foldedLogin
-    if (!distinctWords.every((word) => includesComposedSearchText(combined, word))) {
+    const rawCombined = user.name ? `${user.login}\n${user.name}` : user.login
+    const foldedCombined = foldSearchText(rawCombined)
+    if (!distinctWords.every((word) => includesComposedSearchText(foldedCombined, word))) {
       continue
     }
+    const separator = foldedCombined.indexOf('\n')
+    const foldedLogin = (
+      separator === -1 ? foldedCombined : foldedCombined.slice(0, separator)
+    ).trim()
+    const foldedName =
+      separator === -1
+        ? ''
+        : foldedCombined
+            .slice(separator + 1)
+            .trim()
+            .replace(/\s+/g, ' ')
     matched.push({
       user,
-      rank: rankReviewerCandidate(
-        foldedLogin,
-        foldedName,
-        phraseQuery,
-        queryTokens,
-        queryTokensByLength
-      )
+      rank: rankReviewerCandidate(foldedLogin, foldedName, phraseQuery, queryTokens)
     })
   }
 
