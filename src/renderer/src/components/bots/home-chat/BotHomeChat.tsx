@@ -43,9 +43,7 @@ function useHostSessionMirrorHydrated(environmentId: string | null, workspaceId:
  *  Chat or makes a new one, e.g. after an agent change. Viewing another person's workspace never opens a Home. */
 export function BotHomeChat({ workspaceId }: { workspaceId: string }): null {
   const resolved = useWorkspaceAgent(workspaceId)
-  // One that is still another owner's gets no chat.
-  const own = resolved?.isOwnWorkspace ? resolved.agent : null
-  const bot = own?.belongsTo === undefined ? own : null
+  const bot = resolved?.isOwnWorkspace ? resolved.agent : null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
   const agent = bot?.agent ?? null

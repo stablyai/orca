@@ -61,6 +61,9 @@ export const BOT_KICKOFF_METHODS = [
     handler: async (params, context) => {
       const { runtime } = context
       runtime.parts.bots.records.assertEnabled()
+      if (runtime.parts.bots.records.oldOwners.nameOf(params.botId) !== undefined) {
+        throw new Error('This bot belongs to somebody else who was signed in on this computer.')
+      }
       const of = callerHomeOf(botShareScopeOf(context))
       const chats = runtimeBotChats(runtime)
       const current = () =>

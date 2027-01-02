@@ -16,6 +16,9 @@ import { useHasUnparkedEditorSlot } from './unparked-editor-slot-presence'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
+import { useTranslate } from '@/i18n/use-translate'
+import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
+import { othersBotText } from '@/lib/bots/others-bot'
 
 export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId,
@@ -48,6 +51,9 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  const t = useTranslate()
+  const workspaceAgent = useWorkspaceAgent(worktreeId)
+  const others = workspaceAgent && othersBotText(t, workspaceAgent.agent)
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
@@ -82,7 +88,13 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
     >
-      {surfaceReleased ? null : (
+      {/* A bot's home while it is still another owner's: none of its tabs shows, however it was opened. */}
+      {others ? (
+        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+          {others}
+        </div>
+      ) : null}
+      {surfaceReleased || others ? null : (
         <TabGroupSplitLayout
           layout={layout}
           worktreeId={worktreeId}
@@ -90,26 +102,28 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           isWorktreeActive={isVisible}
         />
       )}
-      <WorkspacePaneOverlayLayers
-        worktreeId={worktreeId}
-        worktreePath={worktreePath}
-        isVisible={isVisible}
-        shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
-        hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
-        shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
-        isForceParked={isForceParked}
-        activityTerminalPortals={activityTerminalPortals}
-        backgroundMountTabIds={backgroundMountTabIds}
-        activationDeferredMountTabIds={activationDeferredMountTabIds}
-        surfaceReleased={surfaceReleased}
-        mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
-          isWorktreeVisible: isVisible,
-          hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
-          needsBrowserGuestPaint
-        })}
-        mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
-        useWindowChatSurface
-      />
+      {others ? null : (
+        <WorkspacePaneOverlayLayers
+          worktreeId={worktreeId}
+          worktreePath={worktreePath}
+          isVisible={isVisible}
+          shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+          hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
+          shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
+          isForceParked={isForceParked}
+          activityTerminalPortals={activityTerminalPortals}
+          backgroundMountTabIds={backgroundMountTabIds}
+          activationDeferredMountTabIds={activationDeferredMountTabIds}
+          surfaceReleased={surfaceReleased}
+          mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
+            isWorktreeVisible: isVisible,
+            hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
+            needsBrowserGuestPaint
+          })}
+          mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+          useWindowChatSurface
+        />
+      )}
     </div>
   )
 })

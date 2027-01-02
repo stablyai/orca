@@ -28,11 +28,9 @@ export const ChatPastOwnersContext = createContext<Bot['pastOwners']>(undefined)
  *  got a new owner it was the old one's. */
 export function useMessageTypist(message: NativeChatMessage): PersonTypist | undefined {
   const t = useTranslate()
-  const { typist, timestamp } = message
-  const isNamed = typist ?? message.from ?? message.asker ?? message.orcaNotice
-  const unnamed = !isNamed && !message.automationRun && !message.restartContinuation
+  const { typist, typedAtHost, timestamp } = message
   const past = useContext(ChatPastOwnersContext)?.find(
-    ({ until }) => unnamed && timestamp !== null && timestamp <= until
+    ({ until }) => typedAtHost && timestamp !== null && timestamp <= until
   )
   return useOtherPersonTypist(
     past

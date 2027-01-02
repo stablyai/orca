@@ -148,10 +148,17 @@ export const newOwner = defineFixture({
   render: () => (
     <ChatPastOwnersContext.Provider value={PAST_OWNERS}>
       <Frame>
-        <Row value={message('n-1', 'Send the weekly numbers to #finance every Monday.')} />
+        <Row
+          value={message('n-1', 'Send the weekly numbers to #finance every Monday.', {
+            typedAtHost: true
+          })}
+        />
         <Row value={message('n-2', 'Use the new template.', { typist: SAM })} />
         <Row
-          value={message('n-3', 'Also add the open invoices.', { timestamp: 1_763_500_000_000 })}
+          value={message('n-3', 'Also add the open invoices.', {
+            timestamp: 1_763_500_000_000,
+            typedAtHost: true
+          })}
         />
       </Frame>
     </ChatPastOwnersContext.Provider>

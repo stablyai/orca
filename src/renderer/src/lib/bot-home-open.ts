@@ -30,6 +30,7 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { isOthersBot } from './bots/others-bot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -119,6 +120,9 @@ export async function openBotWorkspace(
   bot: Bot,
   options?: Omit<BotHomeOpenOptions, 'draft'>
 ): Promise<boolean> {
+  if (isOthersBot(bot)) {
+    return false
+  }
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
@@ -180,6 +184,9 @@ export async function openBotWorkspace(
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+  if (isOthersBot(bot)) {
+    return false
+  }
   dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
