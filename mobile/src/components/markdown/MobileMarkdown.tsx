@@ -177,6 +177,7 @@ function MobileMarkdownContent({
     chatMath,
     {
       fileLinkExists,
+      fileLinkIsUnverified: links?.fileLinks?.isUnverifiedFallback,
       fileLinkRootName: links?.fileLinks?.rootName,
       githubRepo: links?.githubRepo,
       slackMentions,
