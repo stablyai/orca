@@ -1,3 +1,4 @@
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
@@ -135,10 +136,9 @@ export function createConnectorCloud({
       const chat = getStructuredAgentSessionHost()
       const lastWrite =
         worker.chatSessionId && chat
-          ? await chat.conversation(worker.chatSessionId).then(
-              (session) => session.journal.reads.lastActivityAt(),
-              () => 0
-            )
+          ? await chat
+              .readJournal(worker.chatSessionId, (reads) => reads.lastActivityAt())
+              .catch(() => 0)
           : 0
       return {
         working: worker.state === 'working',
@@ -164,6 +164,7 @@ export function createConnectorCloud({
     (await runtime.parts.host.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false
   function botInventory() {
     const bots = sharedBots()
+    const { shareRoles } = runtime.parts.bots.records
     const enabled = runtime.parts.bots.records.enabled()
     const features = runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
     return {
@@ -176,7 +177,10 @@ export function createConnectorCloud({
           features,
           (botId) => purposes.of(botId),
           (botId) => google.works(botId),
-          (botId) => toldTeamOf(runtime.parts.bots.records.shareRoles, botId)
+          {
+            everyoneOf: (botId) => toldTeamOf(shareRoles, botId),
+            someMember: (botId) => isBotLevelsReleased() && shareRoles.someMember(botId)
+          }
         )
     }
   }

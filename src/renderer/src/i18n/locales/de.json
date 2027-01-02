@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -475,8 +476,7 @@
         "backTitle": "Jederzeit zurückwechseln",
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
-        "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
-        "laterTitle": "Threads-Ansicht jederzeit testen"
+        "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -6650,7 +6650,6 @@
         "48565a32bc": "Erneut herunterladen",
         "933c6fdf5b": "Aktivieren & neu starten",
         "1339b82cee": "HTTP/2-Download blockiert",
-        "7274ef6e59": "Tipp ausblenden",
         "a726967bd3": "Ausblenden",
         "e944c2de43": "Überprüfung der Aktualisierung blockiert",
         "5b309b19f3": "Aktualisierung wurde nicht installiert",
@@ -16893,6 +16892,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16942,7 +16943,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -16954,6 +16955,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -23093,6 +23095,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {
@@ -23773,11 +23776,12 @@
         "startNoAnswerStep": "Prüfe, ob er überlastet ist, und sende deine Nachricht dann erneut.",
         "startNoAnswerHint": "Unter Linux antwortet möglicherweise sein Benutzerdienst (systemd) nicht.",
         "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
+        "startModelProviderMissing": "{{agent}} kann den Modell-Provider dieses Chats nicht finden. Füge ihn wieder zu config.toml hinzu oder starte einen neuen Chat.",
         "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
         "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
-        "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+        "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
         "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
@@ -25206,7 +25210,7 @@
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
         "lockedAction": "Chat abzweigen",
-        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
+        "lockedHint": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort oder zweige ihn ab.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -25651,7 +25655,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25876,6 +25880,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",
@@ -26498,8 +26503,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "Terminal-Teilungen animieren",
-        "animateSplitsDescription": "Größe von Bereichen beim Teilen oder Schließen eines Terminals flüssig ändern.",
+        "animateSplits": "Bereichsänderungen animieren",
+        "animateSplitsDescription": "Bereiche beim Teilen, Vergrößern, Wiederherstellen oder Schließen eines Terminals sanft anpassen.",
         "equalizeSplits": "Terminal-Teilungen gleichmäßig verteilen",
         "equalizeSplitsDescription": "Platz in einer Zeile oder Spalte beim Teilen oder Schließen eines Bereichs gleichmäßig verteilen.",
         "balance": "ausgleichen",
@@ -27977,6 +27982,7 @@
       "cta": "Sitzungssuche aktivieren"
     },
     "eyebrowNew": "Neu",
+    "showMe": "Ansehen",
     "eyebrowTip": "Tipp",
     "orcaCli": {
       "title": "Agenten Orca mit der Orca CLI steuern lassen",
@@ -28489,6 +28495,10 @@
     "stalledDetail": "Orca hat das Fenster nach einem Absturz neu geladen, aber der Ladevorgang wurde nie abgeschlossen.",
     "crashLoopDetail": "Orca hat {{recoveryCount}} Mal in Folge erfolglos versucht, die App wiederherzustellen.",
     "driverFallback": "Wenn das nicht hilft, liegt die Ursache meist beim Grafiktreiber.",
+    "childrenEndedDetail": "Möglicherweise beendet eine Sicherheitssoftware oder die App, mit der Orca geöffnet wurde, die Prozesse von Orca.",
+    "childrenEndedRestart": "Starte Orca neu. Wenn das nicht hilft, beende Orca und öffne es über das Startmenü. Beim Neustart werden alle Orca-Fenster geschlossen.",
+    "childrenEndedRestartFailed": "Orca konnte nicht neu gestartet werden. Beende Orca und öffne es dann über das Startmenü.",
+    "childrenEndedReopen": "Beende Orca und öffne es dann über das Startmenü.",
     "genericDetail": "Die Ursache ist häufig ein Problem mit dem Grafiktreiber oder der Installation. Neu laden, um es erneut zu versuchen, oder Orca beenden und neu starten.",
     "title": "Orca kann weiterhin nicht geladen werden",
     "stalledMessage": "Das App-Fenster reagierte beim Neuladen nach einem Absturz nicht mehr.",
@@ -29414,8 +29424,19 @@
       "switch": "Wechseln",
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
-      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "googleCode": "Code von Google eingeben"
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
+    },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -30322,7 +30343,7 @@
       "exportIncompletePreview": "Einige gespeicherte Zustandsdaten dieser Projekte können noch nicht übertragen werden:",
       "tooLarge": "Diese Projekte haben zu viele gespeicherte Zustandsdaten für einen einzelnen Verschiebevorgang. Weniger Projekte auf einmal verschieben.",
       "pauseFailed": "Orca konnte die Terminals in diesen Projekten nicht pausieren, daher wurde nichts verschoben. Pausierte Terminals starten beim Öffnen wieder. Erneut versuchen.",
-      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese Terminals noch in den Ordnern der Projekte geöffnet sind: {{names}}. Schließe sie und versuche es erneut.",
+      "terminalsStillOpen": "Es wurde nichts verschoben, weil diese geöffneten Terminals zu den Projekten gehören oder in deren Ordnern waren: {{names}}. Beende oder speichere deine Arbeit darin, schließe die Terminals und versuche es dann erneut.",
       "unknownTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließe sie und versuche es erneut.",
       "unknownTerminals": "Es wurde nichts verschoben, weil Orca bei einigen geöffneten Terminals nicht feststellen kann, in welchem Ordner sie sich befinden. Schließe alle schwebenden Terminals sowie Einrichtungs- und Anmeldeterminals und versuche es erneut.",
       "outsideTerminalsNamed": "Es wurde nichts verschoben, weil Orca nicht feststellen kann, in welchem Ordner sich diese Terminals befinden: {{names}}. Schließe sie oder starte Orca neu, um sie zu schließen, und versuche es erneut.",
@@ -30467,7 +30488,7 @@
         "hostUpdate": "Der Host benötigt zunächst ein Update",
         "attemptsExhausted": "Der Vorgang wurde nach mehreren Versuchen nicht abgeschlossen"
       },
-      "openAtLastTry": "Beim letzten Versuch waren diese Terminals in den Ordnern der Projekte geöffnet: {{names}}. Schließe alle, die noch geöffnet sind, und versuche es dann erneut.",
+      "openAtLastTry": "Beim letzten Versuch gehörten diese geöffneten Terminals zu den Projekten oder waren zuvor in deren Ordnern: {{names}}. Beende oder speichere deine Arbeit in den noch geöffneten Terminals, schließe diese Terminals und versuche es dann erneut.",
       "finishPending": "Ein früherer Verschiebevorgang auf den {{distro}}-Host wurde dort abgeschlossen. Orca schließt ihn hier beim Neustart oder sofort über „Erneut prüfen“ ab.",
       "pathConflict": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: {{path}} ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
       "pathConflictUnnamed": "Das Verschieben von Projekten auf den {{distro}}-Host ist pausiert: Ein Projekt ist bereits als anderes Projekt auf dem Host vorhanden. Entferne eines davon und wähle dann „Erneut prüfen“.",
@@ -31753,6 +31774,7 @@
         "autoMergeAlreadyMergeable": "Dieser Pull Request kann bereits gemergt werden. Statt automatischem Merge „Mergen“ verwenden.",
         "noFailedChecks": "Keine fehlgeschlagenen Checks von GitHub Actions zum erneuten Ausführen.",
         "noRerunnableChecks": "Keine erneut ausführbaren Checks gefunden.",
+        "checksHeadChanged": "Der Pull Request wurde auf einen neueren Commit aktualisiert. Prüfe die neuesten Checks, bevor du sie erneut ausführst.",
         "stackMergeInvalidResponse": "GitHub hat eine ungültige Antwort zum Stack-Merge zurückgegeben.",
         "stackMergePending": "GitHub mergt diesen Stack noch. Zum Prüfen des Status aktualisieren.",
         "rateLimited": "GitHub-Ratenlimit erreicht. In einigen Minuten erneut versuchen.",
@@ -32502,6 +32524,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "open": "GitHub öffnen",
         "newCode": "Neuen Code anfordern",
         "copyCode": "Code kopieren",
@@ -35281,6 +35304,8 @@
       "openFileFailed": "Der Ordner von {{name}} konnte nicht geöffnet werden.",
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
+      "noHomeShared": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden.",
+      "notYours": "Du kannst die Einstellungen von {{name}} nicht ändern.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
       "itemsStale": {
         "days": "{{days}} Tage",
@@ -35743,7 +35768,8 @@
         "stillTeam": "{{firstName}} kann {{agent}} über das Team wieder bekommen.",
         "title": "Zugriff von {{name}} entfernen?",
         "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
-        "confirm": "Zugriff entfernen"
+        "confirm": "Zugriff entfernen",
+        "bodyOf": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf dem Computer von {{owner}} wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten."
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
       "namesAnd": " und ",
@@ -35758,7 +35784,19 @@
         "titleOne": "{{person}} Zugriff auf {{name}} auf deinem Computer geben?",
         "titleMany": "{{count}} Personen Zugriff auf {{name}} auf deinem Computer geben?",
         "confirm": "Zugriff gewähren",
-        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer."
+        "warning": "Sie erhalten denselben Zugriff wie du auf diesem Computer.",
+        "titleAdmin": "{{person}} zum Admin von {{name}} machen?",
+        "confirmAdmin": "Zum Admin machen",
+        "memberFiles": "{{name}} fragen, das Befehle ausführen und deine Dateien ändern kann",
+        "memberAccounts": "Antworten bekommen, die mit deinen Konten wie GitHub und Google entstehen",
+        "memberChats": "Nur die eigenen Chats sehen",
+        "memberWarning": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du diesen Computer anvertraust.",
+        "memberChatsShared": "Eigene und mit ihnen geteilte Chats sehen",
+        "titleOneOf": "{{person}} Zugriff auf {{name}} geben?",
+        "titleManyOf": "{{count}} Personen Zugriff auf {{name}} geben?",
+        "memberFilesOf": "{{name}} fragen, das Befehle ausführen und Dateien von {{owner}} ändern kann",
+        "memberAccountsOf": "Antworten bekommen, die mit Konten von {{owner}} wie GitHub und Google entstehen",
+        "memberWarningOf": "Sie nutzen {{name}} als Mitglied. Teile nur mit Personen, denen du den Computer von {{owner}} anvertraust."
       },
       "teammate": "Teammitglied",
       "everyone": {
@@ -35772,9 +35810,23 @@
         "unreadable": "Orca kann gerade nicht lesen, wer {{agent}} über das Team hat.",
         "leftOutOne": "1 Person in {{team}} hat {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
         "leftOutMany": "{{people}} Personen in {{team}} haben {{agent}} noch nicht. Ein Bot kann mit bis zu {{max}} Personen geteilt werden.",
-        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen."
+        "what": "Mitglieder von {{team}} können {{agent}} nutzen. Die Admins können den Bot auch ändern und {{host}} nutzen.",
+        "titleIn": "Alle in {{team}}",
+        "whoOne": "1 Person und alle, die später dazukommen",
+        "whoMany": "{{count}} Personen und alle, die später dazukommen"
       },
-      "member": "Mitglied"
+      "member": "Mitglied",
+      "level": {
+        "memberLine": "Eigene Chats mit {{agent}}.",
+        "adminLine": "Ändert {{agent}} und sieht alle Chats.",
+        "none": "Kein Zugriff",
+        "admin": "Admin",
+        "memberLineShared": "Eigene und mit ihnen geteilte Chats mit {{agent}}."
+      },
+      "accessWarningLevels": "{{name}} nutzt immer deinen Tarif, deine Dateien und deine Konten.",
+      "addedBy": "Hinzugefügt von {{name}}",
+      "theOwner": "Eigentümer",
+      "accessWarningOf": "{{name}} nutzt immer Tarif, Dateien und Konten von {{owner}}."
     },
     "sharingPage": {
       "teammates": "Teammitglieder",
@@ -36629,7 +36681,8 @@
       "everyone": "Alle, die {{name}} haben",
       "note": "Sie können alles lesen und mitschreiben.",
       "share": "Chat teilen",
-      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden"
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {
@@ -37241,6 +37294,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",

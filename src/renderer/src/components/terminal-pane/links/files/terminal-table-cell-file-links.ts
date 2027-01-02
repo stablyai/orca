@@ -140,8 +140,11 @@ export function findTableCellFileLinksOnRow(
   bufferLineNumber: number,
   windowsHost: boolean
 ): TableCellFileLink[] {
-  return buildTableCellLogicalLines(buffer, bufferLineNumber).flatMap((logicalLine) =>
-    extractLogicalLineFileLinkReadings(logicalLine, windowsHost).links.flatMap((parsed) => {
+  return buildTableCellLogicalLines(buffer, bufferLineNumber).flatMap((logicalLine) => {
+    const { links, guesses } = extractLogicalLineFileLinkReadings(logicalLine, windowsHost)
+    // Why URIs only: each spaced-path guess in a cell's prose would cost a host file check.
+    const uriGuesses = guesses.filter(({ displayText }) => /^file:\//i.test(displayText))
+    return [...links, ...uriGuesses].flatMap((parsed) => {
       const { startIndex, endIndex } = parsed
       const whole = rangeForParsedFileLink(logicalLine, startIndex, endIndex)
       const range = rangeForParsedLinkOnRow(logicalLine, startIndex, endIndex, bufferLineNumber)
@@ -150,5 +153,5 @@ export function findTableCellFileLinksOnRow(
         ? [{ logicalLine, parsed, range }]
         : []
     })
-  )
+  })
 }

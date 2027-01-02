@@ -73,8 +73,8 @@ export function renderMobileTasksGitHubProjectPickerBody(
   const count = githubProjectPartialFailures.length
   const nothingListed =
     githubProjects.length === 0 &&
-    pinnedGitHubProjects.length === 0 &&
-    recentGitHubProjects.length === 0
+    githubProjectSettings.pinned.length === 0 &&
+    githubProjectSettings.recent.length === 0
   const listError = typeof githubProjectsLoad === 'object' ? githubProjectsLoad.error : ''
   const isSearching = githubProjectPickerSearch.trim().length > 0
   const showEmpty = count === 0 || (isSearching && githubProjects.length > 0)
@@ -234,7 +234,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `pinned:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     inlineAction(t('common.remove', 'Remove'), () =>
                       persistGitHubProjectSettings({
                         ...githubProjectSettings,
@@ -258,7 +258,7 @@ export function renderMobileTasksGitHubProjectPickerBody(
                   return projectRow(
                     `recent:${key}`,
                     project,
-                    project.summary?.title ?? `#${project.number}`,
+                    project.title,
                     githubProjectSettings.lastViewByProject[key]?.viewId
                       ? inlineAction(t('tasks.githubProjectPickers.pin', 'Pin'), () =>
                           persistGitHubProjectSettings({

@@ -177,12 +177,22 @@ runs:
         github-token: ${{ inputs.order-token }}
         path: .build/orca-runtime-order
 
+    # Without it, every Mac build stops whenever sqlite.org can't be reached.
+    - name: Keep the pinned SQLite source archive
+      if: runner.os == 'macOS' && inputs.record-order != 'true' && hashFiles('config/scripts/native-build/macos/sqlite-macos.json') != ''
+      continue-on-error: true
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/sqlite-macos-archive
+        key: sqlite-macos-archive-${{ hashFiles('config/scripts/native-build/macos/sqlite-macos.json') }}
+
     - name: Build and smoke-test Bun AOT desktop runtime release asset
       if: inputs.record-order != 'true' && steps.check.outputs.available == 'true' && steps.bun_aot.outputs.bun_executable != ''
       continue-on-error: true
       shell: bash
       env:
         OUT_DIR: ${{ inputs.out-dir }}
+        ORCA_SQLITE_ARCHIVE_DIR: ${{ runner.temp }}/sqlite-macos-archive
         ORCAD_BUN_EXECUTABLE: ${{ steps.bun_aot.outputs.bun_executable }}
       run: |
         set -euo pipefail

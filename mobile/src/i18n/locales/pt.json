@@ -1337,7 +1337,6 @@
         "notConnected": "Não estava conectado",
         "declined": "Recusado",
         "waitingOn": "Aguardando aprovação em {{computer}}",
-        "couldNotReach": "Não foi possível alcançar {{name}}",
         "waiting": "Aguardando uma resposta"
       },
       "offer": {
@@ -2023,6 +2022,12 @@
       "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
       "downloadShort": "Download de {{size}} MB"
+    },
+    "stateCard": {
+      "paused": "{{bot}} não recebe mensagens até você retomá-lo.",
+      "unpaired": "{{host}} não aceita mais este telefone.",
+      "savedAt": "Chat atualizado: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2585,6 +2590,7 @@
       },
       "botRequest": {
         "asked": "Perguntado",
+        "answered": "respondeu",
         "handedTo": "Passado para"
       },
       "clientAsk": {
@@ -3777,7 +3783,7 @@
     },
     "hostScreenOverlays": {
       "deleteConfirmMessage": "Excluir \"{{name}}\" ({{branch}})?",
-      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não confirmadas e os terminais em execução nele.",
+      "deleteDestroysEnvironment": "Isto também destrói o ambiente \"{{environment}}\" que o Orca criou para ele, com as alterações não commitadas e os terminais em execução nele.",
       "deleteKeepsEnvironment": "O ambiente \"{{environment}}\" que o Orca criou para ele continua em execução: a receita não tem um passo de destruição.",
       "pin": "Fixar",
       "removeHost": "Remover host",
@@ -4641,11 +4647,11 @@
       "unstaged": "Não preparado",
       "commitFiles_one": "{{count}} arquivo",
       "commitFiles_other": "{{count}} arquivos",
-      "uncommittedFiles_one": "{{count}} não confirmado",
-      "uncommittedFiles_other": "{{count}} não confirmados",
+      "uncommittedFiles_one": "{{count}} sem commit",
+      "uncommittedFiles_other": "{{count}} sem commit",
       "viewedOfCount": "{{viewedCount}} de {{count}} visualizados",
       "commitFiles_many": "{{count}} arquivos",
-      "uncommittedFiles_many": "{{count}} não confirmados"
+      "uncommittedFiles_many": "{{count}} sem commit"
     },
     "failure": {
       "forkOriginalMissing": "{{agent}} não encontrou esta resposta no chat original. Abra-o e faça o fork a partir de lá.",
@@ -4819,10 +4825,11 @@
       "startNoAnswerStep": "Verifique se ele está sobrecarregado e envie sua mensagem novamente.",
       "startNoAnswerHint": "No Linux, o serviço de usuário (systemd) pode não estar respondendo.",
       "startServiceRestarted": "O serviço em segundo plano do Orca reiniciou enquanto este chat iniciava.",
+      "startModelProviderMissing": "{{agent}} não encontra o provedor de modelos deste chat. Adicione-o de volta ao config.toml ou inicie um novo chat.",
       "startServerLog": "O log do servidor tem mais detalhes: logs/orcad.trace.ndjson na pasta de dados do Orca nesse computador.",
       "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
       "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
-      "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
+      "conversationOpenElsewhere": "Este chat está aberto em outro app, terminal ou chat. Feche-o lá e tente novamente.",
       "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
       "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
       "hostDiskFull": "{{agent}} parou porque o disco do computador que executa este chat estava cheio.",
@@ -4861,7 +4868,9 @@
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
       "items": "Itens",
-      "tabsAndFiles": "Abas e arquivos"
+      "tabsAndFiles": "Abas e arquivos",
+      "notPaired": "Não pareado",
+      "limitReached": "Limite atingido"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
@@ -6706,7 +6715,8 @@
       "connectLinear": "Conectar Linear",
       "source": "Criar em",
       "linearTeamsEmpty": "Nenhuma equipe do Linear encontrada. Verifique a conexão com o Linear no computador.",
-      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear."
+      "linearTeamsFailed": "Não foi possível carregar as equipes do Linear.",
+      "draftLoadFailed": "Não foi possível carregar seu rascunho"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Terminal em Branco"
@@ -10580,6 +10590,7 @@
         "expired": "O código expirou.",
         "denied": "O login foi cancelado no GitHub.",
         "failed": "Não foi possível acessar o GitHub.",
+        "notSaved": "O Orca não conseguiu salvar a conta.",
         "newCode": "Obter um novo código",
         "useTitle": "Conectado como @{{login}}",
         "useNote": "Usar esta conta para {{bot}}?",
@@ -10811,6 +10822,18 @@
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
       "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
       "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
+    },
+    "people": {
+      "title": "Pessoas",
+      "admin": "Administrador",
+      "member": "Membro",
+      "declined": "Recusado",
+      "emailNotSent": "E-mail não enviado",
+      "invited": "Convidado"
+    },
+    "member": {
+      "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
+      "adminOnly": "Só um administrador pode fazer isso."
     }
   },
   "hostMutation": {

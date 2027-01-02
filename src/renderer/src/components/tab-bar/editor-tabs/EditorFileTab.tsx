@@ -1,3 +1,4 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
@@ -220,8 +221,19 @@ export default function EditorFileTab({
 
   const middleClickCloses = !isPinned && !isRenaming
   const dragListeners = isRenaming ? undefined : listeners
+  const activate = (by: 'press' | 'key'): void => {
+    onActivate()
+    // A file takes the keyboard as it mounts, and this one is on screen already. After a key press the
+    // tab keeps it: a held Enter would be typed into the file.
+    if (isActive && by === 'press') {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+      void restoreEditorFocus()
+    }
+  }
   const { onPointerDown, retirePendingActivation, onKeyDown } = useTabStripActivation({
-    onActivate,
+    onActivate: activate,
     disabled: isRenaming
   })
   const handleMenuOpenChange = useTabContextMenuOpening(
@@ -308,7 +320,7 @@ export default function EditorFileTab({
                 void restoreEditorFocus()
               }
             }}
-            onBlur={commitRename}
+            onBlur={(event) => runOnFieldLeave(event.currentTarget, () => void commitRename())}
           />
         ) : (
           <span

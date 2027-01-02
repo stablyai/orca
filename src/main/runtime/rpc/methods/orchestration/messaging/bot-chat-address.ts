@@ -18,12 +18,12 @@ import { botNotFound, isBotRequestPurpose } from '../../../../../bots/requests/b
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { resolveItem } from '../../bots/items/write-support'
+import { callerBotId, resolveItem } from '../../bots/items/write-support'
 import { botChatMailReach, botChatTakingMail } from '../../bots/chats/chat-reach'
 import { mayReachBot, refuse } from './bot-recipient'
 import { sendToBot, type BotSendReceipt } from './bot-request-send'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { assertNoStatusFiles, recordedStatusSender } from './bot-status-note'
+import { assertNoStatusFiles, recordedStatusSender, senderBot } from './bot-status-note'
 import { itemMailFilesBody, withItemMailFiles } from './bot-item-mail-files'
 
 /** `--chat new`: the receiving bot starts a new chat for a handoff or question. */
@@ -60,7 +60,18 @@ export async function routeBotMail(
     callerSessionId
   )
   assertNoStatusFiles(statusSender, input.params.files)
-  const rawChat = await chatForItem(context.runtime, input.to, input.params, statusSender)
+  const { chat: rawChat, item } = await chatForItem(
+    context.runtime,
+    input.to,
+    input.params,
+    statusSender,
+    async () =>
+      // A paired computer's mail names an item by the number it has here.
+      input.messageId === undefined
+        ? ((await senderBot(context.runtime, input.sender, callerSessionId)).bot?.id ??
+          callerBotId(context))
+        : undefined
+  )
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
@@ -68,7 +79,11 @@ export async function routeBotMail(
   if (input.requireChat && chat !== undefined && !newChat) {
     await input.requireChat(await botChatAddress(context.runtime, input.to, chat))
   }
-  const mail = await withItemMailFiles(context.runtime, input, chat)
+  const mail = await withItemMailFiles(
+    context.runtime,
+    { ...input, params: { ...input.params, item } },
+    chat
+  )
   let to = mail.to
   if (newChat) {
     assertNewChatAddress(to, mail.params.type)
@@ -116,16 +131,18 @@ async function chatUnlessClosed(
 
 /** `--item <n>` names the chat that owns item n while it takes mail, else the Home Chat, as the
  *  item's own change mail goes. A question or handoff may name that same chat with `--chat` too, which
- *  is then the only place it may land. */
+ *  is then the only place it may land. `item`: its uid, so that no later step reads the number another
+ *  way. */
 async function chatForItem(
   runtime: OrcaRuntimeService,
   to: string,
   { chat, item, type }: { chat?: string; item?: string; type?: string },
   /** A recorded status may name its sender's own item: it lands on that item, not in a chat. */
-  statusSender: Bot | null = null
-): Promise<string | undefined> {
+  statusSender: Bot | null,
+  sentBy: () => Promise<string | undefined>
+): Promise<{ chat?: string | undefined; item?: string }> {
   if (item === undefined) {
-    return chat
+    return { chat }
   }
   if (chat !== undefined && type !== 'question' && type !== 'handoff') {
     throw new OrchestrationError(
@@ -134,9 +151,10 @@ async function chatForItem(
     )
   }
   const bot = addressedBot(runtime, to, '--item', item)
-  const record = await resolveItem(runtime.parts.bots.botItems.store(), item)
+  const store = runtime.parts.bots.botItems.store()
+  const record = await resolveItem(store, item, statusSender?.id ?? (await sentBy()))
   if (record.ownerBotId === statusSender?.id) {
-    return undefined
+    return { item: record.uid }
   }
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
@@ -145,7 +163,8 @@ async function chatForItem(
     )
   }
   if (chat === undefined) {
-    return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
+    const takesMail = await botChatTakingMail(runtime, bot, record.chatId)
+    return { chat: takesMail ? record.chatId : undefined, item: record.uid }
   }
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   if (!namesItemChat(runtime, chat, record.chatId)) {
@@ -154,7 +173,7 @@ async function chatForItem(
       `Item ${record.number} is in chat:${record.chatId}, so pass that chat, or only one of --item and --chat. Nothing was sent.`
     )
   }
-  return record.chatId
+  return { chat: record.chatId, item: record.uid }
 }
 
 function namesItemChat(runtime: OrcaRuntimeService, chat: string, itemChatId: string): boolean {

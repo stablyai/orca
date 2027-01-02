@@ -56,6 +56,11 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   owedCommentAttachmentUploads: 'none',
   commentAttachmentUploads: 'none',
   prWatchByPr: 'none',
+  readMovingItems: 'none',
+  movedItemIds: 'none',
+  botCommentUploads: 'none',
+  openMovedCards: 'none',
+  takesMovedItems: 'none',
   // Writes outside the items table: PR watches, and the mail flag on events.
   prWatchArm: 'none',
   prWatchUpdate: 'none',
@@ -79,7 +84,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
   waitingCheckBacks: 'all',
-  forgetBot: 'all'
+  forgetBot: 'all',
+  writeMovedItems: 'all'
 }
 
 /** Fixed, so the guard holds no entry per item or bot: two items sharing a slot only cost a prune a retry. */
