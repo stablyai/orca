@@ -1,0 +1,39 @@
+# SCRATCH, never merged: lab/RULE-app.md part 3
+name: scratch bun daemon slow disk
+on:
+  push:
+    branches: [nwparker/scratch-bun-linux-pages]
+    paths: [lab/slow.json]
+permissions: { contents: read, actions: read }
+jobs:
+  slow:
+    strategy: { fail-fast: false, matrix: { arch: [x64, arm64] } }
+    name: slow disk ${{ matrix.arch }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env:
+      {
+        ARCH: '${{ matrix.arch }}',
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1',
+        GH_TOKEN: '${{ github.token }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with: { install: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - name: Prepare
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile --ignore-scripts > /tmp/pnpm.log; pnpm rebuild bun; pnpm run build:packages; mkdir -p ~/pkg ~/out
+          V=$(jq -r .version lab/slow.json) BUILD=$(jq -r .build lab/slow.json); I=$([ $ARCH = arm64 ] && echo orca-linux-arm64.AppImage || echo orca-linux.AppImage)
+          if [ -n "$BUILD" ]; then gh run download $BUILD -R stablyai/orca -n dev-channel-linux-$ARCH-v$V -D ~/art; find ~/art -name $I -exec mv {} ~/pkg/ \; ; rm -rf ~/art
+          else gh release download v$V -R stablyai/orca-hourly -p $I -D ~/pkg; fi; ls -l ~/pkg
+      - run: bash lab/slow.sh 2>&1 | tee ~/out/log.txt; ! grep -q '^FAILED' ~/out/log.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'slow-${{ matrix.arch }}', path: ~/out, retention-days: 14 }

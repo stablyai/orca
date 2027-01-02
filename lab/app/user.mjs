@@ -180,7 +180,8 @@ if (SCEN === 'damaged') {
   const kept = `${d.HOME}/kept`,
     c = k.copies()[0],
     R = `${c}/resources/runtime/bun-aot/orca-runtime`,
-    N = `${c}/resources/node-runtime/bin/node`
+    N = `${c}/resources/node-runtime/bin/node`,
+    H = `${c}/resources/bin/orca-terminal-host`
   const cases = {
     'runtime missing': () => fs.rmSync(R),
     'runtime cut in half': () => fs.truncateSync(R, fs.statSync(R).size >> 1),
@@ -190,7 +191,8 @@ if (SCEN === 'damaged') {
       fs.truncateSync(R, 1 << 20)
       fs.truncateSync(R, s)
     },
-    'terminal helper missing': () => fs.rmSync(`${c}/resources/bin/orca-terminal-host`),
+    'terminal helper missing': () => fs.rmSync(H),
+    'terminal helper may not run': () => fs.chmodSync(H, 0o644),
     'Node missing': () => fs.rmSync(N),
     'copy missing': () => fs.rmSync(c, { recursive: true }),
     'no room for a copy': () => {
@@ -219,12 +221,20 @@ if (SCEN === 'damaged') {
       n.markers = d.markers()
       n.log = d.daemonLines()
       n.works = await works()
-      await d.quit()
-      if (ARM === 'bun') {
-        n.next = await k.usable()
-        n.nextDaemons = who()
-        await d.quit()
+      if (name.startsWith('terminal helper')) {
+        n.helper = d.sh(`stat -c %a ${H}`, false) || 'missing'
+        must(n.helper === (name.endsWith('missing') ? 'missing' : '644'), `helper: ${n.helper}`)
+        k.right('node')
       }
+      await d.quit()
+      d.stopDaemon()
+      n.next = await k.usable()
+      n.nextDaemons = who()
+      n.nextWorks = await works()
+      if (name.startsWith('terminal helper')) {
+        k.right('node')
+      }
+      await d.quit()
     })
   }
 }
