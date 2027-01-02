@@ -19,6 +19,9 @@ vi.mock('node:os', async (actual) => ({
 }))
 
 const listReads = vi.hoisted(() => ({ failures: 0, failSuffix: '' }))
+const statFaults = vi.hoisted(() => ({
+  errorFor: null as ((path: string) => string | false) | null
+}))
 vi.mock('node:fs/promises', async (actual) => {
   const real = await actual<typeof fsPromises>()
   return {
@@ -27,7 +30,11 @@ vi.mock('node:fs/promises', async (actual) => {
       (String(args[0]).endsWith('linear-workspaces.json') && listReads.failures-- > 0) ||
       (listReads.failSuffix && String(args[0]).endsWith(listReads.failSuffix))
         ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
-        : real.readFile(...args)
+        : real.readFile(...args),
+    stat: (...args: Parameters<typeof real.stat>) => {
+      const code = statFaults.errorFor?.(String(args[0]))
+      return code ? Promise.reject(Object.assign(new Error(code), { code })) : real.stat(...args)
+    }
   }
 })
 
@@ -50,9 +57,15 @@ const { disconnectLinearLogin, keepConnectedLinearLogin, readWorkspaceLogin, sav
 const { readLinearSignIn } = await import('./linear-sign-in')
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
-const { clearToken, loadToken, saveWorkspaceToken } = await import('./linear-token-store')
-const { LEGACY_WORKSPACE_ID, getLegacyViewerPath, getWorkspaceFilePath, getWorkspaceTokenPath } =
-  await import('./linear-credential-paths')
+const { clearToken, loadCredential, loadToken, saveWorkspaceToken } =
+  await import('./linear-token-store')
+const {
+  LEGACY_WORKSPACE_ID,
+  getLegacyViewerPath,
+  getWorkspaceFilePath,
+  getWorkspaceTokenDir,
+  getWorkspaceTokenPath
+} = await import('./linear-credential-paths')
 const { resetLegacyViewerCache } = await import('./linear-legacy-viewer-store')
 const {
   getWorkspaceFile,
@@ -108,6 +121,7 @@ afterEach(async () => {
   listReads.failures = 0
   listReads.failSuffix = ''
   listWrites.fail = false
+  statFaults.errorFor = null
   await clearToken()
   setMainHttpClient(null)
   rmSync(home.dir, { recursive: true, force: true })
@@ -526,6 +540,43 @@ describe('a saved Linear API key', () => {
     listReads.failSuffix = ''
     expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
     expect(await loadToken({ force: true, workspaceId: LEGACY_WORKSPACE_ID })).toBe('key-2')
+  })
+
+  it('still uses the key when one first check fails with a login also saved', async () => {
+    await signIn()
+    accepted.add('Bearer new')
+    const keyPath = getWorkspaceTokenPath(WORKSPACE)
+    let checks = 0
+    resetCredentialCaches()
+    // loadCredential checks error() first, then loadToken() checks the key file.
+    statFaults.errorFor = (path) => (path === keyPath && ++checks === 2 ? 'EBUSY' : false)
+    expect(await loadCredential(WORKSPACE)).toMatchObject({ apiKey: 'key-1' })
+
+    checks = 0
+    resetCredentialCaches()
+    statFaults.errorFor = (path) => (path === keyPath && ++checks === 1 ? 'EBUSY' : false)
+    expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+  })
+
+  it('shows no old workspace when the token folder cannot be checked', async () => {
+    const tokenDir = getWorkspaceTokenDir()
+    await clearToken()
+    resetCredentialCaches()
+    statFaults.errorFor = (path) => (path.startsWith(tokenDir) ? 'EACCES' : false)
+    expect(await getStatus()).toMatchObject({ connected: false, workspaces: [] })
+  })
+
+  it('still tests a working login while the key path cannot be checked', async () => {
+    await clearToken()
+    await signIn()
+    accepted.add('Bearer new')
+    resetCredentialCaches()
+    const keyPath = getWorkspaceTokenPath(WORKSPACE)
+    statFaults.errorFor = (path) => (path === keyPath ? 'EBUSY' : false)
+    expect(await testConnection(WORKSPACE)).toMatchObject({
+      ok: true,
+      workspace: { id: WORKSPACE }
+    })
   })
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {

@@ -156,7 +156,7 @@ export async function getSiteFile(): Promise<JiraSiteFile> {
 }
 
 async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
-  const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
+  const presence = await Promise.all(file.sites.map((site) => tokenFileCache.mayExist(site.id)))
   return withListedSites(
     file,
     file.sites.filter((_, index) => presence[index])

@@ -36,15 +36,26 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
-const statFailure = vi.hoisted(() => ({ suffix: '' }))
+const fsFaults = vi.hoisted(() => ({
+  statSuffix: '',
+  onStat: null as ((path: string) => boolean) | null,
+  onRead: null as ((path: string) => boolean) | null
+}))
 vi.mock('node:fs/promises', async (actual) => {
   const real = await actual<typeof fsPromises>()
   return {
     ...real,
-    stat: (...args: Parameters<typeof real.stat>) =>
-      statFailure.suffix && String(args[0]).endsWith(statFailure.suffix)
+    stat: (...args: Parameters<typeof real.stat>) => {
+      const target = String(args[0])
+      return (fsFaults.statSuffix && target.endsWith(fsFaults.statSuffix)) ||
+        fsFaults.onStat?.(target)
         ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
         : real.stat(...args)
+    },
+    readFile: (...args: Parameters<typeof real.readFile>) =>
+      fsFaults.onRead?.(String(args[0]))
+        ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+        : real.readFile(...args)
   }
 })
 
@@ -67,7 +78,9 @@ describe('integration-credential-file async secret sealing', () => {
   })
 
   afterEach(() => {
-    statFailure.suffix = ''
+    fsFaults.statSuffix = ''
+    fsFaults.onStat = null
+    fsFaults.onRead = null
     _resetSecretStoreForTests()
     setJiraFetchTransport(null)
     rmSync(dir, { recursive: true, force: true })
@@ -181,6 +194,35 @@ describe('integration-credential-file async secret sealing', () => {
     await expect(readStoredCredentialToken('Jira', sealed)).rejects.toBeInstanceOf(
       CredentialDecryptionError
     )
+  })
+
+  it('ends after one read when checks alternate between working and failing', async () => {
+    setSecretStore(syncStore)
+    const tokenPath = join(dir, 'alternating-token.enc')
+    await writeEncryptedCredential('Jira', tokenPath, 'jira_secret_token')
+
+    for (const failRead of [false, true]) {
+      const cache = createIntegrationTokenFileCache({
+        service: 'Jira',
+        filePath: () => tokenPath
+      })
+      let stats = 0
+      let reads = 0
+      // Odd checks work, even checks fail (bounded so a broken loop terminates to assert the count).
+      fsFaults.onStat = (target) => target === tokenPath && ++stats <= 20 && stats % 2 === 0
+      fsFaults.onRead = (target) => {
+        if (target === tokenPath) {
+          reads += 1
+        }
+        return failRead && target === tokenPath
+      }
+
+      expect(await cache.read('site-1')).toBe(failRead ? null : 'jira_secret_token')
+      expect(reads).toBe(1)
+
+      fsFaults.onStat = null
+      fsFaults.onRead = null
+    }
   })
 
   describe('a saved Jira login', () => {
@@ -297,9 +339,9 @@ describe('integration-credential-file async secret sealing', () => {
       expect(sideSite).toBeDefined()
       const mainTokenFile = `${Buffer.from(mainSite!.id).toString('base64url')}.enc`
 
-      statFailure.suffix = mainTokenFile
+      fsFaults.statSuffix = mainTokenFile
       const selected = await selectSite(sideSite!.id)
-      statFailure.suffix = ''
+      fsFaults.statSuffix = ''
 
       expect(selected.selectedSiteId).toBe(sideSite!.id)
       expect(selected.sites?.map((site) => site.siteUrl)).toEqual([

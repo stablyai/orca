@@ -1,13 +1,17 @@
 import { inCredentialFileOrder } from './credential-file-io'
 import { readFile } from 'node:fs/promises'
 import type { IntegrationCredentialService } from '#shared/secure-storage/integration-credential-errors'
-import { CredentialDecryptionError, readStoredCredentialToken } from './integration-credential-file'
+import {
+  CredentialDecryptionError,
+  credentialFileHasContent,
+  readStoredCredentialToken
+} from './integration-credential-file'
 import {
   createIntegrationStateFileCache,
   type IntegrationStateFileCache
 } from './integration-state-file-cache'
 
-/** `unchecked`: the file could not be looked at, so it counts as still there. */
+/** `unchecked`: the check failed, so this state is not kept; `mayExist` still counts it. */
 type TokenFileState = { present: boolean; unchecked?: true; token?: string; error?: string }
 const MAX_CREDENTIAL_ENTRIES = 128
 
@@ -22,9 +26,9 @@ export function createIntegrationTokenFileCache(args: {
     if (!entry) {
       entry = createIntegrationStateFileCache<TokenFileState>({
         filePath: () => args.filePath(id),
-        readFromDisk: (stats) =>
+        readFromDisk: async (stats) =>
           stats === undefined
-            ? { present: true, unchecked: true }
+            ? { present: await credentialFileHasContent(args.filePath(id)), unchecked: true }
             : { present: stats !== null && stats.size > 0n }
       })
     }
@@ -46,23 +50,35 @@ export function createIntegrationTokenFileCache(args: {
     if (state.token !== undefined) {
       return state.token
     }
-    if (!force || !state.present || state.unchecked) {
+    if (!force || !state.present) {
       return null
     }
     try {
       const token = await readStoredCredentialToken(args.service, await readFile(args.filePath(id)))
-      if ((await stateFor(id)) !== state) {
+      if (state.unchecked) {
+        return token
+      }
+      const after = await stateFor(id)
+      if (after.unchecked) {
+        return token
+      }
+      if (after !== state) {
         return await readToken(id, force)
       }
       state.token = token ?? undefined
       state.error = undefined
       return token
     } catch (error) {
-      if ((await stateFor(id)) !== state) {
-        return await readToken(id, force)
+      if (!state.unchecked) {
+        const after = await stateFor(id)
+        if (!after.unchecked && after !== state) {
+          return await readToken(id, force)
+        }
+        if (!after.unchecked && error instanceof CredentialDecryptionError) {
+          state.error = error.message
+        }
       }
       if (error instanceof CredentialDecryptionError) {
-        state.error = error.message
         throw error
       }
       return null
@@ -74,6 +90,12 @@ export function createIntegrationTokenFileCache(args: {
         `${args.filePath(id)}.mutation`,
         async () => (await stateFor(id)).present
       )
+    },
+    async mayExist(id: string): Promise<boolean> {
+      return inCredentialFileOrder(`${args.filePath(id)}.mutation`, async () => {
+        const state = await stateFor(id)
+        return state.present || state.unchecked === true
+      })
     },
     read(id: string, force = true): Promise<string | null> {
       return inCredentialFileOrder(`${args.filePath(id)}.mutation`, async () => {
