@@ -40,6 +40,7 @@ import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from '../../core/bot-presentation'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { useBotGroupDelete } from '../../groups/use-bot-group-delete'
+import { BotMoveMenuItem } from '../../move/BotMoveMenuItem'
 import { useDeleteBot } from '../../core/use-delete-bot'
 import { appStoreActions } from '@/store/actions'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -138,6 +139,7 @@ export function BotRowMenuItems({
         {bot.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
+      <BotMoveMenuItem bot={bot} />
       {owner ? (
         <>
           <ContextMenuSeparator />

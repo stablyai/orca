@@ -2,6 +2,7 @@ import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/nat
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { readHermesConversation } from '../../../ai-vault/scanners/hermes/hermes-state-db-conversations'
+import { looksLikeToolError } from '../../../ai-vault/scanners/hermes/hermes-tool-error'
 import { readHermesSchema } from '../../../ai-vault/scanners/hermes/hermes-state-db-schema'
 import {
   decodedContent,
@@ -23,6 +24,14 @@ const PAGE_BYTES = 2 * 1024 * 1024
 
 const bounded = (text: string) => sliceAtCodeUnitLimit(text, BLOCK_TEXT_LIMIT)
 
+function partText(part: unknown): unknown {
+  return typeof part === 'string'
+    ? part
+    : asRecord(part)?.type === 'text'
+      ? asRecord(part)?.text
+      : null
+}
+
 function textParts(content: unknown): string[] {
   const parts = Array.isArray(content) ? content : [content]
   return parts.flatMap((part): string[] => {
@@ -30,12 +39,7 @@ function textParts(content: unknown): string[] {
     if (asRecord(part)?.type === 'image_url') {
       return ['[image]']
     }
-    const text =
-      typeof part === 'string'
-        ? part
-        : asRecord(part)?.type === 'text'
-          ? asRecord(part)?.text
-          : null
+    const text = partText(part)
     return typeof text === 'string' && text.trim() ? [bounded(text)] : []
   })
 }
@@ -92,6 +96,10 @@ function hermesChatMessages(
   const base = { id: baseId, timestamp: row.timestamp * 1000 }
   const content = decodedContent(row)
   if (row.role === 'tool') {
+    // Checks the uncut text: clipping or an image marker would break its JSON.
+    const failed =
+      row.tool_error === 1 ||
+      (Array.isArray(content) && looksLikeToolError(content.map(partText).join('\n')))
     const output = bounded(
       Array.isArray(content)
         ? textParts(content).join('\n')
@@ -108,6 +116,7 @@ function hermesChatMessages(
             {
               type: 'tool-result',
               output,
+              ...(failed ? { isError: true } : {}),
               ...(row.tool_call_id ? { callId: row.tool_call_id } : {})
             }
           ],

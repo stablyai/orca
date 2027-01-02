@@ -25,7 +25,9 @@ import {
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { canRevealRightSidebar } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import {
+  selectActiveWorkspaceCovered,
   selectPendingCreationShown,
   selectRightSidebarOwnerWorktreeId,
   selectWorktreeCreationSurfaceShown
@@ -91,6 +93,13 @@ export function useRightSidebarActivityItems({
   const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
   const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
   const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
+  // Same check as the keys, so a tab never names a shortcut that does nothing.
+  const tabShortcutsWork = useAppStoreFields(OWNER_FIELDS, (s) =>
+    canRevealRightSidebar({
+      activeView: s.activeView,
+      creationLayoutActive: selectActiveWorkspaceCovered(s)
+    })
+  )
   const creationSurfaceShown = useAppStoreFields(
     CREATION_SURFACE_FIELDS,
     selectWorktreeCreationSurfaceShown
@@ -161,10 +170,10 @@ export function useRightSidebarActivityItems({
   const activityItems = useMemo<ActivityBarItem[]>(() => {
     const builtInItems = getDefaultRightSidebarActivityItems({
       t,
-      explorerShortcut,
-      sourceControlShortcut,
-      checksShortcut,
-      portsShortcut,
+      explorerShortcut: tabShortcutsWork ? explorerShortcut : '',
+      sourceControlShortcut: tabShortcutsWork ? sourceControlShortcut : '',
+      checksShortcut: tabShortcutsWork ? checksShortcut : '',
+      portsShortcut: tabShortcutsWork ? portsShortcut : '',
       isBot,
       showsHomeTab,
       needsYou,
@@ -192,6 +201,7 @@ export function useRightSidebarActivityItems({
     visiblePluginPanels,
     portsShortcut,
     sourceControlShortcut,
+    tabShortcutsWork,
     isBot,
     showsHomeTab,
     needsYou,

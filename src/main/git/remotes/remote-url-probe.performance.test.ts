@@ -2,7 +2,7 @@
 // previously spawned uncached `git remote get-url` and `git remote -v` processes on every call even
 // when `.git/config` was unchanged.
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { appendFile, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -204,9 +204,9 @@ describe('signed remote URL and stand-in probe caching', () => {
     }
   )
 
-  // Perf contract (#102639): signed tracked-upstream snapshots stay cached past 30s (up to 5m) and
-  // local untracked push ref lookups read loose + packed-refs without spawning `git for-each-ref`.
-  it('reuses signed tracked-upstream past 30s and skips git for-each-ref locally', async () => {
+  // Perf contract (#102639): signed review-source snapshots stay cached past 30s (up to 5m) and
+  // resolve review sources and local untracked push refs without spawning `git for-each-ref`.
+  it('reuses signed review sources past 30s and skips git for-each-ref locally', async () => {
     const repoPath = await createRepo()
     const globalConfigPath = join(repoPath, '..', 'global.gitconfig')
     await writeFile(globalConfigPath, '[push]\n\tdefault = current\n')
@@ -248,14 +248,14 @@ describe('signed remote URL and stand-in probe caching', () => {
     const initial = await getReviewBranchSource(repoPath, 'feature')
     expect(initial.remoteName).toBe('origin')
     expect(initial.pushBranchName).toBeUndefined()
-    expect(forEachRefSpawns).toBe(1)
+    expect(forEachRefSpawns).toBe(0)
     expect(configSpawns).toBe(1)
     expect(remoteVerboseSpawns).toBe(1)
 
     vi.advanceTimersByTime(60_000)
     const cached = await getReviewBranchSource(repoPath, 'feature')
     expect(cached.remoteName).toBe('origin')
-    expect(forEachRefSpawns).toBe(1)
+    expect(forEachRefSpawns).toBe(0)
     expect(configSpawns).toBe(1)
     expect(remoteVerboseSpawns).toBe(1)
 
@@ -267,22 +267,44 @@ describe('signed remote URL and stand-in probe caching', () => {
       branch: { remoteName: 'fork', branchName: 'feature' },
       headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
     })
-    expect(forEachRefSpawns).toBe(1)
+    expect(forEachRefSpawns).toBe(0)
 
     git(repoPath, ['pack-refs', '--all'])
     await expect(readUntrackedHead()).resolves.toEqual({
       branch: { remoteName: 'fork', branchName: 'feature' },
       headRepo: { owner: 'fork', repo: 'app', host: 'github.com' }
     })
-    expect(forEachRefSpawns).toBe(1)
+    expect(forEachRefSpawns).toBe(0)
 
     git(repoPath, ['update-ref', 'refs/remotes/origin/feature', tip])
     await expect(readUntrackedHead()).resolves.toBeNull()
-    expect(forEachRefSpawns).toBe(1)
+    expect(forEachRefSpawns).toBe(0)
 
     await writeFile(globalConfigPath, '[push]\n\tdefault = nothing\n# invalidated\n')
     const afterGlobalEdit = await getReviewBranchSource(repoPath, 'feature')
     expect(afterGlobalEdit.pushBranchName).toBeNull()
-    expect(forEachRefSpawns).toBe(2)
+    expect(forEachRefSpawns).toBe(0)
+    expect(configSpawns).toBe(2)
+    expect(remoteVerboseSpawns).toBe(2)
+  })
+
+  it('keeps racy-window config signing active for >64 KiB git configs', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/acme/app.git'])
+    git(repoPath, ['remote', 'add', 'fork', 'https://github.com/fork/app.git'])
+    git(repoPath, ['config', 'branch.feature.pushRemote', 'fork'])
+    const padding = Array.from(
+      { length: 1200 },
+      (_, i) => `[branch "pad-${i}"]\n\tremote = origin\n\tmerge = refs/heads/pad-${i}\n`
+    ).join('')
+    await appendFile(join(repoPath, '.git', 'config'), `\n${padding}`)
+
+    const beforeEdit = await getReviewBranchSource(repoPath, 'feature')
+    expect(beforeEdit.remoteName).toBe('fork')
+
+    // Edit within the 2s racy window; signing hashes >64 KiB configs instead of falling back to unsigned TTL.
+    git(repoPath, ['config', 'branch.feature.pushRemote', 'origin'])
+    const afterEdit = await getReviewBranchSource(repoPath, 'feature')
+    expect(afterEdit.remoteName).toBe('origin')
   })
 })
