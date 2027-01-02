@@ -191,7 +191,14 @@ export const BOT_METHODS = [
           offered ? repos.filter(({ id }) => offered.has(id)) : repos
         ),
         bot ? botOwnSkillsView(botHomeFolder(bot)) : undefined
-      ])
+      ]).catch((error: unknown) => {
+        if (!share) {
+          throw error
+        }
+        // The error may name the owner's folders, which stay on this computer.
+        console.warn('[bots] could not read skills for a teammate', { botId: share.botId, error })
+        throw new Error('The skills can’t be read right now.')
+      })
       const scan: RpcResultByMethod['bots.skillProjects.scan'] = own
         ? { projects, own }
         : { projects }

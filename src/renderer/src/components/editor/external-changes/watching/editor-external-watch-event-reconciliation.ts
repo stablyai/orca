@@ -143,7 +143,9 @@ function changeNotification(
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     relativePath: change.relativePath,
+    connectionId: target.connectionId,
     runtimeEnvironmentId: target.runtimeEnvironmentId,
+    access: target.access,
     documentPath: target.documentPath,
     ...getLocalWindowsWslAliasOption(target)
   }

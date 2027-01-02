@@ -21769,6 +21769,7 @@
       "ZoomOverlay": {
         "uiZoom": "UI 확대/축소",
         "editorZoom": "편집기 확대/축소",
+        "chatZoom": "채팅 확대/축소",
         "terminalZoom": "터미널 확대/축소"
       },
       "issueCopy": {
@@ -22449,7 +22450,7 @@
         "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
         "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex CLI 로그인의 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
         "autoPermissionUnavailable": "이 컴퓨터 또는 계정에서는 {{agent}}의 ‘자동 승인’ 옵션을 사용할 수 없습니다. 다른 권한을 선택한 후 메시지를 다시 보내세요.",
-        "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
+        "conversationOpenElsewhere": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
         "sessionSignInChanged": "로그인 설정이 변경되어 이 채팅은 새 Antigravity 대화로 이어집니다.",
         "sessionModels": "Antigravity에서 사용 가능한 모델이 이 채팅의 이전 대화와 일치하지 않아 새 대화로 이어집니다.",
         "sessionUnreadable": "Orca가 이 Antigravity 대화의 저장된 기록을 읽지 못해 채팅이 새 대화로 이어집니다.",
@@ -23881,6 +23882,7 @@
       "botRequest": {
         "notSentTo": "전달되지 않은 대상",
         "asked": "질문 대상",
+        "answered": "답변함",
         "handedTo": "인계 대상",
         "paused": "{{bot}}이(가) 일시 중지되었습니다.",
         "botsOff": "봇이 꺼져 있습니다.",
@@ -23921,7 +23923,7 @@
       "fork": {
         "action": "이 응답에서 분기",
         "lockedAction": "채팅 분기",
-        "lockedHint": "또는 마지막 응답에서 분기한 다음 새 채팅에서 메시지를 보내세요.",
+        "lockedHint": "이 채팅은 다른 앱, 터미널 또는 채팅에서 열려 있습니다. 해당 위치에서 닫거나 분기하세요.",
         "pending": "이 채팅 분기 중…",
         "checking": "이 채팅을 분기할 수 있는지 확인 중…",
         "tooltip": "이 응답에서 분기합니다. 새 채팅에는 이 턴의 끝까지 전체 응답이 포함됩니다.",
@@ -24366,7 +24368,7 @@
         "notConnected": "연결되지 않았음",
         "pairedComputer": "페어링된 컴퓨터",
         "waitingForYou": "내 승인 대기 중",
-        "waitingOn": "{{computer}}에서 승인 대기 중"
+        "waitingForApproval": "승인 대기 중"
       },
       "dock": {
         "label": "메시지 상자와 프롬프트"
@@ -32670,6 +32672,7 @@
         "expired": "코드가 만료되었습니다.",
         "denied": "GitHub에서 로그인이 취소되었습니다.",
         "failed": "GitHub에 연결할 수 없습니다.",
+        "notSaved": "Orca가 계정을 저장하지 못했습니다.",
         "open": "GitHub 열기",
         "newCode": "새 코드 받기",
         "copyCode": "코드 복사",
@@ -36788,7 +36791,8 @@
       "everyone": "{{name}}을(를) 사용하는 모든 사람",
       "note": "채팅 전체를 읽고 메시지를 쓸 수 있습니다.",
       "share": "채팅 공유",
-      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다"
+      "failed": "이 채팅의 공유 대상을 변경하지 못했습니다",
+      "ended": "“{{title}}”이(가) 더 이상 나와 공유되지 않습니다."
     }
   },
   "plugins": {

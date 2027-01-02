@@ -37,6 +37,16 @@ function scanBotSkillProjects(
   }).then((answer) => answer.projects)
 }
 
+/** How often the host came back: reads follow that, and going away keeps what they last found. */
+function useHostComebacks(hostId: BotOnHost['hostId']): number {
+  const offline = useBotHostOffline(hostId)
+  const [seen, setSeen] = useState({ offline, comebacks: 0 })
+  if (seen.offline !== offline) {
+    setSeen({ offline, comebacks: seen.comebacks + (offline ? 0 : 1) })
+  }
+  return seen.comebacks
+}
+
 /** The projects' skills, read again whenever the list changes; null until the first read lands. */
 export function useBotSkillProjects(
   bot: BotOnHost,
@@ -46,8 +56,7 @@ export function useBotSkillProjects(
   const [views, setViews] = useState<Map<string, BotSkillProjectView> | null>(null)
   const key = repoIds.join('\n')
   const { hostId } = bot
-  // Read again once its host is back.
-  const offline = useBotHostOffline(hostId)
+  const comebacks = useHostComebacks(hostId)
   useEffect(() => {
     if (!enabled) {
       return
@@ -68,7 +77,7 @@ export function useBotSkillProjects(
     return () => {
       current = false
     }
-  }, [key, enabled, hostId, offline])
+  }, [key, enabled, hostId, comebacks])
   return views
 }
 
@@ -79,7 +88,7 @@ export function useBotOwnSkills(
 ): BotOwnSkillsView | null | undefined {
   const [own, setOwn] = useState<BotOwnSkillsView | null | undefined>(undefined)
   const { hostId, id, agent } = bot
-  const offline = useBotHostOffline(hostId)
+  const comebacks = useHostComebacks(hostId)
   useEffect(() => {
     let current = true
     setOwn(undefined)
@@ -97,7 +106,7 @@ export function useBotOwnSkills(
     return () => {
       current = false
     }
-  }, [hostId, id, agent, offline])
+  }, [hostId, id, agent, comebacks])
   return own
 }
 
