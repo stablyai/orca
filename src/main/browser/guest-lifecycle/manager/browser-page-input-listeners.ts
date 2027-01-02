@@ -4,6 +4,7 @@ import {
   setupGuestContextMenu,
   type BuildExtensionPageContextMenu
 } from '../input/browser-guest-context-menu'
+import { setupCopyLinkShortcutForwarding } from '../input/shortcuts/browser-guest-copy-link-shortcut'
 import { setupGrabShortcutForwarding } from '../input/shortcuts/browser-guest-grab-shortcuts'
 import { setupGuestMouseWheelZoomForwarding } from '../input/browser-guest-wheel-zoom'
 import { setupGuestShortcutForwarding } from '../input/shortcuts/browser-guest-shortcut-forwarding'
@@ -39,6 +40,7 @@ type BrowserPageInputListenersHost = {
 export class BrowserPageInputListeners {
   private readonly contextMenuCleanupByTabId = new Map<string, () => void>()
   private readonly grabShortcutCleanupByTabId = new Map<string, () => void>()
+  private readonly copyLinkShortcutCleanupByTabId = new Map<string, () => void>()
   private readonly shortcutForwardingCleanupByTabId = new Map<string, () => void>()
   private readonly mouseWheelZoomCleanupByTabId = new Map<string, () => void>()
   private readonly targetUrlCleanupByTabId = new Map<string, () => void>()
@@ -48,6 +50,7 @@ export class BrowserPageInputListeners {
   attach(browserTabId: string, guest: Electron.WebContents): void {
     this.setupContextMenu(browserTabId, guest)
     this.setupGrabShortcut(browserTabId, guest)
+    this.setupCopyLinkShortcut(browserTabId, guest)
     this.setupShortcutForwarding(browserTabId, guest)
     this.setupMouseWheelZoomForwarding(browserTabId, guest)
     this.setupTargetUrlForwarding(browserTabId, guest)
@@ -74,6 +77,7 @@ export class BrowserPageInputListeners {
     return [
       this.contextMenuCleanupByTabId,
       this.grabShortcutCleanupByTabId,
+      this.copyLinkShortcutCleanupByTabId,
       this.shortcutForwardingCleanupByTabId,
       this.mouseWheelZoomCleanupByTabId,
       this.targetUrlCleanupByTabId
@@ -125,6 +129,24 @@ export class BrowserPageInputListeners {
             browserTabId,
             this.host.rendererIdByPageId.get(browserTabId) ?? -1
           ) === guest
+      })
+    )
+  }
+
+  private setupCopyLinkShortcut(browserTabId: string, guest: Electron.WebContents): void {
+    const previousCleanup = this.copyLinkShortcutCleanupByTabId.get(browserTabId)
+    if (previousCleanup) {
+      previousCleanup()
+      this.copyLinkShortcutCleanupByTabId.delete(browserTabId)
+    }
+
+    this.copyLinkShortcutCleanupByTabId.set(
+      browserTabId,
+      setupCopyLinkShortcutForwarding({
+        browserTabId,
+        guest,
+        resolveRenderer: (tabId) => resolveRendererWebContents(this.host.rendererIdByPageId, tabId),
+        getKeybindings: () => this.host.settings()?.keybindings
       })
     )
   }

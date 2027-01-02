@@ -27,6 +27,14 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+L'])
   },
   {
+    id: 'browser.copyLink',
+    title: 'Copy Browser Page URL',
+    group: 'Browser',
+    scope: 'browser',
+    searchKeywords: ['shortcut', 'browser', 'copy', 'link', 'url', 'address'],
+    defaultBindings: platformBindings(['Mod+Shift+C'])
+  },
+  {
     id: 'browser.grabElement',
     title: 'Grab Page Element',
     group: 'Browser',
