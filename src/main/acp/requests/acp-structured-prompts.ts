@@ -143,7 +143,7 @@ export class AcpStructuredPrompts {
     try {
       reply = entry.presentation.reply(input.response)
     } catch (error) {
-      throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
+      throw new AgentSessionPromptAnswerRejectedError(errorMessage(error), { cause: error })
     }
     entry.claimed = true
     try {
