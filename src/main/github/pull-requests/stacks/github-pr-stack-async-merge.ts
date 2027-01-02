@@ -21,10 +21,11 @@ type AsyncMergeResponse = {
   }
 }
 
+type StackMergeOutcome = { ok: true; queued?: boolean } | { ok: false; error: string }
+
 type AsyncMergeResult =
   | { kind: 'pending'; uuid: string }
-  | { kind: 'success'; queued: boolean }
-  | { kind: 'failure'; message: string }
+  | { kind: 'finished'; outcome: StackMergeOutcome }
 
 type GitHubPRStackMergeAction = 'direct_merge' | 'merge_queue'
 
@@ -61,19 +62,19 @@ function classifyPollError(error: unknown): 'transient' | 'rate-limited' | 'othe
 
 function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
   if (response.status === 'merged') {
-    return { kind: 'success', queued: false }
+    return { kind: 'finished', outcome: { ok: true } }
   }
   if (response.status === 'enqueued') {
-    return { kind: 'success', queued: true }
+    return { kind: 'finished', outcome: { ok: true, queued: true } }
   }
   if (response.status === 'pending' && typeof response.details?.uuid === 'string') {
     return { kind: 'pending', uuid: response.details.uuid }
   }
-  const message =
+  const error =
     typeof response.details?.message === 'string'
       ? response.details.message
       : 'GitHub could not merge this stack.'
-  return { kind: 'failure', message }
+  return { kind: 'finished', outcome: { ok: false, error } }
 }
 
 function waitForNextPoll(): Promise<void> {
@@ -92,15 +93,16 @@ async function runStackMergeCommand(
   }
 }
 
-export async function mergeGitHubPRStack(args: {
+type StackMergeRequest = {
   repository: GitHubApiRepository
   prNumber: number
   method: GitHubPRMergeMethod
   mergeAction: GitHubPRStackMergeAction
   headSha?: string
   ghOptions: GitHubRepoExecOptions
-}): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
-  const endpoint = `repos/${args.repository.owner}/${args.repository.repo}/pulls/${args.prNumber}/merge-async`
+}
+
+function submitCommand(endpoint: string, args: StackMergeRequest): string[] {
   const command = ['api', '-X', 'PUT', endpoint, '-f', `merge_action=${args.mergeAction}`]
   if (args.mergeAction === 'direct_merge') {
     command.push('-f', `merge_method=${args.method}`)
@@ -108,10 +110,14 @@ export async function mergeGitHubPRStack(args: {
   if (args.headSha) {
     command.push('-f', `sha=${args.headSha}`)
   }
+  return command
+}
 
+export async function mergeGitHubPRStack(args: StackMergeRequest): Promise<StackMergeOutcome> {
+  const endpoint = `repos/${args.repository.owner}/${args.repository.repo}/pulls/${args.prNumber}/merge-async`
   let submitted: AsyncMergeResponse | null
   try {
-    const { stdout } = await runStackMergeCommand(command, {
+    const { stdout } = await runStackMergeCommand(submitCommand(endpoint, args), {
       ...args.ghOptions,
       ...githubHostExecOptions(args.repository)
     })
@@ -125,15 +131,12 @@ export async function mergeGitHubPRStack(args: {
   if (!submitted) {
     return codeHostFailure('github.stackMergeInvalidResponse')
   }
-  let result = classifyResult(submitted)
-  if (result.kind === 'success') {
-    return result.queued ? { ok: true, queued: true } : { ok: true }
-  }
-  if (result.kind === 'failure') {
-    return { ok: false, error: result.message }
+  const submission = classifyResult(submitted)
+  if (submission.kind === 'finished') {
+    return submission.outcome
   }
 
-  const uuid = encodeURIComponent(result.uuid)
+  const uuid = encodeURIComponent(submission.uuid)
   const deadline = Date.now() + POLL_DEADLINE_MS
   while (Date.now() < deadline) {
     await waitForNextPoll()
@@ -160,12 +163,9 @@ export async function mergeGitHubPRStack(args: {
     if (!response) {
       return codeHostFailure('github.stackMergeInvalidResponse')
     }
-    result = classifyResult(response)
-    if (result.kind === 'success') {
-      return result.queued ? { ok: true, queued: true } : { ok: true }
-    }
-    if (result.kind === 'failure') {
-      return { ok: false, error: result.message }
+    const result = classifyResult(response)
+    if (result.kind === 'finished') {
+      return result.outcome
     }
   }
   return codeHostFailure('github.stackMergePending')

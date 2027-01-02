@@ -17,8 +17,11 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../ap
 const STACK_CACHE_TTL_MS = 30_000
 const STACK_CACHE_MAX_ENTRIES = 256
 
+/** What all pull requests of one stack share. */
+type StackDetails = Omit<GitHubPRStack, 'position'>
+
 type CachedStackDetails = {
-  value: Omit<GitHubPRStack, 'position'> | null
+  value: StackDetails | null
   expiresAt: number
 }
 
@@ -56,7 +59,7 @@ type GraphQLStackResponse = {
 }
 
 const stackDetailsCache = new Map<string, CachedStackDetails>()
-const stackDetailsInFlight = new Map<string, Promise<Omit<GitHubPRStack, 'position'> | null>>()
+const stackDetailsInFlight = new Map<string, Promise<StackDetails | null>>()
 
 function stackCacheKey(
   repository: GitHubApiRepository,
@@ -151,7 +154,7 @@ function parseStackDetails(
   expectedStackNumber: number,
   fallbackBaseRefName: string,
   fallbackSize: number
-): Omit<GitHubPRStack, 'position'> | null {
+): StackDetails | null {
   const stack = response.data?.repository?.pullRequest?.stack
   if (!stack || stack.number !== expectedStackNumber) {
     return null
@@ -205,7 +208,7 @@ async function fetchStackDetails(
   prNumber: number,
   summary: GitHubPRStack,
   ghOptions: GitHubRepoExecOptions
-): Promise<Omit<GitHubPRStack, 'position'> | null> {
+): Promise<StackDetails | null> {
   if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
     return null
   }
@@ -233,6 +236,11 @@ async function fetchStackDetails(
   )
 }
 
+/** The shared details as one pull request shows them; its own summary when they could not be read. */
+function stackForPR(details: StackDetails | null, summary: GitHubPRStack): GitHubPRStack {
+  return details ? { ...details, position: summary.position, baseSha: summary.baseSha } : summary
+}
+
 export async function hydrateGitHubPRStack(
   repository: GitHubApiRepository,
   prNumber: number,
@@ -251,14 +259,12 @@ export async function hydrateGitHubPRStack(
   )?.updatedAt
   const cachedMatchesPR = !prUpdatedAt || !cachedPRUpdatedAt || cachedPRUpdatedAt === prUpdatedAt
   if (cached && cached.expiresAt > now && cachedMatchesPR) {
-    return cached.value
-      ? { ...cached.value, position: summary.position, baseSha: summary.baseSha }
-      : summary
+    return stackForPR(cached.value, summary)
   }
   const existing = stackDetailsInFlight.get(key)
   if (existing) {
     const value = await existing
-    return value ? { ...value, position: summary.position, baseSha: summary.baseSha } : summary
+    return stackForPR(value, summary)
   }
   const request = fetchStackDetails(repository, prNumber, summary, execution).catch(() => null)
   stackDetailsInFlight.set(key, request)
@@ -267,7 +273,7 @@ export async function hydrateGitHubPRStack(
     stackDetailsCache.delete(key)
     stackDetailsCache.set(key, { value, expiresAt: Date.now() + STACK_CACHE_TTL_MS })
     pruneStackCache()
-    return value ? { ...value, position: summary.position, baseSha: summary.baseSha } : summary
+    return stackForPR(value, summary)
   } finally {
     if (stackDetailsInFlight.get(key) === request) {
       stackDetailsInFlight.delete(key)
