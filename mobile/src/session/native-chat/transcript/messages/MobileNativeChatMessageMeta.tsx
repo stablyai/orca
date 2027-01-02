@@ -7,6 +7,8 @@ import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-na
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from './mobile-native-chat-display-copy'
 import { stylesSheet } from './mobile-native-chat-message-styles'
+import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
+import { MobileNativeChatMessageTime } from './MobileNativeChatMessageTime'
 import { MobileNativeChatTurnEffects } from './MobileNativeChatTurnEffects'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
@@ -29,6 +31,7 @@ export function MobileNativeChatMessageMeta({
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const botReply = useMobileNativeChatBotAnswers()
   const { openActions } = useContext(MobileNativeChatRowOverlaysContext)
   // A reply mounted while still streaming fades its actions in when the turn settles; the list slides
   // the rows for their height. History, interim replies and rooms mount settled: no wrapper.
@@ -54,6 +57,9 @@ export function MobileNativeChatMessageMeta({
   }
   const actions = (
     <View style={styles.metaActions}>
+      {botReply ? (
+        <MobileNativeChatMessageTime timestamp={message.timestamp} fontScale={fontScale} />
+      ) : null}
       <MobileNativeChatResponseActions
         message={message}
         copyText={mobileNativeChatDisplayCopyText(
