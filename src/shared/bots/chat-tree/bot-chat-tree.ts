@@ -213,7 +213,12 @@ export type BotChatTranslate = (
 export function chatFoldSummary(t: BotChatTranslate, counts: ChatFoldCounts): string {
   const { waiting, running } = counts
   return [
-    waiting > 0 ? t('bots.chats.needsYouCount', '{{count}} needs you', { count: waiting }) : null,
+    waiting > 0
+      ? t('bots.chats.needsYouCount', '{{count}} need you', {
+          count: waiting,
+          defaultValue_one: '{{count}} needs you'
+        })
+      : null,
     running > 0 ? t('bots.chats.runningCount', '{{count}} running', { count: running }) : null
   ]
     .filter(Boolean)

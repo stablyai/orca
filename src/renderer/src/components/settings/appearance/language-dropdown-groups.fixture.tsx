@@ -34,6 +34,7 @@ function installedPack(publisher: string, locale: string): PluginLanguagePackReg
     pluginKey,
     locale,
     catalog: {},
+    official: publisher === 'stablyai',
     coverage: 94
   }
 }

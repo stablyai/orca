@@ -10,6 +10,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'
 import { nativeChatCompactionWords } from './notices/native-chat-notice-copy'
 import { harnessSwitchedWords } from './notices/native-chat-notice-line-text'
+import { useMobileTuiAgentLabels } from '../../../agents/use-mobile-tui-agent-label'
 import { useSharedNowSnapshot } from '../../../hooks/use-now'
 import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
 import {
@@ -235,14 +236,20 @@ export function MobileNativeChatHarnessSwitchedDivider({
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const agentLabel = useMobileTuiAgentLabels()
   const styles = useThemedStyles(mobileNativeChatDividerStylesSheet)
   const locale = intlLocaleFor(useMobileUiLocale())
   const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay, look.changedBy !== undefined)
   const formatter = getNativeChatMessageTimeFormatter(locale, today)
-  const words = harnessSwitchedWords(look, t, {
-    short: (at) => formatter.format(at, today.date),
-    dated: (at) => formatter.formatDated(at, today.date)
-  })
+  const words = harnessSwitchedWords(
+    look,
+    t,
+    {
+      short: (at) => formatter.format(at, today.date),
+      dated: (at) => formatter.formatDated(at, today.date)
+    },
+    agentLabel
+  )
   const label = [styles.dividerLabel, chatMetaType(fontScale)]
   // Model names truncate so the CLI origin and time stay whole on a narrow phone.
   return (

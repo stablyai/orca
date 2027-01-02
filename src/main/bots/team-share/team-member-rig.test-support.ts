@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, expect, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
-import type { BotTeam, TeamRole } from '#shared/bots/sharing/bot-share-role'
+import type { BotShareLevel, BotTeam, TeamRole } from '#shared/bots/sharing/bot-share-role'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
@@ -36,6 +36,16 @@ export const team = (role: TeamRole | null, readAt = NOW): BotTeam => ({
 })
 export const saveTeam = (r: Rig, saved: BotTeam | null) =>
   rolesOf(r).saveTeams(new Map([[TEAMMATE.botId, saved]]))
+
+/** Mate's own level, as the owner picks it; undefined: none of their own. */
+export const setLevel = (r: Rig, level: BotShareLevel | undefined) =>
+  r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+    shares: shares.map((share) =>
+      share.kind === 'account' && share.accountId === TEAMMATE.accountId
+        ? { ...share, level }
+        : share
+    )
+  }))
 
 /** Mate has the bot through the team, Other by hand. */
 export async function rig() {

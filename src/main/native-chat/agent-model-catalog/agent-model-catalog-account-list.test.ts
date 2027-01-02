@@ -204,3 +204,24 @@ it.each([
     await service.stop()
   }
 })
+
+it('re-reads an expired MiMo Code list after 15 minutes without dropping models of an unreachable provider', async () => {
+  let now = 1_000_000
+  const store = new AgentModelCatalogStore({ now: () => now })
+  store.observeInputs('picker', 'setup')
+  const listing = (ids: string[]): AgentModelCatalogSuccess => ({
+    origin: 'probe',
+    complete: true,
+    models: models(ids)
+  })
+  store.recordSuccess('picker', 'mimo-code', listing(['a', 'provider-b/model']), 'discovery')
+  now += 15 * 60_000
+  expect(store.probeDue('picker')).toBe(true)
+
+  await store.refresh('picker', 'mimo-code', async () => listing(['a', 'provider-c/new']))
+  expect(store.get('picker')?.models.map(({ id }) => id)).toEqual([
+    'a',
+    'provider-c/new',
+    'provider-b/model'
+  ])
+})
