@@ -43,7 +43,7 @@ type PendingSignIn = {
   timer: ReturnType<typeof setTimeout>
 }
 
-export type CodexSessionMcpManager = NonNullable<StructuredAgentSessionAdapter['manageMcp']> & {
+type CodexSessionMcpManager = NonNullable<StructuredAgentSessionAdapter['manageMcp']> & {
   forget: (sessionId: string) => void
 }
 

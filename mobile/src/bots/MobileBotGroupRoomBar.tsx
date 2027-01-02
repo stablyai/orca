@@ -167,6 +167,7 @@ export function MobileBotGroupRoomBar({
                       accessibilityRole="radio"
                       accessibilityLabel={room.label}
                       accessibilityState={{ checked: current, selected: current }}
+                      aria-checked={current}
                       onPress={() => {
                         onOpenRoom(roomThreadId)
                         setListing(null)

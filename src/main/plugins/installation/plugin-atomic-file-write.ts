@@ -6,7 +6,7 @@ export type PluginAtomicWriteOptions = { mode?: number; isCurrent?: () => Promis
 
 export async function writePluginFileAtomically(
   target: string,
-  contents: string,
+  contents: string | Uint8Array,
   options?: PluginAtomicWriteOptions
 ): Promise<void> {
   const temporary = `${target}.${process.pid}.${randomUUID()}.tmp`

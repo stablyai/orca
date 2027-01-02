@@ -18,7 +18,7 @@ import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 import { wslUncPathIsWindowsDriveFolder } from './wsl-drive-unc-mounts'
 
-export type WslDriveUncRefusal =
+type WslDriveUncRefusal =
   /** Some of its paths are inside the distro or elsewhere, so no single drive path holds it. */
   | 'mixed-locations'
   /** It already runs on another host. */
@@ -30,7 +30,7 @@ export type WslDriveUncRefusal =
   /** A folder of it nests with one of a refused project, whose paths would then be split. */
   | 'overlaps-refused-project'
 
-export type WslDriveUncScope = {
+type WslDriveUncScope = {
   repoIds: string[]
   folderWorkspaceIds: string[]
   refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: WslDriveUncRefusal }[]
@@ -69,6 +69,13 @@ export function isOtherHostsRepoId(repos: readonly Repo[], id: string): boolean 
   return rows.length > 0 && !rows.some(isLocalRepo)
 }
 
+/** The reason of the first check that applies; later ones are not run. */
+function firstRefusal(
+  checks: readonly (readonly [WslDriveUncRefusal, () => boolean])[]
+): WslDriveUncRefusal | null {
+  return checks.find(([, applies]) => applies())?.[0] ?? null
+}
+
 export function collectWslDriveUncScope(
   state: WslDriveUncScopeState,
   distro: string,
@@ -83,9 +90,7 @@ export function collectWslDriveUncScope(
   // Drive paths already taken; each accepted conversion claims its own, so a second spelling of
   // the same folder (`\\wsl$` vs `\\wsl.localhost`, `\mnt\C` vs `\mnt\c`) is a duplicate.
   const claimedRepoPaths = new Set(
-    state.repos
-      .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
-      .map((repo) => normalizeRuntimePathForComparison(repo.path))
+    state.repos.filter(isLocalRepo).map((repo) => normalizeRuntimePathForComparison(repo.path))
   )
   for (const repo of state.repos) {
     const target = wslUncDrivePathToWindows(repo.path, distro)
@@ -94,17 +99,13 @@ export function collectWslDriveUncScope(
     }
     const key = normalizeRuntimePathForComparison(target)
     const paths = wslMoveRepoPaths(repo)
-    const reason =
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
-        ? 'not-local'
-        : // A relative worktree base comes back joined onto the repo's UNC path.
-          !paths.every((path) => wslUncDrivePathToWindows(path, distro))
-          ? 'mixed-locations'
-          : !paths.every(onDriveMount)
-            ? 'not-windows-drive-mount'
-            : claimedRepoPaths.has(key)
-              ? 'duplicate-windows-project'
-              : null
+    const reason = firstRefusal([
+      ['not-local', () => !isLocalRepo(repo)],
+      // A relative worktree base comes back joined onto the repo's UNC path.
+      ['mixed-locations', () => !paths.every((path) => wslUncDrivePathToWindows(path, distro))],
+      ['not-windows-drive-mount', () => !paths.every(onDriveMount)],
+      ['duplicate-windows-project', () => claimedRepoPaths.has(key)]
+    ])
     if (reason) {
       scope.refused.push({ kind: 'repo', id: repo.id, reason })
     } else {
@@ -125,13 +126,11 @@ export function collectWslDriveUncScope(
     }
     const key = normalizeRuntimePathForComparison(target)
     // One path, so its mount check is the mixed-location check repos get.
-    const reason = !isLocal(workspace)
-      ? 'not-local'
-      : !onDriveMount(workspace.folderPath)
-        ? 'not-windows-drive-mount'
-        : claimedFolderPaths.has(key)
-          ? 'duplicate-windows-project'
-          : null
+    const reason = firstRefusal([
+      ['not-local', () => !isLocal(workspace)],
+      ['not-windows-drive-mount', () => !onDriveMount(workspace.folderPath)],
+      ['duplicate-windows-project', () => claimedFolderPaths.has(key)]
+    ])
     if (reason) {
       scope.refused.push({ kind: 'folder-workspace', id: workspace.id, reason })
     } else {

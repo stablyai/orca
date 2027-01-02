@@ -1,7 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { DropdownMenuItem, DropdownMenuSeparator } from '../ui/dropdown-menu'
+import { DropdownMenuItem } from '../ui/dropdown-menu'
+import type { AntigravityOtherChatAuthMethod } from './use-antigravity-chat-auth'
 
 export function antigravityChatAuthMethodLabel(
   method: string,
@@ -62,21 +63,17 @@ export function AntigravityChatAuthMenuItem({
   )
 }
 
-/** The methods besides a Google account the host's chats can sign in with, under a divider. */
+/** The methods besides a Google account the host's chats can sign in with. */
 export function AntigravityChatAuthMethodItems({
   methods,
   onPick
 }: {
-  methods: readonly AntigravityChatAuthConfig['method'][]
-  onPick: (method: AntigravityChatAuthConfig['method']) => void
-}): React.JSX.Element | null {
+  methods: readonly AntigravityOtherChatAuthMethod[]
+  onPick: (method: AntigravityOtherChatAuthMethod) => void
+}): React.JSX.Element {
   const t = useTranslate()
-  if (methods.length === 0) {
-    return null
-  }
   return (
     <>
-      <DropdownMenuSeparator />
       {methods.map((method) => (
         <AntigravityChatAuthMenuItem
           key={method}

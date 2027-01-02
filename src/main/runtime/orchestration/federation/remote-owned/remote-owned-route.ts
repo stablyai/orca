@@ -17,7 +17,7 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
-  recordRemoteAskAnswered
+  recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
@@ -48,6 +48,7 @@ import { nameRefusingComputer } from '../../../rpc/methods/orchestration/worker/
 import { refuseReplayOnly } from '../../db/mutation-receipts/replay-only-request'
 import { latestRunLink, repairedListError } from './re-paired-run-list'
 import { explainRemoteServerFailure } from './remote-server-unreachable'
+import { gitHubOfRemoteStart } from '../../../../bots/github/worker-without-github'
 import { serverOwnsPlacedWorkers, startRemoteOwnedWorker } from './remote-owned-start'
 import {
   unlinkedOnPairedComputer,
@@ -133,9 +134,13 @@ export async function routeRemoteOwnedCall(
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
-  if (request.method === 'orchestration.reply' && subject.questionId) {
-    // The answer never runs this Orca's reply, so its question's ending is recorded here.
-    recordRemoteAskAnswered(db, subject.questionId)
+  // Neither a reply nor a send runs this Orca's own method, so what it does to a question is recorded here.
+  const isReply = request.method === 'orchestration.reply'
+  const isMail = request.method === 'orchestration.send' && values.type !== 'question'
+  const about = isReply ? subject.questionId : isMail ? stringField(values, 'threadId') : undefined
+  if (about) {
+    const sent = { dispatchId: subject.dispatchId, from: stringField(values, 'from') }
+    recordRemoteAskMail(db, about, isReply ? undefined : sent)
   }
   const forQuestion =
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
@@ -210,16 +215,23 @@ async function routeServerCall(
     request.method === 'orchestration.workerStart'
       ? request.orchestrationRequestId
       : stringField(values, 'request')
-  if (
-    holdsLocalMutationReceipt(db, ctx, requestId) ||
-    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
-      // Only a status read went out.
-      throw request.method === 'orchestration.workerStart'
-        ? inServerTerms(error, { server: server.name, neverSent: true })
-        : error
-    }))
-  ) {
-    // Local receipts and older paired servers stay on this Orca's ordinary path.
+  // Local receipts and older paired servers stay on this Orca's ordinary path.
+  if (holdsLocalMutationReceipt(db, ctx, requestId)) {
+    return LOCAL
+  }
+  const startsWorker = request.method === 'orchestration.workerStart'
+  // Only a status read went out.
+  const onlyAsked = (error: unknown): never => {
+    throw startsWorker ? inServerTerms(error, { server: server.name, neverSent: true }) : error
+  }
+  const gitHub = startsWorker
+    ? await gitHubOfRemoteStart(runtime, server, stringField(values, 'from'), ctx, {
+        retryOf: stringField(values, 'retryOf'),
+        task: stringField(values, 'task')
+      }).catch(onlyAsked)
+    : {}
+  // Such an order never takes the ordinary path, which would lose it.
+  if (!gitHub.withoutGitHub && !(await serverOwnsPlacedWorkers(runtime, server).catch(onlyAsked))) {
     return LOCAL
   }
   if (request.method === 'orchestration.workerStart') {
@@ -230,7 +242,8 @@ async function routeServerCall(
         runtime,
         WorkerStartParams.parse(values),
         ctx,
-        request.orchestrationRequestId
+        request.orchestrationRequestId,
+        gitHub
       )
     }
   }

@@ -66,7 +66,7 @@ export type PluginMarketplaceListing = {
 } & PluginCatalogListingDetails
 
 /** Display fields a release carries, flattened so list rows need not know release records. */
-export type PluginCatalogListingDetails = {
+type PluginCatalogListingDetails = {
   name?: string
   version?: string
   license?: string
@@ -86,7 +86,7 @@ const DETAIL_KEYS = [
 ] as const satisfies readonly (keyof PluginCatalogListingDetails & keyof PluginCatalogRelease)[]
 
 /** Catalog images as the renderer loads them: hash-addressed, verified, never hotlinked. */
-export function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
+function pluginCatalogListingImages(release: PluginCatalogRelease | undefined): {
   images?: PluginHostImages
 } {
   const images = release?.images
@@ -109,7 +109,7 @@ export function pluginCatalogListingImages(release: PluginCatalogRelease | undef
 }
 
 /** The release to offer this host; without a host version, the newest. */
-export function offeredCatalogRelease(
+function offeredCatalogRelease(
   releases: readonly PluginCatalogRelease[] | undefined,
   hostVersion: string | null
 ): PluginCatalogRelease | undefined {
@@ -134,7 +134,7 @@ export function pluginViewListing(listing: PluginMarketplaceListing): PluginMark
   }
 }
 
-export function pluginCatalogListingDetails(
+function pluginCatalogListingDetails(
   release: PluginCatalogRelease | undefined
 ): PluginCatalogListingDetails {
   if (!release) {

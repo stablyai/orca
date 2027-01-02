@@ -1,9 +1,9 @@
 const DEFAULT_COLS = 80
 const DEFAULT_ROWS = 24
-export const MIN_TERMINAL_COLS = 2
-export const MAX_TERMINAL_COLS = 65_535
-export const MAX_TERMINAL_ROWS = 65_535
-export const MAX_TERMINAL_CELLS = 4_000_000
+const MIN_TERMINAL_COLS = 2
+const MAX_TERMINAL_COLS = 65_535
+const MAX_TERMINAL_ROWS = 65_535
+const MAX_TERMINAL_CELLS = 4_000_000
 
 export function isValidPtySize(cols: number, rows: number): boolean {
   return Number.isFinite(cols) && Number.isFinite(rows) && cols >= 1 && rows >= 1

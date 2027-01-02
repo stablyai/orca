@@ -6,6 +6,12 @@ import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
+import { pluginCommandMatchesChord } from '#shared/plugins/contributions/plugin-command-chord-match'
+import {
+  collectActivePluginCommands,
+  usePluginPanelsStore
+} from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { hasDirectZoomInBinding } from '#shared/keybindings/matching'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   computeEditorFontSize,
@@ -144,12 +150,21 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const terminalShortcutPolicy = normalizeTerminalShortcutPolicy(
         settings?.terminalShortcutPolicy
       )
-      const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, {
-        context,
-        terminalShortcutPolicy
-      })
+      const options = { context, terminalShortcutPolicy }
+      const direction = resolveZoomShortcutDirection(event, shortcutPlatform, keybindings, options)
       if (!direction) {
         return
+      }
+      if (direction === 'in' && !hasDirectZoomInBinding(event, shortcutPlatform, keybindings)) {
+        // Leave the original chord with the plugin router, as in the main window.
+        const commands = collectActivePluginCommands(usePluginPanelsStore.getState().plugins)
+        if (
+          commands.some((command) =>
+            pluginCommandMatchesChord(command, event, shortcutPlatform, keybindings, options)
+          )
+        ) {
+          return
+        }
       }
       event.preventDefault()
       event.stopImmediatePropagation()

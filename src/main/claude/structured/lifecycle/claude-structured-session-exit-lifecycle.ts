@@ -51,6 +51,18 @@ export type ClaudeExitLifecycle = {
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 }
 
+export function recordClaudeExitEnding(
+  { sessions, endings }: Pick<ClaudeExitLifecycle, 'sessions' | 'endings'>,
+  sessionId: string,
+  attempt: ClaudeAcquisitionAttempt,
+  error: Error
+): void {
+  const session = sessions.get(sessionId)
+  if (session?.connection === attempt.connection) {
+    endings.record(sessionId, session.acquisitionGeneration, claudeExitEnding(error))
+  }
+}
+
 export function observeClaudeSessionExit(
   lifecycle: ClaudeExitLifecycle,
   sessionId: string,

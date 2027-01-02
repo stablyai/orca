@@ -10,9 +10,9 @@ function git(root, args, input = undefined) {
     maxBuffer: 256 * 1024 * 1024,
     windowsHide: true
   })
-  // `git grep` exits 1 when nothing matches.
-  if (result.error || result.status > 1) {
-    throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr}`)
+  // `git grep` exits 1 when nothing matches; a killed git has no status.
+  if (result.error || ![0, 1].includes(result.status)) {
+    throw result.error ?? new Error(`git ${args[0]} failed: ${result.stderr || result.signal}`)
   }
   return result.stdout
 }

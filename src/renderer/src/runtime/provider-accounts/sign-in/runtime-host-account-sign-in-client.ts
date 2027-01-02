@@ -25,6 +25,7 @@ import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runti
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { createListenerSet } from '#shared/collections/listener-set'
+import { translate } from '@/i18n/i18n'
 
 type HostSignInMethod = Extract<TypedReplyMethod, `accounts.hostSignIn${string}`>
 
@@ -96,8 +97,14 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   if (!proof.supported) {
     throw new Error(
       attempt.accountId
-        ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
-        : 'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+        ? translate(
+            'accounts.hostSignIn.errors.reauthUnsupported',
+            'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
+          )
+        : translate(
+            'accounts.hostSignIn.errors.addUnsupported',
+            'This server runs an older Orca that cannot add accounts from here. Update Orca on that server, or run `orca account add` in a terminal there.'
+          )
     )
   }
   if (attempt.cancelRequested) {

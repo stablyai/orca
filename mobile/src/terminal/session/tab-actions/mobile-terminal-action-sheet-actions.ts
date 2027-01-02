@@ -39,10 +39,12 @@ export function getMobileTerminalActionSheetActions<
   const readsChat =
     chatToggle.length > 0 &&
     args.tabs.some((tab) => tab.terminal === target.handle && args.isTabChatView(tab.id))
+  // The chat covers the terminal, so its width and Clear would act there on something unseen.
+  const onTerminal = (action: ActionSheetAction) => (readsChat ? [] : [action])
   return [
     ...chatToggle,
     ...args.chatContinuationActions,
-    {
+    ...onTerminal({
       id: 'toggleDisplayMode',
       label: phoneMode
         ? t('session.terminalActionSheetActions.useDesktopWidth', 'Use desktop width')
@@ -51,7 +53,7 @@ export function getMobileTerminalActionSheetActions<
       onPress: () => {
         args.onToggleDisplayMode(target.handle)
       }
-    },
+    }),
     {
       id: 'rename',
       label: t('session.terminalActionSheetActions.rename', 'Rename'),
@@ -61,18 +63,13 @@ export function getMobileTerminalActionSheetActions<
         args.onRename(target)
       }
     },
-    // The chat covers the terminal, so clearing it there would act on something unseen.
-    ...(readsChat
-      ? []
-      : [
-          {
-            id: 'clearTerminal',
-            label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
-            icon: Eraser,
-            onPress: () => {
-              args.onClear(target)
-            }
-          }
-        ])
+    ...onTerminal({
+      id: 'clearTerminal',
+      label: t('session.terminalActionSheetActions.clearTerminal', 'Clear terminal'),
+      icon: Eraser,
+      onPress: () => {
+        args.onClear(target)
+      }
+    })
   ]
 }

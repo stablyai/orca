@@ -75,7 +75,7 @@ export function workspace(input: {
   }
 }
 
-const FLAKY_WORKSPACE = workspace({
+export const FLAKY_WORKSPACE = workspace({
   repoId: ORCA_REPO,
   repo: 'orca',
   name: 'fix-flaky-scrollback-test',
@@ -123,7 +123,7 @@ export const OWNER_WORKSPACES = [
     repoId: CLOUD_REPO,
     repo: 'api',
     name: 'relay-drain-metrics',
-    state: 'idle',
+    state: 'done',
     prompt: 'Add drain duration metrics',
     last: 'Done. Opened PR #612.'
   }),

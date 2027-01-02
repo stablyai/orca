@@ -1,6 +1,5 @@
 import { hiddenCommentLabel } from '#shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
-import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { Pressable, Text, View } from 'react-native'
 import type { ReactNode } from 'react'
@@ -30,24 +29,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { expandedResolvedCommentGroups, setExpandedResolvedCommentGroups } = model
-  const renderCommentComposer = (args: {
-    value: string
-    onChangeText: (next: string) => void
-    onSubmit: () => void
-    disabled?: boolean
-  }): ReactNode => (
-    <MessageBox
-      style={styles.stackedInput}
-      value={args.value}
-      onChangeText={args.onChangeText}
-      placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
-      editable={!args.disabled}
-      onSend={args.onSubmit}
-      canSend={!args.disabled && args.value.trim().length > 0}
-      sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
-    />
-  )
-
   const renderDetailComment = (
     comment: DetailComment,
     options: { nested?: boolean } = {}
@@ -144,7 +125,6 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
   }
   return {
     ...model,
-    renderCommentComposer,
     renderDetailCommentGroup
   }
 }

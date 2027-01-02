@@ -115,7 +115,7 @@ export function NativeChatEventDetails({
 }) {
   const t = useTranslate()
   const body = useRef<HTMLDivElement | null>(null)
-  const [cut, setCut] = useState(false)
+  const [overflows, setOverflows] = useState(false)
   const [chosenFull, setFull] = useState(!clamp)
   const full = chosenFull || findActive
   useLayoutEffect(() => {
@@ -123,7 +123,7 @@ export function NativeChatEventDetails({
     if (!node || full || rows) {
       return
     }
-    const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
+    const measure = () => setOverflows(node.scrollHeight > node.clientHeight + 1)
     measure()
     // A narrower transcript or an image that loads later can push the words past the cut.
     return observeElementsResize([node, ...Array.from(node.children)], measure)
@@ -149,12 +149,14 @@ export function NativeChatEventDetails({
           // Reaches into the card's side padding, so a wrapped code name's fill is not clipped.
           '-mx-2 flex flex-col gap-1.5 px-2 text-sm leading-5 text-chat-foreground [overflow-wrap:anywhere]',
           !full && 'max-h-[86px] overflow-hidden',
-          !full && cut && '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
+          !full &&
+            overflows &&
+            '[mask-image:linear-gradient(to_bottom,#000_calc(100%-44px),transparent)]'
         )}
       >
         {children}
       </div>
-      {clamp && !findActive && (cut || full) ? (
+      {clamp && !findActive && (overflows || full) ? (
         <button
           type="button"
           data-native-chat-message-fold=""

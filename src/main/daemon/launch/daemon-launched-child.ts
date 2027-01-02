@@ -1,6 +1,7 @@
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
+import { dirname } from 'node:path'
 import { isDurableDaemonScopeSupported } from '../process-scopes/daemon-cgroup-scope'
 import {
   daemonEndpointUnavailableReasonForExit,
@@ -17,6 +18,7 @@ import { nodeHostAfter } from '../executable-host/linux/orcad-bun-daemon'
 import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../bun-runtime/bun-aot-circuit-breaker'
 import { isJitDaemonStartupTimeout, resolveDaemonStartupTimeoutMs } from './daemon-startup-timeout'
+import { loadDaemonSocketBindRefusal } from '../endpoint/publication/daemon-unix-socket-path'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
@@ -77,10 +79,12 @@ export async function launchDaemonChild(
   const scopeSupported = await isDurableDaemonScopeSupported({ signal })
   signal?.throwIfAborted()
   const appImageRungs = appImageLaunchRungs(options)
-  const isTerminal = (e: unknown): boolean =>
+  // No runtime or scope can bind a refused path, and the failure says nothing about Bun.
+  const isTerminal = async (e: unknown): Promise<boolean> =>
     e instanceof DaemonEndpointUnavailableError ||
     e instanceof DaemonStartupCleanupError ||
-    e instanceof DaemonEndpointOwnershipError
+    e instanceof DaemonEndpointOwnershipError ||
+    (await loadDaemonSocketBindRefusal(dirname(options.socketPath)))
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
     const attemptStartedAt = performance.now()
@@ -92,7 +96,7 @@ export async function launchDaemonChild(
         signal
       )
     } catch (error) {
-      if (signal?.aborted || isTerminal(error)) {
+      if (signal?.aborted || (await isTerminal(error))) {
         throw error
       }
       if (rung.options.extractedGeneration?.bunRuntimePath) {
@@ -125,7 +129,12 @@ export async function launchDaemonChild(
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
     } catch (error) {
-      if (signal?.aborted || directOptions.disableDesktopBunAot || !bunRole || isTerminal(error)) {
+      if (
+        signal?.aborted ||
+        directOptions.disableDesktopBunAot ||
+        !bunRole ||
+        (await isTerminal(error))
+      ) {
         throw error
       }
       console.warn(
@@ -160,7 +169,8 @@ async function launchDaemonChildInEitherScope(
       signal?.aborted ||
       error instanceof DaemonEndpointUnavailableError ||
       error instanceof DaemonEndpointOwnershipError ||
-      isJitDaemonStartupTimeout(error, daemonBunAotRole(options))
+      isJitDaemonStartupTimeout(error, daemonBunAotRole(options)) ||
+      (await loadDaemonSocketBindRefusal(dirname(options.socketPath)))
     ) {
       // Let the caller adopt the winner instead of launching another child into the same race.
       throw error
@@ -169,7 +179,8 @@ async function launchDaemonChildInEitherScope(
       '[daemon] durable cgroup-scope launch failed, retrying without cgroup isolation:',
       errorMessage(error)
     )
-    return launchDaemonChildAttempt(options, false, signal)
+    // Its own nonce, so stopping this attempt can't erase the first one's crash record.
+    return launchDaemonChildAttempt({ ...options, launchNonce: randomUUID() }, false, signal)
   }
 }
 
@@ -233,7 +244,10 @@ async function launchDaemonChildAttempt(
         ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
         : error
       try {
-        await terminateLaunchedDaemonChild(child)
+        // Killed here, so its record would count as a crash; one that exited by itself keeps it.
+        if (await terminateLaunchedDaemonChild(child)) {
+          await removeBunDaemonRun(getDaemonRuntimeDirPath(), launchNonce)
+        }
       } catch (cleanupError) {
         reject(
           new DaemonStartupCleanupError(

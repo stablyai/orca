@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk
 } from '#shared/bots/groups/bot-group'
+import type { BotGroupRemoteHandOffIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress, isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
 import { continuedRequest } from './bot-group-late-answer'
@@ -107,16 +108,39 @@ export function placeRemoteAnswers(
   let outdated = false
   for (const answer of waiting.sort((a, b) => a.row.sequence - b.row.sequence)) {
     try {
-      let placed: Placed = { changed: false }
+      const result: {
+        placed: Placed
+        news: boolean
+        handOff?: BotGroupRemoteHandOffIntent
+      } = { placed: { changed: false }, news: false }
       groups.store.transaction(() => {
-        placed = placeAnswer(groups, answer)
+        const placed = placeAnswer(groups, answer)
+        result.placed = placed
         if (answer.row.read === 0) {
+          result.news = placed.news !== undefined && isRecent(answer.row)
+          if (
+            result.news &&
+            placed.news?.ask.reply?.kind === 'answer' &&
+            quietBotResultText(answer.row.body).includes('@')
+          ) {
+            const handOff: BotGroupRemoteHandOffIntent = {
+              mailId: answer.row.id,
+              groupId: placed.news.line.groupId,
+              messageId: placed.news.line.id,
+              requestId: placed.news.ask.requestId
+            }
+            groups.store.reserveRemoteHandOff(handOff)
+            result.handOff = handOff
+          }
           db.inbox.markAsRead([answer.row.id], { kind: 'orca' })
         }
       })
-      outdated ||= placed.changed
+      outdated ||= result.placed.changed
       // The read mark saved with it keeps an answer from being news twice.
-      if (placed.news && answer.row.read === 0) {
+      if (result.news) {
+        if (result.handOff) {
+          groups.remoteAnswerPlaced(result.handOff)
+        }
         noteAnswerNews(groups, answer)
       }
     } catch (error) {
@@ -133,15 +157,16 @@ function receivedAt(row: MessageRow): number {
 
 /** No turn ends here for a member on another computer, so its mail raises the group's row. */
 function noteAnswerNews({ runtime, store }: BotGroupRuntime, answer: WaitingAnswer): void {
-  const at = receivedAt(answer.row)
-  if (Date.now() - at <= NEWS_MAX_AGE_MS) {
-    void markGroupUnread(runtime, store.get(answer.groupId).folderWorkspaceId, at).catch(
-      (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
-    )
-  }
+  const { folderWorkspaceId } = store.get(answer.groupId)
+  void markGroupUnread(runtime, folderWorkspaceId, receivedAt(answer.row)).catch((error: unknown) =>
+    console.warn('[bot-groups] could not mark a room unread', error)
+  )
 }
 
-type Placed = { changed: boolean; news?: boolean }
+const isRecent = (row: MessageRow) => Date.now() - receivedAt(row) <= NEWS_MAX_AGE_MS
+
+/** `news`: the line that now shows the mail, and its ask there. */
+type Placed = { changed: boolean; news?: { line: BotGroupMessage; ask: BotGroupRemoteAsk } }
 
 /** The first answer stands under its post while that is the room's newest line, as a local member's
  *  does; any other is a line of its own at the bottom. An answer replaces a notice, never the
@@ -156,18 +181,19 @@ function placeAnswer(
     return { changed: false }
   }
   const { groupId, threadId } = post
-  const save = (reply: BotGroupRemoteAsk['reply']) =>
-    store.update({
+  const save = (reply: BotGroupRemoteAsk['reply']) => {
+    const saved = { ...ask, state: 'sent' as const, reply }
+    const line = {
       ...post,
-      remoteAsks: post.remoteAsks?.map((other) =>
-        other === ask ? { ...ask, state: 'sent', reply } : other
-      )
-    })
+      remoteAsks: post.remoteAsks?.map((other) => (other === ask ? saved : other))
+    }
+    store.update(line)
+    return { line, ask: saved }
+  }
   const first = ask.reply?.kind !== 'answer'
   if (!isBotAnswer(row, requestId)) {
     if (!ask.reply) {
-      save({ kind: 'notice' })
-      return { changed: true, news: true }
+      return { changed: true, news: save({ kind: 'notice' }) }
     }
     return { changed: !first }
   }
@@ -181,17 +207,17 @@ function placeAnswer(
     ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
   }
   const text = quietBotResultText(row.body).trim()
-  const news = text !== ''
+  const isNews = text !== ''
   const showLatest = () => {
-    if (news && row.read === 0) {
+    if (isNews && row.read === 0) {
       const latest = { authorName: ask.name, text, at: receivedAt(row) }
       store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() })
     }
   }
   if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {
-    save(reply)
+    const news = save(reply)
     showLatest()
-    return { changed: true, news }
+    return { changed: true, ...(isNews ? { news } : {}) }
   }
   if (first) {
     // What stays marks the question as answered; its words are on the line below.
@@ -199,7 +225,9 @@ function placeAnswer(
   }
   const { stopped: _stopped, error: _error, failure: _failure, ...member } = ask
   const answerId = first ? requestId : row.id
-  store.append({
+  // Not `sent`, which would say its author has read the room to here.
+  const answered = { ...member, requestId: answerId, state: 'unknown' as const, reply }
+  const line = store.append({
     id: `reply:${answerId}`,
     groupId,
     ...(threadId ? { threadId } : {}),
@@ -208,11 +236,10 @@ function placeAnswer(
     createdAt: Date.now(),
     ...continuedRequest(rootOf(post), post),
     turns: [],
-    // Not `sent`, which would say its author has read the room to here.
-    remoteAsks: [{ ...member, requestId: answerId, state: 'unknown', reply }]
+    remoteAsks: [answered]
   })
   showLatest()
-  return { changed: true, news }
+  return { changed: true, ...(isNews ? { news: { line, ask: answered } } : {}) }
 }
 
 /** Where a room mail goes: onto its post; settled, when no post will ever take it (none, another

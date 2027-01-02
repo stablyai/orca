@@ -24,6 +24,10 @@ import {
   assertTeamAllowsBrowserUse as checkUse,
   setAgentBrowserUseEnabledResolver as setResolver
 } from '../browser/browser-team-policy'
+import {
+  isBrowserExtensionSupportEnabled,
+  setBrowserExtensionSupportEnabled
+} from '../browser/extensions/browser-extension-support'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { prepareDesktopBackendBrowserHost } from '../backend/backend-browser-startup'
 import { DesktopBackendSecretStore } from '../backend/desktop-backend-secret-store'
@@ -52,18 +56,26 @@ type Hub = {
 type HubConfig = { orcaProfileId: string; start: (hub: Hub) => Promise<void> }
 
 const mocks = vi.hoisted(() => ({
+  getPath: vi.fn<() => string>(),
+  loadedHub: vi.fn<() => Hub | null>(() => null),
   configureHub: vi.fn<(config: HubConfig) => void>(),
   loadHub: vi.fn()
 }))
 
+vi.mock('electron', () => ({
+  app: { getPath: mocks.getPath },
+  ipcMain: { removeHandler: vi.fn(), handle: vi.fn() }
+}))
 vi.mock('../browser/hub/browser-hub-loader', () => ({
   browserHubNeededFromLocalFiles: async () => false,
+  whenBrowserHubLoaded: vi.fn(),
   configureBrowserHubStartup: (c: HubConfig) => mocks.configureHub(c),
-  getLoadedBrowserHub: () => null,
+  getLoadedBrowserHub: mocks.loadedHub,
   isBrowserHubLoading: () => false,
   loadBrowserHub: () => mocks.loadHub()
 }))
 vi.mock('../browser/routing/partitions/browser-route-partition-files', () => ({
+  BINDING_FILE_NAME: 'browser-route-partition-bindings.json',
   hasBrowserRoutePartitionMaintenance: async () => false
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
@@ -138,7 +150,17 @@ function setupMain(callRuntimeControl = vi.fn().mockRejectedValue(new Error('dis
     orcaProfileId: 'default',
     profileDirectory: '/tmp/orca-test/profiles/default',
     nativeSettings: settings,
-    backend: { callRuntimeControl, readRuntimeControl: callRuntimeControl }
+    backend: {
+      callRuntimeControl,
+      readRuntimeControl: callRuntimeControl,
+      getConnectionState: () => ({
+        connected: true,
+        unavailable: false,
+        phase: 'ready',
+        incarnation: '1'
+      }),
+      onConnectionStateChanged: () => () => {}
+    }
   })
   const hub: Hub = {
     initializeBrowserSessionsForApp: vi.fn(async () => {}),
@@ -227,6 +249,47 @@ describe('backend browser startup safety', () => {
     }
   })
 
+  it('respects a team denial during extension discovery and a later allow', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-team-extensions-'))
+    const profile = cloudProfile('extensions', 'org-x')
+    const { handle, hub, startHub } = setupMain()
+    const allow = (enabled: boolean) =>
+      applyBackendTeamRules({
+        op: 'teamRules',
+        profile,
+        session: {
+          capabilities: {
+            flags: { [TEAM]: true, [FLAGS.browserExtensions]: enabled },
+            teamPolicy: { orgIds: ['org-x'] },
+            refreshedAt: NOW
+          }
+        }
+      })
+    try {
+      await startBackendTeamCapabilities(root, profile)
+      await whenBackendTeamCapabilitiesReady()
+      allow(true)
+      handle.onSettingsSnapshot({ browserExtensionsEnabled: true })
+      mocks.getPath.mockReturnValue(root).mockImplementationOnce(() => {
+        queueMicrotask(() => allow(false))
+        return root
+      })
+      await startHub()
+      expect(isBrowserExtensionSupportEnabled()).toBe(false)
+      mocks.loadedHub.mockReturnValue(hub)
+      mocks.loadHub.mockResolvedValue(hub)
+      allow(true)
+      await vi.waitFor(() => expect(isBrowserExtensionSupportEnabled()).toBe(true))
+      allow(false)
+      expect(isBrowserExtensionSupportEnabled()).toBe(false)
+    } finally {
+      handle.dispose()
+      mocks.loadedHub.mockReturnValue(null)
+      setBrowserExtensionSupportEnabled(false)
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('reads sealed team sessions over the backend secret store', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-team-rules-'))
     try {
@@ -303,5 +366,52 @@ describe('backend browser startup safety', () => {
       { sessionProfileId: 'live' }
     ])
     handle.dispose()
+  })
+
+  it('lists all persisted SSH targets including recipe hosts so profile deletion clears only that profile', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-ssh-profile-delete-'))
+    const { configureBrowserRoutePartitionBindingsForOrcaProfile } =
+      await import('../browser/routing/partitions/browser-route-partition-binding-runtime')
+    const { bindLocalSshBrowserPartitionFor, boundLocalSshBrowserPartitionsForProfile } =
+      await import('../browser/routing/local-host-partitions/local-ssh-browser-partition-bindings')
+    const { browserSshTargetIds } =
+      await import('../browser/routing/local-host-partitions/local-ssh-browser-targets')
+    try {
+      mocks.getPath.mockReturnValue(dir)
+      configureBrowserRoutePartitionBindingsForOrcaProfile({
+        orcaProfileId: 'default',
+        profileDirectory: dir
+      })
+      const callControl = vi
+        .fn()
+        .mockImplementation(async (_m, p: { args?: { call?: string }[] }) =>
+          p?.args?.[0]?.call === 'listLocalSshTargetIds'
+            ? ['ssh-manual-1', 'ssh-runtime-recipe-1']
+            : null
+        )
+      const { handle, startHub } = setupMain(callControl)
+      await startHub()
+      const aManual = bindLocalSshBrowserPartitionFor('default', 'ssh-manual-1', 'profile-a')
+      const aRecipe = bindLocalSshBrowserPartitionFor(
+        'default',
+        'ssh-runtime-recipe-1',
+        'profile-a'
+      )
+      const bManual = bindLocalSshBrowserPartitionFor('default', 'ssh-manual-1', 'profile-b')
+      const bRecipe = bindLocalSshBrowserPartitionFor(
+        'default',
+        'ssh-runtime-recipe-1',
+        'profile-b'
+      )
+      const targetIds = await browserSshTargetIds()
+      expect(targetIds).toEqual(['ssh-manual-1', 'ssh-runtime-recipe-1'])
+      const deleted = boundLocalSshBrowserPartitionsForProfile(targetIds, 'profile-a')
+      expect(deleted.sort()).toEqual([aManual.partition, aRecipe.partition].sort())
+      expect(deleted).not.toContain(bManual.partition)
+      expect(deleted).not.toContain(bRecipe.partition)
+      handle.dispose()
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

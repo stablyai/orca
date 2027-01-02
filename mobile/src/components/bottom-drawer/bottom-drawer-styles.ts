@@ -2,6 +2,14 @@ import { Platform, StyleSheet } from 'react-native'
 import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
+/** The button behind a sheet, a menu or an alert. A page's Modal focuses it as it opens, which after typing
+ *  would draw a ring around the whole screen; the browser's own ring shows at any width. */
+export const BACKDROP_BUTTON = {
+  ...StyleSheet.absoluteFill,
+  outlineStyle: 'solid',
+  outlineWidth: 0
+} as const
+
 export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -17,9 +25,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   backdropClear: {
     backgroundColor: 'transparent'
   },
-  backdropPressable: {
-    ...StyleSheet.absoluteFill
-  },
+  backdropPressable: BACKDROP_BUTTON,
   frame: {
     flex: 1
   },
@@ -47,6 +53,12 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
       },
       android: { elevation: 8 }
     })
+  },
+  // With nothing dimmed behind it, the sheet needs an edge of its own.
+  drawerUndimmed: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 0,
+    borderColor: colors.composerBorder
   },
   drawerFill: {
     // Give flex results/dock a height budget; fill height alone leaves staticContent content-sized.

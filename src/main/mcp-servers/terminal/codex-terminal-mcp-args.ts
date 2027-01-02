@@ -18,7 +18,7 @@ const hasControl = (value: string): boolean =>
  * double quotes on their way to Codex; null when only a basic string or an embedded double quote
  * would do and `shell` is one of those.
  */
-export function codexTomlString(value: string, shell: AgentStartupShell): string | null {
+function codexTomlString(value: string, shell: AgentStartupShell): string | null {
   const isWindowsShell = shell === 'cmd' || shell === 'powershell'
   if (!value.includes("'") && !hasControl(value) && !(isWindowsShell && value.includes('"'))) {
     return `'${value}'`
@@ -42,7 +42,7 @@ const TOML_BARE_KEY = /^[A-Za-z0-9_-]+$/
 
 /** Variables of Codex's own env each named server is given (`env_vars`): Codex starts a stdio
  *  server with only a fixed list of its own. */
-export type CodexForwardedEnv = { names: ReadonlySet<string>; vars: readonly string[] }
+type CodexForwardedEnv = { names: ReadonlySet<string>; vars: readonly string[] }
 
 function serverOverrides(
   server: BotToolServer,

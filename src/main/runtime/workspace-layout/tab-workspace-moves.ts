@@ -5,6 +5,7 @@ import type {
   LayoutApplyReply,
   LayoutRefusalCode
 } from '#shared/workspace-layout/workspace-layout-command-types'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { paneKeyOf, type LayoutTab } from '#shared/workspace-layout/workspace-layout-model'
 import { isPaneSettling, rehomeMovedPanes } from '../terminal/identity/moved-tab-rehome'
 import type {
@@ -142,12 +143,20 @@ export class TabWorkspaceMoves {
       : null
   }
 
+  private folderOf(workspace: string): string | undefined {
+    const { catalog, host } = this.deps
+    const folderId = folderIdOfSelector(workspace)
+    return folderId
+      ? host.store?.getFolderWorkspaces().find(({ id }) => id === folderId)?.folderPath
+      : catalog.worktreeCatalog.fromId(workspace)?.path
+  }
+
   /** A restarted terminal opens where it was, not in the folder of the workspace showing it. */
   private placed(command: WorkspaceMove, tab: LayoutTab): WorkspaceMove {
     const [move] = command.tabs
     const groupId = command.groupId ?? this.layouts.activeGroupOf(command.toWorkspace)
     const placed = groupId ? { ...command, groupId } : command
-    const folder = this.deps.catalog.worktreeCatalog.fromId(command.workspace)?.path
+    const folder = this.folderOf(command.workspace)
     return tab.kind === 'terminal' && !tab.terminal.startupCwd && folder
       ? { ...placed, tabs: [{ ...move!, startupCwd: folder }] }
       : placed

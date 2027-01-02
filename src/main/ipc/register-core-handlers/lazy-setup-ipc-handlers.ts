@@ -23,7 +23,7 @@ export const CLI_IPC_CHANNELS = [
 
 export { PREFLIGHT_IPC_CHANNELS }
 
-export const ONBOARDING_IPC_CHANNELS = [
+const ONBOARDING_IPC_CHANNELS = [
   'onboarding:get',
   'onboarding:update',
   'onboarding:getChatUiLaunchTipVariant'
@@ -31,7 +31,7 @@ export const ONBOARDING_IPC_CHANNELS = [
 
 export { CODEX_CONFIG_SYNC_IPC_CHANNELS }
 
-export const LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS = ['localhostWorktreeLabels:register'] as const
+const LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS = ['localhostWorktreeLabels:register'] as const
 
 export const SHELL_IPC_CHANNELS = [
   'shell:openPath',

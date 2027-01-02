@@ -32,6 +32,7 @@ import {
   TELEMETRY_ONLY_PROFILE_COHORT_SEEDS
 } from '../../loading-store/profile-loading/new-profile-cohort-seeds'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { sanitizeStringRecord } from '#shared/settings/desktop-settings-value-checks'
 
 export type ProfileStateOfflineLocation = {
   dataFile: string
@@ -163,6 +164,7 @@ export function updateAgentHookSettingsInProfileState(
     const {
       experimentalUnifiedSidebar: _unifiedSidebar,
       unifiedSidebarView: _unifiedSidebarView,
+      agentDefaultSurface: _agentDefaultSurface,
       ...offlineCohortSeeds
     } = NEW_PROFILE_COHORT_SEEDS
     const cohortSeeds =
@@ -230,13 +232,7 @@ function projectAgentHookSettings(
   settings: AgentHookSettingsUpdate['settings']
 ): AgentHookSettingsUpdate['settings'] {
   return {
-    agentCmdOverrides: isPlainRecord(settings.agentCmdOverrides)
-      ? Object.fromEntries(
-          Object.entries(settings.agentCmdOverrides).filter(
-            ([, value]) => typeof value === 'string'
-          )
-        )
-      : {},
+    agentCmdOverrides: sanitizeStringRecord(settings.agentCmdOverrides),
     disabledTuiAgents: Array.isArray(settings.disabledTuiAgents)
       ? settings.disabledTuiAgents.filter((value) => typeof value === 'string')
       : []

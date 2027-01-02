@@ -15,11 +15,14 @@ import {
   DESKTOP_CORE_OWNER_SET_ENABLED_CHANNEL,
   type DesktopCoreOwnerStatus
 } from '../../shared/backend/desktop-core-owner-contract'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import {
   BUN_AOT_RUNTIME_ACTIVE_ARGUMENT,
   BUN_AOT_RUNTIME_PROGRESS_CHANNEL,
   type BunAotRuntimeStatus
 } from '../../shared/runtime/bun-aot-runtime-contract'
+import type { MacShortcutLayout } from '#shared/keybindings/mac-shortcut-layout'
+import { subscribeToMacShortcutLayout } from '../keyboard/mac-shortcut-layout-subscription'
 import { prepareAndInvokeAppRestart } from '../renderer/restart/renderer-restart-wiring'
 import {
   awaitBeforeUnloadCheckpoint,
@@ -66,6 +69,7 @@ export const appApi = {
       awaitBeforeUnloadCheckpoint
     ),
   desktopCoreOwner: {
+    activeInSession: ORCA_DESKTOP_CORE_OWNER_IS_BACKEND,
     getStatus: (): Promise<DesktopCoreOwnerStatus> =>
       ipcRenderer.invoke(DESKTOP_CORE_OWNER_GET_STATUS_CHANNEL),
     setEnabled: (enabled: boolean): Promise<DesktopCoreOwnerStatus> =>
@@ -130,6 +134,8 @@ export const appApi = {
   getMacCapturedDigitRowChords: (): Promise<MacCapturedDigitRowChord[]> =>
     ipcRenderer.invoke('app:getMacCapturedDigitRowChords'),
   getKeyboardLayoutSnapshot: () => ipcRenderer.invoke('app:getKeyboardLayoutSnapshot'),
+  onMacShortcutLayout: (callback: (layout: MacShortcutLayout) => void) =>
+    subscribeToMacShortcutLayout(ipcRenderer, callback),
   onKeyboardLayoutChanged: (callback: (event: KeyboardLayoutChangeEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, event: KeyboardLayoutChangeEvent): void =>
       callback(event)

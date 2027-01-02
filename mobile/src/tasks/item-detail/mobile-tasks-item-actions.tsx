@@ -33,7 +33,6 @@ export function mobileTasksItemMenuActions(
       disabled: mutatingStatus,
       onPress: () =>
         setPendingHostedStateChange({
-          source: 'task',
           item: actionItem,
           nextState: closing ? 'closed' : 'open'
         })
@@ -70,7 +69,6 @@ export function mobileTasksItemMenuActions(
       disabled: mutatingStatus,
       onPress: () =>
         setPendingHostedStateChange({
-          source: 'task',
           item: actionItem,
           nextState: closing ? 'closed' : 'opened'
         })

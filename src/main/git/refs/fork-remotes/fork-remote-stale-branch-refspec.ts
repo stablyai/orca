@@ -11,7 +11,7 @@ import {
 
 const MISSING_REMOTE_REF_PATTERN = /couldn't find remote ref (refs\/heads\/\S+)/
 
-export function parseMissingForkBranchRef(stderr: string): string | null {
+function parseMissingForkBranchRef(stderr: string): string | null {
   return MISSING_REMOTE_REF_PATTERN.exec(stderr)?.[1] ?? null
 }
 

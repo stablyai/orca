@@ -12,12 +12,15 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 const SHELL_PAGE_COVER_FADE_MS = 100
 
 export function shellOpeningLabel(route: BridgeInitRoute, t: Translate): string {
-  if (route.params?.paneKey === BOT_SETTINGS_OPEN_PANE_KEY) {
-    return t('common.loading', 'Loading…')
+  if (route.params?.[ITEM_ONLY_PARAM] === '1') {
+    return t('session.routeScreen.openingItem', 'Opening item')
   }
-  return route.params?.[ITEM_ONLY_PARAM] === '1'
-    ? t('session.routeScreen.openingItem', 'Opening item')
-    : t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
+  const workspace =
+    /^\/h\/[^/]+\/session\//.test(route.pathname) &&
+    route.params?.paneKey !== BOT_SETTINGS_OPEN_PANE_KEY
+  return workspace
+    ? t('webShell.shellStateScreen.openingWorkspace', 'Opening workspace')
+    : t('common.loading', 'Loading…')
 }
 
 // Keep indicator and caption layout fixed so waiting screens share the same label height.

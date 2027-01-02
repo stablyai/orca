@@ -1,4 +1,4 @@
-export type AgentPaneAuthorityOwnershipSources = {
+type AgentPaneAuthorityOwnershipSources = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
   getRuntimeTerminalHandleForPaneKey?: (paneKey: string) => string | undefined
 }

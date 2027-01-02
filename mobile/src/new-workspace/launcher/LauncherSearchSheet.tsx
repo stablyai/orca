@@ -8,7 +8,6 @@ import { NavBarButton, NavBarButtonOnSheetContext } from '../../components/nav-b
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { launcherStylesSheet } from './launcher-styles'
-import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../../components/list/SearchScroll'
 
@@ -35,6 +34,8 @@ export type LauncherSheetItem =
 type SearchSheetProps = {
   placeholder: string
   onClose: () => void
+  /** Something was typed. */
+  onSearch?: () => void
   /** `query` is trimmed. Return picks the first row while something is typed. */
   children: (query: string) => readonly LauncherSheetItem[]
 }
@@ -63,7 +64,7 @@ export function LauncherSearchSheet({
   )
 }
 
-function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
+function SearchSheetBody({ placeholder, onClose, onSearch, children }: SearchSheetProps) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(launcherStylesSheet)
   const [query, setQuery] = useState('')
@@ -76,7 +77,12 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
       <View style={styles.searchHeader}>
         <MobileSearchField
           value={query}
-          onChangeText={setQuery}
+          onChangeText={(text) => {
+            setQuery(text)
+            if (text.trim()) {
+              onSearch?.()
+            }
+          }}
           placeholder={placeholder}
           accessibilityLabel={placeholder}
           autoFocus
@@ -96,7 +102,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           />
         </NavBarButtonOnSheetContext>
       </View>
-      <RisenSheetRows style={styles.results}>
+      <View style={styles.results}>
         <FlatList
           ref={list}
           data={items}
@@ -129,7 +135,7 @@ function SearchSheetBody({ placeholder, onClose, children }: SearchSheetProps) {
           }
         />
         <SearchScroll query={query} list={list} />
-      </RisenSheetRows>
+      </View>
     </View>
   )
 }

@@ -73,11 +73,14 @@ export function MobileSwitch({
 
   return (
     <Pressable
+      // Taken while disabled too, or the row under the switch would answer.
       onPress={() => {
-        triggerSelection()
-        onValueChange(!value)
+        if (!disabled) {
+          triggerSelection()
+          onValueChange(!value)
+        }
       }}
-      disabled={disabled}
+      aria-disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled }}

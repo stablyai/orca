@@ -59,10 +59,15 @@ type SenderHost = {
     sendFiles(
       externalId: string,
       replyId: string,
-      files: readonly OutboundFileItem[]
+      files: readonly OutboundFileItem[],
+      words?: OutboundFileWords
     ): Promise<OutboundFileSendResult>
+    /** A reply's words as the first file's caption, if they fit and are not posted yet. */
+    captionFor?(externalId: string, replyDeliveryId: string, text: string): string | undefined
   }
 }
+/** Words the first file carries. Saved first: the outbox posts them if that file does not arrive. */
+export type OutboundFileWords = { id: string; caption: string; save: () => Promise<void> }
 
 const MB = 1024 * 1024
 const REFUSAL_DETAIL_MAX_CHARS = 200
@@ -124,7 +129,7 @@ export function outboundFileRefusal(
     posted.length > 0
       ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : `; send only the rest${named}.`}`
       : textState === 'queued'
-        ? ` Queued: the text; send only the rest${named}.`
+        ? ` Queued: the text${reason === 'unknown_outcome' ? '.' : `; send only the rest${named}.`}`
         : reason === 'unreachable' || reason === 'unknown_outcome'
           ? ''
           : ' Nothing was posted.'
@@ -222,11 +227,10 @@ async function prepareFile(
 
 type SendInput = Parameters<typeof sendLocalFiles>[0]
 
-async function senderOf(
+async function hostOf(
   source: ConnectorSource,
-  { runtime, replyId, target }: SendInput
-): Promise<((files: readonly OutboundFileItem[]) => Promise<OutboundFileSendResult>) | null> {
-  const { bots } = runtime.parts
+  { bots }: SendInput['runtime']['parts']
+): Promise<SenderHost | null | undefined> {
   const [liveHost, lifecycle] =
     source === 'lark'
       ? [bots.larkHost, bots.larkHostLifecycle]
@@ -235,8 +239,7 @@ async function senderOf(
         : source === 'imessage'
           ? [bots.imessageHost, null]
           : [null, null]
-  const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
-  return host ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files) : null
+  return liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
 }
 
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
@@ -293,17 +296,25 @@ export async function sendLocalFiles(input: {
   }
   const text = input.text?.trim()
   const reply = { id: localReplyDeliveryId({ paneKey, replyId, turnId }), hasWords: Boolean(text) }
+  const bridge = plugin ? undefined : (await hostOf(source, runtime.parts))?.bridge
   const send = plugin
     ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
-    : await senderOf(source, input)
+    : bridge &&
+      ((files: readonly OutboundFileItem[], words?: OutboundFileWords) =>
+        bridge.sendFiles(externalId, replyId, files, words))
   if (!send) {
     throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  if (text) {
-    await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+  const save = () => queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+  const caption = text && bridge?.captionFor?.(externalId, reply.id, text)
+  if (text && !caption) {
+    await save()
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail, textArrived } = await send(prepared)
+  const { sent, failed, failedDetail, textArrived } = await send(
+    prepared,
+    caption ? { id: reply.id, caption, save } : undefined
+  )
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -315,7 +326,7 @@ export async function sendLocalFiles(input: {
       throw wordsRefusal(app, rest, failed, failedDetail)
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
-    const isQueued = sent === 0 && isWaiting && !textArrived
+    const isQueued = sent === 0 && (isWaiting || Boolean(caption)) && !textArrived
     const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
     throw outboundFileRefusal(

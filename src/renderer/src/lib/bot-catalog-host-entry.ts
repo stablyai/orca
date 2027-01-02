@@ -22,6 +22,8 @@ export type BotHostState = 'live' | 'connecting' | 'offline' | 'full'
 export type BotHostEntry = {
   state: BotHostState
   bots: readonly Bot[]
+  // The bots as the host last answered them, without the edits still on their way.
+  confirmed: readonly Bot[]
   // Until the first full read, an empty list says nothing about whether the host has a bot. A list kept
   // from an earlier launch shows, but only this session's read says a bot missing from it is gone.
   listed: 'pending' | 'kept' | 'read' | 'failed'
@@ -31,6 +33,9 @@ export type BotHostEntry = {
   threadReplies: boolean
   // Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say.
   webhooks: boolean | undefined
+  // Whether the host's Orca Cloud sends events of Teams; undefined until it answered the host, from an older
+  // host, and for a kept list.
+  teamsEvents: boolean | undefined
   // Whether Orca Cloud refused the host's sign-in, so nothing reaches its bots until it signs in again.
   connectorNeedsSignIn: boolean
   // The host's link to Orca Cloud as its bots.list says it; undefined from an older host, or without Orca Cloud.
@@ -56,10 +61,12 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
   return {
     state,
     bots: [],
+    confirmed: [],
     listed: 'pending',
     firstReadEnded: false,
     threadReplies: false,
     webhooks: undefined,
+    teamsEvents: undefined,
     connectorNeedsSignIn: false,
     connectorStatus: undefined,
     workIntro: undefined,
@@ -107,14 +114,17 @@ export function stampBotHostEntries(hostId: ExecutionHostId, bots: readonly Bot[
 /** A paired server first listed this session starts from its kept last read, if any. */
 export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostState): BotHostEntry {
   const kept = hostId === LOCAL_EXECUTION_HOST_ID ? null : readKeptBotHostList(hostId)
+  const bots = stampBotHostEntries(hostId, kept?.bots ?? [])
   return kept
     ? {
         state,
-        bots: stampBotHostEntries(hostId, kept.bots),
+        bots,
+        confirmed: bots,
         listed: 'kept',
         firstReadEnded: false,
         threadReplies: kept.threadReplies,
         webhooks: kept.webhooks,
+        teamsEvents: undefined,
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
         connectorStatus: kept.connectorStatus,
         workIntro: undefined,
@@ -155,6 +165,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.firstReadEnded,
     entry.threadReplies,
     entry.webhooks,
+    entry.teamsEvents,
     entry.waits,
     entry.pairedServerAskBotIds,
     entry.needsYou,

@@ -11,8 +11,10 @@ import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SecondTabTapsContext, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { NavRailTab } from '../../layout/nav-rail-scope'
+import { useSideRailButton } from '../../layout/side-rail-button-size'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { spacing, type } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useCappedType } from '../../theme/use-capped-type'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -20,11 +22,8 @@ import { HOME_TAB_ICONS, MoreIcon, type HomeTabIconProps } from './home-tab-icon
 import { HOME_BAR_SLOTS, type HomeDestinationId } from './home-tab-order'
 import { HOME_EASE_OUT, type HomeBarItemId, type HomeTabId } from './home-tabs'
 
-const HOME_RAIL_TAB_HEIGHT = 56
 /** Five labels share the phone's width. */
 const LABEL_MAX_TEXT_SCALE = 1.2
-/** Five tabs with the gaps between them; a shorter strip keeps the bar at the bottom. */
-export const HOME_RAIL_MIN_HEIGHT = 5 * HOME_RAIL_TAB_HEIGHT + 4 * spacing.sm
 
 export type HomeTabBadges = Partial<Record<HomeBarItemId, number>>
 
@@ -69,13 +68,16 @@ export function MobileHomeTabBar(props: {
   }
   const inMore = props.order.slice(HOME_BAR_SLOTS)
   const tabs: HomeBarItemId[] = ['feed', ...props.order.slice(0, HOME_BAR_SLOTS)]
-  const badgeInMore = (id: HomeDestinationId) => (inMore.includes(id) ? (props.badges[id] ?? 0) : 0)
+  const countsInMore = inMore.map((id) => props.badges[id] ?? 0).filter((count) => count > 0)
+  // Threads and Bots both count a bot's chat; Activity counts every ask once, so it stands in for a sum.
+  const askedInMore = countsInMore.length > 1 ? (props.badges.activity ?? 0) : 0
+  const railGap = useSideRailButton().gap
   return (
     <View
       // Why lg: some Android tablets report a gesture inset smaller than the visible pill (#41969).
       style={
         rail
-          ? styles.rail
+          ? [styles.rail, { gap: railGap }]
           : [styles.bar, { paddingBottom: Math.max(props.bottomInset, spacing.lg) }]
       }
       // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
@@ -99,8 +101,7 @@ export function MobileHomeTabBar(props: {
         selected={props.moreOpen || inMore.some((id) => id === props.active)}
         expanded={props.moreOpen}
         rail={rail}
-        // Activity counts the same asks as Threads and Bots, so they never add up.
-        badge={Math.max(badgeInMore('activity'), badgeInMore('agents') + badgeInMore('bots'))}
+        badge={Math.max(askedInMore, ...countsInMore)}
         onPress={props.onMore}
       />
     </View>
@@ -124,7 +125,14 @@ function TabButton(props: {
   const label = useCappedType(type.tabLabel, LABEL_MAX_TEXT_SCALE)
   const Icon = props.icon
   const { fullLabel = props.label } = props
-  const tint = props.selected ? colors.textPrimary : colors.textMuted
+  const railButton = useSideRailButton()
+  const tint = props.selected
+    ? props.rail
+      ? colors.accentBlue
+      : colors.textPrimary
+    : props.rail
+      ? colors.textPrimary
+      : colors.textMuted
   return (
     <Pressable
       accessibilityRole="tab"
@@ -133,20 +141,28 @@ function TabButton(props: {
         selected: props.selected,
         ...(props.expanded !== undefined && { expanded: props.expanded })
       }}
+      // The page drops accessibilityState.selected without emitting aria-selected; set both.
+      aria-selected={props.selected}
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
-        props.rail ? styles.railTab : styles.tab,
+        props.rail
+          ? [styles.railTab, { width: railButton.size, height: railButton.size }]
+          : styles.tab,
+        props.rail && props.selected && styles.railTabPicked,
         pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
       ]}
     >
       <View style={styles.icon}>
         <Icon size={24} color={tint} active={props.selected} />
-        <TabBadge count={props.badge} />
+        <TabBadge count={props.badge} ringColor={props.rail ? colors.sheetGroup : colors.bgBase} />
       </View>
-      <Text style={[label, { color: tint }]} numberOfLines={1}>
-        {props.label}
-      </Text>
+      {/* The strip is as narrow as one icon, so there the names are for screen readers only. */}
+      {props.rail ? null : (
+        <Text style={[label, { color: tint }]} numberOfLines={1}>
+          {props.label}
+        </Text>
+      )}
     </Pressable>
   )
 }
@@ -162,7 +178,7 @@ export function HomeTabPane(props: {
     <View style={props.visible ? styles.fill : styles.hidden}>
       <SecondTabTapsContext value={props.secondTaps}>
         <AgentSpinnerActiveContext value={props.spinnerActive}>
-          {props.children}
+          <NavRailTab shown={props.visible}>{props.children}</NavRailTab>
         </AgentSpinnerActiveContext>
       </SecondTabTapsContext>
     </View>
@@ -177,9 +193,8 @@ const BADGE_FROM_SCALE = 0.9
  * Needs-you count on a tab: it fades in growing from 0.9, fades out when the count reaches 0, and
  * stays still while the count changes.
  */
-function TabBadge({ count }: { count: number }) {
+function TabBadge({ count, ringColor }: { count: number; ringColor: string }) {
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   // Reduce Motion keeps the fade and drops the growth.
   const reduceMotion = useReduceMotion()
   const shown = count > 0
@@ -211,7 +226,7 @@ function TabBadge({ count }: { count: number }) {
   )
   return (
     <Animated.View style={[styles.badgeAnchor, style]} pointerEvents="none">
-      <CountBadge count={shown ? count : lastCount} ringColor={colors.bgBase} />
+      <CountBadge count={shown ? count : lastCount} ringColor={ringColor} />
     </Animated.View>
   )
 }
@@ -234,8 +249,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: 3,
     paddingTop: 2
   },
-  rail: { flex: 1, justifyContent: 'center', gap: spacing.sm },
-  railTab: { height: HOME_RAIL_TAB_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  rail: {
+    borderRadius: radii.pill,
+    backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.composerBorder
+  },
+  railTab: {
+    borderRadius: radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  railTabPicked: { backgroundColor: colors.translucentFill },
   icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
   // The pill starts 3 pt right of the glyph's centre and rises 5 pt over its top, so the glyph stays readable;
   // the anchor offsets the 2 pt ring and runs past the 30 pt icon box so "99+" never wraps.

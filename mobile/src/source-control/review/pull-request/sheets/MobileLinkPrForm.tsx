@@ -27,6 +27,7 @@ type Props = {
   onCancel: () => void
   onLinked: () => void
   onSubmittingChange?: (submitting: boolean) => void
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 // Desktop's parser accepts any GitHub/GitLab host (GHES and self-managed included).
@@ -35,6 +36,9 @@ function parseReviewReference(input: string, provider: PrSidebarProvider): numbe
     const link = parseGitLabIssueOrMRLink(input)
     if (link) {
       return link.type === 'mr' && isPositiveSafeInteger(link.number) ? link.number : null
+    }
+    if (!/^!?\d+$/.test(input.trim())) {
+      return null
     }
     const number = parseGitLabIssueOrMRNumber(input)
     return isPositiveSafeInteger(number) ? number : null
@@ -54,7 +58,8 @@ export function MobileLinkPrForm({
   provider = 'github',
   onCancel,
   onLinked,
-  onSubmittingChange
+  onSubmittingChange,
+  onDirtyChange
 }: Props) {
   const isGitLab = provider === 'gitlab'
   const sheetStyles = useThemedStyles(prSheetStylesSheet)
@@ -67,6 +72,11 @@ export function MobileLinkPrForm({
   useLayoutEffect(() => {
     onSubmittingChangeRef.current = onSubmittingChange
   })
+  const dirty = input.trim() !== ''
+  useLayoutEffect(() => {
+    onDirtyChange?.(dirty)
+    return () => onDirtyChange?.(false)
+  }, [dirty, onDirtyChange])
 
   const parsed = parseReviewReference(input, provider)
 

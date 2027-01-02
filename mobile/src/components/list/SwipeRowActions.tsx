@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
+import { Dimensions, I18nManager, Pressable, Text, type ViewStyle } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -28,6 +28,7 @@ import {
   takeLastSwiped,
   uncoveredStyle
 } from './swiped-row'
+import { useTapAfterFlick } from './use-tap-after-flick'
 
 // How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
@@ -338,37 +339,25 @@ function SwipeRowActionsInner({
   const left = mirror ? 'right' : 'left'
   const right = mirror ? 'left' : 'right'
   // `fromRight` counts trailing actions in from the row's right edge.
-  const renderAction = (action: SwipeRowAction, fromRight: number | null) => {
-    const Icon = action.icon
-    return (
-      <Pressable
-        key={action.label}
-        style={({ pressed }) => [
-          styles.action,
-          fromRight === null ? { [left]: 0 } : { [right]: fromRight * ACTION_WIDTH },
-          { backgroundColor: action.background },
-          pressed && styles.actionPressed
-        ]}
-        disabled={!enabled}
-        onPress={() => {
-          if (exiting.value) {
-            return
-          }
-          if (removes && fromRight !== null) {
-            runAfterExit(action.onPress, exit())
-            return
-          }
-          row.shut()
-          action.onPress()
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel}
-      >
-        <Icon size={17} color={action.foreground} strokeWidth={2.2} />
-        <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
-      </Pressable>
-    )
-  }
+  const renderAction = (action: SwipeRowAction, fromRight: number | null) => (
+    <SwipeAction
+      key={action.label}
+      action={action}
+      place={fromRight === null ? { [left]: 0 } : { [right]: fromRight * ACTION_WIDTH }}
+      disabled={!enabled}
+      onPress={() => {
+        if (exiting.value) {
+          return
+        }
+        if (removes && fromRight !== null) {
+          runAfterExit(action.onPress, exit())
+          return
+        }
+        row.shut()
+        action.onPress()
+      }}
+    />
+  )
   const collapseStyle = useAnimatedStyle(
     () =>
       collapsed.value < 0
@@ -422,6 +411,39 @@ function SwipeRowActionsInner({
         </Animated.View>
       </GestureDetector>
     </Animated.View>
+  )
+}
+
+function SwipeAction({
+  action,
+  place,
+  disabled,
+  onPress
+}: {
+  action: SwipeRowAction
+  place: ViewStyle
+  disabled: boolean
+  onPress: () => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const Icon = action.icon
+  const tap = useTapAfterFlick(onPress, disabled)
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.action,
+        place,
+        { backgroundColor: action.background },
+        pressed && styles.actionPressed
+      ]}
+      disabled={disabled}
+      {...tap}
+      accessibilityRole="button"
+      accessibilityLabel={action.accessibilityLabel}
+    >
+      <Icon size={17} color={action.foreground} strokeWidth={2.2} />
+      <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
+    </Pressable>
   )
 }
 

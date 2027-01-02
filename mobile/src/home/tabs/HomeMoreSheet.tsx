@@ -208,7 +208,7 @@ const DestinationList = memo(function DestinationList({
       />
     )
   }
-  return (
+  const list = (
     <Animated.ScrollView
       ref={scrollRef}
       style={styles.shrink}
@@ -266,6 +266,7 @@ const DestinationList = memo(function DestinationList({
       </ListGroup>
     </Animated.ScrollView>
   )
+  return <>{list}</>
 })
 
 type PreviewHandle = { show: (order: readonly HomeDestinationId[] | null) => void }

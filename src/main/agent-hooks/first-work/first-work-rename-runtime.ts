@@ -10,6 +10,7 @@ import type { FirstWorkDismissDeps } from './first-work-rename-dismiss'
 import { rememberBranchRenameFailureOutput } from './branch-rename-failure-output'
 import { renameWorktreeFolderOnFirstWork } from './first-work-folder-rename'
 import { firstWorkGenerationRuntime } from './first-work-generation-runtime'
+import { isAgentOfOtherWorkspace, isFolderOfOtherWorkspace } from './first-work-moved-agent'
 import { moveWorktree } from '../../git/worktrees/movement/worktree-move'
 import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import type { Store } from '../../persistence/loading-store/store'
@@ -44,7 +45,11 @@ export function firstWorkRenameDeps(
     Partial<
       Pick<
         Store,
-        'getWorktreeMetaForHost' | 'getProjects' | 'getProjectGroups' | 'getFolderWorkspaces'
+        | 'getWorktreeMetaForHost'
+        | 'getAllWorktreeMeta'
+        | 'getProjects'
+        | 'getProjectGroups'
+        | 'getFolderWorkspaces'
       >
     > &
     OptionalStorePartsPick<{
@@ -274,6 +279,8 @@ export function firstWorkRenameDeps(
       }
       return sessions.getWorktreeIdForTab!(tabId)
     },
+    isAgentOfOtherWorkspace: (worktreeId, event) =>
+      isAgentOfOtherWorkspace(store, worktreeId, event),
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
         runtime.parts.events.notifyFolderWorkspaceChanged()
@@ -358,7 +365,15 @@ export function firstWorkRetryDeps(
         : localMeta(worktreeId)?.createdWithAgent
     },
     nativeReads: (worktreeId) => ({
-      listSessions: () => runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId),
+      listSessions: async () => {
+        const listed = await runtime.parts.chats.workspaceChatRecords.ofWorkspace(worktreeId)
+        const records = await runtime.parts.host.openAgentSessionRecordStore()
+        const sessionIds = listed.sessionIds.filter((sessionId) => {
+          const folder = records.getRecord(sessionId)?.launchDirectory
+          return !folder || !isFolderOfOtherWorkspace(store, worktreeId, folder)
+        })
+        return { ...listed, sessionIds }
+      },
       readFirst: async (sessionId, sinceMs) =>
         (await runtime.parts.host.openAgentSessionRecordStore()).firstSubmittedUserPrompt(
           sessionId,

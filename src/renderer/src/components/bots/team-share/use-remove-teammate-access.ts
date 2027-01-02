@@ -25,7 +25,11 @@ export type TeammateAccessRemoval = {
 }
 
 export function useRemoveTeammateAccess(
-  bot: Pick<Bot, 'id' | 'hostId' | 'name'>
+  bot: Pick<Bot, 'id' | 'hostId' | 'name'>,
+  /** The shares of those in the team that has the agent: it offers it to them again. */
+  teamHasToo?: readonly string[],
+  /** An Admin removes them: whose computer it is, by name. */
+  owner?: string
 ): TeammateAccessRemoval {
   const t = useTranslate()
   const confirm = useConfirmationDialog()
@@ -36,15 +40,32 @@ export function useRemoveTeammateAccess(
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name
         }),
-        description: t(
-          'bots.teamShare.removeAccess.body',
-          '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-          { firstName, agent: bot.name }
-        ),
+        description: [
+          owner
+            ? t(
+                'bots.teamShare.removeAccess.bodyOf',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on {{owner}}’s computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name, owner }
+              )
+            : t(
+                'bots.teamShare.removeAccess.body',
+                '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+                { firstName, agent: bot.name }
+              ),
+          teamHasToo?.includes(person.shareId)
+            ? t(
+                'bots.teamShare.removeAccess.stillTeam',
+                '{{firstName}} can get {{agent}} again through the team.',
+                { firstName, agent: bot.name }
+              )
+            : ''
+        ]
+          .join(' ')
+          .trim(),
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },
-    [bot.name, t]
+    [bot.name, owner, t, teamHasToo]
   )
   const remove = useCallback(
     (person: RemovableTeammate, dontAskAgain = false): Promise<boolean> => {

@@ -30,6 +30,8 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalAppRail: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalAppRail,
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
+  // First-run setup recommends Chat; saved profiles and servers keep the Terminal default.
+  agentDefaultSurface: 'chat',
   experimentalUnifiedSidebar: true,
   unifiedSidebarView: { workspaces: false, threadGroupBy: 'none' },
   sidebarSectionsIntro: 'new',
@@ -45,7 +47,7 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 
 type SidebarIntro = GlobalSettings['sidebarSectionsIntro']
 
-export function nextSidebarSectionsIntro(
+function nextSidebarSectionsIntro(
   saved: SidebarIntro,
   existingProfile: boolean,
   version = process.env.ORCA_APP_VERSION
@@ -94,14 +96,13 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
-  'nativeChatContinueInTerminalButton',
   'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 
 /** Markers every load stamps; a profile first saved without them would have its own choices migrated as legacy on the next load. */
 export const ONE_SHOT_MIGRATION_MARKERS = {
-  settings: { terminalMacOptionAsAltMigrated: true },
+  settings: { terminalMacOptionAsAltMigrated: true, paneHeaderOverflowMigrated: true },
   ui: {
     _sortBySmartMigrated: true,
     _agentsReadFilterDefaultedToUnread: true,
@@ -112,14 +113,14 @@ export const ONE_SHOT_MIGRATION_MARKERS = {
   }
 } as const satisfies { settings: Partial<GlobalSettings>; ui: Partial<PersistedState['ui']> }
 
-export const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
+const NEW_PROFILE_WORKTREE_CARD_NOTICES = {
   worktreeCardsIntroNoticeSeen: true,
   worktreeCardsV2IntroNoticeSeen: true,
   worktreeCardsMinimalDisplayIntroSeen: false
 } as const satisfies Partial<PersistedState['ui']>
 
 /** Hide change announcements a new user never saw and hold later nudges until onboarding settles. */
-export const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
+const NEW_PROFILE_FIRST_RUN_UI_SEEDS = {
   appRailIntroSeen: true,
   codexTerminalServerIsolationNoticeSeen: true,
   codexSharedSettingsNoticeSeen: true,
@@ -176,7 +177,7 @@ export function newProfileSeededState(): PersistedState {
   }
 }
 
-/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar out. */
+/** The CLI can't tell whether a desktop or a server opens the profile it makes, so it leaves the desktop's sidebar and Chat default out. */
 export function newOfflineProfileSeededState(): PersistedState {
   const seeded = newProfileSeededState()
   const {
@@ -186,7 +187,7 @@ export function newOfflineProfileSeededState(): PersistedState {
   } = seeded.settings
   return {
     ...seeded,
-    settings,
+    settings: { ...settings, agentDefaultSurface: 'terminal' },
     ui: { ...seeded.ui, groupBy: getDefaultPersistedState(homedir()).ui.groupBy }
   }
 }

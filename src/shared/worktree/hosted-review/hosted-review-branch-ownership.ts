@@ -65,6 +65,14 @@ export function branchHostedReviewOwner(
   }
 }
 
+/** The owner saved with the push target, for a switch made while Orca was not watching. */
+export function savedHostedReviewOwner(
+  context: HostedReviewContext
+): HostedReviewOwner | undefined {
+  const branch = context.pushTarget?.localBranchName
+  return branch ? branchHostedReviewOwner(branch, context) : undefined
+}
+
 export type HostedReviewClearUpdates = Partial<
   Pick<WorktreeMeta, (typeof HOSTED_REVIEW_LINK_KEYS)[number] | 'pushTarget'>
 >

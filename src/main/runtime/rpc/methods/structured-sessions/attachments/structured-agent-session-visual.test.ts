@@ -1,5 +1,5 @@
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { collectNativeChatVisualFiles } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { nativeChatScratchFolderFor } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder'
 import { copyNativeChatScratchFolder } from '../../../../../native-chat/conversation-files/native-chat-scratch-folder-copy'
@@ -197,5 +198,55 @@ describe('agentSession.readVisual', () => {
     for (const absent of ['after-fork.html', '.secret.html', 'linked.png']) {
       await expect(readFile(join(childDir, absent))).rejects.toThrow()
     }
+  })
+
+  it.each([
+    { visuals: 2, files: 256, bytes: 1024 },
+    { visuals: 64, files: 2, bytes: 1024 }
+  ])(
+    'copies the most recently shown visuals into a fork within $visuals/$files',
+    async (limits) => {
+      const shown = new Set<string>()
+      for (const file of ['report.html', 'old.html', 'new.html', 'report.html']) {
+        await writeVisual(file, file)
+        collectNativeChatVisualFiles(`::orca-visual{file="${file}"}`, shown)
+      }
+      await copyNativeChatScratchFolder(
+        stateDirectory,
+        SESSION,
+        'fork-child',
+        shown,
+        undefined,
+        limits
+      )
+      const copied = await readdir(nativeChatScratchFolderFor(stateDirectory, 'fork-child'))
+      expect(copied.toSorted()).toEqual(['new.html', 'report.html'])
+    }
+  )
+
+  it('copies every visual a reply shows before one past its per-message limit', async () => {
+    const names = ['nested', '1', '2', '3', '4', '5', '6', '7', '8', 'past-limit']
+    for (const name of names) {
+      await writeVisual(`${name}.html`, name)
+    }
+    const [nested, ...topLevel] = names.map((name) => `::orca-visual{file="${name}.html"}`)
+    const shown = new Set<string>()
+    collectNativeChatVisualFiles(`- item\n  ${nested}\n\n${topLevel.join('\n\n')}`, shown)
+    await copyNativeChatScratchFolder(stateDirectory, SESSION, 'fork-child', shown, undefined, {
+      visuals: 64,
+      files: 8,
+      bytes: 1024
+    })
+    const copied = await readdir(nativeChatScratchFolderFor(stateDirectory, 'fork-child'))
+    expect(copied.toSorted()).toEqual([
+      '1.html',
+      '2.html',
+      '3.html',
+      '4.html',
+      '5.html',
+      '6.html',
+      '7.html',
+      '8.html'
+    ])
   })
 })

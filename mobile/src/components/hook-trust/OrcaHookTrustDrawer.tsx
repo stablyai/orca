@@ -8,12 +8,14 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
+import { ReadFirst } from '../bottom-drawer/ReadFirst'
 
 export type OrcaHookTrustPrompt = {
   kind: 'setup' | 'archive'
   repoId: string
   repoName: string
+  /** The one being deleted: several deletes can ask about the same script in turn. */
+  workspace?: { id: string; name: string }
   scriptContent: string
   contentHash: string
   previouslyApproved: boolean
@@ -31,6 +33,8 @@ type Props = {
   visible: boolean
   prompt: OrcaHookTrustPrompt | null
   busy?: boolean
+  /** For a caller that can't cancel its work: closing waits until that ends. */
+  holdWhileBusy?: boolean
   allowAlwaysTrust?: boolean
   // Automations run unattended, so a one-time approval can't cover them.
   allowRunOnce?: boolean
@@ -48,6 +52,7 @@ export function OrcaHookTrustDrawer({
   visible,
   prompt,
   busy = false,
+  holdWhileBusy = false,
   allowAlwaysTrust = true,
   allowRunOnce = true,
   zIndex,
@@ -61,6 +66,8 @@ export function OrcaHookTrustDrawer({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const copy = prompt ? hookTrustCopy(t, prompt) : null
+  const workspace = prompt?.workspace
+  const questionKey = `${workspace?.id ?? ''}:${prompt?.contentHash}`
   // Repo-wide trust is ignored for a repo id on several hosts, so only per-version approval is offered.
   const repoWideTrust = allowAlwaysTrust && prompt?.versionOnly !== true
   return (
@@ -68,17 +75,22 @@ export function OrcaHookTrustDrawer({
       visible={visible && prompt != null}
       onClose={onClose}
       onDismissChange={onDismissChange}
+      dismissible={!(busy && holdWhileBusy)}
       zIndex={zIndex}
-      // A changed script is read from its top, not from where the last one was scrolled to.
-      scrollResetKey={prompt?.contentHash}
+      // A new question is read from its top, not from where the last one was scrolled to.
+      scrollResetKey={prompt && questionKey}
     >
       {prompt && copy ? (
         <View>
-          {visible && prompt.changed ? (
-            <ChangedScriptAnnouncement key={prompt.contentHash} title={copy.title} />
+          {visible && (prompt.changed || workspace) ? (
+            <SheetAnnouncement
+              key={questionKey}
+              title={workspace ? `${copy.title}\n${workspace.name}` : copy.title}
+            />
           ) : null}
           <View style={styles.trustHeader}>
             <Text style={styles.title}>{copy.title}</Text>
+            {workspace ? <Text style={styles.subtitle}>{workspace.name}</Text> : null}
             <Text style={styles.subtitle}>{copy.description}</Text>
           </View>
 
@@ -97,9 +109,9 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          {/* Keyed by the script: one that changed under the finger is a new question. */}
-          <RisenSheetRows
-            key={`answers:${prompt.contentHash}`}
+          {/* Keyed by workspace and script: one that changed under the finger is a new question. */}
+          <ReadFirst
+            key={`answers:${questionKey}`}
             style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}
           >
             {repoWideTrust ? (
@@ -160,15 +172,15 @@ export function OrcaHookTrustDrawer({
                 {t('components.setupHookTrustDrawer.dontRun', "Don't run")}
               </Text>
             </Pressable>
-          </RisenSheetRows>
+          </ReadFirst>
         </View>
       ) : null}
     </BottomDrawer>
   )
 }
 
-// The live region is for shells that can't speak. Keyed by the script, so the same title is heard again.
-function ChangedScriptAnnouncement({ title }: { title: string }) {
+// The live region is for shells that can't speak. Keyed by the question, so the same title is heard again.
+export function SheetAnnouncement({ title }: { title: string }) {
   const announce = useAccessibilityAnnouncer()
   const [unspoken, setUnspoken] = useState('')
   useEffect(() => {
