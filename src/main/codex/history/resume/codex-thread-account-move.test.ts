@@ -7,6 +7,7 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   utimes,
   writeFile
 } from 'node:fs/promises'
@@ -140,6 +141,33 @@ describe('moving a compressed Codex thread into another account home', () => {
     await rm(at(to, parent))
     await move()
     await expect(readFile(at(to, parent))).rejects.toThrow('ENOENT')
+  })
+
+  it('refreshes only an exact-prefix history base and leaves other existing copies alone', async () => {
+    const parentThread = '01a1873b-0000-7641-926c-60dddd810004'
+    const parent = `rollout-2026-10-29T09-00-00-${parentThread}.jsonl`
+    const child = `${JSON.stringify({ type: 'session_meta', payload: { history_mode: 'paginated', history_base: { thread_id: parentThread } } })}\n`
+    const complete = `${'parent-record\n'.repeat(32)}complete-parent\n`
+    const prefix = complete.slice(0, -19)
+    const divergent = `${prefix.slice(0, -1)}!`
+    await rollout(from, child, plain)
+    await rollout(from, complete, parent)
+    await rollout(to, prefix, parent)
+
+    await move()
+    expect(await readFile(at(to, parent), 'utf8')).toBe(complete)
+
+    for (const targetBytes of [divergent, complete, `${complete}future\n`]) {
+      await rm(at(to, parent))
+      await rollout(to, targetBytes, parent)
+      const before = await stat(at(to, parent), { bigint: true })
+      await move()
+      const after = await stat(at(to, parent), { bigint: true })
+      expect(after.dev).toBe(before.dev)
+      expect(after.ino).toBe(before.ino)
+      expect(after.mtimeNs).toBe(before.mtimeNs)
+      expect(await readFile(at(to, parent), 'utf8')).toBe(targetBytes)
+    }
   })
 
   it('never leaves a stale copy of a side chat parent when homes cannot be hard linked', async () => {

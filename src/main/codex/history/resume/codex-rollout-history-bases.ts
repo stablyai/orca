@@ -10,6 +10,7 @@ import { preferPlainRolloutTwin, rolloutTwinPath } from '../rollouts/codex-rollo
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 import { archivedCodexRolloutPath, liveCodexRolloutPath } from './codex-rollout-layout'
 import { codexRolloutLocation } from './codex-rollout-path-in-home'
+import { replaceStaleCodexRolloutPrefix } from './codex-stale-rollout-prefix'
 
 type AccountRestartResumeArgs = Parameters<typeof prepareCodexAccountRestartResume>[0]
 
@@ -63,13 +64,24 @@ export async function installCodexHistoryBases(
     const transcriptPath = await preferPlainRolloutTwin(base)
     // The base's real home, since accounts can link their session folders to a shared one.
     const location = codexRolloutLocation(transcriptPath)
-    if (location && !(await homeHoldsRollout(install.targetHome, location.tail))) {
+    if (!location) {
+      continue
+    }
+    const targetPath = join(install.targetHome, location.tail)
+    const targetExists = await lstatIfPresent(targetPath)
+    if (!targetExists && !(await homeHoldsRollout(install.targetHome, location.tail))) {
       await prepareCodexAccountRestartResume({
         ...install,
         sourceHome: location.home,
         transcriptPath,
         // A copy would go stale while the base's own chat continues in its home.
         hardlinkOnly: true
+      })
+    } else if (targetExists) {
+      await replaceStaleCodexRolloutPrefix({
+        sourcePath: transcriptPath,
+        targetPath,
+        targetHome: install.targetHome
       })
     }
   }
