@@ -2,7 +2,11 @@
 // may do is worked out from the saved list on every call (BotShareRoles); this keeps that list new.
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
-import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
+import {
+  botShareOwnLevel,
+  teamShareIdPrefix,
+  type BotTeam
+} from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
 import { NOT_ON_TEAM_ENDS_MS } from './bot-share-roles'
@@ -95,7 +99,7 @@ export class BotTeamEveryone {
       askAgain: shares.flatMap((share) =>
         share.kind === 'account' &&
         share.declinedAt !== undefined &&
-        isTeamShareId(share.shareId) &&
+        !botShareOwnLevel(share) &&
         offering?.some(({ accountId }) => accountId === share.accountId)
           ? [share.shareId]
           : []
@@ -222,7 +226,7 @@ export class BotTeamEveryone {
     )
   }
 
-  /** Ends the shares a team gave that it gives no more: they give nothing already, so one that fails
+  /** Ends the shares a team alone gave that it gives no more: they give nothing already, so one that fails
    *  or is cut short is ended by the next read. */
   private async dropLeftovers(bot: Bot): Promise<void> {
     const { shareRoles } = this.deps.records
@@ -235,7 +239,7 @@ export class BotTeamEveryone {
         share.kind === 'account' &&
         team?.people.some(({ accountId }) => accountId === share.accountId) &&
         share.shareId.startsWith(teamShareIdPrefix(team.key))
-      if (isTeamShareId(share.shareId) && !given) {
+      if (!botShareOwnLevel(share) && !given) {
         await this.deps.endShare(bot.id, share.shareId).catch(warn)
       }
     }
