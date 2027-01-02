@@ -19,28 +19,32 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { cn } from '@/lib/class-names'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import type { TeamSharePerson } from '#shared/bots/sharing/bot-share-people'
 import {
   nameWithEmail,
+  shareLevelName,
   teamSharePersonName,
   teamShareResendable,
-  teamShareWaitingStatus,
-  type TeamSharePerson
+  teamShareWaitingStatus
 } from '../team-share/bot-team-share-people'
+import { LevelChoices, personLevel } from '../team-share/BotTeamShareLevels'
 import { BotConnectorPageRow } from '../connectors/BotConnectorPageRow'
 
 export function WaitingPersonRow({
+  agent,
   person,
   email,
   list
 }: {
+  agent: string
   person: TeamSharePerson
   email: string
   list: BotTeamShareList
 }): React.JSX.Element {
   const t = useTranslate()
   const declined = person.kind === 'account' && person.answer === 'declined'
+  const level = personLevel(t, agent, person, list)
   const remove: PersonAction = {
     key: 'remove',
     label: t('bots.teamShare.remove', 'Remove'),
@@ -74,11 +78,15 @@ export function WaitingPersonRow({
           </span>
         ) : undefined
       }
-      description={[teamShareWaitingStatus(person, t)]}
+      description={[
+        teamShareWaitingStatus(person, t),
+        list.showsLevels && !declined ? shareLevelName(t, person.level ?? 'member') : ''
+      ]}
       email={email}
       onOpen={null}
       muted
-      actions={[...(ask ? [ask] : []), ...(isTeamShareId(person.key) ? [] : [remove])]}
+      level={level}
+      actions={person.fixed ? [] : [...(ask ? [ask] : []), ...(person.fromTeam ? [] : [remove])]}
     />
   )
 }
@@ -101,6 +109,7 @@ export function PersonRow({
   muted = false,
   fresh = false,
   onOpen,
+  level = null,
   actions
 }: {
   rowKey: string
@@ -114,11 +123,16 @@ export function PersonRow({
   muted?: boolean
   fresh?: boolean
   onOpen: (() => void) | null
+  /** Their level to pick, above the actions. */
+  level?: React.ComponentProps<typeof LevelChoices>['level'] | null
   actions: readonly PersonAction[]
 }): React.JSX.Element {
   const t = useTranslate()
   const [dropdownOpen, setDropdownOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
+  const hasMenu = level !== null || actions.length > 0
+  const dividedBefore = (action: PersonAction, index: number): boolean =>
+    index === 0 ? level !== null : action.destructive === true
   const line = description.filter(Boolean).join(' · ')
   const row = (
     <BotConnectorPageRow
@@ -158,7 +172,7 @@ export function PersonRow({
               className="size-1.5 shrink-0 rounded-full bg-foreground"
             />
           ) : null}
-          {actions.length > 0 ? (
+          {hasMenu ? (
             <DropdownMenu modal={false} onOpenChange={setDropdownOpen}>
               {/* Over the stretched row button, so it opens the menu rather than the row. */}
               <span className="relative flex shrink-0 items-center">
@@ -174,10 +188,11 @@ export function PersonRow({
                   </Button>
                 </DropdownMenuTrigger>
               </span>
-              <DropdownMenuContent align="end" className="w-52">
-                {actions.map((action) => (
+              <DropdownMenuContent align="end" className={level ? 'w-72' : 'w-52'}>
+                {level ? <LevelChoices level={level} /> : null}
+                {actions.map((action, index) => (
                   <Fragment key={action.key}>
-                    {action.destructive && actions.length > 1 ? <DropdownMenuSeparator /> : null}
+                    {dividedBefore(action, index) ? <DropdownMenuSeparator /> : null}
                     <DropdownMenuItem
                       variant={action.destructive ? 'destructive' : 'default'}
                       onSelect={action.onSelect}
@@ -198,16 +213,17 @@ export function PersonRow({
   )
   // The row's button covers the email, so the tooltip sits on the whole row.
   const titled = <div title={email || undefined}>{row}</div>
-  if (actions.length === 0) {
+  if (!hasMenu) {
     return titled
   }
   return (
     <ContextMenu onOpenChange={setContextOpen}>
       <ContextMenuTrigger asChild>{titled}</ContextMenuTrigger>
-      <ContextMenuContent className="w-52">
-        {actions.map((action) => (
+      <ContextMenuContent className={level ? 'w-72' : 'w-52'}>
+        {level ? <LevelChoices level={level} menu="context" /> : null}
+        {actions.map((action, index) => (
           <Fragment key={action.key}>
-            {action.destructive && actions.length > 1 ? <ContextMenuSeparator /> : null}
+            {dividedBefore(action, index) ? <ContextMenuSeparator /> : null}
             <ContextMenuItem
               variant={action.destructive ? 'destructive' : 'default'}
               onSelect={action.onSelect}

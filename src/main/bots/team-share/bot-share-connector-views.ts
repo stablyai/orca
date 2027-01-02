@@ -387,6 +387,19 @@ function googleAccount(account: GoogleAccountView): GoogleAccountView {
   }
 }
 
+/** The same without the addresses: each account by its place in the list. */
+export function withoutGoogleAddresses(view: GoogleStatusView): GoogleStatusView {
+  return {
+    ...view,
+    accounts: view.accounts.map((account, at) => ({
+      ...account,
+      email: at === 0 ? 'Google account' : `Google account ${at + 1}`
+    })),
+    defaultAccount: null,
+    bots: view.bots.map(({ id, name }) => ({ id, name }))
+  }
+}
+
 /** Read as the shared agent itself reads it (only its accounts), without the app's identity or key. */
 export function botShareGoogleStatus(view: GoogleStatusView, sharedBot: Bot): GoogleStatusView {
   return {

@@ -1,3 +1,6 @@
+import { useRef, type RefObject } from 'react'
+import { TabGroupMotion } from './TabGroupMotion'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { useExpandedTabGroup } from './expanded-tab-group'
 import TabGroupPanel from './TabGroupPanel'
@@ -17,6 +20,7 @@ import { appStoreActions } from '@/store/actions'
 const STRIP_FLOOR_WIDTH = 160
 
 function SplitNode({
+  rootRef,
   node,
   nodePath,
   expandedGroupId,
@@ -31,6 +35,7 @@ function SplitNode({
   isTabDragActive,
   hoveredTabInsertion
 }: {
+  rootRef?: RefObject<HTMLDivElement | null>
   node: TabGroupLayoutNode
   expandedGroupId?: string
   nodePath: string
@@ -90,6 +95,8 @@ function SplitNode({
 
   return (
     <div
+      ref={rootRef}
+      data-group-split=""
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
@@ -185,24 +192,34 @@ export function TabGroupSplitNodeTree({
   /** Off for scratch workspaces (the floating panel) whose markdown is not a review surface. */
   markdownAnnotationsEnabled?: boolean
 }): React.JSX.Element {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const animate = useAppStoreKey('settings', (settings) => settings?.terminalAnimateSplits === true)
   const expandedGroupId = useExpandedTabGroup(worktreeId)
   const hasSplitGroups = !expandedGroupId && layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
   return (
-    <SplitNode
-      expandedGroupId={expandedGroupId}
-      node={layout}
-      nodePath=""
-      worktreeId={worktreeId}
-      focusedGroupId={focusedGroupId}
-      isWorktreeActive={isWorktreeActive}
-      hasSplitGroups={hasSplitGroups}
-      edgesByGroupId={edgesByGroupId}
-      reservedTopRightWidth={reservedTopRightWidth}
-      touchesTopRight
-      markdownAnnotationsEnabled={markdownAnnotationsEnabled}
-      isTabDragActive={isTabDragActive}
-      hoveredTabInsertion={hoveredTabInsertion}
-    />
+    <TabGroupMotion
+      rootRef={rootRef}
+      enabled={isWorktreeActive && animate}
+      groups={edgesByGroupId}
+      expanded={expandedGroupId}
+    >
+      <SplitNode
+        rootRef={rootRef}
+        expandedGroupId={expandedGroupId}
+        node={layout}
+        nodePath=""
+        worktreeId={worktreeId}
+        focusedGroupId={focusedGroupId}
+        isWorktreeActive={isWorktreeActive}
+        hasSplitGroups={hasSplitGroups}
+        edgesByGroupId={edgesByGroupId}
+        reservedTopRightWidth={reservedTopRightWidth}
+        touchesTopRight
+        markdownAnnotationsEnabled={markdownAnnotationsEnabled}
+        isTabDragActive={isTabDragActive}
+        hoveredTabInsertion={hoveredTabInsertion}
+      />
+    </TabGroupMotion>
   )
 }
