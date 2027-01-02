@@ -200,6 +200,7 @@ export function applyBrowserAnnotationViewportReport(
     guest !== undefined &&
     guest.scrollX === report.scrollX &&
     guest.scrollY === report.scrollY &&
+    Boolean(guest.scrolled) === Boolean(report.scrolled) &&
     guest.viewportWidth === report.viewportWidth &&
     sameRect(guest.target, report.target)
   return unchanged ? current : { version: current.version + 1, guest: report }

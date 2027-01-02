@@ -4,6 +4,8 @@ import type { BrowserGrabRect } from '../element-grab/browser-grab-types'
 export type BrowserAnnotationViewportReport = {
   scrollX: number
   scrollY: number
+  /** Emitted for a scroll event the bridge observed (root or inner scroll container). */
+  scrolled?: boolean
   /** Guest `innerWidth`; with the guest view's on-screen width it gives the page zoom scale. */
   viewportWidth?: number
   /** Live box of the selected element; absent when the guest no longer has it. */
@@ -48,6 +50,7 @@ export function parseBrowserAnnotationViewportReport(
   return {
     scrollX: finiteOr(next.scrollX, 0),
     scrollY: finiteOr(next.scrollY, 0),
+    ...(next.scrolled === true ? { scrolled: true } : {}),
     ...(viewportWidth > 0 ? { viewportWidth } : {}),
     ...(isValidBrowserGrabRect(next.target) ? { target: next.target } : {})
   }

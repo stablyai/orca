@@ -55,8 +55,8 @@ ${BROWSER_PICKER_FRAME_DOM_SCRIPT}
       cancelAnimationFrame(state.raf);
     }
     if (state.requestUpdate) {
-      window.removeEventListener('scroll', state.requestUpdate, true);
-      document.removeEventListener('scroll', state.requestUpdate, true);
+      window.removeEventListener('scroll', state.onScroll, true);
+      document.removeEventListener('scroll', state.onScroll, true);
       window.removeEventListener('resize', state.requestUpdate, true);
     }
     if (state.onBeforeUnload) {
@@ -79,9 +79,10 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   const toNumber = (value, fallback) =>
     typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 
-  const readViewport = () => ({
+  const readViewport = (state) => ({
     scrollX: toNumber(window.scrollX, toNumber(window.pageXOffset, 0)),
-    scrollY: toNumber(window.scrollY, toNumber(window.pageYOffset, 0))
+    scrollY: toNumber(window.scrollY, toNumber(window.pageYOffset, 0)),
+    scrolled: state.scrolled
   });
 
   // Why: the card must follow the element itself, not a click-time copy; the grab overlay
@@ -125,7 +126,8 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
     const target = trackTarget(state);
     if (!emitViewportMessages) return;
     try {
-      const report = readViewport();
+      const report = readViewport(state);
+      state.scrolled = false;
       report.viewportWidth = toNumber(window.innerWidth, 0);
       report.target = readTarget(target);
       console.debug(prefix + token + ':' + JSON.stringify(report));
@@ -204,7 +206,7 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
 
   const positionMarkers = (state) => {
     if (!state.markers || state.markers.length === 0) return;
-    const viewport = readViewport();
+    const viewport = readViewport(state);
     const viewportWidth = toNumber(window.innerWidth, 0);
     const viewportHeight = toNumber(window.innerHeight, 0);
     const liveRects = readMarkerTargets(state);
@@ -251,6 +253,11 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   };
 
   if (existing && existing.requestUpdate) {
+    // Scrolls observed while nothing emitted (no pending pick, no toast), or for a previous pick,
+    // must not dismiss the next toast. A sync during the same pick keeps a pending scroll flag.
+    if (!existing.emitViewportEnabled || existing.selectionId !== selectionId) existing.scrolled = false;
+    existing.emitViewportEnabled = emitViewportMessages;
+    existing.selectionId = selectionId;
     existing.emitViewport = emitViewport;
     updateMarkers(existing, markers);
     existing.requestUpdate();
@@ -260,6 +267,8 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   const state = {
     raf: 0,
     emitViewport,
+    emitViewportEnabled: emitViewportMessages,
+    selectionId,
     host: null,
     markerElements: new Map(),
     markers: [],
@@ -268,8 +277,17 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
     requestUpdate: null,
     onBeforeUnload: null,
     target: null,
+    scrolled: false,
+    onScroll: null,
     stopWatchingTarget: null,
     searchedSelectionId: null
+  };
+
+  // Scroll events target the element that scrolled; capture catches inner scroll containers too, which
+  // window.scrollX cannot see. The flag lets the viewer dismiss a careted toast on any scroll.
+  state.onScroll = () => {
+    if (state.emitViewportEnabled) state.scrolled = true;
+    state.requestUpdate();
   };
 
   state.requestUpdate = () => {
@@ -288,8 +306,8 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   };
 
   updateMarkers(state, markers);
-  window.addEventListener('scroll', state.requestUpdate, true);
-  document.addEventListener('scroll', state.requestUpdate, true);
+  window.addEventListener('scroll', state.onScroll, true);
+  document.addEventListener('scroll', state.onScroll, true);
   window.addEventListener('resize', state.requestUpdate, true);
   window.addEventListener('beforeunload', state.onBeforeUnload);
   globalThis[stateKey] = state;

@@ -14,7 +14,8 @@ import {
   createBrowserAnnotationId,
   createBrowserAnnotationPayload,
   DEFAULT_BROWSER_ANNOTATION_PRIORITY,
-  forgetBrowserOverlayTarget
+  forgetBrowserOverlayTarget,
+  type BrowserOverlayViewport
 } from '../../describe-page/browser-annotation-geometry'
 import { useGrabToastState } from './grab-toast-anchor'
 import { useBrowserPageAnnotationViewportTracking } from '../viewport/use-browser-page-annotation-viewport-tracking'
@@ -38,8 +39,11 @@ export function useBrowserPageGrabAnnotations({
   trackingScroller,
   guestSurfaceRef,
   setBrowserOverlayViewport,
-  browserAnnotationsLength
-}: BrowserPageGrabAnnotationsOptions): BrowserPageGrabAnnotations {
+  browserAnnotationsLength,
+  overlayViewport
+}: BrowserPageGrabAnnotationsOptions & {
+  overlayViewport?: BrowserOverlayViewport
+}): BrowserPageGrabAnnotations {
   const mountedRef = useMountedRef()
   const toolTargetIdRef = useRef(toolTargetId)
   const [grabIntent, setGrabIntent] = useState<GrabIntent>('copy')
@@ -84,7 +88,13 @@ export function useBrowserPageGrabAnnotations({
       grabRef,
       grabIntentRef,
       pendingAnnotationPayloadRef,
-      claimGrabToast
+      claimGrabToast,
+      scroller:
+        trackingScroller ??
+        containerRef.current?.querySelector<HTMLDivElement>('[data-browser-page-scroller]') ??
+        null,
+      overlayViewport,
+      setBrowserOverlayViewport
     })
 
   const multiSelection = useBrowserPageGrabMultiSelection({

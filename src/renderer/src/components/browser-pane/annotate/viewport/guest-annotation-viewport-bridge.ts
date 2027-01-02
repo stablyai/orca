@@ -16,6 +16,7 @@ export function syncGuestAnnotationViewportBridge({
   annotations,
   currentDocument,
   pendingPayload,
+  toastPayload = null,
   selectedPayloads = [],
   surfaceActive,
   token,
@@ -28,6 +29,8 @@ export function syncGuestAnnotationViewportBridge({
     url: string | undefined
   }
   pendingPayload: BrowserGrabPayload | null
+  /** A transient grab toast anchors on its pick until it dismisses; track scroll while it is visible. */
+  toastPayload?: BrowserGrabPayload | null
   selectedPayloads?: readonly BrowserGrabPayload[]
   surfaceActive: boolean
   token: string
@@ -71,13 +74,14 @@ export function syncGuestAnnotationViewportBridge({
     0,
     BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS
   )
+  const viewportPayload = pendingPayload ?? toastPayload
   void transport
     .setAnnotationViewportBridge({
       browserPageId: toolTargetId,
-      emitViewport: pendingPayload !== null,
-      enabled: surfaceActive && (pendingPayload !== null || markers.length > 0),
+      emitViewport: viewportPayload !== null,
+      enabled: surfaceActive && (viewportPayload !== null || markers.length > 0),
       markers,
-      selectionId: pendingPayload?.page.capturedAt,
+      selectionId: viewportPayload?.page.capturedAt,
       token
     })
     .catch(() => {
