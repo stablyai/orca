@@ -1,3 +1,4 @@
+import { kimiSkillPrompt } from './kimi-skill-prompt'
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
   readNativeChatReplyTarget,
@@ -176,7 +177,11 @@ export function useNativeChatStructuredComposerSend({
         return false
       }
       const { reply } = quoted
-      text = quoted.text
+      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
+      text =
+        (targetSelection?.agent ?? agent) === 'kimi' && !hostCommand && !reply
+          ? kimiSkillPrompt(quoted.text, submitted.document)
+          : quoted.text
       const submission = captureNativeChatComposerSubmission(draftScopeKey)
       let consumed = false
       let replyTakenAt: number | undefined
@@ -263,7 +268,6 @@ export function useNativeChatStructuredComposerSend({
         finishNativeChatComposerSubmission(draftScopeKey, submission, recoversDraft())
         returnReply()
       }
-      const targetSelection = structuredTransport.harnessSwitch?.targetSelection
       if (interactionPrefix) {
         pendingModeScopeRef.current = draftScopeKey
       }
