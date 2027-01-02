@@ -272,8 +272,7 @@ export type UISlicePersistence = {
   setUpdateStatus: (status: UpdateStatus) => void
   /** Why this window's last restart request for the staged update was rejected; main keeps no trace of it. */
   updateInstallFailure: { message: string } | null
-  updateInstallPending: { downloadedVersion?: string } | null
-  requestUpdateInstall: (downloadedVersion?: string) => void
+  requestUpdateInstall: () => void
   /** The failed version the status bar's open panel is downloading again; null once it settles or closes. */
   updateRetryVersion: string | null
   retryUpdateDownload: (version: string) => void
@@ -300,8 +299,6 @@ export type UISlicePersistence = {
   updateCardOpenRequest: number
   updateCardCollapsed: boolean
   setUpdateCardCollapsed: (collapsed: boolean) => void
-  updateReassuranceSeen: boolean
-  markUpdateReassuranceSeen: () => void
   seenMacosUpdateRequirement: string | null
   markMacosUpdateRequirementSeen: (minimumMacosVersion: string) => void
   /** True on the launch where the OSC 52 default-on migration overrode a persisted `false`. */

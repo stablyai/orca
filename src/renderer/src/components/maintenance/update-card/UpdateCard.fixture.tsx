@@ -28,3 +28,14 @@ const cardFixture = (updateStatus: UpdateStatus) =>
 export const available = cardFixture({ state: 'available', version: '1.4.246', changelog: null })
 
 export const ready = cardFixture({ state: 'downloaded', version: '1.4.246' })
+
+export const linuxPackage = cardFixture({
+  state: 'error',
+  message: 'Install the downloaded package manually.',
+  recovery: {
+    kind: 'linux-package-install',
+    packageType: 'deb',
+    reason: 'manual-install-required',
+    version: '1.4.246'
+  }
+})

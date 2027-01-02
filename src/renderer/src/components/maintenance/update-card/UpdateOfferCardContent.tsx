@@ -5,7 +5,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import './update-card.css'
 
 /** Muted text with a faint underline, so it reads as a link before hover. */
-function UpdateCardLink(
+export function UpdateCardLink(
   props: Omit<React.ComponentProps<'button'>, 'type' | 'className'>
 ): React.JSX.Element {
   return (

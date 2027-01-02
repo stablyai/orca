@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, ExternalLink, Minus } from 'lucide-react'
+import { ExternalLink } from 'lucide-react'
 import type {
   LinuxPackageInstallInstructions,
   LinuxPackageInstallRecovery
@@ -9,6 +9,8 @@ import { Collapse } from '../../ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { linuxPackageCommandUnavailableText } from '@/app-shell/updates/updater-message-copy'
+import { UpdateCardLink, UpdateOfferCardContent } from './UpdateOfferCardContent'
+import { updateOfferTitle } from './update-card-visibility'
 import { useMountedRef } from '@/hooks/useMountedRef'
 
 function copiedNote(packageFileName: string): string {
@@ -167,53 +169,71 @@ export function LinuxPackageInstallRecoveryCard({
   const primaryLabel = commandUnavailable ? SHOW_PACKAGE_LABEL : COPY_COMMAND_LABEL
 
   return (
-    <div className="flex flex-col p-4">
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-sm font-semibold">
-          {t('auto.components.LinuxPackageInstallRecoveryCard.title', 'Install update manually')}
-        </h3>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="shrink-0 min-w-[44px] min-h-[44px] -m-2"
-          onClick={onClose}
-          aria-label={t('auto.components.UpdateCard.8acbdd3961', 'Minimize to status bar')}
+    <UpdateOfferCardContent
+      title={updateOfferTitle(true, t)}
+      version={recovery.version}
+      link={
+        <UpdateCardLink
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
+          aria-controls={detailId}
         >
-          <Minus className="size-3.5" />
-        </Button>
+          {showDetails
+            ? t('auto.components.UpdateCard.5194358929', 'Hide details')
+            : t('auto.components.UpdateCard.8bc9e17d8f', 'Show details')}
+        </UpdateCardLink>
+      }
+      onClose={onClose}
+    >
+      <div className="min-w-0">
+        <p role="status" className="text-xs leading-[18px] wrap-anywhere text-muted-foreground">
+          {copied?.recovery === recovery
+            ? copiedNote(copied.file)
+            : commandUnavailable
+              ? t(
+                  'auto.components.LinuxPackageInstallRecoveryCard.bodyCommandUnavailable',
+                  'Quit Orca, then install the package.'
+                )
+              : t(
+                  'auto.components.LinuxPackageInstallRecoveryCard.body',
+                  'Quit Orca, then run the install command in a terminal.'
+                )}
+        </p>
+        <Collapse open={showDetails} id={detailId}>
+          <div className="pt-3">
+            <div className="flex flex-col gap-2 rounded-md bg-secondary px-3 py-2 text-xs leading-[18px] text-muted-foreground">
+              <p className="scrollbar-sleek max-h-24 overflow-y-auto font-mono break-words">
+                {detail}
+              </p>
+              {!commandUnavailable && releaseUrl ? (
+                <Button
+                  type="button"
+                  variant="link-muted"
+                  size="inlineText"
+                  className="self-start"
+                  onClick={openRelease}
+                >
+                  {t(
+                    'auto.components.LinuxPackageInstallRecoveryCard.downloadManually',
+                    'Download manually'
+                  )}
+                  <ExternalLink />
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </Collapse>
+        <Collapse open={Boolean(actionError)}>
+          <p className="pt-2.5 text-xs leading-[18px] wrap-anywhere text-destructive">
+            {actionError}
+          </p>
+        </Collapse>
       </div>
-      <p
-        role="status"
-        className="mt-2.5 text-xs leading-relaxed wrap-anywhere text-muted-foreground"
-      >
-        {copied?.recovery === recovery
-          ? copiedNote(copied.file)
-          : commandUnavailable
-            ? t(
-                'auto.components.LinuxPackageInstallRecoveryCard.bodyCommandUnavailable',
-                'Quit Orca, then install the package.'
-              )
-            : t(
-                'auto.components.LinuxPackageInstallRecoveryCard.body',
-                'Quit Orca, then run it in a terminal.'
-              )}
-      </p>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        <Button
-          variant="default"
-          size="toolbar"
-          className="aria-disabled:cursor-default"
-          // Pending buttons keep focus during long package hashing; handler guards replace native disabled.
-          aria-disabled={pendingAction !== null}
-          // Reveal becomes primary only when no safe command exists.
-          onClick={commandUnavailable ? handleShowPackage : handleCopyCommand}
-        >
-          <StackedBusyLabel idle={primaryLabel} busy={CHECKING_LABEL} isBusy={primaryPending} />
-        </Button>
+      <div className="flex flex-wrap justify-end gap-2">
         {!commandUnavailable ? (
           <Button
             variant="outline"
-            size="toolbar"
+            size="sm"
             className="aria-disabled:cursor-default"
             aria-disabled={pendingAction !== null}
             onClick={handleShowPackage}
@@ -225,53 +245,22 @@ export function LinuxPackageInstallRecoveryCard({
             />
           </Button>
         ) : releaseUrl ? (
-          <Button variant="outline" size="toolbar" onClick={openRelease}>
+          <Button variant="outline" size="sm" onClick={openRelease}>
             {t('auto.components.LinuxPackageInstallRecoveryCard.download', 'Download')}
           </Button>
         ) : null}
         <Button
-          type="button"
-          variant="link-muted"
-          size="inlineText"
-          className="ml-auto min-h-[28px]"
-          onClick={() => setShowDetails((prev) => !prev)}
-          aria-expanded={showDetails}
-          aria-controls={detailId}
+          size="sm"
+          className="aria-disabled:cursor-default"
+          // Pending buttons keep focus during long package hashing; handler guards replace native disabled.
+          aria-disabled={pendingAction !== null}
+          // Reveal becomes primary only when no safe command exists.
+          onClick={commandUnavailable ? handleShowPackage : handleCopyCommand}
         >
-          {t('auto.components.UpdateCard.3553a8672f', 'Details')}
-          <ChevronRight
-            className={`size-3 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
-          />
+          <StackedBusyLabel idle={primaryLabel} busy={CHECKING_LABEL} isBusy={primaryPending} />
         </Button>
       </div>
-      <Collapse open={Boolean(actionError)}>
-        <p className="pt-2.5 text-xs leading-relaxed text-destructive">{actionError}</p>
-      </Collapse>
-      <Collapse open={showDetails} id={detailId}>
-        <div className="pt-2.5">
-          <div className="flex flex-col gap-2 rounded-md bg-muted/40 px-3 py-2">
-            <p className="scrollbar-sleek max-h-44 overflow-y-auto break-words font-mono text-[11px] leading-relaxed text-muted-foreground">
-              {detail}
-            </p>
-            {!commandUnavailable && releaseUrl ? (
-              <Button
-                type="button"
-                variant="link-muted"
-                size="inlineText"
-                className="self-start"
-                onClick={openRelease}
-              >
-                {t(
-                  'auto.components.LinuxPackageInstallRecoveryCard.downloadManually',
-                  'Download manually'
-                )}
-                <ExternalLink />
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </Collapse>
-    </div>
+    </UpdateOfferCardContent>
   )
 }
 

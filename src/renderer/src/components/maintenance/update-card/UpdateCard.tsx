@@ -211,7 +211,7 @@ export function UpdateCard(): React.JSX.Element | null {
       onEnableHttp1Compatibility: handleEnableHttp1Compatibility,
       onRetryDownload: handleUpdate,
       onRecheck: () => void window.api.updater.check({ includePrerelease: false }),
-      onInstallRetry: () => requestInstall(),
+      onInstallRetry: requestInstall,
       // Resolves once quit is requested; a cancelled quit leaves this recovery in place.
       onQuitToInstall: () => void window.api.app.quit().catch(console.error)
     },
@@ -269,7 +269,7 @@ export function UpdateCard(): React.JSX.Element | null {
       isLocalBuild={isLocalBuild}
       localCliBusy={localCliBusy}
       onUpdate={handleUpdate}
-      onInstallRetry={() => requestInstall()}
+      onInstallRetry={requestInstall}
       onReadyRestart={handleReadyRestart}
       onClose={handleClose}
     />
