@@ -7,7 +7,7 @@ import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
-import { BOT_NAME_MAX_LENGTH, BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
+import { BotNameSchema, BotSchema } from '#shared/bots/core/bot-record-schemas'
 import { BotMoveIdentity, type BotArrivalState } from '#shared/bots/move/bot-move'
 import { botFolderName } from '#shared/bots/folders/bot-folder-name'
 import { ArrivingBot } from '#shared/rpc-contract/bot-move-step'
@@ -21,7 +21,7 @@ import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
-import { freeBotFolder, isFree } from './free-bot-folder'
+import { freeBotFolder, isFree, nameHere } from './free-bot-folder'
 import type { UnpackedHome } from './bot-move-folder'
 import { stepBotMove } from './bot-move-server'
 import { newBotRecord } from '../create/bot-new-record'
@@ -49,16 +49,6 @@ function assertFree(store: BotStore, botId: string, name: string): void {
 /** Arrived only once the bot is saved here; until then an ask finishes it and a cancel comes too late. */
 const answerOf = (row: BotArrivalState | undefined): ChatMoveAnswer =>
   !row || row.state === 'arriving' || (row.state === 'arrived' && row.home) ? 'absent' : row.state
-
-/** A name taken only after the decision, when it is too late to refuse, gets a number. */
-function nameHere(store: BotStore, name: string): string {
-  const taken = new Set(store.getBotsIncludingPending().map((bot) => bot.name.toLowerCase()))
-  let free = name
-  for (let n = 2; taken.has(free.toLowerCase()); n++) {
-    free = `${name.slice(0, BOT_NAME_MAX_LENGTH - 8)} ${n}`
-  }
-  return free
-}
 
 /** What a go-live cannot get past, now or at any later start, is refused while nothing is decided. */
 async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
@@ -272,6 +262,7 @@ export function botArrivals(
         if (bot) {
           // Again, with its settings and the name it gets.
           await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+          store.updateFolderWorkspace(bot.folderWorkspaceId, { name: bot.name })
         }
         await save(
           store,
