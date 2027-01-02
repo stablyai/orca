@@ -10,6 +10,11 @@ export function hasQoderTitleLabelPayload(header: string): boolean {
   return QODER_LABEL_PAYLOAD_RE.test(header.trimStart())
 }
 
+// A bare Qoder CLI label identifies the program but never promises turn changes.
+export function isQoderTurnTitle(title: string): boolean {
+  return QODER_DYNAMIC_TITLE_RE.test(title.trim()) && !isDshTerminalTitle(title)
+}
+
 export function isQoderTerminalTitle(title: string): boolean {
   if (isDshTerminalTitle(title)) {
     return false

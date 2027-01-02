@@ -118,12 +118,13 @@ export function createPaneAgentStatusReaders(
       input().readScreenClearingBlockedTailForPty(ptyId, tail)
   })
 
+  const getLastInputAt = (ptyId: string) => records.terminalRunFacts.readLastInputAt(ptyId)
   const tuiIdleHookTurns = new TuiIdleHookTurns(
     {
       getPty,
       getHandle: (ptyId) => records.handleByPtyId.get(ptyId),
       getRespawnedAt,
-      getLastInputAt: (ptyId) => records.terminalRunFacts.readLastInputAt(ptyId),
+      getLastInputAt,
       getLifecycle: (ptyId) => input().agentPromptLifecycles.get(ptyId),
       getBlockedSnapshot: (handle, ptyId, agent) =>
         terminalAgentStatus.getBlockedSnapshot(handle, ptyId, agent)
@@ -139,6 +140,7 @@ export function createPaneAgentStatusReaders(
     getFirstPartyAgentStatus: (ptyId) =>
       (ptyId ? getPty(ptyId)?.lastExplicitAgentStatus : null) ?? null,
     getHookTurn: (ptyId, agent, options) => tuiIdleHookTurns.read(ptyId, agent, options),
+    getLastInputAt,
     readScreenLines: (ptyId) => screens.terminalScreens.readLines(ptyId),
     readRuledScreen: (ptyId) => screens.terminalScreens.readRuled(ptyId),
     readCaughtUpRuledScreen: (ptyId) => screens.terminalScreens.readCaughtUpRuled(ptyId),

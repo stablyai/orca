@@ -62,14 +62,17 @@ export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | 
     : AGENT_PROMPT_EFFECT_TIMEOUT_MS
 }
 
-export type TerminalSendSettlementAgent = 'antigravity' | 'claude' | 'codex' | 'dsh' | 'kimi' | 'pi'
+export type TerminalSendSettlementAgent = Exclude<
+  RuntimeTerminalPromptDelivery['provider'],
+  'unsupported' | 'old-host'
+>
 
 export function isTerminalSendSettlementAgent(
   agent: TerminalAgent | null | undefined,
   reportsTurnStart: boolean
 ): agent is TerminalSendSettlementAgent {
-  // Not every Kimi or Pi reports its turns; from a silent one, a delivered brief would read as unobserved.
-  if (agent === 'kimi' || agent === 'pi') {
+  // These agents can run without hooks. A silent one cannot confirm a turn.
+  if (agent === 'kimi' || agent === 'pi' || agent === 'qoder' || agent === 'qoder-cn') {
     return reportsTurnStart
   }
   // dsh's turn start arrives as its UserPromptSubmit hook or its terminal status; a brief it never takes stays unobserved.
@@ -90,7 +93,7 @@ export function buildAcceptedAgentPromptDelivery(args: {
   settlementAgent: TerminalSendSettlementAgent | null
   inputAccepted: RuntimeTerminalPromptDelivery
 } {
-  // A busy Kimi or Pi queues the brief and stays 'working', so it never reports that turn's start.
+  // A prompt queued during an active turn may have no observable start of its own.
   const reportsTurnStart = args.reportsStatus && args.baseline.status !== 'working'
   const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent, reportsTurnStart)
     ? args.foregroundAgent
