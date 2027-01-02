@@ -1,7 +1,7 @@
 // The notes Orca adds to a bot chat's turns, each scoped by whom the chat is for (botTurnScope): a
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
-import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { withTimeout, withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import type { BotIdleDigestState } from '../items/bot-idle-items-digest'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
@@ -142,15 +142,14 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             { now, cooldownMs }
           )
         : null
-      const [work, resolvedContextTokens] = await Promise.all([
+      const [work, contextTokensResult] = await Promise.all([
         activeWorkSlot(botId, audience, { agent, cliCommand }),
         sources.contextTokens
-          ? withTimeout(
+          ? withTimeoutResult(
               Promise.resolve().then(() => sources.contextTokens?.(sessionId) ?? null),
-              BOT_WORK_NOTE_TIMEOUT_MS,
-              null
-            ).catch(() => null)
-          : Promise.resolve(null)
+              BOT_WORK_NOTE_TIMEOUT_MS
+            )
+          : Promise.resolve({ ok: false } as const)
       ])
       const needsYou =
         !automationRun && work?.needsYou && scope.ownerAsks
@@ -186,7 +185,10 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
             null
           ).catch(() => null)
         : null
-      const contextHint = botContextSizeHint(contextHinted, sessionId, resolvedContextTokens)
+      // Only update or reset the context-size hint bucket on a confirmed read, never on timeout/error.
+      const contextHint = contextTokensResult.ok
+        ? botContextSizeHint(contextHinted, sessionId, contextTokensResult.value)
+        : null
       const lookFacts =
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)

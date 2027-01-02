@@ -103,7 +103,11 @@ export function botUnansweredQuestionNote(
       const restored: BotPersonTurnsState = {
         turns: Math.max(before.turns, current.turns - 1),
         lastRemindedAt: sameReminder ? before.lastRemindedAt : current.lastRemindedAt,
-        lastRemindedTurn: sameReminder ? before.lastRemindedTurn : current.lastRemindedTurn
+        lastRemindedTurn: sameReminder
+          ? before.lastRemindedTurn
+          : current.lastRemindedTurn >= nextState.turns
+            ? Math.max(before.lastRemindedTurn, current.lastRemindedTurn - 1)
+            : current.lastRemindedTurn
       }
       remember(restored)
       return { personTurns: encodePersonTurnsState(restored) }

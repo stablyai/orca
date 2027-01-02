@@ -435,9 +435,17 @@ export class StructuredAgentSessionHost {
     if (!this.sessions.get(sessionId) && !this.deps.store.getConversation(sessionId)) {
       return live
     }
-    const retained = await this.readJournal(sessionId, (reads) => reads.optionsContext(true))
-      .then((result) => result.contextUsage ?? null)
-      .catch(() => null)
+    let retained: AgentSessionContextUsage | null
+    try {
+      retained =
+        (await this.readJournal(sessionId, (reads) => reads.optionsContext(true))).contextUsage ??
+        null
+    } catch (error) {
+      if (live?.used) {
+        return live
+      }
+      throw error
+    }
     if (!retained) {
       return live
     }

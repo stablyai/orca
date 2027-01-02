@@ -19,7 +19,9 @@ import { readStoppedItem } from '../items/bot-stopped-item'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
+import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { extractContextTokens } from './bot-context-size-hint'
+import { type BotPersonTurnsState, botUnansweredQuestionNote } from './bot-unanswered-question-note'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
@@ -451,6 +453,155 @@ it('emits context-size hint from retained context facts after live overlay clear
   expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-ctx-3'))?.text ?? '').not.toContain(
     'tokens'
   )
+})
+
+it('preserves remembered context-size hint bucket when contextTokens rejects or times out, resetting only on successful null', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    let mode: 'ok-122k' | 'reject' | 'timeout' | 'ok-null' = 'ok-122k'
+    const notes = createBotTurnNotes({
+      audience: createBotTurnAudience({
+        parts: {
+          orchestration: {
+            getOrchestrationDb: () => db,
+            getExistingOrchestrationDb: () => db
+          },
+          commands: {
+            automations: {
+              listRuns: () => [],
+              show: () => {
+                throw new Error('none')
+              }
+            }
+          }
+        },
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
+      }),
+      agent: () => undefined,
+      recentChats: async () => null,
+      activeWork: async () => ({ text: '', key: 'none', needsYou: [] }),
+      bot: () => ({ shares: [], systemWakeThrottle: 4 }),
+      choices: () => BOT_WORK_CHOICE_DEFAULTS,
+      stoppedItem: () => async () => ({ items: [], again: [] }),
+      contextTokens: async () => {
+        if (mode === 'reject') {
+          throw new Error('journal temporarily unreadable')
+        }
+        if (mode === 'timeout') {
+          return new Promise<number | null>(() => undefined)
+        }
+        return mode === 'ok-122k' ? 122_000 : null
+      },
+      now: () => NOW
+    })
+    const msg: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Next turn' }]
+    }
+
+    // First turn receives the ~122K hint.
+    const first = await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-1')
+    expect(first?.text).toContain('~122K tokens')
+    first?.given()
+
+    // A rejected journal read must NOT reset the remembered bucket.
+    mode = 'reject'
+    expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-2'))?.text ?? '').not.toContain(
+      'tokens'
+    )
+    mode = 'ok-122k'
+    expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-3'))?.text ?? '').not.toContain(
+      'tokens'
+    )
+
+    // A timed-out context read must NOT reset the remembered bucket either.
+    mode = 'timeout'
+    const timedOutPromise = notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-4')
+    await vi.advanceTimersByTimeAsync(BOT_WORK_NOTE_TIMEOUT_MS + 10)
+    expect((await timedOutPromise)?.text ?? '').not.toContain('tokens')
+    mode = 'ok-122k'
+    expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-5'))?.text ?? '').not.toContain(
+      'tokens'
+    )
+
+    // Control: a successful null read (e.g. compaction) resets the bucket so crossing 100K hints again.
+    mode = 'ok-null'
+    expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-6'))?.text ?? '').not.toContain(
+      'tokens'
+    )
+    mode = 'ok-122k'
+    expect((await notes.turnNote(OWNER_CHAT, BOT, msg, 'm-err-7'))?.text).toContain('~122K tokens')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('shifts lastRemindedTurn down by 1 when an earlier silent turn is withdrawn after a later reminder', () => {
+  const hour = 60 * 60 * 1000
+  const counts = new Map<string, BotPersonTurnsState>()
+  let saved: string | undefined
+  for (let turn = 1; turn <= 3; turn += 1) {
+    const note = botUnansweredQuestionNote(counts, OWNER_CHAT, true, saved, '[Orca: unanswered]', {
+      now: NOW + turn * 1_000,
+      cooldownMs: 4 * hour
+    })
+    note?.given()
+    saved = note?.turns
+  }
+
+  // Turn A is silent at count 4, then Turn B emits a reminder at count 5.
+  const turnA = botUnansweredQuestionNote(counts, OWNER_CHAT, true, saved, '[Orca: unanswered]', {
+    now: NOW + 4_000,
+    cooldownMs: 4 * hour
+  })
+  expect(turnA?.text).toBe('')
+  turnA?.given()
+
+  const turnB = botUnansweredQuestionNote(
+    counts,
+    OWNER_CHAT,
+    true,
+    turnA?.turns,
+    '[Orca: unanswered]',
+    { now: NOW + 5_000, cooldownMs: 4 * hour }
+  )
+  expect(turnB?.text).toBe('[Orca: unanswered]')
+  turnB?.given()
+
+  // Withdrawing Turn A lowers turns from 5 to 4 AND shifts lastRemindedTurn from 5 to 4.
+  const unsaid = turnA?.unsay?.()
+  expect(counts.get(OWNER_CHAT)).toEqual({
+    turns: 4,
+    lastRemindedAt: NOW + 5_000,
+    lastRemindedTurn: 4
+  })
+  expect(unsaid?.personTurns).toBe(`4@${(NOW + 5_000).toString(36)}`)
+
+  // Next 4 person turns (turns 5..8) stay quiet, and the 5th person turn after restoration (turn 9) reminds.
+  saved = unsaid?.personTurns
+  for (let step = 1; step <= 4; step += 1) {
+    const silent = botUnansweredQuestionNote(
+      counts,
+      OWNER_CHAT,
+      true,
+      saved,
+      '[Orca: unanswered]',
+      { now: NOW + 5 * hour + step * 1_000, cooldownMs: 4 * hour }
+    )
+    expect(silent?.text).toBe('')
+    silent?.given()
+    saved = silent?.turns
+  }
+  const fifthAfter = botUnansweredQuestionNote(
+    counts,
+    OWNER_CHAT,
+    true,
+    saved,
+    '[Orca: unanswered]',
+    { now: NOW + 5 * hour + 10_000, cooldownMs: 4 * hour }
+  )
+  expect(fifthAfter?.text).toBe('[Orca: unanswered]')
 })
 
 it.each(['worker', 'automation'])(
