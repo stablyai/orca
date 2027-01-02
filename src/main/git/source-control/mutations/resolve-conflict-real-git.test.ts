@@ -79,7 +79,8 @@ describe('resolveConflict on a real merge conflict', () => {
 
       await resolveConflict(repoPath, 'a.txt', resolution)
 
-      expect(git('ls-files', '--unmerged', '--', 'a.txt')).toBe('')
+      const staged = resolution === 'mark_resolved' ? 'M ' : 'D '
+      expect(git('status', '--porcelain', '--', 'a.txt')).toBe(`${staged} a.txt\n`)
     }
   )
 
