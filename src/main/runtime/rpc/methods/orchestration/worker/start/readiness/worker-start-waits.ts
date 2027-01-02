@@ -21,6 +21,18 @@ export function cancelWorkerStartWait(dispatchId: string): void {
   waits.get(dispatchId)?.controller.abort()
 }
 
+const callersStarts = new Set<string>()
+
+/** Marks a start that its caller still waits on, until the returned call. */
+export function markWorkerStart(dispatchId: string): () => void {
+  callersStarts.add(dispatchId)
+  return () => void callersStarts.delete(dispatchId)
+}
+
+/** Whether this runtime still brings the worker up, as while its Setup runs. A start that broke off isn't here. */
+export const isWorkerStarting = (dispatchId: string): boolean =>
+  callersStarts.has(dispatchId) || waits.get(dispatchId)?.controller.signal.aborted === false
+
 const afterWaits = new Set<string>()
 
 /** Runs `then` once this Dispatch's background wait has handed over, failed or been cancelled, however
