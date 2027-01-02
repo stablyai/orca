@@ -74,6 +74,9 @@ const workspaceDeleteOutcomeSchema = lazyZodSchema(() => {
     'archive_failed',
     'checkout_replaced',
     'checkout_unconfirmed',
+    'mount_inside',
+    'checkout_linked',
+    'folder_unreadable',
     'host_update_required'
   ])
   const failed = oneOf([

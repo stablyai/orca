@@ -18,7 +18,11 @@ import {
   WslMoveProjectFencedError
 } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { rememberWslMovedChatRecord } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { emptyTerminalSessionProfile } from '../terminal-topology/testing/terminal-topology-profile-fixture'
+import {
+  closeTrackedTopologyStores,
+  emptyTerminalSessionProfile,
+  openTopologyStore
+} from '../terminal-topology/testing/terminal-topology-profile-fixture'
 import { ProjectGroupPersistenceOperations } from '../tracking-repos/project-group-operations'
 import { FolderWorkspacePersistenceOperations } from './folder-workspace-operations'
 
@@ -84,7 +88,8 @@ function expectCleaned({ state, lineageRemoved }: Removal): void {
 }
 
 const cleanups: (() => void)[] = []
-afterEach(() => {
+afterEach(async () => {
+  await closeTrackedTopologyStores()
   for (const cleanup of cleanups.splice(0)) {
     cleanup()
   }
@@ -137,7 +142,7 @@ it("keeps a WSL folder's chats while neither the record nor the journal is reada
   expectKept(removeFolder(WSL_PATH))
 })
 
-it("refuses to delete a mid-move folder's group, leaving its row and chats", async () => {
+function loadMidMoveFolder(): string {
   const dir = mkdtempSync(join(tmpdir(), 'orca-mid-move-folder-'))
   cleanups.push(() => {
     loadWslMoveFence(mkdtempSync(join(dir, 'empty-')))
@@ -148,6 +153,11 @@ it("refuses to delete a mid-move folder's group, leaving its row and chats", asy
     wslMoveCutoverFixture('move-1', 'source-fenced', {}, { folderWorkspaceIds: ['folder-1'] })
   )
   loadWslMoveFence(dir)
+  return dir
+}
+
+it("refuses to delete a mid-move folder's group, leaving its row and chats", async () => {
+  loadMidMoveFolder()
   const state = folderState(WSL_PATH)
   const operations = new ProjectGroupPersistenceOperations({
     runtime: { state },
@@ -160,6 +170,32 @@ it("refuses to delete a mid-move folder's group, leaving its row and chats", asy
   expect(state.projectGroups).toHaveLength(1)
   expect(state.folderWorkspaces).toHaveLength(1)
   expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
+})
+
+it("refuses to upgrade a mid-move folder's group, leaving its row", async () => {
+  const group = {
+    id: 'group-1',
+    name: 'notes',
+    parentPath: WSL_PATH,
+    parentGroupId: null,
+    createdFrom: 'folder-scan'
+  }
+  const repo = {
+    id: 'api',
+    path: `${WSL_PATH}\\api`,
+    displayName: 'api',
+    badgeColor: '#000',
+    addedAt: 0,
+    projectGroupId: 'group-1'
+  }
+  const profile = { ...folderState(WSL_PATH), projectGroups: [group], repos: [repo] }
+  const store = await openTopologyStore(loadMidMoveFolder(), JSON.stringify(profile))
+
+  expect(() =>
+    store.parts.projects.upgradeProjectGroupToMultiRepoProject({ groupId: 'group-1' })
+  ).toThrow(WslMoveProjectFencedError)
+  expect(store.getFolderWorkspaces().map(({ id }) => id)).toEqual(['folder-1'])
+  expect(store.getRepos().map(({ id }) => id)).toEqual(['api'])
 })
 
 it("deleting a moved project folder's group keeps its chats under its folder key", async () => {

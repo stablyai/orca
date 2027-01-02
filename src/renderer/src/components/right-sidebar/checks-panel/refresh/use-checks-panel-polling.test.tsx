@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { useChecksPanelEntryRefreshAndTitleActions } from './use-checks-panel-entry-refresh-and-title-actions'
 import { getWorktreeOperationStore } from '../../source-control/panel/worktree-operation-store'
@@ -9,6 +9,7 @@ import { useChecksPanelCreatedReview } from '../review-actions/use-checks-panel-
 import { checksPanelHostedReviewAsyncResultKey } from './checks-panel-async-result-key'
 import { buildChecksPanelGitStatusContextKey } from './checks-panel-git-status-snapshot'
 import { useChecksPanelPolling } from './use-checks-panel-polling'
+import { resolveGitLabMRDiscussionForChecks } from '../review-data/gitlab-review-client'
 
 const fetchCard = vi.hoisted(() => vi.fn())
 vi.mock('@/store/actions', () => ({
@@ -20,8 +21,9 @@ vi.mock('@/store/actions', () => ({
   }
 }))
 const fetchDetails = vi.hoisted(() => vi.fn())
+const resolveDiscussion = vi.hoisted(() => vi.fn())
 vi.mock('@/runtime/repository-gitlab/gitlab-owner-api', () => ({
-  gitLabApiFor: () => ({ workItemDetails: fetchDetails })
+  gitLabApiFor: () => ({ workItemDetails: fetchDetails, resolveMRDiscussion: resolveDiscussion })
 }))
 
 afterEach(cleanup)
@@ -141,6 +143,37 @@ it('keeps the newer discussion when an earlier poll finishes last', async () => 
   finish()
   await poll
   expect(setComments).toHaveBeenLastCalledWith([{ body: 'new' }])
+})
+
+describe.each([true, false])('changing a discussion to resolved=%s during a read', (resolved) => {
+  const comments = (one: boolean, two: boolean) => [
+    { threadId: 'one', isResolved: one },
+    { threadId: 'two', isResolved: two }
+  ]
+  const change = (discussionId: string) => {
+    const save = Promise.withResolvers<{ ok: boolean }>()
+    resolveDiscussion.mockReturnValueOnce(save.promise)
+    const args = { repoPath: '/repo', iid: 7, discussionId, resolved }
+    return { save, done: resolveGitLabMRDiscussionForChecks(args) }
+  }
+
+  it.each([true, false])('shows a second change while it is being saved, ok=%s', async (ok) => {
+    const { read, setComments } = panel()
+    const reply = Promise.withResolvers<unknown>()
+    fetchDetails.mockReturnValueOnce(reply.promise)
+    const reading = read()
+    const one = change('one')
+    const two = change('two')
+    one.save.resolve({ ok: true })
+    await one.done
+    reply.resolve({ item: {}, comments: comments(!resolved, !resolved) })
+    await new Promise((done) => setTimeout(done))
+    expect(setComments).toHaveBeenLastCalledWith(comments(resolved, resolved))
+    two.save.resolve({ ok })
+    await Promise.all([two.done, reading])
+    const answered = comments(resolved, ok ? resolved : !resolved)
+    await waitFor(() => expect(setComments).toHaveBeenLastCalledWith(answered))
+  })
 })
 
 it('ignores an obsolete failure while the replacement is loading', async () => {

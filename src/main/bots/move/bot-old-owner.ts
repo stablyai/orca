@@ -9,6 +9,7 @@ import { botLinkOwners, withBotLinkOwner } from '#shared/bot-link-owners'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotToolSignOutError } from '../tools/bot-tools-removal'
 import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
@@ -44,7 +45,8 @@ async function askForBot(
   cloud: TakeOverCloud,
   botId: string,
   { accountId, orgId, moveId, phase }: BotOldOwner,
-  mayAsk: () => boolean
+  mayAsk: () => boolean,
+  selectTeam: BotControllerDependencies['selectTeam']
 ): Promise<{ mark?: string | undefined } | 'refused' | 'not yet' | 'not asked' | null> {
   const path = `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${moveId}`
   const body = { v: 1, orgId, ownerId: accountId }
@@ -62,6 +64,12 @@ async function askForBot(
   }
   // A server from before this answers 404 without a reason.
   const error = result.error ?? (result.status === 404 ? 'not_found' : '')
+  if (error === 'team_not_active' && mayAsk()) {
+    // For the next try: choosing it at the sign-in may have failed, or been cut.
+    await selectTeam?.(orgId).catch((failed: unknown) => {
+      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
+    })
+  }
   if (phase === 'asked' && SAID_FIRST.has(error)) {
     return null
   }
@@ -83,6 +91,8 @@ export function botOldOwners(
   wait: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms).unref())
 ) {
   const lanes = new Map<string, Promise<void>>()
+  /** The tool of a bot that the last try couldn't sign it out of. */
+  const heldBy = new Map<string, string>()
   let round = 0
   // Those that run now decide what was said for them.
   let signingIn = 0
@@ -132,6 +142,7 @@ export function botOldOwners(
   /** From now on it is at work here. */
   const release = async (botId: string, row: BotOldOwner, holds: () => boolean) => {
     if (await save(botId, row, undefined, { holds })) {
+      heldBy.delete(botId)
       deps().notifyBotsWritten(false)
       deps().releaseHeldMail?.(botId)
     }
@@ -166,7 +177,7 @@ export function botOldOwners(
       if (row.phase !== 'asked' && !(await save(botId, row, asked))) {
         return false
       }
-      const answer = await askForBot(cloud, botId, row, () => mayGoOn(asked))
+      const answer = await askForBot(cloud, botId, row, () => mayGoOn(asked), deps().selectTeam)
       if (answer === null) {
         return true
       }
@@ -203,6 +214,8 @@ export function botOldOwners(
         mine === round ? await step(botId) : false
       ).catch((error: unknown) => {
         console.warn('[bots] could not give a bot its new owner; trying again', error)
+        heldBy.set(botId, error instanceof BotToolSignOutError ? error.tool : '')
+        deps().notifyBotsWritten(false)
         return true
       })
       if (!again) {
@@ -223,16 +236,24 @@ export function botOldOwners(
   return {
     of: (botId: string): BotOldOwner | undefined =>
       deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId),
+    /** While it rests: whose it still is, or '' once the new owner has it and it isn't ready yet. */
+    nameOf: (botId: string): string | undefined => {
+      const rows = deps().getStore()?.parts.bots.getBotOldOwners() ?? []
+      const row = rows.find(([id]) => id === botId)?.[1]
+      return row?.phase === 'given' ? '' : row?.name
+    },
+    heldBy: (botId: string): string | undefined => heldBy.get(botId) || undefined,
     /** Whether the bot keeps `next` not from signing in: it waits for an answer about its new owner or has one,
-     *  or they are who takes it. */
+     *  or they are who takes it, also as they come back before that is over. */
     letsIn: (botId: string, next?: string): boolean => {
       const row = deps().getStore()?.parts.bots.getBotOfferRow('botOldOwner', botId)
+      if (row?.phase !== 'said') {
+        return row !== undefined
+      }
       const isIn = () => deps().connectorCloud?.()?.signedInAccount() === next
-      return (
-        row !== undefined &&
-        (row.phase !== 'said' ||
-          (next !== undefined && row.to === next && (signingIn > 0 || isIn())))
-      )
+      return next === undefined
+        ? row.named
+        : row.to === next && (row.named || signingIn > 0 || isIn())
     },
     /** Before the new owner `to` is signed in: the bots here rest. One whose earlier hand-over isn't over keeps
      *  that. The answer is called once that sign-in is over, with whether they are signed in. */

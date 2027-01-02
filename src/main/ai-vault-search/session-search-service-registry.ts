@@ -162,7 +162,10 @@ async function reconcileWithin(current: SessionSearchService, timeoutMs: number)
     return await Promise.race([
       Promise.resolve()
         .then(() => current.reconcile())
-        .then(() => false),
+        .then(
+          () => false,
+          () => true
+        ),
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(true), timeoutMs)
       })
