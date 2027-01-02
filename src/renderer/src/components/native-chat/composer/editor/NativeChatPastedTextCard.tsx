@@ -13,7 +13,10 @@ import {
 } from '#shared/native-chat/input/composer/native-chat-pasted-text-card'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
-import { useNativeChatPastedTextScope } from './native-chat-pasted-text-state'
+import {
+  useNativeChatPastedTextScope,
+  useNativeChatPromptDisabled
+} from './native-chat-pasted-text-state'
 import { NativeChatPastedTextEditDialog } from './NativeChatPastedTextEditDialog'
 
 type CardProps = {
@@ -113,6 +116,7 @@ export const NativeChatPastedTextCard = memo(function NativeChatPastedTextCard({
       {editing ? (
         <NativeChatPastedTextEditDialog
           text={text}
+          disabled={disabled}
           onClose={() => setEditing(false)}
           onSave={onUpdate}
           onMoveToMessage={onMoveToMessage}
@@ -130,10 +134,14 @@ export function NativeChatPastedTextCardPill({
   deleteNode
 }: NodeViewProps): React.JSX.Element {
   const scopeKey = useNativeChatPastedTextScope()
+  const editorDisabled = useNativeChatPromptDisabled()
   const text = String(node.attrs.text ?? '')
-  const disabled = !editor.isEditable
+  const disabled = editorDisabled || !editor.isEditable
 
   const handleUpdate = (nextText: string): void => {
+    if (disabled || !editor.isEditable) {
+      return
+    }
     const cleaned = stripNativeChatAddedText(scopeKey || undefined, toLfPastedText(nextText))
     if (cleaned.trim() === '') {
       deleteNode()
@@ -153,6 +161,9 @@ export function NativeChatPastedTextCardPill({
   }
 
   const handleMoveToMessage = (nextText: string): void => {
+    if (disabled || !editor.isEditable) {
+      return
+    }
     const cleaned = stripNativeChatAddedText(scopeKey || undefined, toLfPastedText(nextText))
     if (cleaned === '') {
       deleteNode()
@@ -175,6 +186,9 @@ export function NativeChatPastedTextCardPill({
   }
 
   const handleRemove = (): void => {
+    if (disabled || !editor.isEditable) {
+      return
+    }
     deleteNode()
     editor.commands.focus()
   }

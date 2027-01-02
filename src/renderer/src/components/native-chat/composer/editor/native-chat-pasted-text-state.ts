@@ -11,6 +11,12 @@ export function useNativeChatPastedTextScope(): string {
 }
 export const NativeChatPastedTextScopeProvider = Scope.Provider
 
+const EditorDisabled = createContext(false)
+export function useNativeChatPromptDisabled(): boolean {
+  return useContext(EditorDisabled)
+}
+export const NativeChatPromptDisabledProvider = EditorDisabled.Provider
+
 export function useNativeChatPastedTextState(token: string): string | null {
   const scope = useContext(Scope)
   const subscribe = useCallback(

@@ -12,6 +12,7 @@ import {
 import { createPromptTextMapping } from '#shared/native-chat/input/composer/dom/prompt-text'
 import { nativeChatPromptPillKey } from './native-chat-prompt-pill-keys'
 import { NativeChatCollapsedPaste, promptText } from './native-chat-prompt-document'
+import { promptTextIndex } from './markdown/native-chat-composer-text-index'
 import { withTokenPillsAsText } from './native-chat-token-pills'
 import {
   BOT_MENTION_NODE,
@@ -89,6 +90,12 @@ it('preserves collapsed paste text across cross-editor HTML drag and older-schem
     content: sourceDoc
   })
   expect(promptText(editor.state.doc)).toBe(`before ${pasted} after`)
+
+  // Markdown index stays active for surrounding text while treating the multiline card as opaque
+  const index = promptTextIndex(editor.state.doc)
+  expect(index?.text).toBe('before \uFFFC after')
+  expect(index?.position('before \uFFFC '.length)).toBe(10)
+  expect(editor.state.doc.textBetween(10, 15)).toBe('after')
 
   // Cross-editor HTML drag/drop: DOMSerializer -> DOMParser on another editor without local drag state
   const target = new Editor({ extensions: [StarterKit] })

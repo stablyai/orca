@@ -16,6 +16,7 @@ import { countNativeChatPasteLines } from '#shared/native-chat/input/composer/na
 
 type Props = {
   text: string
+  disabled?: boolean
   onClose: () => void
   onSave: (nextText: string) => void
   onMoveToMessage?: (nextText: string) => void
@@ -23,6 +24,7 @@ type Props = {
 
 export function NativeChatPastedTextEditDialog({
   text,
+  disabled = false,
   onClose,
   onSave,
   onMoveToMessage
@@ -53,9 +55,12 @@ export function NativeChatPastedTextEditDialog({
         })
 
   const handleSave = useCallback(() => {
+    if (disabled) {
+      return
+    }
     onSave(value)
     onClose()
-  }, [onClose, onSave, value])
+  }, [disabled, onClose, onSave, value])
 
   const handleCopy = useCallback(() => {
     const seq = ++copySeqRef.current
@@ -135,6 +140,7 @@ export function NativeChatPastedTextEditDialog({
           <textarea
             ref={textareaRef}
             value={value}
+            readOnly={disabled}
             onChange={(event) => handleChange(event.target.value)}
             onCompositionStart={() => {
               composingRef.current = true
@@ -150,15 +156,19 @@ export function NativeChatPastedTextEditDialog({
         </div>
         <DialogFooter
           variant="bar"
-          className="shrink-0 flex-row items-center justify-between sm:justify-between"
+          className="shrink-0 flex-row flex-wrap items-center justify-between sm:justify-between"
         >
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {onMoveToMessage ? (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
+                disabled={disabled}
                 onClick={() => {
+                  if (disabled) {
+                    return
+                  }
                   onMoveToMessage(value)
                   onClose()
                 }}
@@ -174,11 +184,11 @@ export function NativeChatPastedTextEditDialog({
                 : t('components.native-chat.composer.copyPastedText', 'Copy')}
             </Button>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={onClose}>
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="button" size="sm" onClick={handleSave}>
+            <Button type="button" size="sm" disabled={disabled} onClick={handleSave}>
               {value.trim() === ''
                 ? t('components.native-chat.composer.removePastedTextShort', 'Remove')
                 : t('common.save', 'Save')}

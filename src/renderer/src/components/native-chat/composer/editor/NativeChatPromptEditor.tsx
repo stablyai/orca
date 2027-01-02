@@ -6,7 +6,10 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
-import { NativeChatPastedTextScopeProvider } from './native-chat-pasted-text-state'
+import {
+  NativeChatPastedTextScopeProvider,
+  NativeChatPromptDisabledProvider
+} from './native-chat-pasted-text-state'
 import {
   readNativeChatDraftSnapshot,
   writeNativeChatDraftDocument
@@ -352,21 +355,23 @@ function NativePromptEditor({
 
   return (
     <NativeChatPastedTextScopeProvider value={scopeKey ?? ''}>
-      <NativeChatImageRowProvider value={imageRow}>
-        <NativeChatComposerEditorView editor={editor} />
-        {statusRegion}
-        {languagePicker}
-        <EditorContent
-          editor={editor}
-          {...events}
-          // The textbox inside carries these; on this wrapper they would be announced twice.
-          aria-label={undefined}
-          aria-description={undefined}
-          onCompositionStartCapture={claimSelection}
-          data-disabled={disabled || undefined}
-          className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
-        />
-      </NativeChatImageRowProvider>
+      <NativeChatPromptDisabledProvider value={disabled}>
+        <NativeChatImageRowProvider value={imageRow}>
+          <NativeChatComposerEditorView editor={editor} />
+          {statusRegion}
+          {languagePicker}
+          <EditorContent
+            editor={editor}
+            {...events}
+            // The textbox inside carries these; on this wrapper they would be announced twice.
+            aria-label={undefined}
+            aria-description={undefined}
+            onCompositionStartCapture={claimSelection}
+            data-disabled={disabled || undefined}
+            className="relative has-[[data-drop-cursor]]:caret-transparent data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50"
+          />
+        </NativeChatImageRowProvider>
+      </NativeChatPromptDisabledProvider>
     </NativeChatPastedTextScopeProvider>
   )
 }
