@@ -1,4 +1,5 @@
 // One wall-clock alarm per open orchestration database. Sleeping or quitting loses no thresholds.
+import { onSystemResume } from '../../../../power/system-power-lifecycle'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { deliverReplyDeadline } from './reply-deadline-notice'
@@ -48,7 +49,15 @@ export function startReplyDeadlines(runtime: OrcaRuntimeService, db: Orchestrati
 
   db.messages.onReplyDeadline = arm
   rearm()
+  const stopResume = onSystemResume(() => {
+    // A timer can have time left even when its wall-clock deadline passed during sleep.
+    if (armedAt !== Infinity) {
+      clearTimeout(timer)
+      void wake()
+    }
+  })
   return () => {
+    stopResume()
     db.messages.onReplyDeadline = undefined
     clearTimeout(timer)
   }

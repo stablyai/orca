@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mailPayloadDisplayText } from '#shared/agent-session/view/messages/mail-payload-display-text'
+import { publishSystemResume } from '../../../../../power/system-power-lifecycle'
 import { startReplyDeadlines } from '../../../../orchestration/mailbox/notifications/reply-deadlines'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -143,7 +144,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     vi.useFakeTimers()
     const stop = startReplyDeadlines(runtime, db)
     try {
-      await vi.advanceTimersByTimeAsync(10_000)
+      // Sleep advances the wall clock without advancing the running timer.
+      vi.setSystemTime(Date.now() + 10_000)
+      publishSystemResume()
+      await vi.advanceTimersByTimeAsync(1)
       expect(notices()).toMatchObject([{ body: expect.stringContaining(id) }])
       // Start the overdue check, then resolve while it is reading the host. The held reminder
       // must be withdrawn, and the older check must not post an overdue notice in its place.
