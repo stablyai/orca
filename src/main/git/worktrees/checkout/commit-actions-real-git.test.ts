@@ -137,6 +137,79 @@ describe('abort over an ignored local file against the real Git binary', () => {
   })
 })
 
+describe('abort with an autostash that holds an ignored file, against the real Git binary', () => {
+  const secret = () => readFile(join(repoPath, 'local.env'), 'utf8')
+
+  async function divergeAndStageIgnoredFile(): Promise<void> {
+    await commitFile('.gitignore', 'local.env\n', 'ignore env')
+    await commitFile('a.txt', 'base\n', 'base')
+    await git(['checkout', '-q', '-b', 'side'])
+    await commitFile('a.txt', 'side\n', 'side')
+    await git(['checkout', '-q', '-'])
+    await commitFile('a.txt', 'main\n', 'main')
+    await git(['branch', 'other'])
+    await writeFile(join(repoPath, 'local.env'), 'stashed\n')
+    await git(['add', '-f', 'local.env'])
+  }
+
+  it.each([
+    ['rebase', abortRebase],
+    ['cherry-pick', (path: string) => recoverSequencer(path, 'cherry-pick', 'abort')],
+    ['revert', (path: string) => recoverSequencer(path, 'revert', 'abort')]
+  ] as const)('aborts a %s despite an older merge autostash', async (operation, abort) => {
+    await divergeAndStageIgnoredFile()
+    await expect(git(['merge', '--squash', '--autostash', 'side'])).rejects.toThrow()
+    await git(['checkout', '-q', 'HEAD', '--', '.'])
+    await expect(git([operation, 'side'])).rejects.toThrow()
+    await git(['rev-parse', '--verify', 'MERGE_AUTOSTASH'])
+    await writeFile(join(repoPath, 'local.env'), 'SECRET=1\n')
+
+    await abort(repoPath)
+    expect(await secret()).toBe('SECRET=1\n')
+    expect(await readOperationInProgress(repoPath)).toBeNull()
+  })
+
+  it.each(['--merge', '--apply'])(
+    'aborts a merge inside a rebase %s, but not the rebase that restores the file',
+    async (backend) => {
+      await divergeAndStageIgnoredFile()
+      await expect(git(['rebase', backend, '--autostash', 'side'])).rejects.toThrow()
+      await git(['checkout', '-q', 'HEAD', '--', '.'])
+      await expect(git(['merge', 'other'])).rejects.toThrow()
+      await writeFile(join(repoPath, 'local.env'), 'SECRET=1\n')
+
+      await abortMerge(repoPath)
+      expect(await secret()).toBe('SECRET=1\n')
+      expect(await readOperationInProgress(repoPath)).toBe('rebase')
+
+      await expect(abortRebase(repoPath)).rejects.toThrow(
+        'Abort would overwrite an ignored file (local.env).'
+      )
+      expect(await secret()).toBe('SECRET=1\n')
+    }
+  )
+
+  it.each(['files', 'reftable'])(
+    'refuses a merge abort that restores the file from a %s repository',
+    async (format) => {
+      if (format === 'reftable') {
+        repoPath = join(scratchDir, format)
+        await git(['init', '-q', `--ref-format=${format}`, repoPath], scratchDir)
+        await git(['config', 'user.email', 'commit-actions@example.invalid'])
+        await git(['config', 'user.name', 'Commit Actions'])
+      }
+      await divergeAndStageIgnoredFile()
+      await expect(git(['merge', '--autostash', 'side'])).rejects.toThrow()
+      await writeFile(join(repoPath, 'local.env'), 'SECRET=1\n')
+
+      await expect(abortMerge(repoPath)).rejects.toThrow(
+        'Abort would overwrite an ignored file (local.env).'
+      )
+      expect(await secret()).toBe('SECRET=1\n')
+    }
+  )
+})
+
 describe('shallow-clone boundary revert guard against the real Git binary', () => {
   it('refuses reverting a shallow-clone boundary commit whose real parent is missing', async () => {
     await commitFile('keep.txt', 'v1\n', 'initial')

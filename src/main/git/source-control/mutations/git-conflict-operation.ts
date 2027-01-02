@@ -21,7 +21,12 @@ import {
   INCOMING_DIFF_ARGS,
   INCOMING_DIFF_MAX_BUFFER
 } from './local-file-in-the-way'
-import { AUTOSTASH_FILES } from '../../worktrees/removal/autostashed-edits'
+import { UNRESOLVED_HEAD_REF } from '#shared/git/worktrees/git-worktree-ref-reader'
+import {
+  MERGE_AUTOSTASH_FILE,
+  readMergeAutostash,
+  REBASE_AUTOSTASH_FILES
+} from '../../worktrees/removal/autostashed-edits'
 import { assertOperationRunIdentity } from './operation-run-identity'
 
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
@@ -170,15 +175,18 @@ export async function pathExists(target: string): Promise<boolean> {
 }
 
 /** Git's --abort puts tracked files back without asking, even over a local file that Git ignores.
- *  `startFiles` can name the commit the run started from; without one, HEAD has not moved. */
+ *  `startFiles` can name the commit the run started from; without one, HEAD has not moved.
+ *  `autostashFiles` and `autostash` name only the edits this abort puts back. */
 export async function refuseAbortOverIgnoredFile(
   execution: ReturnType<typeof gitOptionsForWorktree>,
-  startFiles: readonly string[] = []
+  startFiles: readonly string[] = [],
+  autostashFiles: readonly string[] = [],
+  autostash?: string
 ): Promise<void> {
   const gitDir = await resolveGitDir(execution.cwd, execution)
   let start = 'HEAD'
-  const stashes: string[] = []
-  for (const file of [...startFiles, ...AUTOSTASH_FILES]) {
+  const stashes = autostash ? [autostash] : []
+  for (const file of [...startFiles, ...autostashFiles]) {
     try {
       const commit = (await readFile(path.join(gitDir, file), 'utf8')).trim()
       if (startFiles.includes(file)) {
@@ -217,7 +225,11 @@ export async function abortMerge(
 ): Promise<void> {
   await assertOperationRunIdentity(worktreePath, 'merge', request.expectedRunIdentity, options)
   const execution = gitOptionsForWorktree(worktreePath, options)
-  await refuseAbortOverIgnoredFile(execution)
+  const head = await readFile(path.join(await resolveGitDir(worktreePath, options), 'HEAD'), 'utf8')
+  // A reftable has no MERGE_AUTOSTASH file, and any Git that supports one can run this reader.
+  const autostash =
+    head.trim() === UNRESOLVED_HEAD_REF ? await readMergeAutostash(execution) : undefined
+  await refuseAbortOverIgnoredFile(execution, [], [MERGE_AUTOSTASH_FILE], autostash)
   await runWithGitReadCacheInvalidation(() => gitExecFileAsync(['merge', '--abort'], execution))
 }
 
@@ -235,10 +247,11 @@ export async function abortRebase(
       // Checked inside the lane, so no Orca operation can start a new run between check and abort.
       await assertOperationRunIdentity(worktreePath, 'rebase', request.expectedRunIdentity, options)
       const execution = gitOptionsForWorktree(worktreePath, lifetime.options)
-      await refuseAbortOverIgnoredFile(execution, [
-        'rebase-merge/orig-head',
-        'rebase-apply/orig-head'
-      ])
+      await refuseAbortOverIgnoredFile(
+        execution,
+        ['rebase-merge/orig-head', 'rebase-apply/orig-head'],
+        REBASE_AUTOSTASH_FILES
+      )
       return runWithGitReadCacheInvalidation(() =>
         gitExecFileAsync(['rebase', '--abort'], {
           ...execution,

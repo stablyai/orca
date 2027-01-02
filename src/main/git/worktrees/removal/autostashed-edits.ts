@@ -24,11 +24,9 @@ import {
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 
-export const AUTOSTASH_FILES = [
-  'rebase-merge/autostash',
-  'rebase-apply/autostash',
-  'MERGE_AUTOSTASH'
-]
+export const REBASE_AUTOSTASH_FILES = ['rebase-merge/autostash', 'rebase-apply/autostash']
+export const MERGE_AUTOSTASH_FILE = 'MERGE_AUTOSTASH'
+const AUTOSTASH_FILES = [...REBASE_AUTOSTASH_FILES, MERGE_AUTOSTASH_FILE]
 
 async function readAutostashCommits(
   execution: ReturnType<typeof gitReadOptionsForWorktree>
@@ -142,7 +140,9 @@ type StashExecution = ReturnType<typeof gitReadOptionsForWorktree> & {
 }
 
 // The root ref can outlive MERGE_HEAD. Listing root refs walks every branch in a reftable.
-async function readMergeAutostash(execution: StashExecution): Promise<string | undefined> {
+export async function readMergeAutostash(
+  execution: Parameters<typeof gitExecFileAsync>[1]
+): Promise<string | undefined> {
   try {
     await gitExecFileAsync(['show-ref', '--exists', 'MERGE_AUTOSTASH'], execution)
   } catch (error) {
