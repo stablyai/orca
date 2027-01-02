@@ -126,7 +126,8 @@ export async function hostShellEnvironment(
   const windows = process.platform === 'win32'
   const capture = await captureLoginShellEnvironment({
     cachedOnly,
-    ...(refresh ? { refreshAfterMs: SHELL_ENVIRONMENT_TTL_MS, keepCaptured: windows } : {})
+    refreshAfterMs: SHELL_ENVIRONMENT_TTL_MS,
+    keepCaptured: windows || !refresh
   })
   if (typeof read === 'object') {
     read.stampPrefix =
