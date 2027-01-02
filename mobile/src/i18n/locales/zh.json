@@ -2916,6 +2916,8 @@
       "directTimeout": "已保存的直连端点在连接超时前没有响应。",
       "handshakeTimeout": "端点已打开，但 Orca 加密握手未完成。",
       "handshakeTimeoutNextStep": "请确认电脑正在运行兼容的 Orca 版本后重试。",
+      "dialFailed": "手机无法连接到已保存的端点。",
+      "dialFailedNextStep": "请检查局域网/VPN 网络，并确认电脑上的 Orca 正在运行，且电脑的地址没有改变。",
       "healthy": "连接正常。",
       "healthyViaPath": "通过 {{path}} 的连接正常。",
       "keepOpenRetryAuto": "请保持 Orca 打开；恢复机制会自动重试。",

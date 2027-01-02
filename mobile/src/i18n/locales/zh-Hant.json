@@ -2931,6 +2931,8 @@
       "checkNetworkAndDesktop": "請檢查區網／VPN 網路並確認電腦處於喚醒狀態。",
       "handshakeTimeout": "端點已開啟，但 Orca 加密交握未完成。",
       "handshakeTimeoutNextStep": "請確認電腦正在執行相容的 Orca 版本後重試。",
+      "dialFailed": "手機無法連線到已儲存的端點。",
+      "dialFailedNextStep": "請檢查區網／VPN 網路，並確認電腦上的 Orca 正在執行，且電腦的位址沒有變更。",
       "relayPending": "已選擇 Relay 復原，但目前尚未記錄到更具體的失敗原因。",
       "relayPendingNextStep": "請保持此頁面開啟，以記錄下一次復原事件。",
       "unknown": "無法從已記錄的事件判定單一失敗原因。",

@@ -27,7 +27,7 @@ export class DirectConnectionLog {
     level: ConnectionLogLevel,
     message: string,
     detail?: string,
-    evidence?: Pick<ConnectionLogEntry, 'code' | 'path'>
+    evidence?: Pick<ConnectionLogEntry, 'code' | 'path' | 'closedDuring'>
   ): void => {
     this.sink?.({
       id: `log-${++this.sequence}-${Date.now()}`,

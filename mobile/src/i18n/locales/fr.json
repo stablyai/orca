@@ -3067,6 +3067,8 @@
       "directTimeout": "Le point de terminaison direct enregistré n'a pas répondu avant l'expiration du délai de connexion.",
       "handshakeTimeout": "Le point de terminaison s'est ouvert, mais la négociation chiffrée Orca ne s'est pas terminée.",
       "handshakeTimeoutNextStep": "Vérifiez que l'ordinateur exécute une version compatible d'Orca puis réessayez.",
+      "dialFailed": "Le téléphone n'a pas pu ouvrir de connexion vers le point de terminaison enregistré.",
+      "dialFailedNextStep": "Vérifiez le réseau local/VPN et confirmez qu'Orca est en cours d'exécution sur l'ordinateur et que son adresse n'a pas changé.",
       "healthy": "La connexion est saine.",
       "healthyViaPath": "La connexion est saine via {{path}}.",
       "keepOpenRetryAuto": "Laissez Orca ouvert ; la récupération devrait réessayer automatiquement.",

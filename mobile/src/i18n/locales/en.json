@@ -906,6 +906,8 @@
       "checkNetworkAndDesktop": "Check the local/VPN network and confirm the desktop is awake.",
       "handshakeTimeout": "The endpoint opened, but the encrypted Orca handshake did not finish.",
       "handshakeTimeoutNextStep": "Confirm the desktop is running a compatible Orca version and retry.",
+      "dialFailed": "The phone could not open a connection to the saved endpoint.",
+      "dialFailedNextStep": "Check the local/VPN network, and confirm that Orca is running on the desktop and its address has not changed.",
       "relayPending": "Relay recovery is selected, but no more specific failure is recorded yet.",
       "relayPendingNextStep": "Keep this page open while the next recovery event is recorded.",
       "unknown": "No single failure cause can be determined from the recorded events.",

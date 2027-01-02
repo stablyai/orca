@@ -2992,6 +2992,8 @@
       "directTimeout": "Der gespeicherte direkte Endpunkt hat vor dem Verbindungs-Timeout nicht geantwortet.",
       "handshakeTimeout": "Der Endpunkt wurde geöffnet, aber der verschlüsselte Orca-Handshake wurde nicht abgeschlossen.",
       "handshakeTimeoutNextStep": "Prüfe, ob auf dem Desktop eine kompatible Orca-Version läuft, und versuche es erneut.",
+      "dialFailed": "Das Telefon konnte keine Verbindung zum gespeicherten Endpunkt öffnen.",
+      "dialFailedNextStep": "Prüfe das lokale/VPN-Netzwerk und ob Orca auf dem Desktop läuft und sich seine Adresse nicht geändert hat.",
       "healthy": "Die Verbindung ist intakt.",
       "healthyViaPath": "Die Verbindung ist über {{path}} intakt.",
       "keepOpenRetryAuto": "Lass Orca geöffnet; die Wiederherstellung sollte es automatisch erneut versuchen.",

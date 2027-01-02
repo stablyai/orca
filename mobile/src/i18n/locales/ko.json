@@ -2985,6 +2985,8 @@
       "directTimeout": "저장된 직접 연결 엔드포인트가 연결 시간 초과 전에 응답하지 않았습니다.",
       "handshakeTimeout": "엔드포인트는 열렸지만 암호화된 Orca 핸드셰이크가 완료되지 않았습니다.",
       "handshakeTimeoutNextStep": "데스크톱에서 호환되는 Orca 버전이 실행 중인지 확인하고 다시 시도하세요.",
+      "dialFailed": "휴대폰이 저장된 엔드포인트에 연결할 수 없었습니다.",
+      "dialFailedNextStep": "로컬/VPN 네트워크를 확인하고, 데스크톱에서 Orca가 실행 중이며 주소가 바뀌지 않았는지 확인하세요.",
       "healthy": "연결 상태가 양호합니다.",
       "healthyViaPath": "{{path}}을(를) 통한 연결 상태가 양호합니다.",
       "keepOpenRetryAuto": "Orca를 열어 두세요. 복구가 자동으로 다시 시도됩니다.",

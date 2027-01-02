@@ -2985,6 +2985,8 @@
       "directTimeout": "保存された直接接続エンドポイントがタイムアウト前に応答しませんでした。",
       "handshakeTimeout": "エンドポイントは開きましたが、Orca の暗号化ハンドシェイクが完了しませんでした。",
       "handshakeTimeoutNextStep": "デスクトップで互換性のある Orca バージョンが実行されていることを確認し、再試行してください。",
+      "dialFailed": "保存されたエンドポイントへの接続を開けませんでした。",
+      "dialFailedNextStep": "ローカル／VPN ネットワークを確認し、デスクトップで Orca が実行中であることと、アドレスが変わっていないことを確認してください。",
       "healthy": "接続は正常です。",
       "healthyViaPath": "{{path}} 経由の接続は正常です。",
       "keepOpenRetryAuto": "Orca を開いたままにしてください。自動的に復旧を再試行するはずです。",

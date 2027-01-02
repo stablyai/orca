@@ -3067,6 +3067,8 @@
       "directTimeout": "El punto de conexión directo guardado no respondió antes de agotarse el tiempo de conexión.",
       "handshakeTimeout": "El punto de conexión se abrió, pero el protocolo de enlace cifrado de Orca no finalizó.",
       "handshakeTimeoutNextStep": "Confirma que el escritorio ejecute una versión compatible de Orca y vuelve a intentarlo.",
+      "dialFailed": "El teléfono no pudo abrir una conexión con el punto de conexión guardado.",
+      "dialFailedNextStep": "Comprueba la red local/VPN y confirma que Orca se esté ejecutando en el escritorio y que su dirección no haya cambiado.",
       "healthy": "La conexión está en buen estado.",
       "healthyViaPath": "La conexión está en buen estado a través de {{path}}.",
       "keepOpenRetryAuto": "Mantén Orca abierto; la recuperación debería reintentar automáticamente.",

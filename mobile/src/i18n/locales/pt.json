@@ -3067,6 +3067,8 @@
       "directTimeout": "O endpoint direto salvo não respondeu antes do tempo limite de conexão.",
       "handshakeTimeout": "O endpoint foi aberto, mas o handshake criptografado do Orca não foi concluído.",
       "handshakeTimeoutNextStep": "Confirme se o desktop está executando uma versão compatível do Orca e tente novamente.",
+      "dialFailed": "O telefone não conseguiu abrir uma conexão com o endpoint salvo.",
+      "dialFailedNextStep": "Verifique a rede local/VPN e confirme que o Orca está em execução no desktop e que o endereço dele não mudou.",
       "healthy": "A conexão está saudável.",
       "healthyViaPath": "A conexão está saudável via {{path}}.",
       "keepOpenRetryAuto": "Mantenha o Orca aberto; a recuperação deve tentar novamente automaticamente.",

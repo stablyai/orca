@@ -2920,6 +2920,8 @@
       "directTimeout": "Kaydedilen doğrudan uç nokta bağlantı zaman aşımından önce yanıt vermedi.",
       "handshakeTimeout": "Uç nokta açıldı ancak şifreli Orca el sıkışması tamamlanmadı.",
       "handshakeTimeoutNextStep": "Masaüstünde uyumlu bir Orca sürümünün çalıştığını doğrulayın ve yeniden deneyin.",
+      "dialFailed": "Telefon, kaydedilen uç noktaya bağlantı açamadı.",
+      "dialFailedNextStep": "Yerel/VPN ağını kontrol edin; Orca'nın masaüstünde çalıştığını ve adresinin değişmediğini doğrulayın.",
       "healthy": "Bağlantı sağlıklı.",
       "healthyViaPath": "{{path}} üzerinden bağlantı sağlıklı.",
       "keepOpenRetryAuto": "Orca'yı açık tutun; kurtarma işlemi otomatik olarak yeniden deneyecektir.",

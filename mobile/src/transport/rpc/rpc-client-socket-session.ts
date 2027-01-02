@@ -23,7 +23,10 @@ import {
 } from '../connection/socket-deadline-clock'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
-import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
+import type {
+  ConnectionLogEmitter,
+  ConnectionLogEntry
+} from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
 import type { RpcRequest, RpcResponse } from './rpc-wire-types'
 
@@ -60,6 +63,8 @@ export class RpcClientSocketSession {
   readonly constructedAt = Date.now()
   /** Set only when the dial failed: a reason sent after opening is the server's text. */
   dialFailure: string | null = null
+  /** Set only when the socket closed by itself, not when a deadline or the app closed it. */
+  closedDuring: ConnectionLogEntry['closedDuring']
   private handshakeRttMs = 0
   private opened = false
   private framing: DirectSocketFraming | null = null
@@ -184,6 +189,9 @@ export class RpcClientSocketSession {
         lastInboundAt: this.lastInboundAt
       })
       this.dialFailure = this.opened ? null : describeDialFailure(event)
+      if (!this.authenticated) {
+        this.closedDuring = this.opened ? 'handshake' : 'dial'
+      }
       this.options.onClosed(this, this.classifyClose(closeCode))
     }
     this.socket.onerror = (event) => {
