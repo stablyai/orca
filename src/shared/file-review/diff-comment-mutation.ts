@@ -1,14 +1,32 @@
-import type { DiffComment } from './diff-comment-types'
+import type { DiffComment, ReviewedCommit } from './diff-comment-types'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
-  'body' | 'filePath' | 'id' | 'lineNumber' | 'selectedText' | 'source' | 'startLine' | 'updatedAt'
+  | 'body'
+  | 'filePath'
+  | 'id'
+  | 'lineNumber'
+  | 'reviewedCommit'
+  | 'selectedText'
+  | 'source'
+  | 'startLine'
+  | 'updatedAt'
 >
 
 /** Mutation-only snapshot; never persisted with workspace metadata. */
 export type DiffCommentBaseMutation = {
   diffCommentsBase?: DiffComment[]
   deliveredDiffCommentSnapshots?: readonly DiffCommentDeliverySnapshot[]
+}
+
+export function sameReviewedCommit(
+  a: ReviewedCommit | undefined,
+  b: ReviewedCommit | undefined
+): boolean {
+  return (
+    a?.commitOid.toLowerCase() === b?.commitOid.toLowerCase() &&
+    a?.parentOid?.toLowerCase() === b?.parentOid?.toLowerCase()
+  )
 }
 
 export function matchesDeliveredDiffComment(
@@ -24,7 +42,8 @@ export function matchesDeliveredDiffComment(
     comment.startLine === snapshot.startLine &&
     comment.selectedText === snapshot.selectedText &&
     comment.source === snapshot.source &&
-    comment.updatedAt === snapshot.updatedAt
+    comment.updatedAt === snapshot.updatedAt &&
+    sameReviewedCommit(comment.reviewedCommit, snapshot.reviewedCommit)
   )
 }
 
@@ -82,6 +101,45 @@ export function filterRevisionsStillListed<T extends DiffCommentDeliverySnapshot
   return revisions.filter((revision) => listed.has(revision))
 }
 
+function keepReviewedCommit(current: DiffComment, requested: DiffComment): DiffComment {
+  if (current.reviewedCommit === requested.reviewedCommit) {
+    return requested
+  }
+  // Older clients can edit a note without carrying its immutable creation metadata.
+  const { reviewedCommit: _requestedCommit, ...body } = requested
+  const restored = current.reviewedCommit
+    ? { ...body, reviewedCommit: current.reviewedCommit }
+    : body
+  // A writer that did not see this commit cannot acknowledge delivery of it.
+  if (
+    requested.sentAt !== undefined &&
+    !sameReviewedCommit(current.reviewedCommit, requested.reviewedCommit)
+  ) {
+    const { sentAt: _requestedSentAt, ...note } = restored
+    return matchesDeliveredDiffComment(current, restored) && current.sentAt !== undefined
+      ? { ...note, sentAt: current.sentAt }
+      : note
+  }
+  return restored
+}
+
+function preserveReviewedCommits(
+  current: readonly DiffComment[] | undefined,
+  requested: DiffComment[]
+): DiffComment[] {
+  if (
+    !current?.length ||
+    (!current.some((c) => c.reviewedCommit) && !requested.some((c) => c.reviewedCommit))
+  ) {
+    return requested
+  }
+  const byId = new Map(current.map((note) => [note.id, note]))
+  return requested.map((note) => {
+    const existing = byId.get(note.id)
+    return existing ? keepReviewedCommit(existing, note) : note
+  })
+}
+
 // Why: a writer's list can predate another device's edits, so apply only what it changed since its base.
 export function mergeDiffCommentMutation(
   base: readonly DiffComment[],
@@ -97,13 +155,20 @@ export function mergeDiffCommentMutation(
     }
     const after = requestedById.get(comment.id)
     if (!after) {
-      return []
+      // A legacy list writer cannot retire a commit context it never received.
+      return sameReviewedCommit(before.reviewedCommit, comment.reviewedCommit) ? [] : [comment]
     }
     // Moving a file changes only the path, so the move and another window's edit both stay.
     const edited = JSON.stringify({ ...before, filePath: after.filePath }) !== JSON.stringify(after)
     // A write that keeps the wording, like a sent mark, must not undo another client's rewording.
     const rewordedElsewhere = after.body === before.body && comment.body !== before.body
-    const next = edited && !rewordedElsewhere ? after : comment
+    const unseenDelivery =
+      after.sentAt !== undefined &&
+      after.sentAt !== before.sentAt &&
+      matchesDeliveredDiffComment(before, after) &&
+      !sameReviewedCommit(after.reviewedCommit, comment.reviewedCommit)
+    const next =
+      edited && !rewordedElsewhere && !unseenDelivery ? keepReviewedCommit(comment, after) : comment
     const filePath = after.filePath === before.filePath ? comment.filePath : after.filePath
     return [next.filePath === filePath ? next : { ...next, filePath }]
   })
@@ -126,7 +191,7 @@ export function applyDiffCommentWrite(
   const merged = diffComments
     ? diffCommentsBase
       ? mergeDiffCommentMutation(diffCommentsBase, current ?? [], diffComments)
-      : diffComments
+      : preserveReviewedCommits(current, diffComments)
     : undefined
   if (deliveredDiffCommentSnapshots) {
     const expected = new Map(deliveredDiffCommentSnapshots.map((note) => [note.id, note]))
