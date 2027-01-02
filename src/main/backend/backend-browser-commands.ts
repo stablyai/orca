@@ -1,5 +1,5 @@
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
-import { AsyncLocalStorage } from 'node:async_hooks'
+import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
 import type { BrowserClientHostViewer } from '#shared/browser/client-hosting/browser-client-host-placement'
 import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -44,7 +44,6 @@ export type HostedAutomation = {
   args: unknown
   caller: RpcCallerIdentity
 }
-export const hostedAutomationId = new AsyncLocalStorage<string>()
 
 export type BrowserCommandRequest = {
   automationId?: string

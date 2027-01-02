@@ -373,7 +373,8 @@ it('forgets a server released between bootstrap and the first lease attach', asy
 
 it('refuses a hosted action if the page was replaced while the backend admitted it', async () => {
   const { hostedAutomation } = await import('../backend-desktop/backend-hosted-browser')
-  const { hostedAutomationId } = await import('./backend-browser-commands')
+  const { hostedAutomationId } =
+    await import('../runtime/browser/client-pages/hosted-automation-id')
   const browserGet = vi.fn(async () => 'replacement')
   const readBrowserTabBar = vi.fn(() => [])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserGet can reach this command host.

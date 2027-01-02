@@ -1,5 +1,6 @@
 import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
-import { hostedAutomationId, type HostedAutomation } from './backend-browser-commands'
+import type { HostedAutomation } from './backend-browser-commands'
+import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
 import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
