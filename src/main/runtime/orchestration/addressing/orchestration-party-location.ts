@@ -42,10 +42,12 @@ function locateOnPairedServer(
   db: OrchestrationDb,
   messageIds: readonly string[]
 ): OrchestrationPartyLocationResult | undefined {
-  const sent = messageIds.find((id) => db.inbox.getMessageById(id)?.from_handle === address)
   const dispatchId = address.startsWith('dispatch:')
     ? address.slice('dispatch:'.length)
-    : sent && readMessageSenderDispatch(db, sent)?.dispatchId
+    : messageIds
+        .filter((id) => db.inbox.getMessageById(id)?.from_handle === address)
+        .map((id) => readMessageSenderDispatch(db, id)?.dispatchId)
+        .find((id) => id !== undefined)
   const owned = dispatchId ? getRemoteDispatch(db, dispatchId) : undefined
   if (!owned) {
     return undefined
