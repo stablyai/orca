@@ -28,6 +28,7 @@ let portOpen = false
 // A gap spans port replacement and pane reattachment. No key data survives the write.
 const interrupted = new Map<string, { gap: number; until: number }>()
 let gap = 0
+let backend = 0
 const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
@@ -50,7 +51,7 @@ function interruptLine(
   const first = line?.gap !== gap
   if (line) {
     line.gap = gap
-    line.until = until
+    line.until = line.until === Infinity ? Infinity : until
   } else {
     interrupted.set(id, { gap, until })
   }
@@ -73,8 +74,15 @@ function bindInterruptedLine(previous: string, id: string): void {
   const line = interrupted.get(previous)
   if (line && previous !== id) {
     interrupted.delete(previous)
-    interrupted.set(id, line)
+    if (interrupted.get(id)?.until !== Infinity) {
+      interrupted.set(id, line)
+    }
   }
+}
+
+function isLineMarked(id: string): boolean {
+  const line = interrupted.get(id)
+  return !!line && Date.now() < line.until
 }
 
 function loseInput(id: string, ended: boolean, until?: number): void {
@@ -103,7 +111,7 @@ function refuseLineSuffix(id: string, data: string): boolean {
   if (line.until === Infinity) {
     return true
   }
-  if (!portOpen || data === '\x1b') {
+  if (!portOpen || (!journals.has(id) && data === '\x1b')) {
     return false
   }
   if (data === '\x03' || Date.now() >= line.until) {
@@ -172,7 +180,8 @@ function startPtyDelivery(): void {
       return
     }
     if (!connected) {
-      if (portOpen) {
+      const wasOpen = portOpen
+      if (wasOpen) {
         gap++
       }
       portOpen = false
@@ -189,20 +198,30 @@ function startPtyDelivery(): void {
         }
       }
       progress.clear()
-      journals.connectionLost()
+      if (wasOpen) {
+        journals.connectionLost()
+      }
       reportDropped()
     }
   })
   onStream('pty:exit', forgetInput)
-  globalThis.addEventListener?.('pagehide', () => {
-    const marked: string[] = []
-    for (const [id, line] of interrupted) {
-      if (line.until === Infinity) {
-        marked.push(id)
+  onStream('pty:detached', (payload) => {
+    if (hasPtyId(payload)) {
+      interrupted.delete(payload.id)
+      journals.ended(payload.id)
+    }
+  })
+  ipcRenderer.on(
+    'runtime:terminalDriverChanged',
+    (_event, change: { ptyId: string; driver?: { kind?: string } }) => {
+      if (change?.driver?.kind === 'mobile') {
+        journals.dropWaiting(change.ptyId)
       }
     }
-    journals.rememberAtReload(marked)
-  })
+  )
+  globalThis.addEventListener?.('pagehide', () =>
+    journals.rememberAtReload([...interrupted.keys()].filter(isLineMarked))
+  )
   for (const id of PtyInputJournals.takeLostAtReload()) {
     interrupted.set(id, { gap, until: Infinity })
     droppedReconnectInputPtyIds.add(id)
@@ -230,15 +249,18 @@ function startPtyDelivery(): void {
       settleInput(payload.id, state, payload.ok || paused)
     }
   })
-  onPortOpen((replacement, restarted) => {
+  onPortOpen((_replacement, restarted) => {
     portOpen = true
+    if (restarted) {
+      backend++
+    }
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
     journals.connectionOpened(restarted)
-    if (replacement && !restarted) {
+    if (!restarted) {
       for (const id of interrupted.keys()) {
-        if (journals.has(id)) {
+        if (journals.isAttached(id)) {
           attachInterruptedLine(id)
         }
       }
@@ -250,14 +272,17 @@ function startPtyDelivery(): void {
 
 /** Takes from a start or attach reply which shell the window may number input for. */
 export async function learnInputShell<T>(pending: Promise<T>): Promise<T> {
+  const started = backend
   const reply = await pending
-  if (direct) {
+  if (direct && backend === started && (portOpen || gap === 0)) {
     const attached = reply && typeof reply === 'object' && 'terminal' in reply
     const terminal = attached ? reply.terminal : reply
     if (hasPtyId(terminal)) {
       const shell = 'inputShell' in terminal ? terminal.inputShell : undefined
       journals.learn(terminal.id, typeof shell === 'string' ? shell : undefined)
-      attachInterruptedLine(terminal.id)
+      if (portOpen) {
+        attachInterruptedLine(terminal.id)
+      }
     }
   }
   return reply
@@ -313,7 +338,7 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   }
   if (
     (options?.requireWriteSettlement || options?.requireStartupDialog) &&
-    journals.isWaiting(id)
+    (journals.isWaiting(id) || isLineMarked(id))
   ) {
     return false
   }

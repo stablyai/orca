@@ -84,6 +84,8 @@ export function createRemoteRuntimeInputJournal(deps: {
   onHostReplaced?: (droppedInput: boolean) => void
   /** The start of the waiting input no longer fits, so none of it is sent. Omit to send empty slots. */
   onOverBudget?: () => void
+  /** Settle earlier waiting callers as delivered when a higher number is confirmed. */
+  settleCumulative?: boolean
 }): RemoteRuntimeInputJournal {
   const sessionId = createBrowserUuid()
   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
@@ -260,7 +262,10 @@ export function createRemoteRuntimeInputJournal(deps: {
           const entry = entries[settled]
           codeUnits -= entry.text.length
           // Require the write’s own applied ACK; cumulative progress may cover an earlier delivery-unknown paste opener.
-          settle(entry.seq, kind === 'applied' && entry.seq === appliedSeq)
+          settle(
+            entry.seq,
+            kind === 'applied' && (!!deps.settleCumulative || entry.seq === appliedSeq)
+          )
         }
         entries = entries.slice(settled)
         clearTimer()

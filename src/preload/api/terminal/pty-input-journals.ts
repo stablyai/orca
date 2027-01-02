@@ -14,6 +14,8 @@ type Terminal = {
   shell: string
   journal: Journal
   stream: Target | null
+  attached: boolean
+  reopenable: boolean
   sentThrough: number
 }
 
@@ -29,6 +31,10 @@ export class PtyInputJournals {
 
   has(id: string): boolean {
     return this.terminals.has(id)
+  }
+
+  isAttached(id: string): boolean {
+    return this.terminals.get(id)?.attached ?? false
   }
 
   /** Text waits behind a closed, unattached or temporarily refused stream. */
@@ -47,9 +53,17 @@ export class PtyInputJournals {
       }
       return
     }
+    const open = this.isOpen()
     if (!existing) {
-      const terminal = this.createTerminal(id, shell)
-      if (this.isOpen()) {
+      const terminal: Terminal = {
+        shell,
+        journal: this.createJournal(id, () => terminal),
+        stream: null,
+        attached: open,
+        reopenable: !open,
+        sentThrough: 0
+      }
+      if (open) {
         terminal.stream = this.streamOf(id, terminal)
       }
       this.terminals.set(id, terminal)
@@ -59,7 +73,9 @@ export class PtyInputJournals {
       this.lose(id, existing)
       existing.shell = shell
     }
-    if (this.isOpen() && !existing.stream) {
+    existing.attached = open
+    existing.reopenable = !open
+    if (open && !existing.stream) {
       this.open(id, existing)
     }
   }
@@ -98,25 +114,43 @@ export class PtyInputJournals {
       return
     }
     terminal.journal.acknowledge(ack.applied, 'applied')
-    if (!terminal.stream && this.isOpen()) {
+    if (!terminal.stream && terminal.attached && this.isOpen()) {
       this.open(id, terminal)
     }
   }
 
   connectionLost(): void {
-    for (const terminal of this.terminals.values()) {
-      terminal.stream = null
+    for (const [id, terminal] of this.terminals) {
+      if (!terminal.attached && !terminal.journal.hasUnacknowledgedInput()) {
+        this.ended(id)
+      } else {
+        terminal.reopenable = terminal.attached
+        terminal.attached = false
+        terminal.stream = null
+      }
     }
   }
 
   connectionOpened(restarted: boolean): void {
-    if (restarted) {
-      return
-    }
     for (const [id, terminal] of this.terminals) {
-      if (!terminal.stream) {
-        this.open(id, terminal)
+      if (restarted) {
+        terminal.attached = false
+        terminal.reopenable = false
+        terminal.stream = null
+      } else if (terminal.reopenable) {
+        terminal.reopenable = false
+        terminal.attached = true
+        if (!terminal.stream) {
+          this.open(id, terminal)
+        }
       }
+    }
+  }
+
+  dropWaiting(id: string): void {
+    const terminal = this.terminals.get(id)
+    if (terminal?.journal.hasUnacknowledgedInput()) {
+      this.lose(id, terminal)
     }
   }
 
@@ -156,16 +190,6 @@ export class PtyInputJournals {
     }
   }
 
-  private createTerminal(id: string, shell: string): Terminal {
-    const terminal: Terminal = {
-      shell,
-      journal: this.createJournal(id, () => terminal),
-      stream: null,
-      sentThrough: 0
-    }
-    return terminal
-  }
-
   private createJournal(id: string, terminalOf: () => Terminal): Journal {
     const journal: Journal = createRemoteRuntimeInputJournal({
       currentStream: () => {
@@ -178,7 +202,7 @@ export class PtyInputJournals {
             this.lose(id, terminal)
             return null
           }
-          if (!this.isOpen()) {
+          if (!terminal.attached || !this.isOpen()) {
             return null
           }
           terminal.stream = this.streamOf(id, terminal)
@@ -190,7 +214,8 @@ export class PtyInputJournals {
         if (terminal.journal === journal) {
           this.lose(id, terminal)
         }
-      }
+      },
+      settleCumulative: true
     })
     return journal
   }
@@ -209,7 +234,7 @@ export class PtyInputJournals {
         this.lose(id, terminal)
         return null
       }
-      if (this.isOpen() && !terminal.journal.hasUnacknowledgedInput()) {
+      if (terminal.attached && this.isOpen() && !terminal.journal.hasUnacknowledgedInput()) {
         terminal.stream = this.streamOf(id, terminal)
       }
     }
@@ -248,7 +273,7 @@ export class PtyInputJournals {
     if (this.terminals.get(id) !== terminal) {
       return
     }
-    const { journal, stream } = terminal
+    const { journal, attached } = terminal
     const lost = journal.hasUnacknowledgedInput()
     terminal.journal = this.createJournal(id, () => terminal)
     terminal.stream = null
@@ -256,7 +281,7 @@ export class PtyInputJournals {
     // Discard on a microtask because the journal arms its timer right after calling currentStream.
     queueMicrotask(() => journal.discard())
     if (lost) {
-      this.onLost(id, stream !== null)
+      this.onLost(id, attached)
     }
   }
 
@@ -266,7 +291,12 @@ export class PtyInputJournals {
       stream: {
         inputLedgerId: () => terminal.shell,
         sendInput: (data, seq = 0) => {
-          if (!this.isOpen() || this.terminals.get(id) !== terminal || terminal.stream !== target) {
+          if (
+            !terminal.attached ||
+            !this.isOpen() ||
+            this.terminals.get(id) !== terminal ||
+            terminal.stream !== target
+          ) {
             return false
           }
           const { shell, journal, sentThrough } = terminal
