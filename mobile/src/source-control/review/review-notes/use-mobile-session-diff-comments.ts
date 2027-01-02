@@ -296,8 +296,8 @@ export function useMobileSessionDiffComments(
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      // A reconnect empties the list until the host's notes load again.
-      if (diffCommentsRef.current.length === 0) {
+      // A reconnect drops the host's notes from the list until they load again.
+      if (!diffCommentsRef.current.some((note) => delivered.some(({ id }) => id === note.id))) {
         await notesSync.queue
       }
       const previous = diffCommentsRef.current
