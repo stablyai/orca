@@ -118,16 +118,15 @@ export function FloatingAnnouncement({
 }): React.JSX.Element {
   return (
     <div
-      className="pointer-events-none fixed top-10 z-40 flex w-80 max-w-[calc(100vw-1.5rem)] flex-col justify-end"
+      className="pointer-events-none fixed top-10 z-40 flex w-80 flex-col justify-end"
       style={{
+        // Why: stay off the workspace, where docked DevTools, a native view, would paint over the card.
+        maxWidth: 'calc(anchor-size(--orca-sidebar-footer width, 100vw) - 1.5rem)',
         left: 'calc(anchor(--orca-sidebar-footer left, -100vw) + 0.75rem)',
         bottom: 'calc(anchor(--orca-sidebar-footer top, 100vh) + 0.5rem)'
       }}
     >
-      <div
-        data-paints-over-native-views=""
-        className="pointer-events-auto max-h-full overflow-y-auto rounded-xl shadow-notice scrollbar-sleek"
-      >
+      <div className="pointer-events-auto max-h-full overflow-y-auto rounded-xl shadow-notice scrollbar-sleek">
         {children}
       </div>
     </div>
