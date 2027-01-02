@@ -29,8 +29,9 @@ import {
   createLinearApiKeyDialogState,
   resolveLinearApiKeyDialogState
 } from './linear-api-key-dialog-state'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { hostNameLine } from '@/components/settings/host-scope/SettingsHostBadge'
+import { useKeyServerName } from './integration-card-connection'
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import { appStoreActions } from '@/store/actions'
 
@@ -41,19 +42,16 @@ export type LinearApiKeyDialogHost = {
   connect: (apiKey: string) => Promise<LinearConnectResult>
 }
 
-export function linearKeyStorageCopy(
-  host: LinearApiKeyDialogHost | undefined,
-  t: Translate
-): React.ReactNode {
-  return host?.remote
+/** Names the server that keeps a key; undefined for this computer. */
+export function useLinearKeyServerLine(host?: LinearApiKeyDialogHost): React.ReactNode {
+  const t = useTranslate()
+  const serverName = useKeyServerName(host)
+  return serverName
     ? hostNameLine(
         (name) => t('taskProviders.linear.hostKeyStorage', 'This key is stored on {{host}}', name),
-        host.label
+        serverName
       )
-    : t(
-        'taskProviders.linear.localKeyStorage',
-        'Local runtime keys are stored on this device using Electron encrypted storage when available.'
-      )
+    : undefined
 }
 
 type LinearApiKeyDialogProps = {
@@ -179,12 +177,16 @@ export function LinearApiKeyDialog({
           'Paste a Personal API key for the Linear workspace you want Orca to use. If that workspace is already connected, Orca replaces its stored key.'
         ))
   const storageCopy =
-    !host && runtimeTarget.kind === 'environment'
+    useLinearKeyServerLine(host) ??
+    (!host && runtimeTarget.kind === 'environment'
       ? t(
           'taskProviders.linear.remoteKeyStorage',
           'This key is stored by the active remote runtime.'
         )
-      : linearKeyStorageCopy(host, t)
+      : t(
+          'taskProviders.linear.localKeyStorage',
+          'Local runtime keys are stored on this device using Electron encrypted storage when available.'
+        ))
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

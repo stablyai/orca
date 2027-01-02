@@ -54,7 +54,7 @@ export function TaskSourceStepRow({
 }
 
 /** An open dialog, its typed key and a pending answer belong to one host and pairing: another one closes it. */
-export function useHostDialogOpen(hostKey: string | undefined) {
+export function useHostDialogOpen(hostKey: string) {
   const [open, setOpen] = useState(false)
   const [shownHostKey, setShownHostKey] = useState(hostKey)
   if (shownHostKey !== hostKey) {
@@ -66,23 +66,27 @@ export function useHostDialogOpen(hostKey: string | undefined) {
 
 /** Adds or manages a tracker's key, or retries a picked host that gave no answer. */
 export function TrackerAccessButton(props: {
-  picked: IntegrationCardConnection<unknown, never, never, unknown> | undefined
+  access: IntegrationCardConnection<unknown, never, never, unknown>
   connected: boolean
   children: ReactNode
+  className?: string
   onClick: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { picked, connected } = props
-  const unreachable = Boolean(picked?.unreachableNote)
-  const blocked = !connected && (picked?.checking || Boolean(picked?.writeBlockedNote))
+  const { access, connected } = props
+  const unreachable = Boolean(access.unreachableNote)
+  // The default host takes a key while its access is still being read; a picked one has to answer first.
+  const pending = access.dialogHost !== undefined && access.checking
+  const blocked = !connected && (pending || access.writeBlockedNote !== null)
   return (
     <Button
       type="button"
       size="sm"
+      className={props.className}
       variant={connected ? 'outline' : 'default'}
-      hidden={unreachable && !picked?.canRecheck}
-      disabled={unreachable ? picked?.rechecking : blocked}
-      onClick={unreachable ? picked?.recheck : props.onClick}
+      hidden={unreachable && !access.canRecheck}
+      disabled={unreachable ? access.rechecking : blocked}
+      onClick={unreachable ? access.recheck : props.onClick}
     >
       {unreachable
         ? t('auto.components.settings.TasksPane.retryConnection', 'Try again')

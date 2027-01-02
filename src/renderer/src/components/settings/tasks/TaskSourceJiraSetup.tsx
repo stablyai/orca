@@ -1,16 +1,16 @@
 import { JiraConnectDialog } from '@/components/integrations/task-trackers/jira-connect-dialog'
-import { usePickedIntegrationConnections } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
+import { useShownJiraConnection } from '@/components/integrations/task-trackers/jira-integration-card'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
 import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { getConnectStepState, type ConnectStepProps } from './task-source-setup-state'
 
 export function JiraSetupSteps(
-  props: ConnectStepProps & { onConnected: () => void; onOpenIntegrations: () => void }
+  props: ConnectStepProps & { onOpenIntegrations: () => void }
 ): React.JSX.Element {
   const t = useTranslate()
-  const { jira: picked } = usePickedIntegrationConnections()
-  const [dialogOpen, setDialogOpen] = useHostDialogOpen(picked?.hostKey)
+  const access = useShownJiraConnection()
+  const [dialogOpen, setDialogOpen] = useHostDialogOpen(access.hostKey)
 
   return (
     <>
@@ -23,10 +23,10 @@ export function JiraSetupSteps(
             'auto.components.settings.TasksPane.connectJiraDescription',
             'Add a Jira Cloud site or self-hosted instance with an API token or PAT.'
           )}
-          note={picked?.unreachableNote ?? picked?.writeBlockedNote}
+          note={access.unreachableNote ?? access.writeBlockedNote}
           action={
             <TrackerAccessButton
-              picked={picked}
+              access={access}
               connected={props.connected}
               onClick={props.connected ? props.onOpenIntegrations : () => setDialogOpen(true)}
             >
@@ -45,11 +45,11 @@ export function JiraSetupSteps(
         />
       </ol>
       <JiraConnectDialog
-        key={picked?.hostKey}
-        host={picked?.dialogHost}
+        key={access.hostKey}
+        host={access.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onConnected={picked ? undefined : props.onConnected}
+        onConnected={access.dialogHost ? undefined : access.recheck}
       />
     </>
   )

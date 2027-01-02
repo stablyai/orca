@@ -8,8 +8,12 @@ import {
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
+
+const NO_PREFLIGHT = { expectedPreflightContextKey: '', storePreflightRuntimeKey: undefined }
+const selectNoPreflight = () => NO_PREFLIGHT
 
 export function useIntegrationProviderStatusRefresh(
   hostScope?: SettingsHostScope,
@@ -28,15 +32,16 @@ export function useIntegrationProviderStatusRefresh(
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const selectPreflight = useShallow((s: AppState) => {
+    const context = getLocalPreflightContext(s)
+    return {
+      expectedPreflightContextKey: localPreflightContextKey(context),
+      storePreflightRuntimeKey: context?.runtimeContextKey
+    }
+  })
+  // Runs on every store write, so a page that shows no review status must not work it out.
   const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
-    useShallow((s) => {
-      // Called on every store write, so a page that shows no review status must not work it out.
-      const context = reviewHostScope?.available === false ? undefined : getLocalPreflightContext(s)
-      return {
-        expectedPreflightContextKey: localPreflightContextKey(context),
-        storePreflightRuntimeKey: context?.runtimeContextKey
-      }
-    })
+    reviewHostScope?.available === false ? selectNoPreflight : selectPreflight
   )
   const reviewTarget = reviewHostScope?.target
   const storeOwnsReviewTarget =

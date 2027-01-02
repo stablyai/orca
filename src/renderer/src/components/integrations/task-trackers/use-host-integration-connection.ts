@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   getRuntimeEnvironmentRevision,
@@ -26,15 +20,7 @@ import {
 } from '../../settings/host-scope/use-host-setting'
 import { hostNameLine, settingsHostSentenceName } from '../../settings/host-scope/SettingsHostBadge'
 import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
-import { getEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  integrationWriteCapability,
-  isSameHost,
-  predatesWriteList
-} from './integration-card-connection'
+import { integrationWriteCapability } from './integration-card-connection'
 
 const LOCAL_HOST_KEY = 'local'
 
@@ -79,8 +65,6 @@ export type HostIntegrationAdapter<
 > = {
   integration?: HostOwnedIntegration
   refreshOnReconnect?: boolean
-  /** Applies a confirmed change to the app's own copy of its default host's access, then reads it again. */
-  afterChange?: (contextKey: string, change: (status: Status) => Status) => void
   notConnected: Status
   readStatus: (
     target: RuntimeClientTarget,
@@ -154,13 +138,6 @@ export function useHostIntegrationConnection<
     read: integrationWriteCapability(adapter.integration),
     updateFailedMessage: ''
   })
-  // The default server took keys from here before it could list its writes, and still does.
-  const isDefault = (settings: Parameters<typeof defaultScopeHost>[0]): boolean =>
-    isSameHost(defaultScopeHost(settings), target)
-  const defaultEnvironmentId = useAppStoreKey('settings', isDefault) ? environmentId : null
-  const isOldDefault = useRuntimeHostStatusSelector(defaultEnvironmentId, (entry) =>
-    predatesWriteList(adapter.integration, entry?.status?.appVersion)
-  )
   const [read, setRead] = useState<ShownRead<Status>>(null)
   // Same fence as the host-setting hook's `generation`: `issued` numbers each status read so only
   // the latest is shown; `visit` drops every answer for a host the card has left.
@@ -209,11 +186,6 @@ export function useHostIntegrationConnection<
     }
     return change.then(
       async (answer) => {
-        const samePairing = readPairingRevision() === pairingRevision
-        if (samePairing && isDefault(useAppStore.getState().settings)) {
-          const contextKey = getEnvironmentRuntimeContextKey(environmentId)
-          adapter.afterChange?.(contextKey, (status) => after(answer, status))
-        }
         if (!settled()) {
           return answer
         }
@@ -279,8 +251,7 @@ export function useHostIntegrationConnection<
   // This computer (and a paired browser's own server) is changed as before: only another host
   // has to say first that it checks who asks.
   const gated = gatedEnvironmentId !== null
-  const acceptsWrites =
-    !gated || (writes.setting.state === 'ready' && (writes.setting.value || isOldDefault))
+  const acceptsWrites = !gated || (writes.setting.state === 'ready' && writes.setting.value)
   /** The pairing a change may be sent under, or why none is sent. */
   const admit = (): { pin: IntegrationHostWritePin | undefined } | string => {
     if (unreachable || writesPending) {

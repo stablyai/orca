@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import { Check, Circle, TriangleAlert } from 'lucide-react'
+import { TrackerAccessButton } from '../../tasks/TaskSourceStepRow'
 import { Button } from '@/components/ui/button'
 import {
   IntegrationStatusPill,
@@ -24,9 +25,9 @@ type LinearSetupReadiness = TaskProviderReadiness & {
 
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
+  access: ComponentProps<typeof TrackerAccessButton>['access']
   onOpenTaskSources: () => void
-  connectNote?: ReactNode
-  connectAction: ReactNode
+  onManageLinearAccess: () => void
   renderSkillRow: (title: string, description: string) => ReactNode
 }
 
@@ -124,9 +125,9 @@ function getLinearSetupPill(
 
 export function LinearAgentSkillGuide({
   readiness,
+  access,
   onOpenTaskSources,
-  connectNote,
-  connectAction,
+  onManageLinearAccess,
   renderSkillRow
 }: LinearAgentSkillGuideProps): React.JSX.Element {
   const t = useTranslate()
@@ -166,14 +167,24 @@ export function LinearAgentSkillGuide({
               )}
             </p>
             <p className="text-xs text-muted-foreground">
-              {connectNote ??
+              {access.unreachableNote ??
+                access.writeBlockedNote ??
                 t(
                   'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
                   'Personal API key so Orca can list issues and open linked workspaces.'
                 )}
             </p>
           </div>
-          <div className="ml-auto shrink-0">{connectAction}</div>
+          <TrackerAccessButton
+            access={access}
+            connected={readiness.connected}
+            className="ml-auto shrink-0"
+            onClick={onManageLinearAccess}
+          >
+            {readiness.connected
+              ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
+              : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
+          </TrackerAccessButton>
         </div>
 
         <div className="flex items-start gap-3 py-3">

@@ -93,8 +93,8 @@ export function IntegrationsPane({
   const directory = { expanded, setExpanded }
   const t = useTranslate()
   const { linear, jira, preflight } = usePickedIntegrationConnections()
-  const cardHostScope = isWebClientLocation() ? undefined : hostScope
-  const reviewCardProps = { hostScope: cardHostScope, pickedPreflight: preflight }
+  const reviewHostScope = isWebClientLocation() ? undefined : hostScope
+  const reviewCardProps = { hostScope: reviewHostScope, pickedPreflight: preflight }
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -131,10 +131,10 @@ export function IntegrationsPane({
           )}
         >
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
-            <LinearIntegrationCard hostScope={cardHostScope} pickedConnection={linear} />
+            <LinearIntegrationCard hostScope={hostScope} pickedConnection={linear} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
-            <JiraIntegrationCard hostScope={cardHostScope} pickedConnection={jira} />
+            <JiraIntegrationCard hostScope={hostScope} pickedConnection={jira} />
           </ProviderRow>
         </SettingsGroup>
       </div>

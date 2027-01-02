@@ -29,8 +29,16 @@ import { errorMessage } from '#shared/errors/error-message'
 import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import type { JiraConnectionStatus } from '#shared/jira/jira-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { NO_PICKED_HOST, type IntegrationCardConnection } from './integration-card-connection'
-import { usePickedHostJiraConnection } from './task-tracker-host-adapters'
+import {
+  defaultHostKey,
+  isSameHost,
+  NO_PICKED_HOST,
+  type IntegrationCardConnection
+} from './integration-card-connection'
+import {
+  usePickedHostJiraConnection,
+  usePickedIntegrationConnections
+} from './task-tracker-host-adapters'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -55,15 +63,24 @@ export function JiraIntegrationCard({
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
-  // A server, the default one too, is read and changed by its own id and pairing.
-  const ownedByApp = !picked || (picked.kind === 'local' && defaultHost.kind === 'local')
+  // The default host's Jira access is the app's own (Tasks shows it), so picking that host
+  // changes it exactly as before; only another host needs its own reads and writes.
+  const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostJiraConnection()
   const ofPicked = usePickedHostJiraConnection(
-    ownedByApp || pickedConnection ? NO_PICKED_HOST : hostScope
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
   )
   return (
-    <JiraIntegrationCardView connection={ownedByApp ? ofDefault : (pickedConnection ?? ofPicked)} />
+    <JiraIntegrationCardView
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
+    />
   )
+}
+
+/** The connection the Jira card of this Settings page shows, for the other rows about Jira access. */
+export function useShownJiraConnection(): JiraCardConnection {
+  const ofDefault = useDefaultHostJiraConnection()
+  return usePickedIntegrationConnections().jira ?? ofDefault
 }
 
 function useDefaultHostJiraConnection(): JiraCardConnection {
@@ -80,7 +97,7 @@ function useDefaultHostJiraConnection(): JiraCardConnection {
   )
   const contextMatches = jiraStatusContextKey === providerRuntimeContextKey
   return {
-    hostKey: 'default',
+    hostKey: defaultHostKey(settings),
     status: jiraStatus,
     checking: !contextMatches || !jiraStatusChecked,
     connected: contextMatches && jiraStatus.connected,

@@ -103,7 +103,6 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   const visibleProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
-  const checkJiraConnection = appStoreActions.checkJiraConnection
   const { target, preflight } = usePickedIntegrationConnections()
   const review = usePreflightCardStatuses('gh', preflight)
   const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders, review)
@@ -225,7 +224,6 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
                   visible={visible}
                   canHide={canHide}
                   onToggleVisible={() => toggleProvider('jira')}
-                  onConnected={() => void checkJiraConnection()}
                   onOpenIntegrations={() => openIntegrations(JIRA_INTEGRATION_SECTION_ID)}
                 />
               ) : (

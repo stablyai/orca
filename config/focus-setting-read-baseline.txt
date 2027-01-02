@@ -47,12 +47,11 @@
 1 src/renderer/src/components/floating-terminal/use-floating-terminal-panel-controller.ts
 1 src/renderer/src/components/integrations/source-control/cli-source-control-integration-cards.tsx
 1 src/renderer/src/components/integrations/source-control/source-control-preflight-card-status.ts
-1 src/renderer/src/components/integrations/task-trackers/jira-connect-dialog.tsx
-2 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
-1 src/renderer/src/components/integrations/task-trackers/linear-api-key-dialog.tsx
-2 src/renderer/src/components/integrations/task-trackers/linear-integration-card.tsx
-1 src/renderer/src/components/integrations/task-trackers/task-tracker-host-adapters.ts # not routing: updates the app's copy of its default server after a change there
-1 src/renderer/src/components/integrations/task-trackers/use-host-integration-connection.ts # not routing: asks whether the picked server is the default one
+2 src/renderer/src/components/integrations/task-trackers/integration-card-connection.ts # not routing: keys a dialog by the default host and names that host in it
+2 src/renderer/src/components/integrations/task-trackers/jira-connect-dialog.tsx
+3 src/renderer/src/components/integrations/task-trackers/jira-integration-card.tsx
+3 src/renderer/src/components/integrations/task-trackers/linear-api-key-dialog.tsx
+3 src/renderer/src/components/integrations/task-trackers/linear-integration-card.tsx
 1 src/renderer/src/components/native-chat/media/visuals/NativeChatVisualFrame.tsx
 1 src/renderer/src/components/new-workspace/name-field/use-smart-workspace-name-field-controller.ts
 1 src/renderer/src/components/new-workspace/source-search/use-jira-source-connection.ts
@@ -70,7 +69,7 @@
 2 src/renderer/src/components/settings/browser/BrowserPane.tsx
 2 src/renderer/src/components/settings/navigation/use-settings-navigation-model.ts
 7 src/renderer/src/components/settings/navigation/useSettingsNavigationMetadata.ts
-2 src/renderer/src/components/settings/page/settings-lazy-section-groups.tsx # the shared read of the picked host, moved here from IntegrationsPane.tsx and use-task-source-provider-readiness.ts
+2 src/renderer/src/components/settings/page/settings-lazy-section-groups.tsx # not routing: whether the picked host is the default, moved here from IntegrationsPane.tsx and use-task-source-provider-readiness.ts
 1 src/renderer/src/components/settings/page/settings-page-renderer.tsx
 3 src/renderer/src/components/settings/page/use-settings-store-model.ts
 2 src/renderer/src/components/settings/page/use-settings-terminal-model.ts
@@ -79,9 +78,8 @@
 1 src/renderer/src/components/settings/setup-guide/SettingsSetupGuidePane.tsx
 1 src/renderer/src/components/settings/setup-guide/settings-setup-guide-progress.ts
 1 src/renderer/src/components/settings/shortcuts/ShortcutsPane.tsx
-3 src/renderer/src/components/settings/skills/linear/LinearAgentSkillPane.tsx
-2 src/renderer/src/components/settings/tasks/TasksPane.tsx
-3 src/renderer/src/components/settings/tasks/use-task-source-provider-readiness.ts
+1 src/renderer/src/components/settings/tasks/TaskSourceLinearSetup.tsx # not routing: names the default server that keeps the key
+1 src/renderer/src/components/settings/tasks/TasksPane.tsx
 1 src/renderer/src/components/setup-guide/SetupGuideModal.tsx
 1 src/renderer/src/components/setup-guide/SetupGuideTelemetryObserver.tsx
 2 src/renderer/src/components/setup-guide/use-setup-guide-progress.ts

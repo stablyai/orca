@@ -9,7 +9,10 @@ import {
   usePickedHostJiraConnection,
   usePickedHostLinearConnection
 } from '../../integrations/task-trackers/task-tracker-host-adapters'
-import { NO_PICKED_HOST } from '../../integrations/task-trackers/integration-card-connection'
+import {
+  isSameHost,
+  NO_PICKED_HOST
+} from '../../integrations/task-trackers/integration-card-connection'
 import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
@@ -258,11 +261,13 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
 }
 
 function useSharedIntegrationConnections({ model, navigation, view }: SettingsRenderContext) {
-  const { settingsHostScope: hostScope } = model
+  const hostScope = model.settingsHostScope
   const isWeb = isWebClientLocation()
-  const defaultIsLocal = useAppStoreKey('settings', (s) => defaultScopeHost(s).kind === 'local')
-  // A server, the default one too, is read and changed by its own id and pairing.
-  const ownedByApp = isWeb || (hostScope.target.kind === 'local' && defaultIsLocal)
+  // The default host's Linear and Jira access is the app's own, as in their cards.
+  const pickedIsDefault = useAppStoreKey(
+    'settings',
+    (s) => hostScope.available && isSameHost(hostScope.target, defaultScopeHost(s))
+  )
   // Visited sections stay mounted; only those of the open page that match the search are on screen.
   const shown = navigation.activePageSectionIds.filter(view.isSectionMounted)
   const showsAll = shown.includes('integrations') || shown.includes('tasks')
@@ -271,10 +276,9 @@ function useSharedIntegrationConnections({ model, navigation, view }: SettingsRe
   const reviewScope = isWeb && showsAll ? undefined : scope
   const usesStorePreflight = useIntegrationProviderStatusRefresh(scope, reviewScope)
   const preflight = usePickedPreflightCardStatuses(usesStorePreflight ? undefined : reviewScope)
-  const linear = usePickedHostLinearConnection(ownedByApp ? NO_PICKED_HOST : linearScope)
-  const jira = usePickedHostJiraConnection(ownedByApp ? NO_PICKED_HOST : scope)
-  const trackers = ownedByApp ? null : { linear, jira }
-  return { target: hostScope.target, preflight, ...trackers }
+  const linear = usePickedHostLinearConnection(pickedIsDefault ? NO_PICKED_HOST : linearScope)
+  const jira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : scope)
+  return { target: hostScope.target, preflight, ...(pickedIsDefault ? null : { linear, jira }) }
 }
 
 /** The sections of one page share one read of the picked host, so a key added in one shows in all. */

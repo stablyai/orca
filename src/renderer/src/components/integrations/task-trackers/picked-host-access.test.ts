@@ -15,19 +15,15 @@ import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { PickedIntegrationConnections } from '@/components/settings/page/settings-lazy-section-groups'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { installWebPreloadApi } from '@/web/web-preload-api'
 import { JiraIntegrationCard } from './jira-integration-card'
 import { LinearIntegrationCard } from './linear-integration-card'
-import {
-  usePickedHostJiraConnection,
-  usePickedHostLinearConnection
-} from './task-tracker-host-adapters'
+import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
 
-type Scope = ReturnType<typeof resolveSettingsHostScope>
 const SIGNED_IN = { connected: true, viewer: null, workspaces: [] }
 const SIGNED_OUT = { connected: false, viewer: null }
 const SERVERS = ['build', 'gpu']
@@ -96,44 +92,56 @@ function setDefaultHost(activeRuntimeEnvironmentId: string): void {
   })
 }
 
-/** Settings with nothing picked follows the default host. */
-function useDefaultScope() {
-  const defaultEnvironmentId = useAppStore((s) => s.settings?.activeRuntimeEnvironmentId)
-  return resolveSettingsHostScope({
-    choice: null,
-    defaultEnvironmentId,
-    savedEnvironmentIds: SERVERS,
-    catalogHydrated: true
-  })
-}
-
 const serverScope = (environmentId: string) => ({
   target: { kind: 'environment' as const, environmentId },
   available: true
 })
 
-it.each([
-  [
-    'linear',
-    'Add Linear access',
-    (hostScope: Scope) => createElement(LinearIntegrationCard, { hostScope })
-  ],
-  ['jira', 'Connect Jira', (hostScope: Scope) => createElement(JiraIntegrationCard, { hostScope })]
-] as const)(
-  'sends a typed %s key to the server it was typed for, also when the default changes underneath',
-  async (_name, openLabel, card) => {
-    const Page = () =>
-      createElement(
+/** Settings with nothing picked follows the default host. */
+function useDefaultScope(): SettingsHostScope {
+  return serverScope(useAppStore((s) => s.settings?.activeRuntimeEnvironmentId) ?? '')
+}
+
+const TRACKERS = [
+  {
+    name: 'linear',
+    openLabel: 'Add Linear access',
+    card: (hostScope: SettingsHostScope) => createElement(LinearIntegrationCard, { hostScope })
+  },
+  {
+    name: 'jira',
+    openLabel: 'Connect Jira',
+    card: (hostScope: SettingsHostScope) => createElement(JiraIntegrationCard, { hostScope })
+  }
+] as const
+
+it.each(
+  TRACKERS.flatMap((tracker) => [
+    { ...tracker, server: 'build', role: 'default' },
+    { ...tracker, server: 'gpu', role: 'picked' }
+  ])
+)(
+  'sends a typed $name key only to the $role server it was typed for',
+  async ({ openLabel, card, server, role }) => {
+    const other = server === 'build' ? 'gpu' : 'build'
+    if (role === 'default') {
+      // A default server takes keys without saying that it does.
+      answers['settings.get'] = () => ({ settings: {} })
+    }
+    const Page = ({ picked }: { picked: string }) => {
+      const defaultScope = useDefaultScope()
+      const hostScope = role === 'default' ? defaultScope : serverScope(picked)
+      return createElement(
         TooltipProvider,
         null,
-        createElement(ConfirmationDialogProvider, null, card(useDefaultScope()))
+        createElement(ConfirmationDialogProvider, null, card(hostScope))
       )
-    // The open page also keeps the app's own copy of the default host's access read.
+    }
     await act(async () => {
       await appStoreActions.checkLinearConnection()
       await appStoreActions.checkJiraConnection()
     })
-    render(createElement(Page))
+    const view = render(createElement(Page, { picked: server }))
     await waitFor(() => {
       fireEvent.click(screen.getByRole('button', { name: openLabel }))
       expect(screen.queryByRole('dialog')).not.toBeNull()
@@ -159,13 +167,17 @@ it.each([
 
     type('made-up-key-one')
     await submit()
-    await waitFor(() => expect(destinations('made-up-key-one')).toEqual(['build']))
+    await waitFor(() => expect(destinations('made-up-key-one')).toEqual([server]))
 
     // The refused key leaves the dialog open with a second one typed.
     type('made-up-key-two')
-    act(() => setDefaultHost('gpu'))
+    if (role === 'default') {
+      act(() => setDefaultHost(other))
+    } else {
+      view.rerender(createElement(Page, { picked: other }))
+    }
     await submit()
-    await waitFor(() => expect(sent.some((request) => request.to === 'gpu')).toBe(true))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(destinations('made-up-key-two')).toEqual([])
   }
 )
@@ -217,68 +229,4 @@ it('asks no server while the page that shows the answers is not open', async () 
 
   view.rerender(page('tasks', 'gpu'))
   await waitFor(() => expect(asked('gpu')).toBe(1))
-})
-
-const usePickedTrackers = (scope: Scope) => ({
-  linear: usePickedHostLinearConnection(scope),
-  jira: usePickedHostJiraConnection(scope)
-})
-const jiraKey = {
-  siteUrl: 'https://made-up.example',
-  email: 'me@made-up.example',
-  apiToken: 'made-up-key'
-}
-
-it.each([
-  ['the default on a version before the list', 'build', '1.4.290', ['linear', 'jira']],
-  ['the default on the first version that lists Linear', 'build', '1.4.291', ['jira']],
-  ['the default on the first version that lists Jira', 'build', '1.4.295', []],
-  ['the default on an unknown version', 'build', undefined, []],
-  ['another server on a version before the list', 'gpu', '1.4.290', []]
-] as const)(
-  'sends a key to a server that does not list its writes only when it is %s',
-  async (_case, server, appVersion, taken) => {
-    answers['settings.get'] = () => ({ settings: {} })
-    const status = { ...createCompatibleRuntimeStatusResponse(server).result, appVersion }
-    act(() => useAppStore.getState().setRuntimeEnvironmentStatus(server, { status, checkedAt: 1 }))
-    const scope = serverScope(server)
-    const { result } = renderHook(() => usePickedTrackers(scope))
-    await waitFor(() => expect(result.current.linear.checking).toBe(false))
-    await waitFor(() => expect(result.current.jira.checking).toBe(false))
-    await act(async () => {
-      await result.current.linear.dialogHost?.connect('made-up-key')
-      await result.current.jira.dialogHost?.connect(jiraKey)
-    })
-    expect(sent.filter((request) => request.carried.includes('made-up-key'))).toEqual(
-      taken.map((name) => expect.objectContaining({ to: server, method: `${name}.connect` }))
-    )
-  }
-)
-
-it('forgets a removed account of the default server when the read after it fails', async () => {
-  const account = { id: 'acme', siteUrl: 'https://made-up.example', displayName: 'Me' }
-  linearStatus = () => ({ ...SIGNED_IN, workspaces: [account], activeWorkspaceId: 'acme' })
-  answers['jira.status'] = () => ({ ...SIGNED_IN, sites: [account], activeSiteId: 'acme' })
-  await act(async () => {
-    await appStoreActions.checkLinearConnection()
-    await appStoreActions.checkJiraConnection()
-  })
-  const scope = serverScope('build')
-  const { result } = renderHook(() => usePickedTrackers(scope))
-  await waitFor(() => expect(result.current.linear.connected).toBe(true))
-  await waitFor(() => expect(result.current.jira.connected).toBe(true))
-  expect(useAppStore.getState().linearStatus.connected).toBe(true)
-  expect(useAppStore.getState().jiraStatus.connected).toBe(true)
-
-  const fail = () => {
-    throw new Error('offline')
-  }
-  linearStatus = fail
-  answers['jira.status'] = fail
-  await act(async () => {
-    await result.current.linear.disconnect('acme')
-    await result.current.jira.disconnect('acme')
-  })
-  expect(useAppStore.getState().linearStatus).toMatchObject({ connected: false, workspaces: [] })
-  expect(useAppStore.getState().jiraStatus).toMatchObject({ connected: false, sites: [] })
 })

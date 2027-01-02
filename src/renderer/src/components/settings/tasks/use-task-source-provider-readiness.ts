@@ -4,18 +4,12 @@ import {
   useInstalledAgentSkillNames
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
-import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { LINEAR_AGENT_SKILL_NAMES } from '@/lib/skills/installation/agent-feature-skill-names'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasUsableJiraAccess } from '#shared/jira/jira-site-access'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import type { PreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
-import { usePickedIntegrationConnections } from '../../integrations/task-trackers/task-tracker-host-adapters'
+import { useShownJiraConnection } from '../../integrations/task-trackers/jira-integration-card'
+import { useShownLinearConnection } from '../../integrations/task-trackers/linear-integration-card'
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TaskProviderReadiness } from './task-source-setup-state'
 
@@ -23,18 +17,8 @@ export function useTaskSourceProviderReadiness(
   visibleProviders: readonly TaskProvider[],
   review: PreflightCardStatuses
 ): Record<TaskProvider, TaskProviderReadiness> {
-  const settings = useAppStoreKey('settings')
-  const jiraStatus = useAppStoreKey('jiraStatus')
-  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
-  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
-  const { linear, jira } = usePickedIntegrationConnections()
-  const defaultLinearConnected = useLinearProviderConnected()
-  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
-  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
+  const linear = useShownLinearConnection()
+  const jira = useShownJiraConnection()
   const activeSkillRuntime = useActiveProjectSkillRuntime()
 
   const {
@@ -51,15 +35,12 @@ export function useTaskSourceProviderReadiness(
   const reviewChecking = !reviewUnavailable && review.statuses.ghStatus === 'checking'
   const githubConnected = !reviewUnavailable && review.statuses.ghStatus === 'connected'
   const gitlabConnected = !reviewUnavailable && review.statuses.glabStatus === 'connected'
-  const jiraChecking =
-    jira?.checking ?? (jiraStatusContextKey !== providerRuntimeContextKey || !jiraStatusChecked)
-  const jiraConnected = !jiraChecking && hasUsableJiraAccess(jira?.status ?? jiraStatus)
-  const jiraUnavailable = Boolean(jira?.unreachableNote)
-  const linearChecking =
-    linear?.checking ??
-    (linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked)
-  const linearConnected = linear ? hasUsableLinearAccess(linear.status) : defaultLinearConnected
-  const linearUnavailable = Boolean(linear?.unreachableNote)
+  const jiraChecking = jira.checking
+  const jiraConnected = !jiraChecking && hasUsableJiraAccess(jira.status)
+  const jiraUnavailable = Boolean(jira.unreachableNote)
+  const linearChecking = linear.checking
+  const linearConnected = linear.connected && hasUsableLinearAccess(linear.status)
+  const linearUnavailable = Boolean(linear.unreachableNote)
   // Normalization returns a new array, so memoize by provider contents.
   const visibleProvidersKey = visibleProviders.join(',')
 

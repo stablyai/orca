@@ -3,8 +3,10 @@ import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-se
 import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { isRemoteServerOlderThanClientVersion } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   hostAcceptsIntegrationWrite,
   type HostOwnedIntegration
@@ -27,12 +29,6 @@ const NO_WRITE_GATE = (): boolean => true
 export function integrationWriteCapability(integration?: HostOwnedIntegration) {
   return integration ? READ_INTEGRATION_WRITES[integration] : NO_WRITE_GATE
 }
-
-// The first releases that list these in `hostSettingWrites`; earlier ones take keys without saying so.
-const FIRST_TO_LIST_WRITES = { linear: '1.4.291', jira: '1.4.295', bitbucket: null }
-
-export const predatesWriteList = (integration?: HostOwnedIntegration, version?: string): boolean =>
-  isRemoteServerOlderThanClientVersion(version, integration && FIRST_TO_LIST_WRITES[integration])
 
 /** What an integration card shows and changes, whichever host owns it. */
 export type IntegrationCardConnection<
@@ -59,6 +55,22 @@ export type IntegrationCardConnection<
   disconnect: (id: DisconnectId) => Promise<void>
   /** Set when credentials go to an explicitly picked host rather than the default one. */
   dialogHost?: DialogHost
+}
+
+/** Keys the app's own connection, so a dialog opened for one default host closes when another becomes it. */
+export function defaultHostKey(settings: Parameters<typeof defaultScopeHost>[0]): string {
+  const host = defaultScopeHost(settings)
+  return host.kind === 'environment' ? `default:${host.environmentId}` : 'default'
+}
+
+/** The saved name of the server that keeps a key typed for `host`, or for the default host without one. */
+export function useKeyServerName(host?: { label: string; remote: boolean }): string | undefined {
+  const defaultServerId = useAppStoreKey('settings', (settings) => {
+    const target = defaultScopeHost(settings)
+    return target.kind === 'environment' ? target.environmentId : null
+  })
+  const defaultServerName = useSavedHostName(defaultServerId)
+  return host ? (host.remote ? host.label : undefined) : defaultServerName
 }
 
 export function isSameHost(a: RuntimeClientTarget, b: RuntimeClientTarget): boolean {

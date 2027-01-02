@@ -14,21 +14,12 @@ import {
   linearTestConnectionForTarget
 } from '@/runtime/linear/runtime-linear-account-client'
 import { withoutLinearAccountWorkspaces } from '@/store/slices/linear/linear-cache'
-import { getLinearReadScope } from '@/store/slices/linear/linear-slice-scope'
-import { publishLinearAccountStatus } from '@/store/slices/linear/linear-slice-status-actions'
-import {
-  clearJiraInflightRequests,
-  EMPTY_JIRA_READ_CACHES,
-  jiraStatusUpdate
-} from '@/store/slices/jira/jira-read-coordination'
 import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
 import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
 import type { PreflightCardStatuses } from '../source-control/source-control-preflight-card-status'
 import {
   linearStatusWithAccess,
@@ -93,16 +84,6 @@ const LINEAR_ADAPTER: HostIntegrationAdapter<
 > = {
   integration: 'linear',
   refreshOnReconnect: true,
-  afterChange: (contextKey, change) => {
-    const { linearStatus, linearStatusContextKey, settings } = useAppStore.getState()
-    // The read below can fail, and a removed account must not outlast that.
-    if (linearStatusContextKey === contextKey) {
-      const scope = getLinearReadScope(settings)
-      const next = change(linearStatus)
-      publishLinearAccountStatus(useAppStore.setState, useAppStore.getState, scope, next)
-    }
-    void appStoreActions.checkLinearConnection(true)
-  },
   notConnected: { connected: false, viewer: null },
   readStatus: linearStatusOfHost,
   connect: linearConnectForTarget,
@@ -142,15 +123,6 @@ const JIRA_ADAPTER: HostIntegrationAdapter<
 > = {
   integration: 'jira',
   refreshOnReconnect: true,
-  afterChange: (contextKey, change) => {
-    const { jiraStatus, jiraStatusContextKey } = useAppStore.getState()
-    if (jiraStatusContextKey === contextKey) {
-      const next = change(jiraStatus)
-      clearJiraInflightRequests()
-      useAppStore.setState((s) => jiraStatusUpdate(s, contextKey, next, EMPTY_JIRA_READ_CACHES))
-    }
-    void appStoreActions.checkJiraConnection()
-  },
   notConnected: { connected: false, viewer: null },
   readStatus: jiraStatusForTarget,
   connect: jiraConnectForTarget,
@@ -246,7 +218,7 @@ export function usePickedHostJiraConnection(
   })
 }
 
-/** Access on the picked host; each is undefined while the app's own store answers for it. */
+/** Access on the picked host; each is undefined while it is the default host, which the app's own store answers for. */
 type PickedIntegrationConnections = {
   target: RuntimeClientTarget
   linear?: ReturnType<typeof usePickedHostLinearConnection>

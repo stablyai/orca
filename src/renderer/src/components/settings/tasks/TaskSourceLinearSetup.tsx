@@ -1,16 +1,15 @@
 import {
   LinearApiKeyDialog,
-  linearKeyStorageCopy
+  useLinearKeyServerLine
 } from '@/components/integrations/task-trackers/linear-api-key-dialog'
 import { Button } from '@/components/ui/button'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { TaskSourceShowInTasksStep } from './TaskSourceShowInTasksStep'
-import { usePickedIntegrationConnections } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
+import { useShownLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
 import { TaskSourceStepRow, TrackerAccessButton, useHostDialogOpen } from './TaskSourceStepRow'
 import { useLinearAgentSkillSetup } from '../../../hooks/skills/installation/use-linear-agent-skill-setup'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
 
 type TaskSourceLinearSetupProps = {
   connected: boolean
@@ -30,10 +29,9 @@ export function TaskSourceLinearSetup({
   canHide
 }: TaskSourceLinearSetupProps): React.JSX.Element {
   const t = useTranslate()
-  const checkLinearConnection = appStoreActions.checkLinearConnection
-  const { linear: picked } = usePickedIntegrationConnections()
-  const recheck = picked ? picked.recheck : () => void checkLinearConnection(true)
-  const [dialogOpen, setDialogOpen] = useHostDialogOpen(picked?.hostKey)
+  const access = useShownLinearConnection()
+  const storedOn = useLinearKeyServerLine(access.dialogHost)
+  const [dialogOpen, setDialogOpen] = useHostDialogOpen(access.hostKey)
   const skillSetup = useLinearAgentSkillSetup()
 
   const connectState = checking ? 'in-progress' : connected ? 'done' : 'pending'
@@ -57,10 +55,10 @@ export function TaskSourceLinearSetup({
             'auto.components.settings.TaskSourceLinearSetup.connectDescription',
             'Add a personal API key to browse issues and start workspaces with ticket details.'
           )}
-          note={picked?.unreachableNote ?? picked?.writeBlockedNote}
+          note={access.unreachableNote ?? access.writeBlockedNote}
           action={
             <TrackerAccessButton
-              picked={picked}
+              access={access}
               connected={connected}
               onClick={connected ? onOpenIntegrations : () => setDialogOpen(true)}
             >
@@ -73,14 +71,13 @@ export function TaskSourceLinearSetup({
             </TrackerAccessButton>
           }
         >
-          {picked?.unreachableNote ? null : connected ? (
+          {access.unreachableNote ? null : connected ? (
             <p className="text-[11px] text-muted-foreground">
-              {picked
-                ? linearKeyStorageCopy(picked.dialogHost, t)
-                : t(
-                    'auto.components.settings.TaskSourceLinearSetup.connectedHint',
-                    'Workspaces and keys are stored for the active runtime. You can add more access any time.'
-                  )}
+              {storedOn ??
+                t(
+                  'auto.components.settings.TaskSourceLinearSetup.connectedHint',
+                  'Workspaces and keys are stored for the active runtime. You can add more access any time.'
+                )}
             </p>
           ) : (
             <Button
@@ -88,8 +85,8 @@ export function TaskSourceLinearSetup({
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-xs"
-              disabled={picked?.rechecking}
-              onClick={recheck}
+              disabled={access.rechecking}
+              onClick={access.recheck}
             >
               {t('auto.components.settings.TaskSourceLinearSetup.recheck', 'Re-check connection')}
             </Button>
@@ -151,15 +148,15 @@ export function TaskSourceLinearSetup({
       </ol>
 
       <LinearApiKeyDialog
-        key={picked?.hostKey}
-        host={picked?.dialogHost}
+        key={access.hostKey}
+        host={access.dialogHost}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         connectLabel={t(
           'auto.components.settings.TaskSourceLinearSetup.addAccess',
           'Add Linear access'
         )}
-        onConnected={picked ? undefined : recheck}
+        onConnected={access.dialogHost ? undefined : access.recheck}
       />
     </>
   )

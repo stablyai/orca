@@ -32,8 +32,16 @@ import { RecheckButton } from '../source-control/cli-source-control-integration-
 import { errorMessage } from '#shared/errors/error-message'
 import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import { NO_PICKED_HOST, type IntegrationCardConnection } from './integration-card-connection'
-import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
+import {
+  defaultHostKey,
+  isSameHost,
+  NO_PICKED_HOST,
+  type IntegrationCardConnection
+} from './integration-card-connection'
+import {
+  usePickedHostLinearConnection,
+  usePickedIntegrationConnections
+} from './task-tracker-host-adapters'
 import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -58,18 +66,25 @@ export function LinearIntegrationCard({
   const settings = useAppStoreKey('settings')
   const defaultHost = defaultScopeHost(settings)
   const picked = hostScope?.target
-  // A server, the default one too, is read and changed by its own id and pairing.
-  const ownedByApp = !picked || (picked.kind === 'local' && defaultHost.kind === 'local')
+  // The default host's Linear access is the app's own (Tasks shows it), so picking that host
+  // changes it exactly as before; only another host needs its own reads and writes.
+  const pickedIsDefault = !picked || (hostScope.available && isSameHost(picked, defaultHost))
   const ofDefault = useDefaultHostLinearConnection()
   const ofPicked = usePickedHostLinearConnection(
-    ownedByApp || pickedConnection ? NO_PICKED_HOST : hostScope
+    pickedIsDefault || pickedConnection ? NO_PICKED_HOST : hostScope
   )
   // One view for both owners: crossing between them must not remount the card's other rows.
   return (
     <LinearIntegrationCardView
-      connection={ownedByApp ? ofDefault : (pickedConnection ?? ofPicked)}
+      connection={pickedIsDefault ? ofDefault : (pickedConnection ?? ofPicked)}
     />
   )
+}
+
+/** The connection the Linear card of this Settings page shows, for the other rows about Linear access. */
+export function useShownLinearConnection(): LinearCardConnection {
+  const ofDefault = useDefaultHostLinearConnection()
+  return usePickedIntegrationConnections().linear ?? ofDefault
 }
 
 function useDefaultHostLinearConnection(): LinearCardConnection {
@@ -86,7 +101,7 @@ function useDefaultHostLinearConnection(): LinearCardConnection {
   )
   const contextMatches = linearStatusContextKey === providerRuntimeContextKey
   return {
-    hostKey: 'default',
+    hostKey: defaultHostKey(settings),
     status: linearStatus,
     checking: !contextMatches || !linearStatusChecked,
     connected: contextMatches && linearStatus.connected,

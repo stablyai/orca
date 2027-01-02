@@ -14,16 +14,10 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ORCA_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
-import { usePickedIntegrationConnections } from '@/components/integrations/task-trackers/task-tracker-host-adapters'
-import { TrackerAccessButton, useHostDialogOpen } from '../../tasks/TaskSourceStepRow'
+import { useShownLinearConnection } from '@/components/integrations/task-trackers/linear-integration-card'
+import { useHostDialogOpen } from '../../tasks/TaskSourceStepRow'
 import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
-import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
 import { normalizeVisibleTaskProviders } from '#shared/work-items/task-providers'
-import {
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
-} from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { LinearAgentSkillGuide } from './LinearAgentSkillGuide'
 import { LinearAgentSkillNotes } from './LinearAgentSkillNotes'
@@ -52,13 +46,9 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStoreKey('settings')
-  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
-  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
-  const { linear: picked } = usePickedIntegrationConnections()
-  const defaultLinearConnected = useLinearProviderConnected()
-  const linearConnected = picked ? hasUsableLinearAccess(picked.status) : defaultLinearConnected
-  const checkLinearConnection = appStoreActions.checkLinearConnection
-  const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useHostDialogOpen(picked?.hostKey)
+  const access = useShownLinearConnection()
+  const linearConnected = access.connected && hasUsableLinearAccess(access.status)
+  const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useHostDialogOpen(access.hostKey)
   const skillSetup = useLinearAgentSkillSetup()
 
   const openTaskSources = (): void => {
@@ -78,13 +68,6 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const visibleInTasks = normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes(
     'linear'
   )
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
-  const connectionChecking =
-    picked?.checking ??
-    (linearStatusContextKey !== providerRuntimeContextKey || !linearStatusChecked)
 
   const renderSkillRow = (title: string, description: string): React.JSX.Element => (
     <AgentSkillSetupPanel
@@ -113,27 +96,19 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       className="space-y-10"
     >
       <LinearAgentSkillGuide
+        access={access}
         readiness={{
           connected: linearConnected,
-          checking: connectionChecking,
-          unavailable: Boolean(picked?.unreachableNote),
+          checking: access.checking,
+          unavailable: Boolean(access.unreachableNote),
           skillInstalled: skillSetup.skillInstalled,
           skillChecking: skillSetup.skillChecking,
           skillUnverifiable: skillSetup.skillUnverifiable,
           visible: visibleInTasks
         }}
         onOpenTaskSources={openTaskSources}
-        connectNote={picked?.unreachableNote ?? picked?.writeBlockedNote}
-        connectAction={
-          <TrackerAccessButton
-            picked={picked}
-            connected={linearConnected}
-            onClick={linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)}
-          >
-            {linearConnected
-              ? t('auto.components.settings.LinearAgentSkillGuide.manageKeys', 'Manage keys')
-              : t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-          </TrackerAccessButton>
+        onManageLinearAccess={
+          linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
         }
         renderSkillRow={renderSkillRow}
       />
@@ -168,12 +143,12 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       </p>
 
       <LinearApiKeyDialog
-        key={picked?.hostKey}
-        host={picked?.dialogHost}
+        key={access.hostKey}
+        host={access.dialogHost}
         open={linearKeyDialogOpen}
         onOpenChange={setLinearKeyDialogOpen}
         connectLabel={t('auto.components.settings.LinearAgentSkillGuide.addAccess', 'Add access')}
-        onConnected={picked ? undefined : () => void checkLinearConnection(true)}
+        onConnected={access.dialogHost ? undefined : access.recheck}
       />
     </SearchableSetting>
   )
