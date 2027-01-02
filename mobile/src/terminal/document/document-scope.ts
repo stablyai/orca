@@ -173,7 +173,7 @@ type TerminalDocumentTouchOrigin = { x: number; y: number; identifier: number }
 
 type TerminalDocumentTapCandidate = TerminalDocumentTouchOrigin & {
   t: number
-  firstTap?: { x: number; y: number }
+  firstTap?: { x: number; y: number; fire: (() => void) | undefined }
   dismissOnly?: boolean
 }
 

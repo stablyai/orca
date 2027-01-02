@@ -1,3 +1,4 @@
+import { flushPendingTap } from '../surface-input/tap-dispatch'
 import { suspendSurfaceTouchGestures } from '../surface-input/surface-interaction-lifecycle'
 import type { TerminalDocumentScope } from '../document-scope'
 import { applyFitScale } from '../viewport/fit-scale'
@@ -135,6 +136,7 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
       })
     }
   } else if (msg.type === 'scroll-to-bottom') {
+    flushPendingTap(scope)
     scope.pendingReplayScrollAnchor = null
     suspendSurfaceTouchGestures(scope)
     scope.committedTerm?.scrollToBottom()

@@ -6,6 +6,8 @@ import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { resolveTerminalFileTapFailure } from '../../../files/session-documents/mobile-file-tap-fallback'
 import { dispatchTerminalWebViewNotification } from '../../webview/terminal-webview-notification-dispatch'
 import { notifyTerminalSurfaceTap } from './surface-tap'
+import { handleMsg } from '../host-bridge/host-message-router'
+import { startTapDispatch, stopTapDispatch } from './tap-dispatch'
 
 let term: Terminal | undefined
 
@@ -129,3 +131,43 @@ it('suppresses probe error toasts on guess-only taps even when mouse click encod
   expect(onFallbackClick).not.toHaveBeenCalled()
   expect(onReportFailure).not.toHaveBeenCalled()
 })
+
+it.each(['scroll-to-bottom', 'held second touch'])(
+  'delivers the original iOS TUI click exactly once after %s',
+  async (interruption) => {
+    const { scope, posted } = await openPhone('\x1b[?1000h\x1b[?1006ha b')
+    scope.surface = document.body
+    scope.sgrMouseMode = true
+    scope.mouseEncodingKnown = true
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone')
+    vi.useFakeTimers()
+    startTapDispatch(scope)
+    function touch(type: string, x: number) {
+      const point = { identifier: 1, clientX: x, clientY: 5 }
+      document.body.dispatchEvent(
+        Object.assign(new Event(type, { bubbles: true }), {
+          touches: type === 'touchstart' ? [point] : [],
+          changedTouches: [point]
+        })
+      )
+    }
+    try {
+      touch('touchstart', 5)
+      touch('touchend', 5)
+      if (interruption === 'scroll-to-bottom') {
+        handleMsg(scope, { type: 'scroll-to-bottom' })
+      } else {
+        touch('touchstart', 24)
+        vi.advanceTimersByTime(300)
+        touch('touchend', 24)
+      }
+      vi.advanceTimersByTime(500)
+      expect(posted).toEqual([
+        { type: 'terminal-input', bytes: '\x1b[<0;1;1M\x1b[<0;1;1m', click: true }
+      ])
+    } finally {
+      stopTapDispatch(scope)
+      vi.useRealTimers()
+    }
+  }
+)

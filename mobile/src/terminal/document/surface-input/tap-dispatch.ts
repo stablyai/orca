@@ -37,6 +37,13 @@ function takePendingTap(scope: TerminalDocumentScope) {
   return pending
 }
 
+export function flushPendingTap(scope: TerminalDocumentScope) {
+  const pending = takePendingTap(scope)
+  if (scope.interactionActive && scope.selMode !== 'select') {
+    pending?.fire?.()
+  }
+}
+
 export function resetTapDispatch(scope: TerminalDocumentScope) {
   takePendingTap(scope)
   scope.touchDispatch.handleGrab = null
@@ -67,7 +74,11 @@ function finishSurfaceTap(
   }
   const cell = viewportToCell(scope, tap.x, tap.y)
   if (tap.firstTap) {
-    if (!cell || Date.now() - tap.t > DOUBLE_TAP_MS) {
+    const duration = Date.now() - tap.t
+    if (!cell || duration > DOUBLE_TAP_MS) {
+      if (duration < LONG_PRESS_MS) {
+        tap.firstTap.fire?.()
+      }
       return
     }
     e.preventDefault()
@@ -86,12 +97,7 @@ function finishSurfaceTap(
     fire?.()
     return
   }
-  const timer = setTimeout(() => {
-    scope.pendingTap = null
-    if (scope.interactionActive && scope.selMode !== 'select') {
-      fire?.()
-    }
-  }, DOUBLE_TAP_MS)
+  const timer = setTimeout(() => flushPendingTap(scope), DOUBLE_TAP_MS)
   scope.pendingTap = { x: tap.x, y: tap.y, timer, fire }
 }
 
@@ -246,7 +252,7 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
       y: t.clientY,
       t: Date.now(),
       identifier: t.identifier,
-      firstTap: second ? { x: pending.x, y: pending.y } : undefined,
+      firstTap: second ? pending : undefined,
       dismissOnly
     }
     return
