@@ -1,8 +1,4 @@
-import {
-  findHtmlCommentEnd,
-  indexCodeSpans,
-  isEscapedAt
-} from '../../markdown/markdown-plain-delimiters'
+import { findHtmlCommentEnd, isEscapedAt } from '../../markdown/markdown-plain-delimiters'
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
 import {
   getMarkdownFenceRanges,
@@ -48,14 +44,11 @@ const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu
 // (`"C:\dir\"`), which the plain quote rule covers. Never restart at an unfinished string's escapes.
 const ESCAPED_STRING =
   /(?<!\\)"(?:(?:[^"\\\n]|\\[^"\n])*\\"(?:[^"\\\n]|\\[^"\n])*\\")*(?:[^"\\\n]|\\[^"\n])*"/u
-// HTML comments and `<code>`/`<pre>` elements are hidden or code, never addresses.
-const HTML_DATA = /<!--|<(?<htmlTag>[cC][oO][dD][eE]|[pP][rR][eE])(?=[\s/>]|$)/u
-const HTML_TAG_TOKEN = /<!--|<(\/?)(code|pre)(?=[\s/>]|$)/giu
 // A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
 // closing quote or backtick.
 const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(
-    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${HTML_DATA.source}|${unaddressed.source}`,
+    `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|<!--|${unaddressed.source}`,
     'gmu'
   )
 const LIST_ITEM_QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+>.*$/gm
@@ -66,7 +59,11 @@ const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
 const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
 
-function blankIndented(text: string, pattern: RegExp): string {
+/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
+ *  end there. The first words, also those after a reply's quote, are never code: a send trims its
+ *  text, and the preview sees the draft without the quote. Run it before image markers go: the
+ *  spaces they leave are no indent. */
+export function blankIndentedMentions(text: string): string {
   const words = text.replace(LEADING_QUOTE, '')
   const first = text.length - words.length
   let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
@@ -75,136 +72,25 @@ function blankIndented(text: string, pattern: RegExp): string {
       return line
     }
     inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
-    return inCode(offset - first) ? line.replace(pattern, ' ') : line
+    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
   })
-}
-
-/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
- *  end there. The first words, also those after a reply's quote, are never code: a send trims its
- *  text, and the preview sees the draft without the quote. Run it before image markers go: the
- *  spaces they leave are no indent. */
-export function blankIndentedMentions(text: string): string {
-  return blankIndented(text, /@/g)
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
   const source = text.replace(QUOTED_FILE_REFERENCES, blank)
-  // Only hide addresses and HTML openers on list-quote and indented-code lines so multiline
-  // quote delimiters still pair while openers there cannot swallow a later paragraph.
-  let prose =
+  // Only hide addresses on the explicit quote line. A quote mark here can still open
+  // a multiline quotation whose other lines must stay out of the audience too.
+  const prose =
     !reply && source.includes('>')
-      ? source.replace(LIST_ITEM_QUOTE, (line) => line.replace(/[@<]/g, ' '))
+      ? source.replace(LIST_ITEM_QUOTE, (line) => line.replaceAll('@', ' '))
       : source
-  if (!reply && prose.includes('<')) {
-    prose = blankIndented(prose, /</g)
-  }
-  return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT, reply)
+  return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT)
 }
 
-function blankRanges(source: string, ranges: Iterable<readonly [number, number]>): string {
-  const parts: string[] = []
-  let cursor = 0
-  for (const [start, end] of ranges) {
-    if (start >= cursor) {
-      parts.push(source.slice(cursor, start), ' '.repeat(end - start))
-      cursor = end
-    }
-  }
-  return parts.length > 0 ? parts.join('') + source.slice(cursor) : source
-}
-
-/** Quote-aware scan for the `>` ending an HTML opening tag; returns null if malformed/unclosed. */
-function scanHtmlOpenTagEnd(
-  source: string,
-  afterName: number,
-  lastGt: number
-): { end: number; selfClosing: boolean } | null {
-  if (afterName > lastGt) {
-    return null
-  }
-  for (let i = afterName; i < source.length; i += 1) {
-    const ch = source[i]
-    if (ch === '"' || ch === "'") {
-      const close = source.indexOf(ch, i + 1)
-      if (close === -1) {
-        return null
-      }
-      i = close
-    } else if (ch === '<') {
-      return null
-    } else if (ch === '>') {
-      return { end: i + 1, selfClosing: source[i - 1] === '/' }
-    }
-  }
-  return null
-}
-
-/** Single linear pass matching nested `<code>`/`<pre>` openers to closers, skipping Markdown code,
- *  blockquotes and HTML comments so examples or unclosed outer tags never hide later mentions. */
-function indexHtmlTagClosers(source: string, from: number, reply: boolean): Map<number, number> {
-  let masked = blankRanges(source, getMarkdownFenceRanges(source))
-  if (!reply && masked.includes('>')) {
-    masked = masked.replace(/^[ \t]*>.*$/gm, blank)
-  }
-  if (masked.includes('`')) {
-    masked = blankRanges(masked, indexCodeSpans(masked))
-  }
-  const closers = new Map<number, number>()
-  const codeStack: number[] = []
-  const preStack: number[] = []
-  const lastGt = masked.lastIndexOf('>')
-  const lastCommentClose = masked.includes('<!--') ? masked.lastIndexOf('-->') : -1
-  HTML_TAG_TOKEN.lastIndex = from
-  for (let match = HTML_TAG_TOKEN.exec(masked); match; match = HTML_TAG_TOKEN.exec(masked)) {
-    const start = match.index
-    if (isEscapedAt(masked, start)) {
-      continue
-    }
-    if (match[0] === '<!--') {
-      const commentEnd = findHtmlCommentEnd(masked, start, lastCommentClose)
-      if (commentEnd !== -1) {
-        HTML_TAG_TOKEN.lastIndex = commentEnd
-      }
-      continue
-    }
-    const isCode = match[2].toLowerCase() === 'code'
-    if (match[1] === '/') {
-      let end = HTML_TAG_TOKEN.lastIndex
-      while (end < masked.length && /\s/.test(masked[end])) {
-        end += 1
-      }
-      if (masked[end] !== '>') {
-        continue
-      }
-      HTML_TAG_TOKEN.lastIndex = end + 1
-      const stack = isCode ? codeStack : preStack
-      const openStart = stack.pop()
-      if (openStart !== undefined) {
-        closers.set(openStart, end + 1)
-        const other = isCode ? preStack : codeStack
-        while ((other.at(-1) ?? -1) > openStart) {
-          other.pop()
-        }
-      }
-      continue
-    }
-    const tag = scanHtmlOpenTagEnd(masked, HTML_TAG_TOKEN.lastIndex, lastGt)
-    if (!tag) {
-      continue
-    }
-    HTML_TAG_TOKEN.lastIndex = tag.end
-    if (!tag.selfClosing) {
-      ;(isCode ? codeStack : preStack).push(start)
-    }
-  }
-  return closers
-}
-
-function maskProse(source: string, pattern: RegExp, reply: boolean): string {
+function maskProse(source: string, pattern: RegExp): string {
   // Repeated unmatched opening quotes must not scan the rest of a draft on every match.
   const lastClose = source.lastIndexOf('\u201d')
   let lastCommentClose: number | undefined
-  let htmlClosers: Map<number, number> | undefined
   let visible = ''
   let from = 0
   let fences: MarkdownFenceRanges | undefined
@@ -212,7 +98,6 @@ function maskProse(source: string, pattern: RegExp, reply: boolean): string {
   pattern.lastIndex = 0
   for (let match = pattern.exec(source); match; match = pattern.exec(source)) {
     const start = match.index
-    const isHtml = match[0] === '<!--' || Boolean(match.groups?.htmlTag)
     if (match[0] === '<!--') {
       if (isEscapedAt(source, start)) {
         continue
@@ -223,13 +108,6 @@ function maskProse(source: string, pattern: RegExp, reply: boolean): string {
         continue
       }
       pattern.lastIndex = commentEnd
-    } else if (match.groups?.htmlTag) {
-      htmlClosers ??= indexHtmlTagClosers(source, start, reply)
-      const htmlEnd = htmlClosers.get(start)
-      if (htmlEnd === undefined) {
-        continue
-      }
-      pattern.lastIndex = htmlEnd
     } else if (match[0] === '\u201c') {
       if (start > lastClose) {
         continue
@@ -254,11 +132,7 @@ function maskProse(source: string, pattern: RegExp, reply: boolean): string {
     const example = match.groups?.example
     visible +=
       source.slice(from, start) +
-      (example
-        ? example.replaceAll('@', ' ')
-        : isHtml
-          ? source.slice(start, pattern.lastIndex).replace(/[^\r\n]/g, ' ')
-          : ' '.repeat(pattern.lastIndex - start))
+      (example ? example.replaceAll('@', ' ') : ' '.repeat(pattern.lastIndex - start))
     from = pattern.lastIndex
   }
   return visible + source.slice(from)
