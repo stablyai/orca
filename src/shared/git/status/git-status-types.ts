@@ -165,6 +165,9 @@ export type GitUpstreamStatus = {
   hasConfiguredPushTarget?: boolean
   // Rebases can leave older patch-equivalent upstream commits; pulling restores stale history, requiring lease-protected force push instead.
   behindCommitsArePatchEquivalent?: boolean
+  // Orca's own rebase started with this upstream tip in the branch, but the rewritten commits' text may differ.
+  // Force Push is the next step; Create PR must not do it unasked.
+  orcaRebasedUpstream?: boolean
   // True when a local commit shares a whitespace-insensitive patch-id with upstream without matching its exact diff; pull --rebase could drop it.
   hasPatchIdCollision?: boolean
   // Set only with a collision: pull.ff=only makes Pull refuse the twin merge.

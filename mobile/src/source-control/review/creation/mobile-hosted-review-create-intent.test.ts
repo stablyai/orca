@@ -230,6 +230,20 @@ describe('Create PR on a branch rebased since it was pushed', () => {
     }
   )
 
+  it('neither commits nor force-pushes after a rebase that may have changed the commits', async () => {
+    const rebased = {
+      ...pushOnly,
+      entries: newlyStaged,
+      upstreamStatus: { ...pushOnly.upstreamStatus, orcaRebasedUpstream: true }
+    }
+    const { outcome, sendRequest } = prepareWithReplies([ok(rebased)], rebased)
+
+    const result = await outcome
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) })
+    expect(result).not.toHaveProperty('needsForcePush')
+    expectNoGitWrites(sendRequest.mock.calls.map(([method]) => method))
+  })
+
   it('commits and pushes nothing until confirmed, then replaces only the remote commit it asked about', async () => {
     let entries = [{ path: 'listed.ts', status: 'modified', area: 'staged' }]
     let upstream = { upstreamName: 'origin/feature/x', upstreamOid: 'seen-tip' }

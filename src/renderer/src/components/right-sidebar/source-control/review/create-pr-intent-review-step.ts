@@ -146,6 +146,20 @@ function chooseRemoteStep(
     branchCommitsAhead,
     hasCurrentBranch: Boolean(token.branch)
   })
+  // The branch was rewritten after a click that offered a plain push; rewriting the remote needs Force Push.
+  // So does a rebase that may have changed the commits' text.
+  if (
+    (remoteStep === 'force_push' && !allowForcePush) ||
+    (remoteStep === 'blocked' && snapshot.upstreamStatus?.orcaRebasedUpstream)
+  ) {
+    setCreatePrIntentNotice({
+      tone: 'destructive',
+      message:
+        resolveBlockedCreateReviewNoticeMessage(eligibility, undefined, snapshot.upstreamStatus) ??
+        needsSyncMessage()
+    })
+    return null
+  }
   if (remoteStep === 'blocked' || remoteStep === 'none') {
     setCreatePrIntentNotice({
       tone: 'muted',
@@ -157,16 +171,6 @@ function chooseRemoteStep(
               'auto.components.right.sidebar.SourceControl.createPrIntentBranchNotReady',
               'Branch is not ready to create a review yet.'
             )
-    })
-    return null
-  }
-  // The branch was rewritten after a click that offered a plain push; rewriting the remote needs Force Push.
-  if (remoteStep === 'force_push' && !allowForcePush) {
-    setCreatePrIntentNotice({
-      tone: 'destructive',
-      message:
-        resolveBlockedCreateReviewNoticeMessage(eligibility, undefined, snapshot.upstreamStatus) ??
-        needsSyncMessage()
     })
     return null
   }

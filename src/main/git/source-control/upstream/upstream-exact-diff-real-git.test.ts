@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { gitPullRebaseFromBase } from '../../remotes/remote-rebase'
 import { getUpstreamStatus, invalidateGitUpstreamStatusReads } from './upstream'
 
 let root = ''
@@ -144,5 +145,59 @@ describe('getUpstreamStatus exact twin-diff proof', () => {
     git(work, ['add', 'crlf.txt'])
     git(work, ['commit', '-q', '--amend', '--no-edit'])
     expect((await getUpstreamStatus(work)).behindCommitsArePatchEquivalent).toBe(false)
+  })
+})
+
+describe('getUpstreamStatus after a rebase from Orca', () => {
+  /** topic is pushed, then rebased over a conflicting main; the conflict is finished with plain Git. */
+  async function rebaseOverConflict(other: string): Promise<void> {
+    await commitFile(work, 'file.txt', 'mine\n', 'my edit')
+    git(work, ['push', '-q', 'origin', 'topic'])
+    git(other, [
+      'checkout',
+      '-q',
+      '-b',
+      'main',
+      git(other, ['rev-list', '--max-parents=0', 'HEAD'])
+    ])
+    await commitFile(other, 'file.txt', 'main\n', 'main edit')
+    git(other, ['push', '-q', 'origin', 'main'])
+    await expect(gitPullRebaseFromBase(work, 'origin/main')).rejects.toThrow()
+    await writeFile(join(work, 'file.txt'), 'main and mine\n')
+    git(work, ['add', 'file.txt'])
+    git(work, ['-c', 'core.editor=true', 'rebase', '--continue'])
+  }
+
+  it('reports only old copies upstream until someone else pushes', async () => {
+    const other = cloneTopic()
+    await rebaseOverConflict(other)
+    expect(await getUpstreamStatus(work)).toMatchObject({
+      behindCommitsArePatchEquivalent: true,
+      orcaRebasedUpstream: true
+    })
+
+    git(other, ['checkout', '-q', 'topic'])
+    git(other, ['pull', '-q', '--ff-only'])
+    await commitFile(other, 'team.txt', 'teammate\n')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    git(work, ['fetch', '-q'])
+    const pushed = await getUpstreamStatus(work)
+    expect(pushed.behindCommitsArePatchEquivalent).toBe(false)
+    expect(pushed.orcaRebasedUpstream).toBeUndefined()
+  })
+
+  it("stops reporting old copies once a teammate's commit is dropped here", async () => {
+    const other = cloneTopic()
+    await commitFile(other, 'team.txt', 'teammate\n')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    git(work, ['pull', '-q', '--ff-only'])
+    await rebaseOverConflict(other)
+    expect((await getUpstreamStatus(work)).orcaRebasedUpstream).toBe(true)
+
+    git(work, ['reset', '-q', '--hard', 'origin/main'])
+    await commitFile(work, 'later.txt', 'later\n')
+    const dropped = await getUpstreamStatus(work)
+    expect(dropped.behindCommitsArePatchEquivalent).toBe(false)
+    expect(dropped.orcaRebasedUpstream).toBeUndefined()
   })
 })

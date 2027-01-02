@@ -19,7 +19,11 @@ import {
   AUTOSTASH_REAPPLY_CONFLICT,
   detectConflictOperation
 } from '../source-control/mutations/git-conflict-operation'
-import { recordOrcaRebaseProvenance } from '../source-control/mutations/orca-rebase-provenance'
+import {
+  recordOrcaRebasedUpstream,
+  recordOrcaRebaseProvenance
+} from '../source-control/mutations/orca-rebase-provenance'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
 import {
   readRebaseRunFiles,
   readRebaseRunIdentity,
@@ -113,6 +117,12 @@ async function gitPullRebaseFromBaseUnlocked(
         forkPoint !== null && (await isAncestor(forkPoint, rebaseRef, operationOptions))
       // Pull hiding is only safe when the upstream tip is already in the branch being rebased.
       integratedUpstreamOid = hasHead ? await readIntegratedUpstreamOid(operationOptions) : null
+      const branch = integratedUpstreamOid
+        ? await getGitCurrentBranchName((args) => gitExecFileAsync(args, operationOptions))
+        : null
+      if (integratedUpstreamOid && branch) {
+        recordOrcaRebasedUpstream(worktreePath, { branch, upstreamOid: integratedUpstreamOid })
+      }
       ownRun = integratedUpstreamOid ? await readOwnRunIdentity(rebaseRef, operationOptions) : null
       rebaseDirAbsentBeforeSpawn = (await readRebaseRunIdentity(worktreePath, options)) === null
       const integrationOptions = { ...operationOptions, env: reflogActionEnv(reflogAction) }

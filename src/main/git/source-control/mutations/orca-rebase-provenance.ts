@@ -32,3 +32,22 @@ export function takeOrcaRebaseProvenance(
   }
   return provenance.integratedUpstreamOid
 }
+
+// Each worktree's last Orca rebase: the remote tip its branch already contained. While that is still the tip,
+// the remote holds only old copies, whoever finished the rebase and however its conflicts were resolved.
+const rebasedUpstreamByWorktree = new Map<string, { branch: string; upstreamOid: string }>()
+
+export function recordOrcaRebasedUpstream(
+  worktreePath: string,
+  rebased: { branch: string; upstreamOid: string }
+): void {
+  rebasedUpstreamByWorktree.set(worktreePath, rebased)
+}
+
+export function orcaRebasedBranch(
+  worktreePath: string,
+  upstreamOid: string | undefined
+): string | null {
+  const rebased = rebasedUpstreamByWorktree.get(worktreePath)
+  return rebased && rebased.upstreamOid === upstreamOid ? rebased.branch : null
+}

@@ -14,7 +14,13 @@ import type {
 import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { isNoUpstreamError, normalizeGitErrorMessage } from '#shared/git/remotes/git-remote-error'
-import { getEffectiveGitUpstreamStatus } from '#shared/git/remotes/git-effective-upstream'
+import {
+  getEffectiveGitUpstreamStatus,
+  pushDestinationIsUpstream
+} from '#shared/git/remotes/git-effective-upstream'
+import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
+import { orcaRebasedBranch } from '../mutations/orca-rebase-provenance'
+import { getGitConfigValue } from '#shared/git/remotes/git-configured-branch-target'
 import { getPublishTargetStatus } from '#shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
@@ -159,6 +165,73 @@ export function readPushTargetStatusForGitStatus(
   )
 }
 
+/**
+ * Orca's rebase started with the remote's tip in this branch, so while that is still the tip the remote
+ * only holds what was rewritten here, even where the text changed and no comparison can tell.
+ */
+async function withOrcaRebase(
+  runGit: GitCommandRunner,
+  worktreePath: string,
+  pushTarget: GitPushTarget | undefined,
+  status: GitUpstreamStatus
+): Promise<GitUpstreamStatus> {
+  const { headOid, upstreamName, upstreamOid, behindCommitsArePatchEquivalent: sameText } = status
+  const branch = upstreamOid && orcaRebasedBranch(worktreePath, upstreamOid)
+  if (!branch || !headOid || !upstreamName || sameText === true) {
+    return status
+  }
+  const applies =
+    (await getGitCurrentBranchName(runGit)) === branch &&
+    (pushTarget !== undefined || (await pushDestinationIsUpstream(runGit, branch, upstreamName))) &&
+    (await keepsOthersCommits(runGit, headOid, upstreamOid))
+  return applies
+    ? {
+        ...status,
+        // Left unknown after a fast read, so an exact one still follows.
+        ...(sameText === undefined ? {} : { behindCommitsArePatchEquivalent: true }),
+        orcaRebasedUpstream: true
+      }
+    : status
+}
+
+/** A reset or a skipped commit can drop a teammate's work after the rebase; the remote then holds its only copy. */
+async function keepsOthersCommits(
+  runGit: GitCommandRunner,
+  headOid: string,
+  upstreamOid: string
+): Promise<boolean> {
+  // A rebase and an amend both keep the author, the author date and the subject.
+  const readCommits = async (range: string): Promise<string[]> =>
+    (
+      await runGit([
+        'log',
+        '--no-merges',
+        '--no-show-signature',
+        '--format=%ae%x00%at %s',
+        range,
+        '--'
+      ])
+    ).stdout
+      .split('\n')
+      .filter(Boolean)
+  try {
+    const ownEmail = await getGitConfigValue(runGit, 'user.email')
+    const others = (await readCommits(`${headOid}..${upstreamOid}`)).filter(
+      (commit) => commit.split('\0')[0] !== ownEmail
+    )
+    if (others.length === 0) {
+      return true
+    }
+    const kept = await readCommits(`${upstreamOid}..${headOid}`)
+    return others.every((commit) => {
+      const at = kept.indexOf(commit)
+      return at !== -1 && kept.splice(at, 1).length === 1
+    })
+  } catch {
+    return false
+  }
+}
+
 async function readUpstreamStatus(
   worktreePath: string,
   pushTarget?: GitPushTarget,
@@ -170,16 +243,18 @@ async function readUpstreamStatus(
     // A branch's former name is its own upstream, whose status also says whether that still holds.
     if (pushTarget && !pushTarget.formerBranchTip) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      return await getPublishTargetStatus(runGit, target, (upstreamName) =>
+      const status = await getPublishTargetStatus(runGit, target, (upstreamName) =>
         probeDivergedUpstream(worktreePath, upstreamName, options)
       )
+      return await withOrcaRebase(runGit, worktreePath, target, status)
     }
-    return await getEffectiveGitUpstreamStatus(
+    const status = await getEffectiveGitUpstreamStatus(
       runGit,
       (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options),
       (git, branchName, upstream) =>
         readFormerBranchTip(git, worktreePath, branchName, upstream, options)
     )
+    return await withOrcaRebase(runGit, worktreePath, undefined, status)
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
     if (isNoUpstreamError(error)) {

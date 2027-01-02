@@ -222,7 +222,9 @@ export function buildHostedReviewDropdownItems(
     !upstreamLoading &&
     supportsHostedReviewCreation(hostedReviewCreation?.provider) &&
     (hostedReviewCreation.blockedReason === 'needs_push' ||
-      (hostedReviewCreation.blockedReason === 'needs_sync' && shouldForcePushWithLease))
+      (hostedReviewCreation.blockedReason === 'needs_sync' &&
+        shouldForcePushWithLease &&
+        !ctx.upstreamStatus?.orcaRebasedUpstream))
   const pushCreatePR: DropdownItem = {
     kind: 'push_create_pr',
     label: shouldForcePushWithLease
