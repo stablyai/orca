@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { MobileDictationAwayTarget } from './mobile-dictation-away-insert'
@@ -110,12 +111,14 @@ export const MobileDictationClearanceContext = createContext<
   ((id: symbol, height: number) => void) | null
 >(null)
 
-// A bottom bar's covered height, cleared when it unmounts; a hidden screen's bar lays out at zero.
+// A bottom bar's covered height, cleared when its screen is hidden or unmounts.
 export function useMobileDictationClearance(height: number): void {
   const setClearance = useContext(MobileDictationClearanceContext)
+  const shown = useRouteShown()
+  const reported = shown ? height : 0
   const [id] = useState(() => Symbol('dictation-clearance'))
   useEffect(() => {
-    setClearance?.(id, height)
-  }, [height, id, setClearance])
+    setClearance?.(id, reported)
+  }, [reported, id, setClearance])
   useEffect(() => () => setClearance?.(id, 0), [id, setClearance])
 }

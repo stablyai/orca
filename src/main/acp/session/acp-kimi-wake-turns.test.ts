@@ -2,6 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { KIMI_LAUNCH_SPEC } from '../../kimi/kimi-acp-launch-spec'
+import type * as AwakeClockModule from '../../power/awake-clock'
+import type { AwakeClock } from '../../power/awake-clock'
+import {
+  publishSystemResume,
+  publishSystemSuspend,
+  subscribeSystemPowerLifecycle
+} from '../../power/system-power-lifecycle'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { tick } from '../process/testing/acp-scripted-agent.test-support'
 import { interruptAcpTurn } from '../turns/acp-structured-stop'
@@ -10,6 +17,29 @@ import {
   acquireScriptedAcpRun,
   removeScriptedAcpRunFolders
 } from './testing/acp-scripted-run.test-fixture'
+
+let activeAwakeClock: AwakeClock | null = null
+let unsubscribePower: (() => void) | null = null
+
+vi.mock('../../power/awake-clock', async (importOriginal) => {
+  const actual = await importOriginal<typeof AwakeClockModule>()
+  const getSystemAwakeClock = (): AwakeClock => {
+    if (!activeAwakeClock) {
+      const clock = actual.createAwakeClock()
+      activeAwakeClock = clock
+      unsubscribePower = subscribeSystemPowerLifecycle({
+        onSuspend: () => clock.suspend(),
+        onResume: () => clock.resume()
+      })
+    }
+    return activeAwakeClock
+  }
+  return {
+    ...actual,
+    getSystemAwakeClock,
+    awakeNow: () => getSystemAwakeClock().now()
+  }
+})
 
 const TextStep = z.object({
   resolution: z.object({
@@ -27,6 +57,9 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
+  unsubscribePower?.()
+  unsubscribePower = null
+  activeAwakeClock = null
   vi.useRealTimers()
   await removeScriptedAcpRunFolders()
 })
@@ -167,6 +200,69 @@ it('keeps the late failure of a DSH call still running when its self-started tur
           { type: 'text', text: 'late error' },
           { type: 'background-task', taskId: 'call-1', state: 'blocked', error: 'late error' }
         ]
+      }
+    }
+  })
+})
+
+it('does not extend the quiet timer when the host wall clock steps forward while awake', async () => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    now: 1_000_000
+  })
+  const { lane, say } = await wakeRun()
+  await say('Done.')
+  expect(lane.openTurnId).not.toBeNull()
+
+  vi.advanceTimersByTime(10_000)
+  vi.setSystemTime(Date.now() + 5_000)
+  vi.advanceTimersByTime(10_000)
+
+  expect(lane.openTurnId).toBeNull()
+})
+
+it('excludes host sleep from an unprompted Kimi turn duration closed by usage_update after wake', async () => {
+  vi.useFakeTimers({
+    toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+    now: 1_000_000
+  })
+  const { lane, say, usage, steps } = await wakeRun()
+  await say('Done.')
+  vi.advanceTimersByTime(3_000)
+  await say('!')
+  vi.advanceTimersByTime(19_000)
+
+  publishSystemSuspend()
+  try {
+    vi.setSystemTime(Date.now() + 3_600_000)
+  } finally {
+    publishSystemResume()
+  }
+
+  // Quiet expiry right after wake detects the sleep and keeps the pre-sleep turn open.
+  vi.advanceTimersByTime(1_000)
+  expect(lane.openTurnId).not.toBeNull()
+
+  // Kimi closes the kept-open turn on its live usage update 2s later.
+  vi.advanceTimersByTime(2_000)
+  await usage()
+  expect(lane.openTurnId).toBeNull()
+
+  const endedTurn = steps.findLast(
+    (step) =>
+      'resolution' in step &&
+      step.resolution.kind === 'timeline-settlement' &&
+      step.resolution.ending !== undefined
+  )
+  expect(endedTurn).toMatchObject({
+    resolution: {
+      kind: 'timeline-settlement',
+      ending: {
+        end: {
+          state: 'completed',
+          outcome: 'success',
+          durationMs: 25_000
+        }
       }
     }
   })

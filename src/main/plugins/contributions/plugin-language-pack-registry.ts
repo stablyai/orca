@@ -1,3 +1,12 @@
+import { createHash } from 'node:crypto'
+import { resolve } from 'node:path'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
+import { PLUGIN_MANIFEST_FILENAME } from '#shared/plugins/manifest/plugin-manifest'
+import type { PluginLockEntry } from '#shared/plugins/installation/plugin-install-lockfile'
+import {
+  isOfficialMarketplaceGitSource,
+  isOfficialOrganizationGitSource
+} from '#shared/plugins/catalog/plugin-marketplace'
 import { readFile } from 'node:fs/promises'
 import { setImmediate as yieldToEvents } from 'node:timers/promises'
 import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
@@ -5,10 +14,17 @@ import type { EnglishSourceLookup } from '#shared/plugins/languages/plugin-trans
 import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { isCatalogObject } from '#shared/i18n/i18n-catalog-object'
 import { PLUGIN_LANGUAGE_PACK_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
-import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
+import {
+  resolveContainedPluginArtifact,
+  readBoundedFileBytes
+} from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import {
+  isInvalidDiscoveredPlugin,
+  type DiscoveredPlugin,
+  type ValidDiscoveredPlugin
+} from '../discovery/plugin-discovery'
 import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type LanguagePackContribution = PluginManifest['contributes']['languagePacks'][number]
@@ -43,7 +59,12 @@ function assertValidEnglishCatalogTree(root: unknown): asserts root is Record<st
   }
 }
 
+declare const __ORCA_ORCAD_STANDALONE__: boolean | undefined
+
 async function buildEnglishSource(): Promise<EnglishSource> {
+  if (typeof __ORCA_ORCAD_STANDALONE__ === 'boolean' && __ORCA_ORCAD_STANDALONE__) {
+    throw new Error('Standalone orcad does not ship the English catalog')
+  }
   // Why ?asset: main builds subset plain locale imports, so coverage and policy need the shipped full file.
   const [{ default: englishCatalogPath }, { translatableCatalogPaths }, { englishSourceLookup }] =
     await Promise.all([
@@ -75,17 +96,49 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
   private outerOwned = false
   private source: EnglishSource | null = null
 
-  constructor(contentVerifier: PluginContentVerifier) {
+  private readonly provenance = new Map<ValidDiscoveredPlugin, Promise<PluginLockEntry | null>>()
+
+  constructor(
+    contentVerifier: PluginContentVerifier,
+    private readonly currentProvenance?: (key: string) => Promise<PluginLockEntry | null>
+  ) {
     super({
       contentVerifier,
       contributions: (plugin) => plugin.manifest.contributes.languagePacks,
-      load: async (plugin, contribution) => {
+      load: async (plugin, contribution, evidence) => {
         const english = this.source
-        const text = await readContainedPluginArtifactText(
+        const artifact = await resolveContainedPluginArtifact(
           plugin.rootDir,
           contribution.path,
           PLUGIN_LANGUAGE_PACK_MAX_BYTES
         )
+        const bytes = await readBoundedFileBytes(artifact, PLUGIN_LANGUAGE_PACK_MAX_BYTES)
+        const text = withoutByteOrderMark(bytes.toString('utf8'))
+        const path = contribution.path.replaceAll('\\', '/')
+        let official = false
+        if (
+          !plugin.isDev &&
+          plugin.contentHash !== null &&
+          evidence &&
+          plugin.manifestDigest &&
+          evidence.get(PLUGIN_MANIFEST_FILENAME) === plugin.manifestDigest &&
+          evidence.has(path) &&
+          artifact === resolve(plugin.rootDir, ...path.split('/'))
+        ) {
+          const entry = await this.provenance.get(plugin)
+          const trusted =
+            entry?.source.kind === 'bundled' ||
+            (entry?.source.kind === 'marketplace' &&
+              isOfficialMarketplaceGitSource(entry.source.marketplace.url) &&
+              isOfficialOrganizationGitSource(entry.source.plugin.url))
+          official = Boolean(
+            trusted &&
+            entry?.pluginKey === plugin.pluginKey &&
+            entry.contentHash === plugin.contentHash &&
+            entry.version === plugin.manifest.version &&
+            evidence.get(path) === createHash('sha256').update(bytes).digest('hex')
+          )
+        }
         const [
           { parsePluginLanguagePackArtifact, pluginLanguageResourceId },
           { pluginLanguagePackCoverage }
@@ -108,6 +161,7 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
           pluginKey: plugin.pluginKey,
           locale: contribution.locale,
           ...(contribution.displayName ? { displayName: contribution.displayName } : {}),
+          ...(official ? { official: true } : {}),
           catalog: parsed.catalog,
           coverage: pluginLanguagePackCoverage(parsed.catalog, english.translatablePaths)
         }
@@ -147,8 +201,24 @@ export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
       } else {
         this.source = null
       }
+      for (const plugin of discovered) {
+        if (
+          !isInvalidDiscoveredPlugin(plugin) &&
+          isApproved(plugin) &&
+          !plugin.isDev &&
+          plugin.contentHash !== null &&
+          plugin.manifest.contributes.languagePacks.length > 0
+        ) {
+          this.provenance.set(
+            plugin,
+            this.currentProvenance?.(plugin.pluginKey).catch(() => null) ?? Promise.resolve(null)
+          )
+        }
+      }
       await super.reconcile(discovered, isApproved)
     } finally {
+      await Promise.all(this.provenance.values())
+      this.provenance.clear()
       this.source = null
       if (!this.outerOwned) {
         this.outcome = null

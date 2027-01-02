@@ -1,4 +1,5 @@
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { PANE_OWNER_SILENT_DAEMON_ERROR } from '#shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TerminalErrorToast } from './TerminalErrorToast'
 
@@ -24,6 +25,22 @@ export const recovery = defineFixture({
         paneOnClient={false}
         onDismiss={() => {}}
         onRetry={async () => true}
+        onOpenNewTerminal={() => {}}
+      />
+    </div>
+  )
+})
+
+export const silentService = defineFixture({
+  width: 420,
+  render: () => (
+    <div className="relative h-96 bg-background">
+      <TerminalErrorToast
+        error={PANE_OWNER_SILENT_DAEMON_ERROR}
+        paneOnClient={false}
+        onDismiss={() => {}}
+        onRestartDaemon={() => {}}
+        onRetry={async () => 'held'}
         onOpenNewTerminal={() => {}}
       />
     </div>

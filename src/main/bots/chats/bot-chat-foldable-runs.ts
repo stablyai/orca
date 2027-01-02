@@ -10,9 +10,8 @@ import type { BotChatBaseBuild, BotChatInputs } from '../chat-tree/bot-chat-tree
 async function readRunOnlyChats(
   sessionIds: readonly string[]
 ): Promise<Map<string, JournalRunOnlyChat>> {
-  const readers = getStructuredAgentSessionHost()?.deps.journalDatabase.readers
-  const result = await readers?.database({ kind: 'run-only-chats', sessionIds })
-  return new Map(result?.kind === 'run-only-chats' ? result.chats : [])
+  const journalDatabase = getStructuredAgentSessionHost()?.deps.journalDatabase
+  return (await journalDatabase?.readRunOnlyChats(sessionIds)) ?? new Map()
 }
 
 /** Marks the runs known to have ended well in a chat only they wrote in; an unknown one stays unmarked.

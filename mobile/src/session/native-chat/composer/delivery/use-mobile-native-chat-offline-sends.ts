@@ -28,6 +28,8 @@ import {
   useMobileNativeChatOfflineSends,
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
+import { catchUpSharedDraftRow } from '../../../../drafts/durable-draft-rows'
+import { mobileNativeChatDraftRowKey } from '../drafts/mobile-native-chat-draft-port'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
 import { readMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 
@@ -129,8 +131,19 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   useEffect(() => {
     const head = sends[0]
-    if (ready && scope && head && !head.paused && !head.sending && !head.editKey) {
+    if (!ready || !scope || !head || head.paused || head.sending || head.editKey) {
+      return
+    }
+    // Another page can hold the same queue; one covering this one may be sending it.
+    let current = true
+    const caughtUp = catchUpSharedDraftRow(mobileNativeChatDraftRowKey(scope), () => current)
+    if (!caughtUp) {
       void dispatch(scope, head.id)
+      return
+    }
+    void caughtUp.then(() => (current ? dispatch(scope, head.id) : undefined))
+    return () => {
+      current = false
     }
   }, [dispatch, drained, ready, scope, sends])
 

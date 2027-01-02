@@ -16,8 +16,13 @@ type DocumentChanges = {
   touched: DocumentRange[]
 }
 
+/** Where a place of the old document is now. Side 1 puts it behind text that was added right there, -1 before. */
+type FollowText = (position: number, side?: -1 | 1) => number
+
 /** Neighbouring siblings that all match one by one, or none does. */
 type SiblingRun = { isMatch: boolean; old: readonly PmNode[]; next: readonly PmNode[] }
+
+const FOLLOW_TEXT_META = 'richMarkdownFollowText'
 
 // Past this many, everything from the first to the last changed sibling counts as one range.
 const MAX_CHANGED_SIBLINGS = 100
@@ -28,10 +33,7 @@ const MAX_STEPS = 100
  * Loads `markdown` by replacing only what differs, so undo steps and nodes elsewhere survive.
  * Returns where a position in the old document is in the new one.
  */
-export function replaceChangedRichMarkdown(
-  editor: Editor,
-  markdown: string
-): (position: number) => number {
+export function replaceChangedRichMarkdown(editor: Editor, markdown: string): FollowText {
   const { state } = editor.view
   const { doc } = state
   const loaded = loadedDocument(editor, state, markdown)
@@ -50,14 +52,44 @@ export function replaceChangedRichMarkdown(
     isTooMany || wouldUndoTwice(state, changes)
       ? replaceDocument(state, loaded)
       : (changesTransaction(state, target, changes) ?? replaceDocument(state, loaded))
+  const followText: FollowText = (position, side = -1) =>
+    positionAfterChanges(position, side, changes)
   // Exclude other views’ edits/reloads from this view’s undo so it cannot revert or resurrect their text.
   editor.view.dispatch(
     transaction
       .setMeta('addToHistory', false)
       .setMeta('preventUpdate', true)
       .setMeta('preventAutolink', true)
+      .setMeta(FOLLOW_TEXT_META, followText)
   )
-  return (position) => positionAfterChanges(position, changes)
+  return followText
+}
+
+/** Where a place is after `transactions`; a reload can replace the whole document, and knows where its text went. */
+export function positionAfterTransactions(
+  transactions: readonly Transaction[],
+  position: number,
+  side: -1 | 1
+): number {
+  return transactions.reduce((place, transaction) => {
+    const followText: FollowText | undefined = transaction.getMeta(FOLLOW_TEXT_META)
+    return followText ? followText(place, side) : transaction.mapping.map(place, side)
+  }, position)
+}
+
+/** Where a passage is after `transactions`, or null when its words are gone or others. */
+export function passageAfterTransactions(
+  transactions: readonly [Transaction, ...Transaction[]],
+  { from, to }: DocumentRange
+): DocumentRange | null {
+  // A caret stays before text added there, as the editor's own does.
+  const start = positionAfterTransactions(transactions, from, from < to ? 1 : -1)
+  const end = Math.max(start, positionAfterTransactions(transactions, to, -1))
+  const words = transactions[0].before.textBetween(from, to, '\n', '\ufffc')
+  const { doc } = transactions.at(-1) ?? transactions[0]
+  // A full reload leaves the editor's own last line out and adds it again, so a place in it is counted twice.
+  const isSame = end <= doc.content.size && doc.textBetween(start, end, '\n', '\ufffc') === words
+  return isSame ? { from: start, to: end } : null
 }
 
 /** The document that `setContent` makes of `markdown`, with lists repaired as on the first load. */
@@ -93,10 +125,10 @@ function changesTransaction(
   return tr.doc.eq(target) ? tr : null
 }
 
-function positionAfterChanges(position: number, { ranges }: DocumentChanges): number {
+function positionAfterChanges(position: number, side: -1 | 1, { ranges }: DocumentChanges): number {
   let shift = 0
   for (const { from, to, slice } of ranges) {
-    if (position <= from) {
+    if (position < from || (position === from && side < 0)) {
       break
     }
     if (position < to) {

@@ -35,7 +35,7 @@ import { ptySizes } from '../../../pty/delivery/visibility-state'
 import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
-} from '../delivery/attached-pty-size'
+} from '../../../pty/delivery/attached-pty-size'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,

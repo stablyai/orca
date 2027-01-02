@@ -9,7 +9,10 @@ import {
   nativeChatAgentRowWords,
   nativeChatNothingToReportLabel
 } from './native-chat-message-row-words'
-import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
+import {
+  isNativeChatAgentProse,
+  isNativeChatNarration
+} from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { MessageRowProps } from './NativeChatMessageRow'
@@ -57,7 +60,7 @@ export function NativeChatAssistantMessageRow({
   const {
     message,
     activeTurnIsWorking,
-    trailingRun,
+    trailingProse,
     continuesTurn = false,
     endsResponse,
     latestResponse = true,
@@ -68,9 +71,10 @@ export function NativeChatAssistantMessageRow({
   const toolRun = toolRunProps(props, content, run)
   const isSystem = message.role === 'system'
   const isNarration = isNativeChatNarration(message)
+  const isAgentProse = isNativeChatAgentProse(message)
   // The same words slot construction chooses the turn's action holder by; Copy needs them.
   const words = nativeChatAgentRowWords(message, t)
-  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingRun)
+  const streaming = messageIsStreaming(message, activeTurnIsWorking, trailingProse)
   const inBotChat = useNativeChatBotAnswers()
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   const quiet =
@@ -105,9 +109,7 @@ export function NativeChatAssistantMessageRow({
       ref={rowRef}
       // The context menu offers Copy message only where the row's controls offer Copy.
       data-native-chat-message-id={showControls && words.length > 0 ? message.id : undefined}
-      data-native-chat-message-author={
-        message.role === 'assistant' || isNarration ? 'agent' : undefined
-      }
+      data-native-chat-message-author={isAgentProse ? 'agent' : undefined}
       data-native-chat-message-tone={isSystem ? 'faint' : undefined}
       className={cn(
         'group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground',
@@ -132,7 +134,7 @@ export function NativeChatAssistantMessageRow({
           renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
+          visualMessageId={isAgentProse ? message.id : undefined}
           // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
           streaming={streaming}
         />

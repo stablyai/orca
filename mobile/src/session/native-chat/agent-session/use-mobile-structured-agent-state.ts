@@ -12,7 +12,6 @@ import { structuredAgentSessionHolderId } from '../../../../../src/shared/agent-
 import { startStructuredAgentSessionLiveRead } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-live-read'
 import { isFinalAgentSessionReadRefusal } from '../../../../../src/shared/agent-session/failures/structured-agent-session-read-refusal'
 import {
-  EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
   type StructuredAgentSessionAction,
   type StructuredAgentSessionState
@@ -45,15 +44,20 @@ import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import { takeNamedChatPage } from './named-chat-read'
 import { useStreamedTextPace } from './use-streamed-text-pace'
 import {
-  reduceStructuredChatState,
+  createMobileStructuredSessionStates,
+  useMobileStructuredSessionState,
+  type MobileStructuredSessionStates
+} from './mobile-structured-session-states'
+import {
   noteChatTranscript,
-  storedStructuredSessionState,
   storedStructuredCopy,
   unconfirmedStructuredStateSavedAt
 } from '../transcript/persistence/mobile-native-chat-transcript-writer'
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
-const MAX_RETAINED_SESSION_STATES = 32
+// One array, so a render never reads as a new queue.
+const EMPTY_QUEUE: AgentSessionQueuedMessage[] = []
+const holdsNothing = (): boolean => false
 
 export function useMobileStructuredAgentState(
   args: {
@@ -65,8 +69,13 @@ export function useMobileStructuredAgentState(
     // Reacquire holds after transport loss while keeping the transcript visible through the outage.
     connected: boolean
   },
-  showsPromptSuggestions = false
+  showsPromptSuggestions = false,
+  /** Whether `state` may fall behind a reply that only grows; `states` and `stateRef` never do. */
+  mayHold: () => boolean = holdsNothing
 ): {
+  states: MobileStructuredSessionStates
+  /** The newest streamed words are on screen, drawn outside this hook's render. */
+  streamedTextDrawn: () => void
   state: StructuredAgentSessionState
   stateRef: { readonly current: StructuredAgentSessionState }
   /** Null until the host publishes a queue (older hosts never do). */
@@ -86,22 +95,25 @@ export function useMobileStructuredAgentState(
   useLayoutEffect(() => {
     commandsChanged.current = args.onCommandsChanged
   }, [args.onCommandsChanged])
-  // Bound synchronous per-session retention so offline tab switches cannot grow memory indefinitely.
-  const [sessionStates, setSessionStates] = useState<Map<string, StructuredAgentSessionState>>(
-    () => new Map()
-  )
-  const retained = enabled && sessionKey ? sessionStates.get(sessionKey) : undefined
-  const stored =
-    enabled && sessionKey && !retained ? storedStructuredSessionState(sessionKey) : null
-  const state = retained ?? stored ?? EMPTY_STRUCTURED_AGENT_SESSION
+  const [states] = useState(createMobileStructuredSessionStates)
+  const shownKey = enabled ? sessionKey : null
+  const { state, retained } = useMobileStructuredSessionState(states, shownKey, mayHold)
   // The phone's copy is written when a turn settles, on hidden and when the chat closes; never per frame.
-  const liveRead = enabled && sessionKey !== null && state.status === 'ready'
+  const liveRead = shownKey !== null && state.status === 'ready'
   useEffect(() => {
-    if (liveRead && sessionKey) {
-      const isLive = () => client?.getState() === 'connected'
-      noteChatTranscript(sessionKey, state, isLive, (at) => storedStructuredCopy(state, at))
+    if (!liveRead || !shownKey) {
+      return
     }
-  }, [client, liveRead, sessionKey, state])
+    const isLive = () => client?.getState() === 'connected'
+    const note = (): void => {
+      const live = states.read(shownKey)
+      if (live.status === 'ready') {
+        noteChatTranscript(shownKey, live, isLive, (at) => storedStructuredCopy(live, at))
+      }
+    }
+    note()
+    return states.subscribe(note)
+  }, [client, liveRead, shownKey, states])
   const readingStore = useStoredChatTranscript({
     identity: enabled && sessionId ? sessionKey : null,
     read: !retained,
@@ -110,9 +122,14 @@ export function useMobileStructuredAgentState(
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
   const textPace = useStreamedTextPace(state)
   const stateRef = useRef(state)
+  // Ahead of `state` while a reply streams, so a resume or a send starts from the newest row.
   useLayoutEffect(() => {
-    stateRef.current = state
-  }, [state])
+    const follow = (): void => {
+      stateRef.current = states.read(shownKey)
+    }
+    follow()
+    return states.subscribe(follow)
+  }, [shownKey, state, states])
 
   const [retries, setRetries] = useState(0)
   const apply = useCallback(
@@ -121,29 +138,9 @@ export function useMobileStructuredAgentState(
         return
       }
       textPace.applied(action.type === 'event')
-      setSessionStates((current) => {
-        const previous =
-          current.get(sessionKey) ??
-          storedStructuredSessionState(sessionKey) ??
-          EMPTY_STRUCTURED_AGENT_SESSION
-        const next = reduceStructuredChatState(previous, action, Date.now())
-        if (next === previous) {
-          return current
-        }
-        const updated = new Map(current)
-        updated.delete(sessionKey)
-        updated.set(sessionKey, next)
-        while (updated.size > MAX_RETAINED_SESSION_STATES) {
-          const oldest = updated.keys().next().value
-          if (oldest === undefined) {
-            break
-          }
-          updated.delete(oldest)
-        }
-        return updated
-      })
+      states.apply(sessionKey, action)
     },
-    [sessionKey, textPace]
+    [sessionKey, states, textPace]
   )
   useEffect(() => {
     supersede()
@@ -325,10 +322,13 @@ export function useMobileStructuredAgentState(
   useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
-  const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])
+  const queuedMessages =
+    state.queuedMessages === undefined ? null : (state.queuedMessages ?? EMPTY_QUEUE)
   const savedAt = unconfirmedStructuredStateSavedAt(state)
   return {
     state,
+    states,
+    streamedTextDrawn: textPace.committed,
     stateRef,
     queuedMessages,
     queuePause: state.queuePause ?? null,

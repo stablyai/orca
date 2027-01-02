@@ -236,7 +236,7 @@ export async function withBotRulesUpdate(
 /** Orca's Tools and Rules, under the bot's current name and connected chat apps, go first in a turn,
  *  where they outrank memory. */
 export function botOrcaRulesTurn(
-  currentBot: (botId: string) => BotRulesOwner | null,
+  currentBot: (botId: string, sessionId: string) => BotRulesOwner | null,
   copies: BotRulesCopies,
   update: (sessionId: string, fields: { orcaRules: BotTurnRules }) => void,
   /** Remembers that a send carried the rules, so one withdrawn before it ran can be taken back. */
@@ -254,7 +254,7 @@ export function botOrcaRulesTurn(
       resolvedBotTurnRules(
         entry.orcaRules,
         entry.botId,
-        currentBot(entry.botId),
+        currentBot(entry.botId, sessionId),
         currentBotChatApps
       ),
       held,

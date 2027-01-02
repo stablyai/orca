@@ -11,18 +11,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { getRelativePathInsideRoot } from '@/lib/path'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { splitUntitledFileName } from './untitled-file-rename-path'
+import { untitledFileSaveTarget } from './untitled-file-save-target'
 
 type UntitledFileRenameDialogProps = {
   open: boolean
   currentName: string
   worktreePath: string
   externalError?: string | null
+  onClearExternalError?: () => void
   disableBrowse?: boolean
   onClose: () => void
   onConfirm: (newRelativePath: string) => void
@@ -33,6 +33,7 @@ export function UntitledFileRenameDialog({
   currentName,
   worktreePath,
   externalError,
+  onClearExternalError,
   disableBrowse = false,
   onClose,
   onConfirm
@@ -49,6 +50,10 @@ export function UntitledFileRenameDialog({
   const mountedRef = useMountedRef()
 
   const displayError = externalError ?? error
+  const clearError = useCallback(() => {
+    setError(null)
+    onClearExternalError?.()
+  }, [onClearExternalError])
   const browseLabel = disableBrowse
     ? t(
         'auto.components.editor.UntitledFileRenameDialog.5e7f0d8a80',
@@ -104,60 +109,16 @@ export function UntitledFileRenameDialog({
       return
     }
     setDir(picked)
-    setError(null)
-  }, [dir, mountedRef, worktreePath])
+    clearError()
+  }, [clearError, dir, mountedRef, worktreePath])
 
   const handleSubmit = useCallback(() => {
-    const typedName = name.trim()
-    // A retyped extension in any case (`Notes.MD`) is the same extension, not part of the name.
-    const stem =
-      extension && typedName.slice(-extension.length).toLowerCase() === extension.toLowerCase()
-        ? typedName.slice(0, -extension.length)
-        : typedName
-    if (!stem) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.nameEmpty',
-          'Name cannot be empty'
-        )
-      )
+    const target = untitledFileSaveTarget({ name, extension, dir, worktreePath })
+    if (target.error !== undefined) {
+      setError(target.error)
       return
     }
-    if (/[/\\]/.test(stem)) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.nameHasSeparators',
-          'Name cannot contain path separators'
-        )
-      )
-      return
-    }
-
-    const trimmedDir = dir.trim().replace(/[\\/]+$/, '')
-    if (!trimmedDir) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.folderEmpty',
-          'Folder path cannot be empty'
-        )
-      )
-      return
-    }
-
-    const relDir = getRelativePathInsideRoot(trimmedDir, worktreePath)
-    if (relDir === null) {
-      setError(
-        translate(
-          'auto.components.editor.UntitledFileRenameDialog.folderOutsideWorkspace',
-          'Folder must be inside the current workspace'
-        )
-      )
-      return
-    }
-
-    const fileName = `${stem}${extension}`
-    const relativePath = relDir ? `${relDir}/${fileName}` : fileName
-    onConfirm(relativePath)
+    onConfirm(target.relativePath)
   }, [name, dir, extension, worktreePath, onConfirm])
 
   return (
@@ -203,7 +164,7 @@ export function UntitledFileRenameDialog({
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
@@ -236,7 +197,7 @@ export function UntitledFileRenameDialog({
                 value={dir}
                 onChange={(e) => {
                   setDir(e.target.value)
-                  setError(null)
+                  clearError()
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {

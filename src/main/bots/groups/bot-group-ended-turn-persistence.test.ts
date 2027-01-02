@@ -1,16 +1,21 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalItemBody,
-  AgentJournalRenderItem
+  AgentJournalRenderItem,
+  AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { completedGroupReplies } from './bot-group-completed-replies'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { makeBot } from '../chats/bot-finished-chat-close.test-fixture'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -97,6 +102,7 @@ function openRuntime() {
       bots: {
         notifyBotGroupsChanged: changed,
         records: {
+          departures: NO_MOVING_BOTS,
           assertEnabled: () => {},
           list: () => [{ id: 'bot-0', name: 'Scout', avatar: null, agent: 'claude' }]
         }
@@ -216,5 +222,58 @@ describe('ended group turn persistence and bounded room reads', () => {
     expect(mail?.durationMs).toBeUndefined()
     expect(mail?.outcome).toBeUndefined()
     expect(mail).toMatchObject({ reply: null, openerKeepsTurn: true })
+  })
+
+  it('quotes posts whose start failed, but not one whose turn failed after it reached the agent', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    for (const [id, text, reply] of [
+      ['answered', '@Scout plan it', 'Planned'],
+      ['first', '@Scout ship on Friday', undefined],
+      ['second', '@Scout tell the testers', undefined]
+    ] as const) {
+      groups.store.append({
+        id,
+        groupId,
+        author: { kind: 'owner' },
+        text,
+        createdAt: 1,
+        turns: [{ ...TURN, operationId: id, ...(reply ? { reply } : {}) }]
+      })
+    }
+    const refused = (
+      queuedMessageId: string,
+      kind: 'conversationOpenElsewhere' | 'providerExited',
+      handover: Partial<AgentJournalSubmission>
+    ) =>
+      journalSubmission({
+        clientMessageId: `${queuedMessageId}-attempt`,
+        queuedMessageId,
+        dispatchState: 'rejected',
+        rejection: agentSessionFailureFact(kind),
+        answeredInTurn: null,
+        handoverRecorded: true,
+        ...handover
+      })
+    const quotedNext = async (...submissions: AgentJournalSubmission[]) => {
+      journal.mockResolvedValueOnce({ snapshot: { items: [], submissions } })
+      const { contexts } = await reserveGroupTurns(
+        groups,
+        groups.store.get(groupId)!,
+        undefined,
+        [{ ...makeBot(), id: TURN.botId, name: TURN.botName }],
+        [TURN.botId],
+        () => 'next'
+      )
+      return JSON.parse(contexts.get('next')!).map(({ text }: { text: string }) => text)
+    }
+    const notStarted = refused('second', 'conversationOpenElsewhere', {})
+    expect(await quotedNext(refused('first', 'conversationOpenElsewhere', {}), notStarted)).toEqual(
+      ['@Scout ship on Friday', '@Scout tell the testers']
+    )
+    expect(
+      await quotedNext(refused('first', 'providerExited', { handedOverAt: 2 }), notStarted)
+    ).toEqual(['@Scout tell the testers'])
   })
 })

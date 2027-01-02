@@ -16,6 +16,7 @@ import {
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
+import { withTextSavedElsewhere } from './combined-diff-section-load-state'
 
 function loadedOrLoadingIndices(
   loadedIndicesRef: CombinedDiffSectionLoadRegistry['loadedIndicesRef'],
@@ -158,8 +159,22 @@ export function useCombinedDiffSectionRevalidation({
         })
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
+          const section = sectionsRef.current[index]
+          const { saved } = detail
+          const isReading = loadingIndicesRef.current.has(index)
+          const withSave = (item: DiffSection | undefined): DiffSection | null =>
+            item && saved ? withTextSavedElsewhere(item, saved, isReading) : null
+          const updated = withSave(section)
+          if (updated) {
+            if (updated !== section) {
+              setSections((prev) =>
+                prev.map((item, i) => (i === index ? (withSave(item) ?? item) : item))
+              )
+            }
+            continue
+          }
           // The file itself changed, so its new text outranks the review taken over from a closed tab.
-          if (sectionsRef.current[index]?.unreadSinceReopen) {
+          if (section?.unreadSinceReopen) {
             setSections((prev) =>
               prev.map((section, i) =>
                 i === index ? { ...section, unreadSinceReopen: undefined } : section
@@ -176,6 +191,7 @@ export function useCombinedDiffSectionRevalidation({
   }, [
     file.runtimeEnvironmentId,
     file.worktreeId,
+    loadingIndicesRef,
     requestSectionReload,
     sectionIndexByKeyRef,
     sectionsRef,

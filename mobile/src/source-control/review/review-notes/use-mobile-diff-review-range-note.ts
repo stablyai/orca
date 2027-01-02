@@ -23,6 +23,8 @@ type Input = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  /** The open one: closing it stops a Send that is still reading. */
+  sheet: ReviewSheet | null
   /** The file as it is on the computer now. */
   readLatestDiff: () => Promise<ReviewDiffState>
   composerBody: string
@@ -31,22 +33,22 @@ type Input = {
 
 /** Saves the range sheet's text as a note for the agent, where the picked lines are now; null when there is nothing to save. */
 export function useMobileDiffReviewRangeNote(input: Input) {
-  const { worktreeId, screenState, currentItem, readLatestDiff, composerBody, saveReviewNotes } =
-    input
-  // The read takes a moment, in which another note can be saved or marked sent.
-  const shownRef = useRef({ screenState, saveReviewNotes })
+  const { worktreeId, screenState, currentItem, sheet, readLatestDiff, composerBody } = input
+  const { saveReviewNotes } = input
+  // The read takes a moment, in which another note can be saved or marked sent, or the sheet closed.
+  const shownRef = useRef({ screenState, saveReviewNotes, sheet })
   useLayoutEffect(() => {
-    shownRef.current = { screenState, saveReviewNotes }
-  }, [saveReviewNotes, screenState])
+    shownRef.current = { screenState, saveReviewNotes, sheet }
+  }, [saveReviewNotes, screenState, sheet])
   return useCallback(
-    async ({
-      picked,
-      noteId
-    }: Extract<ReviewSheet, { kind: 'range' }>): Promise<
-      { comment: DiffComment } | { error: string | null; unansweredId?: string }
+    async (
+      range: Extract<ReviewSheet, { kind: 'range' }>
+    ): Promise<
+      { comment: DiffComment; closed: boolean } | { error: string | null; unansweredId?: string }
     > => {
-      const body = composerBody.trim()
-      if (!body || !currentItem || currentItem.scope === 'commit') {
+      const { picked, noteId } = range
+      const body = composerBody
+      if (!body.trim() || !currentItem || currentItem.scope === 'commit') {
         return { error: null }
       }
       let latest: ReviewDiffState
@@ -55,9 +57,12 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       } catch (err) {
         return { error: loadErrorLine(err, translate) }
       }
-      const { screenState: shown, saveReviewNotes: save } = shownRef.current
-      const range = latest.kind === 'ready' ? placePickedLines(picked, latest.lines) : null
-      if (shown.kind !== 'ready' || latest.kind !== 'ready' || !range) {
+      const { screenState: shown, saveReviewNotes: save, sheet: open } = shownRef.current
+      if (open !== range) {
+        return { error: null }
+      }
+      const lines = latest.kind === 'ready' ? placePickedLines(picked, latest.lines) : null
+      if (shown.kind !== 'ready' || latest.kind !== 'ready' || !lines) {
         // The sheet draws this read too, and says the lines are gone.
         return { error: null }
       }
@@ -67,8 +72,8 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         worktreeId,
         filePath: currentItem.filePath,
         oldPath: currentItem.oldPath,
-        ...(range.startLine < range.line ? { startLine: range.startLine } : {}),
-        lineNumber: range.line,
+        ...(lines.startLine < lines.line ? { startLine: lines.startLine } : {}),
+        lineNumber: lines.line,
         pickedAt: picked,
         body,
         createdAt: Date.now(),
@@ -78,7 +83,7 @@ export function useMobileDiffReviewRangeNote(input: Input) {
       }
       try {
         const comment = await saveNewMobileDiffComment(shown.comments, note, save)
-        return comment ? { comment } : { error: null }
+        return comment ? { comment, closed: shownRef.current.sheet !== range } : { error: null }
       } catch (err) {
         // The screen's banner sits under the open sheet, so the sheet shows why nothing was sent.
         return {
