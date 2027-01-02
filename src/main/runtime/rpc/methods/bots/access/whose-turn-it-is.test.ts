@@ -524,4 +524,13 @@ it('holds a Member, and who Orca doesn’t know, on a bot without a team once so
   for (const wrote of [typed(), owner, typed('ana'), slack('U_ANA', 'ana')]) {
     expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
   }
+  // The last Member is removed while their turn runs: it still may not change the bot.
+  const withMember = bot.shares
+  const shares = byHand.slice(1)
+  Object.assign(bot, { shares })
+  records.shareRoles.sharesChanging('ranger', withMember, shares)
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea')]) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+  }
+  expect(await refusedFor(typed('ana'))).toBe(false)
 })

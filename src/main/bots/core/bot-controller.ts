@@ -301,6 +301,9 @@ export class BotController {
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
+      if (updates.shares) {
+        this.shareRoles.sharesChanging(bot.id, bot.shares, next.shares)
+      }
       store.saveBot(next)
       if (updates.shares) {
         await this.persistShares(store, stored)
