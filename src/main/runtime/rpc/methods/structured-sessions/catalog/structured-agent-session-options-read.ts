@@ -51,7 +51,10 @@ import { readPickedAgentCommands } from './structured-agent-session-picked-comma
 import { refreshModelRequirementsInBackground } from '../../../../../agent-cli-update/agent-cli-model-requirements'
 import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { finishedListingIds } from '../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
-import { isCodexProviderModelId } from '#shared/agent-session/options/model-catalog/codex-provider-model'
+import {
+  catalogWithoutCodexProviderModels,
+  isCodexProviderModelId
+} from '#shared/agent-session/options/model-catalog/codex-provider-model'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
@@ -289,10 +292,7 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       }
       const result = await runAsWslMovedChat(record?.location, read)
       const readsProviderModels = params.agent !== 'codex' || clientReadsCodexProviderModels(ctx)
-      const listing =
-        !readsProviderModels && result.origin !== 'unknown'
-          ? { ...result, models: result.models.filter(({ id }) => !isCodexProviderModelId(id)) }
-          : result
+      const listing = readsProviderModels ? result : catalogWithoutCodexProviderModels(result)
       const own = record?.provider === params.agent ? record : null
       // Preserve a reopened chat's own model even if unlisted; new-chat reads instead seed the next picker.
       return !coherent &&

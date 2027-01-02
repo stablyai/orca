@@ -51,6 +51,12 @@ export const START_FAILURE_PIECES = {
       COPY.providerStartFailed,
       values
     ),
+  providerStoppedWhileStarting: (values) =>
+    translate(
+      'components.native-chat.failureWords.providerStoppedWhileStarting',
+      COPY.providerStoppedWhileStarting,
+      values
+    ),
   couldNotStart: (values) =>
     translate('components.native-chat.failureWords.couldNotStart', COPY.couldNotStart, values),
   couldNotRestart: (values) =>
@@ -95,6 +101,12 @@ export const START_FAILURE_PIECES = {
     translate(
       'components.native-chat.failureWords.startServiceRestarted',
       COPY.startServiceRestarted
+    ),
+  startModelProviderMissing: (values) =>
+    translate(
+      'components.native-chat.failureWords.startModelProviderMissing',
+      COPY.startModelProviderMissing,
+      values
     ),
   startServerLog: () =>
     translate('components.native-chat.failureWords.startServerLog', COPY.startServerLog),

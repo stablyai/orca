@@ -99,6 +99,8 @@ export type NativeChatComposerFieldProps = {
   harnessSwitch?: NativeChatHarnessSwitchControl | null
   goalMode?: NativeChatComposerGoalMode
   agent?: string
+  /** Execution host owning the chat's custom agent catalog. */
+  executionHostId?: string
   launchPrompt?: { placeholder: string; toolbar?: NativeChatLaunchToolbar }
   workspaceFooter?: React.ReactNode
   /** Send opens `/btw` and `/side` drafts as side chats here. */

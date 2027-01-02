@@ -10,6 +10,7 @@ on:
       - 'src/main/runtime/**'
       - 'src/main/bun-runtime/**'
       - 'src/main/claude/**'
+      - 'src/main/daemon/emulation/kitty-*'
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/filesystem/**'
       - 'src/main/providers/**'

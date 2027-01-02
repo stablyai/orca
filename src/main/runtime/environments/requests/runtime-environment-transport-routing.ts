@@ -17,7 +17,7 @@ import {
 } from '../managed-orcad/runtime-environment-managed-tunnel'
 import type * as Rpc from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { withRuntimeUnreachableHint } from './runtime-environment-unreachable-hint'
-import { enqueueRuntimeCall } from './runtime-environment-call-queue'
+import { runtimeCallQueuePool } from './runtime-environment-call-queue'
 import {
   sendRemoteRuntimeConnectionRequestAbortable,
   sendRemoteRuntimeRequestAbortable
@@ -27,6 +27,7 @@ import {
   executeSupportRoutedCall,
   shouldRouteCallBySupport
 } from './runtime-environment-support-routing'
+import { getAcceptedRuntimeEnvironmentCapabilityOutcome } from '../connections/runtime-environment-capability-evidence'
 import { shouldUseSharedControlEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { sendEnvelopedOneShotCall } from './runtime-environment-runtime-pinned-send'
 import { resumeAfterIdleStop } from './runtime-environment-idle-stop-resume'
@@ -222,9 +223,10 @@ async function callPairedRuntimeEnvironmentInner({
   }
   const environment = await resolveEnvironment(userDataPath, selector)
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
-  let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
+  const connection = getPreferredPairedRuntimeConnection(environment)
+  let endpoint = connection.endpoint
   try {
-    return await enqueueRuntimeCall(
+    return await runtimeCallQueuePool.enqueue(
       environment.id,
       method,
       obs.wrapQueued(() =>
@@ -369,9 +371,18 @@ async function callPairedRuntimeEnvironmentInner({
           return response
         }, options?.wake === true)
       ),
+      0,
       options?.signal,
       rawParams,
-      options?.chatImage
+      {
+        chatImage: options?.chatImage,
+        sharedControl:
+          getAcceptedRuntimeEnvironmentCapabilityOutcome(
+            environment.id,
+            connection,
+            environment.runtimeId
+          )?.kind === 'supported'
+      }
     )
   } catch (error) {
     if (error instanceof Error && error.name !== 'AbortError') {

@@ -11,7 +11,9 @@ import {
   neverPersonSshEnv
 } from '#shared/bots/connectors/bot-github-stand-in-env'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE } from '#shared/connectors/connector-works-as'
+import { readAccountNote, withAccountNote } from './started-github-account'
 import { botGitHubOf } from './bot-github-runtime'
 import { BotGitHubSignIns } from './bot-github-sign-in'
 import { prepareBotGitHubStandIn } from './bot-github-stand-in'
@@ -202,6 +204,81 @@ it("asks with the person's own SSH settings file where an alias leads", async ()
 })
 
 // Such a computer's bots work with what it gives them, and would lose it.
+it("never starts a team's bot with its person's sign-in before the cloud has answered", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-unheard-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
+  const host = (answer: { features: Set<string> | null }, team = ['scout']) => {
+    const parts = {
+      records: {
+        shareRoles: { onTeam: (id: string) => team.includes(id) },
+        list: () => [{ id: 'scout' }, { id: 'own' }]
+      },
+      getConnectorCloud: () => ({
+        cloudFeatures: () => answer.features,
+        awaitsFirstAnswer: () => answer.features === null
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+    return botGitHubOf(parts as unknown as Parameters<typeof botGitHubOf>[0])
+  }
+  // Another agent, whose start is the same on every system.
+  const start = async (gitHub: ReturnType<typeof host>, id: string, ms: number) => {
+    const settled = vi.fn()
+    void gitHub.launchEnv('chat', { id }, 'cursor', {}).then(settled)
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(settled.mock.calls.length > 0 || vi.getTimerCount() > 0).toBe(true)
+    })
+    await vi.advanceTimersByTimeAsync(ms)
+    return settled
+  }
+  try {
+    const none = host({ features: null })
+    expect(await none.mayChangeChats()).toBe(true)
+    expect(await start(none, 'scout', 4_000)).not.toHaveBeenCalled()
+    expect(await start(none, 'scout', 2_000)).toHaveBeenCalledWith(
+      expect.objectContaining({ GH_TOKEN: NO_GITHUB_TOKEN })
+    )
+    // Waited for once, and never for a person's own bot.
+    expect(await start(none, 'scout', 0)).toHaveBeenCalledOnce()
+    expect(await start(none, 'own', 0)).toHaveBeenCalledWith({})
+    expect(await host({ features: null }, []).mayChangeChats()).toBe(false)
+
+    // A worker on another computer waits also where this one's sign-in is handled outside; a chat here doesn't.
+    vi.stubEnv('ORCA_GITHUB_SIGN_IN', 'external')
+    const outside = host({ features: null })
+    expect(await start(outside, 'scout', 0)).toHaveBeenCalledWith({})
+    const elsewhere = vi.fn()
+    void outside.isNeverItsPerson({ id: 'scout' }).then(elsewhere)
+    await vi.waitFor(() => expect(vi.getTimerCount()).toBeGreaterThan(0))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(elsewhere).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(elsewhere).toHaveBeenCalledWith(true)
+    vi.unstubAllEnvs()
+
+    for (const [features, env] of [
+      [
+        [CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE],
+        expect.objectContaining({ GH_TOKEN: NO_GITHUB_TOKEN })
+      ],
+      [[], {}]
+    ] as const) {
+      const answer: { features: Set<string> | null } = { features: null }
+      const late = await start(host(answer), 'scout', 1_000)
+      expect(late).not.toHaveBeenCalled()
+      answer.features = new Set(features)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(late).toHaveBeenCalledWith(env)
+    }
+  } finally {
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
 it("leaves a team's bot alone where its computer's GitHub sign-in is handled outside", async () => {
   const home = await mkdtemp(join(tmpdir(), 'bot-git-outside-'))
   installFakeAppEnvironment({ getPath: () => home })
@@ -228,6 +305,55 @@ it("leaves a team's bot alone where its computer's GitHub sign-in is handled out
     expect(await starts()).toEqual({})
   } finally {
     vi.unstubAllEnvs()
+    await rm(home, { recursive: true, force: true })
+  }
+})
+
+// Otherwise the chat works on as whoever it started with, while the page names another account.
+it("knows an open chat that started with another account than its bot's", async () => {
+  const home = await mkdtemp(join(tmpdir(), 'bot-git-changed-'))
+  installFakeAppEnvironment({ getPath: () => home })
+  const same = { encryptString: Buffer.from, decryptString: String }
+  setSecretStore({ isEncryptionAvailable: () => true, describeProtectionGap: () => null, ...same })
+  const parts = {
+    records: { shareRoles: { onTeam: () => false }, list: () => [{ id: 'scout' }] },
+    getConnectorCloud: () => ({
+      cloudFeatures: () => new Set([CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE])
+    })
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat's start reads only these parts of the host.
+  const gitHub = botGitHubOf(parts as unknown as Parameters<typeof botGitHubOf>[0])
+  const start = () => gitHub.launchEnv('chat', { id: 'scout' }, 'cursor', {})
+  const connect = (userId: string) =>
+    gitHub.accounts.connect('scout', { userId, login: `bot-${userId}` }, { token: 't' }, () => true)
+  const isOld = () => gitHub.hasOtherAccount('chat', async () => ({ id: 'scout' }))
+  try {
+    await start()
+    expect(await isOld()).toBe(false)
+    for (const change of [
+      () => connect('1'),
+      () => connect('2'),
+      () => gitHub.disconnect('scout')
+    ]) {
+      await change()
+      expect(await isOld()).toBe(true)
+      await start()
+      expect(await isOld()).toBe(false)
+    }
+    // An agent that outlived Orca keeps what it was started with, whatever its chat's new start says.
+    await connect('2')
+    const note = withAccountNote({ note: 'tools=a' }, await start())?.note
+    expect(readAccountNote('chat', note)).toBe('tools=a')
+    expect(await isOld()).toBe(false)
+    expect(readAccountNote('chat', 'tools=a')).toBe('tools=a')
+    expect(await isOld()).toBe(true)
+    // Signing in again as the same account reaches the chat at its next command.
+    await connect('2')
+    await start()
+    await connect('2')
+    expect(await isOld()).toBe(false)
+  } finally {
+    _resetSecretStoreForTests()
     await rm(home, { recursive: true, force: true })
   }
 })

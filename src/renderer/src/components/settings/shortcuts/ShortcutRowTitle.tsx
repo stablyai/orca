@@ -28,13 +28,8 @@ export function ShortcutRowTitle({
 }: ShortcutRowTitleProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-      <span
-        className={cn(
-          'min-w-0 @max-[416px]/shortcut-row:basis-full',
-          isDisabled ? 'text-muted-foreground' : 'text-foreground'
-        )}
-      >
+    <div className="relative flex min-w-0 flex-[1_1_8rem] flex-wrap items-center gap-x-2 gap-y-1">
+      <span className={cn('min-w-0', isDisabled ? 'text-muted-foreground' : 'text-foreground')}>
         <TruncatedSidebarLabel
           variant="shortcutTitle"
           text={title}
@@ -43,7 +38,7 @@ export function ShortcutRowTitle({
           tooltipSideOffset={4}
         />
       </span>
-      {modified && !clearOnly ? (
+      {modified && !clearOnly && !isDisabled ? (
         <Badge variant="compactOutline">
           {t('auto.components.settings.ShortcutCommandBlock.287e07ddde', 'Modified')}
         </Badge>
@@ -59,17 +54,21 @@ export function ShortcutRowTitle({
         </Badge>
       ) : null}
       {terminalStatus ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge variant="compactSubtle">
-              <Terminal className="size-3" />
-              {terminalStatus.label}
-            </Badge>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {terminalStatus.description}
-          </TooltipContent>
-        </Tooltip>
+        <>
+          <span className="sr-only text-2xs text-muted-foreground group-focus-within/shortcut:not-sr-only">
+            {terminalStatus.label}
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="absolute -left-4 text-muted-foreground transition-opacity can-hover:opacity-0 group-hover/shortcut:opacity-100 group-focus-within/shortcut:opacity-100">
+                <Terminal className="size-3" />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {terminalStatus.label} · {terminalStatus.description}
+            </TooltipContent>
+          </Tooltip>
+        </>
       ) : null}
     </div>
   )

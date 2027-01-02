@@ -9,9 +9,10 @@ export async function assertShownCheckout(
   worktreePath: string,
   shown: string | null | undefined,
   options: GitWorktreeExecOptions,
-  refreshList: () => void
+  refreshList: () => void,
+  listedId?: string
 ): Promise<void> {
-  const current = shown && (await readCheckoutId(repoPath, worktreePath, options))
+  const current = shown && (listedId ?? (await readCheckoutId(repoPath, worktreePath, options)))
   if (!current || current === shown) {
     return
   }

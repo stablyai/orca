@@ -1,3 +1,5 @@
+import { runOnFieldLeave } from '@/components/ui/run-on-field-leave'
+import { BotChatTabShareMark } from '@/components/bots/chat-tree/BotChatShareMark'
 import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
@@ -19,6 +21,7 @@ import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
 import { SortableTabCloseButton } from './SortableTabCloseButton'
+import { LazyOverlayBoundary } from '@/components/error-boundaries/LazyOverlayBoundary'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
@@ -275,7 +278,7 @@ export default function SortableTab({
             value0: tabTitle
           })}
           onChange={(event) => setRenameValue(event.target.value)}
-          onBlur={commitRename}
+          onBlur={(event) => runOnFieldLeave(event.currentTarget, commitRename)}
           onKeyDown={onRenameKeyDown}
           // Why: stop bubbling so clicking inside the input doesn't activate the tab or start a dnd-kit drag.
           onPointerDown={(event) => event.stopPropagation()}
@@ -293,6 +296,13 @@ export default function SortableTab({
           {titleNode}
         </span>
       )}
+      {nativeChat ? (
+        <BotChatTabShareMark
+          workspaceId={tab.worktreeId}
+          hostId={executionHostId}
+          sessionId={nativeChat.sessionId}
+        />
+      ) : null}
       {tab.color && !isEditing && (
         <span
           data-tab-color-dot=""
@@ -381,8 +391,13 @@ export default function SortableTab({
       </ContextMenuTrigger>
 
       {hasOpenedMenu ? (
-        <React.Suspense fallback={null}>
+        <LazyOverlayBoundary
+          boundaryId="tab.terminal-context-menu"
+          openKey={menuOpen}
+          onFail={() => setMenuOpen(false)}
+        >
           <LazySortableTabContextMenu
+            fallback={null}
             open={menuOpen}
             sessionSwitchOpening={openingId}
             onSessionSwitchComplete={onComplete}
@@ -390,7 +405,6 @@ export default function SortableTab({
             executionHostId={executionHostId}
             unifiedTabId={unifiedTabId}
             groupId={groupId}
-            isActive={isActive}
             expansion={
               isActive && (nativeChat || canSplitTerminal)
                 ? { expanded: isExpanded, toggle: () => onToggleExpand(tab.id) }
@@ -403,7 +417,6 @@ export default function SortableTab({
             closable={closable}
             canPin={canPin}
             canContinueInTerminal={canContinueInTerminal}
-            onActivate={onActivate}
             onClose={onClose}
             onCloseOthers={onCloseOthers}
             onCloseToRight={onCloseToRight}
@@ -416,10 +429,9 @@ export default function SortableTab({
             canToggleViewMode={canToggleViewMode}
             isChatView={isChatView}
             onToggleViewMode={onToggleViewMode}
-            canSplitTerminal={canSplitTerminal}
             nativeChat={nativeChat}
           />
-        </React.Suspense>
+        </LazyOverlayBoundary>
       ) : null}
       {naming ? (
         <React.Suspense fallback={null}>

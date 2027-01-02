@@ -92,6 +92,11 @@ export function isProseUrlTerminator(char: string): boolean {
   return PROSE_URL_TERMINATOR.test(char)
 }
 
+/** Index of the first terminator, or -1. */
+export function findProseUrlTerminator(text: string): number {
+  return text.search(PROSE_URL_TERMINATOR)
+}
+
 export function isArabicSentenceMark(char: string): boolean {
   return ARABIC_SENTENCE_MARK.test(char)
 }

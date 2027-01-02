@@ -7,7 +7,7 @@ import {
 } from '#shared/connector-bot-plugin-contract'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
 import { botPluginCalls } from './bot-connector-host-calls'
-import { createConnectorHostState } from './connector-host-state'
+import { createConnectorHostState } from './bots/connectors/connector-host-state'
 
 /** `failed`: asked again when the assistants change, as the host may be back. */
 export type BotPluginView =

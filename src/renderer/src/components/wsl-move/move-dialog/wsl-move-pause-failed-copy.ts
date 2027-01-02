@@ -42,7 +42,7 @@ export function wslMovePauseFailedMessage(
   ) {
     return t(
       'wslMove.refusal.terminalsStillOpen',
-      'Nothing was moved, because these terminals are still open in the projects’ folders: {{names}}. Close them, then try again.',
+      'Nothing was moved, because these open terminals belong to the projects or have been in their folders: {{names}}. Finish or save your work in them, close them, then try again.',
       { names }
     )
   }

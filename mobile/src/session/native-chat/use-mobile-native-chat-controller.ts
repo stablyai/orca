@@ -344,6 +344,7 @@ export function useMobileNativeChatController(args: ControllerArgs): MobileNativ
     nativeChatWorkingStartedAt: activeTurn.workingStartedAt,
     nativeChatSettledTurns: activeTurn.settledTurns,
     nativeChatTurnJournal: activeChatStructured ? structuredNativeChat.turnJournal : null,
+    nativeChatStreamedReply: activeChatStructured ? structuredNativeChat.streamedReply : null,
     nativeChatReceipts: activeChatStructured ? structuredNativeChat.receipts : null,
     nativeChatActionablePromptIds: structuredNativeChat.actionablePromptIds,
     nativeChatCommandRefusalCauses: structuredNativeChat.commandRefusalCauses,

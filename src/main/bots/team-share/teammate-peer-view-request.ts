@@ -17,7 +17,7 @@ import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-p
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
 import { botSharedWithAccount } from './bot-share-access'
 
-export type PeerViewRoute =
+type PeerViewRoute =
   /** The viewer named no one, or what it calls is its own device's fact. */
   | { kind: 'own' }
   /** Run as the viewed teammate's device: params name the Home, answers the view (`view`). */

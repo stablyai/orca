@@ -32,7 +32,7 @@ import {
 } from '../../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../../shared/bot-quiet-result'
-import { BOT_ITEMS_UI_READY } from '../../../shared/bot-items-ui'
+import { BOT_ITEMS_UI_READY } from '#shared/bots/items/bot-items-ui'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import {
   BOT_SHELL_QUOTING,

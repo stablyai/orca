@@ -5,8 +5,8 @@ import {
   moveIpynbCell,
   restoreIpynbCell,
   updateIpynbCellKind,
-  updateIpynbCellRun,
-  updateIpynbCellSource,
+  updateIpynbCellRuns,
+  updateIpynbCellSources,
   withIpynbCellIds,
   type DeletedIpynbCell
 } from './ipynb-cell-mutations'
@@ -40,7 +40,7 @@ describe('a notebook saved with a UTF-8 byte order mark', () => {
   it('reads like the same notebook without it and keeps it when a cell is edited', () => {
     const content = BYTE_ORDER_MARK + notebook(4)
     expect(parseIpynb(content).cells.map((cell) => cell.source)).toEqual(['# Title'])
-    const next = updateIpynbCellSource(content, 0, '# Edited\nText')
+    const next = updateIpynbCellSources(content, [{ index: 0, source: '# Edited\nText' }])
     expect(next.startsWith(BYTE_ORDER_MARK)).toBe(true)
     expect(cellAt(next.slice(1), 0).source).toEqual(['# Edited\n', 'Text'])
   })
@@ -51,8 +51,10 @@ it('edits and runs the visible cell without changing skipped notebook records', 
   const code = { cell_type: 'code', source: ['a'], id: 'code' }
   const text = { cell_type: 'raw', source: ['b'], id: 'raw' }
   const original = bashNotebook([extension, code, extension, text])
-  const edited = updateIpynbCellSource(original, 0, 'ls')
-  const executed = updateIpynbCellRun(withIpynbCellIds(edited), 0, [], 2)
+  const edited = updateIpynbCellSources(original, [{ index: 0, source: 'ls' }])
+  const executed = updateIpynbCellRuns(withIpynbCellIds(edited), [
+    { index: 0, outputs: [], executionCount: 2 }
+  ])
   const moved = moveIpynbCell(executed, 0, 1)
   expect(JSON.parse(moved).cells).toEqual([
     extension,
@@ -60,6 +62,21 @@ it('edits and runs the visible cell without changing skipped notebook records', 
     extension,
     { ...code, source: ['ls'], outputs: [], execution_count: 2 }
   ])
+})
+
+it('preserves the cell language override when Code is selected again', () => {
+  const content = bashNotebook([
+    {
+      id: 'query',
+      cell_type: 'code',
+      metadata: { vscode: { languageId: 'sql' } },
+      source: ['SELECT 1'],
+      outputs: [],
+      execution_count: null
+    }
+  ])
+
+  expect(updateIpynbCellKind(content, 0, 'code')).toBe(content)
 })
 
 it('gives a cell that repeats an earlier id one of its own', () => {
@@ -78,7 +95,7 @@ it('preserves every byte outside the edited cell source, including exact numbers
     ],
     "metadata":{"tolerance":1e-05}
   }`
-  const edited = updateIpynbCellSource(content, 0, 'changed')
+  const edited = updateIpynbCellSources(content, [{ index: 0, source: 'changed' }])
   expect(edited).toBe(content.replace('["old"]', '["changed"]'))
 })
 
@@ -94,8 +111,10 @@ it('puts a deleted cell back byte for byte, beside its neighbor and among later 
   const deleted: DeletedIpynbCell[] = []
   let content = deleteIpynbCell(before, 2, (cell) => deleted.push(cell))
   content = moveIpynbCell(insertIpynbCell(content, 0, 'markdown'), 2, 1)
-  content = updateIpynbCellSource(content, 3, 'load(all)')
-  content = updateIpynbCellRun(content, 3, [{ output_type: 'stream', text: 'loaded' }], 8)
+  content = updateIpynbCellSources(content, [{ index: 3, source: 'load(all)' }])
+  content = updateIpynbCellRuns(content, [
+    { index: 3, outputs: [{ output_type: 'stream', text: 'loaded' }], executionCount: 8 }
+  ])
   const restored = restoreIpynbCell(content, deleted[0])
 
   expect(restored).toContain(trained)
@@ -120,7 +139,7 @@ describe('cells protected by editable/deletable metadata', () => {
 
   it('leaves the file untouched by an edit, a type change or a delete', () => {
     const content = notebookWith({ editable: false, deletable: false }, {})
-    expect(updateIpynbCellSource(content, 0, 'Overwritten')).toBe(content)
+    expect(updateIpynbCellSources(content, [{ index: 0, source: 'Overwritten' }])).toBe(content)
     expect(updateIpynbCellKind(content, 0, 'code')).toBe(content)
     expect(deleteIpynbCell(content, 0)).toBe(content)
   })

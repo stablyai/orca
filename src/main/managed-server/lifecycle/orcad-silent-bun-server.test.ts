@@ -26,8 +26,8 @@ import {
 } from '../activation/orcad-activation-record'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
-import type * as PreflightModule from '../install/orcad-remote-preflight'
-import type * as InstallLockModule from '../install/remote-install-lock'
+import type * as PreflightModule from '../install/launch/orcad-remote-preflight'
+import type * as InstallLockModule from '../install/install-lock/remote-install-lock'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import type * as BunDeployModule from './orcad-bun-deploy'
 import { wakeManagedOrcadUnlessCrashLooping } from './orcad-managed-crash-loop'
@@ -60,6 +60,8 @@ type FakeRemote = {
   childCpuPerSecond: number
   childLeavesAfterMs: number
   threadState: string
+  /** The kernel function that thread sleeps in. */
+  threadWait: string
   /** What /proc/<pid>/io counted after so many seconds. */
   written: (seconds: number) => { calls: number; disk: number }
   childWritten: (seconds: number) => { calls: number; disk: number }
@@ -79,6 +81,7 @@ const remote = vi.hoisted((): FakeRemote => ({
   childCpuPerSecond: 0,
   childLeavesAfterMs: Infinity,
   threadState: 'S',
+  threadWait: 'futex_wait_queue',
   written: () => ({ calls: 0, disk: 0 }),
   childWritten: () => ({ calls: 90, disk: 4096 })
 }))
@@ -118,7 +121,9 @@ function runHostCheck(script: string): Promise<string> {
       [`/proc/${PID}/io`]: io(remote.written(now / 1000)),
       [`/proc/${CHILD_PID}/io`]: io(remote.childWritten(now / 1000)),
       [`/proc/${PID}/task/${PID}/stat`]: stat('S', 1, 0),
-      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0)
+      [`/proc/${PID}/task/${PID}/wchan`]: 'ep_poll',
+      [`/proc/${PID}/task/77/stat`]: stat(remote.threadState, 1, 0),
+      [`/proc/${PID}/task/77/wchan`]: remote.threadWait
     }
     return files[path]
   }
@@ -200,13 +205,13 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => ({
     return answer
   }
 }))
-vi.mock('../install/remote-install-lock', async (original) => ({
+vi.mock('../install/install-lock/remote-install-lock', async (original) => ({
   ...(await original<typeof InstallLockModule>()),
   acquireInstallLock: async (...args: Parameters<typeof InstallLockModule.acquireInstallLock>) => {
     remote.host?.acquireFence(args[3])
   }
 }))
-vi.mock('../install/orcad-remote-preflight', async (original) => ({
+vi.mock('../install/launch/orcad-remote-preflight', async (original) => ({
   ...(await original<typeof PreflightModule>()),
   preflightInstalledOrcad: async () => ({})
 }))
@@ -267,6 +272,7 @@ beforeEach(() => {
     childCpuPerSecond: 0,
     childLeavesAfterMs: Infinity,
     threadState: 'S',
+    threadWait: 'futex_wait_queue',
     written: () => ({ calls: 0, disk: 0 }),
     childWritten: () => ({ calls: 90, disk: 4096 })
   })
@@ -345,13 +351,15 @@ it.each([
     'its child process writes to a disk',
     {
       readiness: '',
-      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 })
+      childWritten: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 })
     }
   ],
   [
-    'it writes one log line to its disk',
-    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 4096 }) }
+    'it writes through a mapped file to its disk',
+    { readiness: '', written: (seconds: number) => ({ calls: 0, disk: seconds < 60 ? 0 : 65_536 }) }
   ],
+  ['a thread waits for a file lock', { readiness: '', threadWait: 'locks_lock_inode_wait' }],
+  ['a thread sleeps where the kernel does not say', { readiness: '', threadWait: '0' }],
   ['a thread waits for the disk', { readiness: '', threadState: 'D' }],
   ['a thread waits for its turn on a busy host', { readiness: '', threadState: 'R' }],
   ['it is younger than 3 minutes', { readiness: '', uptimeSeconds: 170 }],

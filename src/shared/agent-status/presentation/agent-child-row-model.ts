@@ -20,7 +20,7 @@ import type { AgentSubagentSnapshot } from '../contracts/agent-status-subagent-s
 import { childName } from './agent-child-row-name'
 
 /** What a child row says beside its name. Surfaces format it; they never decide it. */
-export type AgentChildRowDetail =
+type AgentChildRowDetail =
   /** The tool the child is running now, as `tool: input` — the line a CLI agent row shows. */
   | { kind: 'operation'; toolName: string; input?: string }
   /** Its own work is over and only work it owns still runs; the tool line is stale. */

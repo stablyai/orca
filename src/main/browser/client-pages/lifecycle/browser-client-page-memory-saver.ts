@@ -41,7 +41,7 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
  * and generation at the address it was on.
  */
 export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwner {
-  readonly freed = new Map<string, FreedPage>()
+  readonly freed: Map<string, FreedPage>
   readonly dropping = new Map<string, FreedPage>()
   private readonly waking = new Map<string, WakeEntry>()
   private readonly probing = new Map<string, ClientPageUnloadProbe>()
@@ -52,7 +52,11 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   private readonly lifetime = new AbortController()
   private wakeEpoch = new AbortController()
 
-  constructor(private readonly host: BrowserClientPageMemorySaverHost) {}
+  constructor(
+    private readonly host: BrowserClientPageMemorySaverHost & { changed?: (page: string) => void }
+  ) {
+    this.freed = hostedPageMap(host.changed)
+  }
 
   restoreAsFreed(event: BrowserClientHostCommandEvent, signal: AbortSignal): void {
     const entry = createFreedPageFromRestore(event)
@@ -342,4 +346,33 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       await awaitWithSignal(nav, signal)
     }
   }
+}
+
+// Observe both live and freed keys, including changes outside command dispatch.
+export function hostedPageMap<T>(changed?: (page: string) => void): Map<string, T> {
+  if (!changed) {
+    return new Map()
+  }
+  return new (class extends Map<string, T> {
+    override set(key: string, value: T) {
+      const added = !this.has(key)
+      super.set(key, value)
+      if (added) {
+        changed?.(key)
+      }
+      return this
+    }
+    override delete(key: string) {
+      if (!super.delete(key)) {
+        return false
+      }
+      changed?.(key)
+      return true
+    }
+    override clear() {
+      for (const key of this.keys()) {
+        this.delete(key)
+      }
+    }
+  })()
 }
