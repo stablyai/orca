@@ -19,9 +19,3 @@ export const gitLabLabelRules: typeof labelRules = {
   ...labelRules,
   slotOf: (label) => scopeOf(label) ?? label.name
 }
-
-/** Two labels before the same `::`, such as `priority::low` and `priority::high`. */
-export function hasGitLabScopeConflict(labels: readonly HostedReviewLabel[]): boolean {
-  const scopes = labels.map(scopeOf).filter((scope) => scope !== null)
-  return new Set(scopes).size < scopes.length
-}

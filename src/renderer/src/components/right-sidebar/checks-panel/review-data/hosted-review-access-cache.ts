@@ -145,10 +145,7 @@ function retireHostedReviewAccess(key: string, entry: HostedReviewAccessEntry): 
   writeEntry(key, { ...entry, pending: undefined, rereadOwed: true })
 }
 
-/**
- * After a save whose result only the provider knows: views on screen read the review once more, hidden
- * ones on return. GitLab label saves that landed skip this, as the labels are already known.
- */
+/** After a save, landed or refused: views on screen read the review once more, hidden ones on return. */
 export function markHostedReviewChanged(
   key: string,
   repo: Repo,

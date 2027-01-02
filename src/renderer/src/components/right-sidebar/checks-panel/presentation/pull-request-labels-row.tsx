@@ -7,11 +7,7 @@ import type {
   HostedReviewLabel,
   HostedReviewPropertiesParams
 } from '#shared/rpc-contract/source-control/hosted-review-params'
-import {
-  gitLabLabelRules,
-  hasGitLabScopeConflict,
-  labelRules
-} from '../review-data/pull-request-label-edits'
+import { gitLabLabelRules, labelRules } from '../review-data/pull-request-label-edits'
 import type { SidebarDetailState } from '../review-data/pull-request-sidebar-detail-state'
 import { updateHostedReviewLabels } from '../review-data/update-hosted-review-labels'
 import { PullRequestPropertyRow } from './pull-request-property-row'
@@ -78,10 +74,7 @@ export function PullRequestLabelsRow({
       save={(changes) => updateHostedReviewLabels(repo, target, changes)}
       onSaved={(saved) => {
         setLabels(saved)
-        // Some GitLab plans keep one label per scope, so only GitLab knows which one stayed.
-        if (target.provider === 'github' || hasGitLabScopeConflict(saved)) {
-          onChanged()
-        }
+        onChanged()
       }}
       onChanged={onChanged}
     />

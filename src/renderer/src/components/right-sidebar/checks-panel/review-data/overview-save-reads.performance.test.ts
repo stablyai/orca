@@ -147,7 +147,7 @@ describe('saving from the Overview tab', () => {
       removePRReviewers: write,
       updateIssue: write
     }
-    const gl = { ...window.api?.gl, updateMRReviewers: write }
+    const gl = { ...window.api?.gl, updateMRReviewers: write, updateMR: write }
     vi.stubGlobal('api', { ...window.api, gh, gl, runtime: { ...window.api?.runtime, call } })
     useAppStore.setState({ repos: [REPO] })
     hostedReviewAccessCache.clear()
@@ -240,6 +240,22 @@ describe('saving from the Overview tab', () => {
       expect(row('Labels')).not.toBeNull()
     }
   )
+
+  it('reads again after a GitLab label save lands on an answer newer than its list', async () => {
+    await show({ review: MR })
+    const landed = Promise.withResolvers<{ ok: boolean }>()
+    write.mockReturnValueOnce(landed.promise)
+    const [edits] = labelRules.inUse.values()
+    act(() => edits.toggle({ name: 'bug', color: '' }))
+    read.mockResolvedValue({ ...ACCESS, labels: undefined })
+    await show({ review: { ...MR, updatedAt: '2026-12-16T10:05:00Z' } })
+    expect(row('Labels')).toBeNull()
+    const before = read.mock.calls.length
+    await act(async () => landed.resolve({ ok: true }))
+    await tick()
+    expect(read).toHaveBeenCalledTimes(before + 1)
+    expect(row('Labels')).toBeNull()
+  })
 
   it.each([
     ['a team was asked', { hasTeamReviewRequests: true }],
