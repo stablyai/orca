@@ -13,8 +13,11 @@ export function useSessionConnectionRefs({
   const clientRef = useRef<RpcClient | null>(client)
   const connStateRef = useRef<ConnectionState>(connState)
   // Imperative input callbacks need these before commit, not from a later passive effect.
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   deviceTokenRef.current = clientId
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   clientRef.current = client
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   connStateRef.current = connState
   return { deviceTokenRef, clientRef, connStateRef }
 }
