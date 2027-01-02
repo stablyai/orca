@@ -266,23 +266,18 @@ export function queueWorkspaceDelete<T>(
       approvedNestedWorktrees?: readonly NestedWorktreeRemovalApproval[]
       replyBeforeCallerStop?: boolean
       approvedArchiveHash?: string
-      shownCheckoutId?: string | null
       worktreeInstanceId?: string
     },
   resolve: () => Promise<RuntimeWorktreeRemovalTarget>,
   run: (
     target: RuntimeWorktreeRemovalTarget,
     removal: Record<RemovalFlag, boolean> &
-      Pick<
-        RemoveManagedWorktreeOptions,
-        'hostId' | 'deleteBranch' | 'approvedArchiveHash' | 'shownCheckoutId'
-      >
+      Pick<RemoveManagedWorktreeOptions, 'hostId' | 'deleteBranch' | 'approvedArchiveHash'>
   ) => Promise<T>
 ): Promise<T> {
   const removal = {
     ...(requested.deleteBranch !== undefined ? { deleteBranch: requested.deleteBranch } : {}),
     approvedArchiveHash: requested.approvedArchiveHash,
-    shownCheckoutId: requested.shownCheckoutId,
     force: requested.force === true,
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,

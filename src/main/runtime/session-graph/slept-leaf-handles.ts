@@ -5,6 +5,7 @@ import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resu
 import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import type { TerminalHandleRecord } from '../terminal/identity/terminal-handle-records'
 import type { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
 import { runtimeLeafKey } from '../terminal/records/runtime-leaf-record-projection'
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
@@ -31,6 +32,12 @@ type SleptLeafHandlesHost = {
   }
 }
 
+type StoppedHandle = {
+  readonly handle: string
+  readonly record: TerminalHandleRecord
+  readonly ptyId: string
+}
+
 /** An Agent-slept pane keeps its handle while it has no process, so its resume answers to the same name. */
 export class SleptLeafHandles {
   private readonly identity: TerminalIdentitySource
@@ -41,27 +48,15 @@ export class SleptLeafHandles {
 
   /** A slept pane moved to another tab keeps its name: same leaf id, still without a process. */
   carry(oldLeafKey: string, nextLeaves: ReadonlyMap<string, RuntimeLeafRecord>): boolean {
-    const handle = this.identity.leafHandles.get(oldLeafKey)
-    const record = handle ? this.identity.handles.get(handle) : undefined
-    if (!handle || !record?.ptyId || this.identity.ptys.get(record.ptyId)?.connected === true) {
-      return false
-    }
-    for (const [leafKey, leaf] of processlessLeavesById(nextLeaves).get(record.leafId) ?? []) {
-      if (
-        leafKey !== oldLeafKey &&
-        this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), record.ptyId)
-      ) {
-        this.identity.unbindLeaf(oldLeafKey)
-        this.identity.setHandle(handle, {
-          ...record,
-          tabId: leaf.tabId,
-          worktreeId: leaf.worktreeId
-        })
-        this.identity.bindLeaf(leafKey, handle)
-        return true
-      }
-    }
-    return false
+    const held = this.stoppedHandleOf(oldLeafKey)
+    return (
+      held !== null &&
+      this.moveToSleptLeaf(
+        oldLeafKey,
+        held,
+        processlessLeavesById(nextLeaves).get(held.record.leafId) ?? []
+      )
+    )
   }
 
   /** Incremental variant of `carry`: inspects only leaves sharing `record.leafId`. */
@@ -70,21 +65,43 @@ export class SleptLeafHandles {
     upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
     removedLeafKeys: ReadonlySet<string>
   ): boolean {
-    const handle = this.identity.leafHandles.get(oldLeafKey)
-    const record = handle ? this.identity.handles.get(handle) : undefined
-    if (!handle || !record?.ptyId || this.identity.ptys.get(record.ptyId)?.connected === true) {
+    const held = this.stoppedHandleOf(oldLeafKey)
+    if (!held) {
       return false
     }
+    const { leafId } = held.record
     const candidates = collectSleptMoveCandidates(
       oldLeafKey,
-      record.leafId,
-      this.identity.paneCandidates.leavesForId(record.leafId),
+      leafId,
+      this.identity.paneCandidates.leavesForId(leafId),
       this.identity.leaves,
       upsertedRecords,
       removedLeafKeys
     )
+    return this.moveToSleptLeaf(oldLeafKey, held, candidates)
+  }
+
+  /** The leaf's handle when it names a process that no longer runs. */
+  private stoppedHandleOf(leafKey: string): StoppedHandle | null {
+    const handle = this.identity.leafHandles.get(leafKey)
+    const record = handle ? this.identity.handles.get(handle) : undefined
+    if (!handle || !record?.ptyId || this.identity.ptys.get(record.ptyId)?.connected === true) {
+      return null
+    }
+    return { handle, record, ptyId: record.ptyId }
+  }
+
+  /** Moves the handle to the first other candidate whose pane Agent Sleep stopped with this process. */
+  private moveToSleptLeaf(
+    oldLeafKey: string,
+    { handle, record, ptyId }: StoppedHandle,
+    candidates: Iterable<[string, RuntimeLeafRecord]>
+  ): boolean {
     for (const [leafKey, leaf] of candidates) {
-      if (this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), record.ptyId)) {
+      if (
+        leafKey !== oldLeafKey &&
+        this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), ptyId)
+      ) {
         this.identity.unbindLeaf(oldLeafKey)
         this.identity.setHandle(handle, {
           ...record,

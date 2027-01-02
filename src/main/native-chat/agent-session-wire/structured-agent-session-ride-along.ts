@@ -127,18 +127,16 @@ export function structuredAgentSessionRideAlong(
         record?.provider === 'claude'
           ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
           : [],
-        isPromptCommand(body)
-          ? null
-          : ctx.turnContext
-              ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
-              .catch((error: unknown) => {
-                console.warn('[bots] could not read who wrote a message', error)
-                return null
-              })
+        ctx.turnContext
+          ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
+          .catch((error: unknown) => {
+            console.warn('[bots] could not read who wrote a message', error)
+            return null
+          })
       ])
       plan = read
       mentions = named ?? null
-      writer = written ?? null
+      writer = isPromptCommand(body) ? null : (written ?? null)
       mailRule =
         ctx.turnContext?.mailRule?.(ctx.sessionId, body, {
           agent: record?.provider,

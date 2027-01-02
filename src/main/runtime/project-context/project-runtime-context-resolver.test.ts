@@ -185,7 +185,7 @@ describe('resolveProjectRuntimeContext', () => {
     }
   })
 
-  it('ignores an agent folder or certificate path of a Windows machine on POSIX only', async () => {
+  it('ignores Windows agent and certificate paths only on POSIX hosts', async () => {
     const kept = {
       SSL_CERT_FILE: '///etc/ssl/ca.crt',
       CLAUDE_CONFIG_DIR: '//srv/claude',
@@ -195,6 +195,9 @@ describe('resolveProjectRuntimeContext', () => {
     const windows = {
       CODEX_HOME: 'C:\\Users\\dev\\.codex',
       MIMOCODE_HOME: 'c:/Users/dev/.mimo',
+      OPENCODE_CONFIG: 'D:/config/opencode.json',
+      QODERCN_CLI_HOME: 'C:\\Users\\dev',
+      QODERCN_CONFIG_DIR: '\\\\nas\\qoder-cn',
       SSL_CERT_DIR: '\\\\nas\\certs'
     }
     const project = { ...sampleProject, config: { envVars: { ...kept, ...windows } } }

@@ -8,7 +8,7 @@ import {
 import {
   getRepositorySourceControlAiActionRecipeSectionId,
   getRepositorySourceControlAiCustomCommandSectionId
-} from '@/components/settings/repository/repository-settings-targets'
+} from '@/lib/settings/repository-settings-targets'
 import { CHAT_NAME_AGENT_SECTION_ID } from '@/components/settings/chat/chat-naming-search'
 import {
   LOCAL_EXECUTION_HOST_ID,

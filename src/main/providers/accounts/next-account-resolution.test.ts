@@ -1,7 +1,11 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import {
+  demandReadingShowsRoom,
+  evaluatePayerDemand
+} from '#shared/agent-accounts/next-account-in-order'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
@@ -10,10 +14,14 @@ import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/clau
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   activeCooldownKeys,
-  clearFallbackCooldownsAfterReadings
+  clearFallbackCooldownsAfterReadings,
+  showsRoomAfter
 } from '../../../shared/settings/account-fallback-cooldowns'
+import * as claudeCredentials from '../../rate-limits/providers/claude/claude-oauth-credentials'
+import { recoverySubject } from './automatic-switch-adapter'
 import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
 
 const NOW = 1_800_000_000_000
@@ -102,6 +110,46 @@ async function withClaudeAccounts(
     await rm(root, { recursive: true, force: true })
   }
 }
+
+it('picks the ordinary Claude account when Fable was selected for only the stopped turn', async () => {
+  const ids = ['a', 'b', 'c']
+  await withClaudeAccounts(ids, ids, async ({ homeOf, settings }) => {
+    const record = agentSessionRecordFixture({
+      sessionId: 'turn-model',
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') }
+    })
+    const login = vi.spyOn(claudeCredentials, 'readClaudeOAuthCredentials')
+    try {
+      const result = await resolveNextHostAccount({
+        provider: 'claude',
+        settings,
+        observations: indexAccountUsageObservations(null, [
+          { accountId: 'b', rateLimits: sessionReading('b', 10, 2) }
+        ]),
+        cooldowns: { 'v1:m:b:c.fableWeekly': NOW + HOUR },
+        launchEnv: {},
+        activeAccount: { id: 'a', home: homeOf('a') },
+        affectedChats: [
+          recoverySubject({
+            id: record.sessionId,
+            record,
+            home: record.accountHome,
+            cut: { chain: 0, turnItemId: 'turn', turnEndedAt: NOW - 1000, model: 'claude-fable-5' }
+          })
+        ],
+        skipHistoryCheck: true,
+        now: NOW
+      })
+      expect(result).toEqual({ candidate: { id: 'b', label: 'b@example.test' } })
+      expect(login).toHaveBeenCalledTimes(1)
+      expect(login).toHaveBeenCalledWith(
+        expect.objectContaining({ credentialsFileConfigDir: homeOf('b') })
+      )
+    } finally {
+      login.mockRestore()
+    }
+  })
+})
 
 it('selects later accounts in order wrapping around, honors cooldowns and fresh vetoes, and admits unknown destinations', async () => {
   await withClaudeAccounts(
@@ -374,4 +422,152 @@ it('renews the shared System default mark for a covered login', async () => {
       await expect(renewedPick).resolves.toMatchObject(covered)
     }
   )
+})
+
+it('vetoes Claude kept-error spent readings and never treats hydrated as room', async () => {
+  const claudeDemand = { provider: 'claude' as const, scope: 'ordinary' as const }
+  const codexDemand = { provider: 'codex' as const, scope: 'all' as const }
+  const staleMs = 30 * 60_000
+  const claudeKeptError: ProviderRateLimits = {
+    ...sessionReading('c', 100, 3, NOW - 2 * HOUR),
+    status: 'error',
+    error: 'Network failed',
+    usageMetadata: {
+      readingAccount: { accountId: 'c', runtime: 'host', wslDistro: null },
+      failureKind: 'network'
+    }
+  }
+
+  expect(
+    evaluatePayerDemand(claudeDemand, claudeKeptError, NOW, {
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'spent', freesAt: NOW + 3 * HOUR, knownResetAt: NOW + 3 * HOUR })
+
+  // Re-authentication after the kept error clears both the veto and knownResetAt.
+  expect(
+    evaluatePayerDemand(claudeDemand, claudeKeptError, NOW, {
+      auth: { lastAuthenticatedAt: NOW - HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
+
+  // A login-refused Claude error does not emit a quota veto.
+  const signedOutError: ProviderRateLimits = {
+    ...claudeKeptError,
+    usageMetadata: { ...claudeKeptError.usageMetadata, signedOutAt: NOW - 2 * HOUR }
+  }
+  expect(
+    evaluatePayerDemand(claudeDemand, signedOutError, NOW, {
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
+
+  // Kept-error veto is strictly scoped to Claude; Codex error readings stay unknown.
+  const codexError: ProviderRateLimits = { ...claudeKeptError, provider: 'codex' }
+  expect(
+    evaluatePayerDemand(codexDemand, codexError, NOW, {
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
+
+  // Hydrated readings never claim room, even when young, but still veto when spent.
+  const hydratedRoom: ProviderRateLimits = {
+    ...sessionReading('c', 25, 3, NOW - 60_000),
+    usageMetadata: {
+      readingAccount: { accountId: 'c', runtime: 'host', wslDistro: null },
+      hydrated: true
+    }
+  }
+  expect(
+    evaluatePayerDemand(claudeDemand, hydratedRoom, NOW, {
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
+  expect(demandReadingShowsRoom(hydratedRoom, claudeDemand, NOW)).toBe(false)
+  expect(showsRoomAfter(hydratedRoom, NOW - HOUR, NOW)).toBe(false)
+
+  const hydratedSpent: ProviderRateLimits = {
+    ...sessionReading('c', 100, 3, NOW - 2 * HOUR),
+    usageMetadata: {
+      readingAccount: { accountId: 'c', runtime: 'host', wslDistro: null },
+      hydrated: true
+    }
+  }
+  expect(
+    evaluatePayerDemand(claudeDemand, hydratedSpent, NOW, {
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'spent', freesAt: NOW + 3 * HOUR, knownResetAt: NOW + 3 * HOUR })
+  // Hydrated readings omit extraUsage, so allowOverage callers (switchTargetHold) must not hold.
+  expect(
+    evaluatePayerDemand(claudeDemand, hydratedSpent, NOW, {
+      allowOverage: true,
+      auth: { lastAuthenticatedAt: NOW - 5 * HOUR },
+      staleMs
+    })
+  ).toEqual({ status: 'unknown' })
+
+  await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, settings }) => {
+    for (const account of settings.claudeManagedAccounts) {
+      account.lastAuthenticatedAt = NOW - 5 * HOUR
+    }
+    const resolved = await resolveNextHostAccount({
+      provider: 'claude',
+      settings,
+      observations: indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: hydratedRoom }
+      ]),
+      cooldowns: undefined,
+      launchEnv: {},
+      activeAccount: { id: 'b', home: homeOf('b') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+    expect(resolved).toMatchObject({ candidate: { id: 'c' } })
+    expect('unread' in resolved ? [...(resolved.unread ?? [])] : []).toContain('c')
+
+    // Young non-spent hydrated candidate blocked by cooldown still enters unread; spent does not.
+    const hydratedSpentA: ProviderRateLimits = {
+      ...sessionReading('a', 100, 3, NOW - 60_000),
+      usageMetadata: {
+        readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null },
+        hydrated: true
+      }
+    }
+    const cooledDown = await resolveNextHostAccount({
+      provider: 'claude',
+      settings,
+      observations: indexAccountUsageObservations(null, [
+        { accountId: 'a', rateLimits: hydratedSpentA },
+        { accountId: 'c', rateLimits: hydratedRoom }
+      ]),
+      cooldowns: { 'v1:m:c:c.5h': NOW + HOUR },
+      launchEnv: {},
+      activeAccount: { id: 'b', home: homeOf('b') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+    expect(cooledDown).toMatchObject({ reason: 'all-cooling-down' })
+    expect('unread' in cooledDown ? [...(cooledDown.unread ?? [])] : []).toEqual(['c'])
+
+    const hold = switchTargetHold(
+      'claude',
+      () => ({ claudeManagedAccounts: settings.claudeManagedAccounts }),
+      () => ({
+        cachedUsageRevision: () => 1,
+        cachedAntigravityAccounts: () => [],
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(null, [{ accountId: 'a', rateLimits: hydratedSpentA }])
+      })
+    )
+    expect(hold('a', undefined, NOW)).toBeUndefined()
+  })
 })

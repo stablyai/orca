@@ -11,7 +11,7 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureLine
+  structuredAgentSessionTurnFailureEvidence
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { rootAssistantProseWithPages } from '#shared/agent-session/requests/structured-agent-session-assistant-prose'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
@@ -210,7 +210,7 @@ export function resolveRunBackgroundWork(
       message: own ? runTurnMessage(items, entry.itemId, outcome) : '',
       ...(outcome === 'failure'
         ? {
-            error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
+            ...structuredAgentSessionTurnFailureEvidence(items, entry.itemId),
             providerDetail: structuredAgentSessionTurnFailureDetail(items, entry.itemId)
           }
         : {})

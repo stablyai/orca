@@ -1,3 +1,4 @@
+import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import type { ClaudeHostSelectionChange } from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import type {
@@ -88,7 +89,19 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
           .usageRateLimits()
           ?.cachedAntigravityAccounts()
           ?.find((a) => a.accountId === id)?.rateLimits,
-      ...accountSources
+      ...accountSources,
+      moveAccountLabel: (provider: string, id: string) => {
+        if (provider !== 'claude' && provider !== 'codex') {
+          return accountSources.accountLabel(provider, id)?.label
+        }
+        const settings = host.requireStore().getSettings()
+        const accounts =
+          provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
+        return (
+          getManagedAccountDisplayName(settings.managedAccountDisplayNames, provider, id) ??
+          accounts?.find((a) => a.id === id)?.email
+        )
+      }
     }
   }
 

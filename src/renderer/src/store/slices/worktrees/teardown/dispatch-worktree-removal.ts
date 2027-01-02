@@ -35,7 +35,6 @@ export async function dispatchWorktreeRemoval(args: {
   force: boolean | undefined
   skipArchive: boolean
   approvedArchiveHash?: string
-  shownCheckoutId?: string | null
   get: AppStoreGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
@@ -87,7 +86,7 @@ export async function dispatchWorktreeRemoval(args: {
       })
     if (!args.proof || !receiptId) {
       await settle()
-      return {}
+      return { commitRecoveryUnknown: true }
     }
     const read = () => readConfirmedHostRow(args, receiptId, error)
     let confirmed = await read()
@@ -199,12 +198,8 @@ async function requestWorktreeRemoval(
 ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> {
   const { worktreeId, hostId, force, skipArchive, target, options, proof } = args
   const forgetLocalOnly = options?.mode === 'forget-local'
-  const approved = {
-    ...(args.approvedArchiveHash === undefined
-      ? {}
-      : { approvedArchiveHash: args.approvedArchiveHash }),
-    ...(args.shownCheckoutId === undefined ? {} : { shownCheckoutId: args.shownCheckoutId })
-  }
+  const approvedArchive =
+    args.approvedArchiveHash === undefined ? {} : { approvedArchiveHash: args.approvedArchiveHash }
   const snapshotPruneBatch = options?.snapshotPruneBatchId
     ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
     : {}
@@ -227,7 +222,7 @@ async function requestWorktreeRemoval(
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
       allowFailedArchiveHook: options?.allowFailedArchiveHook === true,
       skipArchive,
-      ...approved,
+      ...approvedArchive,
       ...snapshotPruneBatch,
       ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {})
     })
@@ -250,7 +245,7 @@ async function requestWorktreeRemoval(
         ? { approvedNestedWorktrees: options.approvedNestedWorktrees }
         : {}),
       ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {}),
-      ...approved,
+      ...approvedArchive,
       runHooks: !skipArchive
     },
     {

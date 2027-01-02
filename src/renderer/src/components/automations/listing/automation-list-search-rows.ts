@@ -11,6 +11,7 @@ import {
   type AutomationListRow
 } from './automation-list-row-identity'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
+import { automationRowExecutionHostId } from './automation-list-agent-filter'
 import {
   automationListSearchIndexMatches,
   buildAutomationListSearchFingerprint,
@@ -78,7 +79,7 @@ export function buildAutomationSearchFields(
       path: repo?.path
     }),
     workspace: buildAutomationWorkspaceSearchText(automation, context.worktreeMap),
-    agent: automationAgentLabel(automation),
+    agent: automationAgentLabel(automation, automationRowExecutionHostId(row)),
     // Use the row’s own host; bare-ID lookup would give colliding authorities the same search label.
     host: row.hostLabel,
     prompt: automation.prompt

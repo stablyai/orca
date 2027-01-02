@@ -58,6 +58,8 @@ export type Env = {
   METRICS?: AnalyticsEngineDataset
   // Per-source limit on unauthenticated phone and host data upgrades (Rate Limiting binding).
   PREAUTH_LIMITER?: RateLimit
+  // Switches flipped without a deploy (phone-fallback-switch.ts). Unbound: every switch is off.
+  EDGE_SWITCHES?: KVNamespace
   // Phase 2 admin calls: the director's edge admin key (secret, not its lease key) and its public URL (iss).
   ADMIN_SIGNING_KEY?: string
   ADMIN_ISSUER?: string

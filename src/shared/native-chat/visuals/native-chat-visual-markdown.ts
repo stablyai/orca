@@ -231,14 +231,21 @@ function stripDirectiveLines(text: string, directives: ReadonlySet<number>): str
     .replace(/(?:[\r\n][ \t]*)+$/, '')
 }
 
-export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+/** Collect the visual filenames one message shows, least recently shown first. */
+export function collectNativeChatVisualFiles(
+  text: string,
+  out: Set<string>,
+  maxPerMessage = NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
+): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
     return
   }
-  for (const directive of nativeChatMountedDirectives(
-    withLegacyNativeChatIdeasAsList(text)
+  for (const directive of topLevelDirectives(
+    withLegacyNativeChatIdeasAsList(text),
+    maxPerMessage
   ).values()) {
     if (directive.kind === 'visual') {
+      out.delete(directive.value.file)
       out.add(directive.value.file)
     }
   }

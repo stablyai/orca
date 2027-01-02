@@ -29,6 +29,7 @@ import { recordManagedSourceCooldowns } from './automatic-switch-source-recordin
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
 import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
+import { codexModelRanking } from './codex-model-catalog'
 import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -81,6 +82,8 @@ type Deps = {
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
+  /** Whether a Claude launch on this home bills an API key or gateway, its login shell included. */
+  usesNonSubscriptionAuth?: (home: string) => Promise<boolean>
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: RecoveryTranscriptReader
@@ -116,7 +119,14 @@ export async function switchAccountAfterLimit(
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const checkHome =
-    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
+    provider === 'claude'
+      ? (p: string) =>
+          timed(
+            hasClaudeNonSubscriptionSettingsEnv(p).then(
+              (inSettings) => inSettings || (deps.usesNonSubscriptionAuth?.(p) ?? false)
+            )
+          )
+      : undefined
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
     skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))
@@ -221,6 +231,9 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
+    const activeAccount = { id, home: launch.path, coveredBySystemDefault: covered }
+    const affectedChats = affected.map(recoverySubject)
+    const rankModels = codexModelRanking({ provider, settings, activeAccount, affectedChats, now })
     const search = async () => {
       const now = deps.now()
       const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
@@ -245,10 +258,11 @@ export async function switchAccountAfterLimit(
           observations: obs,
           cooldowns: settings.accountCooldowns?.[provider],
           launchEnv,
-          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-          affectedChats: affected.map(recoverySubject),
+          activeAccount,
+          affectedChats,
           skipHistoryCheck: true,
           recordsRenewed: true,
+          rankModels,
           now,
           assertCurrent
         })

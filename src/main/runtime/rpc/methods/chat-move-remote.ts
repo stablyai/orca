@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod'
+import { CHAT_MOVE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   getPreferredPairedRuntimeConnection,
@@ -18,6 +19,20 @@ import { subscribeRuntimeEnvironment } from '../../environments/requests/runtime
 
 const offline = { reason: 'offline' } as const
 const missing = { reason: 'needs-update' } as const
+
+type OwnerOffer = { botId: string; offerId: string; installationId: string }
+/** By shared bot's computer, the offer of its owner through which a move reads the bot there. Its status names no
+ *  computer to a teammate: the offer does, and every step there checks it. */
+const offers = new Map<string, OwnerOffer>()
+
+export async function withOwnerOffer<T>(id: string, offer: OwnerOffer, run: () => Promise<T>) {
+  offers.set(id, offer)
+  try {
+    return await run()
+  } finally {
+    offers.delete(id)
+  }
+}
 
 /** One scope from before the first question to the last answer: a lost or changed connection ends it. */
 export async function withRemoteHost<T>(
@@ -76,8 +91,12 @@ async function remoteInstallation(
     if (!status.ok) {
       return isRefusedByHost(status.error) ? missing : offline
     }
-    const installationId = status.result.hostDescriptor?.installationId
-    if (!status.result.capabilities?.some((c) => c === 'chat.move.v1') || !installationId) {
+    const installationId =
+      status.result.hostDescriptor?.installationId ?? offers.get(env.id)?.installationId
+    if (
+      !status.result.capabilities?.some((c) => c === CHAT_MOVE_RUNTIME_CAPABILITY) ||
+      !installationId
+    ) {
       return missing
     }
     if (installationId === local) {
@@ -108,6 +127,10 @@ export async function readMove<T>(
   signal: AbortSignal,
   keepOpen?: (close: () => void) => void
 ): Promise<T | Extract<ChatMoveCheckReply, { reason: string }>> {
+  const offer = offers.get(id)
+  const [asked, sent] = offer
+    ? ['botMove.offered', { botId: offer.botId, offerId: offer.offerId, call: { method, params } }]
+    : [method, params]
   const result = Promise.withResolvers<T | Extract<ChatMoveCheckReply, { reason: string }>>()
   const close = () => result.resolve(offline)
   signal.addEventListener('abort', close, { once: true })
@@ -115,8 +138,8 @@ export async function readMove<T>(
     const stream = await subscribeRuntimeEnvironment(
       getRuntimeEnvironmentRegistryRoot(),
       id,
-      method,
-      params,
+      asked,
+      sent,
       undefined,
       {
         onClose: close,

@@ -9,5 +9,5 @@ const state: GitHistoryCommitFilesState = { status: 'error', error: LONG_GIT_ERR
 // A failed commit file read quotes an absolute git path; it must wrap in the 320px Git Graph pane.
 export const longGitErrorScenario = defineFixture({
   width: 320,
-  render: () => <GitHistoryCommitFiles state={state} onOpenFile={() => {}} />
+  render: () => <GitHistoryCommitFiles state={state} scrollElement={null} onOpenFile={() => {}} />
 })

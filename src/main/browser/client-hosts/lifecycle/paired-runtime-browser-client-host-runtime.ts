@@ -87,7 +87,14 @@ export {
 type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
   BrowserClientPageAuthorityIdentity & {
     sockets?: {
-      hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
+      viewHost?: string
+      viewer: BrowserRouteViewer
+      registerHostedServer(environmentId: string, viewHost?: string): () => void
+      hostedBrowserChange(id: string, page: string, held: boolean, refresh?: () => void): void
+      hostedLease(
+        server: PairedRuntimeBrowserClientHostStart,
+        pages: BrowserClientPageCommandExecutor
+      ): PairedRuntimeTunnelSubscribe
       hostedRoute(
         server: PairedRuntimeBrowserClientHostStart,
         authority: BrowserClientHostLeaseAuthority,
@@ -102,6 +109,17 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     /** Decided once when the host starts: a share ending later can't turn a teammate's pages into the owner's. */
     viewer: BrowserRouteViewer
   }
+
+// An idle lease can end while its route is still available to phones.
+const releaseHostedServer = new Map<string, () => void>()
+
+function forgetRoute(environmentId: string): void {
+  releaseHostedServer.get(environmentId)?.()
+  releaseHostedServer.delete(environmentId)
+  if (clientHostRouteIdentities.delete(environmentId)) {
+    notifyRouteProfilesChanged()
+  }
+}
 
 const browserClientHosts =
   new PairedRuntimeBrowserClientHostRegistry<ProductionBrowserClientHostStart>({
@@ -124,8 +142,22 @@ const browserClientHosts =
       )
       const pageMetadata = new BrowserClientPageMetadataLeaseSource()
       const releaseViewer = recordClientHostViewer(input.environmentId, input.viewer)
+      let host: PairedRuntimeBrowserClientHost | undefined
+      const id = input.environmentId
+      let sockets = input.sockets
+      if (sockets) {
+        releaseHostedServer.set(id, sockets.registerHostedServer(id, sockets.viewHost))
+      }
       return new PairedRuntimeBrowserClientHostComposition({
         onClosing: () => {
+          if (!clientHostRouteIdentities.has(id)) {
+            forgetRoute(id)
+          } else if (sockets) {
+            for (const page of executor?.hostedPageIds() ?? []) {
+              sockets.hostedBrowserChange(id, page, false)
+            }
+          }
+          sockets = undefined
           releaseViewer()
           routes.release()
         },
@@ -133,6 +165,12 @@ const browserClientHosts =
         createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
           executor = new BrowserClientPageCommandExecutor({
+            onMembershipChange: sockets
+              ? (page, held) =>
+                  sockets?.hostedBrowserChange(id, page, held, () => {
+                    void host?.refreshPageInventory().catch(reportBrowserClientHostError)
+                  })
+              : undefined,
             orcaProfileId: next.orcaProfileId,
             authorityConnectionIdentity: next.authorityConnectionIdentity,
             pairingAuthorityConnectionIdentity: next.pairingAuthorityConnectionIdentity,
@@ -163,10 +201,10 @@ const browserClientHosts =
           next,
           { handler, getPageInventory, onAuthority, onTransportLost, onReconnected, onError }
         ) => {
-          const host = new PairedRuntimeBrowserClientHost({
+          host = new PairedRuntimeBrowserClientHost({
             environmentId: input.environmentId,
             connection: next.connection,
-            subscribe: next.sockets?.hostedLease(next),
+            subscribe: next.sockets?.hostedLease(next, executor!),
             authorityRuntimeId: next.authorityRuntimeId,
             browserHostClientId: getBrowserClientHostId(),
             hostCapabilities: [
@@ -208,6 +246,7 @@ registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =
 
 export async function startPairedRuntimeBrowserClientHost(options: {
   sockets?: ProductionBrowserClientHostStart['sockets']
+  isCurrent?: () => boolean
   environment: KnownRuntimeEnvironment
   authorityRuntimeId: string
 }): Promise<BrowserClientHostLeaseAuthority> {
@@ -238,6 +277,15 @@ export async function startPairedRuntimeBrowserClientHost(options: {
       options.authorityRuntimeId
     )
   }
+  // Only the core has the kept shares in backend mode.
+  const viewer = options.sockets
+    ? options.sockets.viewer
+    : sharedHostKey(options.environment.id)
+      ? 'teammate'
+      : 'own-computer'
+  if (viewer !== 'teammate' && viewer !== 'own-computer') {
+    throw new Error('browser_client_host_viewer_unavailable')
+  }
   const authority = await browserClientHosts.start({
     sockets: options.sockets,
     environmentId: options.environment.id,
@@ -247,10 +295,12 @@ export async function startPairedRuntimeBrowserClientHost(options: {
     orcaProfileId,
     storageScope: routeIdentity.storageScope,
     environmentLabel: options.environment.name,
-    // A shared agent's host is a teammate's computer; any other paired host is one of the user's own.
-    viewer: sharedHostKey(options.environment.id) ? 'teammate' : 'own-computer',
+    viewer,
     ...authorityIdentity
   })
+  if (options.isCurrent && !options.isCurrent()) {
+    throw new Error('browser_client_host_pairing_changed')
+  }
   const previous = clientHostRouteIdentities.get(options.environment.id)
   // An in-flight cookie clear uses object identity to detect route replacement.
   if (JSON.stringify(previous) !== JSON.stringify(routeIdentity)) {
@@ -264,9 +314,7 @@ export function closePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  forgetRoute(environmentId)
   return browserClientHosts.closeEnvironment(environmentId, error)
 }
 
@@ -275,13 +323,13 @@ export function retirePairedRuntimeBrowserClientHostEnvironment(
   environmentId: string,
   error?: Error
 ): Promise<boolean> {
-  if (clientHostRouteIdentities.delete(environmentId)) {
-    notifyRouteProfilesChanged()
-  }
+  forgetRoute(environmentId)
   return browserClientHosts.retireEnvironment(environmentId, error)
 }
 
 export function shutdownPairedRuntimeBrowserClientHosts(): Promise<void> {
+  releaseHostedServer.forEach((release) => release())
+  releaseHostedServer.clear()
   if (clientHostRouteIdentities.size > 0) {
     clientHostRouteIdentities.clear()
     notifyRouteProfilesChanged()

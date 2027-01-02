@@ -15,7 +15,10 @@ import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-run
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
-import { notifyEditorExternalFileChange } from '@/lib/editor/autosave/editor-autosave'
+import {
+  notifyEditorExternalFileChange,
+  type SavedFileText
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   editorModelSiblingTabs,
   isEditorModelDirty
@@ -119,7 +122,8 @@ function viewsOfFile(file: OpenFile): (openFiles: OpenFile[]) => OpenFile[] {
 /** Reload every same-owner view of this path exactly as a watcher event would. */
 export function reloadEditorFileThroughWatcherPath(
   file: OpenFile,
-  matches = viewsOfFile(file)
+  matches = viewsOfFile(file),
+  saved?: SavedFileText
 ): void {
   const state = useAppStore.getState()
   const worktreePath =
@@ -129,22 +133,26 @@ export function reloadEditorFileThroughWatcherPath(
     worktreePath,
     relativePath: file.relativePath,
     runtimeEnvironmentId: file.runtimeEnvironmentId?.trim() || null,
+    saved,
     indexedOpenFiles: { matches }
   })
 }
 
 /** A file's own tab and its diff hold separate copies, and the watcher skips our own writes: after a
  *  save in one, the other has to read the file again. */
-export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly string[]): void {
+export function reloadOtherViewsAfterSave(
+  file: OpenFile,
+  savedViewIds: readonly string[],
+  saved: SavedFileText
+): void {
   const views = viewsOfFile(file)
   const others = (openFiles: OpenFile[]): OpenFile[] =>
     views(openFiles).filter(
       // Unsaved text stays, and an unchanged save must not flag it as changed on disk.
       (tab) => !savedViewIds.includes(tab.id) && !isEditorModelDirty(useAppStore.getState(), tab)
     )
-  if (others(useAppStore.getState().openFiles).length > 0) {
-    reloadEditorFileThroughWatcherPath(file, others)
-  }
+  // Also without another tab of this file: View all shows its text and is no tab of it.
+  reloadEditorFileThroughWatcherPath(file, others, saved)
 }
 
 export async function readDisk(

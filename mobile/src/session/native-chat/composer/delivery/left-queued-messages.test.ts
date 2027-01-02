@@ -6,6 +6,7 @@ import {
 } from '../../../../device-store/device-store-value-codec'
 import type { PageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { markRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import { sendLeftQueuedMessages } from './left-queued-messages'
 
@@ -332,4 +333,187 @@ it('retries only failed hosts with bounded backoff and cancels on cleanup or dis
   await vi.advanceTimersByTimeAsync(1_000)
   expect(calls.slice(callsAfter)).toEqual(['wa', 'wb'])
   stop2()
+})
+
+it('skips settled refusals without jumping queue order while still retrying unsettled failures on backoff', async () => {
+  vi.useFakeTimers()
+  const draft = { text: '', skills: [], images: [], files: [], inFlight: [] }
+  const keyA = 'draft:chat:wt-a:'
+  const keyB = 'draft:chat:wt-b:'
+  const rows = new Map<string, string>([
+    [
+      keyA,
+      encodeDeviceStoreValue({
+        chatDrafts: {
+          refusedA: {
+            ...draft,
+            sessionId: 'refused-a',
+            queued: [queuedFixture('ok-1'), queuedFixture('refused-a'), queuedFixture('behind-a')]
+          },
+          pendingA: { ...draft, sessionId: 'pending-a', queued: [queuedFixture('pending-a')] },
+          retryA: { ...draft, sessionId: 'retry-a', queued: [queuedFixture('retry-a')] }
+        }
+      })
+    ],
+    [
+      keyB,
+      encodeDeviceStoreValue({
+        chatDrafts: {
+          refusedB: {
+            ...draft,
+            sessionId: 'refused-b',
+            queued: [queuedFixture('refused-b'), queuedFixture('behind-b')]
+          },
+          emptyB: {
+            ...draft,
+            sessionId: 'empty-b',
+            queued: [queuedFixture(''), queuedFixture('behind-empty')]
+          }
+        }
+      })
+    ]
+  ])
+  const store: PageDeviceStore = {
+    available: () => true,
+    read: async (_table, keys) => ({
+      status: 'ok',
+      values: keys.map((key) => rows.get(key) ?? null)
+    }),
+    write: async (_table, ops) => {
+      ops.forEach(({ key, value }) => (value === null ? rows.delete(key) : rows.set(key, value)))
+      return { written: true }
+    }
+  }
+  const sendAttempts: string[] = []
+  let failPendingAOnce = true
+  let loseRetryAOnce = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements only the RPC calls left-queued drain makes.
+  const client = {
+    getState: () => 'connected',
+    sendRequest: async (method: string, params: unknown) => {
+      const wire = JSON.stringify(params)
+      if (method === 'session.tabs.list') {
+        const tabs = wire.includes('"id:wt-a"')
+          ? [
+              { type: 'agent-session', id: 'refused-a', sessionId: 'refused-a' },
+              { type: 'agent-session', id: 'pending-a', sessionId: 'pending-a' },
+              { type: 'agent-session', id: 'retry-a', sessionId: 'retry-a' }
+            ]
+          : [
+              { type: 'agent-session', id: 'refused-b', sessionId: 'refused-b' },
+              { type: 'agent-session', id: 'empty-b', sessionId: 'empty-b' }
+            ]
+        return { id: '1', ok: true, result: { tabs }, _meta: { runtimeId: 'r' } }
+      }
+      if (method === 'agentSession.history') {
+        return {
+          id: '1',
+          ok: true,
+          result: { ok: true, page: { fence: 3 } },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      if (method === 'agentSession.send') {
+        const id = /"clientOperationId":"([^"]+)"/.exec(wire)?.[1] ?? ''
+        const text = /"text":"([^"]+)"/.exec(wire)?.[1] ?? ''
+        sendAttempts.push(text)
+        if (text === 'pending-a' && failPendingAOnce) {
+          failPendingAOnce = false
+          return {
+            id: '1',
+            ok: true,
+            result: {
+              ok: false,
+              refusal: { code: 'agent_session_ownership_unknown', message: 'reconciling' }
+            },
+            _meta: { runtimeId: 'r' }
+          }
+        }
+        if (text === 'retry-a' && loseRetryAOnce) {
+          loseRetryAOnce = false
+          throw markRpcDeliveryUnknown(new Error('lost'))
+        }
+        if (text === 'refused-a' || text === 'refused-b') {
+          return {
+            id: '1',
+            ok: true,
+            result: {
+              ok: false,
+              refusal: { code: 'agent_session_operation_invalid', message: 'refused' }
+            },
+            _meta: { runtimeId: 'r' }
+          }
+        }
+        return {
+          id: '1',
+          ok: true,
+          result: { ok: true, value: { clientMessageId: id, submission: { clientMessageId: id } } },
+          _meta: { runtimeId: 'r' }
+        }
+      }
+      return { id: '1', ok: true, result: {}, _meta: { runtimeId: 'r' } }
+    }
+  } as unknown as RpcClient
+
+  const stop = startLeftQueuedMessagesDrain({
+    getLatest: () => ({
+      connected: [
+        {
+          hostId: 'h',
+          client,
+          workspaces: [
+            { worktreeId: 'wt-a', botChat: false },
+            { worktreeId: 'wt-b', botChat: false }
+          ]
+        }
+      ],
+      focused: true
+    }),
+    sent: new Set(),
+    running: { current: Promise.resolve() },
+    initialDelayMs: 0,
+    retryDelaysMs: [100, 200],
+    getStore: () => store
+  })
+
+  await vi.advanceTimersByTimeAsync(0)
+  expect(sendAttempts).toEqual(['ok-1', 'refused-a', 'pending-a', 'retry-a', 'refused-b'])
+
+  // Backoff retry delivers both the transient send and the pending-admission refusal without resending settled refusals or jumping ahead.
+  await vi.advanceTimersByTimeAsync(100)
+  expect(sendAttempts).toEqual([
+    'ok-1',
+    'refused-a',
+    'pending-a',
+    'retry-a',
+    'refused-b',
+    'pending-a',
+    'retry-a'
+  ])
+
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(sendAttempts).toEqual([
+    'ok-1',
+    'refused-a',
+    'pending-a',
+    'retry-a',
+    'refused-b',
+    'pending-a',
+    'retry-a'
+  ])
+
+  expect(decodeDeviceStoreValue(rows.get(keyA)!)).toMatchObject({
+    chatDrafts: {
+      refusedA: { queued: [{ text: 'refused-a' }, { text: 'behind-a' }] },
+      pendingA: { queued: [] },
+      retryA: { queued: [] }
+    }
+  })
+  expect(decodeDeviceStoreValue(rows.get(keyB)!)).toMatchObject({
+    chatDrafts: {
+      refusedB: { queued: [{ text: 'refused-b' }, { text: 'behind-b' }] },
+      emptyB: { queued: [{ text: '' }, { text: 'behind-empty' }] }
+    }
+  })
+  stop()
 })

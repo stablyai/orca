@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '@/store'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { selectProjectsListed, sidebarSectionVisibility } from '../sidebar-section-visibility'
 import { appStoreActions } from '@/store/actions'
@@ -11,7 +12,7 @@ import { sidebarPreviewActive } from '#shared/settings/sidebar-sections-intro'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { offersUnifiedSidebar } from '#shared/settings/unified-sidebar-intro'
 import { openWorkspaceCreationComposerWithTourHandoff } from '../../contextual-tours/workspace-creation-tour-handoff'
-import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
+import { selectWorkspaceListShown } from '@/components/app-rail/app-rail-layout'
 import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
 import { PromoCardImpression, trackPromoCard } from '@/lib/notifications/promo-card-telemetry'
 import {
@@ -63,10 +64,27 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
   const blocked = useAppStoreFields(
     ['activeView', 'activeContextualTourId', 'activeModal', 'appRailIntroStage'],
     (s) =>
-      s.activeView === 'settings' ||
+      s.activeView !== 'terminal' ||
       s.activeContextualTourId !== null ||
       s.activeModal !== 'none' ||
       s.appRailIntroStage === 'preview'
+  )
+  const optionsButtonShown = useAppStoreFields(
+    [
+      'settings',
+      'orcaProfileAuthStatus',
+      'activeView',
+      'sidebarOpen',
+      'sidebarBody',
+      'appRailIntroStage',
+      'worktreeCardsIntroKeptHintOpen'
+    ],
+    (s) =>
+      selectWorkspaceListShown(s) &&
+      s.settings?.experimentalUnifiedSidebar === true &&
+      selectProjectsListed(s) &&
+      !selectSidebarShowingAgents(s) &&
+      !s.worktreeCardsIntroKeptHintOpen
   )
   const hasTurn = useCornerCardTurn(
     'unified-sidebar-intro',
@@ -78,7 +96,8 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
       closeOutro()
     }
   }, [outro, unified])
-  if (outro && unified && !blocked) {
+  // Without its button, the way back shows in the corner.
+  if (outro && unified && !blocked && !optionsButtonShown) {
     return (
       <Suspense fallback={null}>
         <UnifiedSidebarOutroCard />
@@ -146,12 +165,11 @@ async function answer(accept: boolean): Promise<void> {
     if (
       !state.settings.experimentalUnifiedSidebar ||
       state.activeModal !== 'none' ||
-      state.activeView === 'settings' ||
+      state.activeView !== 'terminal' ||
       state.activeContextualTourId !== null
     ) {
       return
     }
-    returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
     appStoreActions.setSidebarBody('workspaces')
     appStoreActions.setSidebarOpen(true)
     if (state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)) {

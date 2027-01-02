@@ -13,6 +13,7 @@ export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
 /** The faint line from a parent down its children, under the parent's state; the last child fades it out. */
 export function LineageRail(props: {
   depth: number
+  indent?: number
   fades: boolean
   top?: number
   /** Where the line runs, when the parent's lead isn't a state lane (a bot folder's tile). */
@@ -23,7 +24,8 @@ export function LineageRail(props: {
   const gradientId = `rail-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const left =
     Math.round(
-      props.center ?? spacing.lg + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2
+      props.center ??
+        spacing.lg + (props.indent ?? 0) + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2
     ) -
     RAIL_WIDTH / 2
   return (

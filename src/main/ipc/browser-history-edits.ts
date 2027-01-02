@@ -1,6 +1,8 @@
 import {
   filterBrowserHistory,
   removalCovers,
+  removalCoversTimestamp,
+  removalMatchesScope,
   type BrowserHistoryEdit,
   type BrowserHistoryRemoval,
   type BrowserHistoryRequest,
@@ -23,13 +25,16 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { SessionSenderResolver } from './session-write-trace'
 
 const LATE_SAVE_MS = 60_000
+const MAX_DROPPED_KEYS = (MAX_BROWSER_HISTORY_ENTRIES + MAX_WORKSPACE_DOC_HISTORY_ENTRIES) * 4
 type RecentRemoval = {
   removal: BrowserHistoryRemoval
   windowKey: string
   receivedAt: number
   receivedTick: number
   awaiting?: Set<string>
+  acknowledged?: Set<string>
   undone?: boolean
+  droppedKeys?: Set<string>
   dropped?: {
     urls: Map<string, BrowserHistoryRows['browserUrlHistory'][number]>
     docs: Map<string, BrowserHistoryRows['workspaceDocHistory'][number]>
@@ -55,21 +60,54 @@ function byPage<R extends BrowserHistoryRow>(rows: R[]): Map<string, R> {
   return new Map(rows.map((row) => [pageKey(row), row]))
 }
 
-function capture(entry: RecentRemoval, rows: BrowserHistoryRows): void {
+function droppedRowKey(row: BrowserHistoryRow, key = pageKey(row)): string {
+  return `${row.lastVisitedAt}:${key}`
+}
+
+function rememberDrop(entry: RecentRemoval, row: BrowserHistoryRow, key = pageKey(row)): void {
+  const dropKey = droppedRowKey(row, key)
+  entry.droppedKeys ??= new Set()
+  entry.droppedKeys.delete(dropKey)
+  entry.droppedKeys.add(dropKey)
+  if (entry.droppedKeys.size > MAX_DROPPED_KEYS) {
+    const [oldest] = entry.droppedKeys
+    entry.droppedKeys.delete(oldest)
+  }
+}
+
+function matchesDropped(entry: RecentRemoval, row: BrowserHistoryRow, key = pageKey(row)): boolean {
+  const pages = 'normalizedUrl' in row ? entry.dropped?.urls : entry.dropped?.docs
+  return (
+    entry.droppedKeys?.has(droppedRowKey(row, key)) === true ||
+    pages?.get(key)?.lastVisitedAt === row.lastVisitedAt
+  )
+}
+
+function capture(
+  entry: RecentRemoval,
+  rows: BrowserHistoryRows,
+  matches: (row: BrowserHistoryRow) => boolean
+): void {
   const merge = <R extends BrowserHistoryRow>(
-    pages: Map<string, R>,
+    pages: Map<string, R> | undefined,
     pending: R[],
     limit: number
-  ): Map<string, R> => {
+  ): Map<string, R> | undefined => {
     for (const row of pending) {
       const key = pageKey(row)
-      const previous = pages.get(key)
-      if (
-        (!previous || row.lastVisitedAt > previous.lastVisitedAt) &&
-        removalCovers(entry.removal, row)
-      ) {
-        pages.set(key, row)
+      if (!matches(row)) {
+        continue
       }
+      rememberDrop(entry, row, key)
+      if (pages) {
+        const previous = pages.get(key)
+        if (!previous || row.lastVisitedAt > previous.lastVisitedAt) {
+          pages.set(key, row)
+        }
+      }
+    }
+    if (!pages) {
+      return undefined
     }
     return pages.size <= limit
       ? pages
@@ -78,9 +116,11 @@ function capture(entry: RecentRemoval, rows: BrowserHistoryRows): void {
         )
   }
   const { dropped } = entry
-  if (dropped) {
-    dropped.urls = merge(dropped.urls, rows.browserUrlHistory, MAX_BROWSER_HISTORY_ENTRIES)
-    dropped.docs = merge(dropped.docs, rows.workspaceDocHistory, MAX_WORKSPACE_DOC_HISTORY_ENTRIES)
+  const urls = merge(dropped?.urls, rows.browserUrlHistory, MAX_BROWSER_HISTORY_ENTRIES)
+  const docs = merge(dropped?.docs, rows.workspaceDocHistory, MAX_WORKSPACE_DOC_HISTORY_ENTRIES)
+  if (dropped && urls && docs) {
+    dropped.urls = urls
+    dropped.docs = docs
   }
 }
 
@@ -88,16 +128,23 @@ function capture(entry: RecentRemoval, rows: BrowserHistoryRows): void {
 function replayCapture(
   recent: RecentRemoval[],
   entry: RecentRemoval,
-  captured: RemovedBrowserHistory
+  captured: RemovedBrowserHistory,
+  now = Date.now()
 ): RemovedBrowserHistory {
-  let restored = filterBrowserHistory(captured, (row) => removalCovers(entry.removal, row))
+  let restored = filterBrowserHistory(
+    captured,
+    (row) => matchesDropped(entry, row) || removalCovers(entry.removal, row, now)
+  )
   for (const next of recent.slice(recent.indexOf(entry) + 1)) {
     if (!restored.browserUrlHistory.length && !restored.workspaceDocHistory.length) {
       break
     }
     if (!next.undone) {
-      capture(next, restored)
-      restored = filterBrowserHistory(restored, (row) => !removalCovers(next.removal, row))
+      capture(next, restored, (row) => removalCovers(next.removal, row, now))
+      restored = filterBrowserHistory(
+        restored,
+        (row) => !matchesDropped(next, row) && !removalCovers(next.removal, row, now)
+      )
     }
   }
   return restored
@@ -107,6 +154,7 @@ type ImportedVisits = Map<string, number>
 
 function createVisitFilter(
   others: RecentRemoval[],
+  windowKey: string | null,
   imported: ImportedVisits | undefined,
   checkpoint: string | null
 ) {
@@ -118,27 +166,34 @@ function createVisitFilter(
     let pending: Map<RecentRemoval, BrowserHistoryRows> | undefined
     for (const row of rows) {
       // If the clock moved back, only a visit within the elapsed time could be new.
-      const removes = ({ removal, dropped, receivedAt, receivedTick }: RecentRemoval): boolean => {
-        if (!removalCovers(removal, row)) {
+      const removes = (entry: RecentRemoval): boolean => {
+        // Exact match in dropped stays removed even if the clock catches up past a future timestamp.
+        if (matchesDropped(entry, row)) {
+          return true
+        }
+        // Once this window has applied the removal, any non-dropped row it saves is post-removal.
+        if (windowKey && entry.acknowledged?.has(windowKey)) {
+          return false
+        }
+        const { removal, receivedAt, receivedTick } = entry
+        if (!removalCovers(removal, row, now)) {
           return false
         }
         const old =
           now >= receivedAt
             ? row.lastVisitedAt <= receivedAt
             : now - row.lastVisitedAt > Math.ceil(tick - receivedTick)
-        if (row.lastVisitedAt > now || old) {
-          return true
-        }
-        const pages = 'normalizedUrl' in row ? dropped?.urls : dropped?.docs
-        return pages?.get(pageKey(row))?.lastVisitedAt === row.lastVisitedAt
+        return row.lastVisitedAt > now || old
       }
+      const covering = others.find(removes)
       if (
-        !others.some(removes) ||
+        !covering ||
         ('normalizedUrl' in row && imported?.get(row.normalizedUrl) === row.lastVisitedAt)
       ) {
         kept.push(row)
         continue
       }
+      rememberDrop(covering, row)
       // A reload before the Clear arrives leaves the checkpoint as the only copy for Undo.
       // A completed Clear can also match old dates on visits imported since then.
       const removed =
@@ -166,7 +221,9 @@ function createVisitFilter(
         kept.push(current.lastVisitedAt === row.lastVisitedAt ? row : current)
       }
     }
-    pending?.forEach((rows, entry) => capture(entry, rows))
+    pending?.forEach((rows, entry) =>
+      capture(entry, rows, (row) => removalCovers(entry.removal, row, now))
+    )
     return kept
   }
 }
@@ -189,6 +246,7 @@ function historyReaders(resolveSender: SessionSenderResolver, removals: () => Re
         imports.delete(key)
         for (const entry of removals()) {
           entry.awaiting?.delete(key)
+          entry.acknowledged?.delete(key)
           if (entry.windowKey === key) {
             entry.dropped = undefined
           }
@@ -243,20 +301,27 @@ export function registerBrowserHistoryEdits(
     if ('captured' in edit) {
       const { captured } = edit
       const entry = recent.find(({ removal }) => removal.id === captured.removalId)
-      if (!entry || !('since' in entry.removal) || entry.windowKey === windowKey) {
+      if (!entry || entry.windowKey === windowKey) {
         return
       }
       entry.awaiting?.delete(windowKey)
+      entry.acknowledged ??= new Set()
+      entry.acknowledged.add(windowKey)
       if (!captured.browserUrlHistory.length && !captured.workspaceDocHistory.length) {
         return
       }
       if (!entry.undone) {
-        capture(entry, captured)
+        // Trust peer-reported captures within scope even if main's clock caught up in flight.
+        capture(entry, captured, (row) => removalMatchesScope(entry.removal, row))
+        return
+      }
+      if (!('since' in entry.removal)) {
         return
       }
       // A peer's pre-clear save can arrive on either side of its delayed capture.
-      entry.receivedAt = Date.now()
-      const restored = replayCapture(recent, entry, captured)
+      const now = Date.now()
+      entry.receivedAt = now
+      const restored = replayCapture(recent, entry, captured, now)
       if (!restored.browserUrlHistory.length && !restored.workspaceDocHistory.length) {
         return
       }
@@ -264,13 +329,14 @@ export function registerBrowserHistoryEdits(
     }
     if ('imported' in edit) {
       if (recent.length) {
+        const now = Date.now()
         const visits = imports.get(windowKey) ?? new Map<string, number>()
         // Until this window applies a Clear, its old imports still belong to that Clear.
         const pending = recent.flatMap(({ removal, awaiting, undone }) =>
           !undone && awaiting?.has(windowKey) && 'since' in removal ? [removal] : []
         )
         for (const [url, at] of edit.imported) {
-          if (!pending.some((range) => at >= range.since && at <= range.at)) {
+          if (!pending.some((range) => removalCoversTimestamp(range, at, now))) {
             visits.set(url, at)
           }
         }
@@ -285,6 +351,7 @@ export function registerBrowserHistoryEdits(
     }
     const saved = savedHistory()
     if ('removed' in edit) {
+      const now = Date.now()
       const { removed: removal } = edit
       let awaiting: Set<string> | undefined
       if ('since' in removal) {
@@ -292,7 +359,7 @@ export function registerBrowserHistoryEdits(
         awaiting.delete(windowKey)
         for (const visits of imports.values()) {
           for (const [url, at] of visits) {
-            if (at >= removal.since && at <= removal.at) {
+            if (removalCoversTimestamp(removal, at, now)) {
               visits.delete(url)
             }
           }
@@ -302,7 +369,7 @@ export function registerBrowserHistoryEdits(
           visits.delete(removal.normalizedUrl)
         }
       }
-      const dropped = filterBrowserHistory(saved, (row) => removalCovers(removal, row))
+      const dropped = filterBrowserHistory(saved, (row) => removalCovers(removal, row, now))
       const replayFrom = firstReplayRemoval()
       recent = recent.filter((entry, index) => {
         if (entry.undone) {
@@ -322,17 +389,24 @@ export function registerBrowserHistoryEdits(
       })
       const urls = byPage(dropped.browserUrlHistory)
       const removedUrls = [...urls.keys()]
-      recent.push({
+      const entry: RecentRemoval = {
         removal,
         windowKey,
-        receivedAt: Date.now(),
+        receivedAt: now,
         receivedTick: performance.now(),
         awaiting,
         dropped: { urls, docs: byPage(dropped.workspaceDocHistory) }
-      })
+      }
+      for (const row of dropped.browserUrlHistory) {
+        rememberDrop(entry, row, row.normalizedUrl)
+      }
+      for (const row of dropped.workspaceDocHistory) {
+        rememberDrop(entry, row)
+      }
+      recent.push(entry)
       publish(
         windowKey,
-        filterBrowserHistory(saved, (row) => !removalCovers(removal, row)),
+        filterBrowserHistory(saved, (row) => !removalCovers(removal, row, now)),
         'since' in removal ? { removed: removal, removedUrls } : { removed: removal }
       )
       return
@@ -342,7 +416,14 @@ export function registerBrowserHistoryEdits(
     if (undone) {
       recent = recent.filter((entry) => entry !== undone)
       if ('since' in undone.removal) {
-        recent.push({ ...undone, receivedAt: Date.now(), undone: true, dropped: undefined })
+        recent.push({
+          ...undone,
+          receivedAt: Date.now(),
+          undone: true,
+          acknowledged: undefined,
+          dropped: undefined,
+          droppedKeys: undefined
+        })
       }
     }
     // Rows that only another window listed went with the removal, so they come back with it.
@@ -365,6 +446,21 @@ export function registerBrowserHistoryEdits(
 
   return {
     readSender,
+    /** Marks a full local session read as already reflecting current removals. */
+    noteLocalHydrated: (windowKey: string): void => {
+      for (const entry of recent) {
+        if (!entry.undone && entry.windowKey !== windowKey) {
+          entry.awaiting?.delete(windowKey)
+          entry.acknowledged ??= new Set()
+          entry.acknowledged.add(windowKey)
+        }
+      }
+    },
+    /** Merges the saved history into every window's own list. */
+    shareSaved: (): void => {
+      const restored = { ...savedHistory(), removalId: '' }
+      broadcastToFullWindowsOrFallback(null, 'session:browser-history-edited', { restored })
+    },
     /** A save without the rows that another window removed while this one was on its way. */
     withoutRemoved: <T extends WorkspaceSessionPatch>(
       patch: T,
@@ -385,6 +481,7 @@ export function registerBrowserHistoryEdits(
       const { browserUrlHistory: urls, workspaceDocHistory: docs } = patch
       const keepVisits = createVisitFilter(
         others,
+        windowKey,
         windowKey ? imports.get(windowKey) : undefined,
         checkpoint ? windowKey : null
       )

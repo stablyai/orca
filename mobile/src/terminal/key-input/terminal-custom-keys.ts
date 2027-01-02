@@ -13,6 +13,7 @@ export type CustomKey = {
   label: string
   bytes: string
   enter: boolean
+  kind?: 'combo' | 'text'
   visible?: boolean
 }
 
@@ -28,23 +29,28 @@ function isCustomKey(value: unknown): value is CustomKey {
     typeof value.bytes === 'string' &&
     'enter' in value &&
     typeof value.enter === 'boolean' &&
+    // Accept unknown future kind strings so older pages never drop newer keys on write.
+    (!('kind' in value) || typeof value.kind === 'string') &&
     (!('visible' in value) || typeof value.visible === 'boolean')
   )
 }
 
-const LEGACY_SAVED_MODIFIED_ENTER: Record<string, { legacy: string; encoded: string }> = {
-  'Ctrl+Enter': { legacy: '\r', encoded: TERMINAL_CSI_U_CTRL_ENTER_INPUT },
-  'Alt+Enter': { legacy: '\x1b\r', encoded: TERMINAL_KITTY_ALT_ENTER_INPUT },
-  'Alt+Shift+Enter': { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(4) },
-  'Ctrl+Shift+Enter': { legacy: '\r', encoded: encodeKittyModifiedEnter(6) },
-  'Ctrl+Alt+Enter': { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(7) },
-  'Ctrl+Alt+Shift+Enter': { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(8) }
-}
+const LEGACY_SAVED_MODIFIED_ENTER = new Map<string, { legacy: string; encoded: string }>([
+  ['Ctrl+Enter', { legacy: '\r', encoded: TERMINAL_CSI_U_CTRL_ENTER_INPUT }],
+  ['Alt+Enter', { legacy: '\x1b\r', encoded: TERMINAL_KITTY_ALT_ENTER_INPUT }],
+  ['Alt+Shift+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(4) }],
+  ['Ctrl+Shift+Enter', { legacy: '\r', encoded: encodeKittyModifiedEnter(6) }],
+  ['Ctrl+Alt+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(7) }],
+  ['Ctrl+Alt+Shift+Enter', { legacy: '\x1b\r', encoded: encodeKittyModifiedEnter(8) }]
+])
 
 // Modified Enter keys saved before they had their own encodings stored CR or ESC CR;
-// read them as the shortcut they name.
+// read them as the shortcut they name, leaving literal text shortcuts untouched.
 function upgradeSavedModifiedEnter(key: CustomKey): CustomKey {
-  const upgrade = LEGACY_SAVED_MODIFIED_ENTER[key.label]
+  if (key.kind === 'text') {
+    return key
+  }
+  const upgrade = LEGACY_SAVED_MODIFIED_ENTER.get(key.label)
   return upgrade && key.bytes === upgrade.legacy ? { ...key, bytes: upgrade.encoded } : key
 }
 

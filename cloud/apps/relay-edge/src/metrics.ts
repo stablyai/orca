@@ -78,6 +78,9 @@ export type MetricEvent =
   // Pre-auth socket refused by the per-source limiter: label 'phone' | 'data' | 'health' | 'resolve'. Unpushed-host phones: 'not_on_edge'.
   | 'preauth_limited'
   | 'not_on_edge'
+  // A phone upgrade to an address the phone added itself (phone-fallback-switch.ts): label 'allowed' |
+  // 'refused' (403, the switch is on) | 'unreadable' (the switch could not be read: allowed).
+  | 'phone_fallback'
   // A request carried an ingress header that failed to verify (wrong secret, skew, malformed).
   | 'ingress_refused'
   // A request from a token-mode front door's egress ranges that failed the trust rule: answered 403.

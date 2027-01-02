@@ -13,6 +13,9 @@ import {
   nativeChatSendFollowUp
 } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredLegacyLaunchStop } from '@/lib/agent-session/launch/structured-agent-session-legacy-launch-stop'
 import {
   useStructuredAgentSessionHostQueuesCommands,
@@ -65,6 +68,9 @@ export function useStructuredAgentSession(
     target,
     transportEnabled = true
   } = args
+  const agentsVersion = useHostStructuredAgentsVersion()
+  const executionHostId = getRuntimeTargetHostId(target)
+  const agentName = recomputeOn([agentsVersion], () => structuredAgentLabel(agent, executionHostId))
   const held = useSharedBotHeldMessages(target, sessionId)
   const {
     owner,
@@ -91,7 +97,7 @@ export function useStructuredAgentSession(
     isVisible: args.isVisible,
     enabled: transportEnabled,
     readable: held.readable,
-    agentName: structuredAgentLabel(agent),
+    agentName,
     ...(args.holdsStreamedReply ? { holdsStreamedReply: true } : {})
   })
   const commandMenu = useStructuredAgentSessionCommandMenu(target, sessionId, readVisible, agent)
@@ -203,7 +209,7 @@ export function useStructuredAgentSession(
     target,
     sessionId,
     epoch: state.epoch,
-    agentName: structuredAgentLabel(agent),
+    agentName,
     streamedFrom,
     live: {
       chat: transportState,
@@ -272,7 +278,7 @@ export function useStructuredAgentSession(
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
-      agentName: structuredAgentLabel(agent),
+      agentName,
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:

@@ -11,6 +11,11 @@ import {
   pluginPlaceRef,
   type PluginRef
 } from '#shared/connectors/plugin-chat-accounts'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { inlineUntrusted, quotedPath } from '#shared/quoted-text-fence'
 import type { OwnerPlaceTarget } from '../../local-connectors/admission'
 import {
@@ -153,8 +158,11 @@ export class ChatAppActions {
     signal: AbortSignal
   ): Promise<{ open: ChatAppDest[]; isCut: boolean }> {
     const { account, connection } = live
-    const isWanted = ({ names }: ChatAppDest) =>
-      names.some((name) => name?.toLowerCase().includes(query.toLowerCase()) ?? false)
+    const searchWords = toSearchWords(query)
+    const isWanted = ({ names }: ChatAppDest): boolean => {
+      const folded = foldSearchText(names.filter(Boolean).join('\n'))
+      return searchWords.every((word) => includesComposedSearchText(folded, word))
+    }
     const { chats: byApp } = await this.groupsOfApp(live, query, signal)
     const isByApp = new Set(byApp.map(({ id }) => this.deps.state.chatNow(account.id, id)))
     const groups = this.reach

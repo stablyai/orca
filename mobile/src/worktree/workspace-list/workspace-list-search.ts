@@ -3,10 +3,12 @@ import type { ProjectGroup } from '../../../../src/shared/project/groups/project
 import { buildProjectGroupChildIndex } from '../../../../src/shared/project/groups/project-groups'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
+  type ComposedSearchQuery,
   includesComposedSearchText,
-  toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import type { SectionRepo, Worktree } from './workspace-list-types'
+import { shortBranchName } from '../row-presentation/worktree-display-name'
 
 export const EMPTY_COLLAPSED_GROUPS: ReadonlySet<string> = new Set()
 const EMPTY_MATCHED_GROUP_IDS: ReadonlySet<string> = new Set()
@@ -17,24 +19,36 @@ export type ProjectGroupSearchScope = {
   matchesRepoName: (repo: SectionRepo) => boolean
 }
 
+export function matchesSearchWords(text: string, words: readonly ComposedSearchQuery[]): boolean {
+  const folded = foldSearchText(text)
+  return words.every((word) => includesComposedSearchText(folded, word))
+}
+
+export function rowMatchesSearchWords(
+  row: Worktree,
+  words: readonly ComposedSearchQuery[]
+): boolean {
+  return matchesSearchWords(
+    `${row.displayName}\n${shortBranchName(row.branch)}\n${row.repo}`,
+    words
+  )
+}
+
 export function buildProjectGroupSearchScope(
   projectGroups: readonly ProjectGroup[],
   repos: readonly SectionRepo[],
   query: string
 ): ProjectGroupSearchScope {
-  const searchQuery = toComposedSearchQuery(foldSearchText(query))
+  const searchWords = toSearchWords(query)
   const matchesRepoName = (repo: SectionRepo): boolean =>
-    includesComposedSearchText(foldSearchText(repo.displayName.toLowerCase()), searchQuery)
+    matchesSearchWords(repo.displayName, searchWords)
   if (!query || projectGroups.length === 0) {
     return { matchedGroupIds: EMPTY_MATCHED_GROUP_IDS, matchesRow: undefined, matchesRepoName }
   }
   const matchedGroupIds = new Set<string>()
   let childIndex: ReturnType<typeof buildProjectGroupChildIndex> | undefined
   for (const group of projectGroups) {
-    if (
-      matchedGroupIds.has(group.id) ||
-      !includesComposedSearchText(foldSearchText(group.name.toLowerCase()), searchQuery)
-    ) {
+    if (matchedGroupIds.has(group.id) || !matchesSearchWords(group.name, searchWords)) {
       continue
     }
     childIndex ??= buildProjectGroupChildIndex(projectGroups)
@@ -60,11 +74,14 @@ export function buildProjectGroupSearchScope(
     matchedGroupIds,
     matchesRepoName,
     matchesRow: (worktree) => {
+      if (matchedRepoIds.has(worktree.repoId)) {
+        return true
+      }
       if (worktree.workspaceKind === 'folder-workspace') {
         const groupId = projectGroupIdFromRepoId(worktree.repoId)
         return groupId !== null && matchedGroupIds.has(groupId)
       }
-      return matchedRepoIds.has(worktree.repoId)
+      return false
     }
   }
 }

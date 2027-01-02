@@ -101,13 +101,15 @@ export function readBrowserPasswordCapture(value: unknown): BrowserPasswordGuest
 
 export function readBrowserPasswordNavigationInput(
   value: unknown
-): { username: string | null; action: string | null } | null {
+): { username: string | null; action: string | null; formSignature: string | null } | null {
   if (!isPlainRecord(value)) {
     return null
   }
-  const { username, action } = value
-  return isOptionalText(username, MAX_SECRET_TEXT) && isOptionalText(action, MAX_SHORT_TEXT)
-    ? { username, action }
+  const { username, action, formSignature = null } = value
+  return isOptionalText(username, MAX_SECRET_TEXT) &&
+    isOptionalText(action, MAX_SHORT_TEXT) &&
+    isOptionalText(formSignature, MAX_SHORT_TEXT)
+    ? { username, action, formSignature: formSignature || null }
     : null
 }
 

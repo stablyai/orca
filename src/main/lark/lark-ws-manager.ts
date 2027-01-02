@@ -62,6 +62,8 @@ type LarkWsManagerOptions = {
   stateStore: LarkStateStore
   handlers: LarkWsHandlers
   isEnabled?: () => boolean
+  /** Its bot is being moved: a message is refused, so that Lark sends it again, to whoever has the bot. */
+  turnsAway?: (appId: string) => boolean
   now?: () => number
   cardActionTimeoutMs?: number
   failedRestartDelayMs?: number
@@ -87,7 +89,7 @@ export class LarkWsManager {
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly failedRestartDelayMs: number
 
-  constructor(options: LarkWsManagerOptions) {
+  constructor(private readonly options: LarkWsManagerOptions) {
     this.stateStore = options.stateStore
     this.handlers = options.handlers
     this.isEnabled = options.isEnabled ?? larkConnectorOn
@@ -194,6 +196,9 @@ export class LarkWsManager {
         const decoded = decodeInboundMessageEvent(config.appId, raw)
         if (!decoded) {
           return
+        }
+        if (this.options.turnsAway?.(config.appId)) {
+          throw new Error('its bot is being moved')
         }
         // Official Feishu/Lark rule: deduplicate on message_id, NOT event_id.
         if (!this.stateStore.markMessageSeen(config.appId, decoded.messageId, this.now())) {

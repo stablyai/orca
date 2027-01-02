@@ -5,6 +5,7 @@ import { connectedRelayClient } from './provider-relay-connected-client'
 import { traceProviderRelayLaunchFallback } from './provider-relay-capability-fallback'
 import { settleUnansweredSpawn, spawnSettlingUnanswered } from './provider-relay-unanswered-spawn'
 export {
+  closeDeletedChatEndedRelays,
   dropListedProviderRelay,
   stopListedDedicatedProviderRelay
 } from './provider-relay-chat-drop'

@@ -8085,17 +8085,17 @@ M 2641 src/shared/git/history/git-history-execution.ts
 F 2641 0 b0 - 1:1
 M 2642 src/main/git/source-control/comparisons/local-compare-base.ts
 F 2642 0 b0 - 1:1
-M 2643 src/shared/git/maintenance/packed-refs-lock-gate.ts
+M 2643 src/main/git/refs/maintenance/packed-refs-lock-gate.ts
 F 2643 0 b0 - 1:1
-M 2644 src/shared/git/maintenance/repo-pack-index-maintenance-policy.ts
+M 2644 src/main/git/refs/maintenance/repo-pack-index-maintenance-policy.ts
 F 2644 0 b0 - 1:1
-M 2645 src/shared/git/maintenance/loose-ref-count.ts
+M 2645 src/main/git/refs/maintenance/loose-ref-count.ts
 F 2645 0 b0 - 1:1
-M 2646 src/shared/git/maintenance/repo-ref-maintenance-policy.ts
+M 2646 src/main/git/refs/maintenance/repo-ref-maintenance-policy.ts
 F 2646 0 b0 - 1:1
-M 2647 src/shared/git/maintenance/repo-maintenance-schedule.ts
+M 2647 src/main/git/refs/maintenance/repo-maintenance-schedule.ts
 F 2647 0 b0 - 1:1
-M 2648 src/shared/git/maintenance/repo-ref-maintenance.ts
+M 2648 src/main/git/refs/maintenance/repo-ref-maintenance.ts
 F 2648 0 b0 - 1:1
 M 2649 src/main/git/refs/maintenance/pack-refs-lock-ownership.ts
 F 2649 0 b0 - 1:1
@@ -8675,7 +8675,7 @@ F 2924 18 b0 - 128:26
 F 2924 19 b0 - 137:32
 M 2927 src/main/opencode/session-correlation/opencode-client-sweep.ts
 F 2927 0 b0 - 1:1
-M 2928 src/shared/agent-hook-listener/opencode-session-correlation.ts
+M 2928 src/shared/agent-hook-listener/providers/opencode-family/opencode-session-correlation.ts
 F 2928 0 b0 - 1:1
 M 2929 src/main/memory/pty-registry.ts
 F 2929 0 b0 - 1:1
@@ -8810,13 +8810,13 @@ M 2993 src/main/agent-hooks/server/panes/worktree-status-teardown.ts
 F 2993 0 b0 - 1:1
 M 2994 src/shared/agent-status/contracts/agent-status-observation.ts
 F 2994 0 b0 - 1:1
-M 2995 src/shared/agent-hook-listener/claude-continuation-reads.ts
+M 2995 src/shared/agent-hook-listener/providers/claude/session-continuation/claude-continuation-reads.ts
 F 2995 0 b0 - 1:1
-M 2996 src/shared/agent-hook-listener/claude-job-state.ts
+M 2996 src/shared/agent-hook-listener/providers/claude/session-continuation/claude-job-state.ts
 F 2996 0 b0 - 1:1
 M 2997 src/shared/agent-hook-listener/providers/claude/transcripts/claude-completed-turn.ts
 F 2997 0 b0 - 1:1
-M 2998 src/shared/agent-hook-listener/claude-session-continuation.ts
+M 2998 src/shared/agent-hook-listener/providers/claude/session-continuation/claude-session-continuation.ts
 F 2998 0 b0 - 1:1
 M 2999 src/main/agent-hooks/server/claude/claude-pane-continuations.ts
 F 2999 0 b0 - 1:1
@@ -13252,7 +13252,7 @@ M 5061 src/main/runtime/terminal/output/codex-notice-terminal-status.ts
 F 5061 0 b0 - 1:1
 M 5062 src/main/runtime/terminal/output/headless-terminal-live-output.ts
 F 5062 0 b0 - 1:1
-M 5063 src/main/runtime/terminal/output/kitty-placeholder-images.ts
+M 5063 src/main/daemon/emulation/kitty-placeholder-images.ts
 F 5063 0 b0 - 1:1
 M 5064 src/main/runtime/terminal/query/pty-shell-ownership-mirror.ts
 F 5064 0 b0 - 1:1

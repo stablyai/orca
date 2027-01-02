@@ -1,5 +1,5 @@
 // The top of a shared agent's page and the line it shows while its owner's computer is away.
-import { Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { ChevronLeft, CloudOff, Lock } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -9,7 +9,7 @@ import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-h
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
@@ -21,6 +21,7 @@ export function MobileSharedAgentNavBar({
   subtitle,
   state,
   onBack,
+  labeledBack = false,
   trailing
 }: {
   name: string
@@ -30,18 +31,34 @@ export function MobileSharedAgentNavBar({
   /** Ends the subtitle and stays when that is cut. */
   state?: string
   onBack: () => void
+  /** "‹ Bots", where Back returns to the list; a chat's Back is the bare chevron. */
+  labeledBack?: boolean
   trailing?: React.ReactNode
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
     <NavBar
       leading={
-        <NavBarButton
-          icon={ChevronLeft}
-          accessibilityLabel={t('bots.shared.back', 'Back to bots')}
-          onPress={onBack}
-        />
+        labeledBack ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
+            hitSlop={8}
+            onPress={onBack}
+            style={({ pressed }) => [styles.back, pressed && pressedStyle]}
+          >
+            <ChevronLeft size={24} color={colors.accentBlue} />
+            <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>
+          </Pressable>
+        ) : (
+          <NavBarButton
+            icon={ChevronLeft}
+            accessibilityLabel={t('bots.shared.back', 'Back to bots')}
+            onPress={onBack}
+          />
+        )
       }
       trailing={trailing}
       center={
@@ -120,6 +137,7 @@ export function MobileSharedAgentUnavailable({
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
         name={title}
+        labeledBack
         avatar={
           title
             ? mobileBotAvatarSource(

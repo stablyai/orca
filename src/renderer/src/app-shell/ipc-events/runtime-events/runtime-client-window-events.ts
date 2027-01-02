@@ -1,5 +1,8 @@
 import { announceHeldTerminal } from '@/lib/provider-accounts/restart-typing-hold'
-import { hostAgentAvailabilityChanged } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
+import {
+  affectsHostAgentLaunchPreferences,
+  hostAgentAvailabilityChanged
+} from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { refreshPairedHostGitStatus } from '@/components/right-sidebar/source-control/sync/git-status-push-signal-refresh'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
@@ -21,7 +24,7 @@ export function emitRuntimeClientWindowEvent(
   event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'settingsChanged') {
-    if (event.keys.includes('disabledTuiAgents')) {
+    if (affectsHostAgentLaunchPreferences(event.keys)) {
       hostAgentAvailabilityChanged(environmentId)
     }
     return true
