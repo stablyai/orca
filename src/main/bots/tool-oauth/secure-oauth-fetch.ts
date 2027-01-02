@@ -1,6 +1,7 @@
 // The only way Orca's sign-in code reaches an authorization server. Metadata names the endpoints the
 // code, verifier and refresh token are posted to, so every hop is checked here, not just the first.
 import { isIP } from 'node:net'
+import { resolveOrcaVersion } from '../../connector-cloud/connector-diagnostics'
 import { getMainHttpClient } from '../../network/http-client'
 import { NULL_BODY_STATUSES } from '../../network/readable-web-body'
 import {
@@ -17,6 +18,15 @@ import { parseSystemProxyRule } from '../../network/system-proxy-pac-rules'
 import { hostAddresses, systemAddressLookup, type AddressLookup } from './oauth-endpoint-address'
 
 export type OAuthFetch = (url: string | URL, init?: RequestInit) => Promise<Response>
+
+/** Orca's HTTP client, named: its default User-Agent is a plain Chromium one a server can't tell apart. */
+export const fetchAsOrca: OAuthFetch = (url, init) => {
+  const headers = new Headers(init?.headers)
+  if (!headers.has('user-agent')) {
+    headers.set('user-agent', `Orca/${resolveOrcaVersion()}`)
+  }
+  return getMainHttpClient().fetch(String(url), { ...init, headers })
+}
 
 /** A refusal this module made; its message names only an origin, never a URL with a query. */
 export class OAuthFetchRefused extends Error {
@@ -90,7 +100,7 @@ async function isProxiedByClient(url: URL): Promise<boolean> {
 
 export function secureOAuthFetch(options: SecureOAuthFetchOptions): OAuthFetch {
   const resolve = options.lookup ?? systemAddressLookup
-  const send = options.fetch ?? ((url, init) => getMainHttpClient().fetch(String(url), init))
+  const send = options.fetch ?? fetchAsOrca
   const isProxied = async (url: URL): Promise<boolean> =>
     !options.fetch && (await isProxiedByClient(url))
   let resourcePublic: Promise<boolean> | null = null

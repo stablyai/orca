@@ -8,9 +8,9 @@ import type {
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { getMainHttpClient } from '../../network/http-client'
 import {
   OAuthFetchRefused,
+  fetchAsOrca,
   isSecureOAuthEndpoint,
   secureOAuthFetch,
   type OAuthFetch
@@ -128,9 +128,7 @@ async function endCheckSession(
 
 /** An unauthenticated MCP `initialize`: its status, and the challenge a 401 carries. */
 async function probe(url: string, options: BotToolDiscoveryOptions) {
-  const send =
-    options.fetch ??
-    ((target: string | URL, init?: RequestInit) => getMainHttpClient().fetch(String(target), init))
+  const send = options.fetch ?? fetchAsOrca
   const signal = AbortSignal.any(
     [AbortSignal.timeout(PROBE_DEADLINE_MS), options.signal].filter((s): s is AbortSignal => !!s)
   )
