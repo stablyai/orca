@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { extractString } from '#shared/text/trimmed-string'
 import { tableExists } from '../../../sqlite/sqlite-schema-probes'
@@ -8,6 +8,7 @@ import {
   openCodeDatabaseScanIssue,
   readOpenCodeDatabase
 } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
+import { readSqliteFileStamp, type SqliteFileStamp } from '../session-scanner-sqlite-file-stamp'
 import type {
   OrcaJournalDiscoverRequest,
   OrcaJournalDiscoveryRow,
@@ -17,7 +18,6 @@ import type {
 export const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
 const FORGOTTEN_CHAT_UPPER_BOUND = 'journal.forgotten-chat;'
 const STATE_PAGE_SIZE = 1024
-const STAMP_SETTLE_MS = 3_000
 const MAX_CACHED_DBS = 4
 const MAX_CACHED_SESSIONS = 200_000
 
@@ -28,8 +28,6 @@ export type CachedJournalStateEntry = {
   row: OrcaJournalDiscoveryRow | null
 }
 
-type SqliteFileStamp = { dbIdentity: string; token: string | null }
-type FileStat = { id: string; sig: string; settled: boolean } | 'missing' | null
 type RecordMap = Readonly<Record<string, string>> | undefined
 type CachedJournalDiscovery = {
   dbIdentity: string
@@ -105,49 +103,6 @@ function sameOptionalRecord(a: RecordMap, b: RecordMap): boolean {
 
 function cloneRecord(map: RecordMap): RecordMap {
   return map ? { ...map } : undefined
-}
-
-function statFile(path: string, cutoff: bigint): FileStat {
-  try {
-    const info = statSync(path, { bigint: true, throwIfNoEntry: false })
-    if (!info) {
-      return 'missing'
-    }
-    if (!info.isFile() || info.dev === 0n || info.ino === 0n) {
-      return null
-    }
-    return {
-      id: `${info.dev}:${info.ino}`,
-      sig: `${info.dev}:${info.ino}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`,
-      settled: info.mtimeMs < cutoff && info.ctimeMs < cutoff
-    }
-  } catch {
-    return null
-  }
-}
-
-function readSqliteFileStamp(dbPath: string): SqliteFileStamp | null {
-  const cutoff = BigInt(Date.now() - STAMP_SETTLE_MS)
-  const db = statFile(dbPath, cutoff)
-  if (!db || db === 'missing') {
-    return null
-  }
-  // Windows can defer write timestamps on open SQLite handles; UNC shares can skew mtimes.
-  if (process.platform === 'win32' || /^[\\/]{2}/.test(dbPath)) {
-    return { dbIdentity: db.id, token: null }
-  }
-  const wal = statFile(`${dbPath}-wal`, cutoff)
-  const journal = statFile(`${dbPath}-journal`, cutoff)
-  // Re-stat the main DB after checking WAL so a checkpoint between stats cannot look unchanged.
-  const dbAfter = wal && journal === 'missing' ? statFile(dbPath, cutoff) : null
-  if (!wal || !dbAfter || dbAfter === 'missing' || dbAfter.sig !== db.sig) {
-    return { dbIdentity: db.id, token: null }
-  }
-  const settled = db.settled && (wal === 'missing' || wal.settled)
-  return {
-    dbIdentity: db.id,
-    token: settled ? `${db.sig}|${wal === 'missing' ? 'missing' : wal.sig}` : null
-  }
 }
 
 function saveCacheSnapshot(
