@@ -20,6 +20,8 @@ export type WorktreeBaseSubscription = {
   syncRepos?: () => void
   /** True while a native admin-dir watch covers this target without polling fallback. */
   isNativeLive?: () => boolean
+  /** Monotonic generation of the active native subscription, or null when not natively live. */
+  nativeLiveGeneration?: () => number | null
 }
 
 export type WorktreePollerWindowVisibility = {

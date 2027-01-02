@@ -8,7 +8,7 @@ import { hasWorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-lo
 import { DeleteWorktreeRelativePath, isDirectoryDisplayPath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 
-export function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
+function getIgnoredFilesLossLabel(files: WorktreeAtRiskLocalFiles, t: Translate): string {
   return files.complete
     ? t('components.workspace.delete.localOnlyFiles.count', '{{count}} local-only files', {
         count: files.count,

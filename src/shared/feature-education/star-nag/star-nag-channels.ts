@@ -1,4 +1,5 @@
 export const STAR_NAG_IPC_CHANNELS = [
+  'star-nag:displayed',
   'star-nag:dismiss',
   'star-nag:later',
   'star-nag:complete',

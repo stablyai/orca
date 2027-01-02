@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -14,6 +14,24 @@ import {
   takeProviderRelayFrontRefused
 } from '../../../provider-relay/provider-relay-front-pins'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { readTestJournalSnapshot } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
+import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION,
+  hostTestAttachParams
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { StructuredAgentRegistry } from '../../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { createStructuredAgentSessionOwnerProbe } from '../../../runtime/agent-session/ownership/structured-agent-session-owner-probe'
+import {
+  closeTestAgentSessionDatabase,
+  openTestAgentSessionDatabase,
+  openTestAgentSessionRecordStore
+} from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import { spawnCodexAppServerConnection } from '../../app-server/codex-app-server-connection'
+import { CODEX_STRUCTURED_AGENT } from '../launch/codex-structured-agent-definition'
+import { CodexStructuredSessionAdapter } from '../session-lifecycle/codex-structured-session-adapter'
 import { codexConnectionOpener } from './codex-structured-connection-opener'
 
 // With no route to a daemon, the sharing setting alone picks how a chat opens, and the proof that
@@ -136,4 +154,78 @@ it("a launch given a daemon start's front still refuses to run outside it", asyn
   expect(outcome).toMatchObject({ message: 'agent_tool_front_moved' })
   expect(started).toBe(false)
   expect(gateAsks).toBe(1)
+})
+
+it('keeps what Codex reported when opening its chat is cancelled', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-cancelled-open-'))
+  folders.push(root)
+  const stub = join(root, 'stub.cjs')
+  writeFileSync(
+    stub,
+    `const send = (message) => console.log(JSON.stringify(message))
+require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+  const { id, method } = JSON.parse(line)
+  if (method === 'initialize') send({ id, result: { userAgent: 'stub/0.0.0' } })
+  if (method === 'thread/start') {
+    send({ method: 'configWarning', params: { summary: 'config.toml is invalid' } })
+  }
+})`
+  )
+  const warned = Promise.withResolvers<void>()
+  const adapter = new CodexStructuredSessionAdapter({
+    resolveLaunch: async () => ({
+      command: process.execPath,
+      args: [stub],
+      cwd: root,
+      codexHome: root,
+      resumeThreadId: null
+    }),
+    openConnection: (launch, handlers = {}) =>
+      spawnCodexAppServerConnection(launch, {
+        ...handlers,
+        onNotification: (method, params) => {
+          handlers.onNotification?.(method, params)
+          warned.resolve()
+        }
+      }),
+    sharedServers: () => false
+  })
+  const host = new StructuredAgentSessionHost({
+    agents: new StructuredAgentRegistry([{ definition: CODEX_STRUCTURED_AGENT, adapter }]),
+    checkpointFolder: (_location, folder) => folder,
+    logger: createStructuredAgentSessionLogger(),
+    store: await openTestAgentSessionRecordStore(root),
+    adapter,
+    journalDatabase: await openTestAgentSessionDatabase(root),
+    now: () => HOST_TEST_NOW,
+    claimKeyId: 'cancelled-open-key',
+    probeOwner: createStructuredAgentSessionOwnerProbe('local', async () => ({
+      outcome: 'pid-absent'
+    }))
+  })
+  try {
+    const attached = await host.attach(
+      { callerKey: 'desktop:cancelled-open' },
+      hostTestAttachParams(null, {
+        location: {
+          executionHostId: 'local',
+          wslDistro: null,
+          workspaceId: `folder:${root}`,
+          workspaceKind: 'folder'
+        },
+        accountHome: { variable: 'CODEX_HOME', path: root },
+        providerHandle: undefined
+      })
+    )
+    expect(attached).toMatchObject({ ok: true })
+    await warned.promise
+    await host.close(HOST_TEST_SESSION, 'user-close')
+    const { items } = await readTestJournalSnapshot(
+      (await host.conversation(HOST_TEST_SESSION))!.journal
+    )
+    expect(items.map(({ body }) => 'text' in body && body.text)).toContain('config.toml is invalid')
+  } finally {
+    await host.close(HOST_TEST_SESSION, 'user-close')
+    await closeTestAgentSessionDatabase(root)
+  }
 })

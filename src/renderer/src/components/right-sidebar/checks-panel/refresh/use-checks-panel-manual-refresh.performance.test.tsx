@@ -225,7 +225,11 @@ function seedRefresh(scenario: Scenario) {
       setChecksError: () => {},
       setChecksLoading: () => {}
     },
-    commentsRead: { setComments: () => {}, setCommentsLoading: () => {} },
+    commentsRead: {
+      commentsLoadingGenerationRef: { current: 0 },
+      setComments: () => {},
+      setCommentsLoading: () => {}
+    },
     creation: { setEligibilityRefreshNonce: () => {} }
   }
   const hook = renderHook(() =>

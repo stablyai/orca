@@ -1,10 +1,14 @@
+import { posix, win32 } from 'node:path'
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '#shared/file-access/cross-platform-path'
+import type { WatchedWorktreeStructureAttribution } from '../../catalog/orca-worktree-mutation-echo'
 import {
   EMPTY_HEAD_IDENTITY_SCOPE,
   FULL_HEAD_IDENTITY_SCOPE,
+  headIdentityEntryKey,
   headIdentityScopeForEntry,
   LISTING_HEAD_IDENTITY_SCOPE,
   mergeHeadIdentityScopes,
@@ -20,6 +24,7 @@ type WorktreeBaseWatcherEvent = {
 
 type WorktreeBaseChangeClass = {
   structureRepoIds: string[]
+  structureAttribution?: WatchedWorktreeStructureAttribution
   gitStatusRepoIds: string[]
   // Head moves refresh status plus head identity; index churn must stay status-only.
   headIdentityRepoIds: string[]
@@ -89,15 +94,10 @@ function isGitMarkerCompletionEvent(parts: string[], config: WorktreeBaseRepoWat
 
 function matchingBaseRepoIds(
   target: WorktreeBaseWatchTarget,
-  eventPath: string,
+  parts: string[],
   eventType: string
 ): string[] {
   const repoIds: string[] = []
-  const parts = pathRelativeToWorktreeWatchRoot(target.path, eventPath)
-  if (!parts) {
-    return repoIds
-  }
-
   for (const config of target.repos.values()) {
     if (
       isGitMarkerCompletionEvent(parts, config) ||
@@ -154,10 +154,12 @@ const NO_CHANGE: WorktreeBaseChangeClass = {
 
 function structuralChange(
   repoIds: string[],
-  headIdentityScope: WorktreeHeadIdentityScope = EMPTY_HEAD_IDENTITY_SCOPE
+  headIdentityScope: WorktreeHeadIdentityScope = EMPTY_HEAD_IDENTITY_SCOPE,
+  structureAttribution?: WatchedWorktreeStructureAttribution
 ): WorktreeBaseChangeClass {
   return {
     structureRepoIds: repoIds,
+    ...(structureAttribution ? { structureAttribution } : {}),
     gitStatusRepoIds: [],
     headIdentityRepoIds: [],
     headMoveRepoIds: [],
@@ -213,7 +215,11 @@ function classifyGitCommonEvent(
     }
     const primaryScope = GIT_COMMON_PRIMARY_STRUCTURAL_SCOPES.get(parts[0])
     if (primaryScope) {
-      return structuralChange(repoIds, primaryScope)
+      return structuralChange(
+        repoIds,
+        primaryScope,
+        parts[0] === 'HEAD' ? { kind: 'external' } : undefined
+      )
     }
     if (parts[0] === 'packed-refs') {
       // Packing refs moves branch OIDs without adding/removing worktrees; resolve cached branches in place.
@@ -244,14 +250,18 @@ function classifyGitCommonEvent(
       ? NO_CHANGE
       : structuralChange(
           repoIds,
-          mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1]))
+          mergeHeadIdentityScopes(LISTING_HEAD_IDENTITY_SCOPE, headIdentityScopeForEntry(parts[1])),
+          { kind: 'git-admin-entry', entryKey: headIdentityEntryKey(parts[1]) }
         )
   }
   if (parts.length === 3) {
     if (parts[2] === 'HEAD') {
       // A vanished HEAD may be a removal in progress; only writes keep the entry listed.
       return event.type === 'delete'
-        ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]))
+        ? structuralChange(repoIds, headIdentityScopeForEntry(parts[1]), {
+            kind: 'git-admin-entry',
+            entryKey: headIdentityEntryKey(parts[1])
+          })
         : headIdentityChange(repoIds, headIdentityScopeForEntry(parts[1]), repoIds)
     }
     if (GIT_COMMON_LINKED_STRUCTURAL_FILES.has(parts[2])) {
@@ -259,7 +269,8 @@ function classifyGitCommonEvent(
         repoIds,
         GIT_COMMON_LINKED_HEAD_SOURCE_FILES.has(parts[2])
           ? headIdentityScopeForEntry(parts[1])
-          : EMPTY_HEAD_IDENTITY_SCOPE
+          : EMPTY_HEAD_IDENTITY_SCOPE,
+        { kind: 'git-admin-entry', entryKey: headIdentityEntryKey(parts[1]) }
       )
     }
     if (GIT_COMMON_LINKED_STATUS_FILES.has(parts[2])) {
@@ -272,11 +283,28 @@ function classifyGitCommonEvent(
   return NO_CHANGE
 }
 
+function worktreePathForBaseEvent(parts: readonly string[], eventPath: string): string {
+  if (parts.at(-1) !== '.git') {
+    return eventPath
+  }
+  return isWindowsAbsolutePathLike(eventPath) ? win32.dirname(eventPath) : posix.dirname(eventPath)
+}
+
 function classifyBaseEvent(
   target: WorktreeBaseWatchTarget,
   event: WorktreeBaseWatcherEvent
 ): WorktreeBaseChangeClass {
-  return structuralChange(matchingBaseRepoIds(target, event.path, event.type))
+  const parts = pathRelativeToWorktreeWatchRoot(target.path, event.path)
+  if (!parts) {
+    return NO_CHANGE
+  }
+  const repoIds = matchingBaseRepoIds(target, parts, event.type)
+  return repoIds.length > 0
+    ? structuralChange(repoIds, EMPTY_HEAD_IDENTITY_SCOPE, {
+        kind: 'worktree-path',
+        path: worktreePathForBaseEvent(parts, event.path)
+      })
+    : NO_CHANGE
 }
 
 export function classifyWorktreeBaseChange(

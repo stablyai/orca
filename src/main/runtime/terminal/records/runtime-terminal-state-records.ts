@@ -1,4 +1,4 @@
-import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
+import type { KittyPlaceholderImages } from '../../../daemon/emulation/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
@@ -45,6 +45,8 @@ type RuntimeTerminalTailState = {
   tailRedrawCursor: RetainedTailRedrawCursor | null
   tailTruncated: boolean
   tailLinesTotal: number
+  /** Line numbers whose start was cut, including the next line while its unfinished line is cut. */
+  tailCutLineNumbers: readonly number[]
   /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
   tailPreview: string | null
   waitBlockedAt: number | null
@@ -266,6 +268,8 @@ export type RuntimeHeadlessTerminal = {
   attachedConnection?: number
   emulator: HeadlessEmulator
   placeholderImages: KittyPlaceholderImages
+  /** Settles once a seeded model has the images its daemon kept. */
+  imagesSeeded?: Promise<void>
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
@@ -326,4 +330,5 @@ export type HeadlessSeedMetadata = {
   preferProviderIfExisting?: boolean
   kittyKeyboardFlags?: number
   terminalOwner?: 'shell'
+  providerSeq?: number
 }

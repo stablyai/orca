@@ -20,9 +20,15 @@ const PROGRAM_MISSING_MARKER = '__ORCAD_PROGRAM_MISSING__'
 export class OrcadProgramMissingError extends Error {
   /** Set once installing it again is ruled out on this SSH connection. */
   repairRuledOut: string | null = null
+  /** Set once this SSH connection will not install it again, whatever the reason. */
+  repairSpent = false
 
-  constructor() {
-    super('The Orca server program on this host is missing or cannot be read.')
+  /** `nodeProgram`: a start found its Node program gone, or found files there that the repair must not or can't replace. */
+  constructor(
+    readonly nodeProgram: 'gone' | 'kept' | null = null,
+    message = 'The Orca server program on this host is missing or cannot be read.'
+  ) {
+    super(message)
     this.name = 'OrcadProgramMissingError'
   }
 }
@@ -46,10 +52,7 @@ export async function readRemoteOrcadBuildHash(
   return match[1].toLowerCase()
 }
 
-export function remoteOrcadBuildHashCommand(
-  host: RemoteHostPlatform,
-  remoteInstallDir: string
-): string {
+function remoteOrcadBuildHashCommand(host: RemoteHostPlatform, remoteInstallDir: string): string {
   if (isWindowsRemoteHost(host)) {
     return orcadWindowsSlotOpCommand(host, remoteInstallDir, 'build-hash', [
       joinRemotePath(host, remoteInstallDir, ORCAD_LAUNCHER_FILENAME)
