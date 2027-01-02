@@ -12,7 +12,8 @@ export type GroupLayoutDrafts = {
 export function collapseEmptiedKeptGroups(
   groupsBefore: AppState['groupsByWorktree'],
   drafts: GroupLayoutDrafts,
-  worktreeIds: ReadonlySet<string>
+  worktreeIds: ReadonlySet<string>,
+  equalize: boolean
 ): void {
   for (const worktreeId of worktreeIds) {
     const before = groupsBefore[worktreeId] ?? []
@@ -34,7 +35,8 @@ export function collapseEmptiedKeptGroups(
         layout,
         activeGroupId,
         group.id,
-        groups[0]?.id ?? null
+        groups[0]?.id ?? null,
+        equalize
       )
       if (collapsed.layout) {
         drafts.layout.set(worktreeId, collapsed.layout)

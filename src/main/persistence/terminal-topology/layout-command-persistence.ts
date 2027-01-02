@@ -110,7 +110,12 @@ export class LayoutCommandPersistence {
     const resolved = hostIds.length > 0 ? hostIds.map(resolveHostId) : [resolveHostId()]
     let effects: LayoutEffects | undefined
     const context = this.topology()
-    const live = { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility }
+    const live = {
+      leadChatOf: this.leadChatOf,
+      equalizeGroupSplits: this.runtime.state.settings.terminalEqualizeSplits !== false,
+      ...run.live,
+      visibility: run.visibility
+    }
     const commit = raisingBindingGenerations(
       this.runtime.ptyBindingGenerations,
       resolved,
