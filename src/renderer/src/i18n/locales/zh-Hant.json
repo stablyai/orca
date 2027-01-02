@@ -33829,8 +33829,7 @@
       "now": {
         "checksRunning": "正在等待 {{ref}} 的檢查",
         "checksFailed": "{{ref}} 的檢查失敗",
-        "notMerged": "{{ref}} 尚未合併",
-        "nothing": "沒有正在執行的工作"
+        "notMerged": "{{ref}} 尚未合併"
       }
     },
     "search": {

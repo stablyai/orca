@@ -34405,8 +34405,7 @@
       "now": {
         "checksRunning": "En attente des vérifications de {{ref}}",
         "checksFailed": "Échec des vérifications de {{ref}}",
-        "notMerged": "{{ref}} n’est pas encore fusionnée",
-        "nothing": "Rien en cours"
+        "notMerged": "{{ref}} n’est pas encore fusionnée"
       }
     },
     "search": {

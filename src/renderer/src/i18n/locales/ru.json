@@ -34606,8 +34606,7 @@
       "now": {
         "checksRunning": "Ожидает проверок {{ref}}",
         "checksFailed": "Проверки {{ref}} не пройдены",
-        "notMerged": "{{ref}} ещё не слит",
-        "nothing": "Ничего не выполняется"
+        "notMerged": "{{ref}} ещё не слит"
       }
     },
     "hover": {

@@ -166,16 +166,6 @@ function runRead(
         ? { to_handle: row.to_handle, read: Number(row.read) }
         : null
     }
-    case 'wakingMailUnread':
-      // Item mail is a status too, but one that wakes.
-      return (
-        connection.db
-          .prepare(
-            `SELECT 1 FROM messages WHERE to_handle = ? AND read = 0
-               AND (type NOT IN ('status', 'heartbeat') OR id GLOB ?) LIMIT 1`
-          )
-          .get(request.args.mailbox, `${request.args.itemMailPrefix}*`) !== undefined
-      )
     case 'inboxReply':
       return readInboxReply(connection, request.args)
     case 'workerHandoffs':

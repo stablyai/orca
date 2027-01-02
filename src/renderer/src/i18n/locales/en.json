@@ -35660,8 +35660,7 @@
       "now": {
         "checksRunning": "Waiting for checks on {{ref}}",
         "checksFailed": "Checks failed on {{ref}}",
-        "notMerged": "{{ref}} isn't merged yet",
-        "nothing": "Nothing running"
+        "notMerged": "{{ref}} isn't merged yet"
       }
     },
     "search": {

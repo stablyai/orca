@@ -203,8 +203,8 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     now: salvagedOptional(
       'now',
       z.looseObject({
-        kind: z.enum(['checks', 'checks-failed', 'not-merged', 'nothing']),
-        pr: z.string().optional()
+        kind: z.enum(['checks', 'checks-failed', 'not-merged']),
+        pr: z.string()
       })
     ),
     closeNote: z.string().nullable(),

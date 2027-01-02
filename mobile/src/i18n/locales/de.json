@@ -8810,8 +8810,7 @@
       "now": {
         "checksRunning": "Wartet auf Checks für {{ref}}",
         "checksFailed": "Checks für {{ref}} fehlgeschlagen",
-        "notMerged": "{{ref}} ist noch nicht gemergt",
-        "nothing": "Gerade läuft nichts"
+        "notMerged": "{{ref}} ist noch nicht gemergt"
       }
     },
     "wish": {

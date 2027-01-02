@@ -9007,8 +9007,7 @@
       "now": {
         "checksRunning": "Esperando los checks de {{ref}}",
         "checksFailed": "Fallaron los checks de {{ref}}",
-        "notMerged": "{{ref}} aún no se ha fusionado",
-        "nothing": "No hay nada en ejecución"
+        "notMerged": "{{ref}} aún no se ha fusionado"
       }
     },
     "wish": {

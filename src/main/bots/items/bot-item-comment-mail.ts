@@ -68,20 +68,6 @@ export async function readBotItemCommentMail(
   }
 }
 
-/** Whether unread mail is about to wake the session; true when that can't be told. */
-export async function wakingMailWaits(
-  db: OrchestrationDb | null,
-  sessionId: string
-): Promise<boolean> {
-  if (!db) {
-    return false
-  }
-  const signal = AbortSignal.timeout(OWNER_DETAIL_DEADLINE_MS)
-  const args = { mailbox: `${CHAT}${sessionId}`, itemMailPrefix: BOT_ITEM_MAIL_ID_PREFIX }
-  const lookup = orchestrationReader().readFile(db.dbPath, 'wakingMailUnread', args, signal)
-  return readUntilAborted(lookup, signal).catch(() => true)
-}
-
 /** Tells the items' open views when a chat got their mail, and when it took it in. */
 export function onBotItemMail(
   db: () => OrchestrationDb | null,

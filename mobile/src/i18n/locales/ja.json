@@ -8800,8 +8800,7 @@
       "now": {
         "checksRunning": "{{ref}} のチェックを待っています",
         "checksFailed": "{{ref}} のチェックに失敗しました",
-        "notMerged": "{{ref}} はまだマージされていません",
-        "nothing": "実行中のものはありません"
+        "notMerged": "{{ref}} はまだマージされていません"
       }
     },
     "wish": {

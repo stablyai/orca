@@ -34364,8 +34364,7 @@
       "now": {
         "checksRunning": "Aguardando as verificações de {{ref}}",
         "checksFailed": "As verificações de {{ref}} falharam",
-        "notMerged": "{{ref}} ainda não foi mesclado",
-        "nothing": "Nada em execução"
+        "notMerged": "{{ref}} ainda não foi mesclado"
       }
     },
     "hover": {

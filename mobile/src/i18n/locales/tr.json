@@ -9316,8 +9316,7 @@
       "now": {
         "checksRunning": "{{ref}} için kontroller bekleniyor",
         "checksFailed": "{{ref}} için kontroller başarısız oldu",
-        "notMerged": "{{ref}} henüz birleştirilmedi",
-        "nothing": "Çalışan bir şey yok"
+        "notMerged": "{{ref}} henüz birleştirilmedi"
       }
     },
     "needs": {

@@ -295,11 +295,8 @@ export type BotItemCommentMail = {
   read?: true
 }
 
-/** What an In progress item waits for; `pr`: the pull request, as its link names it. */
-export type BotItemNow = {
-  kind: 'checks' | 'checks-failed' | 'not-merged' | 'nothing'
-  pr?: string
-}
+/** The pull request an In progress item waits for, as its link names it, and how it stands. */
+export type BotItemNow = { kind: 'checks' | 'checks-failed' | 'not-merged'; pr: string }
 
 export type BotItem = BotItemDescriptionFields & {
   uid: string
