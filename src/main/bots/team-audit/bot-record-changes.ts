@@ -13,6 +13,7 @@ import {
   type Bot,
   type BotMember
 } from '#shared/bot-types'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { botLookAround } from '#shared/bots/look-around/bot-look-around'
 import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
 import type { TeamBotApp, TeamBotChange, TeamBotCaller, TeamBotSetting } from './team-bot-changes'
@@ -150,6 +151,9 @@ function settingOf(bot: Bot, field: keyof Bot): unknown {
   }
   if (field === 'tidyUp') {
     return { ...botTidyUp(bot), since: undefined, atSince: undefined }
+  }
+  if (field === 'itemsStale') {
+    return botItemStaleDays(bot.itemsStale)
   }
   const value = bot[field]
   if (field === 'googleAccounts') {

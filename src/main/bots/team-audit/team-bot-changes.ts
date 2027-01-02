@@ -193,7 +193,9 @@ export function teamSwitchChanges(
             change: {
               action: deleted ? ('deleted' as const) : ('unshared_with_team' as const),
               // It ends by itself once its owner has left the team.
-              ...(!isCall(by) && before.notOnItSince !== undefined ? { actor: before.ownerId } : by)
+              ...(!deleted && !isCall(by) && before.notOnItSince !== undefined
+                ? { actor: before.ownerId }
+                : by)
             }
           }
         ]

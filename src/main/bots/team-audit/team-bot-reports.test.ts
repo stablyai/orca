@@ -76,7 +76,8 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
   const state = {
     account: OWNER,
     answer: options.answer ?? TAKEN,
-    refuse: (_events: Record<string, unknown>[]) => false
+    refuse: (_events: Record<string, unknown>[]) => false,
+    gate: Promise.resolve()
   }
   const reports = new TeamBotReports({
     file: () => join(dir, 'team-bot-reports.json'),
@@ -86,6 +87,7 @@ function serve(options: { on?: boolean; answer?: ConnectorResult<undefined> } = 
       call: async (_path: string, body: unknown) => {
         const request = Sent.parse(body)
         sent.push(request)
+        await state.gate
         if (state.refuse(request.events)) {
           return { ...UNREADABLE_ANSWER, status: 400, error: 'invalid_request' }
         }
@@ -241,7 +243,14 @@ describe('what a team’s audit log is told of its bots', () => {
     const host = serve()
     // Nor does a server that refuses all for one that it alone can't read.
     host.state.refuse = (events) => events.some(({ level }) => level === 'admin')
+    // A restart before it is sent keeps the id of the line made for it, or it would count twice.
+    const first = serve({ answer: UNREADABLE_ANSWER })
+    await first.reports.send()
+    first.reports.stop()
+    await first.reports.settled()
+    const sentFirst = first.sent.flatMap(({ events }) => events)
     await host.reports.send()
+    expect(host.sent[0]?.events.map(({ id }) => id)).toEqual(sentFirst.map(({ id }) => id))
     const taken = host.taken.flatMap(({ events }) => events)
     expect(taken.map(({ action, count }) => [action, count])).toEqual([
       ['access_given', undefined],
@@ -251,8 +260,10 @@ describe('what a team’s audit log is told of its bots', () => {
     ])
   })
 
-  it('never keeps more than its limit, also in what a quit saves', async () => {
-    const host = serve({ answer: UNREADABLE_ANSWER })
+  it('never keeps more than its limit, nor calls lost what is on its way', async () => {
+    const host = serve()
+    const answered = Promise.withResolvers<void>()
+    host.state.gate = answered.promise
     const add = (from: number) =>
       host.reports.add(
         Array.from({ length: 900 }, (_, at) => ({
@@ -263,6 +274,7 @@ describe('what a team’s audit log is told of its bots', () => {
         }))
       )
     add(0)
+    await vi.waitFor(() => expect(host.sent).toHaveLength(1))
     add(900)
     await host.reports.settled()
     host.reports.stop()
@@ -272,7 +284,14 @@ describe('what a team’s audit log is told of its bots', () => {
       .parse(file)
       .lines.map(({ event }) => event.count ?? 0)
     expect([counts.length, counts.filter(Boolean).length]).toEqual([1_000, 7])
-    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(1_800 - 993)
+    const lost = counts.reduce((sum, count) => sum + count, 0)
+    expect(lost).toBe(1_800 - 993)
+    answered.resolve()
+    await host.reports.send()
+    await host.reports.send()
+    const events = host.taken.flatMap((request) => request.events)
+    const given = events.filter(({ action }) => action === 'access_given').length
+    expect([given, given + lost]).toEqual([993, 1_800])
   })
 
   it('says nothing of a bot that only moved, on either computer', async () => {
