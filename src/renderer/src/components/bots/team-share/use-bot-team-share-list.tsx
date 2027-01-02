@@ -9,10 +9,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
-import { botShareOwnLevel, type BotShareLevel } from '#shared/bots/sharing/bot-share-role'
+import type { BotShareLevel } from '#shared/bots/sharing/bot-share-role'
 import { botShareJoined } from '#shared/bots/sharing/bot-team-shares'
 import { botErrorMessage } from '../core/bot-presentation'
 import {
+  listedOwnLevel,
   teamSharePeople,
   teamShareSuggestions,
   teamSharePersonLabel,
@@ -131,7 +132,7 @@ export function useBotTeamShareList(
     if (
       !on &&
       bot.shares?.some(
-        (share) => share.kind === 'account' && !botShareOwnLevel(share) && botShareJoined(share)
+        (share) => share.kind === 'account' && !listedOwnLevel(share) && botShareJoined(share)
       )
     ) {
       void confirmTeamOff()
@@ -286,10 +287,9 @@ export function useBotTeamShareList(
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
       grant(
-        {
-          names: [teamSharePersonLabel(person, people)],
-          ...(levels ? { level: person.level } : {})
-        },
+        levels
+          ? { names: [teamSharePersonLabel(person, people)], level: person.level }
+          : { names: [teamSharePersonName(person)] },
         () => resendBotTeamShare(bot, person.key, false)
       ),
     savingLevels,
