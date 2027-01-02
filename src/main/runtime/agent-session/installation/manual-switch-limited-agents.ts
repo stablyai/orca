@@ -1,3 +1,5 @@
+import { discoverChats } from './manual-switch-chats'
+import { watchSelectionReceipts } from './manual-switch-offer'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
@@ -292,6 +294,7 @@ export function watchManualAccountSwitches(runtime: Runtime, store: RuntimeStore
   if (!store) {
     return
   }
+  watchSelectionReceipts(runtime, store, discoverChats)
   host.manualHostSelections.set(store, (provider, accountId) => {
     const settings = store.getSettings()
     const switchedAt = settings.automaticAccountSwitchFloors?.[provider]

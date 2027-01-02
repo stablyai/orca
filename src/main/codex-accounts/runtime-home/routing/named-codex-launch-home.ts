@@ -57,7 +57,10 @@ function requireLaunch(condition: unknown): asserts condition {
   }
 }
 
-function namedAccount(settings: GlobalSettings, id: string | null): CodexManagedAccount | null {
+export function namedAccount(
+  settings: Pick<GlobalSettings, 'codexManagedAccounts'>,
+  id: string | null
+): CodexManagedAccount | null {
   const roster = settings.codexManagedAccounts
   const system = getSystemCodexHomePath()
   if (id === null) {

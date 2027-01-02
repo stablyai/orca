@@ -48,6 +48,8 @@ import {
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
+  moveSession = (id: string) => this.sessions.get(id)
+  moveSignal = () => this.lifetime.signal
   stopForMove(sessionId: string, moveId: string) {
     return stopForMove(this.collaborators(), sessionId, moveId)
   }
@@ -245,12 +247,10 @@ export class StructuredAgentSessionHost {
   firstStartFellBackToAsk = (sessionId: string): boolean =>
     firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds
-  startingSessionIds = (): string[] => [
-    ...new Set([
-      ...this.runtimeState.startFlights.startingSessionIds(),
-      ...this.runtimeState.acquireAborts.activeSessionIds()
-    ])
-  ]
+  startingSessionIds = (): string[] => {
+    const { startFlights, acquireAborts } = this.runtimeState
+    return [...new Set([...startFlights.startingSessionIds(), ...acquireAborts.activeSessionIds()])]
+  }
   chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
   assessUpdateChats = (stillFenced?: () => boolean, allowRestartResume?: boolean) =>
     assessUpdateChats(this.collaborators(), stillFenced, allowRestartResume)

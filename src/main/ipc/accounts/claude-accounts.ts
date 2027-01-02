@@ -1,3 +1,4 @@
+import { desktopSelection } from '../../providers/accounts/host-account-mutation-queue'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { ClaudeHostRunningSessionsMove } from '../../../shared/agent-accounts/managed-account-types'
@@ -41,9 +42,13 @@ export function registerClaudeAccountIpcHandlers(
   ipc.handle(
     'claudeAccounts:select',
     (_event, args: { accountId: string | null } & ClaudeAccountSelectionTarget) =>
-      args.runtime
-        ? claudeAccounts.selectAccountForTarget(args.accountId, args)
-        : claudeAccounts.selectAccount(args.accountId)
+      desktopSelection(
+        args.runtime
+          ? claudeAccounts.selectAccountForTarget(args.accountId, args)
+          : claudeAccounts.selectAccount(args.accountId),
+        args.accountId,
+        args.runtime === 'wsl' ? undefined : 'desktop'
+      )
   )
   ipc.handle(
     'claudeAccounts:moveUnheldRunningSessions',

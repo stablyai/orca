@@ -48,6 +48,12 @@ export function pendingAccountMove(record: Segment): Move | undefined {
     : undefined
 }
 
+/** The account a chat belongs to: where a person last moved it, even once that one is gone, so it asks. */
+export function chatAccountId(record: Segment): string | null | undefined {
+  const move = pendingAccountMove(record)
+  return move ? move.accountId : provenAccountId(record)
+}
+
 export type AccountMoveCommand = {
   kind: 'account-move'
   provider: AgentSessionRecord['provider']
