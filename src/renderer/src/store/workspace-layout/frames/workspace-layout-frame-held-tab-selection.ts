@@ -91,7 +91,9 @@ function selectionForWorkspace(
   const nextBrowserTabs = built.browserTabsByWorktree[key]
   const nextTabIds = new Set((nextTabs ?? []).map(idOf))
   const nextBrowserIds = new Set((nextBrowserTabs ?? []).map(idOf))
-  const drawnFiles = new Set(state.openFiles.filter((file) => file.worktreeId === key).map(idOf))
+  const drawnFiles = new Set(
+    (files.size > 0 ? state.openFiles : []).filter((file) => file.worktreeId === key).map(idOf)
+  )
   const drawnBrowsers = new Set((state.browserTabsByWorktree[key] ?? []).map(idOf))
   const hasClosedBrowser = [...browsers].some((id) => !drawnBrowsers.has(id))
   const nextFileIds = new Set([

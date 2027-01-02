@@ -28,10 +28,10 @@ import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
 
-function pairedChatHolds(state: AppState, changed: readonly string[]) {
+function pairedChatHolds(state: AppState, redrawn: readonly string[]) {
   const isHeld = (workspace: string, id: string): boolean =>
     pairedFloatingChatIds(state, workspace).has(id)
-  return changed.some((workspace) => pairedFloatingChatIds(state, workspace).size > 0)
+  return redrawn.some((workspace) => pairedFloatingChatIds(state, workspace).size > 0)
     ? { isTabHeld: isHeld, isGroupLayoutHeld: () => false, keepsInMainGroups: isHeld }
     : undefined
 }
@@ -71,13 +71,13 @@ export function layoutFrameSourceHolds(
   state: AppState,
   rowFieldsTaken: Map<string, Partial<TerminalTab>>,
   drawnElsewhere?: DrawnFilesElsewhere,
-  changed: readonly string[] = []
+  redrawn: readonly string[] = []
 ): LayoutFrameBuildHolds & { hostIdOf: (key: string) => ExecutionHostId | null } {
   const isRemote = Boolean(environmentIdOf(source))
   const hostIdOf = (key: string) => frameHostId(source, state, key)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedChatHolds(state, changed)), source.heldTabs),
+    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedChatHolds(state, redrawn)), source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,

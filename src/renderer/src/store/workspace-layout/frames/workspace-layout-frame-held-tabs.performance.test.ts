@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
 import { LOCAL_LAYOUT_FRAMES } from '@/runtime/workspace-layout/frames/layout-frame-stream'
+import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { layoutFrameSourceHolds } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID as FLOATING } from '#shared/workspace/identity/floating-workspace-id'
@@ -314,4 +315,67 @@ it.each([100, 1000])('reads %i floating tabs once per list, and none for a proje
   expect(serverTabCount(FLOATING, ids)).toBe(count)
   redraw(FLOATING)
   expect(reads).toBe(count)
+})
+
+const pairedChat = (id: string, groupId = 'g'): Tab => ({
+  ...unifiedTab(FLOATING, id, groupId, 'agent-session'),
+  executionHostId: 'runtime:studio'
+})
+
+// PR #103587: a drop this window had already decided searched every tab for a move to send main.
+it.each([100, 1000])('drops a paired chat among %i tabs in linear work', (count) => {
+  const own = Array.from({ length: count - 2 }, (_, i) =>
+    unifiedTab(FLOATING, `own-${i}`, 'g', 'terminal')
+  )
+  const ids = own.map((tab) => tab.id)
+  const group = { id: 'g', worktreeId: FLOATING, activeTabId: 'p', tabOrder: [...ids, 'p', 'q'] }
+  useAppStore.setState({
+    unifiedTabsByWorktree: { [FLOATING]: [...own, pairedChat('p'), pairedChat('q')] },
+    groupsByWorktree: { [FLOATING]: [group] }
+  })
+  const filter = vi.spyOn(Array.prototype, 'filter')
+  const tabOrder = [...ids, 'q', 'p']
+  reorderTabInGroup(FLOATING, { kind: 'reorder', tabId: 'q', groupId: 'g', tabOrder })
+  const visits = filter.mock.contexts.reduce<number>(
+    (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
+    0
+  )
+  filter.mockRestore()
+  expect(useAppStore.getState().groupsByWorktree[FLOATING]?.[0]?.tabOrder).toEqual(tabOrder)
+  expect(visits).toBeLessThanOrEqual(10 * count)
+})
+
+// PR #103587: one kept chat scanned every open file, in the merge and again in the selection.
+it.each([750, 7500])('keeps a paired chat without reading %i open files', (count) => {
+  const { state, frameSlices } = buildScenario(1)
+  let reads = 0
+  state.openFiles = Array.from({ length: count }, (_, i) => ({
+    id: String(i),
+    filePath: `/outside/${i}`,
+    relativePath: String(i),
+    get worktreeId() {
+      reads++
+      return 'outside'
+    },
+    language: 'typescript',
+    mode: 'edit',
+    isDirty: false
+  }))
+  state.unifiedTabsByWorktree[FLOATING] = [pairedChat('p')]
+  state.groupsByWorktree[FLOATING] = [
+    { id: 'g', worktreeId: FLOATING, activeTabId: 'p', tabOrder: ['p'] }
+  ]
+  useAppStore.setState({ unifiedTabsByWorktree: state.unifiedTabsByWorktree })
+  const { held } = layoutFrameSourceHolds(
+    LOCAL_LAYOUT_FRAMES,
+    useAppStore.getState(),
+    new Map(),
+    undefined,
+    [FLOATING]
+  )
+  const built = withHeldTabsAsDrawn(state, frameSlices, [FLOATING], held)
+  const selections = heldTabSelectionsByWorktree(state, frameSlices, built, [FLOATING], held)
+  expect(built.groupsByWorktree[FLOATING]?.[0]?.tabOrder).toEqual(['p'])
+  expect(selections.size).toBe(1)
+  expect(reads).toBe(0)
 })

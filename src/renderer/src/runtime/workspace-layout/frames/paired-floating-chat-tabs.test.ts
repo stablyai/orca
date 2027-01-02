@@ -57,7 +57,7 @@ async function floatingPanel(own: string[]) {
   const order = () =>
     (store.getState().groupsByWorktree[FLOATING] ?? []).flatMap((group) => group.tabOrder)
   expect(order()).toEqual([...own, 'studio', 'laptop'])
-  return { draw, order, store }
+  return { draw, emit, order, store }
 }
 
 it("keeps paired computers' chats when main's tabs open, close, lose their group or redraw", async () => {
@@ -70,6 +70,12 @@ it("keeps paired computers' chats when main's tabs open, close, lose their group
   await draw([], [])
   expect(order()).toEqual(['studio', 'laptop'])
   expect(store.getState().groupsByWorktree[FLOATING]?.[0]?.activeTabId).toBe('laptop')
+})
+
+it("keeps paired computers' chats when a fresh stream no longer lists the panel", async () => {
+  const { emit, order } = await floatingPanel(['a'])
+  await emit({ type: 'snapshot', epoch: 'e2', seq: 1, workspaces: [] })
+  expect(order()).toEqual(['studio', 'laptop'])
 })
 
 it('closes one paired chat for good, leaving the same chat id from elsewhere', async () => {

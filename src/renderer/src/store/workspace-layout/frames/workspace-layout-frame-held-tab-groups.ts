@@ -101,8 +101,8 @@ export function heldTabsInMainGroups(
   if (strays.size === 0) {
     return null
   }
-  const into = (groupId: string): string[] =>
-    [...strays].filter(([, to]) => to === groupId).map(([id]) => id)
+  const movedTo = Map.groupBy(strays, ([, to]) => to)
+  const into = (groupId: string): string[] => (movedTo.get(groupId) ?? []).map(([id]) => id)
   // Move the user’s shown tab and activate its new group; other moved tabs must not replace the current view.
   const activeGroup = drawn.groups.find((group) => group.id === drawn.activeGroupId)
   const shownId =

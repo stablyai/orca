@@ -146,8 +146,10 @@ export function openWorkspaceLayoutFrameSync(
     localRetirements?.pruneUndrawn(pending.keys(), drawn)
     const flushed = classifyFlushWorkspaces(cache, shown, unshown, pending, drawn)
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
-    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere, changed)
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
+    // Removed workspaces are only in `workspaceBuilt`.
+    const redrawn = [...changed, ...workspaceBuilt]
+    const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere, redrawn)
     // One update: a move's or rename's content rekeys with the frame that shows it.
     const rekeyed = { ...renamed, ...shownContentRekeyPatch(state, cache) }
     const { heldDrags, base, restoredDrag } = restoreHeldDragEndsForFlush(

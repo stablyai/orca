@@ -246,7 +246,9 @@ export function withHeldTabsAsDrawn(
       closedBrowsers.flatMap((id) => (next.browserPagesByWorkspace[id] ?? []).map((p) => p.id))
     )
     const drawnFiles = new Set(
-      state.openFiles.filter((file) => file.worktreeId === key).map((file) => file.id)
+      (files.size > 0 ? state.openFiles : [])
+        .filter((file) => file.worktreeId === key)
+        .map((file) => file.id)
     )
     const activeGroupIdByWorktree =
       heldGroupIds.size || !next.activeGroupIdByWorktree[key]

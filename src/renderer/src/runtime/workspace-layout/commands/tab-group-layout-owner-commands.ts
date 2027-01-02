@@ -5,6 +5,7 @@ import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
@@ -46,7 +47,9 @@ export function reorderTabInGroup(worktreeId: string, reorder: TabReorder): bool
   const orderNow = (): string[] | undefined =>
     useAppStore.getState().groupsByWorktree[worktreeId]?.find(({ id }) => id === groupId)?.tabOrder
   const before = orderNow()
-  useAppStore.getState().reorderUnifiedTabs(groupId, tabOrder, { worktreeId })
+  // Beside a paired computer's chat the drop above already found this move is the window's own.
+  const layoutOwnerHandled = pairedFloatingChatIds(useAppStore.getState(), worktreeId).size > 0
+  useAppStore.getState().reorderUnifiedTabs(groupId, tabOrder, { worktreeId, layoutOwnerHandled })
   const drawn = orderNow()
   mirrorWebRuntimeTabMove(
     { kind: 'reorder', worktreeId, tabId, targetGroupId: groupId, tabOrder },
