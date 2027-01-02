@@ -1,12 +1,6 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
 import { wslMoveRewriteDrives, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOtherDaemon } from '#shared/wsl-move/wsl-move-other-daemon'
-import type {
-  WslMoveMissingWorkspaceReason,
-  WslMovePauseReason
-} from '#shared/wsl-move/wsl-move-pause-reason'
-import type { WslMoveTerminalStopCause } from '#shared/wsl-move/wsl-move-terminal-stop-cause'
-import type { WslMoveLiveTerminalKind } from '#shared/wsl-move/wsl-move-live-terminal'
+import { wslMovePauseFacts, type WslMovePauseFacts } from '#shared/wsl-move/wsl-move-pause-facts'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { errorMessage } from '#shared/errors/error-message'
@@ -30,14 +24,8 @@ type WslMoveQuiesceScope = {
   panes: readonly WslMoveRestoreHintPane[]
 }
 
-export type WslMoveSleepResult = {
+export type WslMoveSleepResult = WslMovePauseFacts & {
   failedWorktreeIds: string[]
-  pauseReason?: WslMovePauseReason
-  missingWorkspaceReason?: WslMoveMissingWorkspaceReason
-  /** With `terminal_stop`, for telemetry. */
-  terminalStopCause?: WslMoveTerminalStopCause
-  /** Of the terminals still running there, for the user only. */
-  terminalNames?: string[]
   /** Chats paused though nothing proved their agent gone, for telemetry's count. */
   unprovenChatIds?: string[]
 }
@@ -143,23 +131,16 @@ export type WslMoveQuiesceResult =
       /** The whole capture, including the panes that had no folder to keep, for the preview. */
       restoreHints: WslMoveRestoreHintCapture
     }
-  | {
+  | (WslMovePauseFacts & {
       outcome: 'refused'
       reason: WslMoveQuiesceRefusalReason
       blockers?: WslMoveGateBlocker[]
       failedWorktreeIds?: string[]
-      pauseReason?: WslMovePauseReason
-      missingWorkspaceReason?: WslMoveMissingWorkspaceReason
       liveSessionIds?: string[]
-      liveTerminal?: WslMoveLiveTerminalKind
-      terminalStopCause?: WslMoveTerminalStopCause
-      terminalNames?: string[]
-      windowTitle?: string
-      otherDaemon?: WslMoveOtherDaemon
       detail?: string
       /** False if journal removal failed and the fence remains. */
       fenceLifted: boolean
-    }
+    })
 
 type Refusal = Extract<WslMoveQuiesceResult, { outcome: 'refused' }>
 
@@ -307,17 +288,14 @@ async function proveAndRecord(
     return refuse({
       reason: 'terminals-live',
       liveSessionIds: proof.sessionIds,
-      liveTerminal: proof.liveTerminal,
-      terminalNames: proof.terminalNames
+      ...wslMovePauseFacts(proof)
     })
   }
   if (proof.verdict === 'unverifiable') {
     return refuse({
       reason: 'exit-unverifiable',
       detail: proof.reason,
-      pauseReason: proof.pauseReason,
-      otherDaemon: proof.otherDaemon,
-      terminalNames: proof.terminalNames
+      ...wslMovePauseFacts(proof)
     })
   }
   // The fence stops new terminals, not a message that starts a chat's agent again.
