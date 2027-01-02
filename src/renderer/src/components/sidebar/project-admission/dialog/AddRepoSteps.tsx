@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { joinAddedProjectToGroup } from '@/store/project-groups/join-added-project-group'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import { connectRuntimeEnvironmentSshTarget } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
@@ -35,7 +37,8 @@ export function useRemoteRepo(
   onGitRepoReady: (repoId: string, executionHostId?: ExecutionHostId) => void | Promise<void>,
   /** A paired server: its own SSH hosts are listed, browsed and added by that server only. */
   serverEnvironmentId: string | null,
-  folderHandoff?: FolderHandoff
+  folderHandoff?: FolderHandoff,
+  projectGroupId?: string
 ) {
   const [sshTargets, setSshTargets] = useState<RemoteRepoTarget[]>([])
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null)
@@ -141,6 +144,7 @@ export function useRemoteRepo(
           const { alreadyPresent, repo } = upsertAddedRepoWithProjectHostSetup(addedRepo, {
             runtimeEnvironmentId: serverEnvironmentId
           })
+          await joinAddedProjectToGroup(useAppStore.getState, repo, projectGroupId)
 
           const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           if (alreadyPresent) {
@@ -176,7 +180,8 @@ export function useRemoteRepo(
             openFolderConfirmation(folderHandoff, {
               folderPath: trimmedRemotePath,
               connectionId: selectedTargetId,
-              runtimeEnvironmentId: serverEnvironmentId
+              runtimeEnvironmentId: serverEnvironmentId,
+              projectGroupId
             })
             return
           }
@@ -197,7 +202,8 @@ export function useRemoteRepo(
     folderHandoff,
     mountedRef,
     closeModal,
-    onGitRepoReady
+    onGitRepoReady,
+    projectGroupId
   ])
 
   return {

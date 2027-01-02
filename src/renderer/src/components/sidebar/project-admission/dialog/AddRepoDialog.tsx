@@ -33,6 +33,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     hosted ? hosted.open : activeModal === 'add-repo'
   )
   const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
+  const { projectGroupId } = modalPaths
   const { scanNestedRepos, cancelNestedRepoScan, importNestedRepos, fetchWorktrees } =
     appStoreActions
   const repoCount = useAppStoreKey('repos', (repos) => repos.length)
@@ -81,6 +82,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     fetchWorktrees,
     importNestedRepos,
     onGitRepoReady: completeGitRepoAdd,
+    projectGroupId,
     setIsAdding,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     setStep
@@ -105,7 +107,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     closeForFolderHandoff,
     (repoId, executionHostId) => completeGitRepoAdd(repoId, 'ssh_remote_path', executionHostId),
     selectedRuntimeEnvironmentId,
-    folderHandoff
+    folderHandoff,
+    projectGroupId
   )
   const createRepo = useCreateRepo(
     fetchWorktrees,
@@ -115,6 +118,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
       folderHandoff,
       hostId: hostSelection.selectedHostId,
       runtimeEnvironmentId: selectedRuntimeEnvironmentId,
+      projectGroupId,
       onWindowsDriveRefusal: (refusal, kind) => windowsDrive.showRefusal(refusal, 'create', kind)
     }
   )
@@ -155,6 +159,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     hostId: hostSelection.selectedHostId,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     workspaceDir: settings?.workspaceDir,
+    projectGroupId,
     fetchWorktrees,
     onGitRepoReady: completeGitRepoAdd
   })
@@ -173,6 +178,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onPickedPathsUnsettled: closeModal,
     onHeldPathUnsettled: hosted && suppressStartStep ? closeModal : undefined,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    projectGroupId,
     folderConfirmation: admission.folderConfirmation,
     onFolderReady: folderHandoff ? closeForFolderHandoff : undefined,
     openModal: admission.openModal,
@@ -197,6 +203,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     addNonGitFolder: appStoreActions.addNonGitFolder,
     folderHandoff,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    projectGroupId,
     closeModal: closeForFolderHandoff,
     fetchWorktrees,
     getNestedRepoRuntimeKind,
@@ -229,6 +236,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
   const windowsDrive = useAddRepoWindowsDriveRefusal({
     isOpen,
     selectedHostId: hostSelection.selectedHostId,
+    projectGroupId,
     selectHost: hostSelection.handleSelectAddProjectHost,
     addLocalPath: handleAddLocalPath,
     createStep: {

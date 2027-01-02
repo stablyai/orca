@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store/index'
+import { joinAddedProjectToGroup } from '@/store/project-groups/join-added-project-group'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   typedPathForHost,
@@ -32,6 +34,7 @@ export function useAddRepoCloneFlow({
   hostId,
   activeRuntimeEnvironmentId,
   workspaceDir,
+  projectGroupId,
   fetchWorktrees,
   onGitRepoReady
 }: {
@@ -40,6 +43,7 @@ export function useAddRepoCloneFlow({
   hostId?: string | null
   activeRuntimeEnvironmentId: string | null | undefined
   workspaceDir: string | null | undefined
+  projectGroupId?: string
   fetchWorktrees: (
     repoId: string,
     options?: {
@@ -211,6 +215,7 @@ export function useAddRepoCloneFlow({
       const { repo: ownedRepo } = upsertAddedRepoWithProjectHostSetup(repo, {
         runtimeEnvironmentId: activeRuntimeEnvironmentId
       })
+      await joinAddedProjectToGroup(useAppStore.getState, ownedRepo, projectGroupId)
       toast.success(
         translate('auto.components.sidebar.useAddRepoCloneFlow.4d0013cc93', 'Repository cloned'),
         { description: ownedRepo.displayName }
@@ -241,7 +246,8 @@ export function useAddRepoCloneFlow({
     fetchWorktrees,
     hostId,
     ownerHostId,
-    onGitRepoReady
+    onGitRepoReady,
+    projectGroupId
   ])
 
   return {

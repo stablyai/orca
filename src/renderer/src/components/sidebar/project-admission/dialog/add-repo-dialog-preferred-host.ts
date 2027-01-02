@@ -9,15 +9,17 @@ import type { AddRepoDialogEntryRequest } from './add-repo-dialog-types'
 export function addRepoDialogPreferredHostId({
   entryRequest,
   droppedHostPath,
-  droppedLocalPath
+  droppedLocalPath,
+  projectGroupHostId
 }: {
   entryRequest: AddRepoDialogEntryRequest | null
   droppedHostPath: DroppedHostPath | null
   droppedLocalPath: string
+  projectGroupHostId: ExecutionHostId | null
 }): ExecutionHostId | null {
   return (
     entryRequest?.hostId ??
     droppedHostPath?.hostId ??
-    (droppedLocalPath ? LOCAL_EXECUTION_HOST_ID : null)
+    (droppedLocalPath ? LOCAL_EXECUTION_HOST_ID : projectGroupHostId)
   )
 }

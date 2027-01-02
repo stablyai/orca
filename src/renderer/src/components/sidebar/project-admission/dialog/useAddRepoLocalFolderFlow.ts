@@ -38,6 +38,7 @@ export function useAddRepoLocalFolderFlow({
   onPickedPathsUnsettled,
   onHeldPathUnsettled,
   activeRuntimeEnvironmentId,
+  projectGroupId,
   folderConfirmation,
   onFolderReady,
   openModal,
@@ -58,6 +59,7 @@ export function useAddRepoLocalFolderFlow({
   /** The same for a pre-picked path added later, from the notice that held it. */
   onHeldPathUnsettled?: () => void
   activeRuntimeEnvironmentId: string | null | undefined
+  projectGroupId?: string
   folderConfirmation: FolderConfirmation
   onFolderReady?: (repo: Repo) => void
   openModal: AppState['openModal']
@@ -202,7 +204,7 @@ export function useAddRepoLocalFolderFlow({
           }
           if (scan?.selectedPathKind === 'non_git_folder') {
             closeModal()
-            const folder = confirmNonGitFolderAdd(openModal, path)
+            const folder = confirmNonGitFolderAdd(openModal, path, projectGroupId)
             return {
               status: 'paused',
               projectAdded: folder.then((repo) => (repo ? { repo } : null))
@@ -211,6 +213,7 @@ export function useAddRepoLocalFolderFlow({
           setAddProjectBusyLabel(addRepoBusyLabels.openingProject())
           const repo = await appStoreActions.addRepoPath(path, undefined, {
             runtimeEnvironmentId: activeRuntimeEnvironmentId ?? null,
+            projectGroupId,
             onNonGitFolder: folderConfirmation(() => gen === localAddGenRef.current)
           })
           if (gen !== localAddGenRef.current) {
@@ -252,6 +255,7 @@ export function useAddRepoLocalFolderFlow({
       onFolderReady,
       folderConfirmation,
       openModal,
+      projectGroupId,
       setActiveNestedScanId,
       setAddProjectBusyLabel,
       setNestedScanInProgress,

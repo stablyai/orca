@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Ellipsis, Plus } from 'lucide-react'
+import { Ellipsis, FolderPlus, Plus } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { cn } from '@/lib/class-names'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { getFolderWorkspacePathStatusDescription } from '@/lib/workspace/paths/folder-workspace-path-status'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
@@ -82,6 +83,50 @@ export function ProjectGroupHeaderMenu({
         </React.Suspense>
       ) : null}
     </DropdownMenu>
+  )
+}
+
+export function ProjectGroupAddProjectButton({
+  groupId,
+  hostId,
+  label
+}: {
+  groupId: string
+  hostId?: ExecutionHostId
+  label: string
+}): React.JSX.Element {
+  const t = useTranslate()
+  const addLabel = t('sidebar.projectGroup.addProject', 'Add project to {{group}}', {
+    group: label
+  })
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          data-repo-header-action=""
+          className={REPO_HEADER_ACTION_BUTTON_CLASS}
+          aria-label={addLabel}
+          {...keepPaneFocusPressProps}
+          onKeyDown={stopRepoHeaderKeyboardToggle}
+          onPointerDown={handleRepoHeaderActionPointerDown}
+          onClick={(event) => {
+            event.stopPropagation()
+            appStoreActions.openModal('add-repo', {
+              projectGroupId: groupId,
+              projectGroupHostId: hostId
+            })
+          }}
+        >
+          <FolderPlus className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={6}>
+        {addLabel}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

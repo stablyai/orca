@@ -493,7 +493,10 @@
         "failed": "Could not save the new sidebar. Try again."
       }
     },
-    "agentElsewhere": "in {{workspace}}"
+    "agentElsewhere": "in {{workspace}}",
+    "projectGroup": {
+      "addProject": "Add project to {{group}}"
+    }
   },
   "app": {
     "saving": {

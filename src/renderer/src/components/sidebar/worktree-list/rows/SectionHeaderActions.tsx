@@ -5,12 +5,14 @@ import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { isSingleHostProjectHeader, type GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import { isFolderWorkspaceCreateDisabled } from './FolderPathStatusIndicator'
 import {
+  ProjectGroupAddProjectButton,
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import { RepoHeaderRepoButtons } from './repo-header-project-actions'
 import type { SectionHeaderRowContext } from './section-header-row-context'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 
 /** A header's trailing buttons, after the collapse chevron passed as `children`. */
 export function SectionHeaderActions({
@@ -56,6 +58,12 @@ export function SectionHeaderActions({
           pathStatus={folderPathStatus}
           disabled={isFolderWorkspaceCreateDisabled(folderPathStatus)}
           onCreate={ctx.onCreateFolderWorkspace}
+        />
+      ) : projectGroupId && !isSecondaryAppWindow() ? (
+        <ProjectGroupAddProjectButton
+          groupId={projectGroupId}
+          hostId={projectGroupHostId}
+          label={label}
         />
       ) : null}
 

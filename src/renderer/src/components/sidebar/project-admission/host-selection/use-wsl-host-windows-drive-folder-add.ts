@@ -22,10 +22,12 @@ export type WslHostWindowsDriveFolderAdd = {
 /** The refusal notice's explicit "agents only" choice; null when the selected host is not a WSL host. */
 export function useWslHostWindowsDriveFolderAdd({
   selectedHostId,
+  projectGroupId,
   onRefused,
   onAdded
 }: {
   selectedHostId: ExecutionHostId | null
+  projectGroupId?: string
   onRefused: (refusal: WslHostWindowsDriveRefusal) => void
   onAdded: (repo: Repo) => void
 }): WslHostWindowsDriveFolderAdd | null {
@@ -69,7 +71,8 @@ export function useWslHostWindowsDriveFolderAdd({
         },
         {
           servesWindowsDriveFolders: wslHostServesWindowsDriveFolders,
-          addRepoPath: appStoreActions.addRepoPath,
+          addRepoPath: (path, kind, options) =>
+            appStoreActions.addRepoPath(path, kind, { ...options, projectGroupId }),
           onUpdateRequired: showWslHostWindowsDriveFolderUpdateRequired
         }
       )
@@ -84,7 +87,7 @@ export function useWslHostWindowsDriveFolderAdd({
           }
         })
     },
-    [distro, environmentId, onAdded, onRefused]
+    [distro, environmentId, onAdded, onRefused, projectGroupId]
   )
   return environmentId && distro ? { distro, busy, add } : null
 }
