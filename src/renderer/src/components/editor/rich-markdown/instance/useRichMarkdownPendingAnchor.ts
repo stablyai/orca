@@ -1,6 +1,12 @@
 import { useEffect, type RefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { PendingMarkdownAnchor } from '@/store/slices/editor/types/pending-editor-reveal'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { dropInterruptedNoteEditCarets } from '@/components/diff-comments/note-edit-focus'
+import {
+  diffCommentEditKey,
+  type DiffCommentOwner
+} from '@/store/slices/diff-comments/diff-comment-owner'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 
@@ -9,15 +15,28 @@ export function useRichMarkdownPendingAnchor({
   editor,
   pendingAnchor,
   onPendingAnchorSettled,
+  noteOwner,
+  markdownComments,
   rootRef,
   cancelAutoFocusRef
 }: {
   editor: Editor | null
   pendingAnchor: PendingMarkdownAnchor | null
   onPendingAnchorSettled?: () => void
+  noteOwner: DiffCommentOwner | null
+  markdownComments: DiffComment[]
   rootRef: RefObject<HTMLDivElement | null>
   cancelAutoFocusRef: RefObject<(() => void) | null>
 }): void {
+  // Runs before the review rail measures and builds its cards.
+  useEffect(() => {
+    if (pendingAnchor) {
+      dropInterruptedNoteEditCarets(
+        markdownComments.map(({ id }) => diffCommentEditKey(noteOwner, id))
+      )
+    }
+  }, [markdownComments, noteOwner, pendingAnchor])
+
   useEffect(() => {
     if (!pendingAnchor || !editor || editor.isDestroyed) {
       return

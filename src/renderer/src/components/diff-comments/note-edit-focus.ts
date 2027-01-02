@@ -10,6 +10,9 @@ const interruptedCarets = new Map<string, Caret>()
 const lastUsedBoxes = new WeakMap<HTMLElement, HTMLTextAreaElement>()
 const boxesLeftInUse = new WeakSet<HTMLTextAreaElement>()
 
+// Rebuilt boxes that have not shown yet, with the edit whose caret waits for them.
+const waitingBoxes = new Map<HTMLTextAreaElement, string>()
+
 const NOTES = '.orca-diff-comment-inline, .orca-diff-comment-card'
 
 /** Pressing a tab takes the focus before the document leaves, so its last box is remembered here. */
@@ -68,6 +71,23 @@ export function takeInterruptedNoteEditCaret(editKey: string): Caret | null {
   return caret
 }
 
+/** Call when the user goes to a place in a document, before its notes are built: the keyboard belongs there. */
+export function dropInterruptedNoteEditCarets(editKeys: Iterable<string>): void {
+  for (const editKey of editKeys) {
+    interruptedCarets.delete(editKey)
+  }
+}
+
+/** The same for a document whose notes are built, before it scrolls and shows them. */
+export function dropNoteEditCaretsWaitingIn(documentNode: Element): void {
+  const scope = documentNode.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+  for (const [box, editKey] of waitingBoxes) {
+    if (scope?.contains(box)) {
+      interruptedCarets.delete(editKey)
+    }
+  }
+}
+
 /** A box that comes back must not pull the focus from where the user is typing now. Its own document doesn't
  *  count: that took the focus because the box was not there yet. */
 export function mayTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
@@ -94,6 +114,8 @@ export function yieldFocusToDocumentUse(
     }
   }
   if (interruptedCarets.has(editKey)) {
+    waitingBoxes.set(textarea, editKey)
+    waiting.signal.addEventListener('abort', () => waitingBoxes.delete(textarea))
     const options = { capture: true, signal: waiting.signal }
     document.addEventListener('keydown', onUse, options)
     // By then the press has moved the focus.

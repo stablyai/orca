@@ -263,7 +263,13 @@ export default function RichMarkdownEditor({
 
   const autoFocusTarget = { editor, rootRef, cancelAutoFocusRef }
   useRichMarkdownPendingFocus({ ...autoFocusTarget, fileId, viewStateId, worktreeId })
-  useRichMarkdownPendingAnchor({ ...autoFocusTarget, pendingAnchor, onPendingAnchorSettled })
+  useRichMarkdownPendingAnchor({
+    ...autoFocusTarget,
+    pendingAnchor,
+    onPendingAnchorSettled,
+    noteOwner: commentOwner,
+    markdownComments: review.markdownComments
+  })
 
   // useEditor does not rerender per transaction; subscribe to citation selection so aria status follows NodeSelections.
   const selectedCitationStatus = useEditorState({
