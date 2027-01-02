@@ -39098,5 +39098,17 @@
     "back": "Voltar",
     "next": "Próximo",
     "gotIt": "Entendi"
+  },
+  "websites": {
+    "unpinFromRail": "Desafixar da barra de apps",
+    "pinToRail": "Fixar na barra de apps",
+    "pinHost": "Fixar {{host}} na barra de apps",
+    "pinHostDescription": "Abra-o a partir de qualquer espaço de trabalho",
+    "searchDescription": "Site fixado · {{address}}",
+    "addWebsite": "Site…",
+    "groupTitle": "Sites",
+    "pinned": "Site fixado: {{name}}",
+    "open": "Abrir",
+    "editShort": "Editar"
   }
 }

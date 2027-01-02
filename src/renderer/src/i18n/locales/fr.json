@@ -39079,5 +39079,17 @@
     "back": "Retour",
     "next": "Suivant",
     "gotIt": "Compris"
+  },
+  "websites": {
+    "unpinFromRail": "Désépingler de la barre d’applications",
+    "pinToRail": "Épingler à la barre d’applications",
+    "pinHost": "Épingler {{host}} à la barre d’applications",
+    "pinHostDescription": "Ouvrez-le depuis n’importe quel espace de travail",
+    "searchDescription": "Site web épinglé · {{address}}",
+    "addWebsite": "Site web…",
+    "groupTitle": "Sites web",
+    "pinned": "{{name}} épinglé",
+    "open": "Ouvrir",
+    "editShort": "Modifier"
   }
 }

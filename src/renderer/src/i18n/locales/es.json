@@ -39082,5 +39082,17 @@
     "back": "Atrás",
     "next": "Siguiente",
     "gotIt": "Entendido"
+  },
+  "websites": {
+    "unpinFromRail": "Desanclar de la barra de aplicaciones",
+    "pinToRail": "Fijar en la barra de aplicaciones",
+    "pinHost": "Fijar {{host}} en la barra de aplicaciones",
+    "pinHostDescription": "Ábrelo desde cualquier espacio de trabajo",
+    "searchDescription": "Sitio web fijado · {{address}}",
+    "addWebsite": "Sitio web…",
+    "groupTitle": "Sitios web",
+    "pinned": "{{name}} fijado",
+    "open": "Abrir",
+    "editShort": "Editar"
   }
 }

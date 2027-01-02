@@ -38378,5 +38378,17 @@
     "back": "Zurück",
     "next": "Weiter",
     "gotIt": "Verstanden"
+  },
+  "websites": {
+    "unpinFromRail": "Von der App-Leiste lösen",
+    "pinToRail": "An die App-Leiste anheften",
+    "pinHost": "{{host}} an die App-Leiste anheften",
+    "pinHostDescription": "Aus jedem Arbeitsbereich öffnen",
+    "searchDescription": "Angeheftete Website · {{address}}",
+    "addWebsite": "Website…",
+    "groupTitle": "Websites",
+    "pinned": "{{name}} angeheftet",
+    "open": "Öffnen",
+    "editShort": "Bearbeiten"
   }
 }

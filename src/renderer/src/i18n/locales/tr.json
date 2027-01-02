@@ -38378,5 +38378,17 @@
     "back": "Geri",
     "next": "İleri",
     "gotIt": "Anladım"
+  },
+  "websites": {
+    "unpinFromRail": "Uygulama çubuğundan sabitlemeyi kaldır",
+    "pinToRail": "Uygulama çubuğuna sabitle",
+    "pinHost": "Uygulama çubuğuna sabitle: {{host}}",
+    "pinHostDescription": "Herhangi bir çalışma alanından açın",
+    "searchDescription": "Sabitlenmiş web sitesi · {{address}}",
+    "addWebsite": "Web sitesi…",
+    "groupTitle": "Web siteleri",
+    "pinned": "{{name}} sabitlendi",
+    "open": "Aç",
+    "editShort": "Düzenle"
   }
 }
