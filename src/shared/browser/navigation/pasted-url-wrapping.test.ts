@@ -78,6 +78,9 @@ describe('withoutLineBreaks', () => {
       'file:///tmp/a.html file:///tmp/b.html'
     )
     expect(withoutLineBreaks('a.com/x\n"b.com/y"')).toBe('a.com/x "b.com/y"')
+    expect(withoutLineBreaks('a.com/x\n../notes.md')).toBe('a.com/x ../notes.md')
+    expect(withoutLineBreaks('a.com/x\n2.5/3')).toBe('a.com/x 2.5/3')
+    expect(withoutLineBreaks('a.com/x\nfoo=a.b/c')).toBe('a.com/x foo=a.b/c')
     expect(withoutLineBreaks('site:example.com/docs\nlogin')).toBe('site:example.com/docs login')
     expect(withoutLineBreaks(' beta\ngamma')).toBe(' beta gamma')
     expect(withoutLineBreaks('alpha\nbeta ')).toBe('alpha beta ')

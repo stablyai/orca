@@ -29,11 +29,14 @@ export function withoutPastedUrlWrapping(typed: string): string {
 
 // Both need a character after the host, so the next line can't extend the host name.
 const SCHEME_ADDRESS_START = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\/[^\s/?#]*[/?#]/i
-const OPENING_WRAPPER = /^["'`<([\u201C\u2018]/
 // A dotted or ported host: a.com/b, localhost:3000/c, [::1]:3000/c. Non-empty labels keep ./ and
 // ../ paths out, and numeric ports keep search operators like site:a.com/b out.
 const HOST_ADDRESS_START =
   /^(?:[^\s/?#.:\\"'`<>()[\]\u201C\u201D\u2018\u2019=,;{}|^]+(?:\.[^\s/?#.:\\"'`<>()[\]\u201C\u201D\u2018\u2019=,;{}|^]+)+\.?(?::\d+)?|[^\s/?#.:\\"'`<>()[\]\u201C\u201D\u2018\u2019=,;{}|^]+:\d+|\[[\da-f]*:[\da-f]*:[\da-f:.]*\](?::\d+)?)(?:[?#]|\/(?!\/))/i
+// Broader boundary for later lines in a scheme-less paste so relative paths (../notes.md),
+// ratios (2.5/3), or wrapped hosts on line 2 stay separate instead of fusing onto line 1.
+const NEXT_HOST_OR_PATH =
+  /^(?:[^\s/?#.:]*\.[^\s/?#:]*(?::\d+)?|[^\s/?#.:]+:\d+|\[[\da-f:.]+\](?::\d+)?)(?:[?#]|\/(?!\/))/i
 // Two-part decimals without a port (2.5/3, 10.20/foo) are numbers, not hosts; 127.x loopback still opens.
 const SHORT_DECIMAL_HOST = /^(?!127\.)\d+\.\d+(?:[?#]|\/(?!\/))/
 const SCHEME_START = /^["'`<([\u201C\u2018]?[a-z][a-z\d+.-]*:\/\//i
@@ -132,10 +135,7 @@ export function withoutLineBreaks(pasted: string): string {
   const hasScheme = SCHEME_ADDRESS_START.test(startsOnNextLine ? first + second : first)
   // After a scheme, a line like ghi.jkl&next=/home is part of a token, not a second address.
   const startsNextAddress = (line: string): boolean =>
-    SCHEME_START.test(line) ||
-    (!hasScheme &&
-      (isHostAddressStart(line) ||
-        (OPENING_WRAPPER.test(line) && isHostAddressStart(line.slice(1)))))
+    SCHEME_START.test(line) || (!hasScheme && NEXT_HOST_OR_PATH.test(line))
   const isOneAddress =
     !hasExplicitBreak &&
     (hasScheme || isHostAddressStart(first)) &&
