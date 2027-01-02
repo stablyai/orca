@@ -246,7 +246,7 @@ export function isUsageLimitAttemptExhausted(
 }
 
 export function resolvePublishedUsageLimitState(args: {
-  cut: HostUsageLimitCut & { resetsAt: number }
+  cut: HostUsageLimitCut & { resetsAt: number } & SwitchReset
   hold: ReturnType<UsageLimitAccountHolds['verdict']>
   cancel: Parameters<typeof cancelsCut>[0]
   attempt: UsageLimitContinueAttempt | undefined
@@ -264,7 +264,8 @@ export function resolvePublishedUsageLimitState(args: {
       : isEligible()
         ? 'scheduled'
         : 'off'
-  if (hold.awaitingRoom || (hold.unknownReset && state === 'scheduled')) {
+  // A move's time stands in for the reset, so published alone it would read as room on a spent account.
+  if (hold.awaitingRoom || (hold.unknownReset && (state === 'scheduled' || cut.resetFromSwitch))) {
     return undefined
   }
   const published = publishedUsageLimitContinue(cut, hold, state)
