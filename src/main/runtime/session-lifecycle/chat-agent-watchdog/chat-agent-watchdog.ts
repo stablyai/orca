@@ -314,6 +314,10 @@ export class ChatAgentWatchdog {
       this.noteRunning(pane, current)
       return
     }
+    // Another program (an editor) or an unreadable foreground: the window's restart would stop it. The next tick retries.
+    if (foreground !== 'shell') {
+      return
+    }
     // The user may turn automatic restart off while the read is in flight.
     if (!this.deps.autoRestartEnabled()) {
       this.update(paneKey, withChatAgentState(current, { phase: 'gave-up' }))

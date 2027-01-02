@@ -417,6 +417,39 @@ describe('ChatAgentWatchdog generation checks at the point of use', () => {
     expect(await stillCurrent).toBe(false)
   })
 
+  it('dispatches no automatic restart while another program than the agent holds the terminal', async () => {
+    const timers: (() => void)[] = []
+    let restarts = 0
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'agent',
+      readExactForeground: async () => 'unknown',
+      readOomKill: async () => false,
+      restart: async () => {
+        restarts += 1
+        return { ok: true }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    const exit = { at: 1, exitCode: 137, cause: 'killed' as const, oom: false }
+    watchdog.restore([
+      [pane.paneKey, { ...running, state: { ...running.state, phase: 'restarting', exit } }]
+    ])
+    await watchdog.tick()
+    timers.splice(0).forEach((run) => run())
+    await settle()
+
+    expect(restarts).toBe(0)
+    expect(watchdog.recordOf(pane.paneKey)?.state).toMatchObject({ phase: 'restarting', exit })
+  })
+
   it('records a relaunched agent the user exits before any heartbeat saw it, rather than relaunching it', async () => {
     const timers: (() => void)[] = []
     let foreground: 'agent' | 'shell' = 'shell'
