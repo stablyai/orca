@@ -181,7 +181,9 @@ function WorktreeCardAgentsBody({
   )
   const { toggleLineageParent: toggleLineage, toggleIdleChildGroup: toggleIdle } = expansion
   const compact = display.agentActivityDisplayMode === 'compact'
-  const now = useNow(30_000, !compact)
+  const summary = !threads && (!compact || !newCardStyle) && roots.length > 1 && !targets
+  const expanded = compact ? expansion.compactRootListExpanded : !expansion.fullRootListCollapsed
+  const now = useNow(30_000, !compact && (!summary || expanded))
   const context = useMemo(
     () => ({
       worktreeId,
@@ -217,7 +219,9 @@ function WorktreeCardAgentsBody({
       threads
     ]
   )
-  const summary = !threads && !newCardStyle && compact && roots.length > 1 && !targets
+  const branches = (
+    <AgentBranches keysToRender={roots} context={context} timerActive={!summary || expanded} root />
+  )
   return (
     <div
       ref={rootRef}
@@ -237,28 +241,25 @@ function WorktreeCardAgentsBody({
       {summary ? (
         <div
           className={cn(
-            'compact-agent-summary-panel',
-            expansion.compactRootListExpanded && 'compact-agent-summary-panel-expanded'
+            compact && 'compact-agent-summary-panel',
+            compact && expanded && 'compact-agent-summary-panel-expanded'
           )}
         >
           <KeyedSummary
             worktreeId={worktreeId}
             roots={roots}
             hostFiltered={hostFiltered}
-            expanded={expansion.compactRootListExpanded}
-            onToggle={expansion.toggleCompactRootList}
+            expanded={expanded}
+            onToggle={compact ? expansion.toggleCompactRootList : expansion.toggleFullRootList}
           />
-          <CompactAgentExpansion expanded={expansion.compactRootListExpanded}>
-            <AgentBranches
-              keysToRender={roots}
-              context={context}
-              timerActive={expansion.compactRootListExpanded}
-              root
-            />
-          </CompactAgentExpansion>
+          {compact ? (
+            <CompactAgentExpansion expanded={expanded}>{branches}</CompactAgentExpansion>
+          ) : (
+            <Collapse open={expanded}>{branches}</Collapse>
+          )}
         </div>
       ) : (
-        <AgentBranches keysToRender={roots} context={context} timerActive root />
+        branches
       )}
     </div>
   )

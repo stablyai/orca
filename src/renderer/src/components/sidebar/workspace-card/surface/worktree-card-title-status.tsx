@@ -23,6 +23,7 @@ import {
   type HostScopedWorktreeKey
 } from '#shared/worktree/host-qualified-identity'
 import { selectAgentRowsUnread } from '../activity/worktree-card-agent-ack-inputs'
+import { useCardAgentRoots } from '../activity/WorktreeCardAgents'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { selectWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
@@ -148,10 +149,12 @@ function tabActivityAt(entry: WorktreeCardController['tab']) {
 export function WorktreeCardTitleStatusProvider({
   card,
   sleeping,
+  standaloneThreads = false,
   children
 }: {
   card: WorktreeCardController
   sleeping: boolean
+  standaloneThreads?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const {
@@ -193,25 +196,24 @@ export function WorktreeCardTitleStatusProvider({
     (map) => Boolean(map[identity]),
     false
   )
-  // Classic and PR focused (v1) fold multiple roots; Minimal (v2) folds even a single root behind the mark stack.
+  // The card filters roots by host after resolving lineage. A parent can be on another host.
+  const rootCount = useCardAgentRoots(worktree.id, worktree.hostId).roots.length
+  // Only Minimal's compact mark stack folds a single root. Standalone threads always show their rows.
+  const compact = card.agentActivityDisplayMode === 'compact'
   const canFoldBehindSummary =
-    showInlineAgentList &&
-    signals.rootCount > 0 &&
-    card.agentActivityDisplayMode === 'compact' &&
-    (signals.rootCount > 1 || v2)
+    !standaloneThreads && showInlineAgentList && rootCount > 0 && (rootCount > 1 || (compact && v2))
   const pickingSendTarget = useIsWorktreePickingSendTarget(worktree.id, canFoldBehindSummary)
-  const { compactRootListExpanded } = useWorktreeAgentExpansionState(
+  const { compactRootListExpanded, fullRootListCollapsed } = useWorktreeAgentExpansionState(
     worktree.id,
     worktree.hostId,
     canFoldBehindSummary
   )
-  const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
+  const foldedBehindSummary =
+    canFoldBehindSummary &&
+    !pickingSendTarget &&
+    (compact ? !compactRootListExpanded : fullRootListCollapsed)
   const linesShown =
-    !moved &&
-    !card.compactLine &&
-    showInlineAgentList &&
-    signals.rootCount > 0 &&
-    !foldedBehindSummary
+    !moved && !card.compactLine && showInlineAgentList && rootCount > 0 && !foldedBehindSummary
   const descendants = lineageDescendantIdentities ?? NO_DESCENDANTS
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)

@@ -17,7 +17,6 @@ export type SlotAgentLine = {
 export type SlotAgentSignals = {
   rootRows: readonly DashboardAgentRow[]
   childrenByParentPaneKey: ReadonlyMap<string, readonly DashboardAgentRow[]>
-  rootCount: number
   lines: SlotAgentLine[]
   allSignals: SlotLineSignal[]
 }
@@ -76,7 +75,6 @@ export function buildSlotAgentSignals(
   return {
     rootRows: lineageTree.rootRows,
     childrenByParentPaneKey: lineageTree.childrenByParentPaneKey,
-    rootCount: lineageTree.rootRows.length,
     lines,
     allSignals: lines.map((line) => line.signal)
   }

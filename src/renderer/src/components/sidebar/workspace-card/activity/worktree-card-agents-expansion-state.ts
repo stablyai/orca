@@ -5,12 +5,15 @@ import {
   type HostScopedWorktreeKey
 } from '#shared/worktree/host-qualified-identity'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import type { AgentActivityDisplayMode } from '#shared/ui-chrome/ui-chrome-types'
 
 export type WorktreeAgentExpansionState = {
   // Child lists start collapsed so spawning subagents cannot grow the card and shift the sidebar.
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  // The two layouts start in opposite states and remember their own disclosures.
+  fullRootListCollapsed?: boolean
 }
 
 const EMPTY_PANE_KEYS: ReadonlySet<string> = new Set()
@@ -59,6 +62,7 @@ function persistExpansionState(
   expansionByKey.delete(key)
   if (
     state.compactRootListExpanded ||
+    state.fullRootListCollapsed ||
     state.expandedLineageParents.size > 0 ||
     state.expandedIdleChildGroups.size > 0
   ) {
@@ -72,14 +76,20 @@ const expansionListeners = new Map<HostScopedWorktreeKey, Set<() => void>>()
 /** Unfold a card's agent list from outside the card, e.g. when a rolled-up slot opens one of its agents. */
 export function expandWorktreeAgentList(
   worktreeId: string,
-  executionHostId: ExecutionHostId | undefined
+  executionHostId: ExecutionHostId | undefined,
+  mode: AgentActivityDisplayMode
 ): void {
   const key = expansionKey(worktreeId, executionHostId)
   const base = readExpansionState(key)
-  if (base.compactRootListExpanded) {
+  if (mode === 'full' ? !base.fullRootListCollapsed : base.compactRootListExpanded) {
     return
   }
-  persistExpansionState(key, { ...base, compactRootListExpanded: true })
+  persistExpansionState(
+    key,
+    mode === 'full'
+      ? { ...base, fullRootListCollapsed: false }
+      : { ...base, compactRootListExpanded: true }
+  )
   notifyExpansion(key)
 }
 
@@ -116,9 +126,11 @@ export type WorktreeAgentExpansionControls = {
   expandedLineageParents: ReadonlySet<string>
   expandedIdleChildGroups: ReadonlySet<string>
   compactRootListExpanded: boolean
+  fullRootListCollapsed: boolean
   toggleLineageParent: (paneKey: string) => void
   toggleIdleChildGroup: (parentPaneKey: string) => void
   toggleCompactRootList: () => void
+  toggleFullRootList: () => void
 }
 
 const getDefaultExpansionState = (): WorktreeAgentExpansionState => DEFAULT_EXPANSION_STATE
@@ -170,13 +182,20 @@ export function useWorktreeAgentExpansionState(
     commit({ ...base, compactRootListExpanded: !base.compactRootListExpanded })
   }, [commit, key])
 
+  const toggleFullRootList = useCallback(() => {
+    const base = readExpansionState(key)
+    commit({ ...base, fullRootListCollapsed: !base.fullRootListCollapsed })
+  }, [commit, key])
+
   return {
     expandedLineageParents: current.expandedLineageParents,
     expandedIdleChildGroups: current.expandedIdleChildGroups,
     compactRootListExpanded: current.compactRootListExpanded,
+    fullRootListCollapsed: current.fullRootListCollapsed ?? false,
     toggleLineageParent,
     toggleIdleChildGroup,
-    toggleCompactRootList
+    toggleCompactRootList,
+    toggleFullRootList
   }
 }
 

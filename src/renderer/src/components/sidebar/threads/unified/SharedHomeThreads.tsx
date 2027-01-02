@@ -191,7 +191,7 @@ export function SharedHomeThreads({
     return tabs.length > 0 ? tabCards(rows?.earlier ?? NO_THREADS) : fallback
   }
   const threads = (
-    <WorktreeCardTitleStatusProvider card={listed} sleeping={sleeping}>
+    <WorktreeCardTitleStatusProvider card={listed} sleeping={sleeping} standaloneThreads>
       <ThreadRows
         card={card}
         roots={roots}
