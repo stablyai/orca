@@ -73,6 +73,39 @@ const FOLDER_RULES = [
     forbidden: ['src/main/runtime/', 'src/main/bots/'],
     advice:
       'The transcript-* files only read the log that an agent in a terminal writes. Pass in what they need, or move this code to the file in src/main/runtime or src/main/bots that calls them.'
+  },
+  {
+    name: 'The runtime below its RPC methods',
+    folders: [
+      'src/main/runtime/agent-senders/',
+      'src/main/runtime/agent-state-rules/',
+      'src/main/runtime/artifacts/',
+      'src/main/runtime/browser/',
+      'src/main/runtime/browser-host/',
+      'src/main/runtime/client/',
+      'src/main/runtime/construction/',
+      'src/main/runtime/desktop-browser-bridge/',
+      'src/main/runtime/events/',
+      'src/main/runtime/files/',
+      'src/main/runtime/integrations/',
+      'src/main/runtime/mobile-cloud-relay/',
+      'src/main/runtime/mobile-desktop-relay/',
+      'src/main/runtime/project-context/',
+      'src/main/runtime/push/',
+      'src/main/runtime/repositories/',
+      'src/main/runtime/session-construction/',
+      'src/main/runtime/session-lifecycle/',
+      'src/main/runtime/session-tabs/',
+      'src/main/runtime/sidebar-inputs/',
+      'src/main/runtime/speech/',
+      'src/main/runtime/threads/',
+      'src/main/runtime/view-facts/',
+      'src/main/runtime/window-ownership/',
+      'src/main/runtime/workspace-layout/'
+    ],
+    forbidden: ['src/main/runtime/rpc/methods/'],
+    advice:
+      'An RPC method calls the runtime, not the other way round. Move the logic both need into the runtime folder that owns it, and let the method call it there.'
   }
 ]
 
