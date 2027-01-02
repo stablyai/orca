@@ -59,6 +59,8 @@ function normalizedRoot(value: string | undefined): string | null {
   return resolve(candidate)
 }
 
+export { isUsableProviderHome, normalizedRoot }
+
 export function resolveEnvironmentSkillProviderRoots(
   env: NodeJS.ProcessEnv = process.env,
   userHome: string = homedir()
