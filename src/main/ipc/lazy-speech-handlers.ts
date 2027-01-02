@@ -3,6 +3,7 @@ import type { Store } from '../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { registerLazySpeechMediaPauseHandlers } from './lazy-speech-media-pause-handlers'
 
 import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 
@@ -50,4 +51,6 @@ export function registerLazySpeechHandlers(
       audioPortHandler(queued.event, queued.sessionId)
     }
   })
+
+  registerLazySpeechMediaPauseHandlers()
 }
