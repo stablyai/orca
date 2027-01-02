@@ -48,7 +48,11 @@ function blockText(node: Nodes): string {
       parts.push(text)
     }
   }
-  return parts.join(' ')
+  const text = parts.join(' ')
+  if (node.type === 'listItem' && node.checked != null && text.trim()) {
+    return `${node.checked ? '[x]' : '[ ]'} ${text}`
+  }
+  return text
 }
 
 /** `wordless`: the comment has no words to show, only a suggested change or other code, images or folds. */
