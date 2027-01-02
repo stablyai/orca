@@ -222,7 +222,9 @@ export function PluginPageIconRow(): React.JSX.Element | null {
                 </span>
               </DropdownMenuItem>
             ))}
-            {layout.more.length > 0 || hidden.length > 0 ? <DropdownMenuSeparator /> : null}
+            {canPinWebsites() && (layout.more.length > 0 || hidden.length > 0) ? (
+              <DropdownMenuSeparator />
+            ) : null}
             <PinWebsiteMenuItem />
           </DropdownMenuContent>
         </DropdownMenu>
