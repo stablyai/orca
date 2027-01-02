@@ -39,24 +39,18 @@ export function filterGitHubPRReviewerCandidates({
     return []
   }
 
-  const words = toSearchWords(queryState.query)
-  const prefix = foldSearchText(queryState.query)
+  const query = foldSearchText(queryState.query)
+  const searchWords = toSearchWords(query)
   return [...candidates]
     .filter((user) => {
-      if (words.length === 0) {
-        return true
-      }
-      const login = foldSearchText(user.login)
-      const name = user.name ? foldSearchText(user.name) : ''
-      return words.every(
-        (word) => includesComposedSearchText(login, word) || includesComposedSearchText(name, word)
-      )
+      const text = foldSearchText(`${user.login}\n${user.name ?? ''}`)
+      return searchWords.every((word) => includesComposedSearchText(text, word))
     })
     .sort((a, b) => {
       const aLogin = foldSearchText(a.login)
       const bLogin = foldSearchText(b.login)
-      const aStarts = aLogin.startsWith(prefix)
-      const bStarts = bLogin.startsWith(prefix)
+      const aStarts = aLogin.startsWith(query)
+      const bStarts = bLogin.startsWith(query)
       if (aStarts !== bStarts) {
         return aStarts ? -1 : 1
       }
