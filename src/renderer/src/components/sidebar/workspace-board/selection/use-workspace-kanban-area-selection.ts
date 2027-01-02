@@ -179,10 +179,6 @@ export function useWorkspaceKanbanAreaSelection({
       finishAreaSelectionDrag(event)
     }
 
-    const handleBlur = (): void => {
-      cancelAreaSelectionDrag()
-    }
-
     const handleScroll = (event: Event): void => {
       const state = dragRef.current
       if (!state) {
@@ -202,13 +198,11 @@ export function useWorkspaceKanbanAreaSelection({
     document.addEventListener('pointerup', handlePointerUp, true)
     document.addEventListener('pointercancel', handlePointerUp, true)
     document.addEventListener('scroll', handleScroll, true)
-    window.addEventListener('blur', handleBlur)
     return () => {
       document.removeEventListener('pointermove', handlePointerMove, true)
       document.removeEventListener('pointerup', handlePointerUp, true)
       document.removeEventListener('pointercancel', handlePointerUp, true)
       document.removeEventListener('scroll', handleScroll, true)
-      window.removeEventListener('blur', handleBlur)
       cancelAreaSelectionDrag()
     }
   }, [
