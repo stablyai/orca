@@ -5,7 +5,10 @@ import {
 } from '#shared/remote-runtime/relay/client/relay-director-fallback'
 import { isPhoneDirectorResolutionFailure } from './mobile-relay-director-fallback'
 import { RelayHostOfflineStreak } from '#shared/remote-runtime/relay/client/relay-host-offline-streak'
-import { RelayResolveTimeoutBudget } from '#shared/remote-runtime/relay/client/relay-director-resolve'
+import {
+  RelayDirectorHttpError,
+  RelayResolveTimeoutBudget
+} from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import { persistResumeConfirmation } from './mobile-relay-credential-rotation'
 import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { relayHostReachabilityForFailure } from './relay-host-reachability-latch'
@@ -179,7 +182,7 @@ export class MobileRelaySessionEstablisher {
       dial: () => this.establish(credential, shouldAbort, endsWithSession),
       resolveRelay: (input, cause) => {
         this.resolutionCause = cause
-        return this.resolveRelay(input)
+        return this.resolveRelay(input, cause)
       },
       // A director answer landing after a direct win is stale; direct rotation's route still goes through adoptRelay.
       persistResolvedRelay: (resolved) =>
@@ -188,10 +191,13 @@ export class MobileRelaySessionEstablisher {
     })
   }
 
-  private async resolveRelay(input: {
-    relay: MobileRelayEndpoint
-    resumeToken: string
-  }): Promise<MobileRelayEndpoint> {
+  private async resolveRelay(
+    input: {
+      relay: MobileRelayEndpoint
+      resumeToken: string
+    },
+    cause: Error
+  ): Promise<MobileRelayEndpoint> {
     try {
       const resolved = await this.args.resolveRelay({
         ...input,
@@ -201,7 +207,11 @@ export class MobileRelaySessionEstablisher {
       return resolved
     } catch (error) {
       this.resolveTimeout.failed(error)
-      throw error
+      // A director that can't be reached either must not hide that the cell was unreachable.
+      throw !(error instanceof RelayDirectorHttpError) &&
+        relayHostReachabilityForFailure(cause) === 'unreachable'
+        ? cause
+        : error
     }
   }
 

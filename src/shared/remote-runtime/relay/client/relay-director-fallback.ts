@@ -1,5 +1,4 @@
 import { RelayOuterError } from './relay-e2ee-link'
-import { RelayDirectorHttpError } from './relay-director-resolve'
 import {
   PairedE2EEAuthenticationError,
   PairedE2EEHostKeyMismatchError
@@ -68,16 +67,7 @@ export async function dialRelayThroughDirectorFallback(args: {
     }
     return await args.dial()
   } catch (error) {
-    const resolvedError = toError(error)
-    // Preserve the cell's 1006 transport drop when director fallback also fails without an HTTP verdict.
-    if (
-      first.error instanceof RelayOuterError &&
-      first.error.code === 1006 &&
-      !(resolvedError instanceof RelayDirectorHttpError)
-    ) {
-      return first
-    }
-    return { ok: false, error: resolvedError }
+    return { ok: false, error: toError(error) }
   }
 }
 

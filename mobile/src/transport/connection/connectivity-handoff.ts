@@ -32,7 +32,7 @@ class ConnectivityHandoffs {
     this.type = online ? type : this.type
   }
 
-  /** Records an active-path IP change (e.g., Android VPN toggle while network type stays CELLULAR). */
+  /** The IP changed under the same type: Android reports a VPN over cellular as CELLULAR. */
   notePathChange(): void {
     if (this.online === true) {
       this.count += 1
