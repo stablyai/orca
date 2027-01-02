@@ -1,6 +1,8 @@
 // LAB ONLY. node counted.mjs DIR HOST OUT: DIR holds main, main2, fix, fix2. First whole takeovers, main and fix in turn; then a stop at each step.
 import { spawn, spawnSync } from 'node:child_process'
 import * as fs from 'node:fs'
+import { gzipSync } from 'node:zlib'
+import { hostLines } from './host-lines.mjs'
 import { join } from 'node:path'
 import { loadavg, tmpdir } from 'node:os'
 const [, , DIR, HOST, OUT] = process.argv,
@@ -148,41 +150,11 @@ const points = (d) =>
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))
-/** What the host sent for the terminal that counts, all daemons together: lines that came twice, and who read them. */
-const stream = (d) => {
-  const all = (read(join(d, 'lab-bytes')) ?? '')
+const hostRows = (d) =>
+  (read(join(d, 'lab-bytes')) ?? '')
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l))
-    .filter((x) => x[2] === 1)
-  let text = ''
-  const from = []
-  for (const [at, pid, , data] of all) {
-    from.push([text.length, at, pid])
-    text += Buffer.from(data, 'base64').toString('latin1')
-  }
-  // Blanked, not cut, so places stay right.
-  // oxlint-disable-next-line no-control-regex
-  text = text.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, (x) => ' '.repeat(x.length))
-  const seen = new Map()
-  for (const m of text.matchAll(/N (\d+) \./g)) {
-    seen.set(m[1], [...(seen.get(m[1]) ?? []), m.index])
-  }
-  const twice = [...seen].filter(([, l]) => l.length > 1)
-  return {
-    lines: seen.size,
-    twice: twice.length,
-    where: twice
-      .slice(0, 3)
-      .map(([n, l]) => [
-        n,
-        ...l.map((i) => [
-          from.findLast((f) => f[0] <= i)?.slice(1),
-          text.slice(Math.max(0, i - 60), i + 60)
-        ])
-      ])
-  }
-}
 const rows = []
 const keep = (v) => {
   rows.push(v)
@@ -346,26 +318,13 @@ const one = async (step, rep, from, to) => {
     }
   }
   if (STEP[step]) {
-    v.stream = stream(d)
-    if (process.env.RAW) {
-      const raw = (read(join(d, 'lab-bytes')) ?? '')
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => JSON.parse(l))
-      v.raw = [...new Set(raw.map((x) => x[2]))].map((id) => {
-        const mine = raw.filter((x) => x[2] === id),
-          text = Buffer.concat(mine.map((x) => Buffer.from(x[3], 'base64'))).toString('latin1')
-        return {
-          id,
-          parts: mine.length,
-          by: [...new Set(mine.map((x) => x[1]))],
-          size: text.length,
-          head: text.slice(0, 1500),
-          tail: text.slice(-1500)
-        }
-      })
-      v.files = fs.readdirSync(d)
-    }
+    const sent = hostRows(d)
+    v.stream = hostLines(sent)
+    fs.mkdirSync(join(OUT, 'bytes'), { recursive: true })
+    fs.writeFileSync(
+      join(OUT, 'bytes', `${name}-${rep}-${from}-${to}.json.gz`),
+      gzipSync(JSON.stringify(sent))
+    )
   }
   v.log = [d, join(ud, 'logs')]
     .flatMap((x) => (fs.existsSync(x) ? fs.readdirSync(x).map((f) => join(x, f)) : []))

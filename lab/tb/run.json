@@ -1,12 +1,17 @@
 {
   "pairs": 0,
-  "deaths": 1,
+  "deaths": 2,
   "setups": [
     {
       "name": "trial-win-off",
       "os": "windows-2025",
+      "defender": "off"
+    },
+    {
+      "name": "trial-cross-win-off",
+      "os": "windows-2025",
       "defender": "off",
-      "raw": "1"
+      "cross": "1"
     }
   ]
 }

@@ -58,7 +58,11 @@ for (const f of process.argv.slice(2)) {
         `lines ${JSON.stringify(v.lines)}`
       )
       is(
-        v.stream && v.stream.lines > 0 && !v.stream.twice,
+        v.stream &&
+          v.stream.lines > 0 &&
+          !v.stream.twice &&
+          (v.stream.terminals ?? 1) === 1 &&
+          (name === 'resumed' || !v.stream.missing),
         `host's bytes ${JSON.stringify(v.stream)}`
       )
       if (name !== 'resumed') {
