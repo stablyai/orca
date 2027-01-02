@@ -12,6 +12,7 @@ import {
 } from '#shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import {
+  DAEMON_JIT_HELPERS,
   desktopAppResourcesPathEnv,
   ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
 } from '#shared/runtime/desktop-bun-aot-runtime'
@@ -188,8 +189,12 @@ function resolveEffectiveDesktopAotDaemonRuntime(options: DaemonAotRuntimeOption
   // Never run a detached Windows daemon directly from the NSIS install tree.
   if (isWindowsBundledInstallTreeAotPath(desktopAotRuntime)) {
     if (resolveOrcaInternalChildName(options.forkEntryPath) === 'daemon-entry') {
+      const jitHelper = resolveTerminalDaemonJitRuntimePath(options.forkEntryPath)
+        ? DAEMON_JIT_HELPERS[process.platform]
+        : undefined
       setBunAotHelperSwitch(
-        resolveTerminalDaemonJitRuntimePath(options.forkEntryPath) ? 'jit_daemon' : 'daemon',
+        jitHelper ? 'jit_daemon' : 'daemon',
+        jitHelper ?? 'terminal-daemon',
         aotRuntimeCopyGap()
       )
     }
