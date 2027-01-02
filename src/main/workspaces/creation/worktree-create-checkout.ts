@@ -144,6 +144,11 @@ async function trackForkByUrl(
     if (config.has('remote.pushdefault') || config.has(`branch.${branchName}.pushremote`)) {
       return
     }
+    const upstreamRemote = config.get(`branch.${branchName}.remote`)?.at(-1)
+    // A reused branch may already track another named remote, where a plain push works today.
+    if (upstreamRemote !== 'origin' && config.has(`remote.${upstreamRemote}.url`)) {
+      return
+    }
     // `remote` goes first: with only `merge`, Git would still push to origin.
     for (const [key, value] of [
       ['remote', pushTarget.remoteUrl],
