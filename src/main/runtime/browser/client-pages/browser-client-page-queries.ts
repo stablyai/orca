@@ -1,5 +1,6 @@
 import { browserUnavailableError } from '../installation/runtime-browser-commands-factory'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { activeRpcBrowserPagePicker } from '../../../browser/agent-browser/session-routing/person-pick-hold'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
@@ -11,10 +12,12 @@ import type {
 import { markUserCurrentTabs } from '../agent-tabs/user-current-tab'
 import { publishSwitchedBrowserSessionTab } from '../tabs/browser-tab-create-publication'
 import {
+  indexBrowserTabBarEntries,
   resolveBrowserPageIdFromTabBar,
   shownPageIds,
   type BrowserTabBarEntry
 } from '../tabs/browser-tab-listing'
+import { withOwnListTabBarProps } from '../tabs/browser-own-list-tab-props'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 
@@ -30,6 +33,7 @@ type BrowserClientPageQueryHost = Pick<
   | 'notifyHeadlessBrowserSessionTabsChanged'
   | 'notifyBrowserPageList'
   | 'readBrowserTabBar'
+  | 'readBrowserTabBarForList'
 >
 
 export type BrowserEngineTabs = {
@@ -54,11 +58,11 @@ export class BrowserClientPageQueries {
   /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
   async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
     const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
+    const tabs = pages.map((page) => clientPageTabRow(page, this.profileFor(page.browserProfileId)))
     return {
-      tabs: pages.map((page, index) => ({
-        ...clientPageTabRow(page, this.profileFor(page.browserProfileId)),
-        index
-      }))
+      tabs: withOwnListTabBarProps(tabs, this.host.readBrowserTabBarForList?.(list) ?? []).map(
+        (tab, index) => ({ ...tab, index })
+      )
     }
   }
 
@@ -87,14 +91,19 @@ export class BrowserClientPageQueries {
         }))
       : []
     const tabBar = params.tabBar ?? this.host.readBrowserTabBar?.(workspaceId) ?? []
-    const barTabIds = tabBarUnifiedIds(tabBar)
+    const barEntries = indexBrowserTabBarEntries([
+      ...tabBar,
+      ...(named && isPersonWorkspaceKey(named.workspaceId)
+        ? (this.host.readBrowserTabBarForList?.(named.workspaceId) ?? [])
+        : [])
+    ])
     const tabs = [
       ...engineTabs,
       ...pages.map((page) =>
         clientPageTabRow(
           page,
           this.profileFor(page.browserProfileId),
-          barTabIds.get(page.browserPageId)
+          barEntries.get(page.browserPageId)
         )
       )
     ]
@@ -245,21 +254,12 @@ export class BrowserClientPageQueries {
   }
 }
 
-function tabBarUnifiedIds(entries: readonly BrowserTabBarEntry[]): Map<string, string> {
-  const ids = new Map<string, string>()
-  for (const entry of entries) {
-    if (entry.unifiedTabId) {
-      ids.set(entry.browserPageId, entry.unifiedTabId)
-    }
-  }
-  return ids
-}
-
 function clientPageTabRow(
   page: RuntimeBrowserClientPage,
   profile: BrowserProfileLabel,
-  unifiedTabId?: string
+  barEntry?: BrowserTabBarEntry
 ): BrowserTabInfo {
+  const unifiedTabId = barEntry?.unifiedTabId
   return {
     browserPageId: page.browserPageId,
     ...(unifiedTabId ? { unifiedTabId } : {}),
@@ -271,7 +271,9 @@ function clientPageTabRow(
     certificateFailure: null,
     worktreeId: toWireWorkspaceId(page.workspaceId),
     profileId: profile.id,
-    profileLabel: profile.label
+    profileLabel: profile.label,
+    ...(barEntry?.color !== undefined ? { color: barEntry.color } : {}),
+    ...(barEntry?.isPinned !== undefined ? { isPinned: barEntry.isPinned } : {})
   }
 }
 

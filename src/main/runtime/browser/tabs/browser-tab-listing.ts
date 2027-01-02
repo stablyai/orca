@@ -19,6 +19,8 @@ export type BrowserTabBarEntry = {
   certificateFailure: BrowserTabInfo['certificateFailure']
   profileId?: string | null
   profileLabel?: string | null
+  color?: string | null
+  isPinned?: boolean
 }
 
 /** This window renders pages there, even in a workspace another runtime owns (This device in an SSH host's workspace). */
@@ -67,7 +69,9 @@ function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsS
         url: tab.url,
         loadError: tab.loadError ?? null,
         certificateFailure: tab.certificateFailure ?? null,
-        profileId: tab.browserProfileId ?? null
+        profileId: tab.browserProfileId ?? null,
+        ...(tab.color !== undefined ? { color: tab.color } : {}),
+        ...(tab.isPinned !== undefined ? { isPinned: tab.isPinned } : {})
       })
       continue
     }
@@ -89,7 +93,9 @@ function extractSnapshotBrowserTabBarEntries(snapshot: RuntimeMobileSessionTabsS
       url: saved?.url ?? tab.url,
       loadError: saved ? saved.loadError : (tab.loadError ?? null),
       certificateFailure: saved ? saved.certificateFailure : (tab.certificateFailure ?? null),
-      profileId: saved?.profileId ?? null
+      profileId: saved?.profileId ?? null,
+      ...(tab.color !== undefined ? { color: tab.color } : {}),
+      ...(tab.isPinned !== undefined ? { isPinned: tab.isPinned } : {})
     })
   }
   for (const page of inventory ?? []) {
@@ -139,6 +145,40 @@ export function readBrowserTabBar(
   return [...result, ...remaining]
 }
 
+/** Tab-bar entries from one explicitly addressed list snapshot, including a teammate's own list. */
+export function readBrowserTabBarForList(
+  snapshots: ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>,
+  list: string
+): BrowserTabBarEntry[] {
+  const snapshot = snapshots.get(list)
+  return snapshot ? [...extractSnapshotBrowserTabBarEntries(snapshot).result] : []
+}
+
+/** Collapse duplicate rows without letting an inventory-only row erase tab identity or props. */
+export function indexBrowserTabBarEntries(
+  entries: readonly BrowserTabBarEntry[]
+): Map<string, BrowserTabBarEntry> {
+  const byPage = new Map<string, BrowserTabBarEntry>()
+  for (const entry of entries) {
+    const existing = byPage.get(entry.browserPageId)
+    if (!existing) {
+      byPage.set(entry.browserPageId, entry)
+      continue
+    }
+    const unifiedTabId = entry.unifiedTabId ?? existing.unifiedTabId
+    const color = entry.color !== undefined ? entry.color : existing.color
+    const isPinned = entry.isPinned !== undefined ? entry.isPinned : existing.isPinned
+    byPage.set(entry.browserPageId, {
+      ...existing,
+      ...entry,
+      ...(unifiedTabId ? { unifiedTabId } : {}),
+      ...(color !== undefined ? { color } : {}),
+      ...(isPinned !== undefined ? { isPinned } : {})
+    })
+  }
+  return byPage
+}
+
 /**
  * Lists the tab bar's tabs first, live pages where loaded and the bar's record otherwise, then live
  * pages the bar does not show yet (just created, or a tab's other pages), then client-hosted pages.
@@ -164,9 +204,13 @@ export function mergeBrowserTabListing(input: {
     listed.add(entry.browserPageId)
     const live = liveById.get(entry.browserPageId)
     const unifiedTabId = entry.unifiedTabId ? { unifiedTabId: entry.unifiedTabId } : {}
+    const tabProps = {
+      ...(entry.color !== undefined ? { color: entry.color } : {}),
+      ...(entry.isPinned !== undefined ? { isPinned: entry.isPinned } : {})
+    }
     fromBar.push(
       live
-        ? { ...live, ...unifiedTabId, loaded: true }
+        ? { ...live, ...unifiedTabId, ...tabProps, loaded: true }
         : {
             browserPageId: entry.browserPageId,
             ...unifiedTabId,
@@ -180,6 +224,7 @@ export function mergeBrowserTabListing(input: {
             worktreeId: entry.worktreeId,
             profileId: entry.profileId ?? null,
             profileLabel: entry.profileLabel ?? null,
+            ...tabProps,
             loaded: false
           }
     )
@@ -190,15 +235,19 @@ export function mergeBrowserTabListing(input: {
     .filter((tab) => !listed.has(tab.browserPageId))
     .map((tab) => ({ ...tab, loaded: true }))
   // A client row wins over the tab-bar entry for the same page while preserving its workspace tab id.
-  const barTabIds = new Map<string, string>()
-  for (const entry of input.tabBar) {
-    if (entry.unifiedTabId) {
-      barTabIds.set(entry.browserPageId, entry.unifiedTabId)
-    }
-  }
+  const barTabsByPage = indexBrowserTabBarEntries(input.tabBar)
   const clients = input.clientTabs.map((tab) => {
-    const unifiedTabId = tab.unifiedTabId ?? barTabIds.get(tab.browserPageId)
-    return { ...tab, ...(unifiedTabId ? { unifiedTabId } : {}), loaded: true }
+    const entry = barTabsByPage.get(tab.browserPageId)
+    const unifiedTabId = tab.unifiedTabId ?? entry?.unifiedTabId
+    return {
+      ...tab,
+      ...(unifiedTabId ? { unifiedTabId } : {}),
+      ...(tab.color === undefined && entry?.color !== undefined ? { color: entry.color } : {}),
+      ...(tab.isPinned === undefined && entry?.isPinned !== undefined
+        ? { isPinned: entry.isPinned }
+        : {}),
+      loaded: true
+    }
   })
   const tabs = [...fromBar, ...unlisted, ...clients]
   const fallbackId = (

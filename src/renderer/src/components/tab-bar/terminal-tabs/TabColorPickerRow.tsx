@@ -12,6 +12,7 @@ import {
   getTabStripScrollMaskClassName,
   sameTabStripOverflowState
 } from '../strip/tab-strip-scroll-metrics'
+import { TAB_COLOR_PRESETS } from '#shared/workspace-layout/tab-color-presets'
 
 const SWATCH_STEP_PX = 24
 const EDGE_CLEARANCE_PX = 22
@@ -28,55 +29,55 @@ const TAB_COLORS = [
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.cb3eadefd2', 'Blue')
     },
-    value: '#3b82f6'
+    value: TAB_COLOR_PRESETS.blue
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.c2d8b0991f', 'Purple')
     },
-    value: '#a855f7'
+    value: TAB_COLOR_PRESETS.purple
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.03cf6dab1a', 'Pink')
     },
-    value: '#ec4899'
+    value: TAB_COLOR_PRESETS.pink
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.620aec6729', 'Red')
     },
-    value: '#ef4444'
+    value: TAB_COLOR_PRESETS.red
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.a47629b3cf', 'Orange')
     },
-    value: '#f97316'
+    value: TAB_COLOR_PRESETS.orange
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.69682e2ce4', 'Yellow')
     },
-    value: '#eab308'
+    value: TAB_COLOR_PRESETS.yellow
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.be905e9b0a', 'Green')
     },
-    value: '#22c55e'
+    value: TAB_COLOR_PRESETS.green
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.845576bed1', 'Teal')
     },
-    value: '#14b8a6'
+    value: TAB_COLOR_PRESETS.teal
   },
   {
     get label() {
       return translate('auto.components.tab.bar.SortableTabContextMenu.7703990447', 'Gray')
     },
-    value: '#9ca3af'
+    value: TAB_COLOR_PRESETS.gray
   }
 ] as const
 

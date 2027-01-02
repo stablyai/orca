@@ -22,7 +22,7 @@ import {
   resolveBrowserHostWorkspaceSelector
 } from './tabs/browser-host-workspaces'
 import { readSavedBrowserPageAnnotations } from './tabs/browser-tab-annotations'
-import { readBrowserTabBar } from './tabs/browser-tab-listing'
+import { readBrowserTabBar, readBrowserTabBarForList } from './tabs/browser-tab-listing'
 
 /** What the commands ask of the part that owns them. */
 type BrowserCommandOwner = Pick<
@@ -126,7 +126,7 @@ function tabBarReads({
   tabs
 }: RuntimeBrowserDeps): Pick<
   Required<RuntimeBrowserCommandHost>,
-  'readBrowserTabBar' | 'resolveWorkspaceSelector'
+  'readBrowserTabBar' | 'readBrowserTabBarForList' | 'resolveWorkspaceSelector'
 > {
   return {
     resolveWorkspaceSelector: (selector) =>
@@ -138,7 +138,9 @@ function tabBarReads({
     readBrowserTabBar: (worktreeId) =>
       readBrowserTabBar(tabs().mobileSessionTabsByWorktree, worktreeId, (id) =>
         ownsBrowserTabBarWorkspace(host.store, id)
-      )
+      ),
+    readBrowserTabBarForList: (list) =>
+      readBrowserTabBarForList(tabs().mobileSessionTabsByWorktree, list)
   }
 }
 

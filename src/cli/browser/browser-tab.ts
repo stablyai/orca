@@ -12,6 +12,8 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { isBrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
@@ -20,6 +22,11 @@ import {
   unlistedCallerWslFolder
 } from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
+import {
+  applyBrowserTabProps,
+  parseBrowserTabColor,
+  parseBrowserTabPinned
+} from './browser-tab-props'
 
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   'open-url': async ({ flags, client, cwd, json }) => {
@@ -113,6 +120,15 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         "--on-this-device uses Windows' network, not this WSL distro's. Run the command from a Windows shell."
       )
     }
+    const rawColor = getPresentStringFlag(flags, 'color')
+    const color = rawColor === undefined ? undefined : parseBrowserTabColor(rawColor)
+    const pinned = flags.has('pinned') ? true : undefined
+    if (flags.has('headless') && (color !== undefined || pinned !== undefined)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--headless tabs have no workspace tab color or pin state'
+      )
+    }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client, {
       unmatchedWslFolder: onThisDevice ? 'unset' : 'refuse',
       withoutPage: true
@@ -151,7 +167,50 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
       },
       { timeoutMs: 60_000 }
     )
+    if (color !== undefined || pinned !== undefined) {
+      try {
+        await applyBrowserTabProps(client, result.result.browserPageId, worktree, {
+          ...(color !== undefined ? { color } : {}),
+          ...(pinned !== undefined ? { isPinned: pinned } : {})
+        })
+      } catch (error) {
+        throw withCreatedTabReceipt(error, result.result.browserPageId, {
+          color,
+          pinned,
+          serverFlag: followUpServerFlag(flags)
+        })
+      }
+    }
     printBrowserResult(result, json, (v) => `Created tab ${v.browserPageId}`)
+  },
+  'tab set': async ({ flags, client, cwd, json }) => {
+    const rawColor = getPresentStringFlag(flags, 'color')
+    const color = rawColor === undefined ? undefined : parseBrowserTabColor(rawColor)
+    const rawPinned = getPresentStringFlag(flags, 'pinned')
+    const pinned = rawPinned === undefined ? undefined : parseBrowserTabPinned(rawPinned)
+    if (color === undefined && pinned === undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Provide --color and/or --pinned')
+    }
+    if (!getPresentStringFlag(flags, 'page')) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --page')
+    }
+    const target = await getBrowserCommandTarget(flags, cwd, client)
+    if (!target.page) {
+      throw new RuntimeClientError('invalid_argument', 'Missing required --page')
+    }
+    const result = await applyBrowserTabProps(client, target.page, target.worktree, {
+      ...(color !== undefined ? { color } : {}),
+      ...(pinned !== undefined ? { isPinned: pinned } : {})
+    }).catch((error: unknown) => {
+      if (isDesktopLayoutOwnedRefusal(error)) {
+        throw appendErrorMessage(
+          error,
+          "\nSet the tab's color or pin from the desktop tab bar while a desktop window owns the layout."
+        )
+      }
+      throw error
+    })
+    printBrowserResult(result, json, () => `Updated tab ${target.page}`)
   },
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
@@ -180,6 +239,52 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     })
     printBrowserResult(result, json, (v) => JSON.stringify(v, null, 2))
   }
+}
+
+function withCreatedTabReceipt(
+  error: unknown,
+  browserPageId: string,
+  options: { color?: string | null; pinned?: boolean; serverFlag?: string }
+): Error {
+  const colorFlag =
+    options.color !== undefined
+      ? ` --color ${options.color === null ? 'none' : quoteCliCommandArgument(options.color)}`
+      : ''
+  const pinnedFlag = options.pinned !== undefined ? ` --pinned ${options.pinned}` : ''
+  const serverFlag = options.serverFlag ? ` ${options.serverFlag}` : ''
+  const recoveryCommand = `orca browser tab set${serverFlag} --page ${quoteCliCommandArgument(browserPageId)}${colorFlag}${pinnedFlag}`
+  const guidance = isDesktopLayoutOwnedRefusal(error)
+    ? 'a desktop window owns its layout, so set its color or pin from the desktop tab bar.'
+    : `set its properties with \`${recoveryCommand}\`.`
+  const message = `${error instanceof Error ? error.message : String(error)}\nThe tab was created as ${browserPageId}; ${guidance}`
+  if (!(error instanceof Error)) {
+    return new RuntimeClientError('runtime_error', message)
+  }
+  // Amend in place so the runtime failure envelope and its runtime identity stay intact.
+  error.message = message
+  if (error instanceof RuntimeRpcFailureError) {
+    error.response.error.message = message
+  }
+  return error
+}
+
+const DESKTOP_LAYOUT_OWNERSHIP_MESSAGE =
+  'Tab color, pin, and view mode edits are unavailable while a desktop window owns the layout'
+
+function isDesktopLayoutOwnedRefusal(error: unknown): boolean {
+  return error instanceof Error && error.message.includes(DESKTOP_LAYOUT_OWNERSHIP_MESSAGE)
+}
+
+function appendErrorMessage(error: unknown, suffix: string): Error {
+  if (!(error instanceof Error)) {
+    return new RuntimeClientError('runtime_error', `${String(error)}${suffix}`)
+  }
+  // Amend in place so the runtime failure envelope and its runtime identity stay intact.
+  error.message += suffix
+  if (error instanceof RuntimeRpcFailureError) {
+    error.response.error.message = error.message
+  }
+  return error
 }
 
 // Why: BROWSER callers are often phone-only or headless sessions; when no desktop opens the page, the URL is their way on (#48645).

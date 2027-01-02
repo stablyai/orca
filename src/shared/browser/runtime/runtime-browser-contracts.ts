@@ -192,6 +192,8 @@ export type BrowserTabInfo = {
   worktreeId?: string | null
   profileId?: string | null
   profileLabel?: string | null
+  color?: string | null
+  isPinned?: boolean
   /** Set on a popup window (OAuth, payment): the tab whose page opened it. */
   openerBrowserPageId?: string
   /** False for a restored tab whose page has not loaded; a command aimed at it loads it. */

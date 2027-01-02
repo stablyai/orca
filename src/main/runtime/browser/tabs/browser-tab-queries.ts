@@ -22,6 +22,7 @@ import type {
 import type { RuntimeBrowserCommandTargets } from '../commands/browser-command-targets'
 import type { RuntimeBrowserTabCatalog } from './browser-tab-catalog'
 import { findListedBrowserTab, readBrowserTabAnnotations } from './browser-tab-annotations'
+import { withOwnListTabBarProps } from './browser-own-list-tab-props'
 import { resolveBrowserPageReference } from './browser-page-alias'
 
 export class RuntimeBrowserTabQueries {
@@ -37,7 +38,12 @@ export class RuntimeBrowserTabQueries {
       | 'readBrowserPageAnnotations'
       | 'serveBrowserTabs'
     > &
-      Partial<Pick<RuntimeBrowserCommandHost, 'readBrowserTabBar' | 'resolveWorkspaceSelector'>>,
+      Partial<
+        Pick<
+          RuntimeBrowserCommandHost,
+          'readBrowserTabBar' | 'readBrowserTabBarForList' | 'resolveWorkspaceSelector'
+        >
+      >,
     private readonly targets: Pick<
       RuntimeBrowserCommandTargets,
       | 'requireAgentBrowserBridge'
@@ -58,7 +64,12 @@ export class RuntimeBrowserTabQueries {
   /** A teammate's own list's rows (`withOwnTabList`): its client pages alone, no engine tab. */
   async browserOwnListTabs(list: string): Promise<BrowserTabListResult> {
     const pages = this.host.getRuntimeBrowserPageRegistry().pagesOf(list)
-    return { tabs: pages.map((page, index) => ({ ...clientPageTab(page), index })) }
+    return {
+      tabs: withOwnListTabBarProps(
+        pages.map((page) => clientPageTab(page)),
+        this.host.readBrowserTabBarForList?.(list) ?? []
+      ).map((tab, index) => ({ ...tab, index }))
+    }
   }
 
   async browserTabList(params: { worktree?: string }): Promise<BrowserTabListResult> {
