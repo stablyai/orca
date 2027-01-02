@@ -275,7 +275,7 @@ describe('older history on return to a chat', () => {
     expect(oldestRow(owner)).toBe(61)
   })
 
-  it('fills a short page with four reads at most, even when none draws anything, over 300 rows and 10x', async () => {
+  it('caps short fill and its top-scroll renewal at four reads each over 300 rows and 10x', async () => {
     const io = countIo()
     try {
       await expectIoAtScale(
@@ -292,19 +292,34 @@ describe('older history on return to a chat', () => {
         async ({ owner, answerOlderReads, result }, size) => {
           owner.activate(EFFECTS)
           stream().deliver(missedRows(2_001 + size, 2_001 + size))
-          for (let read = 0; read < 8; read++) {
-            await settle(100)
-            expect(host.history.mock.calls.length).toBeLessThanOrEqual(read + 1)
-            answerOlderReads()
+          const drainBatch = async (priorReads: number) => {
+            for (let read = 0; read < 8; read++) {
+              await settle(100)
+              expect(host.history.mock.calls.length).toBeLessThanOrEqual(priorReads + read + 1)
+              answerOlderReads()
+            }
+            await settle(5000)
+            expect(result.current.history.isAutoLoadEnabled).toBe(false)
           }
-          await settle(5000)
+          await drainBatch(0)
           expect(host.history).toHaveBeenCalledTimes(4)
-          expect(result.current.history.isAutoLoadEnabled).toBe(false)
+          const firstCursor = host.history.mock.calls[0]![0].cursor.sequence
+          expect(oldestRow(owner)).toBe(firstCursor - 800)
+
+          const beforeScroll = io.read()
+          act(() => {
+            expect(result.current.history.onTopScrollIntent()).toBe(true)
+          })
+          await drainBatch(4)
+          expect(io.delta(beforeScroll)).toEqual({ fs: 0, rpc: 4, sql: 0 })
+          expect(host.history).toHaveBeenCalledTimes(8)
+          expect(oldestRow(owner)).toBe(firstCursor - 1_600)
+          expect(result.current.retention.browsing).toBe(false)
         },
         {
           n: 300,
           io,
-          ceiling: { fs: 0, rpc: 5, sql: 0 },
+          ceiling: { fs: 0, rpc: 9, sql: 0 },
           cleanup: () => {
             cleanup()
             resetStructuredAgentSessionReadOwnersForTests()
@@ -344,25 +359,7 @@ describe('older history on return to a chat', () => {
     expect(oldestRow(owner)).toBe(1_201)
   })
 
-  it('caps cold-open short-page fill at four reads without returnToEnd', async () => {
-    const { owner, leave } = await keptChat(2_001, 2_300)
-    leave()
-    host.history.mockClear()
-    const answerOlderReads = holdOlderReads(2_301)
-    const { result } = showTranscript(owner)
-    owner.activate(EFFECTS)
-    stream().deliver(missedRows(2_301, 2_301))
-    for (let read = 0; read < 8; read++) {
-      await settle(100)
-      answerOlderReads()
-    }
-    await settle(5000)
-    expect(host.history).toHaveBeenCalledTimes(4)
-    expect(oldestRow(owner)).toBe(1_201)
-    expect(result.current.history.isAutoLoadEnabled).toBe(false)
-  })
-
-  it('caps zero-growth browse pages at four and resumes after manual load', async () => {
+  it('keeps zero-growth browsing capped through top scroll until manual load', async () => {
     const { owner, leave } = await keptChat(2_001, 2_300)
     leave()
     host.history.mockClear()
@@ -378,6 +375,13 @@ describe('older history on return to a chat', () => {
     await settle(5000)
     expect(host.history).toHaveBeenCalledTimes(4)
     expect(oldestRow(owner)).toBe(1_201)
+    expect(result.current.history.isAutoLoadEnabled).toBe(false)
+
+    act(() => {
+      result.current.history.onTopScrollIntent()
+    })
+    await settle(5000)
+    expect(host.history).toHaveBeenCalledTimes(4)
     expect(result.current.history.isAutoLoadEnabled).toBe(false)
 
     act(() => result.current.history.loadEarlierManually())

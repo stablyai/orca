@@ -38,9 +38,9 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
     removeMember: 'owner',
     removeMembers: 'owner',
     permissionMode: 'owner',
-    projectId: 'owner',
-    projectSecretGrants: 'owner',
-    skillProjects: 'owner',
+    projectId: 'settings',
+    projectSecretGrants: 'settings',
+    skillProjects: 'settings',
     notifications: 'owner',
     slackMirror: 'owner',
     slack: 'connector',
@@ -55,7 +55,7 @@ const TEAMMATES_WHO_CHANGE: Record<keyof BotUpdates, 'chats' | 'settings' | 'own
 
 const REFUSALS = {
   owner:
-    'Only the owner changes who can ask this bot, its permissions, its projects and what the owner is notified about.',
+    'Only the owner changes who can ask this bot, its permissions and what the owner is notified about.',
   connector: 'Only the owner can change connector bindings through bots.update.',
   settings: 'Update Orca on this computer to change this bot’s settings.'
 }

@@ -29,7 +29,10 @@ export function commitInputDecision(decision: InputDecision): StructuredAgentSes
   if (decision.canWrite?.() === false) {
     return { kind: 'prepare' }
   }
-  return { kind: 'sent', response: decision.send(), offer: offered }
+  const response = decision.send()
+  // A synchronous refusal can arrive before the host releases ordering to the adapter.
+  void response.catch(() => {})
+  return { kind: 'sent', response, offer: offered }
 }
 
 /** The synchronous writer runs under host ordering; its response is awaited outside it. */
@@ -43,10 +46,18 @@ export type StructuredAgentSessionAdmitFreshInput = (
   kind?: 'fresh' | 'steer'
 ) => Promise<StructuredAgentSessionInputAdmission>
 
+/** How the owner of an input readies it for one agent process. */
+export type StructuredAgentSessionInputOwner = {
+  prepare: (fence: number) => Promise<AgentJournalMessageItem>
+  /** Marks the send handed over; throws when it was settled or withdrawn meanwhile. */
+  claim: (fence: number) => Promise<void>
+  isCurrent: () => boolean
+}
+
 export type StructuredAgentSessionAdmitHostInput = (
   enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0],
   signal: AbortSignal | undefined,
-  prepare: (fence: number) => Promise<AgentJournalMessageItem>,
+  owner: StructuredAgentSessionInputOwner,
   kind?: 'fresh' | 'steer'
 ) => ReturnType<StructuredAgentSessionAdmitFreshInput>
 
@@ -131,4 +142,8 @@ export function withInputOffer(
     }
     return { ...result, offer: offer ?? unverified }
   }
+}
+
+export function hasInputOffer(result: AgentSessionDispatchOutcome): boolean {
+  return 'offer' in result && result.offer === offered
 }
