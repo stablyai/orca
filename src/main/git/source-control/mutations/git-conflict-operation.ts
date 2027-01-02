@@ -15,6 +15,11 @@ import { trackGitOperationWriters } from '../../command-runner/git-writer-lifeti
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
+import {
+  findLocalFileInTheWay,
+  INCOMING_DIFF_ARGS,
+  INCOMING_DIFF_MAX_BUFFER
+} from './local-file-in-the-way'
 import { assertOperationRunIdentity } from './operation-run-identity'
 
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
@@ -138,15 +143,39 @@ export async function pathExists(target: string): Promise<boolean> {
   }
 }
 
+/** Git's --abort puts tracked files back without asking, even over a local file that Git ignores. */
+export async function refuseAbortOverIgnoredFile(
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<void> {
+  const gitDir = await resolveGitDir(execution.cwd, execution)
+  // Where the run started; a merge or a single pick has not moved HEAD.
+  const starts = await Promise.all(
+    ['rebase-merge/orig-head', 'rebase-apply/orig-head', 'sequencer/head'].map((file) =>
+      readFile(path.join(gitDir, file), 'utf8').catch(() => '')
+    )
+  )
+  const target = starts.find(Boolean)?.trim() ?? 'HEAD'
+  const { stdout } = await gitExecFileAsync(
+    ['diff-index', '--cached', '-R', ...INCOMING_DIFF_ARGS, '--diff-filter=A', target, '--'],
+    { ...execution, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
+  )
+  const inTheWay = await findLocalFileInTheWay(stdout, execution, { ignoredOnly: true })
+  if (inTheWay !== null) {
+    throw new Error(
+      `Abort would overwrite an ignored file (${inTheWay}). Move or remove it, then try again.`
+    )
+  }
+}
+
 export async function abortMerge(
   worktreePath: string,
   options: GitRuntimeOptions = {},
   request: GitAbortOperationRequest = {}
 ): Promise<void> {
   await assertOperationRunIdentity(worktreePath, 'merge', request.expectedRunIdentity, options)
-  await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync(['merge', '--abort'], gitOptionsForWorktree(worktreePath, options))
-  )
+  const execution = gitOptionsForWorktree(worktreePath, options)
+  await refuseAbortOverIgnoredFile(execution)
+  await runWithGitReadCacheInvalidation(() => gitExecFileAsync(['merge', '--abort'], execution))
 }
 
 export async function abortRebase(
@@ -162,9 +191,11 @@ export async function abortRebase(
     async () => {
       // Checked inside the lane, so no Orca operation can start a new run between check and abort.
       await assertOperationRunIdentity(worktreePath, 'rebase', request.expectedRunIdentity, options)
+      const execution = gitOptionsForWorktree(worktreePath, lifetime.options)
+      await refuseAbortOverIgnoredFile(execution)
       return runWithGitReadCacheInvalidation(() =>
         gitExecFileAsync(['rebase', '--abort'], {
-          ...gitOptionsForWorktree(worktreePath, lifetime.options),
+          ...execution,
           terminationBarrier: 'wait-for-posix-group'
         })
       )

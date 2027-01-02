@@ -5,7 +5,8 @@ import {
   hasUncommittedSequencerStep,
   isSequencerStepUnapplied,
   pathExists,
-  readOperationInProgress
+  readOperationInProgress,
+  refuseAbortOverIgnoredFile
 } from '../../source-control/mutations/git-conflict-operation'
 import { assertOperationRunIdentity } from '../../source-control/mutations/operation-run-identity'
 import type { GitAbortOperationRequest } from '#shared/git/status/git-status-types'
@@ -301,6 +302,7 @@ export async function recoverSequencer(
     ) {
       throw new Error(UNSTAGED_CONFLICT_RESOLUTIONS)
     }
+    const execution = gitOptionsForWorktree(worktreePath, options)
     if (action === 'abort') {
       await assertOperationRunIdentity(
         worktreePath,
@@ -308,8 +310,8 @@ export async function recoverSequencer(
         request.expectedRunIdentity,
         options
       )
+      await refuseAbortOverIgnoredFile(execution)
     }
-    const execution = gitOptionsForWorktree(worktreePath, options)
     return runWithGitReadCacheInvalidation(() => runSequencerCommand(operation, action, execution))
       .then(() => undefined)
       .catch(async (error: unknown) => {
