@@ -33,6 +33,8 @@ The `.cache` directory must already exist and be gitignored in the primary check
 
 All keys are optional. Script, title, command, and path values must be strings; Orca trims them and drops empty or oversized values. Invalid fields are skipped while valid siblings still apply. Unknown keys do not configure additional behavior.
 
+To keep a multi-line or longer than 512-byte `defaultTabs` command out of zsh and bash history, start it with a space inside quotes, as in `command: " first-command\nsecond-command"`; a plain `|` block drops that space.
+
 | Key                          | Accepted value                                                                                                                                                                                        | When omitted                                                                  |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `scripts.setup`              | Nonempty script string, including a YAML block scalar (`\|`). Runs in the new worktree when setup is enabled.                                                                                         | No project setup script.                                                      |

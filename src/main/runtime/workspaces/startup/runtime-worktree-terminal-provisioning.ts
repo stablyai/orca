@@ -97,10 +97,9 @@ export async function createWorktreeDefaultTabTerminals(
   let failed = false
   for (const template of startupHandle ? rest : defaultTabs.tabs) {
     try {
-      const command = template.command?.trim()
       const terminal = await host.createTerminal(selector, {
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command, userWroteCommand: true } : {}),
+        ...(defaultTabs.runCommands ? defaultTabCommand(template) : {}),
         ...surfacing
       })
       handles.push(terminal.handle)
@@ -111,6 +110,17 @@ export async function createWorktreeDefaultTabTerminals(
     }
   }
   return { handles, failed }
+}
+
+function defaultTabCommand(
+  template: NonNullable<CreateWorktreeResult['defaultTabs']>['tabs'][number]
+): Pick<WorktreeProvisionTerminalOptions, 'command' | 'userWroteCommand'> {
+  const command = template.command?.trim()
+  if (!command) {
+    return {}
+  }
+  // A leading space keeps the command out of the shell's history.
+  return template.command?.startsWith(' ') ? { command } : { command, userWroteCommand: true }
 }
 
 /** `failed`: a tab didn't start, which an approved-setup run reports instead of claiming success. */
@@ -154,13 +164,12 @@ async function startDefaultTabsInLayout(
   const handles: string[] = []
   let failed = false
   for (const { template, tab } of panes.filter(({ tab }) => created.has(tab.tabId))) {
-    const command = template.command?.trim()
     try {
       const terminal = await host.createTerminal(selector, {
         tabId: tab.tabId,
         leafId: tab.leafId,
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command, userWroteCommand: true } : {}),
+        ...(defaultTabs.runCommands ? defaultTabCommand(template) : {}),
         ...surfacing
       })
       handles.push(terminal.handle)
