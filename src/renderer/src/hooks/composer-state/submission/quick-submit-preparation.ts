@@ -1,14 +1,9 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
+import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
-import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import {
-  deriveWorkspaceSetupState,
-  readWorkspaceSetupInspection,
-  getComposerSetupInspectionCommit
-} from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
@@ -17,7 +12,6 @@ import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveParentBranchBase } from '../workspace-start-point/parent-branch-start-point'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { PendingSmartGitHubSubmitResolution } from '../linked-work-items/source-selection-decisions'
 
 export function useQuickSubmitPreparation(
@@ -28,34 +22,31 @@ export function useQuickSubmitPreparation(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
-    | 'setupHookCheck'
-    | 'derivedComposerState'
+    | 'setupScript'
     | 'quickSubmitSourcePreparation'
   >
 ) {
-  const { enableIssueAutomation, isSubmissionCancelled, settings } = groups.composerTargetStore
-  const {
-    repoId,
-    selectedRepo,
-    selectedRepoExecutionHostId,
-    selectedRepoHookContextKey,
-    selectedRepoIsGit
-  } = groups.runtimeTargetSelection
+  const { enableIssueAutomation, isSubmissionCancelled, preparingWorkspace, settings } =
+    groups.composerTargetStore
+  const { selectedRepo, selectedRepoExecutionHostId, selectedRepoIsGit } =
+    groups.runtimeTargetSelection
   const { name, note } = groups.sourceContextState
-  const { branchIntent, branchNameOverridePreservesNameEdits, parentBranchPrefill, smartNameMode } =
-    groups.workspaceIdentityState
-  const { branchAutoNameRef, revealSetupChoice, setupDecision } = groups.asyncComposerState
-  const { checkedHooksContextKey, commitHookCheckIfCurrent, loadHookCheckForRepo } =
-    groups.setupHookCheck
-  const { resolvedSetupDecision, setupConfig, setupSupport, setupPolicy } =
-    groups.derivedComposerState
+  const {
+    branchIntent,
+    branchListNamesBranch,
+    branchNameOverridePreservesNameEdits,
+    parentBranchPrefill
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
+  const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
     async (
       smartGitHubResolution: PendingSmartGitHubSubmitResolution,
-      requestedAgent: TuiAgent | null,
-      workspaceNameSeed: string
+      requestedAgent: string | null,
+      workspaceNameSeed: string,
+      handoff?: Pick<ComposerCreateHandoff, 'isHandedOff'>
     ) => {
       const source = prepareQuickSubmitSource(
         smartGitHubResolution,
@@ -77,11 +68,6 @@ export function useQuickSubmitPreparation(
         submitBranchNameOverride
       } = source
 
-      let submitSetupConfig = setupConfig
-
-      let submitResolvedSetupDecision = resolvedSetupDecision
-
-      // Create re-asks the host so a pending or stale answer can't drop an ask-policy prompt.
       const supportSettlement = await settleComposerSubmit(
         resolveFolderSetupSupported(selectedRepo).catch(() => {
           throw new Error(
@@ -96,41 +82,24 @@ export function useQuickSubmitPreparation(
       if (supportSettlement.status === 'cancelled') {
         return null
       }
-      const submitSetupSupported = supportSettlement.value
-      if (!submitSetupSupported) {
-        submitSetupConfig = null
-      }
+      const setupSupported = supportSettlement.value
+      let setup = { resolvedSetupDecision, needsChoice: needsChoice && setupSupported }
 
-      if (
-        submitSetupSupported &&
-        (setupSupport !== 'supported' || setupPolicy === 'ask') &&
-        selectedRepoHookContextKey &&
-        (setupSupport !== 'supported' || checkedHooksContextKey !== selectedRepoHookContextKey)
-      ) {
-        const outcome = await readWorkspaceSetupInspection(
-          () => loadHookCheckForRepo(repoId),
-          isSubmissionCancelled
-        )
-        const commit = getComposerSetupInspectionCommit(outcome, 'submit')
-        if (!commit || !commitHookCheckIfCurrent(selectedRepoHookContextKey, commit.hooks)) {
+      if (setupSupported && needsRecheck) {
+        const rechecked = await recheck(isSubmissionCancelled)
+        if (!rechecked) {
           return null
         }
-        const submitSetup = deriveWorkspaceSetupState(
-          selectedRepo,
-          getSetupConfig(selectedRepo, commit.hooks),
-          setupDecision
-        )
-        submitSetupConfig = submitSetup.setupConfig
-        submitResolvedSetupDecision = submitSetup.resolvedSetupDecision
+        setup = rechecked
       }
 
-      if (submitSetupConfig && setupPolicy === 'ask' && !setupDecision) {
-        revealSetupChoice()
+      if (setup.needsChoice) {
+        stopForSetupChoice(handoff?.isHandedOff())
         return null
       }
 
       // Hosts that predate folder setup ignore the decision for folders.
-      const effectiveSetupDecision: SetupDecision = submitResolvedSetupDecision ?? 'inherit'
+      const effectiveSetupDecision: SetupDecision = setup.resolvedSetupDecision ?? 'inherit'
       const submitLinkedWorkItemProvider = submitLinkedWorkItem
         ? getWorkspaceSourceProvider(submitLinkedWorkItem)
         : null
@@ -143,7 +112,7 @@ export function useQuickSubmitPreparation(
           submitLinkedIssueNumber !== null &&
           canUseIssueCommandForLinkedItemProvider(submitLinkedWorkItemProvider) &&
           selectedRepoExecutionHostId &&
-          selectedRepoHookContextKey
+          preparingWorkspace
             ? {
                 provider: submitLinkedWorkItemProvider,
                 issueNumber: submitLinkedIssueNumber,
@@ -174,7 +143,7 @@ export function useQuickSubmitPreparation(
         preserveWorkspaceNameEdits:
           smartGitHubResolution.kind === 'pr-start-point' || branchNameOverridePreservesNameEdits,
         createBranchFromWorkspaceName:
-          smartGitHubResolution.kind === 'none' && smartNameMode === 'branches'
+          smartGitHubResolution.kind === 'none' && branchListNamesBranch
       })
 
       const settleSubmitBaseBranch = async (): Promise<string | undefined> => {
@@ -249,28 +218,23 @@ export function useQuickSubmitPreparation(
     [
       branchNameOverridePreservesNameEdits,
       branchIntent,
-      checkedHooksContextKey,
-      commitHookCheckIfCurrent,
       enableIssueAutomation,
       isSubmissionCancelled,
-      loadHookCheckForRepo,
       name,
+      needsChoice,
+      needsRecheck,
       note,
       parentBranchPrefill,
       prepareQuickSubmitSource,
-      repoId,
+      preparingWorkspace,
+      recheck,
       resolvedSetupDecision,
       selectedRepo,
       selectedRepoExecutionHostId,
-      selectedRepoHookContextKey,
       selectedRepoIsGit,
-      revealSetupChoice,
+      stopForSetupChoice,
       settings,
-      setupConfig,
-      setupSupport,
-      setupDecision,
-      setupPolicy,
-      smartNameMode,
+      branchListNamesBranch,
       branchAutoNameRef
     ]
   )

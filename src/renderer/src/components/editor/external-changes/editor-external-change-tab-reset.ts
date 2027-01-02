@@ -23,7 +23,7 @@ export function createEditorExternalChangeTabReset(store: AppStoreApi): (event: 
     }
 
     // Keep model-level dirty drafts on external writes (#7265); clean sibling tabs show the same unsaved model text.
-    // Mark changed-on-disk too for tabs becoming dirty during notify debounce.
+    // Mark them changed-on-disk too: Discard sends this without a disk check; the watch leaves out tabs it compares.
     const modelDirty = new Set(
       matchingFiles.filter((file) => isEditorModelDirty(state, file)).map((file) => file.id)
     )

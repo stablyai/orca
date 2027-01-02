@@ -18,7 +18,7 @@ export type PtyManagementSession = {
 }
 
 /** The exact terminal the user confirmed; a reused id on another host does not match it. */
-export type PtyManagementConfirmedSession = Pick<
+type PtyManagementConfirmedSession = Pick<
   PtyManagementSession,
   'sessionId' | 'protocolVersion' | 'incarnationId'
 >
@@ -33,10 +33,10 @@ export type PtyManagementOlderHost = {
 // severed: macOS privacy grants stop applying to daemon terminals until daemon restart.
 export type PtyManagementMacTccAttributionHealth = 'intact' | 'severed' | 'unknown'
 
-export type PtyManagementDaemonCwdClass = DaemonPtyCwdClass
+type PtyManagementDaemonCwdClass = DaemonPtyCwdClass
 
 // Access a fresh daemon would get: allowed needs restart; denied needs renewed Orca permission.
-export type PtyManagementFreshDaemonAccess = 'allowed' | 'denied' | 'unknown'
+type PtyManagementFreshDaemonAccess = 'allowed' | 'denied' | 'unknown'
 
 // The daemon cannot read a folder Orca can.
 export type PtyManagementFolderAccessMismatch = {
@@ -47,7 +47,7 @@ export type PtyManagementFolderAccessMismatch = {
 }
 
 // Mirrors DaemonFolderAccessResetResult; probed carries the post-reset mismatch verdict.
-export type PtyManagementFolderAccessResetResult =
+type PtyManagementFolderAccessResetResult =
   | { outcome: 'unsupported' }
   | { outcome: 'reset_failed' }
   | { outcome: 'probed'; mismatch: PtyManagementFolderAccessMismatch | null }
@@ -71,9 +71,13 @@ export type PtyManagementApi = {
     sessions: PtyManagementSession[]
     degraded: boolean
     olderHosts: PtyManagementOlderHost[]
+    /** A terminal host did not answer, so its sessions are missing here. */
+    listingIncomplete?: boolean
   }>
   /** New terminals run inside Orca and end with it; false while the severed-daemon warning says so. */
   unkeptTerminals: () => Promise<{ unkept: boolean }>
+  /** A nonce for `restart` when the terminal service is known not to answer; null otherwise. */
+  confirmSilentRestart: () => Promise<string | null>
   killAll: () => Promise<{
     killedCount: number
     remainingCount: number

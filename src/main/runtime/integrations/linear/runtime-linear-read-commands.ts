@@ -2,11 +2,8 @@ import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
 import { requireConnectedWorkspaces } from '../../../linear/issues/context/linear-connected-workspaces'
 import { readLinearIssueContext } from '../../../linear/issues/context/read-issue-context'
 import { searchLinearIssuesForAgents } from '../../../linear/issues/context/issue-context-resolution'
-import type {
-  LinearIssueRequest,
-  LinearIssueListFilter,
-  LinearErrorCode
-} from '#shared/linear/agent-access'
+import type { LinearIssueRequest, LinearIssueListFilter } from '#shared/linear/agent-access'
+import { linearWorkspaceErrorCode } from '#shared/linear/workspace-error-code'
 import { listIssues as listLinearIssues } from '../../../linear/issues/linear-issue-listing'
 import { sanitizeLinearErrorMessage } from '../../../linear/issues/context/linear-access-errors'
 import { listProjects as listLinearProjects } from '../../../linear/projects/linear-project-queries'
@@ -194,6 +191,7 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
       const result = await listLinearIssues(filter, limit, workspaceId, {
         teamId: team?.id,
         summaryOnly: true,
+        reportUnreadableWorkspaces: true,
         signal
       })
       if (result.items.length === 0 && !result.hasMore && !result.errors?.length) {
@@ -247,19 +245,6 @@ export class RuntimeLinearReadCommands extends RuntimeLinearCommandBase {
       throw mapLinearReadFailure(error)
     }
   }
-}
-
-function linearWorkspaceErrorCode(type: string): LinearErrorCode {
-  if (type === 'auth') {
-    return 'linear_auth_expired'
-  }
-  if (type === 'network') {
-    return 'linear_network_error'
-  }
-  if (type === 'rate_limited') {
-    return 'linear_rate_limited'
-  }
-  return 'linear_write_failed'
 }
 
 function linearTeamSummary(team: {

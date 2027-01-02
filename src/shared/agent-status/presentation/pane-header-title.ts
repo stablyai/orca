@@ -18,7 +18,8 @@ import {
   firstNumberedItemText,
   GENERATED_TAB_TITLE_MAX_LENGTH,
   GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT,
-  LEADING_CLAUSE_PUNCT_RE
+  LEADING_CLAUSE_PUNCT_RE,
+  NOT_AFTER_ABBREVIATION_SOURCE
 } from './agent-tab-title'
 import { formatAgentTypeLabel } from './agent-type-label'
 import {
@@ -29,7 +30,7 @@ import {
   stripLeadingShellSpinner
 } from './plain-shell-title'
 
-export type PaneHeaderTitleSource =
+type PaneHeaderTitleSource =
   | 'rename'
   | 'orchestration'
   | 'conversation'
@@ -45,7 +46,7 @@ export type PaneHeaderTitleResult = {
   source: PaneHeaderTitleSource
 }
 
-export type PaneHeaderTitleStatus = Pick<
+type PaneHeaderTitleStatus = Pick<
   AgentStatusEntry,
   'agentType' | 'prompt' | 'orchestration' | 'terminalTitle'
 > & {
@@ -53,7 +54,7 @@ export type PaneHeaderTitleStatus = Pick<
 }
 
 /** Per-pane inputs only; never reads tab-wide customTitle, generatedTitle, quickCommandLabel, or title. */
-export type PaneHeaderTitleSources = {
+type PaneHeaderTitleSources = {
   userTitle?: string | null
   /** Live OSC title for this pane; null explicitly suppresses fallback to agentStatus.terminalTitle. */
   oscTitle?: string | null
@@ -72,8 +73,10 @@ export type PaneHeaderTitleSources = {
 
 const FALLBACK_TITLE = 'Terminal'
 const WINDOWS_SHELL_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
-const PROMPT_CLAUSE_SPLIT_RE =
-  /(?:[.!?;](?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029])/u
+const PROMPT_CLAUSE_SPLIT_RE = new RegExp(
+  String.raw`(?:${NOT_AFTER_ABBREVIATION_SOURCE}\.|[!?;])(?:\s|$)|[\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]`,
+  'u'
+)
 
 function extractShellDisplayName(value: string): string {
   const unquoted = value.trim().replace(/^["']|["']$/g, '')
@@ -125,11 +128,92 @@ function nonRepeatingSubLabel(
   return ''
 }
 
+/** The agent's own conversation or session name, from the most to the least certain source. */
+function agentConversationName(
+  sources: PaneHeaderTitleSources,
+  status: PaneHeaderTitleStatus | null,
+  agentType: AgentType | null,
+  paneOscTitle: string,
+  defaultTitle: string | undefined
+): string | undefined {
+  const structuredChatName = sources.structuredChatName?.trim()
+  if (structuredChatName) {
+    return structuredChatName
+  }
+  const providerSessionId = status?.providerSession?.id?.trim() || undefined
+  const sessionTitle = aiVaultTitleOfSession(sources.sessionTitle, agentType, providerSessionId)
+  const matchedSessionTitle = sessionTitle?.title.trim()
+  if (matchedSessionTitle) {
+    return matchedSessionTitle
+  }
+  if (paneOscTitle.trim()) {
+    // OpenCode flips its leading glyph between braille spinner and U+25A3 (▣) on working→idle.
+    const normalizedOscTitle =
+      agentType === 'opencode' || agentType === 'opencode2'
+        ? paneOscTitle.trim().replace(/^\u25a3\s+/, '')
+        : paneOscTitle
+    const liveName = conversationNameFromLiveTitle(
+      normalizedOscTitle,
+      agentType,
+      formatAgentTypeLabel(agentType).toLowerCase(),
+      defaultTitle
+    )
+    if (liveName && !isNonMeaningfulTerminalTitle(liveName, defaultTitle)) {
+      return liveName
+    }
+  }
+  const previousName = sources.previousConversationName?.trim()
+  return previousName && !(status && generatedTitleReplacesExisting(status))
+    ? previousName
+    : undefined
+}
+
+type NamedPane = Pick<PaneHeaderTitleResult, 'title' | 'source'>
+
+function nameAgentPane(
+  sources: PaneHeaderTitleSources,
+  status: PaneHeaderTitleStatus | null,
+  agentType: AgentType | null,
+  agentLabel: string,
+  paneOscTitle: string,
+  defaultTitle: string | undefined
+): NamedPane {
+  if (status && orchestrationLabelsMatchLiveDispatch(status)) {
+    const taskTitle = getAgentRowPrimaryText(status).trim()
+    if (taskTitle) {
+      return { title: taskTitle, source: 'orchestration' }
+    }
+  }
+  const name = agentConversationName(sources, status, agentType, paneOscTitle, defaultTitle)
+  if (name) {
+    return { title: name, source: 'conversation' }
+  }
+  const promptTitle = status && resolvePromptTitle(status, sources.autoGenerateTitle === true)
+  if (promptTitle) {
+    return { title: promptTitle, source: 'prompt' }
+  }
+  return { title: agentLabel, source: 'agent' }
+}
+
+function nameShellPane(
+  shellOscTitle: string,
+  folderName: string,
+  defaultTitle: string | undefined
+): NamedPane {
+  const shellTitle = resolveMeaningfulShellOscTitle(shellOscTitle, defaultTitle)
+  if (shellTitle) {
+    return { title: shellTitle, source: 'shell-title' }
+  }
+  return folderName
+    ? { title: folderName, source: 'folder' }
+    : { title: FALLBACK_TITLE, source: 'fallback' }
+}
+
+/** A pane's own rename wins; otherwise an agent pane and a shell pane each have their own order. */
 export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHeaderTitleResult {
   const status = sources.agentStatus ?? null
   const effectiveAgentType = sources.agentType ?? status?.agentType ?? null
-  const structuredChatName = sources.structuredChatName?.trim() || ''
-  const isAgentPane = Boolean(effectiveAgentType || status || structuredChatName)
+  const isAgentPane = Boolean(effectiveAgentType || status || sources.structuredChatName?.trim())
   const defaultTitle = sources.defaultTitle?.trim() || undefined
   const paneOscTitle =
     sources.oscTitle !== undefined ? (sources.oscTitle ?? '') : (status?.terminalTitle ?? '')
@@ -141,93 +225,13 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
       ? extractShellDisplayName(normalizedShellOscTitle)
       : '')
 
-  const makeResult = (title: string, source: PaneHeaderTitleSource): PaneHeaderTitleResult => ({
-    title,
-    subLabel: isAgentPane
-      ? nonRepeatingSubLabel(title, [formatAgentTypeLabel(effectiveAgentType)])
-      : nonRepeatingSubLabel(title, [folderName, shellLabel]),
-    source
-  })
-
-  // 1. User's pane rename
+  const agentLabel = isAgentPane ? formatAgentTypeLabel(effectiveAgentType) : ''
   const userTitle = sources.userTitle?.trim()
-  if (userTitle) {
-    return makeResult(userTitle, 'rename')
-  }
-
-  if (isAgentPane) {
-    // 2. Orchestration task
-    if (status && orchestrationLabelsMatchLiveDispatch(status)) {
-      const orchestrationTitle = getAgentRowPrimaryText(status).trim()
-      if (orchestrationTitle) {
-        return makeResult(orchestrationTitle, 'orchestration')
-      }
-    }
-
-    // 3. Agent's own conversation / session name
-    if (structuredChatName) {
-      return makeResult(structuredChatName, 'conversation')
-    }
-
-    const providerSessionId = status?.providerSession?.id?.trim() || undefined
-    const matchedSessionTitle = aiVaultTitleOfSession(
-      sources.sessionTitle,
-      effectiveAgentType,
-      providerSessionId
-    )?.title.trim()
-    if (matchedSessionTitle) {
-      return makeResult(matchedSessionTitle, 'conversation')
-    }
-
-    const agentLabel = formatAgentTypeLabel(effectiveAgentType)
-    if (paneOscTitle.trim()) {
-      // OpenCode flips its leading glyph between braille spinner and U+25A3 (▣) on working→idle.
-      const normalizedOscTitle =
-        effectiveAgentType === 'opencode' || effectiveAgentType === 'opencode2'
-          ? paneOscTitle.trim().replace(/^\u25a3\s+/, '')
-          : paneOscTitle
-      const liveConversationName = conversationNameFromLiveTitle(
-        normalizedOscTitle,
-        effectiveAgentType,
-        agentLabel.toLowerCase(),
-        defaultTitle
-      )
-      if (
-        liveConversationName &&
-        !isNonMeaningfulTerminalTitle(liveConversationName, defaultTitle)
-      ) {
-        return makeResult(liveConversationName, 'conversation')
-      }
-    }
-
-    const stickyConversationName = sources.previousConversationName?.trim()
-    if (stickyConversationName && !(status && generatedTitleReplacesExisting(status))) {
-      return makeResult(stickyConversationName, 'conversation')
-    }
-
-    // 4. Title made from this pane's own prompt
-    if (status) {
-      const promptTitle = resolvePromptTitle(status, sources.autoGenerateTitle === true)
-      if (promptTitle) {
-        return makeResult(promptTitle, 'prompt')
-      }
-    }
-
-    // 5. Agent name
-    return makeResult(agentLabel, 'agent')
-  }
-
-  // 6. Meaningful shell title
-  const shellTitle = resolveMeaningfulShellOscTitle(normalizedShellOscTitle, defaultTitle)
-  if (shellTitle) {
-    return makeResult(shellTitle, 'shell-title')
-  }
-
-  // 7. Folder name
-  if (folderName) {
-    return makeResult(folderName, 'folder')
-  }
-
-  // 8. Fallback
-  return makeResult(FALLBACK_TITLE, 'fallback')
+  const { title, source }: NamedPane = userTitle
+    ? { title: userTitle, source: 'rename' }
+    : isAgentPane
+      ? nameAgentPane(sources, status, effectiveAgentType, agentLabel, paneOscTitle, defaultTitle)
+      : nameShellPane(normalizedShellOscTitle, folderName, defaultTitle)
+  const subLabels = isAgentPane ? [agentLabel] : [folderName, shellLabel]
+  return { title, subLabel: nonRepeatingSubLabel(title, subLabels), source }
 }

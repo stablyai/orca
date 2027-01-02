@@ -3,11 +3,12 @@
 // loop names itself on every pull of a session.
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { PeerMailClientAsksPull } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { peerMailPairing, takesPeerMailFromHere } from '../peer-mail/peer-mail-delivery'
 import type { OrchestrationWorkerServer } from '../environment-transport'
@@ -43,13 +44,15 @@ export type PairedServerAsks = {
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
-type Runtime = Pick<
-  OrcaRuntimeService,
-  | 'getRuntimeId'
-  | 'readMachineName'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
->
+type Runtime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
@@ -185,7 +188,7 @@ async function statusSupport(
   onPlatform: (platform: string) => void
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       'status.get',
       undefined,
@@ -214,11 +217,15 @@ export async function pairedServerAsksFor(
   environmentId: string,
   options: { fresh?: boolean; server?: OrchestrationWorkerServer } = {}
 ): Promise<PairedServerAsks | null> {
-  const installationId = getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
+  const installationId = getPublishedHostDescriptor(
+    runtime.parts.host.getRuntimeId()
+  )?.installationId
   if (!installationId) {
     return null
   }
-  const server = options.server ?? (await runtime.resolveOrchestrationWorkerServer(environmentId))
+  const server =
+    options.server ??
+    (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId))
   const support = await readServerAsksSupport(runtime, server, {
     fresh: options.fresh,
     immediate: true
@@ -244,7 +251,7 @@ export async function pairedServerAsksFor(
     wire: {
       session: randomUUID(),
       installationId,
-      name: runtime.readMachineName(),
+      name: runtime.parts.host.readMachineName(),
       ...(previousPairing ? { previousPairing } : {})
     }
   }

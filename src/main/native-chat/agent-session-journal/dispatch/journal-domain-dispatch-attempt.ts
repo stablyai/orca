@@ -5,9 +5,9 @@ import {
   JOURNAL_DOMAIN_SUBMISSION_COLUMNS,
   journalDomainSubmissionColumns
 } from '../submissions/journal-domain-submission-columns'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { stoppedHistoryCandidate } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { stoppedHistoryCandidate } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { ResolveDispatchInput } from '../journal-store-contracts'
 import type { JournalDomainDispatchOperation } from './journal-domain-dispatch'
 import type {
@@ -72,16 +72,18 @@ export function latestJournalDomainFamilyAttempt(
 
 export function journalDomainDispatchInput(
   operation: JournalDomainDispatchOperation,
-  submission: AgentJournalSubmission | undefined
+  attempt: JournalDomainSubmissionAttempt | null | undefined
 ): ResolveDispatchInput {
   if (operation.kind !== 'late-dispatch' || operation.input.state !== 'rejected') {
     return operation.input
   }
   const { input } = operation
+  const queued = attempt?.submission.queuedMessageId !== undefined
+  const noTurnRunning = attempt?.handover?.scope?.kind === 'thread'
   return {
     ...input,
     rejection:
-      input.unrun && submission?.queuedMessageId !== undefined
+      input.unrun && (queued || noTurnRunning)
         ? { ...input.rejection, neverReachedAgent: true }
         : input.rejection
   }
@@ -111,7 +113,7 @@ export function settledJournalDomainSubmission(
   delete next.notAnswered
   delete next.recovered
   if (input.state === 'pending') {
-    next.handedOverAt = savedAt
+    next.handedOverAt = input.handedOverAt ?? savedAt
   }
   if (input.state === 'rejected') {
     const rejection = readStoredRejectionFact(input.rejection)

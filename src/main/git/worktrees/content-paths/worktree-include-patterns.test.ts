@@ -1,8 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
+import { copyWorktreeIncludedFiles } from '../../../runtime/workspaces/task-folder/task-folder-include-copy'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
 import { searchScope, withoutLinkedWorktrees } from './worktree-include-patterns'
 
@@ -201,6 +203,95 @@ it('copies a literal folder without the worktrees inside it', async () => {
   expect(await resolveLines('.agent/worktrees/one')).toEqual([])
 })
 
+it('copies the ignored files inside a literal folder that Git does not ignore as a whole', async () => {
+  // Wildcard matches come first, so the folder's contents cannot use up their copy budget.
+  expect(await resolveLines('svc-a/', '**/generated-src/', '!.envrc')).toEqual([
+    'svc-a/generated-src',
+    'svc-b/generated-src',
+    'svc-a/node_modules'
+  ])
+
+  write('.gitignore', 'secrets/*\n!secrets/.gitkeep\nconf/\n')
+  write('secrets/.gitkeep')
+  write('conf/forced.txt')
+  git('add', '.gitignore', 'secrets/.gitkeep')
+  git('commit', '-qm', 'keep tracked marker')
+  git('add', '-f', 'conf/forced.txt')
+  git('commit', '-qm', 'track forced file')
+  write('secrets/token')
+  write('conf/secret.txt')
+
+  expect(await resolveLines('secrets/', 'conf/')).toEqual(['conf/secret.txt', 'secrets/token'])
+})
+
+it('copies the ignored files inside a literal folder whose name has pattern characters', async () => {
+  write('[slug]/.gitkeep')
+  write('!vault/.gitkeep')
+  git('--literal-pathspecs', 'add', '[slug]/.gitkeep', '!vault/.gitkeep')
+  write('.gitignore', '\\[slug\\]/*\n!\\[slug\\]/.gitkeep\n/!vault/token\n')
+  git('add', '.gitignore')
+  git('commit', '-qm', 'keep markers')
+  write('[slug]/token')
+  write('!vault/token')
+
+  expect(await resolveLines('[slug]/', '/!vault/')).toEqual(['!vault/token', '[slug]/token'])
+})
+
+it('keeps excluded files out of a literal folder with a tracked subfolder', async () => {
+  write('.gitignore', '.env*\n')
+  write('apps/web/index.ts')
+  git('add', '.gitignore', 'apps/web/index.ts')
+  git('commit', '-qm', 'tracked subfolder')
+  write('apps/.env')
+  write('apps/web/.env')
+  write('apps/web/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual([
+    'apps/.env',
+    'apps/web/.env',
+    'apps/web/.env.production'
+  ])
+  expect(await resolveLines('apps/', '**/.env*', '!.env.production')).toEqual([
+    '.envrc',
+    'apps/.env',
+    'apps/web/.env',
+    'svc-a/.envrc',
+    'svc-b/.envrc'
+  ])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/web/.env'])
+})
+
+it('keeps files in an excluded subfolder out of a literal folder', async () => {
+  write('.gitignore', 'secrets/*\n!secrets/keep\n')
+  write('secrets/keep')
+  write('secrets/d/tracked.txt')
+  git('add', '.gitignore', 'secrets/keep')
+  git('add', '-f', 'secrets/d/tracked.txt')
+  git('commit', '-qm', 'tracked secrets subfolder')
+  write('secrets/top')
+  write('secrets/d/k')
+
+  expect(await resolveLines('secrets/')).toEqual(['secrets/d/k', 'secrets/top'])
+  expect(await resolveLines('secrets/', '!/secrets/d/')).toEqual(['secrets/top'])
+})
+
+it('keeps excluded files inside an ignored subfolder of a literal folder', async () => {
+  write('.gitignore', '.env*\ncache/\nnode_modules/\n')
+  write('apps/keep.txt')
+  git('add', '.gitignore', 'apps/keep.txt')
+  git('commit', '-qm', 'tracked app')
+  write('apps/.env')
+  write('apps/cache/.env')
+  write('apps/cache/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual(['apps/.env', 'apps/cache'])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/cache/.env'])
+  // Only an exclusion that names node_modules is worth searching it for.
+  write('apps/node_modules/pkg/index.js')
+  expect(await resolveLines('apps/')).toEqual(['apps/.env', 'apps/cache', 'apps/node_modules'])
+  expect(await resolveLines('apps/', '!**/node_modules/**')).toEqual(['apps/.env', 'apps/cache'])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')
@@ -224,4 +315,21 @@ it('fills the limit after excluding checkout ancestors and descendants at path b
       2
     )
   ).toEqual(['.agent/one-more/keep.log', 'svc-a/.envrc'])
+})
+
+it('shares and copies nothing out of .git, however a repo spells it', async () => {
+  // macOS and Windows open `.GIT` as `.git`; Linux needs the folder made to offer anything.
+  write('svc-a/.GIT/hooks/post-checkout')
+  write('.gitignore', '.envrc\nhooks/\n')
+  expect(await resolveLines('svc-a/.GIT/hooks', 'svc-a/.envrc')).toEqual(['svc-a/.envrc'])
+  const checkout = join(repo, 'checkout')
+  mkdirSync(checkout)
+  expect(
+    await copyWorktreeIncludedFiles(repo, checkout, ['svc-a/.GIT/hooks/post-checkout', '.envrc'])
+  ).toEqual(['.envrc'])
+  expect(existsSync(join(checkout, 'svc-a'))).toBe(false)
+  expect(
+    parseOrcaYaml('worktree:\n  sharedDirectories: [.GIT/hooks, svc-a/.Git, node_modules]\n')
+      ?.worktree?.sharedDirectories
+  ).toEqual(['node_modules'])
 })

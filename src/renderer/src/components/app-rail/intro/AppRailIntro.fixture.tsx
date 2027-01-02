@@ -1,4 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { NotificationCardStack } from '../../notifications/NotificationCardStack'
 import { AppRailIntroCard } from './AppRailIntroCard'
 import { AppRailIntroPreviewBar } from './AppRailIntroPreviewBar'
 
@@ -9,7 +10,9 @@ export const card = defineFixture({
   width: 420,
   render: () => (
     <div className={`${FRAME} h-[470px]`}>
-      <AppRailIntroCard onPreview={() => {}} onDismiss={() => {}} />
+      <NotificationCardStack>
+        <AppRailIntroCard onPreview={() => {}} onDismiss={() => {}} />
+      </NotificationCardStack>
     </div>
   )
 })

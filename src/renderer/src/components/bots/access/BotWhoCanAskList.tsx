@@ -1,27 +1,25 @@
-import React, { useState } from 'react'
-import { Info, Loader2, Plus, TriangleAlert, Undo2 } from 'lucide-react'
+import React from 'react'
+import { Info, Loader2, Plus, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
-import type { Bot, BotMember } from '../../../../../shared/bot-types'
-import type { BotSlackResult } from '../../../../../shared/connector-bot-slack-contract'
-import type { BotPeopleFound } from '../../../../../shared/bots/access/bot-people-found'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
-import { botSharedApproves } from '../../../../../shared/bots/access/bot-access-grant'
+import type { Bot, BotMember } from '#shared/bot-types'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type { BotPeopleFound } from '#shared/bots/access/bot-people-found'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
+import { botSharedApproves } from '#shared/bots/access/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from '../connectors/bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
-import type {
-  BotAccessApprovers,
-  BotAccessConnector
-} from '../../../../../shared/bots/access/bot-access-reach'
+import type { BotAccessApprovers, BotAccessConnector } from '#shared/bots/access/bot-access-reach'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
+import { AskRows, AskSection, WhoCanAskPeopleRows } from './BotWhoCanAskInsetList'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
-import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
+import { accessRequestPerson } from '#shared/bots/access/bot-access-request'
 import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** One connector's people: who is listed, how to find more, and what the card says around them. */
@@ -45,7 +43,9 @@ export type BotWhoCanAskService = {
   /** Optional live role metadata (color and deleted status) for saved role entries. */
   roleMeta?: (memberId: string) => { color?: number; deleted?: boolean } | null
   /** What an empty search says, naming the query and where it looked. */
-  noMatch: (query: string) => { title: string; detail: string }
+  noMatch: (query: string, findsColleagues?: boolean) => { title: string; detail: string }
+  /** Where the owner lets a Feishu/Lark app look up the whole company, linked while it may not. */
+  findColleaguesUrl?: string
   /** Shown instead of people while the search box is empty, for a service that can't list them. */
   idleHint?: { title: string; detail: string }
   /** The owner's own account here, listed as the owner rather than offered; null when unknown. */
@@ -54,7 +54,15 @@ export type BotWhoCanAskService = {
   otherOwnerIds?: readonly string[]
   /** Its name there, e.g. "@orca-bots"; null when unknown. */
   ownerName: string | null
+  /** Its picture there, when the connector sent one. */
+  ownerAvatarUrl?: string | null
   kind: BotAccessConnector
+  /** The service, e.g. "Linear", while the bot works there under its own name, not as the owner. */
+  ownNameIn?: string
+  /** The account the bot works as on GitHub, where its host says. */
+  gitHubAs?: string | null
+  /** Its state is still being read, so `ownNameIn` isn't known yet: a review waits. */
+  loading?: boolean
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
   workspace: string | null
@@ -71,10 +79,12 @@ export type BotWhoCanAskService = {
 /** People who pressed Request access, as their connector vouched for them; the owner decides each. */
 function AccessRequestRows({
   requests,
+  loading,
   onReview,
   onDecline
 }: {
   requests: readonly HostAccessRequest[]
+  loading: boolean | undefined
   onReview: (request: HostAccessRequest) => void
   onDecline: (request: HostAccessRequest) => void
 }): React.JSX.Element {
@@ -95,7 +105,7 @@ function AccessRequestRows({
             <Button size="xs" variant="ghost" onClick={() => onDecline(request)}>
               {t('bots.accessRequest.decline', BOT_ACCESS_COPY.decline)}
             </Button>
-            <Button size="xs" onClick={() => onReview(request)}>
+            <Button size="xs" disabled={loading} onClick={() => onReview(request)}>
               {t('bots.accessRequest.reviewButton', BOT_ACCESS_COPY.review)}
             </Button>
           </li>
@@ -106,7 +116,7 @@ function AccessRequestRows({
 }
 
 /** A save that failed, with Try again; every view of a Who can ask list says it this way. */
-export function BotWhoCanAskSaveFailed({
+function BotWhoCanAskSaveFailed({
   message,
   retry,
   className
@@ -138,7 +148,8 @@ export function BotWhoCanAskSaveFailed({
 export function BotWhoCanAskList({
   bot,
   service,
-  compactCaption
+  compactCaption,
+  rows = false
 }: {
   bot: Bot
   service: BotWhoCanAskService
@@ -146,9 +157,12 @@ export function BotWhoCanAskList({
    *  line once someone else is added in place of the summary and what they reach. The caller
    *  translates the label so a trust dialog can keep it from being replaced by a language pack. */
   compactCaption?: string
+  /** People as rows instead of chips, on a connector's own page. */
+  rows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const compact = compactCaption !== undefined
+  const list = useBotWhoCanAsk(bot, service)
   const {
     owner,
     canChange,
@@ -162,13 +176,10 @@ export function BotWhoCanAskList({
     saving,
     cap,
     capped,
-    keptOnlyMe,
-    add,
     review,
     remove,
-    keepOnlyMe,
     decline
-  } = useBotWhoCanAsk(bot, service)
+  } = list
   const others = listed.map((member) => member.name || member.id)
   // An app can't press the button, and a group or role invites nobody by name.
   const people = listed.filter((member) => member.kind === undefined).length
@@ -178,16 +189,7 @@ export function BotWhoCanAskList({
       : people > 0 || botSharedApproves(bot, service.kind)
         ? 'people-only'
         : 'owner'
-  const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
-  const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
-  const requestOnlyMe = (): void => {
-    if (listed.length > 1) {
-      setConfirmOnlyMe(true)
-      return
-    }
-    setConfirmOnlyMe(false)
-    keepOnlyMe()
-  }
+  const title = t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
   const addPeople = canChange ? (
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
@@ -196,14 +198,7 @@ export function BotWhoCanAskList({
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
           aria-label={compact ? t('bots.whoCanAsk.addPeople', 'Add people') : undefined}
-          disabled={service.outsiders === null || capped || saving}
-          title={
-            capped
-              ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', {
-                  count: cap
-                })
-              : undefined
-          }
+          disabled={service.outsiders === null || saving}
         >
           {saving ? <Loader2 className="animate-spin" /> : <Plus />}
           {t('bots.whoCanAsk.add', 'Add')}
@@ -216,12 +211,7 @@ export function BotWhoCanAskList({
         className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
       >
         {pickerOpen ? (
-          <BotWhoCanAskPicker
-            bot={bot}
-            service={service}
-            owner={owner}
-            onPicked={(picked) => void add(picked)}
-          />
+          <BotWhoCanAskPicker bot={bot} service={service} onSave={list.saveTicks} />
         ) : null}
       </PopoverContent>
     </Popover>
@@ -229,7 +219,12 @@ export function BotWhoCanAskList({
   return (
     <>
       {requests.length > 0 ? (
-        <AccessRequestRows requests={requests} onReview={review} onDecline={decline} />
+        <AccessRequestRows
+          requests={requests}
+          loading={service.loading}
+          onReview={review}
+          onDecline={decline}
+        />
       ) : null}
       {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
       {requestsWaitOnSignIn ? (
@@ -261,108 +256,50 @@ export function BotWhoCanAskList({
           <span className="ml-auto">{addPeople}</span>
         </div>
       ) : null}
-      <BotConnectorSection
-        title={
-          compact
-            ? undefined
-            : t('bots.access.whoCanAsk', BOT_ACCESS_COPY.whoCanAsk, { name: bot.name })
-        }
-        action={
-          canChange && !compact && listed.length > 0 && !showConfirmOnlyMe ? (
-            <Button
-              size="xs"
-              variant="ghost"
-              className="-mr-2"
-              disabled={saving}
-              onClick={requestOnlyMe}
-            >
-              {t('bots.whoCanAsk.onlyMe', 'Only me')}
-            </Button>
-          ) : undefined
-        }
-      >
-        {compact ? null : (
-          <BotAccessControlLine
-            bot={bot}
-            others={others}
-            brief
-            outsiders={service.outsiders}
-            className="mb-2 text-xs leading-5 text-muted-foreground"
+      {rows ? (
+        <AskSection title={title}>
+          <AskRows>
+            <WhoCanAskPeopleRows bot={bot} service={service} list={list} />
+          </AskRows>
+        </AskSection>
+      ) : (
+        <BotConnectorSection title={compact ? undefined : title}>
+          <BotPeopleChips
+            owner={owner}
+            members={listed}
+            onRemove={canChange ? remove : undefined}
+            ownerTag={!compact}
+            roleMeta={service.roleMeta}
+            add={compact ? undefined : addPeople}
           />
-        )}
-        <BotPeopleChips
-          owner={owner}
-          members={listed}
-          onRemove={
-            canChange
-              ? (member) => {
-                  setConfirmOnlyMe(false)
-                  remove(member)
-                }
-              : undefined
-          }
-          ownerTag={!compact}
-          roleMeta={service.roleMeta}
-          add={compact ? undefined : addPeople}
+        </BotConnectorSection>
+      )}
+      {compact ? null : (
+        <BotAccessControlLine
+          bot={bot}
+          others={others}
+          brief
+          outsiders={service.outsiders}
+          gitHubAs={service.gitHubAs}
+          ownNameIn={service.ownNameIn}
+          className="mt-2 text-xs leading-5 text-muted-foreground"
         />
-        {!compact && scopeNote ? (
-          <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
-        ) : null}
-        {showConfirmOnlyMe ? (
-          <div
-            role="alert"
-            className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-2.5 py-1.5 text-xs"
-          >
-            <span>
-              {t('bots.whoCanAsk.removeAllPrompt', 'Remove all {{count}}?', {
-                count: listed.length
-              })}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Button
-                size="xs"
-                variant="destructive"
-                disabled={saving}
-                onClick={() => {
-                  setConfirmOnlyMe(false)
-                  keepOnlyMe()
-                }}
-              >
-                {t('bots.whoCanAsk.removeAll', 'Remove all')}
-              </Button>
-              <Button size="xs" variant="ghost" onClick={() => setConfirmOnlyMe(false)}>
-                {t('common.cancel', 'Cancel')}
-              </Button>
-            </span>
-          </div>
-        ) : null}
-        {keptOnlyMe && listed.length === 0 && !saving ? (
-          <div role="status" className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="min-w-0 flex-1">
-              {t('bots.whoCanAsk.keptOnlyMe', 'Removed {{names}}.', {
-                names: keptOnlyMe.map((member) => member.name || member.id).join(', ')
-              })}
-            </span>
-            {/* Giving them access back is a grant, so it asks first like any add. */}
-            <Button size="xs" variant="ghost" onClick={() => void add(keptOnlyMe)}>
-              <Undo2 />
-              {t('bots.access.undo', BOT_ACCESS_COPY.undo)}
-            </Button>
-          </div>
-        ) : null}
-        {saving ? (
-          <p role="status" className="mt-2 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.saving', 'Saving…')}
-          </p>
-        ) : save.kind === 'failed' ? (
-          <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
-        ) : capped && listed.length > 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
-          </p>
-        ) : null}
-        {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
-      </BotConnectorSection>
+      )}
+      {!compact && scopeNote ? (
+        <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+      ) : null}
+      {saving ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {t('bots.whoCanAsk.saving', 'Saving…')}
+        </p>
+      ) : save.kind === 'failed' ? (
+        <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
+      ) : capped && listed.length > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
+        </p>
+      ) : null}
+      {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       {/* Only you can ask: nothing shows, so its access isn't read. */}
       {!compact && listed.length > 0 ? (
         <BotAccessDetails
@@ -370,6 +307,8 @@ export function BotWhoCanAskList({
           others={listed.length}
           connector={service.kind}
           approvers={approvers}
+          ownNameIn={service.ownNameIn}
+          gitHubAs={service.gitHubAs}
         />
       ) : null}
       {canChange ? <NotYetReachable service={service} compact={compact} /> : null}

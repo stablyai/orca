@@ -4,27 +4,28 @@ import {
   hostStableKey,
   ownerKey,
   toStableCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/automations/ownership/automation-owner-key'
 import { resolveAutomationRunTarget } from '../runs/automation-run-open-target'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey
 } from '../hosts/automation-captured-owner'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { getWorktreePathBasenameFromId } from '../../../../../shared/worktree/id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { buildExternalAutomationListEntries } from '../external/external-automation-list-entries'
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
 import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'
 import { buildAutomationListViewItems, sortAutomationListViewItems } from './automation-list-view'
+import { usePausedBots } from '@/lib/bot-catalog'
 import { useIntlLocale } from '@/i18n/use-translate'
-import { automationListBotHost } from './automation-list-bot-host'
-import { unscopedAutomationListRows } from './automation-list-row-identity'
+import { automationListBotHost, withPausedBots } from './automation-list-bot-host'
+import { unscopedAutomationListRows, type AutomationListRow } from './automation-list-row-identity'
 import { useAutomationHostCatalog } from '../hosts/use-automation-host-catalog'
 import { useAutomationListSearch } from './use-automation-list-search'
 import { useScopedExternalAutomations } from '../external/use-scoped-external-automations'
@@ -48,7 +49,6 @@ export function useAutomationsPageListState({
     | 'selectedExternalKey'
     | 'selectedAutomationRuns'
     | 'workspaceNameCacheRef'
-    | 'selectExternalKey'
     | 'setSelectedAutomationRunPageId'
     | 'setSelectedRowKey'
     | 'setRunHistoryAcquisitionToken'
@@ -66,7 +66,6 @@ export function useAutomationsPageListState({
     selectedExternalKey,
     selectedAutomationRuns,
     workspaceNameCacheRef,
-    selectExternalKey,
     setSelectedAutomationRunPageId,
     setSelectedRowKey,
     setRunHistoryAcquisitionToken
@@ -80,8 +79,19 @@ export function useAutomationsPageListState({
     scopeEntries: externalScopeEntries
   })
   const unscopedRows = useMemo(() => unscopedAutomationListRows(automations), [automations])
-  const visibleRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const listedRows = hostCatalog.rows.answered ? hostCatalog.rows.rows : unscopedRows
+  const pausedBots = usePausedBots()
+  const visibleRows = useMemo(
+    () => withPausedBots(listedRows, pausedBots, hostCatalog.desktopAliasEnvironmentId),
+    [hostCatalog.desktopAliasEnvironmentId, listedRows, pausedBots]
+  )
   const capturedAutomationOwners = hostCatalog.rows.capturedOwners
+  const needsMigration = useCallback(
+    (row: AutomationListRow): boolean =>
+      !!row.catalogRef &&
+      !!hostCatalog.catalog.byStableKey.get(hostStableKey(row.catalogRef))?.servedBy,
+    [hostCatalog.catalog]
+  )
   const botHostId = listFilter.bot?.hostId ?? null
   const botHost = useMemo(
     () =>
@@ -142,10 +152,7 @@ export function useAutomationsPageListState({
     externalAutomationEntries,
     repoMap,
     worktreeMap,
-    selectedRowKey: selectedRow?.key ?? null,
-    selectedExternalKey,
-    selectAutomationRow,
-    selectExternalKey
+    needsMigration
   })
   const runTargetFor = useCallback(
     (run: AutomationRun) => {
@@ -232,6 +239,7 @@ export function useAutomationsPageListState({
     unscopedRows,
     visibleRows,
     capturedAutomationOwners,
+    needsMigration,
     externalAutomationEntries,
     externalManagersUnchecked,
     selectedExternal,

@@ -1,51 +1,18 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isReservedCustomAcpAgentId } from '#shared/acp/custom-acp-agent-id'
 import type { OrchestrationAddressableAgent } from './structured-worker-group-addressing'
 
 // Resolve per-recipient mail at send-time; candidates are Run-scoped except explicit @worktree addresses, never host-wide.
 
-const AGENT_NAME_GROUPS = [
-  'claude',
-  'openclaude',
-  'codex',
-  'opencode',
-  'mimo',
-  'gemini',
-  'droid',
-  'grok',
-  'cursor'
-] as const
-
-type AgentNameGroup = (typeof AGENT_NAME_GROUPS)[number]
-
 export function isGroupAddress(to: string): boolean {
   return to.startsWith('@')
-}
-
-const GROUP_AGENT_IDS: Record<AgentNameGroup, TuiAgent> = {
-  claude: 'claude',
-  openclaude: 'openclaude',
-  codex: 'codex',
-  opencode: 'opencode',
-  mimo: 'mimo-code',
-  gemini: 'gemini',
-  droid: 'droid',
-  grok: 'grok',
-  cursor: 'cursor'
-}
-
-/** Route only by host-proven agent identity; titles may mention other agents, and unknown identity must fail closed. */
-function terminalIsAgent(
-  terminal: OrchestrationAddressableAgent,
-  agentName: AgentNameGroup
-): boolean {
-  return terminal.agentIdentity === GROUP_AGENT_IDS[agentName]
 }
 
 export function resolveGroupAddress(
   to: string,
   senderHandle: string,
   terminals: readonly OrchestrationAddressableAgent[],
-  getAgentStatus: (handle: string) => string | null
+  getAgentStatus: (handle: string) => string | null,
+  isCustomAgent: (agentId: string) => boolean
 ): string[] {
   if (!isGroupAddress(to)) {
     return [to]
@@ -70,19 +37,31 @@ export function resolveGroupAddress(
       .map((t) => t.handle)
   }
 
-  // Agent groups use host-resolved identity so titles cannot redirect mail.
-  const agentName = group.slice(1)
-  if ((AGENT_NAME_GROUPS as readonly string[]).includes(agentName)) {
+  // Agent groups use host-resolved identity so titles cannot redirect mail; an unknown name matches nobody.
+  const rawAgentName = to.slice(1)
+  if (!rawAgentName) {
+    return []
+  }
+  // Custom ACP ids are case-sensitive; exact candidates or configured custom ids must never fold to a lowercase agent.
+  if (terminals.some((t) => t.agentIdentity === rawAgentName)) {
     return terminals
-      .filter((t) => {
-        if (t.handle === senderHandle) {
-          return false
-        }
-        return terminalIsAgent(t, agentName as AgentNameGroup)
-      })
+      .filter((t) => t.handle !== senderHandle && t.agentIdentity === rawAgentName)
       .map((t) => t.handle)
   }
-
-  // Unknown groups produce no recipients rather than throwing.
-  return []
+  if (isCustomAgent(rawAgentName)) {
+    return []
+  }
+  const lowerAgentName = group.slice(1)
+  const builtInAgentId =
+    lowerAgentName === 'mimo'
+      ? 'mimo-code'
+      : isReservedCustomAcpAgentId(lowerAgentName)
+        ? lowerAgentName
+        : null
+  if (!builtInAgentId) {
+    return []
+  }
+  return terminals
+    .filter((t) => t.handle !== senderHandle && t.agentIdentity === builtInAgentId)
+    .map((t) => t.handle)
 }

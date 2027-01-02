@@ -1,8 +1,8 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorModelSiblingTabs } from '@/lib/editor/monaco/editor-code-view-tab'
-import type { FileWriteResult } from '../../../../../../shared/file-write/file-write-disk-precondition'
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
+import type { FileWriteResult } from '#shared/file-write/file-write-disk-precondition'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import { writeRuntimeTerminalArtifactFile } from '@/runtime/files/grants/runtime-terminal-artifact-write'
@@ -10,6 +10,40 @@ import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-rout
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-grant'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import type { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
+import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+
+export type EditorSaveOperation = ReturnType<typeof acquireEditorFileOperation>
+
+export function isEditorSaveOwnerChangedError(error: unknown): error is Error {
+  return error instanceof Error && error.message === getOwnerChangedMessage()
+}
+
+export function observeRemoteEditorSaveOutcome(
+  outcome:
+    | {
+        kind: 'written'
+        operation: EditorSaveOperation
+        beforeConnectionGeneration: number | null
+        discarded?: boolean
+      }
+    | { kind: 'error'; error: unknown; isRemote: boolean }
+): void {
+  if (outcome.kind === 'error') {
+    if (outcome.isRemote && isEditorSaveOwnerChangedError(outcome.error)) {
+      observeRemoteOutcome('editor_save_owner_changed')
+    }
+    return
+  }
+  if (
+    outcome.operation.context.target.kind === 'environment' &&
+    !outcome.discarded &&
+    outcome.operation.activeConnectionGeneration() !== outcome.beforeConnectionGeneration
+  ) {
+    observeRemoteOutcome('editor_save_wake_ok')
+  }
+}
 
 export { editorModelSiblingTabs }
 
@@ -26,13 +60,23 @@ export type EditorSaveTrigger =
 /** Only written counts as saved; refusals return a reason and write errors reject. */
 export type EditorSaveResult = 'written' | 'blocked-stale' | 'not-utf8' | 'failed'
 
+export const EDITOR_NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
+
 export const EDITOR_STALE_SAVE_MESSAGE =
   'This file changed on disk since your edits. Use the banner to compare, reload, or overwrite.'
 
 export const EDITOR_NOT_UTF8_SAVE_MESSAGE = "This file isn't UTF-8 text, so it wasn't saved."
 
+export function editorSaveRefusalMessage(result: EditorSaveResult | undefined): string {
+  return result === 'blocked-stale'
+    ? EDITOR_STALE_SAVE_MESSAGE
+    : result === 'not-utf8'
+      ? EDITOR_NOT_UTF8_SAVE_MESSAGE
+      : EDITOR_NOT_SAVED_MESSAGE
+}
+
 /** Require a known baseline or explicit overwrite; older hosts fall back to client compare-before-write. */
-export type EditorSavePrecondition =
+type EditorSavePrecondition =
   | {
       kind: 'guarded'
       signature: string
@@ -43,7 +87,7 @@ export type EditorSavePrecondition =
   | { kind: 'explicit-overwrite'; convertToUtf8: boolean }
   | { kind: 'blocked'; reason: 'no-baseline' }
 
-export type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
+type EditorSaveWrite = Exclude<EditorSavePrecondition, { kind: 'blocked' }>
 
 export function isEditorModelDirty(state: AppState, file: OpenFile): boolean {
   return editorModelSiblingTabs(state, file).some((tab) => tab.isDirty)
@@ -100,7 +144,7 @@ export function editorSavePrecondition(
 }
 
 /** The tab's host grant for a file outside every workspace; a renewed grant is kept on the tab. */
-export type EditorSaveGrant = {
+type EditorSaveGrant = {
   grantId: string
   onRenewed: (grantId: string) => void
   /** Captured before any await so a same-id re-pair cannot retarget the save. */
@@ -159,7 +203,7 @@ export function writeEditorSave(
   content: string,
   access: LocalFileAccess | undefined,
   write: EditorSaveWrite,
-  beforeSend?: () => void,
+  beforeSend?: (provenRuntimeId?: string) => void,
   grant?: EditorSaveGrant | Promise<EditorSaveGrant>
 ): Promise<FileWriteResult> {
   if (write.kind === 'explicit-overwrite' && !write.convertToUtf8 && hasUnreadableText(content)) {
@@ -190,6 +234,7 @@ export function writeEditorSave(
         content,
         precondition,
         beforeSend,
+        expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId,
         onGrantRenewed: resolved.onRenewed,
         expectedEnvironmentPairingRevision: resolved.expectedEnvironmentPairingRevision
       })

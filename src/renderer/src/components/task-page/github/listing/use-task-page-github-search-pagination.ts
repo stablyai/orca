@@ -10,7 +10,11 @@ import {
 } from '../../../../../../shared/work-items/work-item-empty-page'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { overlayPendingOnTaskPagePages } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-pages'
+import {
+  overlayPendingOnTaskPagePages,
+  pruneTaskPagePagesAfterCreatedRelease
+} from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-pages'
+import { releaseTaskPageGitHubCreatedIssuesSeen } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
 import { scopeGitHubTaskSearch } from '../../../../../../shared/work-items/task-github-search'
 import { useGitHubTaskSearchCommit } from '@/components/task-page/github/listing/use-github-task-search-commit'
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
@@ -79,7 +83,9 @@ export function useTaskPageGitHubSearchPagination(
           githubPerRepoPageLimit,
           githubPageSize,
           q,
-          taskPageToGitHubApiPage(target)
+          taskPageToGitHubApiPage(target),
+          // Refresh can request page N before its forced first page reaches the host.
+          { skipExhausted: repoArgs.length > 1 }
         )
         if (!result) {
           return
@@ -156,10 +162,14 @@ export function useTaskPageGitHubSearchPagination(
         while (nextPages.length <= target) {
           nextPages.push(null)
         }
+        // Why release on raw rows: the fetched page adopting the created issue ends its
+        // retention, and stub copies left on other cached pages must go with it (#98799).
+        const releasedKeys = releaseTaskPageGitHubCreatedIssuesSeen(items)
         nextPages[target] = overlayPendingOnTaskPagePages([items])[0] ?? []
-        pagesRef.current = nextPages
+        const prunedPages = pruneTaskPagePagesAfterCreatedRelease(nextPages, releasedKeys, target)
+        pagesRef.current = prunedPages
         currentPageRef.current = target
-        setPages(nextPages)
+        setPages(prunedPages)
         setCurrentPage(target)
       } catch (err) {
         console.error('Failed to load next page:', err)

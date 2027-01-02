@@ -51,7 +51,7 @@ export type ProjectSecretBindingSummary = {
   updatedAt: number
 }
 
-export type ProjectSecretResolutionStatus =
+type ProjectSecretResolutionStatus =
   | 'resolved'
   | 'missing-binding'
   | 'resolution-failed'

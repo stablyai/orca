@@ -1,12 +1,12 @@
 import {
   agentSuppressesOscColorQueryReplies,
   isTuiAgent
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { recognizeAgentLaunchCommand } from '../../../../../../shared/agent-launch/startup/agent-command-line-intent'
-import { COMMAND_TOKEN_SCAN_MAX_CHARS } from '../../../../../../shared/shell/command-resolution/command-token-scanner'
+} from '#shared/agent-launch/catalog/tui-agent-config'
+import { recognizeAgentLaunchCommand } from '#shared/agent-launch/startup/agent-command-line-intent'
+import { COMMAND_TOKEN_SCAN_MAX_CHARS } from '#shared/shell/command-resolution/command-token-scanner'
 
 /** The store slice the launch-agent ladder reads. */
-export type PaneLaunchAgentStoreSlice = {
+type PaneLaunchAgentStoreSlice = {
   tabsByWorktree: Record<string, { id: string; launchAgent?: string }[] | undefined>
   agentLaunchConfigByPaneKey: Record<string, { identity?: { agentType?: string } } | undefined>
 }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 import {
   CLIP_SELECT_LABEL,
@@ -102,7 +102,7 @@ export function buildRemoteSelectOptionChoiceExpression(choice: {
   const option = select ? select.options[${JSON.stringify(choice.index)}] : null;
   const group = option && option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
   // The page changed the select while the picker was open; choosing could hit the wrong option.
-  if (!option || !select.isConnected || select.disabled || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || clipLabel(option.label) !== ${JSON.stringify(choice.label)}) {
+  if (!option || !select.isConnected || select.matches(':disabled') || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || clipLabel(option.label) !== ${JSON.stringify(choice.label)}) {
     return 'stale';
   }
   if (select.selectedIndex === option.index) { return 'unchanged'; }

@@ -1,5 +1,5 @@
-import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
-import type { StructuredSessionOpenFailure } from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
+import { formatMobileAgentTypeLabel } from '../../../agents/mobile-tui-agents'
+import type { StructuredSessionOpenFailure } from '#shared/agent-session/view/open-structured-agent-session'
 import { translate } from '../../../i18n/mobile-i18n'
 
 /** `hostUpdate`: the shared update line for this screen's computer, said for a chat only a newer
@@ -9,7 +9,8 @@ export function mobileStructuredSessionOpenMessage(
   displayLabel?: string,
   surface?: StructuredSessionOpenFailure['surface'],
   workspaceKind?: StructuredSessionOpenFailure['workspaceKind'],
-  hostUpdate?: string
+  hostUpdate?: string,
+  hostId?: string | null
 ): string {
   if (reason === 'unsupported' && hostUpdate) {
     return hostUpdate
@@ -58,7 +59,7 @@ export function mobileStructuredSessionOpenMessage(
         )
     }
   }
-  const agent = formatAgentTypeLabel(displayLabel)
+  const agent = formatMobileAgentTypeLabel(displayLabel, hostId)
   switch (reason) {
     case 'gone':
       return translate(

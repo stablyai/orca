@@ -2,6 +2,7 @@ import { Plus, ListFilter } from 'lucide-react-native'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import type { HostScreenController } from './use-host-screen-controller'
 
 function workspaceOptionsAccessibilityLabel(t: Translate, count: number): string {
@@ -32,7 +33,10 @@ export function HostBottomBar({
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
-  const { actions, activeFilterCount, connState, hidden, insets, state } = controller
+  const { actions, activeFilterCount, connState, hidden, hostId, insets, lastConnectedAt, state } =
+    controller
+  // As the header says it: a drop that heals in a few seconds moves nothing under the thumb.
+  const shownConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   return (
     <BottomSearchBar
       value={state.search}
@@ -40,6 +44,7 @@ export function HostBottomBar({
       placeholder={t('hostScreen.hostBottomBar.search', 'Search')}
       bottomInset={insets.bottom}
       hidden={hidden}
+      inColumn
       leading={{
         icon: ListFilter,
         accessibilityLabel: workspaceOptionsAccessibilityLabel(t, activeFilterCount),
@@ -48,10 +53,10 @@ export function HostBottomBar({
       }}
       // Hidden until it can work, rather than shown greyed.
       primary={
-        connState === 'connected'
+        connState === 'connected' || shownConnState === 'connected'
           ? {
               icon: Plus,
-              accessibilityLabel: t('hostScreen.hostBottomBar.newWorkspace', 'New workspace'),
+              accessibilityLabel: t('hostScreen.hostBottomBar.new', 'New'),
               onPress: actions.openNewWorktreeModal
             }
           : undefined

@@ -8,6 +8,7 @@ import {
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
 import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {
@@ -26,6 +27,9 @@ const GITHUB_PAGE_URL =
 const GITLAB_PAGE_URL =
   /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+(?:\/(?!-\/)[^/?#\s]+){2,})\/-\/[^/?#\s]/i
 
+const GITLAB_PROJECT_ROOT_URL =
+  /^(https?:\/\/gitlab\.com(?:\/(?!(?:\.{1,2}|-)[/?#])[^\\/?#\s]+){2,})\/*[?#]/i
+
 // An Azure DevOps repository is the one name after `/_git/`, except in its `_git/_full/<name>` clone addresses.
 const AZURE_DEVOPS_PAGE_URL =
   /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+\/(?:[^/?#\s]+\/)*?_git\/(?!_(?:full|optimized)\/)[^/?#\s]+)(?:\/+[^/?#\s]|\/*[?#])/i
@@ -34,11 +38,39 @@ const AZURE_DEVOPS_PAGE_URL =
 const BITBUCKET_OR_CODEBERG_PAGE_URL =
   /^(?!\S*\/\.\.?(?:[/?#]|$))((?:https?:\/\/(?:www\.)?bitbucket\.org(?!\/snippets\/)|https?:\/\/codeberg\.org)\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
 
-/** The repository address for a pasted forge page; other URLs are unchanged. */
-export function cloneUrlFromForgePage(url: string): string {
+const CLONE_COMMAND = /^git\s+clone\s+([^\s"'-]\S*)$/
+
+const FORGE_REPOSITORY_WITHOUT_SCHEME =
+  /^(?:(?:www\.)?(?:github\.com|bitbucket\.org)|gitlab\.com|codeberg\.org)\/[^/?#\s]+\/[^/?#\s]/i
+
+/** The repository address behind a pasted clone command, forge name or forge page. */
+export async function cloneUrlFromPaste(pasted: string, destination: string): Promise<string> {
+  const source = CLONE_COMMAND.exec(pasted)?.[1] ?? pasted
+  const isWebAddress =
+    FORGE_REPOSITORY_WITHOUT_SCHEME.test(source) &&
+    !(await isLocalCloneSource(resolve(destination, source)))
+  return cloneUrlFromForgePage(isWebAddress ? `https://${source}` : source)
+}
+
+async function isLocalCloneSource(path: string): Promise<boolean> {
+  // Looking inside a stopped WSL distro would start it.
+  if (await blockedWslDistroForPath(path)) {
+    return false
+  }
+  // Git also finds a bare repository at `<path>.git`.
+  return lstat(path)
+    .catch(() => lstat(`${path}.git`))
+    .then(
+      () => true,
+      () => false
+    )
+}
+
+function cloneUrlFromForgePage(url: string): string {
   const page =
     GITHUB_PAGE_URL.exec(url) ??
     GITLAB_PAGE_URL.exec(url) ??
+    GITLAB_PROJECT_ROOT_URL.exec(url) ??
     AZURE_DEVOPS_PAGE_URL.exec(url) ??
     BITBUCKET_OR_CODEBERG_PAGE_URL.exec(url)
   return page?.[1] ?? url

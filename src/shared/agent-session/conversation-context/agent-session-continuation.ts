@@ -9,6 +9,7 @@ import {
 } from './agent-session-continuation-source-title'
 import type { LaunchSource } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
 
 export type AgentSessionContinuationContextMode = 'focused' | 'full'
 
@@ -35,6 +36,13 @@ export type AgentSessionContinuationRequest = {
   avoidSourceAgent?: boolean
   /** Live session being handed off, so a bot Home Chat can adopt the continuation as its new Home. */
   replacedSessionId?: string
+  /** Source chat usage-limit cut whose auto-continue should be withdrawn once the handoff launches. */
+  cancelUsageLimitContinue?: {
+    target: RuntimeClientTarget
+    sessionId: string
+    turnItemId: string
+    resetsAt?: number
+  }
 }
 
 const READ_IN_PARTS =

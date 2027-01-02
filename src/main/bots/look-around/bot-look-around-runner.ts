@@ -43,7 +43,7 @@ import { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
 const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
-export const LOOK_FAILURE_CODES = {
+const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
   interrupted: botFailure('lookInterrupted'),
@@ -105,7 +105,7 @@ export class BotLookAroundRunner {
       const now = this.deps.now()
       const bots = this.deps.bots()
       this.unsettled.prune(this.deps.turnRunning)
-      this.closeAbandoned(bots, now)
+      this.closeAbandoned(this.deps.allBots(), now)
       // Read every tick while a bot looks around, so the awake clock keeps sampling and sees a
       // sleep even on a host with no power events.
       const settled = bots.some((bot) => botLookAround(bot).on) && this.deps.power.settled()

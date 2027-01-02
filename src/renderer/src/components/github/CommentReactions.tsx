@@ -1,5 +1,4 @@
 import React from 'react'
-import { createPortal } from 'react-dom'
 import { SmilePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,21 +7,8 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { GITHUB_REACTION_ORDER } from '@/lib/source-control/review/comments/pr-comment-reactions'
-import type {
-  GitHubReaction,
-  GitHubReactionContent
-} from '../../../../shared/github/comments/comment-types'
-
-const REACTION_EMOJI: Record<GitHubReaction['content'], string> = {
-  '+1': '👍',
-  '-1': '👎',
-  laugh: '😄',
-  confused: '😕',
-  heart: '❤️',
-  hooray: '🎉',
-  rocket: '🚀',
-  eyes: '👀'
-}
+import type { GitHubReaction, GitHubReactionContent } from '#shared/github/comments/comment-types'
+import { GITHUB_REACTION_EMOJI } from '#shared/github/comments/reaction-emoji'
 
 function reactionLabel(content: GitHubReactionContent, t: Translate = translate): string {
   switch (content) {
@@ -56,13 +42,10 @@ function reactionCountLabel(count: number, reaction: string, t: Translate = tran
 export function CommentReactions({
   reactions,
   className,
-  pickerSlot,
   onReactionChange
 }: {
   reactions?: GitHubReaction[]
   className?: string
-  /** Draws the Add reaction button there instead of after the counts; null until it mounts. */
-  pickerSlot?: Element | null
   onReactionChange?: (
     content: GitHubReactionContent,
     reacted: boolean
@@ -106,36 +89,8 @@ export function CommentReactions({
 
   const pickerLabel = t('auto.components.github.CommentReactions.addReaction', 'Add reaction')
 
-  const pickerButton = (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <PopoverTrigger asChild>
-          <Button
-            ref={addReactionButtonRef}
-            type="button"
-            variant={pickerSlot ? 'muted-field-icon' : 'ghost-muted-strong'}
-            size="icon-xs"
-            aria-disabled={pendingContent !== null}
-            aria-label={pickerLabel}
-          >
-            <SmilePlus className={pickerSlot ? 'size-4' : 'size-3.5'} />
-          </Button>
-        </PopoverTrigger>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4}>
-        {pickerLabel}
-      </TooltipContent>
-    </Tooltip>
-  )
-
   return (
-    <div
-      className={cn(
-        'mt-2 flex flex-wrap items-center gap-1.5',
-        className,
-        pickerSlot !== undefined && visibleReactions.length === 0 && 'hidden'
-      )}
-    >
+    <div className={cn('mt-2 flex flex-wrap items-center gap-1.5', className)}>
       {visibleReactions.map((reaction) => (
         <React.Fragment key={reaction.content}>
           {onReactionChange ? (
@@ -159,7 +114,7 @@ export function CommentReactions({
                 )
               }
             >
-              <span aria-hidden="true">{REACTION_EMOJI[reaction.content]}</span>
+              <span aria-hidden="true">{GITHUB_REACTION_EMOJI[reaction.content]}</span>
               <span className="tabular-nums">{reaction.count}</span>
             </Button>
           ) : (
@@ -167,7 +122,7 @@ export function CommentReactions({
               className="inline-flex h-6 items-center gap-1 rounded-full border border-border/60 bg-muted/35 px-2 text-[12px] leading-none text-foreground"
               aria-label={reactionCountLabel(reaction.count, reactionLabel(reaction.content, t), t)}
             >
-              <span aria-hidden="true">{REACTION_EMOJI[reaction.content]}</span>
+              <span aria-hidden="true">{GITHUB_REACTION_EMOJI[reaction.content]}</span>
               <span className="tabular-nums">{reaction.count}</span>
             </span>
           )}
@@ -175,8 +130,26 @@ export function CommentReactions({
       ))}
       {onReactionChange ? (
         <Popover open={open} onOpenChange={(nextOpen) => !pendingContent && setOpen(nextOpen)}>
-          {pickerSlot === undefined ? pickerButton : null}
-          {pickerSlot ? createPortal(pickerButton, pickerSlot) : null}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <Button
+                  ref={addReactionButtonRef}
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-disabled={pendingContent !== null}
+                  className="text-muted-foreground hover:text-foreground"
+                  aria-label={pickerLabel}
+                >
+                  <SmilePlus className="size-3.5" />
+                </Button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {pickerLabel}
+            </TooltipContent>
+          </Tooltip>
           <PopoverContent
             align="start"
             side="top"
@@ -221,7 +194,7 @@ export function CommentReactions({
                     aria-pressed={reacted}
                     onClick={() => void changeReaction(content, !reacted, true)}
                   >
-                    <span aria-hidden="true">{REACTION_EMOJI[content]}</span>
+                    <span aria-hidden="true">{GITHUB_REACTION_EMOJI[content]}</span>
                   </Button>
                 )
               })}

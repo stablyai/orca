@@ -25,12 +25,12 @@ export type QueuedMessageImageBlock = Extract<
 /** What Save writes: the text, and when `images` is given, the complete ordered image set. */
 export type QueuedMessageEdit = {
   text: string
-  images?: readonly QueuedMessageImageBlock[]
+  images?: QueuedMessageImageBlock[]
   /** Present means complete replacement, including an empty set; omitted preserves legacy editing. */
-  skills?: readonly AgentJournalSkillRef[]
+  skills?: AgentJournalSkillRef[]
 }
 
-export type QueuedMessageEditResult =
+type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 

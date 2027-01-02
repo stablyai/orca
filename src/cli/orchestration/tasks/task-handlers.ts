@@ -1,7 +1,7 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW, type TaskReceiptResult } from './task-agent-views'
+import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW } from './task-agent-views'
 import {
   getOptionalStringFlag,
   getPresentNonBlankStringFlag,
@@ -12,11 +12,10 @@ import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orch
 import { escapeTerminalControlCharacters } from '../../../shared/terminal/output/terminal-control-character-escape'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
-import { readTextOrFileFlag } from '../../arguments/command-body-input'
+import { readTextOrFileFlag, refuseWhitespaceOnlyText } from '../../arguments/command-body-input'
 import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
@@ -41,6 +40,7 @@ function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
     // Validate flags before the caller lookup so a bad flag fails without any RPC.
+    refuseWhitespaceOnlyText(flags, 'spec')
     const params = {
       spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
       taskTitle: getOptionalStringFlag(flags, 'task-title'),
@@ -110,6 +110,12 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
           if (task.result != null) {
             lines.push(`  Result: ${task.result.replace(/\r?\n/g, '\n    ')}`)
           }
+          if (task.failed_attempt_status) {
+            const reason = task.last_failure
+              ? `: ${task.last_failure.replace(/\r?\n/g, '\n    ')}`
+              : ''
+            lines.push(`  Last attempt: ${task.failed_attempt_status}${reason}`)
+          }
           return escapeTerminalControlCharacters(lines.join('\n'))
         })
         .join('\n')
@@ -147,7 +153,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       : getPresentNonBlankStringFlag(flags, 'id')
     const run = getPresentNonBlankStringFlag(flags, 'run')
     if (hasNote) {
-      const runtimeStatus = await client.call<RuntimeStatus>('status.get')
+      const runtimeStatus = await client.call('status.get')
       if (
         !runtimeStatus.result.capabilities?.includes(
           ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY
@@ -166,7 +172,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
         ? undefined
         : readCallerPaneKey(process.env)
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.taskUpdate']>(
       client,
       flags,
       'orchestration.taskUpdate',

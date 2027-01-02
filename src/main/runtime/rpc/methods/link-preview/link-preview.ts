@@ -1,6 +1,7 @@
 import { defineMethod } from '../../core'
-import { LinkPreviewGetParams } from '../../../../../shared/rpc-contract/link-preview/link-preview-params'
+import { LinkPreviewGetParams } from '#shared/rpc-contract/link-preview/link-preview-params'
 import { getLinkPreview, getLinkPreviewImage } from '../../../../link-preview/link-preview'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const LINK_PREVIEW_METHODS = [
   defineMethod({
@@ -9,7 +10,8 @@ export const LINK_PREVIEW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LinkPreviewGetParams,
-    handler: async (params) => getLinkPreview({ url: params.url })
+    handler: async (params): Promise<RpcResultByMethod['linkPreview.get']> =>
+      getLinkPreview({ url: params.url })
   }),
   defineMethod({
     name: 'linkPreview.image',

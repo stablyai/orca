@@ -1,5 +1,14 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readlink,
+  rename,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -149,5 +158,130 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
 
     expect(landed.outcome).toBe('landed')
     expect(await git(['show', 'HEAD:root-only.txt'])).toBe('root')
+  })
+})
+
+describe('applyCommit protects ignored local files', () => {
+  it.each(['cherry-pick', 'revert'] as const)(
+    'refuses %s before overwriting ignored local content and lands over an identical file',
+    async (operation) => {
+      await commitFile('README.md', 'project\n', 'initial')
+      let target: string
+      if (operation === 'cherry-pick') {
+        const branch = await git(['branch', '--show-current'])
+        await git(['checkout', '-qb', 'side'])
+        target = await commitFile('config.env', 'incoming\n', 'add shared config')
+        await git(['checkout', '-q', branch])
+      } else {
+        await commitFile('config.env', 'incoming\n', 'add shared config')
+        await git(['rm', 'config.env'])
+        await git(['commit', '-qm', 'remove shared config'])
+        target = await git(['rev-parse', 'HEAD'])
+      }
+      await writeFile(join(repoPath, '.git', 'info', 'exclude'), '*.env\n')
+      await writeFile(join(repoPath, 'config.env'), 'local only\n')
+      const before = await git(['rev-parse', 'HEAD'])
+      expect(await git(['status', '--porcelain'])).toBe('')
+
+      const result = await applyCommit(repoPath, operation, target)
+
+      expect(result).toEqual({
+        outcome: 'refused',
+        message: 'Git did not create a commit. Check the checkout and try again.'
+      })
+      expect(await git(['rev-parse', 'HEAD'])).toBe(before)
+      expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
+      expect(await readOperationInProgress(repoPath)).toBeNull()
+
+      await rename(join(repoPath, 'config.env'), join(repoPath, 'backup.env'))
+      await writeFile(join(repoPath, 'config.env'), 'incoming\n')
+      expect((await applyCommit(repoPath, operation, target)).outcome).toBe('landed')
+      expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('incoming\n')
+      expect(await readFile(join(repoPath, 'backup.env'), 'utf8')).toBe('local only\n')
+    }
+  )
+
+  it('protects a file inside an ignored directory when the commit adds a child of that file', async () => {
+    await commitFile('README.md', 'project\n', 'initial')
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    await mkdir(join(repoPath, 'config', 'settings'), { recursive: true })
+    const target = await commitFile('config/settings/app.json', '{}\n', 'add config directory')
+    await git(['checkout', '-q', branch])
+    await mkdir(join(repoPath, 'config'), { recursive: true })
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'config/\n')
+    await writeFile(join(repoPath, 'config', 'settings'), 'local only\n')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, 'config', 'settings'), 'utf8')).toBe('local only\n')
+  })
+
+  it('preserves an ignored local file in a modify/delete conflict', async () => {
+    await commitFile('config.env', 'original\n', 'add config')
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    const target = await commitFile('config.env', 'incoming\n', 'change config')
+    await git(['checkout', '-q', branch])
+    await git(['rm', 'config.env'])
+    await git(['commit', '-qm', 'remove config'])
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), '*.env\n')
+    await writeFile(join(repoPath, 'config.env'), 'local only\n')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
+    expect(await readOperationInProgress(repoPath)).toBeNull()
+  })
+
+  it('refuses when HEAD deleted one of two identical files and renamed the other', async () => {
+    const env = 'one\ntwo\nthree\nfour\nfive\nsix\n'
+    const files = ['packages/a/.env', 'packages/b/.env']
+    for (const file of files) {
+      await mkdir(join(repoPath, file, '..'), { recursive: true })
+      await commitFile(file, env, `add ${file}`)
+    }
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    for (const file of files) {
+      await writeFile(join(repoPath, file), `${env}seven\n`)
+    }
+    await git(['commit', '-qam', 'edit both'])
+    const target = await git(['rev-parse', 'HEAD'])
+    await git(['checkout', '-q', branch])
+    await git(['rm', '-q', files[0]])
+    await mkdir(join(repoPath, 'pkgs', 'b'), { recursive: true })
+    await git(['mv', files[1], 'pkgs/b/.env'])
+    await writeFile(join(repoPath, 'pkgs', 'b', '.env'), env.replace('one', 'changed'))
+    await git(['add', 'pkgs'])
+    await commitFile('.gitignore', '/packages/*/.env\n', 'move packages')
+    await mkdir(join(repoPath, 'packages', 'a'), { recursive: true })
+    await writeFile(join(repoPath, files[0]), 'SECRET=mine\n')
+    expect(await git(['status', '--porcelain'])).toBe('')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, files[0]), 'utf8')).toBe('SECRET=mine\n')
+  })
+
+  it('compares an ignored symlink by its link text', async (context) => {
+    await commitFile('AGENTS.md', 'guide\n', 'add guide')
+    const link = join(repoPath, 'CLAUDE.md')
+    try {
+      await symlink('AGENTS.md', link)
+    } catch {
+      return context.skip()
+    }
+    await git(['add', 'CLAUDE.md'])
+    await git(['commit', '-qm', 'link guide'])
+    await git(['rm', '-q', '--cached', 'CLAUDE.md'])
+    const target = await commitFile('.gitignore', 'CLAUDE.md\n', 'stop tracking link')
+
+    await unlink(link)
+    await symlink('LOCAL.md', link)
+    expect((await applyCommit(repoPath, 'revert', target)).outcome).toBe('refused')
+    expect(await readlink(link)).toBe('LOCAL.md')
+
+    await unlink(link)
+    await symlink('AGENTS.md', link)
+    expect((await applyCommit(repoPath, 'revert', target)).outcome).toBe('landed')
+    expect(await readlink(link)).toBe('AGENTS.md')
   })
 })

@@ -1,10 +1,12 @@
 import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { useMobileAgentHostScope } from '../../../../agents/mobile-agent-host-context'
+import { useMobileRegisteredAgentLabelsVersion } from '../../../../agents/use-mobile-tui-agent-label'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileAgentMessageReadableName } from './mobile-agent-message-readable-name'
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/chat-pane-address'
-import { parseOrcaSessionAddress } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
   agentMessageSavedName,
@@ -12,16 +14,16 @@ import {
   agentMessageShownName,
   resolveAgentMessageSenderName,
   type AgentMessageSenderView
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   agentMessageActivitySender,
   agentSenderIdentities,
   isKnownDifferentAgentKind
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-resolution'
+} from '#shared/orchestration/mailbox/agent-sender-resolution'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { agentDotState } from '../../../../worktree/agent-lineage/agent-row-display'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { unlistedWorkerActivityBadge } from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { unlistedWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 import {
   createMobileAgentMessageDock,
   DOCK_BY_PANE,
@@ -243,14 +245,15 @@ export function resolveMobileAgentMessageName(
   source: MobileAgentMessageSource | null,
   sender: Sender | undefined,
   dispatchId: string | undefined,
-  t: Translate
+  t: Translate,
+  hostId?: string | null
 ): string | null {
   const name = sender && source ? source.name(sender, dispatchId) : agentMessageShownName(sender)
   const agentType =
     name && sender
       ? (source?.view(sender, dispatchId).agentType ?? agentMessageSavedKind(sender))
       : undefined
-  return mobileAgentMessageReadableName(name, agentType, t)
+  return mobileAgentMessageReadableName(name, agentType, t, hostId)
 }
 
 export function useMobileAgentMessageBadge(
@@ -286,6 +289,8 @@ export function useMobileAgentMessageBadge(
 }
 
 export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId?: string) {
+  const hostScope = useMobileAgentHostScope()
+  useMobileRegisteredAgentLabelsVersion(hostScope)
   const source = useContext(MobileAgentMessageContext)
   const t = useMobileTranslation()
   const subscribe = useCallback(
@@ -294,8 +299,8 @@ export function useMobileAgentMessageName(sender: Sender | undefined, dispatchId
     [source, sender, dispatchId]
   )
   const read = useCallback(
-    () => resolveMobileAgentMessageName(source, sender, dispatchId, t),
-    [source, sender, dispatchId, t]
+    () => resolveMobileAgentMessageName(source, sender, dispatchId, t, hostScope),
+    [source, sender, dispatchId, t, hostScope]
   )
   return useSyncExternalStore(subscribe, read, read)
 }

@@ -91,7 +91,13 @@ const db = {
   db: { prepare: () => ({ get: () => undefined }) }
 } as unknown as OrchestrationDb
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add-time read reads only the seam and its host.
-const runtime = { getExternalConversationSeam: () => null } as unknown as OrcaRuntimeService
+const runtime = {
+  parts: {
+    bots: {
+      getExternalConversationSeam: () => null
+    }
+  }
+} as unknown as OrcaRuntimeService
 const items = {
   store: () => ({ madeActsFor: async (uid: string) => store.madeActsFor(uid) })
 }
@@ -118,7 +124,16 @@ async function added(root: string): Promise<string> {
 
 function closing(root: string, uid: string) {
   return closingChatActsFor(
-    { runtime: { getOrchestrationDb: () => db, botItems: items } },
+    {
+      runtime: {
+        parts: {
+          bots: {
+            botItems: items
+          },
+          orchestration: { getOrchestrationDb: () => db }
+        }
+      }
+    },
     { actor: { chatId: root } },
     uid
   )

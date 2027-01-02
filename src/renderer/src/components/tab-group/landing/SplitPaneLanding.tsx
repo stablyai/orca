@@ -6,7 +6,7 @@ import { FilePlus, Globe, Smartphone, TerminalSquare, X } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   useOptionalShortcutLabel,
   useShortcutKeyComboDetails
@@ -24,6 +24,7 @@ import {
   ensureSimulatorTab,
   getSimulatorTabForWorktree
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useMeasuredWidth } from '@/components/right-sidebar/layout/right-sidebar-measured-width'
 import { Button } from '@/components/ui/button'
@@ -128,7 +129,8 @@ export function SplitPaneLanding({
     )
   }
 
-  const actions: LandingAction[] = [
+  const memberOnly = useWorkspaceMemberReason(worktreeId) !== null
+  const newTabs: (LandingAction | null)[] = [
     {
       id: 'terminal',
       icon: TerminalSquare,
@@ -161,7 +163,8 @@ export function SplitPaneLanding({
           onSelect: openEmulator
         }
       : null
-  ].filter(
+  ]
+  const actions = (memberOnly ? [] : newTabs).filter(
     (action): action is LandingAction => action !== null && landingQueryMatches(action.label, query)
   )
   const searching = query.trim() !== ''
@@ -186,8 +189,23 @@ export function SplitPaneLanding({
     }
   }
 
+  // Why: cmdk scrolls before the new highlight renders, so it reveals the previous row; correct it next frame.
+  const revealHighlight = (): void => {
+    requestAnimationFrame(() => {
+      const list = listRef.current
+      const row = list?.querySelector('[cmdk-item][aria-selected="true"]')
+      if (row && row === list?.querySelector('[cmdk-item]')) {
+        list.scrollTo({ top: 0 })
+      } else {
+        row?.scrollIntoView({ block: 'nearest' })
+      }
+    })
+  }
+
   const changeQuery = (next: string): void => {
     highlightMovedRef.current = false
+    // Why: a list left scrolled would hide the top matches, where agents are.
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: 0 }))
     setQuery(next)
   }
 
@@ -229,6 +247,7 @@ export function SplitPaneLanding({
             event.target.closest('[data-slot="command"]')
           ) {
             recordHighlightMove()
+            revealHighlight()
           }
         }
       }}
@@ -314,6 +333,7 @@ export function SplitPaneLanding({
                 ) : null}
                 {worktreePath ? (
                   <LandingFileResults
+                    groupId={groupId}
                     worktreeId={worktreeId}
                     worktreePath={worktreePath}
                     query={query}

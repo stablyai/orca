@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Bot,
   Check,
@@ -20,11 +20,15 @@ import {
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { isReviewThreadResolutionInFlight } from '@/store/github/review-threads/review-thread-resolution-in-flight'
+import {
+  isGitLabDiscussionResolutionInFlight,
+  subscribeGitLabDiscussionResolutionsInFlight
+} from '../review-data/gitlab-review-client'
 import { basename } from '@/lib/path'
-import { isBotPRComment } from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { setPRBotAuthorOverride } from '@/lib/source-control/review/pr-bot-author-overrides'
-import { normalizePRCommentAuthorLogin } from '../../../../../../shared/source-control/review-comments/pr-bot-author-overrides'
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
+import { normalizePRCommentAuthorLogin } from '#shared/source-control/review-comments/pr-bot-author-overrides'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import type { PRCommentPresentationClasses } from './pr-comment-presentation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -109,7 +113,11 @@ export function ResolveButton({
   const t = useTranslate()
   const [loading, setLoading] = useState(false)
   // Why: the optimistic move remounts this button in the other section, losing local loading state.
-  const inFlight = useAppStore((s) => isReviewThreadResolutionInFlight(s, threadId))
+  const gitHubInFlight = useAppStore((s) => isReviewThreadResolutionInFlight(s, threadId))
+  const gitLabInFlight = useSyncExternalStore(subscribeGitLabDiscussionResolutionsInFlight, () =>
+    isGitLabDiscussionResolutionInFlight(threadId)
+  )
+  const inFlight = gitHubInFlight || gitLabInFlight
   const loadingResetTimerRef = useRef<number | null>(null)
 
   const clearLoadingResetTimer = useCallback((): void => {
@@ -198,10 +206,12 @@ export function CommentLocationLabel({
       title={path}
       onClick={(event) => {
         event.stopPropagation()
-        // LEFT threads count old-file lines, so there is no line to jump to in the working copy.
+        // LEFT and outdated threads can refer to lines from an earlier revision.
         onOpenLocation(
           path,
-          comment.side === 'LEFT' ? undefined : (comment.startLine ?? comment.line)
+          comment.side === 'LEFT' || comment.isOutdated
+            ? undefined
+            : (comment.startLine ?? comment.line)
         )
       }}
     >
@@ -215,18 +225,13 @@ export function CommentMoreMenu({
   botAuthorOverrides,
   onStartEdit,
   onDelete,
-  onQueueForAgent,
-  leadingItems,
-  onCloseAutoFocus
+  onQueueForAgent
 }: {
   comment: PRComment
   botAuthorOverrides: ReadonlySet<string>
   onStartEdit?: () => void
   onDelete?: () => void | Promise<void>
   onQueueForAgent?: () => void
-  /** Items above the menu's own, on a card; its button matches the 16px icons there. */
-  leadingItems?: React.ReactNode
-  onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const authorLogin = normalizePRCommentAuthorLogin(comment.author)
@@ -237,7 +242,7 @@ export function CommentMoreMenu({
   const hasEdit = Boolean(onStartEdit)
   const hasDelete = Boolean(onDelete)
   const hasQueue = Boolean(onQueueForAgent)
-  if (!leadingItems && !hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
+  if (!hasGoToComment && !hasEdit && !hasDelete && !hasQueue && !hasMarkAsBot) {
     return null
   }
 
@@ -246,12 +251,7 @@ export function CommentMoreMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={cn(
-            'shrink-0 rounded p-1 transition-colors hover:text-foreground',
-            leadingItems
-              ? 'text-muted-foreground hover:bg-foreground/8 aria-expanded:bg-foreground/8 aria-expanded:text-foreground'
-              : 'text-muted-foreground/40 hover:bg-accent'
-          )}
+          className="shrink-0 rounded p-1 text-muted-foreground/40 transition-colors hover:bg-accent hover:text-foreground"
           aria-label={t(
             'auto.components.right.sidebar.checks.panel.content.74c6885b8a',
             'More comment actions'
@@ -259,11 +259,10 @@ export function CommentMoreMenu({
           title={t('auto.components.right.sidebar.checks.panel.content.1abb17aac9', 'More')}
           onClick={(event) => event.stopPropagation()}
         >
-          <MoreHorizontal className={leadingItems ? 'size-4' : 'size-3'} />
+          <MoreHorizontal className="size-3" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={4} onCloseAutoFocus={onCloseAutoFocus}>
-        {leadingItems}
+      <DropdownMenuContent align="end" sideOffset={4}>
         {hasQueue ? (
           <DropdownMenuItem onSelect={() => onQueueForAgent?.()}>
             <Sparkles />

@@ -5,8 +5,8 @@ import { getPaletteHostBadge } from '@/components/cmd-j/palette-host-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserPaletteItem, SimulatorPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import {
-  PaletteHostBadgeChip,
   PaletteLocationChip,
   PaletteOpenTabPrimaryLine,
   PaletteRowShortcutBadge
@@ -14,13 +14,10 @@ import {
 import { formatPaletteSessionAge } from '@/components/cmd-j/palette-session-age'
 import { resolvePaletteRepoForWorktree } from '@/lib/workspace/search/palette-repo-resolution'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
-import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  getWorkspaceMarkerWindowKey,
-  useWindowOwnershipIndex
-} from '@/lib/workspace/ownership/window-ownership-index'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { getJumpTabWindowKey } from '../selection/worktree-jump-ownership-routing'
 
 export function WorktreeJumpPaletteSimulatorRow({
   entry,
@@ -50,11 +47,11 @@ export function WorktreeJumpPaletteSimulatorRow({
     controller.hostFilterActive
   )
   const ownershipIndex = useWindowOwnershipIndex()
-  const simulatorMarkerWindowKey =
-    (result.ownerWindowKey && result.ownerWindowKey !== currentWindowKey()
-      ? result.ownerWindowKey
-      : null) ??
-    getWorkspaceMarkerWindowKey(result.worktreeId, simulatorExecutionHostId, ownershipIndex)
+  const simulatorMarkerWindowKey = getJumpTabWindowKey(
+    result,
+    simulatorExecutionHostId,
+    ownershipIndex
+  )
   const simulatorSessionAge = formatPaletteSessionAge(
     result.lastActiveAt ?? null,
     controller.paletteNowMs,
@@ -152,11 +149,7 @@ export function WorktreeJumpPaletteBrowserRow({
     controller.hostFilterActive
   )
   const ownershipIndex = useWindowOwnershipIndex()
-  const browserMarkerWindowKey =
-    (result.ownerWindowKey && result.ownerWindowKey !== currentWindowKey()
-      ? result.ownerWindowKey
-      : null) ??
-    getWorkspaceMarkerWindowKey(result.worktreeId, browserExecutionHostId, ownershipIndex)
+  const browserMarkerWindowKey = getJumpTabWindowKey(result, browserExecutionHostId, ownershipIndex)
   const browserSessionAge = formatPaletteSessionAge(
     result.lastActiveAt ?? null,
     controller.paletteNowMs,

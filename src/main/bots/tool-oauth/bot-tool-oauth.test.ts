@@ -3,10 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  _resetSecretStoreForTests,
-  setSecretStore
-} from '../../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   botToolCredentialsFingerprint,
   botToolCredentialsPath,
@@ -31,7 +28,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
+import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -111,6 +108,24 @@ describe('Orca signing in to a bot’s app', () => {
     expect(await botToolAccessToken(key)).toEqual({ token: 'access-1', grant: 1 })
     // The sealed file never holds a token in the clear.
     expect(readFileSync(botToolCredentialsPath(key.folder), 'utf8')).not.toContain('"access-1"')
+  })
+
+  it('names its scopes to a server that takes client documents only after a refusal', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    const registeredScopes = () =>
+      app.hitsTo('/register').map((hit) => registration(hit.body).scope)
+
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined])
+
+    app.hits = []
+    app.registrationScope = 'require'
+    app.bindScopes = true
+    await createBotToolSignIn({ ...key, credentialId: 'cred-0002' }, app.url)
+    key = { ...key, credentialId: 'cred-0002' }
+    await signIn()
+    expect(registeredScopes()).toEqual([undefined, 'read offline_access'])
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
@@ -463,25 +478,47 @@ describe('the session an address check opens', () => {
     expect([...open]).toEqual(['shared'])
   })
 
-  it('does not change the answer when ending it fails at once', async () => {
-    const result = {
-      protocolVersion: '2025-11-25',
-      capabilities: {},
-      serverInfo: { name: 'a', version: '1' }
+  it('is left alone when the server refuses the second session it is compared with', async () => {
+    const methods: string[] = []
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response(null, { status: 404 })
+      }
+      methods.push(init?.method ?? 'GET')
+      const second = methods.length > 1
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        {
+          status: second ? 500 : 200,
+          headers: { 'mcp-session-id': second ? 'other' : 'shared' }
+        }
+      )
     }
+    const address = `${app.url}?refused-comparison`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await vi.waitFor(() => expect(methods).toEqual(['POST', 'POST']))
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(methods).toEqual(['POST', 'POST'])
+  })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    let refused = 0
     const fetch = (url: string | URL, init?: RequestInit) => {
       if (init?.method === 'DELETE') {
+        refused += 1
         throw new Error('offline')
       }
       const found = new URL(url).pathname === '/mcp'
       return Promise.resolve(
-        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result: answers[0][1] } : {}, {
           status: found ? 200 : 404,
-          headers: { 'mcp-session-id': 'session-1' }
+          headers: { 'mcp-session-id': randomUUID() }
         })
       )
     }
-    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
+    const address = `${app.url}?failed-delete`
+    expect(await discoverBotToolAuth(address, { fetch })).toEqual({ kind: 'none' })
+    await vi.waitFor(() => expect(refused).toBe(2))
   })
 })
 

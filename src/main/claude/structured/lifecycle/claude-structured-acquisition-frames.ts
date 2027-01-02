@@ -1,13 +1,21 @@
 import type { ClaudeStreamJsonConnectionHandlers } from '../../claude-stream-json-connection'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { ClaudeStatusLineWindow } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse
 } from './claude-structured-acquisition-message'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
-import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../claude-structured-session-state'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { trackClaudeSystemDefaultChat } from '../../../claude-accounts/runtime-auth/claude-saved-login-use'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
+import { claudeReportedEnvCredential, claudeRoutesElsewhere } from '../startup/claude-external-auth'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   claudeForeignFrameRefusesStartup,
@@ -102,6 +110,45 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
       }
     }
   }
+}
+
+/** Only Claude knows of a token its launcher sets, and it names what it signed in with. */
+export function reportClaudeSystemDefaultSignIn(
+  input: StructuredAgentSessionAcquireInput,
+  { connection, initialization }: Pick<ClaudeSession, 'connection' | 'initialization'>
+): void {
+  const recipe = initialization.accountRecipe
+  const systemHome = getClaudeProfileRouter()?.systemDefaultHome()
+  if (
+    input.launch?.location.executionHostId !== 'local' ||
+    input.launch.location.wslDistro !== null ||
+    recipe?.route !== 'system' ||
+    !systemHome ||
+    // Another configuration directory holds another login.
+    normalizeRuntimePathForLocalPlatform(recipe.home, process.platform) !==
+      normalizeRuntimePathForLocalPlatform(systemHome, process.platform) ||
+    // This launch's account need not be a kept agent's account.
+    keptClaudeAgentRelay(connection)
+  ) {
+    return
+  }
+  void connection.initializationResult().then(
+    (result) => {
+      const credential = claudeReportedEnvCredential(result, null)
+      const account = claudeRecord(claudeRecord(result)?.account)
+      // A chat on an API key or another provider says nothing about the saved login.
+      if (
+        (credential === null || credential === 'CLAUDE_CODE_OAUTH_TOKEN') &&
+        // Claude names no key source until the helper has run.
+        account?.tokenSource !== 'apiKeyHelper' &&
+        account?.apiKeySource !== 'apiKeyHelper' &&
+        !claudeRoutesElsewhere({ initialization: result })
+      ) {
+        trackClaudeSystemDefaultChat(credential !== null, connection.exited)
+      }
+    },
+    () => {}
+  )
 }
 
 export function withoutKeptClaudeUsage<

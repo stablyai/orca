@@ -4,20 +4,21 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   BOT_SHARE_MEMORY_INDEX,
   type BotShareReview
-} from '../../../../../shared/bots/sharing/bot-share-received'
-import { textLineCount } from '../../../../../shared/bots/sharing/bot-text-scan'
-import { botShareFlagLabel, botShareFlagPage, botShareFlagWhere } from './bot-share-flags'
-import type { BotShareFlagSpot } from '../../../../../shared/bots/sharing/bot-share-flag-spots'
+} from '#shared/bots/sharing/bot-share-received'
 import {
-  reviewPartFiles,
-  toolHost
-} from '../../../../../shared/bots/sharing/bot-share-review-files'
+  botShareFlagLabel,
+  botShareFlagWhere,
+  worstBotShareFlag
+} from '#shared/bots/sharing/bot-share-flag-copy'
 import {
-  reviewAccounts,
-  reviewFlagPage,
+  botShareReviewFlagPage,
   type BotShareReviewList,
   type BotShareReviewPage
-} from './bot-share-review-parts'
+} from '#shared/bots/sharing/bot-share-review-pages'
+import { textLineCount } from '#shared/bots/sharing/bot-text-scan'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { reviewPartFiles, toolHost } from '#shared/bots/sharing/bot-share-review-files'
+import { reviewAccounts } from './bot-share-review-parts'
 import { eventWhen, scheduleWhen } from './BotShareLists'
 import { BotShareFileList } from './BotSharePartView'
 import { BotShareFlagIcon, BotShareFlagNote, BotShareItem, BotShareRow } from './BotShareRows'
@@ -31,32 +32,6 @@ export type BotShareReviewContext = {
    *  copy's original), where nothing on any page can be changed. */
   consent: { toolIds: string[]; setToolIds: (ids: string[]) => void } | null
 }
-
-export function reviewPageTitle(
-  page: BotShareReviewPage,
-  t: ReturnType<typeof useTranslate>
-): string {
-  if (page.kind === 'part') {
-    return page.title
-  }
-  const titles: Record<BotShareReviewList, string> = {
-    skills: t('bots.share.skills', 'Skills'),
-    automations: t('bots.share.automations', 'Automations'),
-    tools: t('bots.share.tools', 'Tools'),
-    accounts: t('bots.share.review.accounts', 'Accounts to connect'),
-    memory: t('bots.share.memory', 'Memory'),
-    check: t('bots.share.safetyCheck', 'Safety check'),
-    leftOut: t('bots.share.review.leftOut', 'Left out')
-  }
-  return titles[page.list]
-}
-
-const flagOf = (spots: readonly BotShareFlagSpot[], prefix: string): 'secret' | 'warning' | null =>
-  spots.some((spot) => spot.part?.startsWith(prefix))
-    ? spots.some((spot) => spot.part?.startsWith(prefix) && spot.flag.kind === 'secret')
-      ? 'secret'
-      : 'warning'
-    : null
 
 export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }): React.JSX.Element {
   const t = useTranslate()
@@ -77,7 +52,7 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
       <BotShareRow
         title={t('bots.share.soul', 'Soul')}
         value={lines}
-        flag={flagOf(spots, 'soul')}
+        flag={worstBotShareFlag(spots, 'soul')}
         onOpen={() =>
           ctx.open({
             kind: 'part',
@@ -90,13 +65,13 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
       <BotShareRow
         title={t('bots.share.skills', 'Skills')}
         value={count(bot.skills.length)}
-        flag={flagOf(spots, 'skill:')}
+        flag={worstBotShareFlag(spots, 'skill:')}
         onOpen={bot.skills.length > 0 ? list('skills') : undefined}
       />
       <BotShareRow
         title={t('bots.share.automations', 'Automations')}
         value={count(automations)}
-        flag={flagOf(spots, 'schedule:') ?? flagOf(spots, 'event:')}
+        flag={worstBotShareFlag(spots, 'schedule:') ?? worstBotShareFlag(spots, 'event:')}
         onOpen={automations > 0 ? list('automations') : undefined}
       />
       <BotShareRow
@@ -107,7 +82,7 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
       <BotShareRow
         title={t('bots.share.review.accounts', 'Accounts to connect')}
         value={accounts.length > 0 ? accounts.join(', ') : t('bots.share.review.none', 'None')}
-        flag={flagOf(spots, 'note')}
+        flag={worstBotShareFlag(spots, 'note')}
         onOpen={accounts.length > 0 || bot.setupNote ? list('accounts') : undefined}
       />
       <BotShareRow
@@ -119,7 +94,7 @@ export function BotShareReviewOverview({ ctx }: { ctx: BotShareReviewContext }):
               ? t('bots.share.review.oneNote', '1 note')
               : t('bots.share.review.notes', '{{count}} notes', { count: bot.memory.length })
         }
-        flag={flagOf(spots, 'memory:')}
+        flag={worstBotShareFlag(spots, 'memory:')}
         onOpen={bot.memory.length > 0 ? list('memory') : undefined}
       />
       {review.leftOut.length > 0 ? (
@@ -230,16 +205,17 @@ function AccountsList({ ctx }: { ctx: BotShareReviewContext }): React.JSX.Elemen
 }
 
 function SafetyList({ ctx }: { ctx: BotShareReviewContext }): React.JSX.Element {
+  const t = useTranslate()
   return (
     <>
       {ctx.spots.map((spot) => {
-        const page = reviewFlagPage(botShareFlagPage(spot))
+        const page = botShareReviewFlagPage(spot, t)
         return (
           <BotShareItem
             key={`${spot.flag.where}:${spot.flag.line}:${spot.flag.kind}`}
             lead={<BotShareFlagIcon kind={spot.flag.kind === 'secret' ? 'secret' : 'warning'} />}
-            title={botShareFlagLabel(spot.flag.kind)}
-            detail={botShareFlagWhere(spot)}
+            title={botShareFlagLabel(spot.flag.kind, t)}
+            detail={botShareFlagWhere(spot, t)}
             onOpen={page ? () => ctx.open(page) : undefined}
           />
         )
@@ -278,9 +254,9 @@ export function BotShareReviewList({
                     kind={spot.flag.kind === 'secret' ? 'secret' : 'warning'}
                   >
                     {spot.flag.line === null
-                      ? botShareFlagLabel(spot.flag.kind)
+                      ? botShareFlagLabel(spot.flag.kind, t)
                       : t('bots.share.review.flagLine', '{{flag}}, line {{line}}', {
-                          flag: botShareFlagLabel(spot.flag.kind),
+                          flag: botShareFlagLabel(spot.flag.kind, t),
                           line: spot.flag.line
                         })}
                   </BotShareFlagNote>

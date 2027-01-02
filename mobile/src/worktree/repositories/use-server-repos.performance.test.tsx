@@ -2,7 +2,7 @@
 // triggering extra re-renders even on refused/failed reads and for callers like Tasks that discard settlement.
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createFakeRpcClient,
   flushBridge,

@@ -1,9 +1,10 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
-import { printOrchestrationResult } from '../agent-view'
+import { formatFieldPairs, printOrchestrationResult } from '../agent-view'
 import {
   getOptionalJsonFlag,
   getOptionalStringFlag,
+  getRequiredNonBlankStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
@@ -11,13 +12,14 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration gate-create': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.gateCreate', {
       task: getRequiredStringFlag(flags, 'task'),
-      question: getRequiredStringFlag(flags, 'question'),
+      question: getRequiredNonBlankStringFlag(flags, 'question'),
       options: getOptionalJsonFlag(flags, 'options'),
       from: await resolveCoordinatorTerminalHandle(flags, client)
     })
@@ -37,7 +39,7 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration gate-resolve': async ({ flags, client, json }) => {
     const result = await callOrchestrationMutation(client, flags, 'orchestration.gateResolve', {
       id: getRequiredStringFlag(flags, 'id'),
-      resolution: getRequiredStringFlag(flags, 'resolution'),
+      resolution: getRequiredNonBlankStringFlag(flags, 'resolution'),
       from: await resolveCoordinatorTerminalHandle(flags, client)
     })
     if (!flags.has('full')) {
@@ -83,7 +85,13 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
         return 'No gates found.'
       }
       return value.gates
-        .map((gate) => `${gate.id} task=${gate.task_id} [${gate.status}] "${gate.question}"`)
+        .map((gate) => {
+          const question = escapeTerminalControlCharacters(JSON.stringify(gate.question))
+          const row = `${gate.id} task=${gate.task_id} [${gate.status}] ${question}`
+          return gate.status === 'resolved' && gate.resolution?.trim()
+            ? `${row} ${formatFieldPairs({ resolution: gate.resolution })}`
+            : row
+        })
         .join('\n')
     })
   }

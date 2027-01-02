@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { errorMessage } from '#shared/errors/error-message'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import {
   getFileExplorerOperationRoute,
@@ -83,7 +84,7 @@ export function useQuickOpenWorkspaceSymbols({
           searchFiles: (options, signal) => searchRuntimeFiles(searchContext, options, signal),
           readFile: async (targetPath) => {
             const result = await readWorktreeFileContent(searchContext, targetPath)
-            return { content: result.content, isBinary: result.isBinary }
+            return { content: withoutByteOrderMark(result.content), isBinary: result.isBinary }
           }
         }
       )
@@ -183,13 +184,16 @@ export function openWorkspaceSymbolHit(
     if (lineRevealNeedsSourceView(hit.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
+    const { line, column, lineContent } = hit
+    const matchLength = Math.max(0, hit.endColumn - hit.column)
     state.setPendingEditorReveal({
       fileId,
       filePath: hit.filePath,
-      line: hit.line,
-      column: hit.column,
-      matchLength: Math.max(0, hit.endColumn - hit.column),
-      lfPosition: true
+      line,
+      column,
+      matchLength,
+      lfPosition: true,
+      diskMatch: { match: { line, column, matchLength, lineContent } }
     })
   }
   if (typeof opened === 'string') {

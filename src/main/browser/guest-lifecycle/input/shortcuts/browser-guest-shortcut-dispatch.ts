@@ -1,7 +1,6 @@
-import {
-  resolveWindowShortcutAction,
-  type WindowShortcutAction,
-  type WindowShortcutInput
+import type {
+  WindowShortcutAction,
+  WindowShortcutInput
 } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { hasModifier } from '../../../../../shared/keybindings/parser'
@@ -9,7 +8,10 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
-import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
+import {
+  claimChordForPlugin,
+  pluginBindsNonEditingChord
+} from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
@@ -37,9 +39,6 @@ export type GuestShortcutForwardContext = {
   isLocalRenderer?: (renderer: Electron.WebContents) => boolean
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
-  getKeybindings?: () => KeybindingOverrides | undefined
-  /** Read per key; absent = the floating chords stay with the page. */
-  getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
@@ -68,7 +67,6 @@ const ACTION_CHANNELS: Partial<Record<WindowShortcutAction['type'], string>> = {
   toggleWorktreePalette: 'ui:toggleWorktreePalette',
   toggleQuickOpen: 'ui:toggleQuickOpen',
   toggleQuickCommandsMenu: 'ui:toggleQuickCommandsMenu',
-  openNewWorkspace: 'ui:openNewWorkspace',
   openWorkspaceBoard: 'ui:openWorkspaceBoard',
   openTasks: 'ui:openTasks',
   toggleAgentDashboard: 'ui:toggleAgentDashboard',
@@ -96,6 +94,17 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
     pageChord() === null &&
     !textInputOwnsComposition(input) &&
     !shortcutProducesText(input, process.platform) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
+  )
+}
+
+/** A chord only a plugin binds replays too, unless the page may be typing, saving or picking an element with it. */
+function replaysPluginChord({ input, action, keybindings }: GuestKeyPress): boolean {
+  return (
+    action === null &&
+    !mayBeAltGraph(input) &&
+    pluginBindsNonEditingChord(input, keybindings) &&
+    !keybindingMatchesAction('editor.save', input, process.platform, keybindings) &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   )
 }
@@ -165,6 +174,10 @@ function sendOrcaAction(
     renderer.reloadIgnoringCache()
     return true
   }
+  if (action?.type === 'openNewWorkspace') {
+    renderer.send('ui:openNewWorkspace', action.startInChat)
+    return true
+  }
   if (action?.type === 'jumpToWorktreeIndex' || action?.type === 'jumpToTabIndex') {
     if (isFloatingGuest) {
       renderer.send('ui:selectFloatingIndex', { index: action.index })
@@ -192,13 +205,11 @@ export function forwardGuestShortcutInput(
   ctx: GuestShortcutForwardContext,
   event: Electron.Event,
   input: GuestShortcutInput,
-  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.(), {
-    floatingWorkspaceShortcutsActive: ctx.getFloatingWorkspaceShortcutsActive?.() === true
-  })
+  action: WindowShortcutAction | null,
+  keybindings: KeybindingOverrides | undefined
 ): boolean {
   const { browserTabId, resolveRenderer } = ctx
   const page = ctx.browserPage !== false
-  const keybindings = ctx.getKeybindings?.()
   const workspaceId = () => ctx.resolveWorkspaceId?.(browserTabId) || undefined
   // Why lazy: held keys with no Orca action never pay for the page-chord match.
   let matchedChord: BrowserPageChord | null | undefined
@@ -234,7 +245,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       ctx.isMobileEmulatorEnabled?.() ?? true
     ) ||
-    matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
+    matchesGuestReboundWorktreeChord(input, process.platform, keybindings) ||
+    replaysPluginChord(press)
 
   // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's own UI.
   if (
@@ -263,7 +275,11 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     // Why: Orca claims a held chord on every repeat but acts once, so repeats never reach the page.
-    const claimsRepeat = dictates || action?.type === 'toggleLeftSidebar' || replaysInRenderer()
+    const claimsRepeat =
+      dictates ||
+      action?.type === 'toggleLeftSidebar' ||
+      action?.type === 'openNewWorkspace' ||
+      replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()
     }

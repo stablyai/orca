@@ -10,7 +10,7 @@ import { readProfileStateSnapshot } from '../documents/profile-state-documents'
 import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
 import { ProfileStateWriteWorkerClient } from '../writer/profile-state-writer-worker-client'
 
-export type ProfileStateRuntimePreflightResult = {
+type ProfileStateRuntimePreflightResult = {
   sqliteVersion: string
   revision: number
 }

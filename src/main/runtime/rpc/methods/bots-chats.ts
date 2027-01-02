@@ -3,43 +3,61 @@
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { BotChatOpen, BotChats, BotChatsSeen } from '../../../../shared/rpc-contract/bots-params'
-import { BOT_CHAT_ID_PREFIX } from '../../../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../../../shared/bots/chats/bot-chat-row'
 import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
 import { botChatForOpen } from './bots/chats/chat-reach'
 import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
+import { chatsOfMembersTurn } from './bots/access/member-turn'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
-import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { BOT_CHATS_SHARE_METHOD } from './bots/chats/chat-share'
+import {
+  botShareScopeOf,
+  botShareSeesChat,
+  readsAllChats
+} from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
+import { isAgentRpcCaller, resolveRpcCallerIdentity } from '../callers/rpc-caller-identity'
+import { MEMBER_SCOPED } from '../callers/rpc-method-callers'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
   share: SHARE_BY_BOT,
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context
-    const { bot, caller } = namedOrCallerBot(params, context)
+    const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+    const scope = botShareScopeOf(context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
-    // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    // counts; a teammate's client asks from none.
+    const asking = scope
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
-    return {
-      bot: bot.name,
-      chats: await readBotChats(
-        runtime,
-        bot,
-        asking ?? null,
-        params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
-      )
-    }
+    const sees = scope
+      ? !readsAllChats(scope) && ((chat: BotChatRow) => botShareSeesChat(runtime, scope, chat.id))
+      : // What the bot runs itself; the owner's window sees them all, whoever wrote last.
+        context.pairedDeviceId === undefined &&
+        isAgentRpcCaller(resolveRpcCallerIdentity(context)) &&
+        (await chatsOfMembersTurn(
+          runtime,
+          caller,
+          callerBot?.id,
+          context.orchestrationCompatibilityEvidence
+        ))
+    const chats = await readBotChats(
+      runtime,
+      bot,
+      asking ?? null,
+      params.all ?? false,
+      params.excludeWorkers ? 'chats' : 'sessions'
+    )
+    return { bot: bot.name, chats: sees ? chats.filter(sees) : chats }
   }
 })
 
@@ -59,7 +77,9 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
   callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotChatsSeen,
   handler: (params, { runtime, callerScope }) => {
-    params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
+    params.sessionIds.forEach((sessionId) =>
+      runtime.parts.bots.markBotThreadSeen(sessionId, callerScope)
+    )
     return { ok: true as const }
   }
 })
@@ -78,7 +98,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     // A look-around run only reads; opening a tab changes the owner's workspace.
     const asking =
       caller ?? (context.pairedDeviceId === undefined ? params.callerSessionId : undefined)
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     const raw = params.chatId.trim()
@@ -112,5 +132,6 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_CLOSE_METHOD,
+  BOT_CHATS_SHARE_METHOD,
   BOT_CHATS_OPEN_METHOD
 ]

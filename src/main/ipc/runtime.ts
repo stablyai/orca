@@ -19,8 +19,9 @@ import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
   EAGER_RPC_METHODS
 } from '../runtime/rpc/methods/eager-rpc-method-registry'
-import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-sender-lifecycle'
+import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
 import { windowOfSender } from '../window/app-window-registry'
+import { isRegisteredAppWindowSender } from './renderer-requests/main-renderer-sender-trust'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
@@ -31,13 +32,14 @@ import {
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+import { registerEphemeralVmLifecycleHandlers } from './ephemeral-vm/ephemeral-vm-lifecycle-handlers'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   warmBundledMobileWebBundle()
   const terminalFitHandlers = createRuntimeTerminalFitHandlers(runtime.parts.views)
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const trackedSenderWindowIds = new Set<number>()
-  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime)
+  const desktopSenders = new DesktopRuntimeSenderLifecycle(runtime.parts.events.subscriptions)
   const replaceHandler = (channel: string, handler: Parameters<typeof ipcMain.handle>[1]): void => {
     ipcMain.removeHandler(channel)
     ipcMain.handle(channel, handler)
@@ -48,23 +50,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   ipcMain.removeHandler('runtime:subscribe')
   ipcMain.removeAllListeners('runtime:unsubscribe')
 
-  // The window's wake shares the runtime's single VM wake path with its sleep's suspend.
-  replaceHandler('ephemeralVm:resumeWorkspace', async (_event, args: { workspaceId: string }) => {
-    const { toWorkspaceLifecycleResult } =
-      await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(() =>
-      runtime.parts.workspaces.wakeWorkspaceVm(args.workspaceId)
-    )
-  })
-  // Suspend VM with nothing open; a workspace with open panels sleeps, which suspends it after.
-  replaceHandler('ephemeralVm:suspendWorkspace', async (_event, args: { workspaceId: string }) => {
-    const { toWorkspaceLifecycleResult } =
-      await import('../ephemeral-vm/workspace-lifecycle-result')
-    return toWorkspaceLifecycleResult(async () => {
-      await runtime.parts.workspaces.suspendWorkspaceVm(args.workspaceId)
-      return null
-    })
-  })
+  registerEphemeralVmLifecycleHandlers(runtime, { handle: replaceHandler })
 
   ipcMain.handle(
     'runtime:syncWindowGraph',
@@ -134,11 +120,11 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     warmBundledMobileWebBundle()
     // Match status.get's capped name wait; later reads pick up a lookup that is still running.
     await Promise.all([
-      runtime.machineNameReady(),
+      runtime.parts.host.machineNameReady(),
       warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
     await ensureBundledMobileWebBundleCheckedAsync()
-    return runtime.getStatus()
+    return runtime.parts.host.getStatus()
   })
 
   // Registry build walks every method; do it once, not per IPC call.
@@ -162,6 +148,9 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     ): Promise<RuntimeRpcResponse<unknown>> => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
+      }
+      if (!isRegisteredAppWindowSender(event.sender)) {
+        throw new Error('Runtime RPC call requires a registered Orca window')
       }
       const senderWindow = windowOfSender(event.sender)
       const attribution = senderWindow
@@ -208,6 +197,9 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
     ): { subscribed: boolean } => {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime subscription must originate from the current main frame')
+      }
+      if (!isRegisteredAppWindowSender(event.sender)) {
+        throw new Error('Runtime subscription requires a registered Orca window')
       }
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
       const connectionId = desktopSenders.connectionIdFor(event.sender)

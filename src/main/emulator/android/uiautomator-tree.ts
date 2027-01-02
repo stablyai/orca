@@ -2,7 +2,7 @@ import { EmulatorError } from '../emulator-errors'
 import { normalizeFrame, type NormalizedAxFrame } from '../serve-sim-ax-normalization'
 import type { DeviceScreenSize } from './android-input-mapping'
 
-export type AndroidAxBounds = { left: number; top: number; right: number; bottom: number }
+type AndroidAxBounds = { left: number; top: number; right: number; bottom: number }
 
 export type AndroidAxNode = {
   className?: string
@@ -22,7 +22,7 @@ export type AndroidAxNode = {
 type RawElement = { tag: string; attributes: Record<string, string>; children: RawElement[] }
 
 // Bounds may be negative for off-screen elements.
-export function parseAndroidBounds(value: string): AndroidAxBounds | null {
+function parseAndroidBounds(value: string): AndroidAxBounds | null {
   const match = value.trim().match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/)
   if (!match) {
     return null

@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import {
   getGitHubPRReviewerRows,
   type GitHubPRReviewerRow
@@ -117,6 +118,15 @@ function deriveDescriptionState(
 ): SidebarDetailState<SidebarDescriptionData> {
   if (!isGitHub) {
     return { status: 'loaded', data: { body: '' }, empty: true }
+  }
+  if (details?.bodyUnavailable) {
+    return {
+      status: 'error',
+      message: translate(
+        'auto.components.GitHubItemDialog.unableToLoadDetails',
+        'Unable to load details for this GitHub item.'
+      )
+    }
   }
   if (details) {
     return {

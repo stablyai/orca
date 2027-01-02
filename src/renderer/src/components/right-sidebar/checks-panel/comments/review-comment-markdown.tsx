@@ -37,11 +37,7 @@ import {
 import React from 'react'
 import type { Components } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import {
-  compactCommentMarkdownComponents,
-  documentCommentMarkdownComponents
-} from '@/components/comment-markdown/comment-markdown-element-renderers'
-import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
+import { compactCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import {
   isMermaidPre,
   renderMermaidFence
@@ -156,11 +152,4 @@ export const reviewCommentMarkdown: CommentMarkdownExtension = {
   remarkPlugins: [],
   sanitizeAttributes: {},
   components
-}
-
-const { picture, source, img } = components
-/** Only the picture and link rules, for the document renderer, which draws text, code and diagrams itself. */
-export const reviewCommentDocumentMarkdown: CommentMarkdownExtension = {
-  ...gitHubEmojiMarkdown,
-  components: { picture, source, img, a: documentCommentMarkdownComponents.a }
 }

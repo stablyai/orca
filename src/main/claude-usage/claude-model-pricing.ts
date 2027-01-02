@@ -31,29 +31,22 @@ const SONNET_4_LONG_CONTEXT = {
   cacheWrite1h: 12
 }
 
+function pricingEntry(
+  input: number,
+  output: number,
+  cacheRead: number,
+  cacheWrite: number,
+  cacheWrite1h: number,
+  fast?: number,
+  longContext?: ClaudeModelPricing['longContext']
+): ClaudeModelPricing {
+  return { input, output, cacheRead, cacheWrite, cacheWrite1h, longContext, fast }
+}
+
 // Mythos models are billed at their Fable counterparts' rates.
-const FABLE_5_2_PRICING: ClaudeModelPricing = {
-  input: 8,
-  output: 40,
-  cacheRead: 0.2,
-  cacheWrite: 10,
-  cacheWrite1h: 16,
-  fast: 2
-}
-const FABLE_5_1_PRICING: ClaudeModelPricing = {
-  input: 10,
-  output: 50,
-  cacheRead: 0.25,
-  cacheWrite: 12.5,
-  cacheWrite1h: 20
-}
-const FABLE_5_PRICING: ClaudeModelPricing = {
-  input: 10,
-  output: 50,
-  cacheRead: 1,
-  cacheWrite: 12.5,
-  cacheWrite1h: 20
-}
+const FABLE_5_2_PRICING: ClaudeModelPricing = pricingEntry(8, 40, 0.2, 10, 16, 2)
+const FABLE_5_1_PRICING: ClaudeModelPricing = pricingEntry(10, 50, 0.25, 12.5, 20)
+const FABLE_5_PRICING: ClaudeModelPricing = pricingEntry(10, 50, 1, 12.5, 20)
 
 // Unknown model versions stay unpriced until explicitly added.
 export const MODEL_PRICING: Record<string, ClaudeModelPricing> = {
@@ -63,111 +56,36 @@ export const MODEL_PRICING: Record<string, ClaudeModelPricing> = {
   'claude-mythos-5-1': FABLE_5_1_PRICING,
   'claude-fable-5': FABLE_5_PRICING,
   'claude-mythos-5': FABLE_5_PRICING,
-  'claude-opus-5-6': {
-    input: 4,
-    output: 20,
-    cacheRead: 0.2,
-    cacheWrite: 5,
-    cacheWrite1h: 8,
-    fast: 2
-  },
-  'claude-opus-5-5': {
-    input: 4,
-    output: 20,
-    cacheRead: 0.2,
-    cacheWrite: 5,
-    cacheWrite1h: 8,
-    fast: 2
-  },
-  'claude-opus-5': {
-    input: 5,
-    output: 25,
-    cacheRead: 0.5,
-    cacheWrite: 6.25,
-    cacheWrite1h: 10,
-    fast: 2
-  },
-  'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
-  'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5, cacheWrite1h: 4 },
+  'claude-opus-5-6': pricingEntry(4, 20, 0.2, 5, 8, 2),
+  'claude-opus-5-5': pricingEntry(4, 20, 0.2, 5, 8, 2),
+  'claude-opus-5': pricingEntry(5, 25, 0.5, 6.25, 10, 2),
+  'claude-sonnet-5-6': pricingEntry(2, 10, 0.1, 2.5, 4),
+  'claude-sonnet-5-5': pricingEntry(2, 10, 0.1, 2.5, 4),
   // Sonnet 5 has no long-context premium or scheduled increase from its $2/$10 rates.
-  'claude-sonnet-5': { input: 2, output: 10, cacheRead: 0.2, cacheWrite: 2.5, cacheWrite1h: 4 },
-  'claude-opus-4-8': {
-    input: 5,
-    output: 25,
-    cacheRead: 0.5,
-    cacheWrite: 6.25,
-    cacheWrite1h: 10,
-    fast: 2
-  },
-  'claude-opus-4-7': {
-    input: 5,
-    output: 25,
-    cacheRead: 0.5,
-    cacheWrite: 6.25,
-    cacheWrite1h: 10,
-    fast: 6
-  },
-  'claude-opus-4-6': {
-    input: 5,
-    output: 25,
-    cacheRead: 0.5,
-    cacheWrite: 6.25,
-    cacheWrite1h: 10,
-    fast: 6
-  },
-  'claude-opus-4-5': { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25, cacheWrite1h: 10 },
-  'claude-opus-4-1': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWrite1h: 30 },
-  'claude-opus-4': { input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75, cacheWrite1h: 30 },
+  'claude-sonnet-5': pricingEntry(2, 10, 0.2, 2.5, 4),
+  'claude-opus-4-8': pricingEntry(5, 25, 0.5, 6.25, 10, 2),
+  'claude-opus-4-7': pricingEntry(5, 25, 0.5, 6.25, 10, 6),
+  'claude-opus-4-6': pricingEntry(5, 25, 0.5, 6.25, 10, 6),
+  'claude-opus-4-5': pricingEntry(5, 25, 0.5, 6.25, 10),
+  'claude-opus-4-1': pricingEntry(15, 75, 1.5, 18.75, 30),
+  'claude-opus-4': pricingEntry(15, 75, 1.5, 18.75, 30),
   // Sonnet 4.6 keeps standard rates across its full 1M context window.
-  'claude-sonnet-4-6': {
-    input: 3,
-    output: 15,
-    cacheRead: 0.3,
-    cacheWrite: 3.75,
-    cacheWrite1h: 6
-  },
-  'claude-sonnet-4-5': {
-    input: 3,
-    output: 15,
-    cacheRead: 0.3,
-    cacheWrite: 3.75,
-    cacheWrite1h: 6,
-    longContext: SONNET_4_LONG_CONTEXT
-  },
-  'claude-sonnet-4': {
-    input: 3,
-    output: 15,
-    cacheRead: 0.3,
-    cacheWrite: 3.75,
-    cacheWrite1h: 6,
-    longContext: SONNET_4_LONG_CONTEXT
-  },
-  'claude-sonnet-3-7': { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75, cacheWrite1h: 6 },
-  'claude-sonnet-3-5': { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75, cacheWrite1h: 6 },
-  'claude-haiku-5-5': {
-    input: 0.1,
-    output: 0.5,
-    cacheRead: 0.01,
-    cacheWrite: 0.125,
-    cacheWrite1h: 0.2,
-    longContext: {
-      thresholdTokens: 100_000,
-      input: 0.5,
-      output: 2.5,
-      cacheRead: 0.05,
-      cacheWrite: 0.625,
-      cacheWrite1h: 1
-    }
-  },
-  'claude-haiku-4-5': { input: 1, output: 5, cacheRead: 0.1, cacheWrite: 1.25, cacheWrite1h: 2 },
-  'claude-haiku-3-5': { input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1, cacheWrite1h: 1.6 },
-  'claude-haiku-3': {
-    input: 0.25,
-    output: 1.25,
-    cacheRead: 0.03,
-    cacheWrite: 0.3,
-    cacheWrite1h: 0.5
-  }
+  'claude-sonnet-4-6': pricingEntry(3, 15, 0.3, 3.75, 6),
+  'claude-sonnet-4-5': pricingEntry(3, 15, 0.3, 3.75, 6, undefined, SONNET_4_LONG_CONTEXT),
+  'claude-sonnet-4': pricingEntry(3, 15, 0.3, 3.75, 6, undefined, SONNET_4_LONG_CONTEXT),
+  'claude-sonnet-3-7': pricingEntry(3, 15, 0.3, 3.75, 6),
+  'claude-sonnet-3-5': pricingEntry(3, 15, 0.3, 3.75, 6),
+  'claude-haiku-5-5': pricingEntry(0.1, 0.5, 0.01, 0.125, 0.2, undefined, {
+    thresholdTokens: 100_000,
+    input: 0.5,
+    output: 2.5,
+    cacheRead: 0.05,
+    cacheWrite: 0.625,
+    cacheWrite1h: 1
+  }),
+  'claude-haiku-4-5': pricingEntry(1, 5, 0.1, 1.25, 2),
+  'claude-haiku-3-5': pricingEntry(0.8, 4, 0.08, 1, 1.6),
+  'claude-haiku-3': pricingEntry(0.25, 1.25, 0.03, 0.3, 0.5)
 }
 
 // These opaque IDs have no parsable model version.
@@ -176,15 +94,12 @@ const MODEL_ALIASES: Record<string, string> = {
   model_placeholder_m35: 'claude-sonnet-4-6'
 }
 
-const MODEL_FAMILIES = 'fable|mythos|opus|sonnet|haiku'
 // Exclude date stamps and context suffixes such as -1m from minor-version matches.
-const FAMILY_FIRST_ID = new RegExp(
-  `(?:^|[^a-z])(?<family>${MODEL_FAMILIES})-(?<major>\\d{1,2})(?:-(?<minor>\\d{1,2})(?![0-9a-z]))?(?![0-9])`
-)
+const FAMILY_FIRST_ID =
+  /(?:^|[^a-z])(?<family>fable|mythos|opus|sonnet|haiku)-(?<major>\d{1,2})(?:-(?<minor>\d{1,2})(?![0-9a-z]))?(?![0-9])/
 // Retain legacy version-first IDs from historical logs, such as claude-3-5-sonnet-20241022.
-const VERSION_FIRST_ID = new RegExp(
-  `(?:^|[^0-9a-z])(?<major>\\d{1,2})(?:-(?<minor>\\d{1,2}))?-(?<family>${MODEL_FAMILIES})(?![a-z])`
-)
+const VERSION_FIRST_ID =
+  /(?:^|[^0-9a-z])(?<major>\d{1,2})(?:-(?<minor>\d{1,2}))?-(?<family>fable|mythos|opus|sonnet|haiku)(?![a-z])/
 
 function parseModelKey(normalized: string): string | null {
   const groups = (FAMILY_FIRST_ID.exec(normalized) ?? VERSION_FIRST_ID.exec(normalized))?.groups
@@ -205,13 +120,25 @@ export function withoutFastLabel(model: string): string {
   return model.endsWith(FAST_LABEL) ? model.slice(0, -FAST_LABEL.length) : model
 }
 
+const MAX_NORMALIZED_MODEL_CACHE = 512
+const normalizedModelCache = new Map<string, string | null>()
+
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model) {
     return null
   }
+  const cached = normalizedModelCache.get(model)
+  if (cached !== undefined) {
+    return cached
+  }
   const lower = withoutFastLabel(model).toLowerCase().trim()
   const key = MODEL_ALIASES[lower] ?? parseModelKey(lower.replace(/\./g, '-'))
-  return key !== null && Object.hasOwn(MODEL_PRICING, key) ? key : null
+  const normalized = key !== null && Object.hasOwn(MODEL_PRICING, key) ? key : null
+  if (normalizedModelCache.size >= MAX_NORMALIZED_MODEL_CACHE) {
+    normalizedModelCache.clear()
+  }
+  normalizedModelCache.set(model, normalized)
+  return normalized
 }
 
 /** Fast turns get their own model label because they cost more than standard ones. */

@@ -6,7 +6,7 @@ import {
 import { parseLinuxProcStatStartTime } from '#shared/process-observation/tables/process-table-snapshot-reader'
 
 /** Cheap-tier job-control columns omit command/tty by design. */
-export type PaneFingerprintRow = {
+type PaneFingerprintRow = {
   pid: number
   ppid: number
   pgid?: number
@@ -15,7 +15,7 @@ export type PaneFingerprintRow = {
   startTime?: string
 }
 
-export type PaneFingerprintDeps = {
+type PaneFingerprintDeps = {
   platform?: NodeJS.Platform
   /** Linux: `/proc/<pid>/stat` field 22, read for the pane subtree only. */
   readLinuxStartTime?: (pid: number) => Promise<string | null>
