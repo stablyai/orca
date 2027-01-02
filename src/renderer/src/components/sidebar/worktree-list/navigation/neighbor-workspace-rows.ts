@@ -13,7 +13,7 @@ import {
   type WorkspaceItemRow
 } from '../listing/renderable-rows'
 
-export type NeighborWorkspaceRow = { worktree: Worktree; hostId: ExecutionHostId }
+type NeighborWorkspaceRow = { worktree: Worktree; hostId: ExecutionHostId }
 
 function toNeighbor(row: WorkspaceItemRow): NeighborWorkspaceRow {
   const worktree =
