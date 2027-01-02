@@ -9,6 +9,7 @@ import { forgetMovedTelegramBots, keepTelegramBots, telegramBotsToMove } from '.
 import { defaultTelegramCredentialStorePath } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { commitTelegramLink } from './telegram-link-record'
+import { emptyTelegramBotState } from './telegram-state-codec'
 
 const TOKEN = ['777001', `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
 const ID = '777001'
@@ -144,12 +145,36 @@ it('takes no Telegram bot that another bot connects to meanwhile, and leaves no 
   const second = { ...CREDENTIAL, telegramBotId: '777002', botToken: TOKEN.replace(ID, '777002') }
   const both = [{ credential: CREDENTIAL }, { credential: second }]
   const owner = async () => (await next.host.credentialStore.getBot('777002'))?.botId
-  const attach = next.host.attachBot.bind(next.host)
-  const spy = vi.spyOn(next.host, 'attachBot')
-  spy.mockImplementationOnce(attach).mockRejectedValueOnce(new Error('disk full'))
-  await expect(keepTelegramBots(next.host, next.update, next.bot(), both)).rejects.toThrow('disk')
-  expect(next.bot().telegramBots ?? []).toEqual([])
-  expect(await next.host.credentialStore.listBots()).toEqual([])
+  // From an earlier stay: nothing listens to it, and it has a place and a person of its own.
+  const older = { ...CREDENTIAL, ownerUserId: '4', installationId: 'earlier' }
+  const place = (updateOffset: number) =>
+    JSON.stringify({ version: 1, bots: { [ID]: { ...emptyTelegramBotState(), updateOffset } } })
+  await next.host.credentialStore.saveBot(older)
+  await next.host.stateStore.restoreBot(ID, place(5))
+  const { credentialStore, poller, stateStore } = next.host
+  const now = () => [
+    stateStore.getOffset(ID),
+    poller.getState(ID),
+    next.host.getCredential(ID),
+    next.bot().telegramBots ?? []
+  ]
+  const coming = [{ credential: CREDENTIAL, state: place(9) }, both[1]!]
+  const save = credentialStore.saveBot.bind(credentialStore)
+  const saving = vi.spyOn(credentialStore, 'saveBot')
+  saving.mockImplementationOnce(save).mockRejectedValueOnce(new Error('disk full'))
+  await expect(keepTelegramBots(next.host, next.update, next.bot(), coming)).rejects.toThrow('disk')
+  expect(now()).toEqual([5, 'disconnected', null, []])
+  expect(await credentialStore.listBots()).toEqual([older])
+  const broken = () => Promise.reject(new Error('disk full'))
+  await expect(keepTelegramBots(next.host, broken, next.bot(), coming)).rejects.toThrow('disk')
+  expect(now()).toEqual([5, 'disconnected', null, []])
+  await next.host.attachBot(older)
+  await expect(keepTelegramBots(next.host, broken, next.bot(), coming)).rejects.toThrow('disk')
+  expect(next.host.getCredential(ID)).toMatchObject({ ownerUserId: '4' })
+  expect([stateStore.getOffset(ID), poller.getState(ID)]).toEqual([
+    5,
+    expect.not.stringMatching('disconnected')
+  ])
 
   const theirs = { ...second, botId: 'bot-robin' }
   const taking = commitTelegramLink(next.host, async () => {}, theirs, undefined)

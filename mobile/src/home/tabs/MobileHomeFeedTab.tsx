@@ -275,8 +275,16 @@ function useFeedMotion(active: boolean): boolean {
       setAnimate(false)
       return undefined
     }
-    const frame = requestAnimationFrame(() => setAnimate(true))
-    return () => cancelAnimationFrame(frame)
+    let second: number | null = null
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setAnimate(true))
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      if (second !== null) {
+        cancelAnimationFrame(second)
+      }
+    }
   }, [active])
   return active && animate
 }
@@ -314,7 +322,10 @@ function FeedSection({
         reserve !== undefined && { minHeight: Math.max(reserve, held ?? 0) }
       ]}
       onLayout={(event) => {
-        const { height } = event.nativeEvent.layout
+        const { width, height } = event.nativeEvent.layout
+        if (width === 0) {
+          return
+        }
         if (hold && held === null) {
           setHeld(height)
         }

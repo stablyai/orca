@@ -39,6 +39,7 @@ export function AutomationEditorSheet(props: {
     connected: boolean
     busy: boolean
     loaded: boolean
+    rows: readonly MobileAutomationRow[]
     capabilities: readonly string[]
     error: string | null
   }
@@ -57,6 +58,8 @@ export function AutomationEditorSheet(props: {
   const t = useMobileTranslation()
   const { present, host: sheets } = useAutomationSheet()
   const { request, catalog } = props
+  const id = request?.row?.automation.id
+  const listed = catalog.rows.find((row) => row.automation.id === id)?.automation
   return (
     <BottomDrawerModalHost>
       {request?.row?.automation.bot ? (
@@ -64,6 +67,7 @@ export function AutomationEditorSheet(props: {
           key={request.key}
           visible={props.open}
           row={request.row}
+          changedAt={listed?.updatedAt}
           client={props.client}
           hostId={props.hostId}
           executionHost={props.executionHost}
@@ -80,6 +84,7 @@ export function AutomationEditorSheet(props: {
           visible={props.open}
           client={props.client}
           row={request.row}
+          listed={listed}
           held={props.held}
           section={request.section}
           initialDraft={request.initialDraft}

@@ -153,10 +153,14 @@ export function botMoveStayedText(
       )
     case 'unreadable':
       return known(
-        t('bots.move.stopped.unreadable', '{{name}} couldn’t move: Orca can’t read its {{file}}.', {
-          name,
-          file: detail ?? ''
-        })
+        t(
+          'bots.move.stopped.unreadable',
+          '{{name}} couldn’t move. Orca can’t read the file {{file}}.',
+          {
+            name,
+            file: detail ?? ''
+          }
+        )
       )
     case 'size':
       return known(

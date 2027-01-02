@@ -37392,6 +37392,7 @@
         "account": "Não foi possível mover {{name}}: {{from}} e {{to}} estão conectados a contas diferentes do Orca.",
         "signedOut": "Não foi possível mover {{name}}: {{computer}} não está conectado ao Orca. Entre por lá e tente novamente.",
         "absent": "Não foi possível mover {{name}}: o arquivo {{file}} dele está ausente.",
+        "unreadable": "Não foi possível mover {{name}}. O Orca não consegue ler o arquivo {{file}}.",
         "size": "Não foi possível mover {{name}}: a pasta dele tem mais de 200 MB.",
         "update": "Não foi possível mover {{name}}: atualize o Orca em {{computer}} primeiro.",
         "offline": "Não foi possível mover {{name}}: {{computer}} não respondeu.",
