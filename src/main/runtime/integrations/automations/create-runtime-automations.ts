@@ -22,6 +22,8 @@ export function createRuntimeAutomations(deps: AutomationDeps): {
     store,
     notifyAutomationsChanged: (payload) =>
       deps.events.workspaceChanges.notifyAutomationsChanged(payload),
+    automationChanged: (...change) =>
+      deps.host.service.parts.bots.workReports.automationChanged(...change),
     servesWithoutWindow: () => deps.window.graphAuthority.servesHeadless
   })
   return { automationController, automations }

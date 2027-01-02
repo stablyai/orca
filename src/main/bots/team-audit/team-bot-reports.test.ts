@@ -18,6 +18,13 @@ import {
 } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { makeBot } from '../chats/bot-finished-chat-close.test-fixture'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
+import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord, type BotSoulAuthor } from '../soul-memory/bot-soul-record'
+import type { StoredWish } from '../wishes/bot-wish-store'
+import { localBotHomeFilesystem } from '../workspaces/bot-home'
+import { BotWorkReports } from './bot-work-reports'
 import { teamBotEvent } from './team-bot-changes'
 import { TeamBotReports } from './team-bot-reports'
 
@@ -329,6 +336,89 @@ describe('what a team’s audit log is told of its bots', () => {
       { action: 'app_connected', app: 'linear' },
       { action: 'settings_changed', settings: ['who_can_ask'] },
       { action: 'app_removed', actor: OWNER, app: 'slack' }
+    ])
+  })
+
+  it('names who had a bot change its soul or memory only where that is one person, and no words', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on()))
+    await host.lines()
+    const lea = { source: 'slack', workspaceId: 'T1', role: 'member' } as const
+    const cleoAsks = { ...lea, kind: 'person', userId: 'U1', viaAccount: 'usr_cleo' } as const
+    const guest = { ...lea, kind: 'person', userId: 'U2' } as const
+    let turn: { turnItemId: string; wrote: BotRequestAsker[] } = { turnItemId: 't1', wrote: [] }
+    const soul = new BotSoulRecord({ replaceText: async () => true })
+    const memory = createBotMemoryRecord(localBotHomeFilesystem)
+    const work = new BotWorkReports(async () => turn, {
+      list: () => [],
+      shareRoles: host.roles,
+      soul,
+      memory
+    })
+    const chat = { kind: 'chat', sessionId: 's1', turnItemId: 't1' } as const
+    soul.found('bot-1', 'Be kind.\nPayroll is secret.\n', { kind: 'outside' })
+    const edit = async (text: string, by: BotSoulAuthor) => {
+      soul.found('bot-1', text, by)
+      await host.reports.settled()
+      return host.lines()
+    }
+    const soulLine = (added: number, removed: number) => ({
+      action: 'soul_changed',
+      added,
+      removed
+    })
+
+    turn.wrote = [cleoAsks]
+    expect(await edit('Be kind.\nBe short.\nAsk.\n', chat)).toEqual([
+      { ...soulLine(2, 1), byBot: true, person: 'usr_cleo' }
+    ])
+    turn.wrote = [cleoAsks, { kind: 'owner' }]
+    expect(await edit('Be kind.\n', chat)).toEqual([{ ...soulLine(0, 2), byBot: true }])
+    turn.wrote = [cleoAsks, guest]
+    expect(await edit('Ask.\n', chat)).toEqual([{ ...soulLine(1, 1), byBot: true }])
+    // Somebody else's turn has started since.
+    turn = { turnItemId: 't2', wrote: [cleoAsks] }
+    expect(await edit('Wait.\n', chat)).toEqual([{ ...soulLine(1, 1), byBot: true }])
+    expect(await edit('Go.\n', { kind: 'outside' })).toEqual([soulLine(1, 1)])
+    expect(await as('usr_admin', () => edit('Stop.\n', { kind: 'editor' }))).toEqual([
+      { ...soulLine(1, 1), actor: 'usr_admin' }
+    ])
+    expect(await edit('Go.\n', { kind: 'editor' })).toEqual([{ ...soulLine(1, 1), actor: OWNER }])
+
+    const fact = { added: [{ line: '- Payroll is on Friday', after: null }], removed: [] }
+    const learnt = async (by: BotMemoryAuthor, item?: string) => {
+      memory.noted('bot-1', by, fact, item)
+      await host.reports.settled()
+      return host.lines()
+    }
+    const memoryLine = { action: 'memory_changed', added: 1, removed: 0 }
+    const inChat = { kind: 'chat', sessionId: 's1', source: 'Cleo' } as const
+    expect(await learnt(inChat, 't2')).toEqual([{ ...memoryLine, byBot: true, person: 'usr_cleo' }])
+    expect(await learnt(inChat)).toEqual([{ ...memoryLine, byBot: true }])
+    expect(await learnt({ ...inChat, sessionId: '' })).toEqual([memoryLine])
+    expect(await learnt({ kind: 'kept', sessionId: 's1' })).toEqual([])
+
+    const wish: StoredWish = {
+      id: 'w1',
+      botId: 'bot-1',
+      chatId: 's1',
+      file: 'memory',
+      edits: [],
+      title: 'Payroll',
+      why: 'Payroll moved',
+      date: '2027-01-02',
+      createdAt: 1,
+      askedBy: 'Cleo',
+      people: [{ ...cleoAsks, asked: true }, guest],
+      decided: { how: 'yes', by: null, at: 2, text: { before: 'a\n', after: 'a\nb\n' } }
+    }
+    as('usr_admin', () => work.wishDecided(wish, true))
+    as('usr_admin', () => work.wishDecided(wish, false))
+    await host.reports.settled()
+    const approved = { action: 'request_approved', file: 'memory', person: 'usr_cleo' }
+    expect(await host.lines()).toEqual([
+      { ...approved, actor: 'usr_admin', added: 1, removed: 0 },
+      { ...approved, added: 1, removed: 0 }
     ])
   })
 

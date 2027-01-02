@@ -45,6 +45,8 @@ export class BotWishes {
       memory: Pick<BotMemoryRecord, 'change'>
       soul: Pick<BotSoulRecord, 'replace'>
       changed: (botId: string) => void
+      /** One was approved or declined; `inItsCall`: by whoever's call this is. */
+      decided: (wish: StoredWish, inItsCall: boolean) => void
       onTeam: (botId: string) => boolean
       /** Null while this computer is signed out of Orca. */
       ownerName: () => string | null
@@ -186,16 +188,16 @@ export class BotWishes {
       }
       const at = Date.now()
       if (!yes || !text) {
-        await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
+        await this.putDecided({ ...wish, decided: { how: yes ? 'there' : 'no', by, at } })
         return
       }
       const saving = { by, name: by ?? this.deps.ownerName(), at, text }
       await this.put({ ...wish, saving })
       if (await this.saveText(wish, saving)) {
-        await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
+        await this.putDecided({ ...wish, decided: { how: 'yes', ...saving } })
         return
       }
-      await this.settle()
+      await this.settle(id)
       const now = this.find(botId, id)
       if (!now.decided) {
         throw now.saving ? notKnownYet() : changedSince()
@@ -256,7 +258,7 @@ export class BotWishes {
   /** What Orca noted right before it stopped, or before a write failed: the file alone says whether it
    *  was saved. Anything but the exact text puts the question back to a person; a file that can't be
    *  read says nothing yet. */
-  private async settle(): Promise<void> {
+  private async settle(answered?: string): Promise<void> {
     for (const { saving, ...wish } of this.deps.store.all()) {
       const bot = saving && this.botOf(wish.botId)
       if (!saving || !bot) {
@@ -265,11 +267,9 @@ export class BotWishes {
       const path = fileOf(bot, wish)
       const today = await this.deps.fs.readText(path)
       if (today !== null || (await this.deps.fs.fileMissing(path))) {
-        await this.put(
-          today === saving.text.after
-            ? { ...wish, decided: { how: 'yes', ...saving }, owed: true }
-            : wish
-        )
+        await (today === saving.text.after
+          ? this.putDecided({ ...wish, decided: { how: 'yes', ...saving } }, wish.id === answered)
+          : this.put(wish))
       }
     }
   }
@@ -398,6 +398,11 @@ export class BotWishes {
 
   private botOf(botId: string): Bot | undefined {
     return this.deps.bots().find((entry) => entry.id === botId)
+  }
+
+  private async putDecided(wish: StoredWish, inItsCall = true): Promise<void> {
+    await this.put({ ...wish, owed: true })
+    this.deps.decided(wish, inItsCall)
   }
 
   private async put(wish: StoredWish): Promise<void> {

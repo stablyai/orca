@@ -4,13 +4,14 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotController } from '../core/bot-controller'
 import { hostOwnerName } from '../team-share/bot-share-scoped-view'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { BotWishStore } from './bot-wish-store'
+import { BotWishStore, type StoredWish } from './bot-wish-store'
 import { BotWishes } from './bot-wishes'
 
 export function runtimeBotWishes(
   runtime: OrcaRuntimeService,
   records: BotController,
-  changed: (botId: string) => void
+  changed: (botId: string) => void,
+  decided: (wish: StoredWish, inItsCall: boolean) => void
 ): BotWishes {
   return new BotWishes({
     store: new BotWishStore(() => join(getProfileUserDataPath(), 'bot-wishes.json')),
@@ -19,6 +20,7 @@ export function runtimeBotWishes(
     memory: records.memory,
     soul: records.soul,
     changed,
+    decided,
     onTeam: (botId) => records.shareRoles.hasMembers(botId),
     ownerName: hostOwnerName,
     reaches: async (wish, bot) => {

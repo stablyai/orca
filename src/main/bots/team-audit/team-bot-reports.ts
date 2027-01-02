@@ -149,9 +149,9 @@ export class TeamBotReports {
   }
 
   /** Adds them once what they tell of is saved; never if that fails. */
-  addOnce(saved: Promise<void>, lines: readonly TeamBotLine[]): void {
+  addOnce(saved: Promise<readonly TeamBotLine[]>): void {
     const adding = saved
-      .then(() => this.add(lines))
+      .then((lines) => this.add(lines))
       .catch((error: unknown) => {
         console.warn('[bots] a change the team’s audit log is not told of was not saved', error)
       })

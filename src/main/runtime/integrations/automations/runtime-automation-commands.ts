@@ -38,6 +38,8 @@ type RuntimeAutomationCommandsHost = {
   controller: RuntimeAutomationController
   store: Pick<RuntimeStore, 'automationChangeSelector'> | null
   notifyAutomationsChanged(payload: AutomationsChangedPayload): void
+  /** One was made, changed or deleted by itself, never many at once or a wait that ended. */
+  automationChanged(before: Automation | null, after: Automation | null): void
   /** A serve or orcad host (runtime-host-part.ts), whose signed-out copy names it. */
   servesWithoutWindow(): boolean
 }
@@ -158,6 +160,7 @@ export class RuntimeAutomationCommands {
       )
       const selector = this.changeSelector(automation.id)
       this.publishDefinitionChange(selector, selector)
+      this.host.automationChanged(null, automation)
       return automation
     })
   }
@@ -169,8 +172,10 @@ export class RuntimeAutomationCommands {
   ): Promise<Automation> {
     return this.withProbePriority(() => {
       const source = this.changeSelector(id)
+      const before = this.list().find((entry) => entry.id === id) ?? null
       return this.host.controller.update(id, updates, options).then((automation) => {
         this.publishDefinitionChange(source, this.changeSelector(automation.id))
+        this.host.automationChanged(before, automation)
         return automation
       })
     })
@@ -210,7 +215,12 @@ export class RuntimeAutomationCommands {
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
-    return this.removeWith(id, () => this.host.controller.delete(id, expectedOwner))
+    return this.removeWith(id, async () => {
+      const before = this.list().find((entry) => entry.id === id) ?? null
+      const result = await this.host.controller.delete(id, expectedOwner)
+      this.host.automationChanged(before, null)
+      return result
+    })
   }
 
   /** Removes a wait that ended on its own: a Run now of it still queued in its chat goes as before. */

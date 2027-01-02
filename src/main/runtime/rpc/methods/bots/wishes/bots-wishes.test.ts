@@ -126,6 +126,7 @@ function opened(more: Partial<ConstructorParameters<typeof BotWishes>[0]> = {}):
     memory,
     soul: new BotSoulRecord(localBotHomeFilesystem),
     changed: () => {},
+    decided: () => {},
     onTeam: (botId) => shareRoles.hasMembers(botId),
     ownerName: () => 'Maya Lind',
     reaches: async () => reach.kind === 'reachable',

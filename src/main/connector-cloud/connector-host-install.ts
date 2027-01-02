@@ -29,6 +29,7 @@ import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/comp
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { outsideActiveRpcCall } from '../runtime/rpc/callers/active-call'
 import type { Store } from '../persistence/loading-store/store'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
@@ -116,10 +117,12 @@ export function installConnectorHost({
       list: () => store.listAutomations(),
       runs: (automationId) => store.listAutomationRuns(automationId),
       setTriggers: (id, on) => {
-        runtime.parts.commands.automations.update(id, { on }).catch(warnDropped)
+        outsideActiveRpcCall(() =>
+          runtime.parts.commands.automations.update(id, { on }).catch(warnDropped)
+        )
       },
       remove: (id) => {
-        runtime.parts.commands.automations.delete(id).catch(warnDropped)
+        outsideActiveRpcCall(() => runtime.parts.commands.automations.delete(id).catch(warnDropped))
       }
     },
     botFolder,

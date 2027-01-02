@@ -27,7 +27,8 @@ import {
   shareListChanges,
   teamBotEvent,
   teamSwitchChanges,
-  type TeamBotCaller
+  type TeamBotCaller,
+  type TeamBotChange
 } from '../team-audit/team-bot-changes'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import { nameForBot } from './name-for-bot'
@@ -330,8 +331,9 @@ export class BotShareRoles {
     }
   }
 
-  private caller(): TeamBotCaller {
-    const by = getActiveRpcActor()
+  /** `atTheWindow`: what comes without a call is from Orca's own window on this computer. */
+  private caller(atTheWindow = false): TeamBotCaller {
+    const by = getActiveRpcActor() ?? (atTheWindow ? { kind: 'owner' as const } : undefined)
     if (by?.kind === 'agent') {
       return { byAgent: true }
     }
@@ -351,8 +353,25 @@ export class BotShareRoles {
         changes.map((change) => ({ team, change }))
       )
       if (lines.length > 0) {
-        this.deps.reports?.addOnce(save(), lines)
+        this.deps.reports?.addOnce(save().then(() => lines))
       }
+    }
+  }
+
+  /** Anything else done to a bot. `change` is called at once, and only for a team's bot. */
+  reportWork(
+    botId: string,
+    change: (team: BotTeam, caller: TeamBotCaller) => TeamBotChange | Promise<TeamBotChange>,
+    atTheWindow = false
+  ): void {
+    const team = this.deps.reports?.isOn() ? this.teamOf(botId) : undefined
+    const bot = this.deps.bots().find(({ id }) => id === botId)
+    if (team && bot) {
+      const named = { id: botId, name: bot.name ?? '' }
+      const made = Promise.resolve(change(team, this.caller(atTheWindow)))
+      this.deps.reports?.addOnce(
+        made.then((one) => this.linesOf(botId, named, [{ team, change: one }]))
+      )
     }
   }
 

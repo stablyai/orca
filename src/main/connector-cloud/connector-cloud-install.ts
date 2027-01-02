@@ -110,7 +110,9 @@ export function createConnectorCloud({
     {
       list: () => store.listAutomations(),
       update: (id, patch, unchangedSince) =>
-        runtime.parts.commands.automations.update(id, patch, { unchangedSince })
+        outsideActiveRpcCall(() =>
+          runtime.parts.commands.automations.update(id, patch, { unchangedSince })
+        )
     },
     () => runtime.parts.bots.getConnectorCloud()?.refResolver() ?? null
   )

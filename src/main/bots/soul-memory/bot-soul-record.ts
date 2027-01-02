@@ -9,8 +9,8 @@ export type BotSoulAuthor =
   | { kind: 'editor' }
   /** A request somebody said yes to. */
   | { kind: 'wish'; id: string }
-  /** The bot, in a turn of this chat. */
-  | { kind: 'chat'; sessionId: string }
+  /** The bot, in this turn of this chat. */
+  | { kind: 'chat'; sessionId: string; turnItemId?: string }
   /** Another program, or nobody Orca knows. */
   | { kind: 'outside' }
 
