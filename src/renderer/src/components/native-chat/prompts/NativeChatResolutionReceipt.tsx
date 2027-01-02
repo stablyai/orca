@@ -1,3 +1,4 @@
+import { cn } from '@/lib/class-names'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import { NativeChatImageAttachments } from '../media/images/NativeChatImageAttachments'
@@ -69,9 +70,17 @@ export function NativeChatResolutionReceipt({
       : body.question
   // Non-empty only once resolved, and then each question is listed with its answer.
   const answers = nativeChatReceiptAnswers(body, sayNativeChatApprovalTranslated)
+  const hasQuestionAnswer =
+    body.kind === 'question' &&
+    answers.some((answer) => answer.answer || answer.attachments?.length)
   return (
     <div
-      className="space-y-1 border-l border-border pl-3 text-xs text-chat-foreground-faint"
+      className={cn(
+        'space-y-1 text-xs text-chat-foreground-faint',
+        hasQuestionAnswer
+          ? 'border-s-2 border-status-warning bg-status-warning-background px-3 py-2'
+          : 'border-l border-border pl-3'
+      )}
       data-native-chat-receipt={body.kind}
     >
       {body.kind === 'question' ? (
@@ -92,21 +101,34 @@ export function NativeChatResolutionReceipt({
         return (
           <div key={answer.key}>
             {heading ? <NativeChatQuestionText content={heading} /> : null}
-            <p
-              hidden={answer.answer === '' && answer.attachments !== undefined}
-              className="line-clamp-3 whitespace-pre-wrap break-words"
-            >
-              {answer.answer === ''
-                ? t(
-                    'components.native-chat.receipt.emptyAnswer',
-                    NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
-                  )
-                : (answer.answer ??
-                  t(
-                    'components.native-chat.receipt.unavailable',
-                    NATIVE_CHAT_RECEIPT_COPY.unavailable
-                  ))}
-            </p>
+            {body.kind === 'question' && answer.answer ? (
+              <div className="flex flex-wrap items-baseline gap-x-2">
+                <span>
+                  {resolution.resolvedByDevice?.kind === 'current'
+                    ? t('components.native-chat.receipt.yourAnswer', 'Your answer')
+                    : t('components.native-chat.receipt.answer', 'Answer')}
+                </span>
+                <p className="line-clamp-3 min-w-0 whitespace-pre-wrap break-words text-sm font-medium text-chat-foreground">
+                  {answer.answer}
+                </p>
+              </div>
+            ) : (
+              <p
+                hidden={answer.answer === '' && answer.attachments !== undefined}
+                className="line-clamp-3 whitespace-pre-wrap break-words"
+              >
+                {answer.answer === ''
+                  ? t(
+                      'components.native-chat.receipt.emptyAnswer',
+                      NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
+                    )
+                  : (answer.answer ??
+                    t(
+                      'components.native-chat.receipt.unavailable',
+                      NATIVE_CHAT_RECEIPT_COPY.unavailable
+                    ))}
+              </p>
+            )}
             {answer.attachments ? (
               <>
                 <NativeChatImageAttachments
