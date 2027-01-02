@@ -4,6 +4,11 @@ import type { ExecFileException } from 'node:child_process'
 import { platform } from 'node:os'
 import { EmulatorError } from './emulator-errors'
 import { emulatorFailureText } from '#shared/emulator/emulator-failure-copy'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { execServeSimCommand, type ServeSimExecutable } from './serve-sim-execution'
 
 export type { SimulatorDevice }
@@ -101,6 +106,14 @@ function simulatorMatchRank(device: SimulatorDevice): number {
   return available + state
 }
 
+function matchesSimulatorName(name: string, searchWords: readonly string[]): boolean {
+  if (searchWords.length === 0) {
+    return true
+  }
+  const folded = foldSearchText(name)
+  return searchWords.every((word) => includesComposedSearchText(folded, word))
+}
+
 /** Pick the best simulator match, preferring available and booted devices over stale runtimes. */
 export function selectSimulatorDevice(
   devices: readonly SimulatorDevice[],
@@ -110,13 +123,15 @@ export function selectSimulatorDevice(
   if (byUdid) {
     return byUdid
   }
-  const needle = deviceOrName.toLowerCase()
+  const needle = foldSearchText(deviceOrName.trim())
   // An exact name wins so `iPhone 17` cannot resolve to an earlier `iPhone 17e`.
-  const exact = devices.filter((device) => device.name.toLowerCase() === needle)
+  const exact =
+    needle.length > 0 ? devices.filter((device) => foldSearchText(device.name) === needle) : []
+  const searchWords = toSearchWords(deviceOrName)
   const candidates =
     exact.length > 0
       ? exact
-      : devices.filter((device) => device.name.toLowerCase().includes(needle))
+      : devices.filter((device) => matchesSimulatorName(device.name, searchWords))
   let best: SimulatorDevice | undefined
   let bestRank = -1
   for (const candidate of candidates) {
@@ -153,7 +168,7 @@ export async function resolveSimulatorUdid(
     })
     if (raw && typeof raw === 'object') {
       const device = (raw as { device?: unknown }).device
-      if (typeof device === 'string' && device.toLowerCase().includes(deviceOrName.toLowerCase())) {
+      if (typeof device === 'string' && matchesSimulatorName(device, toSearchWords(deviceOrName))) {
         return device
       }
     }
