@@ -6,8 +6,8 @@ import { buildAutomationCronSchedule } from '#shared/automations/scheduling/auto
 import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotAutomationDraft } from './bot-automation-edit-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 
@@ -65,7 +65,7 @@ export function BotAutomationWhenRows(props: {
   disabled: boolean
 }) {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { draft } = props
   const descriptor = describeAutomationSchedule(draft.rrule)
   const preset: Preset | null =

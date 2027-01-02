@@ -11,8 +11,8 @@ import { tidyUpSupported } from '../../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
-import { intlLocaleFor } from '../../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -53,7 +53,7 @@ export function useBotScheduleSettings(
   }
 ): SettingsFeature {
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const { bot, reads, activity } = settings.routeBot
   const { banner, locked, page, setPage, back: backToSettings, save } = context
   // A page drilled into from Look around or Memory upkeep; its Back returns there.

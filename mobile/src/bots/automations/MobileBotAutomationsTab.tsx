@@ -16,6 +16,7 @@ import { stripLeadingWaitPrefix } from '#shared/automations/automation-wait-labe
 import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { useNow } from '../../hooks/use-now'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileDateTimeLocale } from '../../i18n/use-mobile-date-time-locale'
 import { botWaitTimeFormat } from '#shared/bots/sidebar/bot-row-line'
 import { MobileStateButton, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
@@ -65,6 +66,7 @@ function AutomationRow(props: {
   onSetEnabled: (next: boolean) => void
   onRunNow: () => void
   onDelete: (() => void) | null
+  dateTimeLocale: string
 }) {
   const colors = useMobileColors()
   const optionStyles = useThemedStyles(optionStylesSheet)
@@ -139,7 +141,7 @@ function AutomationRow(props: {
         emphasis="content"
         title={automation.name}
         subtitle={whenLine(
-          automationWhenText(automation, automation.enabled, t),
+          automationWhenText(automation, automation.enabled, t, props.dateTimeLocale),
           automation,
           props.bot,
           t
@@ -188,10 +190,10 @@ function WaitRow(props: {
   now: number
   disabled: boolean
   onCancel: () => void
+  dateTimeLocale: string
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation } = props.row
   const by = automation.once?.by
   return (
@@ -203,7 +205,10 @@ function WaitRow(props: {
         by === undefined
           ? t('bots.waits.noDeadline', 'No deadline')
           : t('bots.waits.until', 'Until {{time}}', {
-              time: new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, props.now)).format(by)
+              time: new Intl.DateTimeFormat(
+                props.dateTimeLocale,
+                botWaitTimeFormat(by, props.now, props.dateTimeLocale)
+              ).format(by)
             }),
         automation,
         props.bot,
@@ -243,6 +248,7 @@ export function MobileBotAutomationsTab(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const dateTimeLocale = useMobileDateTimeLocale()
   const { present } = props.actions
   const now = useNow(60_000)
   const { rows, waits, saving, setAutomationEnabled, runNow, remove } = useBotAutomations({
@@ -288,6 +294,7 @@ export function MobileBotAutomationsTab(props: {
                       })
                   : null
               }
+              dateTimeLocale={dateTimeLocale}
             />
           )),
           ...waits.map((row) => (
@@ -298,6 +305,7 @@ export function MobileBotAutomationsTab(props: {
               now={now}
               disabled={!props.online || saving.has(row.automation.id)}
               onCancel={() => void remove(row.automation.id)}
+              dateTimeLocale={dateTimeLocale}
             />
           )),
           ...(props.onNewAutomation

@@ -1,6 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileDateTimeLocale } from '../i18n/use-mobile-date-time-locale'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
@@ -60,7 +60,7 @@ export function AutomationRunDetails(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const intlLocale = useMobileDateTimeLocale()
   const outputFontScale = nativeChatFontScale(useNativeChatTextSettingsFollowingShell().size)
   // Read once, as the row that opened the page just did; a clock here would wake every minute for a label
   // that changes about once a day.

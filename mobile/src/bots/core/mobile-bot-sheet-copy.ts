@@ -10,6 +10,7 @@ import {
   subscribeRegisteredAgentMarks
 } from '../../agents/registered-agent-marks'
 import { formatAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { formatAutomationSchedule as formatLocalizedAutomationSchedule } from '../../automations/automation-schedule-label'
 import { botAutomationWhenParts } from '#shared/bots/automations/bot-automation-when'
 import { foldBotStatus, type BotRowStatus } from '#shared/bots/sidebar/bot-row-status'
 import { rollUpBotStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
@@ -130,14 +131,18 @@ export function eventLabel(trigger: { source: string; event?: string }, t: Trans
 export function automationWhenText(
   automation: BotAutomationView,
   enabled: boolean,
-  t: Translate
+  t: Translate,
+  intlLocale?: string
 ): string {
   const when = botAutomationWhenParts(automation)
-    .map((part) =>
-      part.kind === 'schedule'
+    .map((part) => {
+      if (part.kind !== 'schedule') {
+        return eventLabel(part.trigger, t)
+      }
+      return intlLocale === undefined
         ? formatAutomationSchedule(automation.rrule)
-        : eventLabel(part.trigger, t)
-    )
+        : formatLocalizedAutomationSchedule(automation.rrule, t, intlLocale)
+    })
     .join(' · ')
   return enabled ? when : [when, t('bots.automations.paused', 'Paused')].filter(Boolean).join(' · ')
 }
