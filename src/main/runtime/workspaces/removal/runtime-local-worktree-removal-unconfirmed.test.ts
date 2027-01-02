@@ -433,7 +433,7 @@ it('keeps records unconfirmed when Git cannot be read after a runtime orphan cle
     {
       repo: { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 },
       target: { id: 'repo::checkout' },
-      removedPushTarget: undefined,
+      savedPushTargets: {},
       store: testRuntimeStore(repoPath),
       localOptions: {},
       force: true,

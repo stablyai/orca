@@ -1,5 +1,5 @@
 import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
-import type { GitPushTarget } from '#shared/worktree/types'
+import type { SavedPushTargets } from '#shared/worktree/meta-types'
 import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
 import {
   FOLDER_WORKSPACE_MESSAGE,
@@ -19,7 +19,7 @@ import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects
 import { resolveWorktreeRemovalRepoOwner } from '../../workspaces/removal/worktree-removal-repo-owner'
 import { parseExactWorktreeIdSelector } from '../workspaces/catalog/runtime-worktree-selection'
 
-export type PreservedBranchCleanupTarget = {
+export type PreservedBranchCleanupTarget = SavedPushTargets & {
   worktreeId: string
   hostId?: ExecutionHostId
   branchName: string
@@ -27,7 +27,6 @@ export type PreservedBranchCleanupTarget = {
   cleanupId?: string
   retiring?: boolean
   deleting?: Promise<void>
-  pushTarget?: GitPushTarget
 }
 
 type PreservedBranchForceDelete = {

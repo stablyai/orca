@@ -38,13 +38,13 @@ export function retryFailedLocalWorktreeRemoval(
         }),
       preservedBranchCleanup: {
         preserveHead: preserveBranchHeadFallback,
-        remember: (worktreeId, _hostId, result, fallbackHead, pushTarget) =>
+        remember: (worktreeId, _hostId, result, fallbackHead, savedPushTargets) =>
           rememberPreservedBranchCleanupTarget(
             worktreeId,
             LOCAL_EXECUTION_HOST_ID,
             result,
             fallbackHead,
-            pushTarget
+            savedPushTargets
           )
       },
       purge: ({ worktreeId, repoId }) => {

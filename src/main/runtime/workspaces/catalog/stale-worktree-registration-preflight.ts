@@ -1,5 +1,5 @@
-import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
-import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { SavedPushTargets, WorktreeMeta } from '#shared/worktree/meta-types'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -35,7 +35,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   registeredWorktree: GitWorktreeInfo
   removedMeta: WorktreeMeta | undefined
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
-  removedPushTarget: GitPushTarget | undefined
+  savedPushTargets: SavedPushTargets
   removalHostId: ExecutionHostId
   deleteBranch: boolean
   force: boolean
@@ -131,7 +131,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     args.repo.path,
     args.removalTarget.id,
     {
-      pushTarget: args.removedPushTarget,
+      ...args.savedPushTargets,
       instanceId: args.removalTarget.instanceId ?? args.removedMeta?.instanceId
     },
     args.store,

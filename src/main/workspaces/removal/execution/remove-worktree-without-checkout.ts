@@ -103,7 +103,10 @@ export async function removeWorktreeWithoutCheckout({
     removalHostId,
     removalResult,
     registeredWorktree.head,
-    removedMeta?.pushTarget
+    {
+      pushTarget: removedMeta?.pushTarget,
+      formerPushTargets: removedMeta?.formerPushTargets
+    }
   )
   runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
   clearFailedWorktreeRemovalRecord(args.worktreeId)

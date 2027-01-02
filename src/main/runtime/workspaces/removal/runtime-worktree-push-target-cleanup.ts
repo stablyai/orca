@@ -3,14 +3,14 @@ import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered
 export async function cleanupRemovedWorktreePushTarget(
   args: RuntimeLocalWorktreeRemovalFinishArgs
 ): Promise<void> {
-  const { repo, target, removedPushTarget: pushTarget, store, localOptions: options } = args
+  const { repo, target, savedPushTargets, store, localOptions: options } = args
   // Lazy: cold until a removal.
   const { cleanupUnusedWorktreePushTargetRemote } =
     await import('../../../git/remotes/worktree-push-target-reconciliation')
   await cleanupUnusedWorktreePushTargetRemote(
     repo.path,
     target.id,
-    { instanceId: target.instanceId, pushTarget },
+    { instanceId: target.instanceId, ...savedPushTargets },
     store,
     options
   )

@@ -108,6 +108,8 @@ export type WorktreeMeta = {
   branchNameIsUserChosen?: boolean
   /** See {@link Worktree.pushTarget}. Persisted so refreshed worktree lists keep the target. */
   pushTarget?: GitPushTarget
+  /** Fork targets this workspace no longer pushes to; only deletion reads them, never published on `Worktree`. */
+  formerPushTargets?: GitPushTarget[]
   /** See {@link Worktree.reviewLinkBranch}. Lives and dies with the review links. */
   reviewLinkBranch?: string
   /** Explicit marker stamped when Orca creates the worktree. */
@@ -136,3 +138,6 @@ export type WorktreeMeta = {
   /** What the host left out of them, for a repeat after a lost answer. */
   stayedTabsNotTaken?: OrcadStayedTabNotTaken[]
 }
+
+/** Every fork remote a deletion may have to clean up. */
+export type SavedPushTargets = Pick<WorktreeMeta, 'pushTarget' | 'formerPushTargets'>

@@ -82,6 +82,22 @@ export function mergeWorktreeMetaForWrite(
     ...normalizeGitHubPRSuppressionUpdate(normalizedUpdates, base?.linkedPR),
     ...identity
   }
+  const cleared = base?.pushTarget
+  if (
+    cleared?.remoteUrl &&
+    (updated.pushTarget?.remoteUrl !== cleared.remoteUrl ||
+      updated.pushTarget.remoteName !== cleared.remoteName)
+  ) {
+    // Without the flag, cleanup needs the remote's own mark: the user may have made it again since.
+    const { remoteCreated: _remoteCreated, ...former } = cleared
+    updated.formerPushTargets = [
+      ...(updated.formerPushTargets ?? []).filter(
+        ({ remoteName, remoteUrl }) =>
+          remoteName !== former.remoteName || remoteUrl !== former.remoteUrl
+      ),
+      former
+    ]
+  }
   // Another link must not inherit it.
   if (
     !hasHostedReviewLink(updated) ||
