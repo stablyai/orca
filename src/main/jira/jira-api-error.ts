@@ -1,3 +1,4 @@
+import { JIRA_TOKEN_SCOPES_MESSAGE } from '#shared/jira/jira-status-error'
 import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 
 export class JiraApiError extends Error {
@@ -61,7 +62,7 @@ export async function toJiraApiError(
       ? 'read:jira-user'
       : 'read:jira-work for reads or write:jira-work for edits'
     return new JiraApiError(
-      `Jira rejected this request's API token scopes at ${target.host}${target.pathname} (HTTP ${response.status}). Add ${scope}; board ordering also needs the Jira Software board scopes listed in the connection guide.`,
+      `${JIRA_TOKEN_SCOPES_MESSAGE} at ${target.host}${target.pathname} (HTTP ${response.status}). Add ${scope}; board ordering also needs the Jira Software board scopes listed in the connection guide.`,
       response.status,
       true
     )

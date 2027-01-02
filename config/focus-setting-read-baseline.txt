@@ -205,7 +205,7 @@
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host
-11 src/renderer/src/runtime/jira/runtime-jira-client.ts
+10 src/renderer/src/runtime/jira/runtime-jira-client.ts
 2 src/renderer/src/runtime/jira/runtime-jira-summary-client.ts
 4 src/renderer/src/runtime/jira/runtime-jira-user-fields-client.ts
 8 src/renderer/src/runtime/linear/runtime-linear-client.ts

@@ -12,6 +12,7 @@ import { jiraListGridStyle } from './listing/jira-list-columns'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
 import { TaskPageJiraErrorBanner } from './listing/task-page-jira-error-banner'
+import { toJiraSiteLoadError } from './listing/task-page-jira-load-state'
 import { TaskPageJiraSiteErrorsNotice } from './listing/task-page-jira-site-errors-notice'
 import { TaskPageJiraTextFallbackNotice } from './listing/task-page-jira-text-fallback-notice'
 import { TaskPageJiraIssueList } from '@/components/task-page/jira/listing/task-page-jira-issue-list'
@@ -89,9 +90,13 @@ export function TaskPageJiraContent({
   // An open issue keeps its page, and any text typed there, when Jira refuses a request.
   const jiraRefused =
     !selectedJiraIssue && isJiraAccessRefused(jiraStatus.sites ?? [], selectedJiraSiteId)
-  // What this read says replaces the status text; while nothing is shown yet, its answer is still coming.
+  const loadingFirstRows = jiraLoading && jiraIssues.length === 0
+  // The status text waits for the first rows, and gives way when this read says what to do about a login.
   const credentialError =
-    jiraError || jiraSiteErrors.length > 0 || (jiraLoading && jiraIssues.length === 0)
+    !jiraStatus.credentialError ||
+    loadingFirstRows ||
+    jiraError?.loginHint ||
+    jiraSiteErrors.some((error) => toJiraSiteLoadError(error).loginHint)
       ? undefined
       : jiraStatus.credentialError
   return taskSource === 'jira' ? (
@@ -170,17 +175,18 @@ export function TaskPageJiraContent({
               {credentialError}
             </div>
           ) : null}
-          {jiraError && !jiraError.loginHint ? (
+          {!credentialError && jiraError && !jiraError.loginHint ? (
             <TaskPageJiraErrorBanner
               error={jiraError}
               open={jiraErrorDetailsOpen}
               onOpenChange={setJiraErrorDetailsOpen}
             />
           ) : null}
-          <TaskPageJiraSiteErrorsNotice errors={jiraSiteErrors} />
+          {/* The line is about the rows below it, so it goes when they do. */}
+          <TaskPageJiraSiteErrorsNotice errors={loadingFirstRows ? [] : jiraSiteErrors} />
           <TaskPageJiraTextFallbackNotice rejection={credentialError ? null : jiraJqlRejection} />
 
-          {jiraLoading && jiraIssues.length === 0 ? (
+          {loadingFirstRows ? (
             <div className="divide-y divide-border/50">
               {Array.from({
                 length: 6
@@ -198,7 +204,9 @@ export function TaskPageJiraContent({
               <p className="text-sm font-medium text-foreground">
                 {t('jira.failedRead.title', "Couldn't load Jira issues")}
               </p>
-              <p className="mt-2 text-sm text-muted-foreground">{jiraError.loginHint}</p>
+              <p className="mt-2 text-sm text-muted-foreground wrap-anywhere">
+                {jiraError.loginHint}
+              </p>
             </div>
           ) : null}
 

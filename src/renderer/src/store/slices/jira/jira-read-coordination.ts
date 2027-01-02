@@ -58,7 +58,7 @@ export const EMPTY_JIRA_READ_CACHES = {
 } satisfies Partial<JiraSlice>
 
 export function isFreshJiraCacheEntry<T>(entry: CacheEntry<T> | undefined): entry is CacheEntry<T> {
-  return entry !== undefined && Date.now() - entry.fetchedAt < CACHE_TTL
+  return entry !== undefined && !entry.partialWorkItems && Date.now() - entry.fetchedAt < CACHE_TTL
 }
 
 export function looksLikeJiraAuthError(error: unknown): boolean {

@@ -22,31 +22,31 @@ export function JiraReadFailureLine({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className={cn('text-muted-foreground', className)}
-    >
-      <div className="flex items-start gap-2">
-        {icon}
-        <div className="flex min-w-0 flex-1 items-center">
-          {sentence}
-          <CollapsibleTrigger asChild>
-            <Button type="button" variant="ghost" size="xs" className="-my-0.5 ml-1">
-              {t('auto.components.TaskPage.40eaf2c27c', 'Details')}
-              {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-            </Button>
-          </CollapsibleTrigger>
+    <div className={cn('text-muted-foreground', className)}>
+      <Collapsible open={open} onOpenChange={setOpen}>
+        <div className="flex items-start gap-2">
+          {icon}
+          <div className="flex min-w-0 flex-1 items-center">
+            {sentence}
+            <CollapsibleTrigger asChild>
+              <Button type="button" variant="ghost" size="xs" className="-my-0.5 ml-1">
+                {t('auto.components.TaskPage.40eaf2c27c', 'Details')}
+                {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+          {action}
         </div>
-        {action}
-      </div>
-      <CollapsibleContent className={cn(icon && 'pl-5.5')}>
-        {reasons.map((reason) => (
-          <p key={reason} className="mt-1 wrap-anywhere">
-            {reason}
-          </p>
-        ))}
-      </CollapsibleContent>
-    </Collapsible>
+        <CollapsibleContent>
+          <div className={cn(icon && 'pl-5.5')}>
+            {reasons.map((reason) => (
+              <p key={reason} className="mt-1 wrap-anywhere">
+                {reason}
+              </p>
+            ))}
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </div>
   )
 }

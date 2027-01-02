@@ -28,6 +28,7 @@ import {
   type JiraReadScope
 } from './jira-read-coordination'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import type { CacheEntry } from '@/store/github/cache/cache-model'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
@@ -54,20 +55,18 @@ function handleJiraCollectionReadError(
   set: AppStoreSet,
   options: { abortable?: boolean; currentRequest: boolean; reportedKey: string | null }
 ): JiraCollectionResult<JiraIssue> {
+  const canWrite =
+    options.currentRequest && canWriteCollectionResult(scope, mutationGeneration, get)
   const earlier = options.reportedKey ? get().jiraSearchCache[options.reportedKey] : undefined
-  if (options.reportedKey && earlier && options.currentRequest) {
-    const expired = { [options.reportedKey]: { ...earlier, fetchedAt: 0 } }
-    set((state) => ({ jiraSearchCache: { ...state.jiraSearchCache, ...expired } }))
+  if (options.reportedKey && earlier && canWrite) {
+    const incomplete = { [options.reportedKey]: { ...earlier, partialWorkItems: true as const } }
+    set((state) => ({ jiraSearchCache: { ...state.jiraSearchCache, ...incomplete } }))
   }
   if (!isIntegrationCredentialDecryptionError(error) && !looksLikeJiraAuthError(error)) {
     throw error
   }
   // Only the host knows whether the login is unreadable, refused or gone.
-  if (
-    options.currentRequest &&
-    canWriteCollectionResult(scope, mutationGeneration, get) &&
-    !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)
-  ) {
+  if (canWrite && !shouldRefreshJiraStatusAfterRead(siteId, get().jiraStatus, options)) {
     void get().checkJiraConnection()
   }
   if (options.reportedKey) {
@@ -89,8 +88,14 @@ function deliverJiraCollection(
 }
 
 /** Rows with a site missing stay available for edits, but are read again next time. */
-function jiraCollectionCacheEntry(result: JiraCollectionResult<JiraIssue>) {
-  return { data: result.items, fetchedAt: result.errors?.length ? 0 : Date.now() }
+function jiraCollectionCacheEntry(
+  result: JiraCollectionResult<JiraIssue>
+): CacheEntry<JiraIssue[]> {
+  return {
+    data: result.items,
+    fetchedAt: Date.now(),
+    ...(result.errors?.length ? { partialWorkItems: true } : {})
+  }
 }
 
 export function createJiraCollectionReadActions(

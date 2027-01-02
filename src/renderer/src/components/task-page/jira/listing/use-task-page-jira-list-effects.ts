@@ -103,22 +103,31 @@ export function useTaskPageJiraListEffects(
   const jiraKeyLookupProjects =
     !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
   const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
-  const blockedJiraLogins = JSON.stringify([
-    ...(jiraStatus.credentialError === undefined ? [] : ['unreadable']),
-    ...(jiraStatus.sites ?? []).flatMap((site) => (site.accessRefused ? [site.id] : []))
-  ])
-  const previousJiraLoginsRef = useRef({ host: jiraStatusContextKey, blocked: blockedJiraLogins })
+  const previousJiraStatusRef = useRef({ host: jiraStatusContextKey, status: jiraStatus })
   useEffect(() => {
-    const previous = previousJiraLoginsRef.current
-    previousJiraLoginsRef.current = { host: jiraStatusContextKey, blocked: blockedJiraLogins }
-    // Why: a login that works again refreshes the list. Reconnecting clears the host key until its status is read.
-    const sameHost = jiraStatusContextKey === null || jiraStatusContextKey === previous.host
-    const blocked: string[] = JSON.parse(blockedJiraLogins)
-    const wasBlocked: string[] = JSON.parse(previous.blocked)
-    if (sameHost && wasBlocked.some((login) => !blocked.includes(login))) {
+    const { host, status: before } = previousJiraStatusRef.current
+    previousJiraStatusRef.current = { host: jiraStatusContextKey, status: jiraStatus }
+    // Another host and a reconnect both clear the connection first, and the load below runs again by itself.
+    if (host === null || host !== jiraStatusContextKey) {
+      return
+    }
+    const earlier = before.sites ?? []
+    const refusedNow = new Map(
+      jiraStatus.sites?.map((site) => [site.id, site.accessRefused === true])
+    )
+    const acceptedAgain = earlier.some(
+      (site) => site.accessRefused && refusedNow.get(site.id) === false
+    )
+    // The status doesn't say whose login was unreadable, so a removed site may have taken the error with it.
+    const readableAgain =
+      before.credentialError !== undefined &&
+      jiraStatus.credentialError === undefined &&
+      earlier.length > 0 &&
+      earlier.every((site) => refusedNow.has(site.id))
+    if (acceptedAgain || readableAgain) {
       setJiraRefreshNonce((nonce) => nonce + 1)
     }
-  }, [blockedJiraLogins, jiraStatusContextKey, setJiraRefreshNonce])
+  }, [jiraStatus, jiraStatusContextKey, setJiraRefreshNonce])
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {
@@ -159,7 +168,11 @@ export function useTaskPageJiraListEffects(
       onQueryTooLong: () => {
         queryTooLong = true
       },
-      siteErrors
+      onSiteErrors: (errors) => {
+        for (const error of errors) {
+          siteErrors.set(error.siteId, error)
+        }
+      }
     })
       .then((result) => {
         const { issues, jqlRejection } = result

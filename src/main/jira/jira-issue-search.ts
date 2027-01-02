@@ -352,8 +352,11 @@ async function runIssueSearch(
     ).error
   }
   // Another site ran the query, so a site rejecting it (say, over a project it lacks) was still read.
-  const unreadable = recordedFailures.filter((failure) => !isRejectedQuery(failure))
-  siteErrors?.push(...[...(skipped ?? []), ...unreadable].map(toJiraSiteError))
+  siteErrors?.push(
+    ...[...(skipped ?? []), ...recordedFailures.filter((failure) => !isRejectedQuery(failure))].map(
+      toJiraSiteError
+    )
+  )
   return entries.length === 1
     ? results.flat().slice(0, safeLimit)
     : sortAndLimitIssues(results.flat(), safeLimit)

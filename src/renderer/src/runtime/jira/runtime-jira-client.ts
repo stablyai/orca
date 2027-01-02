@@ -133,7 +133,13 @@ export async function jiraTestConnection(
 function toJiraCollection(
   reply: JiraIssue[] | JiraCollectionResult<JiraIssue>
 ): JiraCollectionResult<JiraIssue> {
-  return Array.isArray(reply) ? { items: reply } : reply
+  if (Array.isArray(reply)) {
+    return { items: reply }
+  }
+  if (!Array.isArray(reply?.items)) {
+    throw new Error('Jira issues could not be read from the host reply.')
+  }
+  return reply
 }
 
 export async function jiraSearchIssuesForTarget(

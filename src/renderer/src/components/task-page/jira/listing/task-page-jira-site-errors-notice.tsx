@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import type { JiraSiteError } from '#shared/jira/jira-types'
 import { JiraReadFailureLine } from '../jira-read-failure-line'
-import { jiraSiteErrorReason } from './task-page-jira-load-state'
+import { toJiraSiteLoadError } from './task-page-jira-load-state'
 
 /** One line naming the Jira sites whose issues are missing from the list or board below it. */
 export function TaskPageJiraSiteErrorsNotice({
@@ -19,6 +19,11 @@ export function TaskPageJiraSiteErrorsNotice({
     <div role="status">
       {errors.length > 0 ? (
         <JiraReadFailureLine
+          // Other sites have other reasons, so Details starts closed.
+          key={errors
+            .map((error) => error.siteId)
+            .sort()
+            .join()}
           className="border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1.5 text-xs"
           icon={<Info className="mt-[5px] size-3.5 flex-none" />}
           sentence={
@@ -47,9 +52,10 @@ export function TaskPageJiraSiteErrorsNotice({
               )}
             </p>
           }
-          reasons={errors.map((error) =>
-            only ? jiraSiteErrorReason(error) : `${error.siteHost}: ${jiraSiteErrorReason(error)}`
-          )}
+          reasons={errors.map((error) => {
+            const { title } = toJiraSiteLoadError(error)
+            return only ? title : `${error.siteHost}: ${title}`
+          })}
         />
       ) : null}
     </div>

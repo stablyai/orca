@@ -28,7 +28,7 @@ export function useJiraIssueWorkspaceData({
   const [fullIssue, setFullIssue] = useState<JiraIssue | null>(null)
   const [issueLoading, setIssueLoading] = useState(false)
   const [issueError, setIssueError] = useState<string | null>(null)
-  const [issueRetry, setIssueRetry] = useState<{ withComments: boolean } | null>(null)
+  const [issueRetry, setIssueRetry] = useState<{ commentsError: string | null } | null>(null)
   const [priorities, setPriorities] = useState<JiraPriority[]>([])
   const [pendingFields, setPendingFields] = useState<ReadonlySet<string>>(new Set())
   const [labelsDraft, setLabelsDraft] = useState('')
@@ -69,21 +69,23 @@ export function useJiraIssueWorkspaceData({
         }
       } catch (error) {
         if (requestId === requestIdRef.current) {
-          const message = readIpcErrorDetailOrName(error)
-          setIssueError(parseJiraStatusError(message)?.details || message)
+          setIssueError(readIpcErrorDetailOrName(error))
         }
       }
     },
     [owner]
   )
   const displayed = fullIssue ?? issue
-  const commentsFailed = remoteDetails.commentsError !== null || issueRetry?.withComments === true
+  // While a retry reads the comments again, they still count as failed.
+  const commentsError =
+    remoteDetails.commentsError ??
+    (remoteDetails.commentsLoading ? (issueRetry?.commentsError ?? null) : null)
   const retryIssue = async (targetIssue: JiraIssue): Promise<void> => {
     const requestId = requestIdRef.current
-    setIssueRetry({ withComments: commentsFailed })
+    setIssueRetry({ commentsError })
     await Promise.all([
       loadIssue(targetIssue, requestId),
-      commentsFailed ? loadComments(targetIssue, requestId) : undefined
+      commentsError !== null ? loadComments(targetIssue, requestId) : undefined
     ])
     if (requestId === requestIdRef.current) {
       setIssueRetry(null)
@@ -92,8 +94,14 @@ export function useJiraIssueWorkspaceData({
   const loadFailure =
     issueError !== null && displayed && !displayed.description?.trim()
       ? {
-          reason: issueError,
-          withComments: commentsFailed,
+          reasons: [
+            ...new Set(
+              [issueError, ...(commentsError === null ? [] : [commentsError])].map(
+                (message) => parseJiraStatusError(message)?.details || message
+              )
+            )
+          ],
+          withComments: commentsError !== null,
           retrying: issueRetry !== null,
           retry: () => void retryIssue(displayed)
         }
@@ -110,7 +118,9 @@ export function useJiraIssueWorkspaceData({
     requestIdRef.current += 1
     // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Another issue opened, so all state of the last one goes.
     setPendingFields(new Set())
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- As above.
     setIssueError(null)
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- As above.
     setIssueRetry(null)
     if (!issue) {
       setFullIssue(null)

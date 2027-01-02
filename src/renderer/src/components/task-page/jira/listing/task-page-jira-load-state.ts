@@ -1,6 +1,7 @@
 import type { JiraIssue, JiraSiteError } from '#shared/jira/jira-types'
 import {
   JIRA_CREDENTIAL_UNREADABLE_MESSAGE,
+  JIRA_TOKEN_SCOPES_MESSAGE,
   parseJiraStatusError
 } from '#shared/jira/jira-status-error'
 import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
@@ -102,7 +103,10 @@ export function createTaskPageJiraLoadFailureState(error: unknown): TaskPageJira
   const status = parseJiraStatusError(message)
   const code = status?.code ?? inferErrorCode(message)
   const unreadable = getUnreadableLoginHint(message)
-  const summary = unreadable ?? getIssueSearchErrorSummary(message, code)
+  // A token without the needed scope is still valid, so Jira's own advice replaces "reconnect".
+  const scopeAdvice =
+    code === 401 && status?.details.includes(JIRA_TOKEN_SCOPES_MESSAGE) ? status.details : null
+  const summary = unreadable ?? scopeAdvice ?? getIssueSearchErrorSummary(message, code)
   return {
     issues: [],
     error: {
@@ -120,6 +124,6 @@ export function createTaskPageJiraLoadFailureState(error: unknown): TaskPageJira
   }
 }
 
-export function jiraSiteErrorReason({ message }: JiraSiteError): string {
-  return createTaskPageJiraLoadFailureState(new Error(message)).error.title
+export function toJiraSiteLoadError({ message }: JiraSiteError): TaskPageJiraLoadError {
+  return createTaskPageJiraLoadFailureState(new Error(message)).error
 }

@@ -164,9 +164,32 @@ export function JiraIssueWorkspaceContent({
                 t('auto.components.JiraIssueWorkspace.0b6b5646ed', 'Unassigned')}
             </span>
           </div>
-          {loadFailure ? (
-            <JiraIssueLoadFailureLine {...loadFailure} />
-          ) : displayed.description?.trim() ? (
+          <div role="status">
+            {loadFailure ? (
+              <JiraReadFailureLine
+                className="text-sm"
+                sentence={
+                  <p className="min-w-0 truncate">
+                    {loadFailure.withComments
+                      ? t(
+                          'jira.failedRead.descriptionAndComments',
+                          "Couldn't load the description or comments."
+                        )
+                      : t('jira.failedRead.description', "Couldn't load the description.")}
+                  </p>
+                }
+                reasons={loadFailure.reasons}
+                action={
+                  <JiraRetryButton
+                    onRetry={loadFailure.retry}
+                    busy={loadFailure.retrying}
+                    className="-my-0.5"
+                  />
+                }
+              />
+            ) : null}
+          </div>
+          {loadFailure ? null : displayed.description?.trim() ? (
             <JiraIssueMarkdown
               target={imageTarget}
               content={displayed.description}
@@ -190,20 +213,7 @@ export function JiraIssueWorkspaceContent({
               ) : null}
             </div>
             {commentsError ? (
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={retryComments}
-                disabled={commentsLoading}
-                className="gap-1"
-              >
-                {commentsLoading ? (
-                  <LoaderCircle className="size-3 animate-spin" />
-                ) : (
-                  <RefreshCw className="size-3" />
-                )}
-                {t('auto.components.JiraIssueWorkspace.5cd09beaf9', 'Retry')}
-              </Button>
+              <JiraRetryButton onRetry={retryComments} busy={commentsLoading} />
             ) : null}
           </div>
           {commentsError ? (
@@ -301,53 +311,28 @@ export function JiraIssueWorkspaceContent({
 }
 
 type JiraIssueLoadFailure = {
-  reason: string
+  reasons: string[]
   /** The comments failed too; this line then speaks for both. */
   withComments: boolean
   retrying: boolean
   retry: () => void
 }
 
-function JiraIssueLoadFailureLine({
-  reason,
-  withComments,
-  retrying,
-  retry
-}: JiraIssueLoadFailure): React.JSX.Element {
+function JiraRetryButton({
+  onRetry,
+  busy,
+  className
+}: {
+  onRetry: () => void
+  busy: boolean
+  className?: string
+}): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div role="status">
-      <JiraReadFailureLine
-        className="text-sm"
-        sentence={
-          <p className="min-w-0 truncate">
-            {withComments
-              ? t(
-                  'jira.failedRead.descriptionAndComments',
-                  "Couldn't load the description or comments."
-                )
-              : t('jira.failedRead.description', "Couldn't load the description.")}
-          </p>
-        }
-        reasons={[reason]}
-        action={
-          <Button
-            variant="outline"
-            size="xs"
-            onClick={retry}
-            disabled={retrying}
-            className="-my-0.5 gap-1"
-          >
-            {retrying ? (
-              <LoaderCircle className="size-3 animate-spin" />
-            ) : (
-              <RefreshCw className="size-3" />
-            )}
-            {t('auto.components.JiraIssueWorkspace.5cd09beaf9', 'Retry')}
-          </Button>
-        }
-      />
-    </div>
+    <Button variant="outline" size="xs" onClick={onRetry} disabled={busy} className={className}>
+      {busy ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+      {t('auto.components.JiraIssueWorkspace.5cd09beaf9', 'Retry')}
+    </Button>
   )
 }
 
