@@ -7,6 +7,8 @@ import {
   setAppEnvironment,
   type AppEnvironment
 } from '#shared/app-lifecycle/app-environment'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
@@ -18,6 +20,7 @@ import {
 import { changeBotToolEntries } from '../bots/tools/bot-tools-file'
 import { readHostEntries } from '../mcp-servers/mcp-host-list'
 import { mcpHostListFolder } from '../mcp-servers/mcp-host-list-folder'
+import { initializeActiveTeamProfile } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
 import { applyPluginEnablement } from './activation/plugin-enablement'
 import { installPluginMcpServerSync } from './contributions/plugin-mcp-server-sync'
@@ -388,6 +391,25 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
     }))
   }
 
+  function startService(): void {
+    service = createService(userDataPath, {
+      getDevPluginPaths: () => [...devPaths],
+      getDisabledPlugins: () => [...disabled],
+      getPluginConsents: () => ({ ...consents })
+    })
+    stopSync = installPluginMcpServerSync(service, () => onWrite())
+  }
+
+  async function addApprovedInstalledPlugin(id: string): Promise<void> {
+    const installed = await installTestPlugin(
+      userDataPath,
+      { id, contributes: { mcpServers: [{ name: id, url: urlOf(id) }] } },
+      {}
+    )
+    consents[installed.pluginKey] = installed.consentFingerprint
+    await addServer(id)
+  }
+
   beforeEach(async () => {
     userDataPath = await createUserDataPath()
     environment = getAppEnvironment()
@@ -404,17 +426,13 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
     disabled = []
     consents = {}
     onWrite = () => {}
-    service = createService(userDataPath, {
-      getDevPluginPaths: () => [...devPaths],
-      getDisabledPlugins: () => [...disabled],
-      getPluginConsents: () => ({ ...consents })
-    })
-    stopSync = installPluginMcpServerSync(service, () => onWrite())
+    startService()
   })
 
   afterEach(async () => {
     stopSync()
     await service.dispose()
+    initializeActiveTeamProfile(userDataPath, createDefaultLocalOrcaProfile(1))(undefined)
     useBotToolCredentialsRoot(null)
     _resetSecretStoreForTests()
     setAppEnvironment(environment)
@@ -426,7 +444,9 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
     await addApprovedPlugin('bravo')
     // A damaged installed copy must not hold what the development folder signed in to.
     await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    const initialized = nextWrite()
     await service.initialize()
+    await initialized
 
     const written = nextWrite()
     await breakManifest('alpha')
@@ -463,5 +483,105 @@ describe('MCP servers of a development plugin whose folder breaks', () => {
     })
     await written
     expect(await servers()).toEqual([])
+  })
+
+  it('drops a broken dev plugin server on unload after a restart even when a damaged installed copy shares its id', async () => {
+    await addApprovedPlugin('bravo')
+    await addApprovedInstalledPlugin('gamma')
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    // Simulate Orca restarting after the dev folder broke and the installed plugin became damaged.
+    stopSync()
+    await service.dispose()
+    await breakManifest('bravo')
+    await rm(join(userDataPath, 'plugins', 'samples.gamma', 'current'))
+
+    startService()
+    await addServer('probe-restart')
+    const restarted = nextWrite()
+    await service.initialize()
+    await restarted
+    expect(await servers()).toEqual([
+      { name: 'bravo', agentsOff: ['codex'], token: 'made-up' },
+      { name: 'gamma', agentsOff: ['codex'], token: 'made-up' }
+    ])
+
+    await addServer('probe-unload')
+    const unloaded = nextWrite()
+    devPaths = []
+    await service.refresh()
+    await unloaded
+    expect(await servers()).toEqual([{ name: 'gamma', agentsOff: ['codex'], token: 'made-up' }])
+  })
+
+  it('drops a dev plugin server after a restart when team policy turns off development folders', async () => {
+    await addApprovedPlugin('bravo')
+    await mkdir(join(userDataPath, 'plugins', 'samples.bravo'), { recursive: true })
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    stopSync()
+    await service.dispose()
+    const cloud = {
+      userId: 'member',
+      cloudProfileId: 'member-profile',
+      email: 'member@example.test',
+      linkedAt: 1
+    }
+    initializeActiveTeamProfile(userDataPath, { ...createDefaultLocalOrcaProfile(1), cloud })({
+      accessToken: 'access',
+      refreshToken: 'refresh',
+      expiresAt: 2,
+      identity: cloud,
+      capabilities: {
+        refreshedAt: 1,
+        flags: { team_settings: true, [ORCA_CLOUD_TEAM_POLICY_FLAGS.allowMemberSources]: false },
+        teamPolicy: { orgIds: ['acme'] }
+      }
+    })
+
+    startService()
+    await addServer('probe-policy')
+    const synced = nextWrite()
+    await service.initialize()
+    await synced
+    expect(await servers()).toEqual([])
+  })
+
+  it('clears the dev mark when an approved installed copy takes over so later install damage still holds it', async () => {
+    await addApprovedPlugin('bravo')
+    await addServer('probe-init')
+    const initialized = nextWrite()
+    await service.initialize()
+    await initialized
+
+    const installed = await installTestPlugin(
+      userDataPath,
+      { id: 'bravo', contributes: { mcpServers: [{ name: 'bravo', url: urlOf('bravo') }] } },
+      {}
+    )
+    devPaths = []
+    consents[installed.pluginKey] = installed.consentFingerprint
+    await addServer('probe-takeover')
+    const takenOver = nextWrite()
+    await service.refresh()
+    await takenOver
+
+    stopSync()
+    await service.dispose()
+    await rm(join(userDataPath, 'plugins', 'samples.bravo', 'current'))
+
+    startService()
+    await addServer('probe-restart')
+    const restarted = nextWrite()
+    await service.initialize()
+    await restarted
+    expect(await servers()).toEqual([{ name: 'bravo', agentsOff: ['codex'], token: 'made-up' }])
   })
 })
