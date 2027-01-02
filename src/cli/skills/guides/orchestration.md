@@ -155,6 +155,8 @@ Never:
   message) means run that command. Answer a `question` with
   `ORCA orchestration reply --id <message_id> --body '<answer>'` when the answer
   follows from the task or the user's instructions; otherwise ask the user first.
+  A `reply` is stored as `status` with `thread_id` set, so any `check --wait --types`
+  waiting for an answer must include `status` (or omit `--types`).
   While you ask the user, keep the worker (the question's `from`) waiting with
   `ORCA orchestration send --to dispatch:<dispatch_id> --thread-id <message_id> --subject 'Asking the user' --body '<what you asked>'`.
 - An `escalation` with `stopReason` means the worker stopped without
@@ -170,6 +172,10 @@ Never:
 - Lost track? `ORCA orchestration inbox --terminal run:<run_id> --limit 50`
   shows mail `check` already handled; add `--pending-questions` for worker
   questions no one has answered.
+- For Run and worker mailboxes, any unacknowledged Delivery is replayed first
+  regardless of age; repeat plain `check` until it returns no messages to drain
+  an inherited backlog. Direct terminal mail has no Delivery and is marked read
+  on check (`--ack` is not available for direct mail).
 
 Finished workers close on their own unless `worker-list` gives one a `next`; follow
 it. Kept-open workers, including new-workspace ones, stay open for the user.

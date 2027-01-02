@@ -17,6 +17,7 @@ import {
   withReportItems
 } from './mailbox-message-receipt'
 import { withRunCheckNext } from '../receipt-next'
+import { resolveCheckTerminalHandle } from './resolve-check-handle'
 import {
   ORCHESTRATION_UNBOUND_RUN_ID,
   orchestrationSkillRecoveryData
@@ -104,7 +105,18 @@ export const ORCHESTRATION_CHECK_METHODS = [
       }
     ) => {
       const db = runtime.parts.orchestration.getOrchestrationDb()
-      const handle = params.terminal ?? 'unknown'
+      const rawHandle = params.terminal
+      const handle = rawHandle
+        ? await resolveCheckTerminalHandle(runtime, rawHandle, {
+            orchestrationCaller,
+            isRecordedWorker: () =>
+              Boolean(
+                db.dispatchLookup.getActiveDispatchForIdentity(rawHandle) ??
+                db.dispatchLookup.getLatestDispatchForTerminal(rawHandle) ??
+                db.remoteStops.findLatestRemoteAttachmentForTerminal(rawHandle)
+              )
+          })
+        : 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
       // A restart can reissue a surviving worker PTY's handle; the woken worker still checks with its env
