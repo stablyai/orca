@@ -27,6 +27,20 @@ const provider: UsageProviderOverview = {
   activeDays: 9
 }
 
+export const disableAction = defineFixture({
+  width: 360,
+  render: () => (
+    <div className="bg-background p-4">
+      <ProviderUsageRow
+        provider={{ ...provider, id: 'antigravity', label: 'Antigravity', lastScanError: null }}
+        totalTokens={provider.totalTokens}
+        onEnable={() => {}}
+        onDisable={() => {}}
+      />
+    </div>
+  )
+})
+
 export const scanErrorPath = defineFixture({
   width: 360,
   render: () => (

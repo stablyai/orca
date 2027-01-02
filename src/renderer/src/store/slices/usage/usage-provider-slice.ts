@@ -68,7 +68,8 @@ export function createUsageProviderSlice<
           })
         } else {
           update(current.view, {
-            ...snapshot,
+            // The host still answers with saved usage after tracking is turned off.
+            ...(snapshot.scanState.enabled && snapshot),
             scanState: loading ? { ...snapshot.scanState, isScanning: true } : snapshot.scanState
           })
         }
