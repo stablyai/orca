@@ -1,3 +1,10 @@
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import {
+  getWorktreeExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { threadTitleWraps } from './use-listed-threads'
 import { memo, useMemo, type ReactNode } from 'react'
 import { ChevronDown, Folder, GitBranch, Terminal } from 'lucide-react'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
@@ -6,8 +13,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { AppStateViewContext, type AppStateView } from '@/store/retained-views/app-state-view'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
@@ -23,6 +30,38 @@ import { useArchivedPanes } from './unarchived-agent-rows'
 import { useUnifiedThreads } from './unified-threads-store'
 import { useIsUnnamedThread, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 import { useThreadHostName } from './use-thread-host-name'
+
+export const THREAD_LIST_HEADING_HEIGHT_PX = 30
+const LINE_HEIGHT_PX = {
+  gap: 8,
+  more: 28,
+  pending: 38,
+  header: THREAD_LIST_HEADING_HEIGHT_PX,
+  workspace: THREAD_LIST_HEADING_HEIGHT_PX
+}
+
+export const threadListRowHeightEstimate =
+  ({ projectName, workspaceName, threadGroupBy }: UnifiedSidebarView) =>
+  (row: ThreadListRow): number => {
+    if (row.kind !== 'thread') {
+      return LINE_HEIGHT_PX[row.kind]
+    }
+    const { worktree, repo } = row.thread
+    const above = Boolean(
+      projectName && (threadGroupBy !== 'repo' || row.archived || row.snoozed || row.pinned)
+    )
+    const below =
+      (workspaceName && !isThreadHomeWorktree(worktree)) ||
+      getWorktreeExecutionHostId(worktree, repo ?? undefined) !== LOCAL_EXECUTION_HOST_ID
+    const marksBesideTitle = above && !below
+    const waitingExtra =
+      !row.archived && !row.snoozed && (row.thread.waitingWorkers?.length ?? 0) > 0 ? 22 : 0
+    return (
+      (marksBesideTitle ? 64 : above ? 84 : 60) +
+      (threadTitleWraps(row.thread, above && !marksBesideTitle) ? 20 : 0) +
+      waitingExtra
+    )
+  }
 
 export function ThreadListEmptyLine(): React.JSX.Element | null {
   const t = useTranslate()
@@ -183,3 +222,11 @@ export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
     named(<Icon className="size-full" />)
   )
 })
+
+/** Hidden rows keep their last drawing. */
+export const DrawnRows = memo(
+  function DrawnRows({ view, children }: { view: AppStateView | null; children: ReactNode }) {
+    return <AppStateViewContext.Provider value={view}>{children}</AppStateViewContext.Provider>
+  },
+  (previous, next) => next.view !== null && previous.view === next.view
+)

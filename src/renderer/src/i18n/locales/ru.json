@@ -39246,6 +39246,18 @@
     "port": "Введите номер порта от 1 до 65535."
   },
   "threads": {
+    "pinned": "Закреплённые",
+    "pin": "Закрепить обсуждение",
+    "unpin": "Открепить обсуждение",
+    "filterPlaceholder": "Фильтр обсуждений…",
+    "unreadFilter": "Непрочитанные",
+    "noMatches": "Подходящих обсуждений нет.",
+    "clearFilters": "Сбросить фильтры",
+    "workerWaiting": "Исполнитель ждёт · {{name}}",
+    "workersWaiting_one": "{{count}} исполнитель ждёт",
+    "workersWaiting_few": "{{count}} исполнителя ждут",
+    "workersWaiting_many": "{{count}} исполнителей ждут",
+    "workersWaiting_other": "{{count}} исполнителя ждут",
     "untitled": "Новое обсуждение",
     "error": "Не удалось начать обсуждение",
     "reopenError": "Не удалось снова открыть обсуждение",

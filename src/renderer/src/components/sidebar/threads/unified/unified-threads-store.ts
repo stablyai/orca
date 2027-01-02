@@ -97,6 +97,9 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
 
 export const useUnifiedThreads = create<UnifiedThreads>(() => NO_UNIFIED_THREADS)
 
+export const getUnifiedThreadRecords = (): UnifiedThreads['records'] =>
+  useUnifiedThreads.getState().records
+
 export const ThreadRowsVisible = createContext(true)
 
 // One upstream check per field group, independent of the number of mounted cards.

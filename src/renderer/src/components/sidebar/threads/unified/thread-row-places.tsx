@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
-import { Folder, Server } from 'lucide-react'
+import { Folder, GitBranch, Server } from 'lucide-react'
 import { RepoMark } from '@/components/repo/RepoMark'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
 import { ThreadPlace } from './ThreadRowLines'
 
 /** Where a detailed row says its thread is: its project over the title, its workspace and computer under it. */
 export function threadRowPlaces({
-  thread: { repo },
+  thread: { repo, worktree },
   title,
   workspace,
   elsewhere,
@@ -32,6 +33,8 @@ export function threadRowPlaces({
   const named =
     view.workspaceName && workspace !== alreadyNamed && workspace !== title ? workspace : undefined
   const place = [named, host].filter(Boolean).join(' · ')
+  const showBranchIcon =
+    !host && Boolean(named) && !isThreadHomeWorktree(worktree) && Boolean(worktree.branch)
   return {
     above: project ? (
       <ThreadPlace
@@ -42,7 +45,13 @@ export function threadRowPlaces({
     below:
       place || elsewhere ? (
         <ThreadPlace
-          icon={host ? <Server className="size-3.5" /> : undefined}
+          icon={
+            host ? (
+              <Server className="size-3.5" />
+            ) : showBranchIcon ? (
+              <GitBranch className="size-3" />
+            ) : undefined
+          }
           name={place}
           elsewhere={elsewhere}
         />

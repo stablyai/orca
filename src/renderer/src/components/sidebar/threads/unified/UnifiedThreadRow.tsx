@@ -1,12 +1,18 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useCallback, useMemo, useState } from 'react'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
+import {
+  isSidebarThreadPinned,
+  toggleSidebarThreadPin,
+  usePinnedThreadKeys
+} from './pinned-threads'
 import { RowHoverControls } from './RowHoverControls'
 import { useThreadChatNaming } from './use-thread-chat-naming'
 import { useThreadRunning } from './use-thread-running'
@@ -26,6 +32,7 @@ import { ThreadRowTime } from './ThreadRowTime'
 import { UnifiedThreadMenu } from './UnifiedThreadMenu'
 import {
   currentThread,
+  getUnifiedThreadRecords,
   inWorkspaceOf,
   subscribeThreadRow,
   useUnifiedThreads,
@@ -60,6 +67,7 @@ export function UnifiedThreadRow({
   thread: listed,
   archived,
   snoozed,
+  pinned = false,
   namesHomeHosts,
   actions,
   selected,
@@ -70,6 +78,7 @@ export function UnifiedThreadRow({
   thread: SidebarThread
   archived: boolean
   snoozed: boolean
+  pinned?: boolean
   namesHomeHosts: boolean
   actions: UnifiedThreadActions
   selected: boolean
@@ -77,6 +86,8 @@ export function UnifiedThreadRow({
   wslMark?: ThreadWslMark | null
   view: UnifiedSidebarView
 }): React.JSX.Element {
+  const t = useTranslate()
+  const pinnedKeys = usePinnedThreadKeys()
   const [contextOpen, setContextOpen] = useState(false)
   const [snoozeOpen, setSnoozeOpen] = useState(false)
   const menuOpen = contextOpen || snoozeOpen
@@ -123,7 +134,7 @@ export function UnifiedThreadRow({
   const receded = quiet && (isSettled(facts.mark) || archived || snoozed)
   const recedingBusy =
     quiet && !archived && (facts.mark === 'working' || facts.mark === 'monitoring')
-  const namesProject = archived || snoozed || view.threadGroupBy !== 'repo'
+  const namesProject = archived || snoozed || pinned || view.threadGroupBy !== 'repo'
   const mark = archived || snoozed ? undefined : rowMark(thread, facts.mark, view.status)
   // Without statuses, unread is the only mark, and it does not stand in for the time.
   const state = (
@@ -136,6 +147,30 @@ export function UnifiedThreadRow({
       {mark ? <ThreadMarkState mark={mark} /> : null}
     </ThreadMarkSwap>
   )
+  const isPinned = pinned || isSidebarThreadPinned(thread, pinnedKeys, getUnifiedThreadRecords())
+  const waitingWorkers = !archived && !snoozed ? (thread.waitingWorkers ?? []) : []
+  const waitingPill =
+    waitingWorkers.length > 0 ? (
+      <button
+        type="button"
+        onClick={(event) => {
+          event.stopPropagation()
+          actions.open(waitingWorkers[0])
+        }}
+        className="pointer-events-auto relative z-10 inline-flex h-4.5 max-w-full items-center gap-1 rounded-full bg-status-warning-background px-1.5 text-[11px] leading-none font-medium text-status-warning-text hover:bg-status-warning/20 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring"
+      >
+        <span className="truncate">
+          {waitingWorkers.length === 1
+            ? t('threads.workerWaiting', 'Worker waiting · {{name}}', {
+                name: waitingWorkers[0].paneTitle || waitingWorkers[0].tab.title
+              })
+            : t('threads.workersWaiting', '{{count}} workers waiting', {
+                count: waitingWorkers.length,
+                defaultValue_one: '{{count}} worker waiting'
+              })}
+        </span>
+      </button>
+    ) : undefined
   const row = (
     <div
       className={cn(
@@ -163,6 +198,7 @@ export function UnifiedThreadRow({
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
           marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
+          extra={waitingPill}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {hasMenu && !closing ? (
@@ -173,6 +209,8 @@ export function UnifiedThreadRow({
                     archived={archived}
                     snoozed={snoozed}
                     snoozable={snoozable}
+                    pinned={isPinned}
+                    onTogglePin={() => toggleSidebarThreadPin(thread, getUnifiedThreadRecords())}
                     running={busy}
                     woke={mark === 'woke'}
                     actions={actions}

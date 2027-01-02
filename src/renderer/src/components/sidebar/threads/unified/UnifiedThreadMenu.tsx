@@ -1,5 +1,15 @@
 import { useState, type ReactNode, type TouchEvent } from 'react'
-import { Bell, BellOff, Check, Clock, Undo2, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import {
+  Bell,
+  BellOff,
+  Check,
+  Clock,
+  Pin,
+  PinOff,
+  Undo2,
+  SquareArrowOutUpRight,
+  Trash2
+} from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -15,10 +25,15 @@ import { appStoreActions } from '@/store/actions'
 import { SnoozeMenuItems } from '../snooze/SnoozeMenuItems'
 import type { SidebarThread } from '../thread-record'
 import { shownThreadTitle } from './thread-list-title'
+import {
+  getPinnedThreadKeys,
+  isSidebarThreadPinned,
+  toggleSidebarThreadPin
+} from './pinned-threads'
+import { getUnifiedThreadRecords, type UnifiedThreadActions } from './unified-threads-store'
 import { ThreadStartWslHostMenuItem } from './ThreadStartWslHostMenuItem'
 import { readTerminalBell } from './read-terminal-bell'
 import { captureThreadMenuTarget } from './thread-menu-target'
-import type { UnifiedThreadActions } from './unified-threads-store'
 
 // The enclosing hover card tries to cancel touchstart, which React registers as passive.
 const keepTouchFromHoverCard = (event: TouchEvent) => event.stopPropagation()
@@ -53,6 +68,10 @@ export function UnifiedThreadMenu({
     onOpenChange?.(next)
   }
   const select = (action: () => void) => () => target?.run(action)
+  const pinned =
+    !archived &&
+    !thread.saved &&
+    isSidebarThreadPinned(thread, getPinnedThreadKeys(), getUnifiedThreadRecords())
   // Only activity events and a terminal's bell carry read state. A snoozed thread shows none.
   const markable =
     !archived &&
@@ -114,6 +133,14 @@ export function UnifiedThreadMenu({
             })}
           </ContextMenuItem>
         ))}
+        {!archived && !thread.saved ? (
+          <ContextMenuItem
+            onSelect={select(() => toggleSidebarThreadPin(thread, getUnifiedThreadRecords()))}
+          >
+            {pinned ? <PinOff /> : <Pin />}
+            {pinned ? t('threads.unpin', 'Unpin thread') : t('threads.pin', 'Pin thread')}
+          </ContextMenuItem>
+        ) : null}
         {markable ? (
           <ContextMenuItem
             onSelect={select(() =>
