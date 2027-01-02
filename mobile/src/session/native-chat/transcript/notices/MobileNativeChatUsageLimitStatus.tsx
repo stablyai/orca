@@ -160,8 +160,7 @@ export function MobileNativeChatUsageLimitCard({
   const waits =
     !continuesItself &&
     (auto !== null || switchAccount !== null || handOff !== null || continueNow !== null)
-  const hasSheet =
-    hasDetails || auto !== null || (continuesItself && (switchAccount !== null || handOff !== null))
+  const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
   const showSheet = () => {
     setShownSheet(true)
     sheet.show()
