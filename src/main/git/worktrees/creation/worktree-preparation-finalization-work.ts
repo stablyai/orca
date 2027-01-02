@@ -26,7 +26,7 @@ import {
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
-  unlockWorktreePreparationAtPath,
+  releaseAttachedWorktreePreparation,
   verifyWorktreePreparationLock,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
@@ -291,7 +291,6 @@ export async function performPreparedWorktreeFinalization({
           finalizeGitOptions,
           captured
         )
-        await verifyOwnership()
         await persistWorktreeCreationBase(
           worktreePath,
           branch,
@@ -306,7 +305,7 @@ export async function performPreparedWorktreeFinalization({
           finalizeGitOptions
         )
         await configurePushAutoSetupRemote(worktreePath, finalizeGitOptions)
-        await unlockWorktreePreparationAtPath(
+        await releaseAttachedWorktreePreparation(
           lockPath,
           expectedLockReason,
           finalizeGitOptions.signal,

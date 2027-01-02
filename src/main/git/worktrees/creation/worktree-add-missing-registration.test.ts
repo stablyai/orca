@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { createWorktreePreparationLockReason } from '#shared/worktree/creation/create-preparation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { addWorktree } from './worktree-add'
@@ -171,7 +172,6 @@ describe('a create whose Git hook fails after the checkout', () => {
     expect(await readFile(join(targetPath, 'notes.txt'), 'utf8')).toBe('mine\n')
     expect(await readFile(join(targetPath, 'secret.env'), 'utf8')).toBe('mine\n')
     expect(await git(['log', '-1', '--format=%s', branch])).toBe('hook commit')
-    expect(await isRegistered(targetPath)).toBe(true)
   }
 
   beforeEach(async () => {
@@ -191,7 +191,9 @@ describe('a create whose Git hook fails after the checkout', () => {
     ['existing', 1],
     ['existing', 128]
   ])('keeps every file and returns the error for a %s branch (exit %i)', async (kind, exitCode) => {
-    await writeHook(`${hookWork}echo "hook failed" >&2\nexit ${exitCode}`)
+    await writeHook(
+      `${hookWork}printf '\\033[31mhook\\033[0m failed\\007\\n' >&2\nexit ${exitCode}`
+    )
     const reuse = kind === 'existing'
     if (reuse) {
       await git(['branch', 'work'])
@@ -205,20 +207,29 @@ describe('a create whose Git hook fails after the checkout', () => {
 
     expect((await add()).checkoutHookWarning).toMatch(/hook failed\. hook failed$/)
     await expectHookWorkKept(targetPath, 'work')
+    expect(await isRegistered(targetPath)).toBe(true)
 
     // A second create that lost the race for the same path and branch.
     await expect(add()).rejects.toThrow(/already exists/)
     await expectHookWorkKept(targetPath, 'work')
   })
 
-  it.skipIf(process.platform === 'win32')(
-    'keeps a prepared checkout when a step after its hook fails',
-    async () => {
+  // A held lock file on Windows refuses the delete like the folder without write access does here.
+  it.skipIf(process.platform === 'win32').each([
+    ['stays shut', 'chmod 555 "$gitdir"', false],
+    [
+      'opens again',
+      'chmod 555 "$gitdir"; (sleep 0.6; chmod 755 "$gitdir") >/dev/null 2>&1 &',
+      true
+    ],
+    ['was unlocked by the hook', 'git worktree unlock "$PWD"', true]
+  ])(
+    'keeps a prepared checkout whose Git folder %s after the hook',
+    async (_case, lockWork, opens) => {
       const targetPath = join(workspaceRoot, 'work')
-      // Git's folder for the checkout refuses deletes, as a held file on Windows does, so unlocking fails.
-      await writeHook(`${hookWork}chmod 555 "$(git rev-parse --absolute-git-dir)"`)
+      await writeHook(`${hookWork}gitdir=$(git rev-parse --absolute-git-dir)\n${lockWork}`)
       const preparedPath = join(workspaceRoot, 'prepared')
-      const lockReason = 'orca-prepared-test'
+      const lockReason = createWorktreePreparationLockReason('test')
       const operation = new WorktreePreparationOperation({})
       await prepareWorktreeCreateCheckout({
         repoPath,
@@ -228,18 +239,21 @@ describe('a create whose Git hook fails after the checkout', () => {
         operation
       })
 
-      await expect(
-        finalizePreparedWorktree({
-          repoPath,
-          preparedPath,
-          worktreePath: targetPath,
-          branch: 'work',
-          baseBranch: 'main',
-          expectedLockReason: lockReason,
-          operation
-        })
-      ).rejects.toThrow()
+      const opened = await finalizePreparedWorktree({
+        repoPath,
+        preparedPath,
+        worktreePath: targetPath,
+        branch: 'work',
+        baseBranch: 'main',
+        expectedLockReason: lockReason,
+        operation
+      }).then(
+        () => true,
+        () => false
+      )
 
+      expect(opened).toBe(opens)
+      expect(await isRegistered(targetPath)).toBe(opens)
       await chmod(await readAdminPath(targetPath), 0o755)
       await expectHookWorkKept(targetPath, 'work')
     }

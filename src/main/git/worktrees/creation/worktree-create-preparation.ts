@@ -5,6 +5,7 @@ import { readPreparedCheckoutConfig } from './worktree-cow-config-fingerprint'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
 import { getReadyCowTemplate } from './worktree-cow-template'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
 import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type {
@@ -231,7 +232,10 @@ export async function finalizePreparedWorktree({
     owner.finishFinalization('disposed')
     return result
   } catch (error) {
-    const settled = await owner.waitForPhysicalSettlement()
+    // A timeout after the branch was attached has already waited for the hook.
+    const settled =
+      !(captured.branchAttached && error instanceof GitCommandTimeoutError) &&
+      (await owner.waitForPhysicalSettlement())
     if (captured.lockPath) {
       owner.setDiscard(async (cleanupOptions) => {
         if (!captured.lockPath) {

@@ -362,8 +362,14 @@ export async function recreateArchivedCheckout(
     throw new Error(`Branch "${branch}" no longer exists, so this workspace cannot be restored.`)
   }
   const sparse = meta?.sparseDirectories
+  const pathProvenAbsent = (await readCheckoutRootState(path, gitOptions)).kind === 'absent'
   const add = (verifyCheckoutRoot?: () => Promise<void>) => {
-    const addOptions = { ...gitOptions, checkoutExistingBranch: true, verifyCheckoutRoot }
+    const addOptions = {
+      ...gitOptions,
+      checkoutExistingBranch: true,
+      verifyCheckoutRoot,
+      pathProvenAbsent
+    }
     return sparse?.length
       ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, {
           ...addOptions,
@@ -373,7 +379,7 @@ export async function recreateArchivedCheckout(
   }
   let added: AddWorktreeResult
   if (archive && (guard || sparse?.length)) {
-    if ((await readCheckoutRootState(path, gitOptions)).kind !== 'absent') {
+    if (!pathProvenAbsent) {
       throw unverifiedCheckout(path)
     }
     const save = async (restoreGuard: ArchivedCheckout['restoreGuard']) => {

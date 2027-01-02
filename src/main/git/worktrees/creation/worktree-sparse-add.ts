@@ -159,6 +159,10 @@ export async function addSparseWorktree(
       {
         ...gitExecOptions(worktreePath, options),
         admissionClass: 'checkout'
+      },
+      // Never delete a folder its hook may still write to.
+      () => {
+        rollback = undefined
       }
     )
     rollback = undefined

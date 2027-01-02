@@ -1,10 +1,16 @@
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { stripCredentialsFromMessage } from '#shared/git/remotes/git-remote-error'
+import {
+  stripAnsiEscapeSequences,
+  TERMINAL_CONTROL_CHARACTER_PATTERN
+} from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import {
   gitExecOptions,
+  WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   worktreeAddTimeoutMessage,
   type GitWorktreeExecOptions
 } from '../worktree-operation-options'
@@ -14,7 +20,8 @@ const NOT_HOOK_OUTPUT =
   /^(?:Preparing worktree |Updating files:|Filtering content:|Switched to a new branch |Already on |logout$)/
 
 function checkoutHookWarning(error: unknown): string {
-  const lastLines = (readGitCommandFailureStderr(error) ?? '')
+  const lastLines = stripAnsiEscapeSequences(readGitCommandFailureStderr(error) ?? '')
+    .replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
     .split(/[\r\n]+/)
     .map((line) => line.trim())
     .filter((line) => line && !NOT_HOOK_OUTPUT.test(line))
@@ -31,7 +38,8 @@ function checkoutHookWarning(error: unknown): string {
 export async function runGitKeepingFailedHook(
   isCheckedOut: (error: unknown) => boolean | Promise<boolean>,
   args: string[],
-  options: GitExecOptions
+  options: GitExecOptions,
+  onStillRunning?: () => void
 ): Promise<string | undefined> {
   let terminated: Promise<void> | undefined
   try {
@@ -47,8 +55,13 @@ export async function runGitKeepingFailedHook(
     if (options.signal?.aborted || options.canStart?.() === false) {
       throw error
     }
-    // A timeout is reported before the hook it stopped has exited.
-    await terminated
+    // A timeout is reported before the hook it stopped has exited, and some hooks outlive the stop.
+    await sharedPromiseSettlementWaiters(terminated ?? Promise.resolve())
+      .wait({ timeoutMs: WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS, signal: options.signal })
+      .catch(() => {
+        onStillRunning?.()
+        throw error
+      })
     if (await isCheckedOut(error)) {
       return checkoutHookWarning(error)
     }
