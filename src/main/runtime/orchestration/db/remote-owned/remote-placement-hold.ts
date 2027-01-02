@@ -210,7 +210,12 @@ export function refuseTaskOfClosedPairing(
     .prepare(
       `SELECT 1 FROM remote_placements placement
        JOIN remote_run_links earlier ON earlier.conversation_id = placement.conversation_id
-       WHERE placement.task_id = ? AND earlier.state = 'closed' AND earlier.peer_fingerprint = ?`
+       WHERE placement.task_id = ?1 AND earlier.state = 'closed' AND earlier.peer_fingerprint = ?2
+       UNION ALL
+       SELECT 1 FROM remote_dispatches attempt
+       JOIN remote_run_links earlier ON earlier.conversation_id = attempt.conversation_id
+       WHERE attempt.task_id = ?1 AND earlier.state = 'closed' AND earlier.peer_fingerprint = ?2
+       LIMIT 1`
     )
     .get(taskId, server.peerFingerprint)
   if (earlier) {

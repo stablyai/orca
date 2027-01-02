@@ -10,6 +10,7 @@ import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { withWorkerStartNext } from '../receipt-next'
 import { resolveOrchestrationCaller } from '../runs/run-scope'
+import type { RemoteDispatchRow } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import {
   assertHelperStartScope,
   assertPeerWorkerPlacement,
@@ -166,7 +167,11 @@ export async function startWorker(
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
-  const started = withTerminalUsage(runtime.parts.records, withLink(withRun(next)))
+  const started = withPeerRetryTaskSpec(
+    withTerminalUsage(runtime.parts.records, withLink(withRun(next))),
+    orchestrationCaller,
+    existingTask
+  )
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }
     : started
@@ -180,7 +185,8 @@ export async function prepareWorkerStart(
     orchestrationCompatibilityEvidence,
     orchestrationCaller
   }: Omit<WorkerStartContext, 'orchestrationMutation'>,
-  followUp?: WorkerFollowUp
+  followUp?: WorkerFollowUp,
+  options?: { allowRemoteTaskRetry?: boolean }
 ) {
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
@@ -275,13 +281,13 @@ export async function prepareWorkerStart(
     } satisfies AddedReplyField<WorkerStartReceipt, 'run'>
   }
   const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
-  // --task excludes --spec, so this never creates a Run.
-  if (params.task && (!existingTask || existingTask.run_id !== bindRun().run.id)) {
-    throw new OrchestrationError(
-      'task_not_found',
-      `Task ${params.task} was not found in Run ${bindRun().run.id}.`
-    )
-  }
+  const allowRemoteTaskRetry = options?.allowRemoteTaskRetry === true
+  const taskRunId = assertStartTaskPrecheck(
+    params,
+    existingTask,
+    allowRemoteTaskRetry,
+    () => bindRun().run.id
+  )
   if (helperCreator && !followUp) {
     assertHelperStartScope(db, helperCreator, {
       task: existingTask,
@@ -291,6 +297,7 @@ export async function prepareWorkerStart(
   if (existingTask) {
     await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
   }
+  let remoteTaskRetry: RemoteDispatchRow | undefined
   if (followUp) {
     const placement = await followUp.place(() => {
       if (
@@ -323,7 +330,23 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, reopensTerminal, retainedChat, assertReusable, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    const remoteCapture =
+      !existingTask && allowRemoteTaskRetry && taskRunId
+        ? {
+            runId: taskRunId,
+            onMatched: (prior: RemoteDispatchRow) => {
+              remoteTaskRetry = prior
+            }
+          }
+        : undefined
+    params = await withRetryWorkerLaunchDefaults(
+      runtime,
+      db,
+      existingTask?.id ?? params.task,
+      params,
+      remoteCapture
+    )
+    assertAuthorizedRemoteTaskRetry(params.task, existingTask, remoteTaskRetry, taskRunId)
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
@@ -336,8 +359,59 @@ export async function prepareWorkerStart(
     helperCreator,
     taskDeps,
     existingTask,
+    remoteTaskRetry,
     withRun
   }
+}
+
+function assertStartTaskPrecheck(
+  params: Pick<WorkerStartInput, 'task' | 'retryOf'>,
+  existingTask: { run_id: string } | undefined,
+  allowRemoteTaskRetry: boolean,
+  getRunId: () => string
+): string | undefined {
+  if (!params.task) {
+    return undefined
+  }
+  // --task excludes --spec, so this never creates a Run.
+  const runId = getRunId()
+  if (existingTask) {
+    if (existingTask.run_id !== runId) {
+      throw new OrchestrationError(
+        'task_not_found',
+        `Task ${params.task} was not found in Run ${runId}.`
+      )
+    }
+    return runId
+  }
+  if (!allowRemoteTaskRetry || !params.retryOf) {
+    throw new OrchestrationError(
+      'task_not_found',
+      `Task ${params.task} was not found in Run ${runId}.`
+    )
+  }
+  return runId
+}
+
+function assertAuthorizedRemoteTaskRetry(
+  taskId: string | undefined,
+  existingTask: unknown,
+  remoteTaskRetry: RemoteDispatchRow | undefined,
+  runId: string | undefined
+): void {
+  if (taskId && !existingTask && !remoteTaskRetry) {
+    throw new OrchestrationError('task_not_found', `Task ${taskId} was not found in Run ${runId}.`)
+  }
+}
+
+function withPeerRetryTaskSpec(
+  started: WorkerStartReceipt,
+  caller: WorkerStartContext['orchestrationCaller'],
+  existingTask: { spec: string } | undefined
+): WorkerStartReceipt {
+  return caller?.kind === 'peer' && existingTask && started && typeof started === 'object'
+    ? { ...started, taskSpec: existingTask.spec }
+    : started
 }
 
 function warnItemNote(error: unknown): void {

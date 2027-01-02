@@ -34,6 +34,7 @@ import {
   markRemotePlacementNeverSent,
   refuseTaskOfClosedPairing
 } from '../../db/remote-owned/remote-placement-hold'
+import { remoteRetryWrongServerError } from '../../db/tasks/task-start-claim'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { serverSupports } from './remote-owned-capabilities'
@@ -125,9 +126,20 @@ export async function startRemoteOwnedWorker(
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
-  const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(startParams, ctx)
+  const {
+    params,
+    coordinator,
+    bindRun,
+    helperCreator,
+    taskDeps,
+    existingTask,
+    remoteTaskRetry,
+    withRun
+  } = await prepareWorkerStart(startParams, ctx, undefined, { allowRemoteTaskRetry: true })
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(params.on!)
+  if (remoteTaskRetry && remoteTaskRetry.environment_id !== server.environmentId) {
+    throw remoteRetryWrongServerError(remoteTaskRetry.task_id, remoteTaskRetry.dispatch_id)
+  }
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )
@@ -145,7 +157,7 @@ export async function startRemoteOwnedWorker(
   const { run } = bindRun()
   // An older CLI sends no request ID; the start still runs, but a retry cannot find it.
   const forward = remoteForwardKey(runtime, ctx, params.from, callerRequestId ?? randomUUID())!
-  const taskId = existingTask?.id ?? adoptedTaskId(forward.key)
+  const taskId = existingTask?.id ?? remoteTaskRetry?.task_id ?? adoptedTaskId(forward.key)
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
@@ -158,19 +170,21 @@ export async function startRemoteOwnedWorker(
     requestKey: forward.key,
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
+    remoteOnlyRetry: remoteTaskRetry !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
-    create: existingTask
-      ? undefined
-      : {
-          spec: params.spec!,
-          taskTitle: params.taskTitle,
-          displayName: params.taskDisplayName,
-          deps: taskDeps,
-          parentId: params.parent,
-          createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
-          createdByPaneKey: coordinator?.paneKey ?? undefined,
-          createdByRunGeneration: run.consumer_generation
-        }
+    create:
+      existingTask || remoteTaskRetry
+        ? undefined
+        : {
+            spec: params.spec!,
+            taskTitle: params.taskTitle,
+            displayName: params.taskDisplayName,
+            deps: taskDeps,
+            parentId: params.parent,
+            createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
+            createdByPaneKey: coordinator?.paneKey ?? undefined,
+            createdByRunGeneration: run.consumer_generation
+          }
   })
   // Its queue has a reader from the start, so mail sent before the answer still comes home.
   runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
@@ -190,13 +204,13 @@ export async function startRemoteOwnedWorker(
     ...options,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
-      ? { retryOf: params.retryOf, task: task.id }
+      ? { retryOf: params.retryOf, task: taskId }
       : {
-          spec: task.spec,
-          ...(task.task_title ? { taskTitle: task.task_title } : {}),
-          ...(task.display_name ? { taskDisplayName: task.display_name } : {})
+          spec: task!.spec,
+          ...(task!.task_title ? { taskTitle: task!.task_title } : {}),
+          ...(task!.display_name ? { taskDisplayName: task!.display_name } : {})
         }),
-    adoptTaskId: task.id,
+    adoptTaskId: taskId,
     ...remoteLinkage,
     ...lineage,
     ...gitHub
@@ -231,7 +245,7 @@ export async function startRemoteOwnedWorker(
       taskId,
       forward.key,
       error,
-      !existingTask,
+      !existingTask && !remoteTaskRetry,
       nothingSent,
       sendAttempt
     )
@@ -269,19 +283,23 @@ export async function startRemoteOwnedWorker(
       // As local and attached starts do: a start the server could not ready leaves no card.
       ready: started.data.state === 'ready',
       dispatchId: started.data.dispatchId,
-      taskId: task.id,
+      taskId,
       workerAddress: `dispatch:${started.data.dispatchId}`,
-      task: task.spec
+      task: remoteStartCardTask(taskId, task, started.data.taskSpec, remoteTaskRetry)
     })
   }
   const answer = withRemoteStartWarning(
     inServerTerms(receipt, { server: server.name, forward }),
     retryWarning
   )
-  const placed = withRun(
+  const publicAnswer =
     answer && typeof answer === 'object'
+      ? Object.fromEntries(Object.entries(answer).filter(([key]) => key !== 'taskSpec'))
+      : answer
+  const placed = withRun(
+    publicAnswer && typeof publicAnswer === 'object'
       ? {
-          ...answer,
+          ...publicAnswer,
           // This Orca's Run and Task; the server's own Run for them is named apart.
           taskId,
           runId: run.id,
@@ -289,9 +307,21 @@ export async function startRemoteOwnedWorker(
           keepOpenByDefault,
           ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
         }
-      : answer
+      : publicAnswer
   )
   return withCodeWorkTip(withQuestionLeftHere(attemptHere, params.forQuestion, placed))
+}
+
+function remoteStartCardTask(
+  taskId: string,
+  task: { spec: string } | undefined,
+  serverTaskSpec: string | undefined,
+  remotePrior: { last_report: string | null } | undefined
+): string {
+  return (
+    task?.spec ??
+    (serverTaskSpec?.trim() || remotePrior?.last_report?.trim() || `Retry of ${taskId}`)
+  )
 }
 
 /** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it.

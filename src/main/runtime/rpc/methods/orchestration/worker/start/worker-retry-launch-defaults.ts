@@ -5,7 +5,10 @@ import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteDispatch,
+  type RemoteDispatchRow
+} from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
 import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
@@ -53,7 +56,8 @@ export async function withRetryWorkerLaunchDefaults<
   runtime: RetryServerRuntime & { parts: { workers: AgentLaunchers } },
   db: OrchestrationDb,
   taskId: string | undefined,
-  params: T
+  params: T,
+  remoteRetry?: { runId: string; onMatched: (prior: RemoteDispatchRow) => void }
 ): Promise<
   T & {
     inheritedLaunchPreferences?: boolean
@@ -67,9 +71,14 @@ export async function withRetryWorkerLaunchDefaults<
   const priorContext = db.dispatches.getDispatchContextById(params.retryOf)
   if (!priorContext) {
     const remotePrior = getRemoteDispatch(db, params.retryOf)
-    if (!remotePrior || (taskId !== undefined && remotePrior.task_id !== taskId)) {
+    if (
+      !remotePrior ||
+      (taskId !== undefined && remotePrior.task_id !== taskId) ||
+      (remoteRetry !== undefined && remotePrior.run_id !== remoteRetry.runId)
+    ) {
       return params
     }
+    remoteRetry?.onMatched(remotePrior)
     const agent = params.agent ?? remotePrior.agent ?? undefined
     const inherited =
       params.worktree === undefined
