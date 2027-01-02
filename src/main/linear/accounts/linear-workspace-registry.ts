@@ -1,6 +1,7 @@
 import {
   credentialFileIsAbsent,
   inCredentialFileOrder,
+  keepDamagedCredentialList,
   replaceCredentialMetadataFile
 } from '../../credentials/credential-file-io'
 // Keep account metadata readable without decrypting tokens or triggering keychain prompts.
@@ -51,7 +52,11 @@ async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
     return emptyWorkspaceFile()
   }
   // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
-  const raw = await readFile(path, { encoding: 'utf-8' })
+  return parseWorkspaceFile(await readFile(path, { encoding: 'utf-8' })).file
+}
+
+/** `whole` is false when the text held something this build could not read. */
+function parseWorkspaceFile(raw: string): { file: LinearWorkspaceFile; whole: boolean } {
   try {
     const parsed = JSON.parse(raw) as Partial<LinearWorkspaceFile>
     const workspaces = Array.isArray(parsed.workspaces)
@@ -72,13 +77,11 @@ async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
         : activeWorkspaceId
 
     return {
-      version: 1,
-      activeWorkspaceId,
-      selectedWorkspaceId,
-      workspaces
+      file: { version: 1, activeWorkspaceId, selectedWorkspaceId, workspaces },
+      whole: Array.isArray(parsed.workspaces) && workspaces.length === parsed.workspaces.length
     }
   } catch {
-    return emptyWorkspaceFile()
+    return { file: emptyWorkspaceFile(), whole: false }
   }
 }
 
@@ -123,6 +126,7 @@ let fileWrites = 0
 export const workspaceFileWrites = (): number => fileWrites
 
 async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
+  await keepDamagedCredentialList(getWorkspaceFilePath(), (raw) => parseWorkspaceFile(raw).whole)
   await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
   fileWrites += 1
   workspaceFileCache.invalidate()

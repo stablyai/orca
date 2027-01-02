@@ -1,4 +1,14 @@
-import { mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import type * as fsPromises from 'node:fs/promises'
 import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,6 +44,18 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => home.dir
 }))
 
+const listReads = vi.hoisted(() => ({ failures: 0 }))
+vi.mock('node:fs/promises', async (actual) => {
+  const real = await actual<typeof fsPromises>()
+  return {
+    ...real,
+    readFile: (...args: Parameters<typeof real.readFile>) =>
+      String(args[0]).endsWith('jira-sites.json') && listReads.failures-- > 0
+        ? Promise.reject(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }))
+        : real.readFile(...args)
+  }
+})
+
 describe('integration-credential-file async secret sealing', () => {
   let dir: string
   let syncStore: SecretStore
@@ -53,6 +75,7 @@ describe('integration-credential-file async secret sealing', () => {
   })
 
   afterEach(() => {
+    listReads.failures = 0
     _resetSecretStoreForTests()
     setJiraFetchTransport(null)
     rmSync(dir, { recursive: true, force: true })
@@ -242,6 +265,29 @@ describe('integration-credential-file async secret sealing', () => {
       expect(await signIn('cloud.atlassian.net', 'scoped-token')).toMatchObject({ ok: true })
     })
 
+    it('still saves token and address together when one list read fails on a warm cache', async () => {
+      setJiraFetchTransport(async (url, init) => {
+        if (url.endsWith('/_edge/tenant_info')) {
+          return Response.json({ cloudId: '11111111-2222-4333-8444-555555555555' })
+        }
+        const sent = new Headers(init?.headers).get('authorization')
+        const scoped = sent === `Basic ${btoa('ada@example.com:scoped-token')}`
+        return scoped === (new URL(url).host === 'api.atlassian.com') ? ok() : unauthorized()
+      })
+      expect(await signIn('cloud.atlassian.net', 'old-token')).toMatchObject({ ok: true })
+      await getStatus()
+
+      listReads.failures = 1
+      expect(await signIn('cloud.atlassian.net', 'scoped-token')).toMatchObject({ ok: true })
+      expect(await testConnection()).toMatchObject({ ok: true })
+      expect((await getStatus()).sites).toContainEqual(
+        expect.objectContaining({
+          siteUrl: 'https://cloud.atlassian.net',
+          apiBaseUrl: 'https://api.atlassian.com/ex/jira/11111111-2222-4333-8444-555555555555'
+        })
+      )
+    })
+
     it('ignores a late answer for a token that was replaced meanwhile', async () => {
       const late = async (answer: () => Response) => {
         const held = Promise.withResolvers<Response>()
@@ -272,6 +318,36 @@ describe('integration-credential-file async secret sealing', () => {
       await addIssueComment('APP-1', 'hello').catch(() => undefined)
       await acceptSecond()
       expect(await refused()).toEqual(['https://main.example.com'])
+    })
+
+    it('keeps a copy of a damaged site list and preserves readable rows on the next connect', async () => {
+      const list = join(orcaUserDir(), 'jira-sites.json')
+      const copies = () =>
+        readdirSync(orcaUserDir()).filter((name) => name.startsWith('jira-sites.json.corrupt-'))
+      expect(copies()).toEqual([])
+
+      const parsed: { sites: Record<string, unknown>[] } = JSON.parse(readFileSync(list, 'utf-8'))
+      const broken = parsed.sites.find((site) => site.siteUrl === 'https://side.example.com')
+      expect(broken).toBeDefined()
+      delete broken!.displayName
+      const damaged = Buffer.from(JSON.stringify(parsed))
+      writeFileSync(list, damaged)
+
+      expect(await signIn('third.example.com', 'third-token')).toMatchObject({ ok: true })
+      expect((await getStatus()).sites?.map((site) => site.siteUrl)).toEqual([
+        'https://third.example.com',
+        'https://main.example.com'
+      ])
+      expect(copies().map((name) => readFileSync(join(orcaUserDir(), name)))).toEqual([damaged])
+
+      expect(await signIn('fourth.example.com', 'fourth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
+      writeFileSync(list, '   \n')
+      expect(await signIn('fifth.example.com', 'fifth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
+      rmSync(list)
+      expect(await signIn('sixth.example.com', 'sixth-token')).toMatchObject({ ok: true })
+      expect(copies()).toHaveLength(1)
     })
   })
 })
