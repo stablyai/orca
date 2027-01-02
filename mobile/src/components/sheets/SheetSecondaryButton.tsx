@@ -50,6 +50,6 @@ export function SheetSecondaryButton({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  button: { height: 44, backgroundColor: 'transparent', boxShadow: 'none' },
+  button: { height: 44, backgroundColor: 'transparent' },
   label: { ...type.button, color: colors.textSecondary }
 }))

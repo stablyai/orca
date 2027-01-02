@@ -8,6 +8,7 @@ import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-w
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -40,6 +41,8 @@ import type { ChatMoveCreateParams } from '#shared/rpc-contract/chat-move/chat-m
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import { botArrivals } from '../move/bot-arrival'
+import { botDepartures } from '../move/bot-departure'
+import type { stepBotMove } from '../move/bot-move-server'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -94,6 +97,11 @@ export type BotControllerDependencies = {
   ) => Promise<{ settings: Partial<Bot>; keep: () => () => void; live: () => void }>
   /** Opens a moved bot's question cards here, once it is saved. Safe to repeat. */
   openMovedCards?: (botId: string) => Promise<void>
+  connectorCloud?: () => Parameters<typeof stepBotMove>[0] | null
+  /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
+  endDepartedChats?: (move: BotMoveIdentity) => Promise<void>
+  /** The bot stays: its chats can be used here again. */
+  unlockDepartedChats?: (move: BotMoveIdentity) => Promise<void>
   /** Installs a chat of a bot that moved here from its kept file. */
   installArrivedChat?: (chat: ChatMoveCreateParams, file: string, worktree: string) => Promise<void>
   /** Takes the bot out of every group room, as removing it from each would. */
@@ -103,6 +111,8 @@ export type BotControllerDependencies = {
   slackIconsRoot: () => string
   /** Where shares come from and their roles (bot-share-roles.ts). */
   shareRolesFile: () => string
+  /** Tells a team's audit log who has its bots. */
+  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add'> | undefined
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -135,7 +145,8 @@ export class BotController {
       file: deps.shareRolesFile,
       bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
-      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
+      ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
@@ -245,6 +256,18 @@ export class BotController {
     () => this.deps,
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
+
+  /** Bots that go to another computer. */
+  readonly departures = botDepartures(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
+
+  /** The bots that Orca may start something in by itself. */
+  readonly restingHere = (): Bot[] => {
+    const leaving = this.departures.leaving()
+    return leaving.size ? this.list().filter(({ id }) => !leaving.has(id)) : this.list()
+  }
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
@@ -520,13 +543,18 @@ export class BotController {
           await this.deps.filesystem.removeTree(folderPath)
         }
         store.removeBot(bot)
+        const mark = store.parts.bots.getBotOfferRow('botMark', bot.id)
+        if (mark) {
+          // The cloud keeps a bot that ever moved until it hears that a person deleted it.
+          store.parts.bots.saveBotOfferRow('botMark', bot.id, { ...mark, deleted: true })
+        }
       })
       this.specialties.delete(bot.id)
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]))
+        .saveTeams(new Map([[bot.id, null]]), undefined, bot)
         .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)

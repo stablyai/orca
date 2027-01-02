@@ -863,6 +863,10 @@
       "agentStatusHooks": {
         "wslDescription": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo detiene los hooks de estado de Orca en este host WSL; las entradas de hooks compartidas con el puente de Windows permanecen."
       },
+      "codexAppVisibility": {
+        "title": "Ocultar los chats de Codex en la app de ChatGPT",
+        "description": "Los nuevos chats de Codex no aparecen en las listas de chats de las apps de Codex y ChatGPT, como ya ocurre con los de bots y workers. Requiere Codex 0.169 o posterior."
+      },
       "codexHistorySharing": {
         "title": "Compartir el historial de Codex entre cuentas",
         "description": "Reanuda chats entre cuentas de Codex, incluido ~/.codex. Desactivarlo conserva el historial compartido.",
@@ -11307,7 +11311,6 @@
           "c2ee313198": "Usa máquinas existentes por SSH para archivos, terminales, Git y espacios de trabajo.",
           "7686cb5c36": "Conecta este navegador a un servidor Orca guardado.",
           "8acf3f22e0": "Estadísticas de Orca más análisis de tokens de Claude, Codex, OpenCode y Muse y uso de suscripción de Grok.",
-          "a737a4bb22": "Atajos de teclado para acciones comunes.",
           "23bf7a1ad4": "Atajos",
           "7210ac09c4": "Notificaciones de escritorio nativas para la actividad de los agentes y eventos de terminal.",
           "9907545fa3": "Notificaciones",
@@ -11384,7 +11387,6 @@
           "progressComplete": "{{value0}}/{{value1}} completado"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Estado",
           "8a1e78c14b": "Filtros de estado de atajos",
           "df8466f3fc": "Borrar búsqueda de atajos",
           "f733c4b89f": "Buscar comando o teclas",
@@ -11400,13 +11402,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "Terminal primero",
           "63308571d8": "Orca primero",
-          "c43c7ff5f9": "Prioridad de atajos",
           "0f55c6f15c": "Elige quién gestiona un atajo cuando Orca y el terminal lo usan.",
           "7d81bebd89": "Atajos del terminal"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "directamente.",
-          "38e86e206a": "Personaliza los atajos visualmente o edita",
           "f0b35b0b2e": "Deshabilitado mientras una terminal o TUI tiene el foco del teclado.",
           "5c65d5db9d": "Terminal primero",
           "dfa8ff612f": "También se ejecuta mientras una terminal o TUI tiene el foco del teclado.",
@@ -11415,9 +11414,7 @@
           "25b0004fbf": "Terminal activa",
           "781cb74d22": "Se ejecuta desde paneles de terminal.",
           "cb02e00202": "Terminal",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "El atajo ya no está disponible.",
-          "9a3a3ca03d": "Atajos de teclado",
           "errors": {
             "disableFailed": "Error al desactivar el atajo.",
             "launchFailed": "No se pudo abrir ese editor.",
@@ -25603,8 +25600,8 @@
         "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
-        "animateSplits": "Animar los cambios de panel",
-        "animateSplitsDescription": "Ajusta suavemente el tamaño de los paneles al dividirlos, ampliarlos, restaurarlos o cerrar una terminal.",
+        "animateSplits": "Animar las divisiones de terminal",
+        "animateSplitsDescription": "Cambia el tamaño de los paneles de forma suave cuando divides o cierras un terminal.",
         "equalizeSplits": "Igualar las divisiones de terminal",
         "equalizeSplitsDescription": "Comparte el espacio por igual en una fila o columna cuando divides o cierras un panel.",
         "balance": "equilibrar",

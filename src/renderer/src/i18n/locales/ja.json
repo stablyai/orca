@@ -859,6 +859,10 @@
       "agentStatusHooks": {
         "wslDescription": "Agent の作業中、待機中、完了を表示します。オフにすると、この WSL ホストでの Orca の状態フックが停止します。Windows ブリッジと共有しているフックエントリはそのまま残ります。"
       },
+      "codexAppVisibility": {
+        "title": "ChatGPT アプリに Codex チャットを表示しない",
+        "description": "ボットやワーカーのチャットと同様に、新しい Codex チャットを Codex アプリと ChatGPT アプリのチャット一覧に表示しません。Codex 0.169 以降が必要です。"
+      },
       "codexHistorySharing": {
         "title": "アカウント間で Codex の履歴を共有する",
         "description": "~/.codex を含め、Codex アカウント間でチャットを再開できます。オフにしても共有履歴は残ります。",
@@ -11113,7 +11117,6 @@
           "c2ee313198": "ファイル、ターミナル、Git、ワークスペースに既存のマシンを SSH 経由で使用します。",
           "7686cb5c36": "このブラウザを保存された Orca サーバーに接続します。",
           "8acf3f22e0": "Orca の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
-          "a737a4bb22": "よく使う操作のキーボードショートカット。",
           "23bf7a1ad4": "ショートカット",
           "7210ac09c4": "Agent のアクティビティとターミナルイベントに関するネイティブのデスクトップ通知。",
           "9907545fa3": "通知",
@@ -11190,7 +11193,6 @@
           "progressComplete": "{{value0}}/{{value1}} 完了"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "状態",
           "8a1e78c14b": "ショートカットステータスフィルター",
           "df8466f3fc": "ショートカット検索のクリア",
           "f733c4b89f": "コマンドまたはキーを検索する",
@@ -11206,13 +11208,10 @@
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "ターミナル優先",
           "63308571d8": "Orca 優先",
-          "c43c7ff5f9": "ショートカットの優先順位",
           "0f55c6f15c": "Orca とターミナルでショートカットが重なる場合、どちらが処理するか選択します。",
           "7d81bebd89": "ターミナルのショートカット"
         },
         "ShortcutsPane": {
-          "4b7ae34062": "を直接編集します。",
-          "38e86e206a": "ショートカットを視覚的にカスタマイズするか、",
           "f0b35b0b2e": "ターミナルまたは TUI にキーボードフォーカスがある間は無効になります。",
           "5c65d5db9d": "ターミナル優先",
           "dfa8ff612f": "ターミナルまたは TUI にキーボードフォーカスがあるときにも実行されます。",
@@ -11221,9 +11220,7 @@
           "25b0004fbf": "ターミナルでも有効",
           "781cb74d22": "ターミナルペインから実行します。",
           "cb02e00202": "ターミナル",
-          "d8c988dab4": "~/.orca/keybindings.json",
           "shortcutUnavailable": "ショートカットは利用できなくなりました。",
-          "9a3a3ca03d": "キーボードショートカット",
           "errors": {
             "disableFailed": "ショートカットの無効化に失敗しました。",
             "launchFailed": "そのエディターを起動できませんでした。",
@@ -25185,8 +25182,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "ペインの変更をアニメーション表示",
-        "animateSplitsDescription": "ペインの分割、拡大、復元時やターミナルを閉じるときに、サイズを滑らかに変更します。",
+        "animateSplits": "ターミナルの分割をアニメーション化",
+        "animateSplitsDescription": "ターミナルを分割または閉じるときにペインのサイズをスムーズに変更します。",
         "equalizeSplits": "ターミナルの分割を均等化",
         "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
         "balance": "均等",

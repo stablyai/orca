@@ -344,13 +344,7 @@ function PickersBody(
                   ) : undefined
                 }
                 {...(!v.agentView
-                  ? {
-                      trailing: {
-                        label: t('common.done', 'Done'),
-                        symbol: 'check',
-                        onPress: closePicker
-                      }
-                    }
+                  ? { trailing: { label: t('common.done', 'Done'), onPress: closePicker } }
                   : {})}
               />
             </View>

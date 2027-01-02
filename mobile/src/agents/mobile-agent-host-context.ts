@@ -13,6 +13,9 @@ function normalizeScopeExecutionHost(executionHostId: string | null | undefined)
   return canonicalExecutionHostId(trimmed) ?? trimmed
 }
 
+/** Explicit unresolved computer scope: never inherits ambient host context or unscoped fallback marks. */
+export const UNRESOLVED_MOBILE_AGENT_HOST = '\0unresolved'
+
 /** Canonical cache scope for one computer: a paired host or a server it relays. */
 export function mobileAgentHostKey(
   hostId: string | null | undefined,
@@ -20,6 +23,9 @@ export function mobileAgentHostKey(
 ): string | undefined {
   if (!hostId) {
     return undefined
+  }
+  if (hostId === UNRESOLVED_MOBILE_AGENT_HOST) {
+    return UNRESOLVED_MOBILE_AGENT_HOST
   }
   const newline = hostId.indexOf('\n')
   if (newline !== -1) {

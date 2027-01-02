@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { View } from 'react-native'
+import { MotionView } from '../../../../components/motion/css-transition'
 import { KEYBOARD_RIDE_LAID } from '../../../../components/motion/keyboard-ride-laid'
 import { useMotionState } from '../../../../components/motion/page-motion'
 import { EASE_OUT } from '../../../../components/motion/sheet-motion-values'
@@ -26,10 +27,7 @@ type Placement = {
 }
 
 /** Rises into place as it fades in; it only fades on its way out, and filtering moves nothing. */
-function MenuFade({
-  shown,
-  children
-}: { shown: boolean } & Pick<ComposerMenuLayerProps, 'children'>) {
+function MenuFade({ shown, children }: { shown: boolean; children: ReactNode }) {
   const [entered, setEntered] = useState(false)
   useLayoutEffect(() => setEntered(true), [])
   const motion = useMotionState(
@@ -37,9 +35,13 @@ function MenuFade({
     { duration: shown ? MENU_IN_MS : MENU_OUT_MS, curve: EASE_OUT }
   )
   return (
-    <View pointerEvents={shown ? 'box-none' : 'none'} style={{ flexShrink: 1, minHeight: 0 }}>
-      {children(motion)}
-    </View>
+    <MotionView
+      ref={motion.ref}
+      pointerEvents={shown ? 'box-none' : 'none'}
+      style={[{ flexShrink: 1, minHeight: 0 }, motion.style]}
+    >
+      {children}
+    </MotionView>
   )
 }
 

@@ -106,6 +106,7 @@
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
 1 src/main/bots/soul-memory/bot-memory-history.ts
+1 src/main/bots/team-audit/team-bot-reports.ts # as connector-turn-outbox-file: Windows only, the addon load once per process and a DACL read per staged file, when who has a team's bot changes; I/O is async
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/team-share/bot-share-roles.ts # writeSecureFileAsync: only its rename, when a team list is saved (every 5 minutes at most); all else is async

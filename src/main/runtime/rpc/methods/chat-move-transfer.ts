@@ -16,7 +16,8 @@ import { assertNoComposioEvents } from './bots/composio/composio-ingress'
 import {
   BotFolderRefused,
   packBotFolder,
-  unpackBotFolder
+  unpackBotFolder,
+  type PackedHome
 } from '../../../bots/move/bot-move-folder'
 import {
   checkMovedRecords,
@@ -131,10 +132,13 @@ async function pack(
   }
 }
 
+/** The home this computer packed last. Lost by a restart, then the next copy is a whole one. */
+let lastHome: (PackedHome & { moveId: string }) | undefined
+
 async function packBot(
   ctx: RpcContext,
   root: string,
-  { botId, sessionIds }: Extract<Step, { action: 'pack-bot' }>,
+  { botId, sessionIds, moveId, copy, since }: Extract<Step, { action: 'pack-bot' }>,
   files: Set<string>
 ): Promise<ChatMoveTransferReply> {
   const { records } = ctx.runtime.parts.bots
@@ -149,12 +153,18 @@ async function packBot(
   const home = botHomeFolder(bot)
   const uploads = agentSessionAttachmentStoreRoot(root)
   const packing = holdTransfer(path, async () =>
-    packBotFolder(home, path, await readMovingRecords(stores, bot, home, sessionIds, uploads))
+    packBotFolder(
+      home,
+      path,
+      await readMovingRecords(stores, bot, home, sessionIds, uploads),
+      lastHome?.moveId === moveId && lastHome.copy === since ? lastHome : undefined
+    )
   )
-  const { leftOut, ...file } = await packing.catch(async (error: unknown) => {
+  const { leftOut, packed, ...file } = await packing.catch(async (error: unknown) => {
     await discardChatFile(root, { id })
     throw error
   })
+  lastHome = { ...packed, moveId, copy }
   return { file: { id, ...file }, leftOut }
 }
 
@@ -166,9 +176,8 @@ async function unpackBot(
   const path = chatMovePath(root, file, 'in')
   const { records: bots } = ctx.runtime.parts.bots
   const leftOut = await holdTransfer(path, () =>
-    bots.arrivals.keepHome(move, copy, async (to, records) => {
-      await requireMoveSpace([{ path: to, bytes: file.byteLength }])
-      const left = await unpackBotFolder(path, file, to, records)
+    bots.arrivals.keepHome(move, copy, async (to, records, earlier) => {
+      const left = await unpackBotFolder(path, file, to, records, earlier, requireMoveSpace)
       await checkMovedRecords(movedRecordStores(ctx.runtime), move.botId, records)
       return left
     })
@@ -495,7 +504,12 @@ export function withChatTransfer<T>(
 /** Sends the bot's files to where they wait for the move's decision, and names what doesn't come along. */
 export const sendBotFolder = (
   local: Local,
-  { move, copy, sessionIds }: { move: BotMoveIdentity; copy: number; sessionIds: string[] },
+  {
+    move,
+    copy,
+    since,
+    sessionIds
+  }: { move: BotMoveIdentity; copy: number; since?: number; sessionIds: string[] },
   route: { from: string | null; to: string | null },
   signal: AbortSignal
 ): Promise<{ leftOut: string[] } | Failure> =>
@@ -503,7 +517,7 @@ export const sendBotFolder = (
     local,
     { ...move, id: randomUUID() },
     { ...route, repoId: null },
-    { action: 'pack-bot', botId: move.botId, sessionIds },
+    { action: 'pack-bot', botId: move.botId, sessionIds, moveId: move.moveId, copy, since },
     (reply) =>
       'leftOut' in reply && reply.file ? { ...reply, file: reply.file, beside: 0 } : null,
     signal,
