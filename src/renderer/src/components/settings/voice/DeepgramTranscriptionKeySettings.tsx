@@ -26,7 +26,7 @@ type DeepgramTranscriptionKeySettingsProps = {
   onSetupChange: (setup: { modelId: string | null } | null) => void
   /** The settings write still in flight, if a model or language was just picked. */
   pendingWrite: () => Promise<void> | undefined
-  onRefreshModelStates: () => void
+  onRefreshModelStates: () => Promise<void>
 }
 
 export function DeepgramTranscriptionKeySettings({
@@ -85,7 +85,7 @@ export function DeepgramTranscriptionKeySettings({
         if (modelId) {
           onUpdateVoiceSettings({ sttModel: modelId })
         }
-        onRefreshModelStates()
+        void onRefreshModelStates()
         close()
         toast.success(t('components.settings.voice.deepgram.saved', 'Deepgram API key saved'))
       })
@@ -104,13 +104,14 @@ export function DeepgramTranscriptionKeySettings({
       .clearDeepgramApiKey()
       .then((next) => {
         setStatus(next)
-        // A model picked while the key was being cleared must be saved before it is read.
-        void Promise.resolve(pendingWrite()).then(() => {
-          if (isDeepgram(useAppStore.getState().settings?.voice?.sttModel)) {
-            onUpdateVoiceSettings({ sttModel: '' })
-          }
-          onRefreshModelStates()
-        })
+        // Refresh first so the row stops offering Use; then the last pick's write can be awaited.
+        void onRefreshModelStates()
+          .then(pendingWrite)
+          .then(() => {
+            if (isDeepgram(useAppStore.getState().settings?.voice?.sttModel)) {
+              onUpdateVoiceSettings({ sttModel: '' })
+            }
+          })
         close()
         toast.success(t('components.settings.voice.deepgram.cleared', 'Deepgram API key cleared'))
       })

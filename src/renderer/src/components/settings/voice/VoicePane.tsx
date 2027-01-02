@@ -353,7 +353,7 @@ export function VoicePane({
               <DeepgramTranscriptionKeySettings
                 voiceSettings={voiceSettings}
                 onUpdateVoiceSettings={updateVoiceSettings}
-                catalog={catalog}
+                catalog={loadedCatalog}
                 modelStates={modelStates}
                 setup={deepgramSetup}
                 onSetupChange={setDeepgramSetup}
