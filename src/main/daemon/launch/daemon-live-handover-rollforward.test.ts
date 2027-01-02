@@ -512,6 +512,7 @@ describe.skipIf(process.platform === 'win32')(
     // Two daemons must never own one shell, and no line of output may be lost or repeated.
     it.each([
       { stopAt: 'claimed', successor: 'killed' },
+      { stopAt: 'claimed', successor: 'killed with the app' },
       { stopAt: 'resumed', successor: 'killed' },
       { stopAt: 'connection-lost', successor: 'resumed first' },
       { stopAt: 'connection-lost', successor: 'resumed meanwhile' },
@@ -606,6 +607,11 @@ describe.skipIf(process.platform === 'win32')(
               Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
             }
             expect(getActiveRustPtyHostClient()?.isClosed).toBe(false)
+            if (successor === 'killed with the app') {
+              // The app's end can be seen before the host's cut-off; nobody else asks for the terminals.
+              const handover = Reflect.get(source, 'handover')
+              handover.onClientDisconnected(Reflect.get(handover, 'lease').clientId)
+            }
             closed?.kill()
             // An older size than the one asked for below.
             source.host.resize('counter', 90, 20)
@@ -637,7 +643,11 @@ describe.skipIf(process.platform === 'win32')(
             wake()
             await vi.waitFor(() => expect(said).toContain('refused'), { timeout: 10_000 })
           }
-          const back = Promise.all([abort(), abort()])
+          if (successor === 'killed with the app') {
+            running.kill('SIGKILL')
+          }
+          const back =
+            successor === 'killed with the app' ? undefined : Promise.all([abort(), abort()])
           if (successor === 'resumed meanwhile') {
             wake()
           }
@@ -646,7 +656,7 @@ describe.skipIf(process.platform === 'win32')(
           if (successor === 'resumed last') {
             wake()
           }
-          if (successor !== 'killed') {
+          if (!successor.startsWith('killed')) {
             await vi.waitFor(() => expect(said).toContain('refused, holds host: false'), {
               timeout: 10_000
             })

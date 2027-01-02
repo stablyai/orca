@@ -305,7 +305,8 @@ export class DaemonHandoverController {
       rolledBack = await abortTerminalHostHandover(client)
     } catch (error) {
       if (this.lease === lease) {
-        this.armExportLease()
+        // A claim can cut the host off during this request; the next try then takes the terminals back.
+        this.armExportLease(POST_EVICTION_RETRY_MS[this.postEvictionAbortRetries++])
       }
       throw error
     }
