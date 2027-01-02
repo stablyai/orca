@@ -263,8 +263,6 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
                 connectionIds,
                 blockingConnectionIds,
                 registeredEnvironmentIds,
-                setDeferredSshReconnectTargets: actions.setDeferredSshReconnectTargets,
-                removeDeferredSshReconnectTarget: actions.removeDeferredSshReconnectTarget,
                 publishSshConnectionState: actions.setSshConnectionState
               })
             } catch (err) {

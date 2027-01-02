@@ -1,3 +1,4 @@
+import type { Ref } from 'react'
 import type { MobilePickedFileSource } from '../../../platform/media-picking/media-picker-contract'
 import type { TextInputInstance } from 'react-native'
 import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -31,6 +32,8 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   value: string
   onChangeText: (text: string) => void
   onSend: (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
+  /** Sends the message in the box from outside the composer. */
+  sendRef?: Ref<(intent?: MobileNativeChatSendIntent) => void>
   /** While the agent works on a host that queues: what a tap on Send does and whether holding it offers the other way; null otherwise. */
   sendFollowUp?: NativeChatSendFollowUp | null
   /** Cmd/Ctrl+Enter on an empty composer: steers the head queued card, or with no turn running sends it. */

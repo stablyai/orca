@@ -1,3 +1,7 @@
+import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import type { HostedAutomation } from './backend-browser-commands'
+import { hostedAutomationId } from '../runtime/browser/client-pages/hosted-automation-id'
+import { HOSTED_BROWSER } from '#shared/backend/backend-hosted-browser'
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
 import {
@@ -68,6 +72,7 @@ export function createBackendRuntimeControl(args: {
   documentLifecycle: BackendDocumentSenderLifecycle
   dispatcher: RpcDispatcher
   upkeep: { start: () => void }
+  hostedBrowser: { invoke: (params: unknown, signal: AbortSignal) => Promise<unknown> }
   updateBrowserRows: (params: unknown) => Promise<null>
   browserHost?: RuntimeBrowserCommandHost
   backendTelemetry?: BackendTelemetryHost
@@ -97,6 +102,24 @@ export function createBackendRuntimeControl(args: {
 
   return {
     async invokeControl(method, params, signal, binding, ports) {
+      if (method === HOSTED_BROWSER) {
+        if (params && typeof params === 'object' && 'op' in params && params.op === 'automation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port submits the caller and page selected by the automation runtime.
+          const { id, method, args, caller } = params as HostedAutomation
+          return hostedAutomationId.run(id, () =>
+            dispatcher.dispatch(
+              {
+                id,
+                method: BrowserClientAutomationMethod.parse(method),
+                params: args,
+                authToken: 'local-browser-client-automation'
+              },
+              { signal, caller }
+            )
+          )
+        }
+        return args.hostedBrowser.invoke(params, signal)
+      }
       if (method === BACKEND_BROWSER_VIEWER) {
         return receiveBrowserViewerMessage(params)
       }

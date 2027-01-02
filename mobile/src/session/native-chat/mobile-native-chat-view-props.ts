@@ -22,7 +22,8 @@ import type {
 import type { ComponentProps } from 'react'
 import type { MobileNativeChatSendProps } from './composer/mobile-native-chat-composer-props'
 import type { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
-import type { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
+import type { MobileNativeChatFailedSend } from './composer/delivery/use-mobile-native-chat-send-error'
+import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import type { MobileNativeChatPendingItem } from './transcript/projection/mobile-native-chat-render-data'
 import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
@@ -94,10 +95,11 @@ export type MobileNativeChatViewProps = MobileNativeChatSendProps &
     isAttaching?: boolean
     inputLockReason?: MobileNativeChatInputLockReason | null
     /** Why a `disconnected` lock holds: which host is out, and Reconnect when it can help. */
-    hostOutage?: ComponentProps<typeof MobileNativeChatInputLockStatus>['hostOutage']
+    hostOutage?: MobileNativeChatHostOutage | null
     // Report send failures here only while mounted; the route uses a toast otherwise.
     sendErrorMessage?: string | null
     onClearSendError?: () => void
+    failedSend?: MobileNativeChatFailedSend
     /** Present for an error that stays until dismissed, such as a failed Continue. */
     onDismissSendError?: () => void
     filePaths?: string[]

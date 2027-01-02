@@ -267,7 +267,14 @@ export function syncWithDesktop(
   { revision, report }: ThreadsSyncRequest,
   store: ThreadRecordStore,
   { agents, bots }: Pick<ThreadsDeps, 'agents' | 'bots'>,
-  keepLook: (pane: string) => void
+  {
+    keepLook,
+    reported
+  }: {
+    keepLook: (pane: string) => void
+    /** Runs once the report is taken in, before the answer is made. */
+    reported: () => void
+  }
 ): ThreadsSyncResult {
   if (report) {
     const rows = new Map(
@@ -285,6 +292,7 @@ export function syncWithDesktop(
       })
     )
   }
+  reported()
   const now = Date.now()
   const threads = threadsForDesktops(store, now)
   const floor = store.floor()

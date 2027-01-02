@@ -14,7 +14,7 @@ import {
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 
 /** 'blocked' is a host that refused us (revoked pairing or incompatible versions). */
-export type OverallHostStatus = HostStatus | 'blocked'
+type OverallHostStatus = HostStatus | 'blocked'
 
 export function sshStatusForOverall(status: SshConnectionStatus): HostStatus {
   if (status === 'connected') {

@@ -4,7 +4,7 @@ import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ConnectorTurnOrigin } from '#shared/connectors/connector-cloud-contract'
-import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
+import type { ConnectorWorkLink } from '#shared/connectors/connector-work-link-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type {
   ExternalConversationLinkStore,

@@ -11,7 +11,8 @@ const jiraSiteRow = z.looseObject({
   displayName: z.string(),
   email: text('email').transform((value) => value ?? ''),
   accountId: text('accountId').transform((value) => value ?? ''),
-  authType: salvagedOptional('authType', z.enum(['cloud', 'server']))
+  authType: salvagedOptional('authType', z.enum(['cloud', 'server'])),
+  accessRefused: salvagedOptional('accessRefused', z.boolean())
 })
 
 export const jiraConnectionStatusSchema = z.looseObject({
