@@ -201,6 +201,8 @@ function matchesStatus(status: AutomationRunStatus, filter: AutomationRunsStatus
   return status === 'pending' || status === 'dispatching' || status === 'dispatched'
 }
 
+const SEARCH_WORD_SEPARATOR = /\s+/
+
 export function filterAutomationRunsDashboardEntries({
   entries,
   status,
@@ -212,8 +214,12 @@ export function filterAutomationRunsDashboardEntries({
   query: string
   hostKeys: readonly string[]
 }): AutomationRunsDashboardEntry[] {
+  const foldedQuery = foldRunSearchText(query.trim())
+  // Why per word: the indexed fields have a fixed order, and a person may type them in any other.
   // Why: names macOS stores decomposed (NFD) must match a composed query, and vice versa.
-  const search = toComposedSearchQuery(foldRunSearchText(query.trim()))
+  const words = foldedQuery
+    ? [...new Set(foldedQuery.split(SEARCH_WORD_SEPARATOR))].map(toComposedSearchQuery)
+    : []
   const selectedHosts = new Set(hostKeys)
   return entries.filter((entry) => {
     if (
@@ -222,10 +228,10 @@ export function filterAutomationRunsDashboardEntries({
     ) {
       return false
     }
-    if (!search.lower) {
+    if (words.length === 0) {
       return true
     }
-    return includesComposedSearchText(entry.searchText, search)
+    return words.every((word) => includesComposedSearchText(entry.searchText, word))
   })
 }
 

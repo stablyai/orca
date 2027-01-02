@@ -193,16 +193,19 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     }, delay)
   }
   // Lost contact revokes verified execution, never proves exit or settles sessions.
-  const loseConnection = (candidate: number): void => {
-    if (candidate !== generation) {
-      return
-    }
-    generation += 1
+  const revokeLive = (): void => {
     places.cutList()
     namingActiveSessionIds = null
     confirmedSessions.clear()
     revokeAgentSessionStatusLiveInPlace(snapshot)
     emit(null)
+  }
+  const loseConnection = (candidate: number): void => {
+    if (candidate !== generation) {
+      return
+    }
+    generation += 1
+    revokeLive()
     dropHandle()
     scheduleReconnect(generation)
   }
@@ -227,6 +230,12 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       () => {
         if (active(candidate)) {
           loseConnection(candidate)
+        }
+      },
+      () => {
+        if (active(candidate)) {
+          associations.renew()
+          revokeLive()
         }
       }
     )

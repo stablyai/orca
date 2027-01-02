@@ -1,9 +1,15 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { delimiter, join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
+import {
+  createAcpModelCatalogProbe,
+  type AcpModelCatalogProbeDeps
+} from '../discovery/acp-model-catalog-probe'
+import type { AcpSessionStartOptions } from '../protocol/acp-session-setup'
 import { acpLaunchInstructions } from './acp-instructions'
+import { buildCustomAcpLaunchSpec } from './custom-acp-launch-spec'
 import {
   customAcpAgentConfigFor,
   customAcpLaunchSpecFor,
@@ -194,6 +200,158 @@ describe('custom-acp-launch-registry', () => {
       expect(afterLaunch.launchSignature).not.toBe(before.launchSignature)
     } finally {
       rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('probes workspace-relative custom ACP commands in the selected workspace while keeping built-in probes in home', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-custom-acp-model-cwd-'))
+    const home = join(root, 'home')
+    const workspace = join(root, 'workspace')
+    const dataDirectory = join(root, 'data')
+    const toolsDir = join(workspace, 'tools')
+    const globalBinDir = join(root, 'global-bin')
+    mkdirSync(home, { recursive: true })
+    mkdirSync(toolsDir, { recursive: true })
+    mkdirSync(globalBinDir, { recursive: true })
+    mkdirSync(dataDirectory, { recursive: true })
+
+    const binName = process.platform === 'win32' ? 'my-acp.cmd' : 'my-acp'
+    const binPath = join(toolsDir, binName)
+    const globalBinPath = join(globalBinDir, binName)
+    const makeExecutable = (file: string, body: string) => {
+      writeFileSync(file, body, 'utf8')
+      if (process.platform !== 'win32') {
+        chmodSync(file, 0o755)
+      }
+    }
+    makeExecutable(binPath, '#!/bin/sh\nexit 0\n')
+    makeExecutable(globalBinPath, '#!/bin/sh\nexit 0\n')
+
+    const accountHome = {
+      variable: process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
+      path: home
+    } as const
+
+    const makeSession = () => {
+      const start = vi.fn(async (_options: AcpSessionStartOptions) => ({
+        kind: 'new' as const,
+        sessionId: 'listing-1',
+        response: {
+          sessionId: 'listing-1',
+          models: {
+            currentModelId: 'custom-model',
+            availableModels: [{ modelId: 'custom-model', name: 'Custom Model' }]
+          }
+        }
+      }))
+      const connectSession = vi.fn<NonNullable<AcpModelCatalogProbeDeps['connectSession']>>(() => ({
+        start,
+        deleteSession: async () => ({}),
+        initialize: async () => ({
+          protocolVersion: 1,
+          agentCapabilities: { sessionCapabilities: { delete: {} } }
+        }),
+        setConfigOption: async () => ({ configOptions: [] }),
+        close: async () => true,
+        isRunning: () => false,
+        onExit: () => () => {},
+        rootVerdict: Promise.resolve('spawned' as const)
+      }))
+      return { start, connectSession }
+    }
+
+    try {
+      const relativeSpec = buildCustomAcpLaunchSpec({
+        id: 'custom-rel',
+        name: 'Relative ACP',
+        command: process.platform === 'win32' ? '.\\tools\\my-acp.cmd' : './tools/my-acp',
+        args: ['--stdio']
+      })
+      const relativeSession = makeSession()
+      const relativeProbe = createAcpModelCatalogProbe(relativeSpec, {
+        dataDirectory,
+        homePath: home,
+        resolveEnvironment: async () => ({ PATH: globalBinDir }),
+        connectSession: relativeSession.connectSession
+      })
+      const resolvedFirst = await relativeProbe.resolve!(accountHome, workspace, 'recover')
+      const listed = await resolvedFirst.run()
+      expect(listed.models.map((model) => model.id)).toEqual(['custom-model'])
+      expect(relativeSession.connectSession.mock.calls[0]?.[0].command).toBe(binPath)
+      expect(relativeSession.connectSession.mock.calls[0]?.[0].cwd).toBe(workspace)
+      expect(relativeSession.start.mock.calls[0]?.[0].cwd).toBe(workspace)
+
+      // A workspace-relative path must never fall back to a PATH namesake when absent in workspace.
+      const missingRelativeSpec = buildCustomAcpLaunchSpec({
+        id: 'custom-rel-missing',
+        name: 'Missing Relative ACP',
+        command: process.platform === 'win32' ? `.\\${binName}` : `./${binName}`,
+        args: ['--stdio']
+      })
+      const missingRelativeSession = makeSession()
+      const missingRelativeProbe = createAcpModelCatalogProbe(missingRelativeSpec, {
+        dataDirectory,
+        homePath: home,
+        resolveEnvironment: async () => ({ PATH: globalBinDir }),
+        connectSession: missingRelativeSession.connectSession
+      })
+      const resolvedMissing = await missingRelativeProbe.resolve!(accountHome, workspace, 'recover')
+      await resolvedMissing.run()
+      expect(missingRelativeSession.connectSession.mock.calls[0]?.[0].command).toBe(
+        join(workspace, binName)
+      )
+
+      makeExecutable(binPath, '#!/bin/sh\n# updated executable\nexit 0\n')
+      const resolvedUpdated = await relativeProbe.resolve!(accountHome, workspace, 'recover')
+      expect(resolvedUpdated.inputStamp).not.toBe(resolvedFirst.inputStamp)
+
+      const relativeToolsEntry = process.platform === 'win32' ? '.\\tools' : './tools'
+      const relativePathSpec = buildCustomAcpLaunchSpec({
+        id: 'custom-path',
+        name: 'Relative PATH ACP',
+        command: 'my-acp',
+        args: ['--stdio']
+      })
+      const refreshAfterMiss = vi.fn(async () => {})
+      const pathSession = makeSession()
+      const pathProbe = createAcpModelCatalogProbe(relativePathSpec, {
+        dataDirectory,
+        homePath: home,
+        resolveEnvironment: async () => ({
+          PATH: `${relativeToolsEntry}${delimiter}${globalBinDir}`
+        }),
+        refreshEnvironmentAfterMiss: refreshAfterMiss,
+        connectSession: pathSession.connectSession
+      })
+      const resolvedPath = await pathProbe.resolve!(accountHome, workspace, 'recover')
+      await resolvedPath.run()
+      expect(refreshAfterMiss).not.toHaveBeenCalled()
+      expect(pathSession.connectSession.mock.calls[0]?.[0].command).toBe(binPath)
+      expect(pathSession.connectSession.mock.calls[0]?.[0].cwd).toBe(workspace)
+
+      makeExecutable(binPath, '#!/bin/sh\n# updated again for path stamp\nexit 0\n')
+      const resolvedPathUpdated = await pathProbe.resolve!(accountHome, workspace, 'recover')
+      expect(resolvedPathUpdated.inputStamp).not.toBe(resolvedPath.inputStamp)
+
+      const builtInSession = makeSession()
+      const builtInProbe = createAcpModelCatalogProbe(acpLaunchSpecFor('kimi')!, {
+        dataDirectory,
+        homePath: home,
+        resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
+        resolveCommand: () => '/usr/bin/kimi',
+        probeVersion: async () => ({ version: '2.5.0' }),
+        connectSession: builtInSession.connectSession
+      })
+      const resolvedBuiltIn = await builtInProbe.resolve!(
+        { variable: 'KIMI_CODE_HOME', path: join(home, '.kimi') },
+        workspace,
+        'recover'
+      )
+      await resolvedBuiltIn.run()
+      expect(builtInSession.connectSession.mock.calls[0]?.[0].cwd).toBe(home)
+      expect(builtInSession.start.mock.calls[0]?.[0].cwd).toBe(workspace)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

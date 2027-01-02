@@ -40,16 +40,20 @@ function shortName(name: string): string {
 }
 
 /** In the past: the record doesn't follow a terminal closed since. */
-export function wslMoveOpenAtLastTry(names: WslMoveOpenTerminals, t: Translate): string {
+export function wslMoveOpenAtLastTry(
+  names: WslMoveOpenTerminals,
+  more: number | undefined,
+  t: Translate
+): string {
   return t(
     'wslMove.orchestrator.openAtLastTry',
-    'At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.',
-    { names: withMore(names.slice(0, NAMES_SHOWN).map(shortName), names.length, t) }
+    'At the last try, these open terminals belonged to the projects or had been in their folders: {{names}}. Finish or save your work in any still open, close them, then try again.',
+    { names: withMore(names.slice(0, NAMES_SHOWN).map(shortName), names.length + (more ?? 0), t) }
   )
 }
 
 export function wslMoveFailureReason(
-  { reason, error, detail, openTerminals }: Backoff,
+  { reason, error, detail, openTerminals, openTerminalsMore }: Backoff,
   distro: string,
   t: Translate = translate
 ): string | null {
@@ -57,7 +61,7 @@ export function wslMoveFailureReason(
     return wslFailureWithoutCommand(error)
   }
   if (openTerminals?.length) {
-    return wslMoveOpenAtLastTry(openTerminals, t)
+    return wslMoveOpenAtLastTry(openTerminals, openTerminalsMore, t)
   }
   switch (reason) {
     // Without a detail these two can mean something else, so they give no reason.

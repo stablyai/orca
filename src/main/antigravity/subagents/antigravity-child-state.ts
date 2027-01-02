@@ -5,7 +5,7 @@ import type { FileTail } from '../transcripts/antigravity-brain-paths'
 import type { AntigravityChildDependents } from './antigravity-child-dependents'
 import type { SubagentKilledStat } from './antigravity-subagent-metadata'
 
-export type PendingChildEmit = {
+type PendingChildEmit = {
   updates: Record<string, unknown>[]
   index: number
   addedTokens: number

@@ -498,3 +498,91 @@ it('lists for a helper outside the bot’s home what whoever it works for sees',
   }
   expect([await listed('lea'), await listed('ben')]).toEqual([[true, false], null])
 })
+
+it('holds a Member, and who Orca doesn’t know, on a bot without a team once somebody is a Member', async () => {
+  const { records } = runtime.parts.bots
+  await records.shareRoles.saveTeams(new Map(records.list().map(({ id }) => [id, null])))
+  const bot = records.list().find(({ id }) => id === 'ranger')!
+  const byHand = (bot.shares ?? []).map((share) => ({ ...share, shareId: `hand-${share.shareId}` }))
+  const refusedFor = async (wrote: Body) => {
+    journals[RANGER_THREAD] = [message('m1', wrote)]
+    return await refused()
+  }
+  const held = [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA')]
+  Object.assign(bot, { shares: byHand })
+  for (const wrote of held) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  }
+  Object.assign(bot, {
+    shares: byHand.map((share, at) => (at === 0 ? { ...share, level: 'member' } : share))
+  })
+  for (const wrote of held) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+  }
+  // The owner from Slack too, and an Admin by a linked login.
+  const owner = slack('U_MAYA', undefined, { role: 'owner' })
+  for (const wrote of [typed(), owner, typed('ana'), slack('U_ANA', 'ana')]) {
+    expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+  }
+  // The last Member loses the bot while their turn runs: it stays a Member's to its end, and no other.
+  const { shares } = bot
+  const writerLines = createBotWriterLines(runtime)
+  vi.spyOn(runtime.parts.bots, 'botSessions', 'get').mockReturnValue({
+    ...runtime.parts.bots.botSessions,
+    writerLines
+  })
+  const change = { file: 'soul', old: '', next: 'Be brief.', title: 'brief', why: 'asked' } as const
+  const make = vi.spyOn(runtime.parts.bots.botWishes, 'make')
+  make.mockResolvedValue({ id: 'w1', again: false })
+  const running = message('t1', {
+    kind: 'turn',
+    turnId: 'p1',
+    state: 'running',
+    userItemId: 'm1'
+  })
+  // Lea; an account that never had the bot; nobody named.
+  const nobodyNamed = { origin: 'connector' }
+  for (const wrote of [typed('lea'), slack('U_LEA', 'lea'), slack('U_DANA', 'dana'), nobodyNamed]) {
+    for (const after of [byHand.slice(1), byHand]) {
+      Object.assign(bot, { shares })
+      const told = await writerLines.line(
+        RANGER_THREAD,
+        asMessage(message('m1', wrote).body),
+        false
+      )
+      told?.given()
+      Object.assign(bot, { shares: after })
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(true)
+      journals[RANGER_THREAD].push(running)
+      const orchestrationCaller = caller(RANGER_THREAD)
+      const asked = await askForBotChange(change, { runtime, orchestrationCaller })
+      expect(asked.kind).toBe('asked')
+      // What the bot was told of them still holds for a message that joins.
+      const more = asMessage(message('m2', wrote).body)
+      expect(await writerLines.line(RANGER_THREAD, more, true)).toBeNull()
+      expect(await chatsOfMembersTurn(runtime, RANGER_THREAD, 'ranger')).not.toBeNull()
+      // The next turn goes by what they may do then.
+      await writerLines.line(RANGER_THREAD, asMessage(message('m1', wrote).body), false)
+      expect(await refusedFor(wrote), JSON.stringify(wrote)).toBe(false)
+    }
+  }
+  // Made an Admin in their turn, they still may pause their own automation in it, and only theirs.
+  Object.assign(bot, { shares })
+  const opener = message('m1', typed('lea'))
+  await writerLines.line(RANGER_THREAD, asMessage(opener.body), false)
+  Object.assign(bot, { shares: byHand })
+  journals[RANGER_THREAD] = [opener]
+  const pauseRefused = async (home?: string) => {
+    const of = { botId: 'ranger', runsIn: 'new' as const, resultsTo: 'chat' as const, home }
+    const { automations } = runtime.parts.commands
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: whose an automation is reads only its bot.
+    vi.spyOn(automations, 'show').mockReturnValue({ bot: of } as ReturnType<
+      typeof automations.show
+    >)
+    const pause = { id: 'a1', updates: { enabled: false } }
+    return await memberTurnRefuses(runtime, 'automation.update', pause, RANGER_THREAD, {
+      caller: LOCAL_CLI_RPC_CALLER
+    })
+  }
+  expect([await pauseRefused('lea'), await pauseRefused()]).toEqual([false, true])
+})

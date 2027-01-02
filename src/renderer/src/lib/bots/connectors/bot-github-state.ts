@@ -9,12 +9,12 @@ import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { botsExpect } from '../../bot-catalog-snapshot'
 import { botGitHubCalls } from '../../bot-connector-host-calls'
-import { connectorReturnUrl } from '../../browser-return-watch'
+import { connectorReturnUrl } from './browser-return-watch'
 import {
   type AwaitConnectorOptions,
   type ConnectorWait,
   createConnectorHostState
-} from '../../connector-host-state'
+} from './connector-host-state'
 
 /** `off`: the cloud has no GitHub yet, so every GitHub surface reads "Coming soon". */
 export type BotGitHubView =
@@ -67,7 +67,9 @@ const github = createConnectorHostState<BotGitHubView>({
     if (!account) {
       return botsExpect(hostId, (bot) => bot.github != null) ? 'unfinished' : 'none'
     }
-    return installations.length > 0 && !ipAllowListBlocked && gh === 'signed-in'
+    // gh changes its account outside of Orca, which shows at the next look.
+    const mayChangeOutside = gh !== 'signed-in' || view.github.worksAs?.length
+    return installations.length > 0 && !ipAllowListBlocked && !mayChangeOutside
       ? 'done'
       : 'unfinished'
   },

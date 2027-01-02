@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   setupTerminals,
   WORKTREE_ID
@@ -10,30 +11,19 @@ import { projectRuntimeMobileSessionTabs } from './runtime-mobile-session-projec
 import { withStructuredChatStatus } from './runtime-mobile-structured-tab-status'
 import { titleStructuredConversationTabs } from '../../session-tabs/chat/structured-conversation-tab-title'
 
-function projectAgentStatus(
-  agentStatus: AgentStatusEntry,
-  hookRow: AgentStatusIpcPayload
-): AgentStatusEntry | null | undefined {
-  const { tabs } = projectRuntimeMobileSessionTabs(
+function projectTabs(
+  tabs: RuntimeMobileSessionSnapshotTab[],
+  hookRows: AgentStatusIpcPayload[] = []
+) {
+  return projectRuntimeMobileSessionTabs(
     {
       worktree: 'wt-1',
       publicationEpoch: 'epoch-1',
       snapshotVersion: 1,
       activeGroupId: null,
-      activeTabId: 'tab-1',
-      activeTabType: 'terminal',
-      tabs: [
-        {
-          type: 'terminal',
-          id: 'tab-1',
-          parentTabId: 'tab-1',
-          leafId: 'pane:1',
-          title: 'Claude Code',
-          launchAgent: 'claude',
-          agentStatus,
-          isActive: true
-        }
-      ]
+      activeTabId: tabs[0].id,
+      activeTabType: tabs[0].type,
+      tabs
     },
     {
       tabs: new Map(),
@@ -43,9 +33,9 @@ function projectAgentStatus(
       isSessionTitlePublisher: () => false,
       getLiveBrowserTabs: () => new Map(),
       isRendererOwnedMobileBrowserTab: () => false,
-      getProviderSessionRows: () => [hookRow],
-      getProviderSessionSnapshot: () => [hookRow],
-      getStatusRows: () => [hookRow],
+      getProviderSessionRows: () => hookRows,
+      getProviderSessionSnapshot: () => hookRows,
+      getStatusRows: () => hookRows,
       getLeafKey: (tabId, leafId) => `${tabId}:${leafId}`,
       findPty: () => null,
       getRetainedStatus: () => null,
@@ -61,8 +51,28 @@ function projectAgentStatus(
       pruneGroupLayout: (layout) => layout ?? null,
       collectTabIds: (tabs) => new Set(tabs.map((tab) => tab.id))
     }
+  ).tabs
+}
+
+function projectAgentStatus(
+  agentStatus: AgentStatusEntry,
+  hookRow: AgentStatusIpcPayload
+): AgentStatusEntry | null | undefined {
+  const [tab] = projectTabs(
+    [
+      {
+        type: 'terminal',
+        id: 'tab-1',
+        parentTabId: 'tab-1',
+        leafId: 'pane:1',
+        title: 'Claude Code',
+        launchAgent: 'claude',
+        agentStatus,
+        isActive: true
+      }
+    ],
+    [hookRow]
   )
-  const tab = tabs[0]
   return tab?.type === 'terminal' ? tab.agentStatus : undefined
 }
 
@@ -147,6 +157,18 @@ it('preserves switched structured chat tab.agent across stale hook status and pr
   const unchanged = retitle(retitled)
   expect([unchanged, unchanged.tabs[0]]).toEqual([retitled, retitled.tabs[0]])
   expect(unchanged === retitled && unchanged.tabs[0] === retitled.tabs[0]).toBe(true)
+})
+
+it('spells out a chat pin either way, so an unpin reaches other clients', () => {
+  const chat = { type: 'agent-session' as const, agent: 'codex' as const, title: 'Chat' }
+  const tabs = projectTabs([
+    { ...chat, id: 'chat-1', sessionId: 's1', isActive: true },
+    { ...chat, id: 'chat-2', sessionId: 's2', isActive: false, isPinned: true }
+  ])
+  expect(tabs).toMatchObject([
+    { id: 'chat-1', isPinned: false },
+    { id: 'chat-2', isPinned: true }
+  ])
 })
 
 it('publishes the custom CLI on the live terminal only until its command finishes', async () => {

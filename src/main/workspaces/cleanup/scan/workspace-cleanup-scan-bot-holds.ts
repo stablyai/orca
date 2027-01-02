@@ -157,7 +157,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   let localBotHomeKeys: ReadonlySet<string> | undefined
   const readBotHomeKeys =
     shared?.readBotHomeKeys ??
-    (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store.getBots(), runtime)))
+    (() => (localBotHomeKeys ??= readManualScanBotHomeKeys(store.getBotsWithHome(), runtime)))
   const orchestrationSnapshot = await readBotOrchestrationSnapshotOffThread({
     getOrchestrationDb:
       args.getOrchestrationDb ?? (() => runtime.parts.orchestration.getExistingOrchestrationDb()),
@@ -192,7 +192,8 @@ export async function collectManualScanBotHoldsSnapshot(args: {
   const existingStore = shared
     ? shared.readExistingBotItemsStore
     : runtime.parts.bots.botItems && (() => runtime.parts.bots.botItems!.existingStore(false))
-  const readBotFolders = shared?.readBotFolders ?? (() => readBotItemsBotFolders(store.getBots()))
+  const readBotFolders =
+    shared?.readBotFolders ?? (() => readBotItemsBotFolders(store.getBotsWithHome()))
   const botItemsHolds = await readBotItemsCleanupHolds({
     ...initialQuery,
     existingStore,

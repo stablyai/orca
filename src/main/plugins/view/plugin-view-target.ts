@@ -17,6 +17,7 @@ export type PluginViewPanelTarget = {
   panelId: string
   title: string
   ui: 'components' | 'html'
+  placement: 'sidebar' | 'page'
   /** The `rev` its guest URL carries now; the drawn panel must come from it. */
   guestRevision: string
 }
@@ -81,6 +82,7 @@ export async function resolvePluginViewPanel(
     panelId: panel.id,
     title: panel.title,
     ui: panel.ui === 'components' ? 'components' : 'html',
+    placement: panel.placement === 'page' ? 'page' : 'sidebar',
     guestRevision: 'revision' in source ? source.revision : pluginFrameContentRevision(plugin)
   }
 }

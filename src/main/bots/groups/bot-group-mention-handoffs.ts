@@ -2,13 +2,14 @@
 import {
   BOT_GROUP_CONTEXT_MAX,
   botGroupRemoteKey,
+  botGroupRoom,
   fitBotGroupContext,
   type BotGroup,
   type BotGroupMessage,
-  type BotGroupRemoteAsk,
   type BotGroupRemoteMember,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
+import { quietBotResultText } from '#shared/bot-quiet-result'
 import { botGroupReplyMentions } from '../../../shared/bots/groups/bot-group-mentions'
 import { startsBotGroupRequest } from '../../../shared/bots/groups/bot-group-schema'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -21,6 +22,7 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { otherMemberNames } from './bot-group-remote-members'
 import { remoteHandOffAsk, type RemoteQuestion } from './bot-group-remote-question'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import type { BotGroupRemoteHandOffIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { GroupTurnOperation } from './bot-group-turn-operation'
 
@@ -97,25 +99,47 @@ export async function handOffGroupMentions(
   deliverHandOffs(groups, woken)
 }
 
-/** The same for a remote member's answer, just placed on `message`. */
+/** The same for a remote member's answer, kept in its outbox until its hand-offs commit. */
 export async function handOffRemoteAnswerMentions(
   groups: BotGroupRuntime,
-  message: BotGroupMessage,
-  ask: BotGroupRemoteAsk,
-  answer: string,
+  intent: BotGroupRemoteHandOffIntent,
   isCurrent: () => boolean
 ): Promise<void> {
-  const { groupId, threadId } = message
-  const id = botGroupRemoteKey(ask)
+  const { groupId, messageId, requestId, mailId } = intent
   const woken = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    if (!isCurrent()) {
+    if (
+      !isCurrent() ||
+      groups.pendingHomes.has(groupId) ||
+      !groups.store.hasRemoteHandOff(mailId)
+    ) {
       return null
     }
-    const room = groups.store.room(groupId, threadId)
+    const record = groups.db.botGroups.records.readBotGroupRecord(groupId)
+    if (record === 'unreadable') {
+      return null
+    }
+    if (record === 'missing') {
+      groups.store.deleteRemoteHandOff(mailId)
+      return null
+    }
+    const message = groups.store.message(messageId)
+    const ask = message?.remoteAsks?.find((candidate) => candidate.requestId === requestId)
+    if (!message || !ask || ask.reply?.kind !== 'answer') {
+      groups.store.deleteRemoteHandOff(mailId)
+      return null
+    }
+    const { threadId } = message
+    const id = botGroupRemoteKey(ask)
+    const room = botGroupRoom(record, threadId)
     if (!remoteMemberActive(groups, room, threadId, id, rootOf(message))) {
+      groups.store.deleteRemoteHandOff(mailId)
       return null
     }
-    return reserveHandOffs(
+    const answer = quietBotResultText(
+      groups.db.inbox.getMessageById(mailId)?.body ?? ask.reply.text
+    )
+    const done = { marked: false }
+    const result = await reserveHandOffs(
       groups,
       message,
       {
@@ -127,9 +151,16 @@ export async function handOffRemoteAnswerMentions(
       },
       { full: answer, text: sliceTailAtCodeUnitLimit(answer, 16_000) },
       new Set(),
-      () => {},
+      () => {
+        groups.store.deleteRemoteHandOff(mailId)
+        done.marked = true
+      },
       isCurrent
     )
+    if (!done.marked && isCurrent()) {
+      groups.store.deleteRemoteHandOff(mailId)
+    }
+    return result
   })
   deliverHandOffs(groups, woken)
 }

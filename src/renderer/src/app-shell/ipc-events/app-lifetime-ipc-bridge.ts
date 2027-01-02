@@ -31,10 +31,11 @@ import {
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/provider-accounts/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installEndedChatShares } from '@/components/bots/chat-tree/ended-chat-shares'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -134,7 +135,8 @@ export function installAppLifetimeIpcEvents(): () => void {
     unsubs.push(
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
-      installSharedBotNewChatSwap()
+      installSharedBotNewChatSwap(),
+      installEndedChatShares()
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
