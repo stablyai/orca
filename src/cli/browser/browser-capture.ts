@@ -1,3 +1,4 @@
+import type { BrowserCaptureStopResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
 import { getOptionalPositiveIntegerFlag, getPresentNonBlankStringFlag } from '../arguments/flags'
@@ -7,6 +8,13 @@ import {
   readInterceptedRequests,
   readNetworkEntries
 } from './browser-older-host-replies'
+
+// The file is on the host, which a caller may reach from another computer.
+function formatCaptureStop({ path, requestCount }: Partial<BrowserCaptureStopResult>): string {
+  return path === undefined || requestCount === undefined
+    ? 'Capture stopped'
+    : `Capture stopped. The computer running Orca saved ${requestCount} ${requestCount === 1 ? 'request' : 'requests'} to ${path}`
+}
 
 export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
   'intercept enable': async ({ flags, client, cwd, json }) => {
@@ -48,7 +56,7 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
   'capture stop': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.capture.stop', target)
-    printBrowserResult(result, json, () => 'Capture stopped')
+    printBrowserResult(result, json, formatCaptureStop)
   },
   console: async ({ flags, client, cwd, json }) => {
     const params: Record<string, unknown> = {}
