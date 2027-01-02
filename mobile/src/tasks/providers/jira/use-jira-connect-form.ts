@@ -109,7 +109,11 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
     }
     const attempt = ++attemptRef.current
     const login = { siteUrl: draft.siteUrl.trim(), email: draft.email.trim() }
-    const wasUsable = usableJiraSite(jiraConnection, login) !== undefined
+    // Without a readable status, a login that works later may have worked all along.
+    const knownUnusable =
+      !jiraConnection.unavailableReason &&
+      !jiraConnection.credentialError &&
+      !usableJiraSite(jiraConnection, login)
     setSent(null)
     setConnecting(true)
     setError('')
@@ -129,7 +133,7 @@ export function useJiraConnectForm(model: JiraConnectFormModel, t: Translate) {
       if (attemptRef.current !== attempt) {
         return
       }
-      if (isAnswerLost(err) && !wasUsable) {
+      if (isAnswerLost(err) && knownUnusable) {
         setSent({ ...login, saved: false })
       }
       if (clientRef.current !== client) {

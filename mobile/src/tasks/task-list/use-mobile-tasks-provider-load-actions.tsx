@@ -107,7 +107,10 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       if (clientRef.current !== client || jiraStatusRequestIdRef.current !== requestId) {
         return 'unavailable'
       }
-      keepTaskJiraStatus(queryClient, hostId, read)
+      // A chosen computer's answer may not be from the one Tasks follows.
+      if (!statusClient) {
+        keepTaskJiraStatus(queryClient, hostId, read)
+      }
       setJiraConnection((current) => reconcileJiraConnection(current, read))
       return 'refreshed'
     },

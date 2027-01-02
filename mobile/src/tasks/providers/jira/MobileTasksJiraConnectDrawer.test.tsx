@@ -453,6 +453,32 @@ describe('an open Connect Jira form keeps the typed token and picked site', () =
   })
 })
 
+describe('a saved or lost sign-in proves nothing more than the phone read', () => {
+  it('when Jira could not be read before it was sent', async () => {
+    const form = await openFormFromRefusedA(B_DRAFT)
+    form.desktop.offline = true
+    await form.retry()
+    form.desktop.connect = loseAnswer
+    await form.submit()
+    form.desktop.offline = false
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: B_DRAFT, site: 'a' })
+  })
+
+  it('when Tasks moved to another computer during the save', async () => {
+    const form = await openFormFromRefusedA()
+    form.desktop.connect = () => {
+      form.desktop.trackerAccountHost = 'runtime:server-b'
+      form.desktop.jira = { sites: [C], selectedSiteId: 'c' }
+      return { ok: true }
+    }
+    await form.submit()
+    form.desktop.jira = { ...form.desktop.jira, held: new Promise(() => {}) }
+    await form.reconnect()
+    expect(form.shown()).toEqual({ draft: CLOSED, site: 'b' })
+  })
+})
+
 describe('Connect Jira closes on the site just signed in', () => {
   it.each(['before', 'after'])('when a status read %s the lost answer shows it', async (order) => {
     const form = await openFormFromRefusedA()
