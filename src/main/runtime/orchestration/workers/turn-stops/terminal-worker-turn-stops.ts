@@ -32,6 +32,7 @@ import { reportedFailedLeadFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError } from './terminal-request-error'
 import * as limits from '../../../terminal/recovery/claude-terminal-limit'
+import type { CursorTerminalScreen } from '../../../terminal/recovery/cursor-terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
 export type TerminalWorkerTurnStopsDeps = WorkerBackgroundWaitsDeps & {
@@ -209,13 +210,17 @@ export class TerminalWorkerTurnStops {
         : agentVerdictDisplayMark(stop.row) === 'failed'
           ? 'errored'
           : 'finished'
-    // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
+    // A failure the agent typed is worded as chat workers word it; Cursor's quota notice may live only on the screen.
     const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
+    const cursorStop = reason === 'errored' && stop.row.agentType === 'cursor'
+    const screen = cursorStop ? await this.readStopScreenView(stopped.handle) : undefined
     const requestError =
       reason === 'errored'
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
-            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
+            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined,
+            cursorRow: latest,
+            screen
           })
         : null
     if (
@@ -230,10 +235,12 @@ export class TerminalWorkerTurnStops {
     const lastOutput = requestError
       ? undefined
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
-        (await this.readStopScreen(
-          stopped.handle,
-          reason === 'needs-input' ? stop.row.agentType : undefined
-        ))
+        (cursorStop
+          ? screen?.lines.join('\n')
+          : await this.readStopScreen(
+              stopped.handle,
+              reason === 'needs-input' ? stop.row.agentType : undefined
+            ))
     const before = this.stillStopped(stop, moved)
     // One report per approval; the screen shows Claude's own reason for asking.
     const approval =
@@ -283,12 +290,18 @@ export class TerminalWorkerTurnStops {
   }
 
   /** A prompt's dialog can paint after its hook or OSC 7501 signal posts. */
-  private async readStopScreen(
+  private async readStopScreenView(
     handle: string,
     awaitDialogFor?: string
-  ): Promise<string | undefined> {
+  ): Promise<CursorTerminalScreen | undefined> {
     const read = () =>
-      this.deps.readScreen(handle).then((view) => redactWorkerTerminalView(view).tail)
+      this.deps.readScreen(handle).then((view) => {
+        const redacted = redactWorkerTerminalView(view)
+        return {
+          lines: redacted.tail,
+          ...(view.tailRows ? { tailRows: view.tailRows } : {})
+        }
+      })
     const showsDialog =
       awaitDialogFor === 'claude'
         ? showsClaudeDialog
@@ -297,10 +310,17 @@ export class TerminalWorkerTurnStops {
           : null
     const dialog = showsDialog
       ? await firstWithin(this.deps.setTimer, () =>
-          read().then((tail) => (showsDialog(tail) ? tail : null))
+          read().then((view) => (showsDialog(view.lines) ? view : null))
         )
       : null
-    return (dialog ?? (await read().catch(() => undefined)))?.join('\n')
+    return dialog ?? (await read().catch(() => undefined))
+  }
+
+  private async readStopScreen(
+    handle: string,
+    awaitDialogFor?: string
+  ): Promise<string | undefined> {
+    return (await this.readStopScreenView(handle, awaitDialogFor))?.lines.join('\n')
   }
 
   private stillStopped(stop: PreparedStop, moved: boolean) {

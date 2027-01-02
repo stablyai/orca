@@ -11,6 +11,7 @@ import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
+import { detectCursorTerminalLimit } from './cursor-terminal-usage-limit'
 import * as claude from './claude-terminal-limit'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -124,6 +125,9 @@ export function detectTerminalUsageLimit(
   now: number
 ): { provider: AutomaticSwitchProvider; limit: AutomaticSwitchTerminalLimit } | null {
   const provider = row.agentType
+  if (provider === 'cursor') {
+    return detectCursorTerminalLimit(row, now)
+  }
   if (
     !row.mainAgent?.failure ||
     (provider !== 'claude' && provider !== 'codex' && provider !== 'antigravity')

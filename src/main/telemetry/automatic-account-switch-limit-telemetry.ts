@@ -33,7 +33,8 @@ export function trackAutomaticAccountSwitchLimitReached(args: {
   runtime: AutomaticAccountSwitchRuntime
   automaticSwitchingEnabled: boolean
 }): void {
-  const provider = toAutomaticSwitchTelemetryProvider(args.provider)
+  const provider =
+    args.provider === 'cursor' ? 'cursor' : toAutomaticSwitchTelemetryProvider(args.provider)
   if (!provider) {
     return
   }
