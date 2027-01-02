@@ -253,6 +253,7 @@
   position: absolute;
   inset: auto 12px calc(-1 * var(--native-chat-dock-gap));
   height: calc(var(--spacing) * 6 + var(--native-chat-dock-gap));
+  max-height: calc(100% + var(--native-chat-dock-gap));
   background: linear-gradient(to top, var(--chat-pane), transparent);
   pointer-events: none;
 }
