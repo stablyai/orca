@@ -1,4 +1,6 @@
 /** The new daemon of a takeover as its own process: stops at a named step, then reports how its import ended. */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   configureDetachedRustPtyHost,
   getActiveRustPtyHostClient
@@ -15,6 +17,7 @@ const rustHostEndpoint: RustPtyHostEndpoint = JSON.parse(endpoint)
 const say = (line: string): boolean => process.stdout.write(`${line}\n`)
 const stopHere = async (step: string): Promise<void> => {
   if (stopAt === step) {
+    writeFileSync(join(runtimeDir, 'stopped'), '')
     say('stopped')
     await new Promise<void>((resolve) => process.stdin.once('data', () => resolve()))
   }
