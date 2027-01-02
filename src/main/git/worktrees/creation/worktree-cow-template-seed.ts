@@ -1,6 +1,7 @@
 import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { WORKTREE_PREPARATION_NO_HOOKS_ARGS } from './worktree-preparation-add'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitExecOptions,
@@ -193,7 +194,14 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
       const workers = await checkoutWorkersGitArgs(repoPath, options)
       // Match `git worktree add` (`--no-recurse-submodules`) so `submodule.recurse=true` never fails on fresh checkouts.
       const resetArgs = resetToTargetHead
-        ? [...workers, 'reset', '--hard', '--no-recurse-submodules', targetHead]
+        ? [
+            ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
+            ...workers,
+            'reset',
+            '--hard',
+            '--no-recurse-submodules',
+            targetHead
+          ]
         : [...workers, 'reset', '--hard', '--no-recurse-submodules']
       await gitExecFileAsync(resetArgs, {
         ...gitExecOptions(dstDir, options),
@@ -207,7 +215,7 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
         .catch(() => '')
       if (currentHead !== targetHead) {
         await gitExecFileAsync(
-          ['update-ref', '--no-deref', 'HEAD', targetHead],
+          [...WORKTREE_PREPARATION_NO_HOOKS_ARGS, 'update-ref', '--no-deref', 'HEAD', targetHead],
           gitExecOptions(dstDir, options)
         )
       }

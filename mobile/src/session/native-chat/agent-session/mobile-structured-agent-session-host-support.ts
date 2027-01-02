@@ -32,6 +32,7 @@ import {
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
   AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY,
   AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
   AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
   AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
@@ -84,6 +85,7 @@ export type StructuredAgentSessionHostSupport = {
   // Older hosts edit queued text only.
   queuedMessageImageEdit?: boolean
   queuedMessageSkillsEdit?: boolean
+  queuedMessageDeleteFingerprint?: boolean
   // Hosts predating mobile access refuse this feed even if they implement it.
   statusFeed: boolean
   /** The host takes a phone's read of a chat and withdraws the alerts it covers everywhere. */
@@ -170,6 +172,7 @@ export const queuedMessageControlHostFlags = (hs: StructuredAgentSessionHostSupp
   batchLiveCapable: hs?.queueBatchLive === true,
   imagesCapable: hs?.queuedMessageImageEdit === true,
   skillsCapable: hs?.queuedMessageSkillsEdit === true,
+  deleteFingerprintCapable: hs?.queuedMessageDeleteFingerprint === true,
   reorderCapable: hs?.queuedMessageReorder === true,
   editCapable: hs ? hs.queuedMessageEdit === true : null
 })
@@ -193,6 +196,9 @@ export function structuredAgentSessionHostSupport(
     queuedMessageEdit: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY),
     queuedMessageSkillsEdit: capabilities.includes(
       AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
+    ),
+    queuedMessageDeleteFingerprint: capabilities.includes(
+      AGENT_SESSION_QUEUED_MESSAGE_DELETE_FINGERPRINT_RUNTIME_CAPABILITY
     ),
     queuedMessageReorder: capabilities.includes(
       AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY

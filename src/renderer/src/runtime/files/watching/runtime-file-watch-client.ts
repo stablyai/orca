@@ -176,8 +176,10 @@ function handleSharedRuntimeFileWatchResponse(
         }
       }
     } else if (event.type === 'changed') {
+      const { events } = event
+      const resync = events.length === 1 && events[0].kind === 'overflow' && events[0].resync
       for (const listener of Array.from(shared.listeners)) {
-        listener.onPayload({ worktreePath, events: event.events })
+        listener.onPayload({ worktreePath, events, ...(resync && { resync }) })
       }
     } else if (event.type === 'error') {
       // Evict before callbacks: synchronous retries must not join a dying stream.

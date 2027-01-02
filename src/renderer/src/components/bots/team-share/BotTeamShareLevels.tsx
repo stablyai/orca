@@ -92,7 +92,7 @@ function LevelMenu({
             <Ellipsis className="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuContent align="end" className="max-w-md min-w-72">
           {level ? <LevelChoices level={level} /> : null}
           {children}
         </DropdownMenuContent>
@@ -112,15 +112,19 @@ function levelChoices(
       line: isBotChatSharingReleased()
         ? t(
             'bots.teamShare.level.memberLineShared',
-            'Own chats with {{agent}}, and chats shared with them.',
+            'Uses {{agent}}. Sees their own chats and chats shared with them.',
             { agent }
           )
-        : t('bots.teamShare.level.memberLine', 'Own chats with {{agent}}.', { agent })
+        : t('bots.teamShare.level.memberLine', 'Uses {{agent}}. Sees only their own chats.', {
+            agent
+          })
     },
     admin: {
       value: 'admin',
       name: shareLevelName(t, 'admin'),
-      line: t('bots.teamShare.level.adminLine', 'Changes {{agent}} and sees all chats.', { agent })
+      line: t('bots.teamShare.level.adminLine', 'Sees all chats and can change {{agent}}.', {
+        agent
+      })
     }
   }
 }

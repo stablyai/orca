@@ -85,6 +85,7 @@ export type MobileQueuedEditDraft = {
   body: AgentSessionQueuedMessage['body']
   text: string
   fingerprint: string
+  deleteFingerprintCapable?: boolean
   baseKey: string
   kept: {
     image: MobileNativeChatDraftInputs['images'][number]
@@ -119,8 +120,13 @@ function replacesQueuedMessage(edit: MobileQueuedEditDraft): boolean {
 
 /** Lets go of a message the chat box replaces, removing it first if the box is stored. */
 async function endReplacedQueuedMessage(edit: MobileQueuedEditDraft, scope: string): Promise<void> {
-  const { client, lease, sessionId, messageId, published } = edit
+  const { client, lease, sessionId, messageId, fingerprint, deleteFingerprintCapable, published } =
+    edit
   const method = 'agentSession.queuedMessageDelete'
+  const fields = {
+    messageId,
+    ...(deleteFingerprintCapable ? { expectedBodyFingerprint: fingerprint } : {})
+  }
   const remove = () =>
     requestStructuredAgentSessionMutation({
       client,
@@ -128,7 +134,7 @@ async function endReplacedQueuedMessage(edit: MobileQueuedEditDraft, scope: stri
       fingerprintMethod: method,
       sessionId,
       expectedRuntimeFence: published.fence,
-      fields: { messageId }
+      fields
     })
   // Stored first: the lease checks the message is unchanged right before it removes it.
   const stored = await persistWholeMobileNativeChatDraft(scope).catch(() => false)
@@ -289,6 +295,7 @@ export type MobileStructuredQueuedEditArgs = {
   enabled: boolean
   imagesCapable?: boolean
   skillsCapable?: boolean
+  deleteFingerprintCapable?: boolean
   composerScopeKey?: string | null
   messages: readonly AgentSessionQueuedMessage[] | null
   submissions?: readonly AgentJournalSubmission[]

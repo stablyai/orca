@@ -124,7 +124,10 @@ export async function whoAsks(
   if (teammate && botId) {
     return whomByAccess(context.runtime, botId, [teammate])
   }
-  if (isPersonRpcCaller(context) || context.pairedDeviceId !== undefined) {
+  if (
+    isPersonRpcCaller(context) ||
+    (context.pairedDeviceId !== undefined && !isAgentRpcCaller(context.caller))
+  ) {
     return undefined
   }
   const { runtime, orchestrationCompatibilityEvidence: terminal } = context

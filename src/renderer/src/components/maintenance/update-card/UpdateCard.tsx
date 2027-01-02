@@ -8,6 +8,7 @@ import type { AppState } from '@/store/types'
 import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import { Card } from '../../ui/card'
 import { useTranslate } from '@/i18n/use-translate'
+import { isDismissibleUpdateError } from '#shared/updater/dismissible-update-error'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { UpdateCardStateContent } from './UpdateCardStateContent'
@@ -264,14 +265,17 @@ export function UpdateCard(): React.JSX.Element | null {
     }, 150)
   }
   const handleKeyDown = (event: React.KeyboardEvent): void => {
-    if (event.key !== 'Escape' || (status.state === 'downloaded' && status.requiredByTeam)) {
+    if (
+      event.key !== 'Escape' ||
+      ((status.state === 'downloaded' || status.state === 'error') && status.requiredByTeam)
+    ) {
       return
     }
     event.preventDefault()
     if (
       status.state === 'downloading' ||
       status.state === 'downloaded' ||
-      status.state === 'error'
+      (status.state === 'error' && !isDismissibleUpdateError(status))
     ) {
       handleCollapseWithAnimation()
     } else {

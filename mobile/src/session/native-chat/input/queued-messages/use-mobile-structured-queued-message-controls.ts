@@ -83,6 +83,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   editCapable: boolean | null
   imagesCapable?: boolean
   skillsCapable?: boolean
+  deleteFingerprintCapable?: boolean
   composerScopeKey?: string | null
   reorderCapable?: boolean
   chatAgent?: string

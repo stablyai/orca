@@ -39,7 +39,12 @@ export type BrowserScreencastPagePromptClosedResult = {
   requestId: string
 }
 /** The viewer's own input opened the page's file picker; answered with browser.fileChooserAnswer. */
-export type BrowserFileChooserRequest = { requestId: string; multiple: boolean }
+export type BrowserFileChooserRequest = {
+  requestId: string
+  multiple: boolean
+  /** The input takes a folder (`webkitdirectory`). Older hosts omit it. */
+  directory?: boolean
+}
 /** `failed`: the page's input was gone by the time the files arrived. */
 export type BrowserFileChooserAnswerResult = 'answered' | 'rejected' | 'failed'
 export type BrowserScreencastFileChooserResult = {

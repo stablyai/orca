@@ -1,3 +1,6 @@
+import { pageKeyOfWebsiteBrowser } from '@/store/pinned-website-browsers'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import { PINNED_WEBSITES_OWNER_ID } from '#shared/browser/pinned-websites'
 import type { KeybindingContext } from '../../../../../shared/keybindings/types'
 import {
   toVisibleTabType,
@@ -197,6 +200,13 @@ export function dispatchWorkspaceTabCommand(command: WorkspaceTabCommand): boole
     const target = resolveCloseTarget(state, command.target, command.worktreeId)
     if (!target) {
       return false
+    }
+    if (target.worktreeId === PINNED_WEBSITES_OWNER_ID) {
+      // A pinned website is a page, not a tab: closing it leaves the page, and a hidden one has none to leave.
+      if (selectOpenPluginPage(state)?.tabKey === pageKeyOfWebsiteBrowser(target)) {
+        state.closePluginsPage()
+      }
+      return true
     }
     if (!target.tab) {
       if (!target.browserWorkspaceId) {

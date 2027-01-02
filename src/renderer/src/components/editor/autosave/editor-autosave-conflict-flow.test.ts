@@ -3,6 +3,8 @@ import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   requestEditorFileSave
 } from '@/lib/editor/autosave/editor-autosave'
+import { CSV_PAGED_PREVIEW_BYTES } from '@/lib/editor/csv/csv-file-limits'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import {
@@ -166,7 +168,9 @@ describe('editor autosave changed-on-disk conflict flow', () => {
             onSessionChange: (next) => {
               session = next
             },
-            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true,
+            fail: () => {},
+            clearError: () => {}
           })
         },
         hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
@@ -334,7 +338,9 @@ describe('editor autosave changed-on-disk conflict flow', () => {
             onSessionChange: (next) => {
               session = next
             },
-            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true,
+            fail: () => {},
+            clearError: () => {}
           })
         },
         hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
@@ -366,5 +372,211 @@ describe('editor autosave changed-on-disk conflict flow', () => {
       unregister()
       cleanup()
     }
+  })
+
+  it('surfaces table-edit limit errors when an open CSV cell fails autosave on app switch, and clears the error once a smaller edit stages', async () => {
+    const csvPath = '/repo/near-limit.csv'
+    const half = 'x'.repeat(524_280)
+    const initial = `a,b\n${half},1\n${half},2`
+    expect(initial.length).toBeLessThan(CSV_PAGED_PREVIEW_BYTES)
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: initial }))
+    const store = createEditorStore()
+    store.getState().openFile({
+      filePath: csvPath,
+      relativePath: 'near-limit.csv',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    store.getState().markFileDirty(csvPath, true)
+
+    let appSwitched = false
+    let error: unknown = null
+    const doc = parseCsvTextDocument(initial, ',', csvPath)
+    let session = {
+      position: { row: 2, column: 1 },
+      sourceRow: 2,
+      source: doc.source,
+      baseValue: '2',
+      originSource: doc.source,
+      wasDirty: false,
+      value: '22222222'
+    }
+    const unregister = registerPendingEditorFlush(
+      csvPath,
+      vi.fn(),
+      () => pendingCsvCellEdit(doc, session) !== null,
+      undefined,
+      {
+        flush: () => {
+          if (!appSwitched) {
+            return
+          }
+          const outcome = stageCsvCellEdit({
+            document: doc,
+            currentSource: doc.source,
+            draft: session,
+            onContentChange: (content) => {
+              store.getState().setEditorDraft(csvPath, content)
+              store.getState().markFileDirty(csvPath, true)
+            },
+            onStructureChange: () => undefined,
+            onSelectionSource: () => {},
+            onSessionChange: (next) => {
+              session = next
+            },
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true,
+            fail: (reason) => {
+              error = reason
+            },
+            clearError: () => {
+              error = null
+            }
+          })
+          if (outcome === 'failed') {
+            appSwitched = false
+          }
+        },
+        hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
+      }
+    )
+    const cleanup = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+    try {
+      // Crossing the 1 MiB table-edit limit on app switch reports table-edit-budget without closing the cell or writing disk.
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(error).toBeInstanceOf(CsvPreviewError)
+      expect(error).toMatchObject({ code: 'table-edit-budget' })
+      expect(disk.fs.writeFile).not.toHaveBeenCalled()
+      expect(disk.files.get(csvPath)).toBe(initial)
+      expect(store.getState().openFiles[0]?.isDirty).toBe(true)
+      expect(session.value).toBe('22222222')
+
+      // Shortening the open cell back under 1 MiB and switching apps again stages, clears the error, and autosaves.
+      session = { ...session, value: '3' }
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(error).toBeNull()
+      expect(disk.files.get(csvPath)).toBe(`a,b\n${half},1\n${half},3`)
+      expect(store.getState().openFiles[0]?.isDirty).toBe(false)
+    } finally {
+      unregister()
+      cleanup()
+    }
+  })
+
+  it('surfaces record-too-large when an oversized open cell fails beside an earlier committed draft, and reports edit-conflict on a reloaded document', async () => {
+    const csvPath = '/repo/prior-and-oversized.csv'
+    const disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [csvPath]: 'a,b\n1,2' }))
+    const store = createEditorStore()
+    store.getState().openFile({
+      filePath: csvPath,
+      relativePath: 'prior-and-oversized.csv',
+      worktreeId: 'wt-1',
+      language: 'plaintext',
+      mode: 'edit'
+    })
+    store.getState().setEditorDraft(csvPath, 'a,b\n10,2')
+    store.getState().markFileDirty(csvPath, true)
+
+    let appSwitched = false
+    let error: unknown = null
+    const doc = parseCsvTextDocument('a,b\n10,2', ',', csvPath)
+    const oversizedValue = 'z'.repeat(CSV_PAGED_PREVIEW_BYTES + 1)
+    let session = {
+      position: { row: 1, column: 1 },
+      sourceRow: 1,
+      source: doc.source,
+      baseValue: '2',
+      originSource: doc.source,
+      wasDirty: true,
+      value: oversizedValue
+    }
+    const unregister = registerPendingEditorFlush(
+      csvPath,
+      vi.fn(),
+      () => pendingCsvCellEdit(doc, session) !== null,
+      undefined,
+      {
+        flush: () => {
+          if (!appSwitched) {
+            return
+          }
+          const outcome = stageCsvCellEdit({
+            document: doc,
+            currentSource: doc.source,
+            draft: session,
+            onContentChange: (content) => {
+              store.getState().setEditorDraft(csvPath, content)
+              store.getState().markFileDirty(csvPath, true)
+            },
+            onStructureChange: () => undefined,
+            onSelectionSource: () => {},
+            onSessionChange: (next) => {
+              session = next
+            },
+            isFileDirty: () => store.getState().openFiles[0]?.isDirty === true,
+            fail: (reason) => {
+              error = reason
+            },
+            clearError: () => {
+              error = null
+            }
+          })
+          if (outcome === 'failed') {
+            appSwitched = false
+          }
+        },
+        hasChange: () => appSwitched && pendingCsvCellEdit(doc, session) !== null
+      }
+    )
+    const cleanup = attachEditorAutosaveController(withLoadedBaselines(store, disk))
+    try {
+      appSwitched = true
+      notifyPendingEditorAutosaveChange()
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(error).toBeInstanceOf(CsvPreviewError)
+      expect(error).toMatchObject({ code: 'record-too-large' })
+      // The earlier committed draft is persisted while the tab stays dirty for the un-staged open cell.
+      expect(disk.files.get(csvPath)).toBe('a,b\n10,2')
+      expect(store.getState().openFiles[0]?.isDirty).toBe(true)
+      expect(session.value).toBe(oversizedValue)
+    } finally {
+      unregister()
+      cleanup()
+    }
+
+    // A reloaded document underneath an edited open cell reports edit-conflict instead of silently skipping.
+    let conflictError: unknown = null
+    const reloadedDoc = parseCsvTextDocument('a,b\n1,3', ',', csvPath)
+    const staleOutcome = stageCsvCellEdit({
+      document: reloadedDoc,
+      currentSource: reloadedDoc.source,
+      draft: {
+        position: { row: 1, column: 1 },
+        sourceRow: 1,
+        source: 'a,b\n1,2',
+        baseValue: '2',
+        originSource: 'a,b\n1,2',
+        wasDirty: false,
+        value: '99'
+      },
+      onContentChange: () => {},
+      onStructureChange: () => undefined,
+      onSelectionSource: () => {},
+      onSessionChange: () => {},
+      isFileDirty: () => true,
+      fail: (reason) => {
+        conflictError = reason
+      },
+      clearError: () => {
+        conflictError = null
+      }
+    })
+    expect(staleOutcome).toBe('failed')
+    expect(conflictError).toBeInstanceOf(CsvPreviewError)
+    expect(conflictError).toMatchObject({ code: 'edit-conflict' })
   })
 })

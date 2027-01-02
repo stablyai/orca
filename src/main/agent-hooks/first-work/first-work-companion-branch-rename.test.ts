@@ -98,7 +98,8 @@ async function createTaskFolder(
     getTaskFolder: () => ({ root: meta.taskFolderRoot, members: meta.taskFolderMembers }),
     setTaskFolderMembers: (_id: string, members: TaskFolderMemberCheckout[]) => {
       meta.taskFolderMembers = members
-    }
+    },
+    moveReviewLinkBranch: () => {}
   }
   const rename = () =>
     maybeAutoRenameBranchOnFirstWork(

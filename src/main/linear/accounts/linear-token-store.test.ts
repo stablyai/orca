@@ -143,7 +143,7 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
     expect(await getStatus()).toMatchObject({ connected: false })
     // Gone without a sign-out: it stays known as stopped, also after a restart, until one.
     resetCredentialCaches()
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: true })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ id: WORKSPACE, name: 'Ada', stopped: true })
     await disconnectLinearLogin(WORKSPACE)
     expect(await readLinearSignIn(WORKSPACE)).toBeNull()
   })
@@ -180,12 +180,20 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
     await saveWorkspaceToken(LEGACY_WORKSPACE_ID, 'old-key')
     resetCredentialCaches()
     resetLegacyViewerCache()
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Ada',
+      stopped: false
+    })
     serve(() => json(400, { error: 'invalid_grant' }))
     await testConnection(WORKSPACE)
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: true })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({ id: WORKSPACE, name: 'Ada', stopped: true })
     await disconnectLinearLogin(WORKSPACE)
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Old', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: LEGACY_WORKSPACE_ID,
+      name: 'Old',
+      stopped: false
+    })
   })
 
   it('is named by whoever signed in last', async () => {
@@ -196,7 +204,11 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
         workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
       }
     )
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Grace',
+      stopped: false
+    })
   })
 
   it('keeps the name of a sign-in made while the one before it was being tested', async () => {
@@ -214,7 +226,11 @@ describe('a saved Linear login whose expired token cannot be refreshed', () => {
       () => signIn('Grace')
     )
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Grace',
+      stopped: false
+    })
   })
 
   it.each<[string, () => Response]>([
@@ -290,9 +306,17 @@ describe('a saved Linear API key', () => {
         workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
       }
     )
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Ada',
+      stopped: false
+    })
     await saveApiKeyRefusal(WORKSPACE, async () => true)
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Grace', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Grace',
+      stopped: false
+    })
   })
 
   it('keeps the name an older Orca saved it with when a login is read', async () => {
@@ -303,7 +327,11 @@ describe('a saved Linear API key', () => {
     await inWorkspaceRegistryOrder((upsert) =>
       upsert({ ...list.workspaces[0], displayName: 'Grace' })
     )
-    expect(await readLinearSignIn(WORKSPACE)).toEqual({ name: 'Ada', stopped: false })
+    expect(await readLinearSignIn(WORKSPACE)).toEqual({
+      id: WORKSPACE,
+      name: 'Ada',
+      stopped: false
+    })
   })
 
   const signIn = (): Promise<void> =>
@@ -453,6 +481,39 @@ describe('a saved Linear API key', () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })
     expect((await getStatus()).workspaces).toMatchObject([{ id: WORKSPACE }, { id: 'org-2' }])
   })
+
+  const reconnects = {
+    key: async () => (await connect('key-2')).ok,
+    login: () =>
+      keepConnectedLinearLogin(
+        { ...EXPIRED, accessToken: 'new' },
+        {
+          identity: { userId: 'u2', name: 'Grace', handle: 'grace' },
+          workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+        }
+      ).then(
+        () => true,
+        () => false
+      )
+  }
+  it.each(['key', 'login'] as const)(
+    'or login stays with its name when a reconnect by %s cannot read the list',
+    async (by) => {
+      expect(await connect('other-key')).toMatchObject({ ok: true })
+      await signIn()
+      const list = await getWorkspaceFile()
+      resetWorkspaceFileCacheToEmpty()
+      listReads.failures = 1
+      expect(await reconnects[by]()).toBe(false)
+      expect(await loadToken({ force: true, workspaceId: WORKSPACE })).toBe('key-1')
+      expect(await readWorkspaceLogin(WORKSPACE)).toMatchObject({
+        accessToken: 'new',
+        clientId: 'c'
+      })
+      expect(await getWorkspaceFile()).toEqual(list)
+      expect(list.workspaces.map(({ id }) => id)).toEqual([WORKSPACE, 'org-2'])
+    }
+  )
 
   it('is left out of the status only for a paired client that cannot show a refusal', async () => {
     expect(await connect('other-key')).toMatchObject({ ok: true })
