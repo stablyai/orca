@@ -3,6 +3,7 @@ import { labelFromModelId } from '../../../agent-session/options/model-catalog/m
 import type { CommitMessageModel, ThinkingLevel } from './commit-message-agent-spec'
 import { isWhitespaceCode } from '../../../text/whitespace-code'
 import { iterateLines } from '../../../text/line-iteration'
+import { stripAnsiControlSequences } from './commit-message-agent-output'
 
 export const BASIC_THINKING_LEVELS: ThinkingLevel[] = [
   { id: 'low', label: 'Low' },
@@ -186,6 +187,32 @@ export function parseAntigravityModels(stdout: string): CommitMessageModel[] {
     models.push({
       id,
       label
+    })
+  }
+  return uniqueModels(models)
+}
+
+const OLLAMA_MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/
+
+/** Parses `ollama list` tabular output (`NAME  ID  SIZE  MODIFIED`) into live local model entries. */
+export function parseOllamaModels(stdout: string): CommitMessageModel[] {
+  const models: CommitMessageModel[] = []
+  for (const rawLine of iterateLines(stdout)) {
+    const line = stripAnsiControlSequences(rawLine).trim()
+    if (!line || /^NAME\s+ID\b/i.test(line)) {
+      continue
+    }
+    const cols = line.split(/\s{2,}|\t+/)
+    const id = cols[0]?.trim() ?? ''
+    if (!OLLAMA_MODEL_NAME_RE.test(id)) {
+      continue
+    }
+    const size = cols[2]?.trim()
+    models.push({
+      id,
+      label: id,
+      ...(size ? { description: size } : {}),
+      ...(models.length === 0 ? { isDefault: true } : {})
     })
   }
   return uniqueModels(models)

@@ -7,6 +7,7 @@ import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
 import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
+import { isOllamaHeadlessOneShotCommand } from './ollama-headless-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
@@ -35,7 +36,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
   reasonix: isReasonixHeadlessOneShotCommand,
-  kiro: isKiroShellHookCommand
+  kiro: isKiroShellHookCommand,
+  ollama: isOllamaHeadlessOneShotCommand
 }
 
 export function isHeadlessOneShotAgentCommand(
