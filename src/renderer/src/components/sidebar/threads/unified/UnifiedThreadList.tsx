@@ -38,7 +38,6 @@ import {
 } from '../../worktree-list/rows/project-header-commands'
 import { ProjectsCollapseAllButton } from '../../worktree-list/controls/ProjectsCollapseAllButton'
 import { getWorktreeCardSurfaceInset } from '../../worktree-list/rows/indentation'
-import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
@@ -47,6 +46,7 @@ import { useThreadsStartupPending } from '../use-threads-startup-pending'
 import { finishCustomSnooze } from '../snooze/custom-snooze-request'
 import { CustomSnoozeDialogHost } from '../snooze/CustomSnoozeDialog'
 import { useAdvanceAfterSnooze } from '../snooze/use-advance-after-snooze'
+import { PendingThreadRow } from './PendingThreadRow'
 import { ThreadListMotion } from './ThreadListMotion'
 import { ThreadListProjectDrag, ThreadListProjectDropIndicator } from './ThreadListProjectDrag'
 import { selectWslBridgeOfflineHeaderRepo } from '@/components/wsl-move/distro-offline/wsl-bridge-offline'
@@ -82,7 +82,6 @@ const HEADING_HEIGHT_PX = 30
 const LINE_HEIGHT_PX = {
   gap: 8,
   more: 28,
-  pending: 38,
   header: HEADING_HEIGHT_PX,
   workspace: HEADING_HEIGHT_PX
 }
@@ -150,6 +149,9 @@ const DrawnRows = memo(
 const rowHeightEstimate =
   ({ projectName, workspaceName, threadGroupBy }: UnifiedSidebarView) =>
   (row: ThreadListRow): number => {
+    if (row.kind === 'pending') {
+      return projectName && threadGroupBy !== 'repo' ? 84 : 60
+    }
     if (row.kind !== 'thread') {
       return LINE_HEIGHT_PX[row.kind]
     }
@@ -329,10 +331,10 @@ function Threads({
       case 'pending':
         return (
           <div className={cn('pb-1', view.threadGroupBy !== 'none' && 'pl-2.5')}>
-            <PendingWorktreeRow
-              layout="threads"
+            <PendingThreadRow
               creationId={row.creationId}
-              repoName={repoMap.get(row.repoId)?.displayName ?? null}
+              repo={repoMap.get(row.repoId)}
+              view={view}
             />
           </div>
         )

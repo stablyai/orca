@@ -13,34 +13,16 @@ import {
   type PendingWorktreeCreation
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { useTranslate } from '@/i18n/use-translate'
-
-type PendingRowLayout = 'cards' | 'threads'
-
-// Each list's own title column, so the name stays put when the finished row replaces this one.
-const LAYOUT_CLASS_NAMES: Record<PendingRowLayout, string> = {
-  cards: 'pl-8',
-  threads: 'pl-2.25'
-}
+import { openPendingCreation } from './open-pending-creation'
 
 const TITLE_CLASS_NAME = 'block truncate text-[13px] leading-5'
 const DETAIL_CLASS_NAME = 'block truncate text-[11px] leading-4 tabular-nums'
 
 /** Host-owned creation with no request in this window, such as a phone or CLI creation. */
-function HostCreationRow({
-  repoName,
-  layout
-}: {
-  repoName: string | null
-  layout: PendingRowLayout
-}): React.JSX.Element {
+function HostCreationRow({ repoName }: { repoName: string | null }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div
-      className={cn(
-        'w-full rounded-lg border border-transparent py-1.5 pr-2',
-        LAYOUT_CLASS_NAMES[layout]
-      )}
-    >
+    <div className="w-full rounded-lg border border-transparent py-1.5 pr-2 pl-8">
       <span className={TITLE_CLASS_NAME}>
         <TextSweep
           text={t(
@@ -95,12 +77,10 @@ function CreationLines({ entry }: { entry: PendingWorktreeCreation }): React.JSX
 
 export function PendingWorktreeRow({
   creationId,
-  repoName,
-  layout
+  repoName
 }: {
   creationId: string
   repoName: string | null
-  layout: PendingRowLayout
 }): React.JSX.Element {
   const t = useTranslate()
   const entry = useAppStoreEntry('pendingWorktreeCreations', creationId)
@@ -113,9 +93,8 @@ export function PendingWorktreeRow({
     ['settings', 'worktreeCardsIntroChoice'],
     selectDrawsWorktreeCardV2
   )
-  const v2Paint = layout === 'threads' || drawsV2Cards
   if (!entry) {
-    return <HostCreationRow repoName={repoName} layout={layout} />
+    return <HostCreationRow repoName={repoName} />
   }
 
   const isError = entry.status === 'error'
@@ -123,8 +102,7 @@ export function PendingWorktreeRow({
   return (
     <div
       data-worktree-card-surface="true"
-      data-worktree-card-v2={v2Paint ? '' : undefined}
-      data-thread-row-card={layout === 'threads' ? '' : undefined}
+      data-worktree-card-v2={drawsV2Cards ? '' : undefined}
       data-worktree-card-active={selected ? 'primary' : undefined}
       className={cn(
         'group flex w-full items-center rounded-lg border border-transparent',
@@ -133,17 +111,9 @@ export function PendingWorktreeRow({
     >
       <button
         type="button"
-        // No real worktree exists yet; pending-creation activation owns the content loader.
-        onClick={() => {
-          appStoreActions.leaveStartPage()
-          appStoreActions.setActivePendingWorktreeCreation(creationId)
-          appStoreActions.updatePendingWorktreeCreation(creationId, { loaderVisible: true })
-          appStoreActions.setActiveView('terminal')
-        }}
-        className={cn(
-          'min-w-0 flex-1 cursor-pointer rounded-lg py-1.5 pr-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
-          LAYOUT_CLASS_NAMES[layout]
-        )}
+        onClick={() => openPendingCreation(creationId)}
+        // The cards' title column, so the name stays put when the finished card replaces this row.
+        className="min-w-0 flex-1 cursor-pointer rounded-lg py-1.5 pr-1 pl-8 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
       >
         <CreationLines entry={entry} />
       </button>

@@ -64,9 +64,10 @@ const rank = (mark: ThreadMark) =>
 
 export function worstThreadMark(
   threads: readonly SidebarThread[],
-  records: ThreadRecords | undefined
+  records: ThreadRecords | undefined,
+  pending?: 'working' | 'failed'
 ): ThreadMark | undefined {
-  let worst: ThreadMark | undefined
+  let worst: ThreadMark | undefined = pending
   for (const thread of threads) {
     const mark =
       threadCornerMark(thread) ??

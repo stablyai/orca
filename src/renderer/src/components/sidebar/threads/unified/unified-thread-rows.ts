@@ -131,6 +131,7 @@ export function buildThreadListRows(
     groupBy: UnifiedSidebarView['threadGroupBy']
     /** Set while the threads sit under a status or pull request lane. */
     lanes: ThreadListLanes | null
+    failedCreations: readonly string[]
     folded: ReadonlySet<string>
     /** Keys of the "more" rows the user opened. */
     opened: ReadonlySet<string>
@@ -194,17 +195,32 @@ export function buildThreadListRows(
       addLine({ kind: 'more', key: moreKey, open })
     }
   }
+  const failed = ({ creationId }: PendingCreationRef) => args.failedCreations.includes(creationId)
   const addGroup = (
     heading: ThreadListHeading,
-    { threads: ordered, workspaces, pending }: ThreadListContent,
-    under = ordered
+    { threads: ordered, workspaces, pending = [] }: ThreadListContent,
+    under: Pick<ThreadListContent, 'threads' | 'pending'> = { threads: ordered, pending }
   ): boolean => {
     const folded = args.folded.has(heading.key)
     addHeader({
       ...heading,
       folded,
-      count: args.groupBy === 'agent-status' ? ordered.length + workspaces.length : undefined,
-      mark: folded && !heading.agentStatus ? worstThreadMark(under.map(current), wakes) : undefined
+      count:
+        args.groupBy === 'agent-status'
+          ? ordered.length + workspaces.length + pending.length
+          : undefined,
+      mark:
+        folded && !heading.agentStatus
+          ? worstThreadMark(
+              under.threads.map(current),
+              wakes,
+              under.pending?.length
+                ? under.pending.some(failed)
+                  ? 'failed'
+                  : 'working'
+                : undefined
+            )
+          : undefined
     })
     if (folded) {
       return false
@@ -216,9 +232,6 @@ export function buildThreadListRows(
   }
 
   const threads = args.threads
-  if (!args.arranged) {
-    addPending(args.pending)
-  }
   if (lanes) {
     const threadsByLane = groupedBy(threads, (thread) =>
       lanes.keyOf(thread.worktree, current(thread))
@@ -226,14 +239,19 @@ export function buildThreadListRows(
     const workspacesByLane = groupedBy([...args.shownWorkspaces], (worktree) =>
       lanes.keyOf(worktree)
     )
+    const pendingByLane = groupedBy(args.pending ?? [], (creation) =>
+      lanes.pendingKeyOf(failed(creation) ? 'failed' : 'working')
+    )
     for (const heading of lanes.headings) {
       const own = threadsByLane.get(heading.key) ?? []
       const workspaces = workspacesByLane.get(heading.key) ?? []
-      if (own.length > 0 || workspaces.length > 0) {
-        addGroup(heading, { threads: own, workspaces })
+      const pending = pendingByLane.get(heading.key) ?? []
+      if (own.length > 0 || workspaces.length > 0 || pending.length > 0) {
+        addGroup(heading, { threads: own, workspaces, pending })
       }
     }
   } else if (!args.arranged) {
+    addPending(args.pending)
     addThreads(threads.map(current))
     addWorkspaces(args.workspaces)
   } else {

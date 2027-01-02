@@ -6,6 +6,7 @@ import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
+import type { PendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation'
 import { makeWorktree } from '../../worktree-card-slot-fixture-seeds'
 import { closedThread } from '../closed-thread'
 import type { SavedThread, SidebarThread } from '../thread-record'
@@ -170,6 +171,55 @@ export const OPEN_THREADS = [
   thread('fuzz', 'Fuzz the retry timer', 'claude', 'done', 600, checkout),
   thread('oldest', 'The oldest open thread', 'claude', 'done', 900, checkout),
   thread('cards', 'Retry failed card payments', 'claude', 'waiting', 3, retry)
+]
+
+function creation(
+  creationId: string,
+  request: Partial<PendingWorktreeCreation['request']>,
+  patch: Partial<PendingWorktreeCreation> = {}
+): PendingWorktreeCreation {
+  return {
+    creationId,
+    phase: 'creating',
+    status: 'creating',
+    startedAt: now,
+    indeterminate: false,
+    loaderVisible: true,
+    request: {
+      repoId: 'orca',
+      name: 'swordtail',
+      nameWasGenerated: true,
+      setupDecision: 'inherit',
+      agent: 'claude',
+      pendingFirstAgentMessageRename: true,
+      note: '',
+      startupPlan: null,
+      quickPrompt: '',
+      quickTelemetry: null,
+      ...request
+    },
+    ...patch
+  }
+}
+
+/** Threads whose workspace is still being created; the first one is in front. */
+export const CREATIONS: PendingWorktreeCreation[] = [
+  creation('message', {
+    name: 'release-notes',
+    nameWasGenerated: false,
+    quickPrompt: 'Collapse the release notes by default and say so at the top'
+  }),
+  creation('chat', { agent: 'codex', repoId: 'shop' }, { phase: 'fetching' }),
+  creation(
+    'shell',
+    { agent: null },
+    { checkoutProgress: { percent: 62, completed: 62, total: 100 } }
+  ),
+  creation(
+    'broken',
+    { name: 'ui-fixes', nameWasGenerated: false },
+    { status: 'error', error: 'A branch named ui-fixes already exists in this repository' }
+  )
 ]
 
 const threadHome = getFolderWorkspaceWorktree({

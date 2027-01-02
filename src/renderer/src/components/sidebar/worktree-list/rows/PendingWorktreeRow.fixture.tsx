@@ -57,40 +57,33 @@ function pending(creationId: string, { request, ...patch }: Patch): PendingWorkt
 const now = Date.now()
 const neighbor = makeWorktree(NEIGHBOR, now)
 
-function states(layout: 'cards' | 'threads') {
-  return defineFixture({
-    width: 280,
-    setup: () => seedWorkspaces([NEIGHBOR], now),
-    store: {
-      activePendingCreationId: 'selected',
-      pendingWorktreeCreations: Object.fromEntries(
-        Object.entries(PATCHES).map(([id, patch]) => [id, pending(id, patch)])
-      )
-    },
-    render: () => (
-      <div className="bg-worktree-sidebar py-2 text-worktree-sidebar-foreground">
-        {layout === 'cards' ? (
-          <WorktreeCard
-            worktree={neighbor}
-            repo={FIXTURE_REPO}
-            isActive={false}
-            flushSurface
-            contentIndent={getWorktreeCardContentIndent({
-              isGrouped: true,
-              groupDepth: 0,
-              lineageDepth: 0
-            })}
-          />
-        ) : null}
-        <div className="flex flex-col gap-0.5 px-1">
-          {[...Object.keys(PATCHES), 'other-computer'].map((id) => (
-            <PendingWorktreeRow key={id} creationId={id} repoName="orca" layout={layout} />
-          ))}
-        </div>
-      </div>
+export const cards = defineFixture({
+  width: 280,
+  setup: () => seedWorkspaces([NEIGHBOR], now),
+  store: {
+    activePendingCreationId: 'selected',
+    pendingWorktreeCreations: Object.fromEntries(
+      Object.entries(PATCHES).map(([id, patch]) => [id, pending(id, patch)])
     )
-  })
-}
-
-export const cards = states('cards')
-export const threads = states('threads')
+  },
+  render: () => (
+    <div className="bg-worktree-sidebar py-2 text-worktree-sidebar-foreground">
+      <WorktreeCard
+        worktree={neighbor}
+        repo={FIXTURE_REPO}
+        isActive={false}
+        flushSurface
+        contentIndent={getWorktreeCardContentIndent({
+          isGrouped: true,
+          groupDepth: 0,
+          lineageDepth: 0
+        })}
+      />
+      <div className="flex flex-col gap-0.5 px-1">
+        {[...Object.keys(PATCHES), 'other-computer'].map((id) => (
+          <PendingWorktreeRow key={id} creationId={id} repoName="orca" />
+        ))}
+      </div>
+    </div>
+  )
+})

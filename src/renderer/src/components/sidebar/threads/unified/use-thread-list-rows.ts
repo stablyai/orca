@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShallow } from '@/store/shallow'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getProjectGroupingSettings } from '#shared/project/grouping/project-grouping-settings'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -22,6 +23,13 @@ import {
 } from './unified-thread-rows'
 import type { useListedThreads } from './use-listed-threads'
 import { useThreadListLanes } from './use-thread-list-lanes'
+
+const NO_CREATIONS: string[] = []
+
+const failedCreationIds = (creations: AppState['pendingWorktreeCreations']): string[] =>
+  Object.values(creations)
+    .filter(({ status }) => status === 'error')
+    .map(({ creationId }) => creationId)
 
 /** The thread list's rows, and `build` for the same rows under other folds. */
 export function useThreadListRows(
@@ -75,6 +83,12 @@ export function useThreadListRows(
     useShallow((creations) => selectPendingWorktreeCreationKeys(creations))
   )
   const pending = useMemo(() => toPendingCreationRefs(pendingKeys), [pendingKeys])
+  const failedCreations = useAppStoreKeyWhen(
+    threadGroupBy !== 'none',
+    'pendingWorktreeCreations',
+    useShallow(failedCreationIds),
+    NO_CREATIONS
+  )
   const catalog = useMemo(
     () => ({
       repos,
@@ -125,6 +139,7 @@ export function useThreadListRows(
             records,
             workspaces,
             pending,
+            failedCreations,
             // The lanes have a Done of their own.
             archivedLabel: lanes
               ? t('sidebar.unified.doneThreads', 'Threads marked done')
@@ -152,6 +167,7 @@ export function useThreadListRows(
       records,
       workspaces,
       pending,
+      failedCreations,
       t,
       threadGroupBy,
       lanes,

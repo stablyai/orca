@@ -17,6 +17,7 @@ import SidebarWorkspaceOptionsMenu from '../../worktree-list/controls/SidebarWor
 import {
   ARCHIVED,
   CLOSED,
+  CREATIONS,
   FOLDER,
   FOLDER_GROUP,
   NO_PROJECT_THREAD,
@@ -48,6 +49,8 @@ type Options = {
   grouped?: boolean
   /** The thread without a project is on another computer as well. */
   twoComputers?: boolean
+  /** Threads whose workspaces are still being created. */
+  creating?: boolean
   empty?: boolean
   /** Tabs and workspaces are still being restored. */
   restoring?: boolean
@@ -103,6 +106,10 @@ function seed(view: Partial<UnifiedSidebarView> | null, options: Options = {}): 
       : REPOS.map((repo) => ({ ...repo, projectGroupId: groupOf[repo.id] ?? null })),
     worktreesByRepo: empty ? {} : WORKTREES,
     prCache: PR_CACHE,
+    pendingWorktreeCreations: options.creating
+      ? Object.fromEntries(CREATIONS.map((entry) => [entry.creationId, entry]))
+      : {},
+    activePendingCreationId: options.creating ? CREATIONS[0].creationId : null,
     projectGroups: empty ? [] : grouped ? PROJECT_GROUPS : [FOLDER_GROUP],
     folderWorkspaces: empty ? [] : [FOLDER],
     collapsedGroups: new Set([
@@ -239,6 +246,12 @@ export const byStatus = list(
   { threadGroupBy: 'agent-status', plainTerminals: true },
   { front: 'totals', height: 1080 }
 )
+export const byStatusCreating = list(
+  { threadGroupBy: 'agent-status' },
+  { creating: true, height: 1300 }
+)
+export const byProjectCreating = list({}, { creating: true, height: 1100 })
+export const flatCreating = list({ threadGroupBy: 'none' }, { creating: true })
 export const byReview = list({ threadGroupBy: 'pr-status' })
 export const doneFolded = list({}, { front: 'totals', height: 560 })
 export const doneScrolls = list(

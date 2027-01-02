@@ -147,7 +147,6 @@ export function renderPendingCreationVirtualRow(args: {
       className="absolute left-0 right-0 top-0 px-1 pb-0.5"
     >
       <PendingWorktreeRow
-        layout="cards"
         creationId={args.row.creationId}
         repoName={args.row.repo?.displayName ?? null}
       />

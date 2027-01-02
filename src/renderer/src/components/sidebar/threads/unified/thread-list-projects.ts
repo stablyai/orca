@@ -73,7 +73,7 @@ export type ThreadListHeading = {
 type AddHeading = (
   heading: ThreadListHeading,
   content: ThreadListContent,
-  under: readonly SidebarThread[]
+  under: Pick<ThreadListContent, 'threads' | 'pending'>
 ) => boolean
 
 /** Arranges what the thread list holds in the workspace cards' own project tree: the same groups,
@@ -116,27 +116,33 @@ export function arrangeThreadListProjects(
   const folderContent = (groupId: string) => contentOf([folderWorkspaceRepoId(groupId)])
 
   const paths = getProjectGroupOccurrencePaths(projectGroups)
-  const threadsUnder = new Map<string, SidebarThread[]>()
-  const addUnder = (groupId: string | null | undefined, own: readonly SidebarThread[]): void => {
+  const rowsUnder = new Map<string, { threads: SidebarThread[]; pending: PendingCreationRef[] }>()
+  const addUnder = (
+    groupId: string | null | undefined,
+    own: Pick<ThreadListContent, 'threads' | 'pending'>
+  ): void => {
     for (let path = paths.get(groupId ?? ''); path; path = path.parent) {
-      let under = threadsUnder.get(path.key)
+      let under = rowsUnder.get(path.key)
       if (!under) {
-        under = []
-        threadsUnder.set(path.key, under)
+        under = { threads: [], pending: [] }
+        rowsUnder.set(path.key, under)
       }
-      for (const thread of own) {
-        under.push(thread)
+      for (const thread of own.threads) {
+        under.threads.push(thread)
+      }
+      for (const creation of own.pending ?? []) {
+        under.pending.push(creation)
       }
     }
   }
   for (const { id } of projectGroups) {
-    addUnder(id, folderContent(id).threads)
+    addUnder(id, folderContent(id))
   }
   for (const [, section] of sections) {
-    addUnder(
-      section.repo?.projectGroupId,
-      section.items.map((item) => item.thread)
-    )
+    addUnder(section.repo?.projectGroupId, {
+      threads: section.items.map((item) => item.thread),
+      pending: [...section.repoIds].flatMap((id) => pendingByRepo.get(id) ?? [])
+    })
   }
 
   const addProjects = (add: AddHeading, entries: typeof sections, depth: number): void => {
@@ -163,7 +169,7 @@ export function arrangeThreadListProjects(
           pinHost: !hostRepos && worktrees.length > 0
         },
         content,
-        own
+        content
       )
     }
   }
@@ -206,7 +212,7 @@ export function arrangeThreadListProjects(
           return add(
             { key: `threads:${key}`, label: projectGroup.name, depth, projectGroup },
             folderContent(projectGroup.id),
-            threadsUnder.get(key) ?? []
+            rowsUnder.get(key) ?? { threads: [] }
           )
         },
         projects: (entries, depth) => addProjects(add, entries, depth)

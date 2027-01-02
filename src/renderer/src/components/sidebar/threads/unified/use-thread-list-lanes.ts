@@ -23,6 +23,8 @@ const AGENT_STATUSES = Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[]
 export type ThreadListLanes = {
   headings: readonly ThreadListHeading[]
   keyOf: (worktree: Worktree, thread?: SidebarThread) => string
+  /** The lane of a thread whose workspace is still being created. */
+  pendingKeyOf: (status: 'failed' | 'working') => string
 }
 
 /** Agent status or pull request lanes, or null while threads sit under neither. */
@@ -72,7 +74,8 @@ export function useThreadListLanes(
         keyOf: (_, thread) => {
           const status = thread ? threadAgentStatus(thread) : 'open'
           return `threads:agent:${status !== 'open' && status !== 'closed' && agentListStatusNeedsYou(status) ? 'waiting' : status}`
-        }
+        },
+        pendingKeyOf: (status) => `threads:agent:${status}`
       }
     }
     if (groupBy === 'pr-status' && reviews) {
@@ -86,7 +89,8 @@ export function useThreadListLanes(
             visual
           }
         }),
-        keyOf: (worktree) => `threads:${getPRLaneKey(reviews.get(worktree) ?? 'in-progress')}`
+        keyOf: (worktree) => `threads:${getPRLaneKey(reviews.get(worktree) ?? 'in-progress')}`,
+        pendingKeyOf: () => `threads:${getPRLaneKey('in-progress')}`
       }
     }
     return null
