@@ -27,7 +27,6 @@ import type {
 import { withProviderSpawnAbsence } from '../provider-process/provider-executable-missing'
 import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-exit-error'
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
 import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
@@ -158,35 +157,6 @@ export type ClaudeStreamJsonConnection = ClaudeControlSurface & {
   close: (options?: ProviderProcessCloseOptions) => Promise<boolean>
 }
 
-function buildClaudeExitError(
-  managed: Pick<ManagedProviderProcess, 'stderrTail' | 'exitStatus' | 'spawnAbsence' | 'child'>,
-  cause?: Error
-): Error {
-  return withLostProviderOutcome(
-    withProviderSpawnAbsence(
-      claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause),
-      managed.spawnAbsence
-    ),
-    managed.child
-  )
-}
-
-function shouldRebuildClaudeTerminalError(
-  terminalError: Error | null,
-  terminalHasExitStatus: boolean,
-  managed: Pick<ManagedProviderProcess, 'exitStatus'>,
-  settled: boolean
-): boolean {
-  return !terminalError || (!terminalHasExitStatus && (managed.exitStatus !== null || settled))
-}
-
-function isClaudeKillDelivered(
-  tree: { killDelivered?: boolean },
-  managed: Pick<ManagedProviderProcess, 'lastCloseResult'>
-): boolean {
-  return Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
-}
-
 function startClaudeQuery(
   query: typeof ClaudeAgentSdk.query,
   request: Parameters<typeof query>[0]
@@ -242,16 +212,13 @@ export async function openClaudeStreamJsonConnection(
   }
   const exited = Promise.withResolvers<Error>()
   let closing = false
-  let preliminaryCause: Error | undefined
   let terminalError: Error | null = null
-  let terminalHasExitStatus = false
   let faultReported = false
   let exitState: 'open' | 'draining' | 'reported' | 'timed-out' = 'open'
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
-  const activeError = (): Error | undefined => terminalError ?? preliminaryCause
   const pauseReading = (): void => {
-    if (closing || readingBarrier || (activeError() && exitState !== 'draining')) {
+    if (closing || readingBarrier || (terminalError && exitState !== 'draining')) {
       return
     }
     readingBarrier = Promise.withResolvers<void>()
@@ -285,13 +252,11 @@ export async function openClaudeStreamJsonConnection(
     if (exitState !== 'open') {
       return
     }
-    preliminaryCause ??= cause
-    if (shouldRebuildClaudeTerminalError(terminalError, terminalHasExitStatus, managed, settled)) {
-      terminalHasExitStatus = managed.exitStatus !== null
-      terminalError = buildClaudeExitError(managed, preliminaryCause)
-    } else if (terminalError) {
-      withLostProviderOutcome(terminalError, child)
+    if (!terminalError) {
+      const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
+      terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
     }
+    withLostProviderOutcome(terminalError, child)
     // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
     if (child.outcomeLost && !managed.exitStatus && !settled) {
       resumeReading()
@@ -305,10 +270,10 @@ export async function openClaudeStreamJsonConnection(
       resumeReading()
     }
     // One physical exit reaches both callbacks; mark it first so onFault cannot treat it as live-root.
-    if (managed.rootExitObserved && !expected && !isClaudeKillDelivered(tree, managed)) {
-      withObservedProviderExit(terminalError!)
+    if (managed.rootExitObserved && !expected) {
+      withObservedProviderExit(terminalError)
     }
-    const error = terminalError!
+    const error = terminalError
     inbox.fail(error)
     if (!expected && !faultReported) {
       faultReported = true
@@ -327,27 +292,23 @@ export async function openClaudeStreamJsonConnection(
       } else {
         void drainReader().then(report)
       }
-    } else if (managed.processless || settled) {
-      if (managed.processless) {
-        exitState = 'reported'
-      }
+    } else if (managed.processless) {
       exited.resolve(error)
     }
   }
 
-  const handleTransportFailure = async (error: Error, awaitReap = true): Promise<void> => {
-    preliminaryCause ??= error
-    inbox.fail(error)
-    // A broken pipe or child error can precede the same child's spawn failure or drained exit diagnostic.
-    await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
-    if (!closing && managed.rootVerdict !== 'exited') {
-      if (awaitReap) {
-        await tree.reap()
-      } else {
-        void tree.reap()
-      }
+  const handleTransportFailure = async (error: Error): Promise<void> => {
+    if (!closing && child.stdin.errored) {
+      void tree.capture()
+      // A failing wrapper can close its input before it exits; a kill now would replace its real exit.
+      await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
     }
-    handleUnexpectedEnd(error, true)
+    if (!closing && managed.rootVerdict !== 'exited') {
+      await tree.reap()
+    }
+    // A broken pipe can precede the same child's spawn failure or drained exit diagnostic.
+    await withTimeout(managed.exitPromise, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, undefined)
+    handleUnexpectedEnd(error)
   }
 
   const readerDone = readClaudeMessages(session, waitUntilReadable, readerTimedOut, (message) => {
@@ -361,11 +322,10 @@ export async function openClaudeStreamJsonConnection(
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
-    if (managed.exitStatus !== null) {
-      handleUnexpectedEnd(error)
-    } else {
-      void handleTransportFailure(error, false)
+    if (!closing && managed.rootVerdict !== 'exited') {
+      void tree.reap()
     }
+    handleUnexpectedEnd(error)
   })
   child.on('close', () => handleUnexpectedEnd(undefined, true))
   child.stdin.on('error', (error) => {
@@ -375,17 +335,16 @@ export async function openClaudeStreamJsonConnection(
   })
 
   const send: ClaudeStreamJsonConnection['send'] = (message, beforeDispatch) => {
-    const failed = activeError()
     if (
       closing ||
       managed.rootVerdict === 'exited' ||
-      failed ||
+      terminalError ||
       child.stdin.destroyed ||
       !child.stdin.writable
     ) {
       return Promise.reject(
         claudeUnwrittenUserMessageError(
-          failed ?? new Error('claude stream-json connection is closed')
+          terminalError ?? new Error('claude stream-json connection is closed')
         )
       )
     }
@@ -446,10 +405,10 @@ export async function openClaudeStreamJsonConnection(
       return spawner.pid
     },
     get closed() {
-      return closing || managed.rootVerdict === 'exited' || activeError() !== undefined
+      return closing || managed.rootVerdict === 'exited' || terminalError !== null
     },
     get faulted() {
-      return activeError() !== undefined && !closing && managed.rootVerdict !== 'exited'
+      return terminalError !== null && !closing && managed.rootVerdict !== 'exited'
     },
     get executableMissing() {
       return managed.executableMissing
@@ -458,7 +417,7 @@ export async function openClaudeStreamJsonConnection(
       return isHandedOff()
     },
     get exitVerdict() {
-      const killDelivered = isClaudeKillDelivered(tree, managed)
+      const killDelivered = Boolean(tree.killDelivered || managed.lastCloseResult?.killDelivered)
       const outcomeLost = Boolean(managed.exitStatus?.outcomeLost || child.outcomeLost)
       return {
         root: managed.rootVerdict,
