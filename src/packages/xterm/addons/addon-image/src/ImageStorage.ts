@@ -55,6 +55,8 @@ export class ImageStorage implements IDisposable {
   public onImageDeleted: ((storageId: number) => void) | undefined;
   // Placeholder cells carry image references in text and colors, not tile attributes.
   public onRenderLine: ((line: IBufferLine, row: number, cols: number) => void) | undefined;
+  // Orca: whether evicted placeholder images may have to be loaded again for the rows drawn next.
+  public hasEvictedImages: (() => boolean) | undefined;
   public onCollectVisibleImages: ((line: IBufferLine, cols: number, ids: Set<number>) => void) | undefined;
 
   constructor(
@@ -303,9 +305,14 @@ export class ImageStorage implements IDisposable {
     return tile;
   }
 
-  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number {
+  // Orca: `reload` refuses the image rather than taking the room of one on screen, except the one it replaces.
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, reload: { replaces: number | undefined }): number | undefined;
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts): number;
+  public addUnplacedImage(img: HTMLCanvasElement | ImageBitmap, opts: IAddImageOpts, reload?: { replaces: number | undefined }): number | undefined {
     // never allow storage to exceed memory limit
-    this._evictImages(img.width * img.height);
+    const replaced = reload?.replaces === undefined ? undefined : this._images.get(reload.replaces)?.orig;
+    const room = img.width * img.height - (replaced ? replaced.width * replaced.height : 0);
+    if (!this._evictImages(room, !!reload, reload?.replaces)) return undefined;
 
     let cellSize = this._renderer.cellSize;
     if (cellSize.width === -1 || cellSize.height === -1) {
@@ -325,7 +332,7 @@ export class ImageStorage implements IDisposable {
       layer: opts.layer,
       zIndex: opts.zIndex
     });
-    this._awaitingCells.add(imageId);
+    if (!reload) this._awaitingCells.add(imageId);
     this.onImageAdded?.();
     return imageId;
   }
@@ -368,9 +375,8 @@ export class ImageStorage implements IDisposable {
     let tileCount = 0;
 
     if (!opts.scrolling) {
-      buffer.x = 0;
-      buffer.y = 0;
-      offset = 0;
+      buffer.x = offset = opts.origin?.x ?? 0;
+      buffer.y = opts.origin?.y ?? 0;
     }
 
     this._terminal._core._inputHandler._dirtyRowTracker.markDirty(buffer.y);
@@ -487,7 +493,7 @@ export class ImageStorage implements IDisposable {
     this._renderer.rescaleCanvas();
 
     // exit early if we dont have any images to test for
-    if (!this._images.size) {
+    if (!this._images.size && !this.hasEvictedImages?.()) {
       if (!this._fullyCleared) {
         this._renderer.clearAll();
         this._fullyCleared = true;
@@ -695,14 +701,14 @@ export class ImageStorage implements IDisposable {
   // TODO: Do we need some blob offloading tricks here to avoid early eviction?
   // also see https://stackoverflow.com/questions/28307789/is-there-any-limitation-on-javascript-max-blob-size
   // Orca: off-screen images go first, then plain age order when that is not enough (#23547).
-  private _evictImages(room: number): void {
+  private _evictImages(room: number, sparesVisible = false, spared?: number): boolean {
     let current = this._getStoredPixels();
-    if (current + room <= this._pixelLimit) return;
-    for (const ids of [this.getOffScreenImages(), this._images.keys()]) {
+    if (current + room <= this._pixelLimit) return true;
+    for (const ids of sparesVisible ? [this.getOffScreenImages()] : [this.getOffScreenImages(), this._images.keys()]) {
       for (const id of ids) {
-        if (current + room <= this._pixelLimit) return;
+        if (current + room <= this._pixelLimit) return true;
         const spec = this._images.get(id);
-        if (!spec?.orig) continue;
+        if (!spec?.orig || id === spared) continue;
         current -= spec.orig.width * spec.orig.height;
         if (spec.actual && spec.orig !== spec.actual) {
           current -= spec.actual.width * spec.actual.height;
@@ -710,6 +716,7 @@ export class ImageStorage implements IDisposable {
         this.deleteImage(id);
       }
     }
+    return !sparesVisible || current + room <= this._pixelLimit;
   }
 
   private _writeToCell(line: IBufferLine, x: number, imageId: number, tileId: number): void {

@@ -515,7 +515,7 @@ export async function dispatchMuseMspTurn(ctx: {
         })
     return {
       state: 'rejected',
-      ...agentSessionFailureWords(fact, { surface: 'rejection' })
+      ...agentSessionFailureWords(fact, { surface: 'rejection', agentName: 'Muse' })
     }
   }
 }

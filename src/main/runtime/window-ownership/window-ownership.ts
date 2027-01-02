@@ -165,6 +165,11 @@ export class WindowOwnershipService {
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
   ownerOf = (ws: WorkspaceIdentity): string => this.groups.ownerOfTab(ws, null)
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
+  /** The window drawing this tab is open but not listening yet: it is starting or reloading. */
+  isTabWindowStarting = (ws: WorkspaceIdentity, tabId: string): boolean => {
+    const windowKey = this.groups.ownerOfTab(ws, tabId)
+    return this.ports.windows.isLive(windowKey) && !this.ports.windows.isReady(windowKey)
+  }
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
   waitForOwnershipSettled = (): Promise<void> => this.mutationQueue
   claimsSnapshot = (): WindowOwnershipSnapshot => this.state.claimsSnapshot()

@@ -43,6 +43,7 @@ export type LaunchTestSources = {
   store: Pick<AgentSessionRecordStore, 'getRecord' | 'pinLaunchDirectory'> &
     Partial<Pick<AgentSessionRecordStore, 'selectWritableRecord' | 'requireWritableRecord'>>
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  awaitHostAccount?: StructuredAgentLaunchSources['awaitHostAccount']
   /** The base env; none is an empty one. */
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   resolveLaunchEnv?: (agent: string) => Record<string, string>
@@ -90,6 +91,7 @@ function launchSources(deps: LaunchTestSources): StructuredAgentLaunchSources {
       }
     },
     resolveWorkspacePath: deps.resolveWorkspacePath ?? (async (id) => `/repos/${id}`),
+    ...(deps.awaitHostAccount ? { awaitHostAccount: deps.awaitHostAccount } : {}),
     resolveBaseEnvironment,
     resolveAgentEnvironment: async (agent) => ({
       ...(await resolveBaseEnvironment()),

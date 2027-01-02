@@ -1,22 +1,27 @@
-import { Check, Ellipsis } from 'lucide-react'
+import { useState } from 'react'
+import { Ellipsis, MessageSquarePlus, MessagesSquare, SquareTerminal } from 'lucide-react'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuLabel,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { SwitchIndicator } from '@/components/ui/switch'
+import { TooltipSuppressionContext } from '@/components/ui/tooltip'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import { hiddenPaneHeaderButtons } from '#shared/workspace-layout/pane-header-buttons'
+import { PaneSplitIcon, type PaneSplitSide } from './PaneActionButton'
 
 type VisibilityChange = EventProps<'pane_header_button_visibility_changed'>
 export type PaneHeaderSurface = VisibilityChange['surface']
@@ -62,59 +67,90 @@ function queuePaneHeaderButtonToggle(button: PaneHeaderButtonId, surface: PaneHe
     .catch((error: unknown) => console.error('Failed to save the header buttons:', error))
 }
 
-function paneHeaderButtonLabel(button: PaneHeaderButtonId, t: Translate): string {
+function headerButton(button: PaneHeaderButtonId, side: PaneSplitSide, t: Translate) {
   switch (button) {
     case 'hand_off':
-      return t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')
+      return {
+        icon: <MessageSquarePlus />,
+        label: t('components.agentSessionContinuation.handOffToAnotherAgent', 'Hand Off to Agent')
+      }
     case 'open_in_terminal':
-      return t(
-        'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
-        'Open a copy in terminal'
-      )
+      return {
+        icon: <SquareTerminal />,
+        label: t(
+          'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
+          'Open a copy in terminal'
+        )
+      }
     case 'resume_in_chat':
-      return t(
-        'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
-        'Resume in New Chat'
-      )
+      return {
+        icon: <MessagesSquare />,
+        label: t(
+          'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewNativeChat',
+          'Resume in New Chat'
+        )
+      }
     case 'split':
-      return t('components.paneHeader.split', 'Split')
+      return {
+        icon: <PaneSplitIcon side={side} />,
+        label: t('components.paneHeader.split', 'Split')
+      }
   }
 }
 
-function PaneHeaderButtonRows({
+function PaneHeaderButtonRow({
   surface,
-  available
+  button,
+  splitSide
 }: {
   surface: PaneHeaderSurface
-  available: readonly PaneHeaderButtonId[]
+  button: PaneHeaderButtonId
+  splitSide: PaneSplitSide
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStoreKey('settings')
+  const shown = useAppStoreKey('settings', (settings) => paneHeaderButtonShown(settings, button))
+  const { icon, label } = headerButton(button, splitSide, t)
   return (
-    <>
-      <ContextMenuLabel>{t('components.paneHeader.buttons', 'Header buttons')}</ContextMenuLabel>
-      {available.map((button) => {
-        const shown = paneHeaderButtonShown(settings, button)
-        return (
-          <ContextMenuItem
-            key={button}
-            role="menuitemcheckbox"
-            aria-checked={shown}
-            onSelect={(event) => {
-              event.preventDefault()
-              queuePaneHeaderButtonToggle(button, surface)
-            }}
-          >
-            <span className="min-w-0 flex-1 truncate">{paneHeaderButtonLabel(button, t)}</span>
-            <Check
-              className={cn('size-3.5 text-muted-foreground', !shown && 'invisible')}
-              aria-hidden
-            />
-          </ContextMenuItem>
-        )
-      })}
-    </>
+    <ContextMenuItem
+      role="menuitemcheckbox"
+      aria-checked={shown}
+      className="min-h-8 cursor-pointer"
+      onSelect={(event) => {
+        event.preventDefault()
+        queuePaneHeaderButtonToggle(button, surface)
+      }}
+    >
+      {icon}
+      <span className="min-w-0 flex-1 wrap-anywhere">{label}</span>
+      <SwitchIndicator checked={shown} size="compact" className="ml-2" />
+    </ContextMenuItem>
   )
+}
+
+function openHeaderMenu(button: HTMLButtonElement): void {
+  const { left, bottom } = button.getBoundingClientRect()
+  button.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: left,
+      clientY: bottom
+    })
+  )
+}
+
+function openHeaderMenuFromKeyboard(event: React.KeyboardEvent): void {
+  if (event.key !== 'ContextMenu' && !(event.key === 'F10' && event.shiftKey)) {
+    return
+  }
+  if (!(event.target instanceof HTMLButtonElement && event.currentTarget.contains(event.target))) {
+    return
+  }
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) {
+    openHeaderMenu(event.target)
+  }
 }
 
 /** Unseen until hovered or focused, so the menu stays reachable once every button is hidden. */
@@ -128,17 +164,10 @@ function PaneHeaderMenuOpener(): React.JSX.Element {
         size="icon-xs"
         aria-label={t('components.paneHeader.buttons', 'Header buttons')}
         aria-haspopup="menu"
+        {...keepFocusPressProps}
         onClick={(event) => {
           event.stopPropagation()
-          const { left, bottom } = event.currentTarget.getBoundingClientRect()
-          event.currentTarget.dispatchEvent(
-            new MouseEvent('contextmenu', {
-              bubbles: true,
-              cancelable: true,
-              clientX: left,
-              clientY: bottom
-            })
-          )
+          openHeaderMenu(event.currentTarget)
         }}
       >
         <Ellipsis className="size-3" />
@@ -151,29 +180,53 @@ function PaneHeaderMenuOpener(): React.JSX.Element {
 export function PaneHeaderButtons({
   surface,
   available,
+  splitSide,
   className,
   children
 }: {
   surface: PaneHeaderSurface
   available: readonly PaneHeaderButtonId[]
+  splitSide: PaneSplitSide
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuOffset, setMenuOffset] = useState(4)
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const allHidden = useAppStoreKey(
     'settings',
     (settings) =>
       available.length > 0 && !available.some((button) => paneHeaderButtonShown(settings, button))
   )
   return (
-    <ContextMenu>
+    <ContextMenu
+      onOpenChange={(open) => {
+        setMenuOpen(open)
+        if (open) {
+          focusProps.onOpenAutoFocus()
+        }
+      }}
+    >
       <ContextMenuTrigger
         asChild
         disabled={available.length === 0}
+        onKeyDown={available.length > 0 ? openHeaderMenuFromKeyboard : undefined}
+        onMouseDownCapture={(event) => {
+          // Right-click should leave the caret in the pane for Escape.
+          if (event.button === 2) {
+            event.preventDefault()
+          }
+        }}
         onContextMenu={(event) => {
           // A button's open menu is portaled, but its right-clicks still bubble here through React.
           if (!(event.target instanceof Node && event.currentTarget.contains(event.target))) {
             event.preventDefault()
+            return
           }
+          // Keep the whole header visible as the user toggles buttons.
+          const { bottom } = event.currentTarget.getBoundingClientRect()
+          setMenuOffset(Math.max(0, bottom - event.clientY) + 4)
         }}
       >
         <div
@@ -181,11 +234,26 @@ export function PaneHeaderButtons({
           className={cn('pane-title-actions flex shrink-0 items-center self-stretch', className)}
         >
           {allHidden ? <PaneHeaderMenuOpener /> : null}
-          {children}
+          {/* A delayed tooltip over the menu would take the first Escape. */}
+          <TooltipSuppressionContext value={menuOpen}>{children}</TooltipSuppressionContext>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent>
-        <PaneHeaderButtonRows surface={surface} available={available} />
+      <ContextMenuContent
+        aria-label={t('components.paneHeader.buttons', 'Header buttons')}
+        alignOffset={menuOffset}
+        sticky="always"
+        onEscapeKeyDown={markCancelled}
+        onCloseAutoFocus={focusProps.onCloseAutoFocus}
+        className="max-w-xs"
+      >
+        {available.map((button) => (
+          <PaneHeaderButtonRow
+            key={button}
+            button={button}
+            surface={surface}
+            splitSide={splitSide}
+          />
+        ))}
       </ContextMenuContent>
     </ContextMenu>
   )

@@ -67,6 +67,57 @@ it('saves a project created after a load repair and a repo removal', async () =>
   }
 })
 
+it('saves edits made after a load repair replaced the state each part had already read', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-replaced-state-'))
+  try {
+    const store = createStore()
+    store.addRepo(makeRepo({ id: 'a', path: '/w/a', displayName: 'a' }))
+    store.addRepo(makeRepo({ id: 'b', path: '/w/b', displayName: 'b' }))
+    const group = store.createProjectGroup({
+      name: 'group',
+      createdFrom: 'manual',
+      parentPath: '/w'
+    })
+    const folder = store.createFolderWorkspace({ projectGroupId: group.id, name: 'folder' })
+    const editAll = (name: string, repoOrder: string[]) => {
+      store.updateProjectGroup(group.id, { name })
+      store.updateFolderWorkspace(folder.id, { name })
+      store.reorderRepos(repoOrder)
+      store.updateRepo(store.getRepo('a')!, { displayName: name })
+      const setupOfB = store.getProjectHostSetups().find((setup) => setup.repoId === 'b')!
+      return store.updateProjectHostSetup({
+        setupId: setupOfB.id,
+        updates: { displayName: `${name} b` }
+      })
+    }
+    editAll('before', ['a', 'b'])
+
+    const runtime = store['runtime']
+    runtime.adoptLoadedState(structuredClone(runtime.state))
+    const updatedSetup = editAll('after', ['b', 'a'])
+    store.flushOrThrow()
+
+    const saved = readPersistedState()
+    expect({
+      group: saved.projectGroups.map((entry) => entry.name),
+      folder: saved.folderWorkspaces.map((entry) => entry.name),
+      repos: saved.repos.map((repo) => [repo.id, repo.displayName]),
+      returnedSetup: updatedSetup?.setup.displayName
+    }).toEqual({
+      group: ['after'],
+      folder: ['after'],
+      repos: [
+        ['b', 'after b'],
+        ['a', 'after']
+      ],
+      returnedSetup: 'after b'
+    })
+  } finally {
+    await closeTestStores()
+    rmSync(testState.dir, { recursive: true, force: true })
+  }
+})
+
 it('keeps the path of a removed repo in the projects that contain it', async () => {
   testState.dir = mkdtempSync(join(tmpdir(), 'orca-removed-member-'))
   try {

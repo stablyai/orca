@@ -3,12 +3,12 @@
 // rows whose host is no longer in the cohort and asks the edge to drain them; the desktop then
 // re-asks /v1/assign, and that ask exports its data and places it on a cell (assign-route.ts). Each pass also
 // retries fences that did not land after a host left (edge-relay-fence.ts).
+import { text } from './assignment/assignment-rows.js'
 import type { RelayDatabase } from './database/database.js'
 import { EdgeAdminUnavailableError, type EdgeAdmin } from './edge-admin-client.js'
 import {
   inEdgeCohort,
   mayBeOnEdge,
-  text,
   type EdgeRelayConfig,
   type Identity
 } from './edge-relay-cohort.js'

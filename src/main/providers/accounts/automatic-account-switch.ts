@@ -28,7 +28,7 @@ import {
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
-import { resolveNextHostAccount } from './next-account-resolution'
+import { recheckCoolingDownLogins, resolveNextHostAccount } from './next-account-resolution'
 import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
@@ -76,7 +76,7 @@ type Deps = {
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits:
     | (Pick<RateLimitService, 'cachedAccountUsage'> &
-        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+        Partial<Pick<RateLimitService, 'readOtherAccounts' | 'onUsageRevision'>>)
     | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
@@ -259,31 +259,49 @@ export async function switchAccountAfterLimit(
     }
     let next = await search()
     let reread: AutomaticAccountSwitchResult['reread']
-    const wait = Math.min(10_000, deadlineAt - deps.now())
+    // Leave time to select an account after a read that never answers.
+    const wait = Math.min(10_000, deadlineAt - deps.now() - 3_000)
     assertCurrent()
     const pending =
       !onward &&
-      'reason' in next &&
       next.unread &&
       wait > 0 &&
       deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
     if (pending) {
-      const settled = pending.catch(() => {})
-      const read = await withTimeoutResult(settled, wait)
+      const before = next
       // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
-      const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
-      settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      const syncCooldowns = () => {
+        const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+        settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      }
+      const room = Promise.withResolvers<void>()
+      const off = deps.rateLimits?.onUsageRevision?.(() => {
+        syncCooldowns()
+        const stopWaiting = (found: typeof next) =>
+          'candidate' in found && !found.unread && room.resolve()
+        void search().then(stopWaiting, () => room.resolve())
+      })
+      const settled = Promise.race([pending.catch(() => {}), room.promise])
+      const read = await withTimeoutResult(settled, wait).finally(off)
+      syncCooldowns()
       assertCurrent()
       next = await search()
       assertCurrent()
-      reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
+      const idOf = (found: typeof next) => ('candidate' in found ? found.candidate.id : undefined)
+      reread = !read.ok ? 'timeout' : idOf(next) === idOf(before) ? 'no_help' : 'helped'
+    }
+    // With nobody to take over, wait where usage comes back, not on an account without a plan.
+    const waitOn =
+      'reason' in next && withoutPlan ? limitedAccountToWaitOn(affected, next.skipped) : undefined
+    const limited = accounts.find((account) => account.id === waitOn)
+    if ('reason' in next && !limited) {
+      const checked = await timed(recheckCoolingDownLogins(next))
+      assertCurrent()
+      next = checked.ok ? checked.value : next
     }
     logNoAccountOnce(provider, next)
-    if ('reason' in next && withoutPlan) {
-      // With nobody to take over, wait where usage comes back, not on an account without a plan.
-      const waitOn = limitedAccountToWaitOn(affected, next.skipped)
-      const limited = accounts.find((account) => account.id === waitOn)
-      next = limited ? { candidate: { id: limited.id, label: labelOf(limited) } } : next
+    if (limited) {
+      next = { candidate: { id: limited.id, label: labelOf(limited) } }
     }
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)

@@ -26,6 +26,7 @@ import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownersh
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { createUnsavedDiffTextHandover } from './unsaved-diff-text-handover'
+import { handOverRemovedTexts } from './removed-window-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
@@ -240,6 +241,15 @@ export function installWindowOwnershipReleaseListener(deps: {
   })
 
   const unsubRelease = ownership.onRelease((request) => {
+    if (request.unsavedTextTo !== undefined) {
+      void handOverRemovedTexts(
+        request.workspaces.map(getWorktreeIdFromHostIdentity),
+        request.unsavedTextTo
+      )
+        .catch((error) => console.error('[editor] handing over unsaved edits failed', error))
+        .finally(() => ownership.replyReleased({ transferId: request.transferId, heldInput: {} }))
+      return
+    }
     // A group release keeps the workspace here, so agent launches for it must not wait on this move.
     if (!isGroupScopedRelease(request)) {
       releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))

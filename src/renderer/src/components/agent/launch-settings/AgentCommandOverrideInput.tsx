@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
-import { useResetUndo } from '@/lib/notifications/reset-undo'
+import { useResetUndo } from '@/components/settings/form-controls/reset-undo'
 import {
   useAgentLaunchFieldWrite,
   useSaveLaunchFieldBeforeWindowClose

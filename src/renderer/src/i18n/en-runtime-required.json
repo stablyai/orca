@@ -817,6 +817,9 @@
         "ReleaseChannelSection": {
           "devChannelPlatforms": "macOS, Windows, and Linux"
         },
+        "RepositoryHooksSection": {
+          "623e0c9f31": "`orca.yaml` could not be parsed"
+        },
         "RepositoryRemoveProjectSection": {
           "checkoutCount_one": "{{count}} checkout",
           "checkoutCount_other": "{{count}} checkouts",
@@ -1356,6 +1359,7 @@
           "appImagePayloadStale": "{{commandPath}} does not point to the current Orca AppImage payload.",
           "devLauncherOnly": "Development mode uses a generated launcher for validation only.",
           "differentLauncher": "{{path}} points to a different launcher.",
+          "failedUpdateCopy": "Orca is running from a temporary folder left by a failed update. Reinstall Orca to use the CLI in other terminals.",
           "launcherMissing": "The bundled CLI launcher is missing from this Orca build.",
           "noWslDistro": "No WSL distribution is available.",
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
@@ -1363,7 +1367,6 @@
           "olderLauncher": "{{path}} contains an older Orca launcher.",
           "platformUnsupported": "CLI registration is not implemented on this platform.",
           "readlinkPermissionDenied": "Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
-          "registeredAt": "Registered at {{path}}.",
           "registeredInDistroAt": "Registered in {{distro}} at {{path}}.",
           "registrationUnavailable": "CLI registration is unavailable on this build.",
           "unreadableSymlink": "{{path}} cannot be read. Register again to repair it.",
@@ -1560,6 +1563,18 @@
     }
   },
   "automations": {
+    "batch": {
+      "deleteConfirm_one": "Delete {{count}} automation",
+      "deleteConfirm_other": "Delete {{count}} automations",
+      "deleteTitle_one": "Delete {{count}} automation?",
+      "deleteTitle_other": "Delete {{count}} automations?",
+      "delete_one": "Delete {{count}} Automation…",
+      "delete_other": "Delete {{count}} Automations…",
+      "pause_one": "Pause {{count}} Automation",
+      "pause_other": "Pause {{count}} Automations",
+      "resume_one": "Resume {{count}} Automation",
+      "resume_other": "Resume {{count}} Automations"
+    },
     "botEvents": {
       "orMore": "{{names}} or {{count}} others",
       "orMore_one": "{{names}} or {{count}} other",
@@ -1697,9 +1712,13 @@
       "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
+      "controlBriefAsApp": "They can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
+      "controlBriefIfAddedAsApp": "Anyone you add can have {{name}} work on GitHub as {{account}}.",
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
+      "controlBriefIfAddedOwnName": "Anyone you add can have {{name}} work in {{service}}, under its own name.",
       "controlBriefOnHost": "They can act as you on {{computer}}.",
+      "controlBriefOwnName": "They can have {{name}} work in {{service}}, under its own name.",
       "controlMany": "They can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlNone": "Anyone you add can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlOne": "{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
@@ -1725,6 +1744,7 @@
       "reachComputerDetail": "As you, as far as the permission below allows.",
       "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
+      "reachGitHubAs": "Comment, review and push on GitHub as {{account}}",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
       "reachGoogleDrive": "Use your Drive files",
@@ -1734,6 +1754,7 @@
       "reachHeading": "What {{name}} can reach",
       "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachLinear": "Comment on, update and create Linear issues as you",
+      "reachOwnName": "Work in {{service}} as {{name}}",
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
@@ -1819,6 +1840,12 @@
       }
     },
     "batchMenu": {
+      "botsOnly_one": "This permanently deletes this bot.",
+      "botsOnly_other": "This permanently deletes these {{count}} bots.",
+      "chatsShared_one": "This permanently deletes this bot and everyone's chats with it.",
+      "chatsShared_other": "This permanently deletes these {{count}} bots and everyone's chats with them.",
+      "chats_one": "This permanently deletes this bot and all its chats.",
+      "chats_other": "This permanently deletes these {{count}} bots and all their chats.",
       "deleteConfirm_one": "Delete {{count}} bot",
       "deleteConfirm_other": "Delete {{count}} bots",
       "deleteCount_one": "Delete {{count}} Bot…",
@@ -1828,7 +1855,9 @@
       "pauseCount_one": "Pause {{count}} Bot",
       "pauseCount_other": "Pause {{count}} Bots",
       "resumeCount_one": "Resume {{count}} Bot",
-      "resumeCount_other": "Resume {{count}} Bots"
+      "resumeCount_other": "Resume {{count}} Bots",
+      "unclear_one": "Couldn't confirm that {{names}} was deleted.",
+      "unclear_other": "Couldn't confirm that {{names}} were deleted."
     },
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
@@ -1841,6 +1870,10 @@
     "connectors": {
       "needYou_one": "{{count}} needs you",
       "needYou_other": "{{count}} need you"
+    },
+    "delete": {
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     },
     "failures": {
       "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
@@ -1860,6 +1893,12 @@
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteRecycleBinFailed": "A program may still have one of its files open, so nothing was deleted. Close it, then try again.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
       "googleAccountsChanged": "Its Google accounts changed since you opened them. Check them and save again.",
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
       "groupAttachmentsUnavailable": "This computer can't take attachments right now. Try sending again in a moment.",
@@ -2098,7 +2137,6 @@
       "youAndOthers_other": "You and {{count}} others"
     },
     "share": {
-      "ownersComputer": "{{name}}’s computer",
       "review": {
         "files_one": "{{count}} file",
         "files_other": "{{count}} files"
@@ -2739,7 +2777,7 @@
         "contextFull": "Context is full.",
         "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
-        "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
+        "conversationOpenElsewhere": "This chat is open in another app, terminal or chat. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
         "couldNotRestart": "{{agent}} couldn't restart.",
         "couldNotStart": "{{agent}} couldn't start.",
@@ -2814,6 +2852,7 @@
         "signInThenSend": "Sign in, then send your message again.",
         "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
         "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+        "startModelProviderMissing": "{{agent}} can't find this chat's model provider. Add it back to config.toml, or start a new chat.",
         "startNoAnswer": "The computer running this chat took too long.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
@@ -3376,6 +3415,8 @@
         "lostTexts": {
           "chatDrafts_one": "{{count}} unsent chat message will be deleted.",
           "chatDrafts_other": "{{count}} unsent chat messages will be deleted.",
+          "commitMessages_one": "{{count}} unsent commit message will be deleted.",
+          "commitMessages_other": "{{count}} unsent commit messages will be deleted.",
           "keptFiles_one": "Unsaved edits in {{count}} file, kept from a missing workspace, will be deleted: {{files}}",
           "keptFiles_other": "Unsaved edits in {{count}} files, kept from a missing workspace, will be deleted: {{files}}",
           "savedTerminals_one": "The saved text of {{count}} terminal will be deleted.",
@@ -3706,6 +3747,10 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "pullRequestSidebar": {
+    "hiddenLines_one": "{{lines}} hidden line",
+    "hiddenLines_other": "{{lines}} hidden lines"
+  },
   "relayedWsl": {
     "errors": {
       "computerDisconnected": "The computer this WSL host runs on is disconnected."
@@ -3804,6 +3849,8 @@
       "connectorRequests": "{{count}} requests",
       "connectorRequests_one": "{{count}} request",
       "connectorRequests_other": "{{count}} requests",
+      "keepOwnSetting_one": "{{names}} keeps its own setting.",
+      "keepOwnSetting_other": "{{names}} keep their own setting.",
       "lookAround": {
         "suggestions_one": "{{count}} suggestion",
         "suggestions_other": "{{count}} suggestions"
@@ -3812,6 +3859,7 @@
         "aChat": "A chat",
         "added": "Added: {{fact}}",
         "addedMany": "Added {{count}} lines",
+        "approved": "Approved by {{name}}, asked for by {{asker}}",
         "bot": "Forget, from {{chat}}",
         "changedMany": "Changed {{count}} lines",
         "chat": "Chat “{{title}}”",
@@ -3825,6 +3873,7 @@
         "keptOne": "Kept a line another chat wrote over",
         "owner": "You, in Settings",
         "secret": "{{author}} · Can’t be undone: it held a secret",
+        "somebody": "somebody",
         "tidied_one": "Tidied {{count}} line",
         "tidied_other": "Tidied {{count}} lines",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
@@ -4174,18 +4223,21 @@
         "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
-        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
-        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
         "nodeDownloadMirrorTried": "Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.",
         "nodeDownloadNoMirror": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.",
         "notRegistered": "{{distro}} is not an installed WSL distro. Run {{command}} in a Windows terminal to see the installed ones, or reinstall it and try again.",
-        "sshManaged": "{{distro}} already runs the Orca server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "serverManagedOverSsh": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which this computer manages over SSH. You can find that server in Settings → Remote Orca Servers. To use a WSL host instead, save your open files on that server and close its terminals and chat tabs. Then choose Stop… for it and add {{distro}} again. Its projects and chats stay in the distro. Tabs and unsaved editor text saved on this computer for that server are lost.",
+        "serverPairedByLink": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which you paired with this computer. You can find that server in Settings → Remote Orca Servers.",
+        "serverSavedHere": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved on this computer as “{{server}}”.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
         "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
         "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
@@ -4197,14 +4249,18 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
+        "removeChatsRunning_one": "Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Close the chat, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "removeChatsRunning_other": "Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Close the chats, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
+        "restartChatsRunning_one": "Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "restartChatsRunning_other": "Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.",
+        "restartCountUnanswered": "Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
-        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
-        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
-        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",

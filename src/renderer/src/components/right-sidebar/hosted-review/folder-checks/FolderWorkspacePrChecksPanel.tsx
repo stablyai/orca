@@ -11,10 +11,12 @@ import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import { FolderWorkspacePrChecksRow } from './FolderWorkspacePrChecksRow'
 import type { ParentPrChecksRefreshOutcome, ParentPrChecksRow } from './parent-pr-checks-row-types'
 import {
+  createChangedReviewChecksReader,
   getParentPrChecksRefreshCandidates,
   reviewFetchOwner,
   runLimitedParentPrChecksRefreshes
@@ -33,6 +35,7 @@ export default function FolderWorkspacePrChecksPanel({
   isVisible = true
 }: FolderWorkspacePrChecksPanelProps): React.JSX.Element {
   const t = useTranslate()
+  const executionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
@@ -47,6 +50,22 @@ export default function FolderWorkspacePrChecksPanel({
   const [refreshOutcomes, setRefreshOutcomes] = useState<
     ReadonlyMap<string, ParentPrChecksRefreshOutcome>
   >(() => new Map())
+  const [readingContextKeys, setReadingContextKeys] = useState<ReadonlySet<string>>(() => new Set())
+  const [readChangedReviewChecks] = useState(() =>
+    createChangedReviewChecksReader({
+      fetchPRChecks,
+      onReadingChange: (contextKey, isReading) =>
+        setReadingContextKeys((current) => {
+          const next = new Set(current)
+          if (isReading) {
+            next.add(contextKey)
+          } else {
+            next.delete(contextKey)
+          }
+          return next
+        })
+    })
+  )
   const [expandedRowIds, setExpandedRowIds] = useState<ReadonlySet<string>>(() => new Set())
   const [manualRefreshGeneration, setManualRefreshGeneration] = useState(0)
   const lastForcedManualRefreshGenerationRef = useRef(0)
@@ -54,12 +73,19 @@ export default function FolderWorkspacePrChecksPanel({
   const { folderWorkspace, childWorktrees } = useMemo(
     () =>
       getAttachedWorktreesForFolderWorkspace({
+        executionHostId,
         activeWorkspaceKey,
         activeWorktreeId,
         folderWorkspaces,
         childrenByParentIdentity
       }),
-    [activeWorkspaceKey, activeWorktreeId, folderWorkspaces, childrenByParentIdentity]
+    [
+      executionHostId,
+      activeWorkspaceKey,
+      activeWorktreeId,
+      folderWorkspaces,
+      childrenByParentIdentity
+    ]
   )
   const projectionSelector = useMemo(
     () =>
@@ -72,7 +98,9 @@ export default function FolderWorkspacePrChecksPanel({
     [childWorktrees, repos, settings, refreshOutcomes]
   )
   const projection = useAppStore(projectionSelector)
-  const folderWorkspaceId = folderWorkspace?.id ?? null
+  const folderWorkspaceIdentity = folderWorkspace
+    ? getFolderWorkspaceHostIdentity(folderWorkspace)
+    : null
   const headerSummary = useMemo(
     () => formatReviewChecksHeaderSummary(projection.summary),
     [projection.summary]
@@ -114,7 +142,7 @@ export default function FolderWorkspacePrChecksPanel({
         ? candidate
         : { ...candidate, worktree: { ...candidate.worktree, lastActivityAt } }
     })
-    if (!isVisible || !folderWorkspaceId || childWorktrees.length === 0) {
+    if (!isVisible || !folderWorkspaceIdentity || childWorktrees.length === 0) {
       return
     }
     if (candidates.length === 0) {
@@ -144,13 +172,19 @@ export default function FolderWorkspacePrChecksPanel({
     }
   }, [
     isVisible,
-    folderWorkspaceId,
+    folderWorkspaceIdentity,
     childWorktrees.length,
     fetchHostedReviewForBranch,
     fetchPRChecks,
     refreshCandidateSignature,
     manualRefreshGeneration
   ])
+
+  useEffect(() => {
+    if (isVisible) {
+      readChangedReviewChecks(projection.rows, refreshOutcomes, repos)
+    }
+  }, [isVisible, projection.rows, refreshOutcomes, repos, readChangedReviewChecks])
 
   const currentRefreshIdentities = useMemo(
     () => new Set(refreshCandidates.map((candidate) => candidate.identity)),
@@ -279,8 +313,9 @@ export default function FolderWorkspacePrChecksPanel({
                 key={row.id}
                 row={row}
                 expanded={expandedRowIds.has(row.id)}
-                onToggle={() => toggleRowExpanded(row.id)}
-                onLoadCheckDetails={(check, options) => loadCheckDetails(row, check, options)}
+                isReadingChecks={readingContextKeys.has(row.checkDetailsContextKey)}
+                onToggle={toggleRowExpanded}
+                onLoadCheckDetails={loadCheckDetails}
               />
             ))}
           </div>

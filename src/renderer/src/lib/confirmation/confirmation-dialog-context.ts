@@ -30,8 +30,9 @@ export type ConfirmationDialogOptions = {
   aboveMenus?: boolean
   /** A notice, not a question: only the confirm button shows, and it settles true. */
   acknowledgeOnly?: boolean
-  /** Focus starts on Cancel (or the first field); `confirm` starts on the verb instead. */
-  initialFocus?: 'confirm' | 'cancel'
+  /** Focus starts on Cancel (or the first field); `confirm` starts on the verb instead.
+   *  `dialog` is for a question that can open by itself: no button has the focus, so typing can't answer it. */
+  initialFocus?: 'confirm' | 'cancel' | 'dialog'
   /** Ignore repeated Enter and the opening double-click’s second click; fresh presses and Escape still settle the prompt.
    *  `true` also ignores a press outside; `'buttons'` lets it dismiss, for a prompt whose dismissal answers nothing. */
   ignoresOpeningGesture?: boolean | 'buttons'
@@ -44,6 +45,8 @@ export type ConfirmationDialogOptions = {
     inputs: ConfirmationDialogField[]
     onConfirmed: (values: Record<string, string>) => void
   }
+  /** For a question asked from a list's menu: takes the keyboard on close when the opener is gone, before the front tab may. */
+  returnFocus?: () => void
   /** Aborting dismisses the prompt, queued or showing, and resolves it as cancelled. */
   signal?: AbortSignal
 }

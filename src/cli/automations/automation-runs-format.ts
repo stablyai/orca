@@ -1,5 +1,5 @@
 import {
-  getAutomationRunOccurrenceAt,
+  getAutomationRunListedAt,
   type AutomationRun
 } from '../../shared/automations/history/automation-run'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
@@ -31,7 +31,7 @@ export function formatAutomationRuns(result: { runs: readonly AutomationRun[] })
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunOccurrenceAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(getAutomationRunListedAt(run)).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

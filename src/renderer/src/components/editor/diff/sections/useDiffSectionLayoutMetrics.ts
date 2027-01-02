@@ -23,25 +23,19 @@ export function useDiffSectionLayoutMetrics({
 } {
   const renderLimit = section.largeDiffRenderLimit
   const isLargeDiffLimited = usesLargeDiffFallbackHeight(section)
-  const { added, area, error, loading, modifiedContent, originalContent, removed, status } = section
+  const { added, area, error, loading, modifiedContent, originalContent, removed } = section
+  // Why: a file too large to read has empty placeholder bodies; counting them would replace Git's numstat with 0/0.
+  const skipTextEstimate =
+    isLargeDiffLimited ||
+    (section.diffResult?.kind === 'binary' && section.diffResult.tooLarge === true)
   // Counting reads every line, so depend on its inputs, not the often-replaced section object.
   const lineStats = useMemo(
     () =>
       getDiffSectionLineStats(
-        { added, area, error, loading, modifiedContent, originalContent, removed, status },
-        isLargeDiffLimited
+        { added, area, error, loading, modifiedContent, originalContent, removed },
+        skipTextEstimate
       ),
-    [
-      added,
-      area,
-      error,
-      loading,
-      modifiedContent,
-      originalContent,
-      removed,
-      status,
-      isLargeDiffLimited
-    ]
+    [added, area, error, loading, modifiedContent, originalContent, removed, skipTextEstimate]
   )
   // Use intrinsic image height because line-count fallback would squash screenshots in combined diffs.
   const useIntrinsicImageHeight = isIntrinsicHeightImageDiff(section.diffResult)

@@ -144,6 +144,7 @@ function GitGraphFilterForOwner({
     }
     setDraft(undefined)
     setSearch(undefined)
+    setQuery('')
   }
   const searchRefsLabel = t('gitGraph.searchRefs', 'Search branches and tags')
   return (
@@ -174,6 +175,7 @@ function GitGraphFilterForOwner({
             event.preventDefault()
             setDraft(undefined)
             setSearch(undefined)
+            setQuery('')
           }}
         >
           <div className="space-y-2">

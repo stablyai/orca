@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
+import { TextInput, View, type HostInstance, type TextInputInstance } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
@@ -36,6 +36,10 @@ export type MobileRichMarkdownEditorComponentProps = Omit<
   /** True while the note has the caret and takes edits. */
   onEditingChange?: (editing: boolean) => void
 }
+
+// A sheet's focus trap may have taken the focus back already.
+const isFocusedField = (target: unknown): target is TextInputInstance =>
+  target instanceof HTMLElement && target === document.activeElement
 
 const IDLE_FORMAT_STATE: MobileRichMarkdownFormatState = { focused: false, active: [] }
 
@@ -177,7 +181,15 @@ function MobileRichMarkdownEditorWebInner({
       call(live.send)
     }
     beforeMountRef.current = []
+    // Register with RN Web so Keyboard.dismiss() closes the note's keyboard too.
+    const registerField = ({ target }: FocusEvent) => {
+      if (isFocusedField(target)) {
+        TextInput.State?.focusTextInput?.(target)
+      }
+    }
+    host.addEventListener('focusin', registerField)
     return () => {
+      host.removeEventListener('focusin', registerField)
       documentRef.current = null
       // Settle modal before disposing document so command resumes into stopped/refusing document rather than retaining mount scope.
       pendingUrlRef.current?.(null)
