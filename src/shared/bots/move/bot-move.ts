@@ -30,12 +30,22 @@ export type BotMark = { account: string; mark: string; deleted?: true }
 export type BotDeparture = {
   move: BotMoveIdentity
   state: 'locked' | 'open' | 'gone'
+  /** What the other computer is called, until the bot is gone. */
+  label?: string
   bot?: Bot
   /** The locks of its chats are over. */
   chatsEnded?: true
   /** What was changed here after the last copy, so the other computer doesn't have it. Null: nobody could
    *  compare. */
   left?: BotMoveLeft | null
+}
+
+/** What the desktop that drove a move still has to do once the bot has moved. Null: this computer. */
+export type BotHandOver = {
+  move: BotMoveIdentity
+  from: string | null
+  to: string | null
+  at: number
 }
 
 /** Paths in the bot's home, and the names of its records. */

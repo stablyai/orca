@@ -23,6 +23,7 @@ import {
 import { applyRemoteDesktopOverlayPatch } from '../../../../src/main/runtime/workspace-layout/remote-server-overlay-drafts'
 import { RemoteServerPureClientPartitions } from '../../../../src/main/runtime/workspace-layout/remote-server-pure-client-partitions'
 import { RemoteServerWindowFanout } from '../../../../src/main/runtime/workspace-layout/remote-server-window-fanout'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { installServerLayoutFrames } from '@/runtime/workspace-layout/server/server-layout-frames'
 import {
   mirrorSnapshot,
@@ -271,6 +272,7 @@ beforeEach(async () => {
   partitions = new RemoteServerPureClientPartitions()
   shares = {}
   saved = getDefaultWorkspaceSession()
+  let freezeListeners: ((payload: { environmentId: string; frozen: boolean }) => void)[] = []
   partitions.initialize(profileDir, {
     getLiveWindowKeys: () => [
       MAIN_WINDOW_KEY,
@@ -279,6 +281,9 @@ beforeEach(async () => {
     readStoredSession: () => saved,
     onHandBackToStore: (_hostId, session) => {
       saved = session
+    },
+    onFreezeChanged: (environmentId, frozen) => {
+      freezeListeners.forEach((listener) => listener({ environmentId, frozen }))
     }
   })
   await partitions.ready()
@@ -321,9 +326,18 @@ beforeEach(async () => {
         ) => {
           patches.push(patch)
           applyRemoteDesktopOverlayPatch(layouts, ENV, MAIN_WINDOW_KEY, patch)
+          return true
         },
         setPureClientFrozen: async (_env: string, frozen: boolean) =>
-          partitions.setHandoverSettled(ENV, frozen, snapshotMapFromRemoteCache(cache))
+          partitions.setHandoverSettled(ENV, frozen, snapshotMapFromRemoteCache(cache)),
+        onPureClientFrozenChanged: (
+          listener: (payload: { environmentId: string; frozen: boolean }) => void
+        ) => {
+          freezeListeners.push(listener)
+          return () => {
+            freezeListeners = freezeListeners.filter((entry) => entry !== listener)
+          }
+        }
       }
     },
     dispatchEvent: () => true,
@@ -361,6 +375,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   uninstall()
+  setPureClientPartitionFrozen(ENV, false)
   partitions.dispose()
   useAppStore.setState(useAppStore.getInitialState(), true)
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
