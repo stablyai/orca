@@ -11,7 +11,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { remoteRoomMailArrived } from './bot-group-remote-answers'
+import { handOffGroupMentions, noteGroupTurnMailed } from './bot-group-mention-handoffs'
+import { saveGroupPeerAnswer } from './bot-group-peer-answer'
 import { runtimeBotGroups } from './bot-group-runtime'
+import { botGroupCompletedReply } from '#shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '#shared/bots/groups/bot-group-room-mail'
 import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
@@ -154,6 +157,77 @@ it('hands off to a name in the link text but not to names in link targets', asyn
     'original',
     'handoff:original:bot-2'
   ])
+})
+
+it('keeps the unread question alongside a mention in an oversized reply', async () => {
+  const { groups, groupId, store, append } = room()
+  store.put({ ...store.get(groupId), briefHistory: true })
+  const post = append('original')
+  const text = `[build](@Bob) ${'progress '.repeat(1_200)} @Bob check the release`
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
+  store.update({ ...post, turns: [speaker] })
+
+  // Pause admission so we can read the actual pending context a retry would send.
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await handOffGroupMentions(groups, post, speaker, { full: text, text }, () => true)
+  const context = store.pendingContext(store.pending()[0].turn.operationId)
+  expect(context?.length).toBeLessThanOrEqual(4_000)
+  expect(JSON.parse(context ?? '[]')).toMatchObject([
+    { author: { kind: 'owner' }, text: 'Check the item' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob check the release\n\nBuild 42 passed')
+    }
+  ])
+  expect(store.message(post.id)?.turns[0].reply).toBe(text)
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
+})
+
+it('honors mail and corrections that arrive while a handoff reads a newer report', async () => {
+  const { groups, groupId, store, append } = room()
+  store.put({ ...store.get(groupId), briefHistory: true })
+  const post = append('original')
+  const text = `${'progress '.repeat(840)} @Eve @Bob verify the build`
+  const speaker = { ...post.turns[0], reply: text, answer: 'Build 42 passed' }
+  const reporter = {
+    ...TURN,
+    botId: 'bot-2',
+    botName: 'Eve',
+    sessionId: 'bot-group-member-eve',
+    operationId: 'report'
+  }
+  store.update({ ...post, turns: [speaker] })
+  store.append({
+    id: 'newer',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'log '.repeat(800),
+    createdAt: 1,
+    turns: [reporter]
+  })
+  journal.mockImplementationOnce(async () => {
+    noteGroupTurnMailed(groups, { operationId: 'original' }, 'bot-2')
+    saveGroupPeerAnswer(groups, { operationId: 'original', askerBotId: null }, 'Approval revoked')
+    return { snapshot: snapshot('report', 'success', say(`${'log '.repeat(1500)}Failed on retry`)) }
+  })
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await handOffGroupMentions(groups, post, speaker, { full: text, text }, () => true)
+  expect(store.message(post.id)?.turns[0].handedOff).toEqual(['bot-1'])
+  const context = store.pendingContext(store.pending()[0].turn.operationId)
+  expect(context?.length).toBeLessThanOrEqual(4_000)
+  expect(JSON.parse(context ?? '[]')).toMatchObject([
+    { omitted: 'Earlier room messages' },
+    {
+      author: { name: 'Scout' },
+      text: expect.stringContaining('@Bob verify the build\n\nBuild 42 passed\n\nApproval revoked')
+    },
+    { author: { name: 'Eve' }, truncated: 'start', text: expect.stringMatching(/Failed on retry$/) }
+  ])
+  clearHostQuitPending()
+  await vi.waitFor(() => expect(store.pending()).toEqual([]))
 })
 
 it('recovers a completed owner turn and both peer handoffs once after restart', async () => {
@@ -376,6 +450,36 @@ it('hands a turn to and from a member on another computer once, until the room i
   answer(messageId, '@Eve one more thing')
   await settled()
   expect(handOffs()).toEqual(['Scout asked Atlas', 'Atlas asked Bob'])
+})
+
+it('keeps a peer answer without repeating a saved tail that starts inside a file name', async () => {
+  const { groups, store, groupId, delivered } = pairedRoom()
+  const name = 'log.png private alpha.png'
+  const path = `/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/${name}`
+  const request = '@Atlas compare the numbers'
+  const full = `See ${path} ${'x'.repeat(15_926)} ${request}`
+  const reply = botGroupCompletedReply(snapshot('speaker', 'success', say(full)).items)!
+  const speaker = { ...TURN, operationId: 'speaker', reply: reply.text, answer: 'Build 51 failed' }
+  const post = store.append({
+    id: 'original',
+    groupId,
+    author: { kind: 'owner' },
+    text: 'Check the build',
+    images: [{ path, name, bytes: 12 }],
+    createdAt: 0,
+    turns: [speaker],
+    remoteAsks: []
+  })
+  await handOffGroupMentions(groups, post, speaker, reply, () => true)
+  await vi.waitFor(() => expect(delivered).toHaveLength(1))
+  const history = delivered[0].body
+    .split('<quoted_room_history>\n')[1]
+    .split('\n</quoted_room_history>')[0]
+  const lines = JSON.parse(history)
+  expect(lines).toMatchObject([{ author: { kind: 'owner' } }, { author: { name: 'Scout' } }])
+  expect(history.includes('private alpha')).toBe(false)
+  const expected = `${request}\n\nBuild 51 failed`
+  expect(lines[1].text.slice(-expected.length)).toBe(expected)
 })
 
 it('sends a member on another computer its own copy of a file, never a path on this one', async () => {

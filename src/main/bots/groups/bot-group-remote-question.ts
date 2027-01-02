@@ -3,6 +3,7 @@ import {
   botGroupRemoteKey,
   type BotGroup,
   type BotGroupMessage,
+  type BotGroupNamingReply,
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
 } from '#shared/bots/groups/bot-group'
@@ -19,12 +20,14 @@ import {
 import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../../runtime/orchestration/db/generated-id'
 import { knownAttachmentPaths } from './bot-group-attachments'
-import { maskStorePaths } from './bot-group-store-path-mask'
+import { maskStorePaths, storeUploadIds } from './bot-group-store-path-mask'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // What a remote group member is asked, fixed when the post is stored.
 
 type EnsureHost = () => Promise<unknown>
+type Mask = (text: string) => string
+type RoomHistory = string | ((ensureHost: EnsureHost) => Promise<string>)
 
 /** One question, from the room as it was when the post was stored. */
 export type RemoteQuestion = {
@@ -49,7 +52,7 @@ type RoomView = {
  *  is sent with, fixed now as a local member's are. Every such post carries its (maybe empty) asks,
  *  which marks it as posted where those members could be asked. */
 export function remoteAsksFor(
-  group: Pick<BotGroup, 'remoteMembers'>,
+  group: Pick<BotGroup, 'remoteMembers' | 'briefHistory'>,
   audience: readonly string[],
   post: RoomPost & Pick<BotGroupMessage, 'command'>,
   view: RoomView,
@@ -73,7 +76,12 @@ export function remoteAsksFor(
     }
     questions.set(ask.requestId, {
       files: sendFiles ? postFiles(post) : [],
-      write: remoteQuestionWords(member, view, remoteRoomContext(member, view), post)
+      write: remoteQuestionWords(
+        member,
+        view,
+        remoteRoomContext(member, view, group.briefHistory),
+        post
+      )
     })
     return [ask]
   })
@@ -86,10 +94,10 @@ export function remoteHandOffAsk(
   original: BotGroupMessage,
   speakerName: string,
   view: RoomView,
-  /** Puts the naming reply in the room history it is given. */
-  withReply: (context: string) => string
+  naming: BotGroupNamingReply,
+  briefHistory?: boolean
 ): { ask: BotGroupRemoteAsk; question: RemoteQuestion } {
-  const context = withReply(remoteRoomContext(member, view))
+  const context = remoteRoomContext(member, view, briefHistory, naming)
   // What an automation's event quoted after its prompt is nobody's instruction.
   const text = original.text.slice(0, original.automationRun?.instructionsLength)
   return {
@@ -120,25 +128,56 @@ const newRemoteAsk = (member: BotGroupRemoteMember): BotGroupRemoteAsk => ({
  *  asked it, are left out, and so are images and this computer's file paths. */
 function remoteRoomContext(
   member: BotGroupRemoteMember,
-  { history, completed, postOf }: RoomView
-): string {
-  return botGroupContext(
-    remoteVisibleHistory(history, member, postOf).map(({ images: _images, ...message }) =>
-      message.author.kind === 'owner' ? { ...message, text: withFileNames(message.text) } : message
-    ),
-    completed,
-    { remoteKey: botGroupRemoteKey(member) }
+  { history, completed, postOf }: RoomView,
+  briefHistory?: boolean,
+  naming?: BotGroupNamingReply
+): RoomHistory {
+  const visible = remoteVisibleHistory(history, member, postOf)
+  const paths = imagePaths(visible)
+  const posts = visible.map(({ images: _images, ...message }) =>
+    message.author.kind === 'owner' ? { ...message, text: withFileNames(message.text) } : message
   )
+  const remoteKey = botGroupRemoteKey(member)
+  const fit = (mask: Mask, replies = completed) =>
+    botGroupContext(
+      posts,
+      replies,
+      { remoteKey, maskLocalReferences: mask },
+      { briefHistory, naming }
+    )
+
+  // A cut can separate a file name from the upload id we need to look it up. Keep only
+  // the lines about to be cut, and leave disk reads until the question is written.
+  const cuts = new Set<string>()
+  const context = fit((text) => {
+    if (storeUploadIds(text).size > 0) {
+      cuts.add(text)
+    }
+    return maskLocalReferences(text, paths)
+  })
+  if (!cuts.size) {
+    return context
+  }
+  const replies = new Map(completed)
+  return async (ensureHost) => {
+    const known = await knownAttachmentPaths([...cuts].join('\n'), ensureHost)
+    if (!known.length) {
+      return context
+    }
+    const files = [...paths, ...known]
+    return fit((text) => maskLocalReferences(text, files), replies)
+  }
 }
 
 /** What a remote member is sent: the post, and the room history as quoted data. */
 function remoteQuestionWords(
   member: BotGroupRemoteMember,
-  { groupName, peerNames }: RoomView,
-  context: string,
+  { groupName, peerNames, history }: RoomView,
+  roomHistory: RoomHistory,
   post: RoomPost,
   handOff?: { label: string; speakerName: string }
 ): RemoteQuestion['write'] {
+  const imagesInHistory = imagePaths(history)
   const peers = peerNames(member).map((name) => JSON.stringify(name))
   const mentions = peers.length
     ? ` The other members you can ask now: ${peers.join(', ')}. Writing @Name of one in your reply asks that member to take a turn, even when you only talk about them, so don't @ members you don't need.`
@@ -148,8 +187,13 @@ function remoteQuestionWords(
     : ''
   const label = `${asked}${handOff?.label ?? 'Original human instruction'} (room message ${post.id}):`
   return async (ensureHost) => {
-    const quoted = await maskLocalReferences(context, ensureHost)
-    const fillIn = await remoteWords(post.text, ensureHost)
+    const context = typeof roomHistory === 'string' ? roomHistory : await roomHistory(ensureHost)
+    // Mask individual strings. Cutting a quoted path in serialized JSON can strip its escape.
+    const paths = [...imagesInHistory, ...(await knownAttachmentPaths(context, ensureHost))]
+    const quoted = JSON.stringify(JSON.parse(context), (_key, value: unknown) =>
+      typeof value === 'string' ? maskLocalReferences(value, paths) : value
+    )
+    const fillIn = await remoteWords(post, ensureHost)
     return (copies) => {
       const words = fillIn(copies)
       const images = (post.images ?? []).flatMap(({ path }) => copies.get(path) ?? [])
@@ -190,12 +234,18 @@ function copyOf({ path, after }: FileReference, copies: RemoteFileCopies): strin
 
 /** A person's words, to be given each file's copy on the other computer, else its name only. */
 async function remoteWords(
-  text: string,
+  { text, images }: Pick<BotGroupMessage, 'text' | 'images'>,
   ensureHost: EnsureHost
 ): Promise<(copies: RemoteFileCopies) => string> {
+  const attached = images?.map(({ path }) => path) ?? []
   const parts = await Promise.all(
     splitFileReferences(text).map(async (part) =>
-      typeof part === 'string' ? maskLocalReferences(part, ensureHost) : part
+      typeof part === 'string'
+        ? maskLocalReferences(part, [
+            ...attached,
+            ...(await knownAttachmentPaths(part, ensureHost))
+          ])
+        : part
     )
   )
   return (copies) =>
@@ -233,20 +283,23 @@ export function remoteVisibleHistory(
   })
 }
 
+const imagePaths = (history: readonly BotGroupMessage[]) =>
+  history.flatMap((post) => post.images?.map(({ path }) => path) ?? [])
+
 /** This computer's image and attachment-store paths mean nothing elsewhere and reveal its files. */
-async function maskLocalReferences(words: string, ensureHost: EnsureHost): Promise<string> {
+function maskLocalReferences(words: string, paths?: readonly string[]): string {
   return maskStorePaths(
     replaceImageReferences(words, () => '[image]'),
     '[image]',
-    await knownAttachmentPaths(words, ensureHost)
+    paths
   )
 }
 
 export async function remoteQuestionSummary(
-  message: Pick<BotGroupMessage, 'text'>,
+  message: Pick<BotGroupMessage, 'text' | 'images'>,
   ensureHost: EnsureHost
 ): Promise<string> {
-  const words = await remoteWords(message.text, ensureHost)
+  const words = await remoteWords(message, ensureHost)
   const line = words(new Map()).replace(/\s+/g, ' ').trim()
   return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

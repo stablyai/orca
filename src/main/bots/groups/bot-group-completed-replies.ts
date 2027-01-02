@@ -14,7 +14,7 @@ import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** Each finished turn's reply text, keyed by operation: saved when the turn ended, or a retired
- *  member's from its frozen rows. Only turns saved before replies were read their member's chat. */
+ *  member's from its frozen rows. Keep the answers from that same read for mention excerpts. */
 export async function completedGroupReplies(
   groups: BotGroupRuntime,
   messages: readonly BotGroupMessage[],
@@ -22,7 +22,7 @@ export async function completedGroupReplies(
   room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>,
   isCurrent: () => boolean = () => true,
   neverReached?: Set<string>
-): Promise<Map<string, string>> {
+): Promise<{ completed: Map<string, string>; answers: Map<string, string | undefined> }> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
     turns.filter((turn) => turn.reply === undefined && !turn.frozenItems && !turn.error),
@@ -34,7 +34,7 @@ export async function completedGroupReplies(
   for (const [sessionId, sessionTurns] of unsaved) {
     const items = await reads.turnItems(sessionId, sessionTurns, undefined, takesOver, neverReached)
     if (!isCurrent()) {
-      return new Map()
+      return { completed: new Map(), answers: new Map() }
     }
     for (const [operationId, stretch] of items) {
       read.set(operationId, stretch)
@@ -118,5 +118,5 @@ export async function completedGroupReplies(
   for (const groupId of changedGroups) {
     groups.changed(groupId)
   }
-  return completed
+  return { completed, answers }
 }

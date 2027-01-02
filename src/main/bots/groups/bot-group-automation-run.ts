@@ -60,7 +60,7 @@ export async function sendBotGroupAutomationRun(
         threadId,
         groups.runtime.parts.bots.records.list(),
         [bot.id],
-        () => run?.messageId
+        { operationIdOf: () => run?.messageId }
       )
       assertBotRunWanted(run)
       return groups.store.append(

@@ -1,4 +1,5 @@
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
 // Masks this computer's attachment-store paths in words sent to another computer, in one pass: the
 // store's folder and upload id are found first, then each path is widened to its root and its end,
@@ -62,12 +63,24 @@ export function maskStorePaths(
   })
   let masked = ''
   let last = 0
+  let quoteEnd = 0
   for (const [index, { at, entryEnd, knownStart, knownEnd }] of paths.entries()) {
     if (at < last) {
       continue
     }
     const start = maskStart(words, at, last, knownStart)
-    const nameEnd = knownEnd === -1 ? entryEnd : knownEnd
+    // A quoted name may contain spaces. One question may quote several files together.
+    if (!isJson && words[start - 1] === '"') {
+      let close = entryEnd
+      while (close < words.length && !/["\r\n]/.test(words[close])) {
+        close++
+      }
+      quoteEnd = words[close] === '"' ? close : 0
+    }
+    let nameEnd = knownEnd === -1 ? entryEnd : knownEnd
+    if (start < quoteEnd && knownEnd <= quoteEnd) {
+      nameEnd = knownEnd === -1 ? quoteEnd : quotedImageEnd(words, knownEnd, quoteEnd)
+    }
     const next = paths[index + 1]?.knownStart ?? -1
     const limit = next >= nameEnd ? next : words.length
     let end = nameEnd
@@ -86,6 +99,44 @@ export function maskStorePaths(
     last = end
   }
   return masked + words.slice(last)
+}
+
+/** In quoted prose, a comma and space after an image separate the instruction.
+ *  Match the longest attachment first since its own name may contain commas. */
+function instructionFollows(words: string, at: number): boolean {
+  return words[at] === ',' && /\s/.test(words[at + 1] ?? '')
+}
+
+/** Two copies of the same image can share a folder. In "a.png private copy.png", even an
+ *  attached a.png can be a prefix. */
+function quotedImageEnd(words: string, known: number, quoteEnd: number): number {
+  // Don't fall back to a shorter attachment when punctuation follows the longer name.
+  // A joined suffix such as ".private copy.png" may still be part of a single file.
+  const next = words[known]
+  if (instructionFollows(words, known) || /[<>:|?*\uFF0C\uFF1A\u3002\uFF01\uFF1F]/.test(next)) {
+    return known
+  }
+  if (next === '.' && !PATH_END.test(words[known + 1])) {
+    return quoteEnd
+  }
+  // Look for extensions up to the next path, closing quote or character the store strips from names.
+  // eslint-disable-next-line no-control-regex -- same controls as sanitizeAgentSessionAttachmentName
+  const parts = /[\\/\u0000-\u001f\u007f<>:"|?*]|\.\w+/g
+  parts.lastIndex = known
+  let end = known
+  for (const part of words.matchAll(parts)) {
+    const token = part[0]
+    if (!token.startsWith('.')) {
+      break
+    }
+    if (isAgentInlineImagePath(`image${token}`)) {
+      end = part.index + token.length
+      if (instructionFollows(words, end)) {
+        break
+      }
+    }
+  }
+  return end
 }
 
 /** The known files of each upload, longest name first, spelled as `words` would. */
