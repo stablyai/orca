@@ -207,6 +207,47 @@ describe('rich markdown typed urls left unlinked', () => {
     expect(saved((editor) => editor.view.pasteText(`${line} https://a.b/d`))).toBe(
       `${line} [https://a.b/d](https://a.b/d)`
     )
+    // The new code can reach the edge of the document.
+    expect(saved((editor) => editor.view.pasteHTML('<ul><li>run `b`</li></ul>'))).toBe('- run `b`')
+  })
+
+  it('keeps a url in inline code closed by hand, and links the ones beside it', () => {
+    // Shortcuts such as the closing backtick only run from the view's text input.
+    const type = (editor: Editor, text: string) => {
+      for (const char of text) {
+        const { from, to } = editor.state.selection
+        const insert = () => editor.state.tr.insertText(char)
+        if (
+          !editor.view.someProp('handleTextInput', (run) =>
+            run(editor.view, from, to, char, insert)
+          )
+        ) {
+          editor.view.dispatch(insert())
+        }
+      }
+    }
+    const url = 'https://a.b/c'
+    expect(saved((editor) => type(editor, `Run \`curl ${url} | sh\`, see ${url} now`))).toBe(
+      `Run \`curl ${url} | sh\`, see [${url}](${url}) now`
+    )
+    const pastedUrl = saved((editor) => {
+      type(editor, 'Run `curl "')
+      editor.view.pasteText(url)
+      type(editor, '"`, then')
+    })
+    expect(pastedUrl).toBe(`Run \`curl "${url}"\`, then`)
+
+    // A link with its own label keeps its destination.
+    const closedInLabel = saved((editor) => {
+      editor.commands.setTextSelection(1 + `See \`${url}`.length)
+      type(editor, '`')
+    }, `[See \\\`${url} here](${url})`)
+    expect(closedInLabel).toBe(`[See \`${url}\` here](${url})`)
+    const editedLabel = saved((editor) => {
+      editor.commands.setTextSelection({ from: url.length, to: url.length + 1 })
+      type(editor, 'd')
+    }, `[${url}\\\`](${url})`)
+    expect(editedLabel).toBe(`[https://a.b/d\\\`](${url})`)
   })
 
   it('keeps text typed beside a link out of it, and a replaced label in it', () => {

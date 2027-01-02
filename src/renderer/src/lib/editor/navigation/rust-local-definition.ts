@@ -4,7 +4,28 @@ import { findNameNodeAtCursor } from './lexical-name-scope'
 /** Function parameters and locals are not visible past these, not even in a nested `fn`. */
 const ITEM_TYPE = /(?:_item|_definition|_declaration)$/
 
-/** The parameter or local variable that the plain name at the 1-based cursor means or declares. */
+/** Resolve Self::Item only in the trait that declares it. Other traits can reuse the same name. */
+function findTraitType(user: Node, name: string): Node | null {
+  const path = user.parent
+  if (path?.type !== 'scoped_type_identifier' || path.childForFieldName('path')?.text !== 'Self') {
+    return null
+  }
+  let body = path.parent
+  while (body && body.type !== 'declaration_list') {
+    body = body.parent
+  }
+  if (body?.parent?.type !== 'trait_item') {
+    return null
+  }
+  for (const member of body.namedChildren) {
+    if (member?.type === 'associated_type' && isNamed(member.childForFieldName('name'), name)) {
+      return member.childForFieldName('name')
+    }
+  }
+  return null
+}
+
+/** The local declaration that the name at the 1-based cursor refers to. */
 export function findRustLocalDeclaration(
   tree: Tree,
   symbolName: string,
@@ -14,6 +35,9 @@ export function findRustLocalDeclaration(
   const user =
     findNameNodeAtCursor(tree, symbolName, lineNumber, column) ??
     findNameNodeAtCursor(tree, `r#${symbolName}`, lineNumber, column)
+  if (user?.type === 'type_identifier') {
+    return findTraitType(user, symbolName)
+  }
   if (!user || !/^(?:shorthand_field_)?identifier$/.test(user.type) || !isPlainName(user)) {
     return null
   }

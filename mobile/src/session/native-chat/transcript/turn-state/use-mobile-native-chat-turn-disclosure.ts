@@ -81,11 +81,7 @@ export function useMobileNativeChatTurnDisclosure({
       ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
       : messages
     noteMobileNativeChatSetupRowsSubset(ordered, messages)
-    const folded = foldBotTurnNotes(
-      ordered,
-      rawTurnKeys,
-      isWorking ? membership?.liveTurnKey : undefined
-    )
+    const folded = foldBotTurnNotes(ordered, rawTurnKeys)
     const reordered = orderBotTurnAsks(folded, rawTurnKeys)
     return {
       ordered,
@@ -95,7 +91,7 @@ export function useMobileNativeChatTurnDisclosure({
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds
     }
-  }, [enabled, isWorking, messages, turnJournal])
+  }, [enabled, messages, turnJournal])
   const turnStatuses = useMobileNativeChatTurnStatus({
     turnKeys,
     liveTurnKey,

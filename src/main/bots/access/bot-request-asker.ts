@@ -20,6 +20,7 @@ import {
   isPersonsMessage,
   readTurnWindow,
   reportIsFor,
+  teammatesIn,
   turnWriters
 } from '../turns/bot-turn-window'
 
@@ -71,6 +72,10 @@ export type BotActingTurn = {
   wrote?: readonly BotRequestAsker[]
   /** People wrote every one of those messages themselves: none is mail, an automation's or another bot's. */
   onlyPeopleWrote?: boolean
+  /** Everyone but the owner whose mail joined a turn that goes on with an earlier one, however often: it
+   *  never acts for the owner alone. `joinedWork`: by mail that is no request, so its work is theirs too. */
+  joined?: readonly BotRequestAsker[]
+  joinedWork?: readonly BotRequestAsker[]
   /** Who asked the messages this turn's carried in, beside `askedBy`; for a turn Orca's own continue
    *  opened, whoever wrote in the one it goes on with too. */
   carried?: BotRequestAsker[]
@@ -206,6 +211,8 @@ export function readBotActingTurnWithin(
   const wrote: BotRequestAsker[] = []
   let onlyPeopleWrote = true
   let goesBack = true
+  const joined: BotRequestAsker[] = []
+  const joinedWork: BotRequestAsker[] = []
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {
     const [opening] = window
     const wentOn = opening !== undefined && isOrcasContinue(opening, sends)
@@ -245,8 +252,13 @@ export function readBotActingTurnWithin(
             : {}),
           ...(lookups.onTeam && turn.typedByUnnamed ? { typedByUnnamed: true as const } : {})
         }
-      : { ...turn, ...reportFor }
+      : { ...turn, ...reportFor, joined, joinedWork }
     continues &&= wentOn
+    if (continues) {
+      joinedWork.push(...window.flatMap((item) => teammatesIn(item, lookups)))
+      const asked = turn.requestIds.length > 0 ? turn.askers : []
+      joined.push(...joinedWork, ...asked.filter((one) => !actsForOwner([one])))
+    }
     if (!continues && !mayGoOn) {
       return { ...newest, wrote, onlyPeopleWrote }
     }
@@ -279,8 +291,14 @@ export function readBotActingTurnWithin(
  *  for is the owner and no paired device Orca can't place as the owner typed in it. Every Slack
  *  action's turnFor and the "asked by" line on owner writes read this. */
 export function turnActsForOwner(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor'>
+  turn: Pick<
+    BotActingTurn,
+    'askers' | 'typedByOwner' | 'typedByAnother' | 'goesOn' | 'reportFor' | 'joined'
+  >
 ): boolean {
+  if (turn.joined?.length) {
+    return false
+  }
   const { reportFor } = turn.goesOn ?? turn
   if (reportFor) {
     return actsForOwner(reportFor)

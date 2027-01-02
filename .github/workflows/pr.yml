@@ -445,6 +445,11 @@ jobs:
       - uses: ./.github/actions/check-windows-titlebar
         if: needs.code_paths.outputs.windows_titlebar == 'true'
 
+      # The check bundles about 500 files, far more than its path rule names.
+      - name: Check that the Windows title bar check still builds
+        if: needs.code_paths.outputs.should_run == 'true' && needs.code_paths.outputs.windows_titlebar != 'true'
+        run: node tests/windows-titlebar/check.mjs --build-only
+
       - name: Check that a running chat never moves the wrong way
         if: needs.code_paths.outputs.native_chat == 'true'
         env:

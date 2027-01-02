@@ -31,6 +31,26 @@ const CONTEXT_FULL_MESSAGES = [
   /^Codex ran out of room in the model's context window(?:$|[.!])/i
 ]
 
+/** A gateway answers the provider's input-token refusal with a 500; only these sentences match. */
+const GATEWAY_INPUT_LIMIT_MESSAGES = [
+  /\binput token limit is \d+(?=\.?[ \t]*$|\.\s)/im,
+  /\binput exceeds the context limit \(\d+ tokens\)/i
+]
+
+/** Only provider error fields belong here, never transcript text, usage reports or stderr. */
+export function providerInputTokenLimitFailure(
+  error: ProviderContextError
+): AgentSessionFailureFact | null {
+  if (error.status != null && error.status !== 500) {
+    return null
+  }
+  // Whole text: a cut could hide the unit after a rate limit's number.
+  const message = typeof error.message === 'string' ? error.message.trim() : ''
+  return GATEWAY_INPUT_LIMIT_MESSAGES.some((pattern) => pattern.test(message))
+    ? agentSessionFailureFact('contextFull')
+    : null
+}
+
 /** Only provider error fields belong here, never transcript text, usage reports or stderr. */
 export function providerContextFullFailure(
   error: ProviderContextError

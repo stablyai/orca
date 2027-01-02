@@ -32,6 +32,8 @@ type AgentMessagePreviewLine = {
   line: string
   /** Whether the message holds anything the line leaves out: more lines, markup, a link's address. */
   more: boolean
+  /** The first line of code, when nothing outside code has words. */
+  code?: string
 }
 
 /** A message between agents as its folded row shows it: the first line with words, Markdown marks
@@ -41,9 +43,14 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
   const fences = createMarkdownFenceTracker()
   const lines = whole.split(/\r?\n/)
   let alertMarker = ''
+  let code = ''
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim()
-    if (fences.consume(line) || fences.insideFence) {
+    if (fences.consume(line)) {
+      continue
+    }
+    if (fences.insideFence) {
+      code ||= cutAtGrapheme(line, PREVIEW_MAX_CHARS)
       continue
     }
     const plain = plainMarkdownLine(line)
@@ -58,7 +65,13 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
       return { line: cut, more: cut !== whole || bareAddress }
     }
   }
-  return { line: alertMarker, more: whole.length > 0 }
+  return { line: alertMarker, more: whole.length > 0, code }
+}
+
+/** How an answer starts: its first line with words, else its first line of code. */
+export function answerPreviewLine(answer: string): string {
+  const { line, code = '' } = agentMessagePreviewLine(answer)
+  return line || code
 }
 
 function plainMarkdownLine(line: string): string {

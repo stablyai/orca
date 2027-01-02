@@ -87,6 +87,7 @@ export const WRITERS = [
   'src/renderer/src/runtime/workspace-layout/frames/workspace-layout-frame-sync.ts',
   'src/renderer/src/store/slices/browser/pages/browser-page-state-actions.ts',
   'src/renderer/src/store/slices/editor/file-ids/hydrated-editor-file-ids.ts',
+  'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-across-workspaces.ts',
   'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-in-place.ts',
   'src/renderer/src/store/slices/editor/hydration/restored-editor-owner-transition.ts',
   'src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts',

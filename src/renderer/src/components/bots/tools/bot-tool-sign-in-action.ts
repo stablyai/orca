@@ -2,7 +2,7 @@
 // tool-added card): one status, one line and one action, whether Orca signs in or the agent's CLI.
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotRef } from '@/lib/bot-hosts'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { openBotHostPageOrSay } from '@/lib/bots/hosts/bot-host-page'
 import {
   connectorBrowserChoices,
   type ConnectorBrowser

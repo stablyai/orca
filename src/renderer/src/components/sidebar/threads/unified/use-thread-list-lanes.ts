@@ -1,4 +1,3 @@
-import { AppWindow, History } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '#shared/repository/repo-types'
@@ -17,9 +16,17 @@ import { createThreadReviewSelector } from './thread-review-selector'
 import type { Worktree } from '#shared/worktree/types'
 import { getSidebarHeaderVisual } from '../../worktree-list/rows/header-visuals'
 import type { ThreadListHeading } from './thread-list-projects'
+import { WORKING_LANE_KEY } from './unified-thread-rows'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the record's type lists exactly these keys.
 const AGENT_STATUSES = Object.keys(AGENT_LIST_STATUS_RANK) as AgentListStatus[]
+
+const agentLaneKey = (status: ReturnType<typeof threadAgentStatus>): string =>
+  status === 'working' ? WORKING_LANE_KEY : `threads:agent:${status}`
+
+// Folded by default, Working is one line above what needs reading.
+const laneRank = (status: AgentListStatus): number =>
+  status === 'working' ? -1 : AGENT_LIST_STATUS_RANK[status]
 
 export type ThreadListLanes = {
   headings: readonly ThreadListHeading[]
@@ -44,34 +51,39 @@ export function useThreadListLanes(
     if (groupBy === 'agent-status') {
       const agentStatuses = AGENT_STATUSES.filter(
         (status) => !agentListStatusNeedsYou(status) || status === 'waiting'
-      ).sort((a, b) => AGENT_LIST_STATUS_RANK[a] - AGENT_LIST_STATUS_RANK[b])
+      ).sort((a, b) => laneRank(a) - laneRank(b))
       return {
         headings: [
           ...agentStatuses.map((status) => ({
-            key: `threads:agent:${status}`,
+            key: agentLaneKey(status),
             label:
               status === 'waiting'
                 ? t('sidebar.cardSlot.needsYou', 'Needs you')
                 : activityStatusLabel(status, t),
             depth: 0,
-            agentStatus: status
+            agentStatus: status,
+            visual: null
           })),
           {
             key: 'threads:agent:open',
             label: t('threads.open', 'Open'),
             depth: 0,
-            visual: { icon: AppWindow, tone: 'text-muted-foreground' }
+            visual: null
           },
           {
             key: 'threads:agent:closed',
             label: t('threads.closed', 'Closed'),
             depth: 0,
-            visual: { icon: History, tone: 'text-muted-foreground' }
+            visual: null
           }
         ],
         keyOf: (_, thread) => {
           const status = thread ? threadAgentStatus(thread) : 'open'
-          return `threads:agent:${status !== 'open' && status !== 'closed' && agentListStatusNeedsYou(status) ? 'waiting' : status}`
+          return agentLaneKey(
+            status !== 'open' && status !== 'closed' && agentListStatusNeedsYou(status)
+              ? 'waiting'
+              : status
+          )
         }
       }
     }

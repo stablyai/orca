@@ -28,7 +28,7 @@ export function MobileNativeChatPageScroll({
   )
 }
 
-// Names the scroller for the layer that runs it on under the composer.
+// Names the scroller for code that looks for it in the page.
 const END_ANCHORED = { dataSet: { chatEndAnchored: '' } }
 
 // RN Web passes it through to CSS; ViewStyle doesn't name it.

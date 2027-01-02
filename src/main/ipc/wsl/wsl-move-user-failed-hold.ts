@@ -6,15 +6,15 @@ import { classifyWslMoveOutcome } from '../../persistence/moving-wsl-projects/or
 import { wslHostNotAtFault } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import type { WslMoveOrchestratorPorts } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { WSL_MOVE_WINDOW_UNAVAILABLE } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
-import { wslHostFailureReason } from '../../wsl/host-lifecycle/wsl-host-failure-reason'
-import { confirmedRunning } from '../../wsl/host-lifecycle/wsl-host-setup-distro-checks'
+import { wslHostFailureReason } from '../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
+import { confirmedRunning } from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-distro-checks'
 import {
   noteWslMoveOpenWork,
   noteWslUserMoveFailed,
   wslBridgeHeldThisRunOnly,
   wslHostFailureHolds,
   wslMoveChecksPassed
-} from '../../wsl/host-lifecycle/wsl-host-setup-failures'
+} from '../../wsl/host-lifecycle/setup-failures/wsl-host-setup-failures'
 import {
   wslMoveIsLeftToUser,
   wslMoveOpenWorkDetails,
@@ -60,9 +60,9 @@ export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
   started: boolean,
-  counts: () => boolean = () => true
+  counts: () => boolean | Promise<boolean> = () => true
 ): Promise<void> {
-  if ((await failed(distro, result)) && counts()) {
+  if ((await failed(distro, result)) && (await counts())) {
     await noteWslUserMoveFailed(distro, started)
   }
 }
@@ -75,21 +75,22 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
   distro: string,
   started: boolean,
   run: () => Promise<T>,
-  stillWanted: () => boolean = () => true
+  stillWanted: () => boolean | Promise<boolean> = () => true
 ): Promise<T> {
   const passed = wslMoveChecksPassed(distro)
   // A newer check that passed ended what this check would hold for, never a move that failed since.
-  const counts = (): boolean => stillWanted() && (started || wslMoveChecksPassed(distro) === passed)
+  const counts = async (): Promise<boolean> =>
+    (await stillWanted()) && (started || wslMoveChecksPassed(distro) === passed)
   let result: T
   try {
     result = await run()
   } catch (error) {
-    if (stillWanted() && (await threwByItself(distro, error)) && counts()) {
+    if ((await stillWanted()) && (await threwByItself(distro, error)) && (await counts())) {
       await noteWslUserMoveFailed(distro, started)
     }
     throw error
   }
-  if (stillWanted()) {
+  if (await stillWanted()) {
     await noteUserMoveResult(distro, result, started, counts)
   }
   return result
@@ -109,8 +110,8 @@ export function notingUsersStart(start: Ports['start']): Ports['start'] {
   return (distro, stillWanted, fromPreview, initiator, prepare) => {
     // Withdrawn while the window was asked; once it goes on, its failure counts whatever is chosen.
     let goesOn = false
-    const mayGoOn = (): boolean => {
-      const wanted = stillWanted()
+    const mayGoOn = async (): Promise<boolean> => {
+      const wanted = await stillWanted()
       goesOn ||= wanted
       return wanted
     }

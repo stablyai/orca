@@ -33,6 +33,7 @@ import {
   FileExplorerSearchPane,
   type FileExplorerSearchControl
 } from '../combined-search/FileExplorerSearchPane'
+import { ExplorerTreeProvider } from '../combined-search/explorer-tree-slot'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
@@ -361,22 +362,8 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
             sparse={!!activeWorktree?.isSparse}
           />
         )}
-        <FileExplorerSearchPane
-          // Local worktrees share one owner key, so the draft is owned per worktree here.
-          key={activeWorktreeId ?? ''}
-          controlRef={searchControlRef}
-          activeWorktreeId={activeWorktreeId}
-          worktreePath={worktreePath}
-          displayRootPath={displayRootPath}
-          showDotfiles={showDotfiles}
-          showGitIgnoredFiles={showGitIgnoredFiles}
-          activeRepoSupportsGit={activeRepoSupportsGit}
-          scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
-          searchOpen={searchOpen}
-          searchRegionId={searchRegionId}
-          onCloseSearch={closeSearch}
-          rowActions={nameRowActions}
-          tree={
+        <ExplorerTreeProvider
+          value={
             // Kept mounted under results so clearing the query restores its scroll and caches.
             <FileExplorerFilesTreePane
               displayRootPath={displayRootPath}
@@ -399,7 +386,24 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
               stoppedWslHost={stoppedWslHost}
             />
           }
-        />
+        >
+          <FileExplorerSearchPane
+            // Local worktrees share one owner key, so the draft is owned per worktree here.
+            key={activeWorktreeId ?? ''}
+            controlRef={searchControlRef}
+            activeWorktreeId={activeWorktreeId}
+            worktreePath={worktreePath}
+            displayRootPath={displayRootPath}
+            showDotfiles={showDotfiles}
+            showGitIgnoredFiles={showGitIgnoredFiles}
+            activeRepoSupportsGit={activeRepoSupportsGit}
+            scopeLabel={rootOptions?.find((option) => option.value === rootChoice)?.label}
+            searchOpen={searchOpen}
+            searchRegionId={searchRegionId}
+            onCloseSearch={closeSearch}
+            rowActions={nameRowActions}
+          />
+        </ExplorerTreeProvider>
       </div>
 
       {readOnly ? null : (

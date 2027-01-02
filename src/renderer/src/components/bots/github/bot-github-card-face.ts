@@ -1,6 +1,6 @@
 import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
-import type { BotGitHubView } from '@/lib/bot-github-state'
+import type { BotGitHubView } from '@/lib/bots/connectors/bot-github-state'
 import type { ConnectorGitHubInstallation } from '#shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
@@ -19,10 +19,11 @@ export type GitHubCardFace = {
   ready: boolean
 }
 
-/** An org's row: where the app may work there, and who is signed in. */
+/** An org's row: where the app may work there, and who is signed in; `login` null where the bot
+ *  doesn't work as them, so that name isn't taken for the bot's. */
 export function gitHubInstallationFace(
   installation: ConnectorGitHubInstallation,
-  login: string
+  login: string | null
 ): GitHubCardFace {
   const repos =
     installation.repositories === null
@@ -32,23 +33,30 @@ export function gitHubInstallationFace(
           .join(', ')
   return {
     place: installation.accountLogin,
-    description: translate(
-      'bots.github.connection.orgDescription',
-      '{{repos}} · signed in as @{{login}}',
-      { repos, login }
-    ),
+    description: login
+      ? translate('bots.github.connection.orgDescription', '{{repos}} · signed in as @{{login}}', {
+          repos,
+          login
+        })
+      : repos,
     status: null,
     ready: true
   }
 }
 
-export function gitHubCardFace(view: BotGitHubView, hostName: string | null): GitHubCardFace {
-  return { place: 'GitHub', ...gitHubStateFace(view, hostName) }
+/** `asApp`: the bot doesn't work as the linked account, so the header doesn't name it. */
+export function gitHubCardFace(
+  view: BotGitHubView,
+  hostName: string | null,
+  asApp = false
+): GitHubCardFace {
+  return { place: 'GitHub', ...gitHubStateFace(view, hostName, asApp) }
 }
 
 function gitHubStateFace(
   view: BotGitHubView,
-  hostName: string | null
+  hostName: string | null,
+  asApp: boolean
 ): Omit<GitHubCardFace, 'place'> {
   if (view.status === 'loading') {
     return {
@@ -108,12 +116,14 @@ function gitHubStateFace(
       ready: false
     }
   }
+  const repos = installations.map(gitHubInstallationLabel).join(', ')
   return {
-    description: translate(
-      'bots.github.connection.description',
-      '{{repos}} · signed in as @{{login}}',
-      { repos: installations.map(gitHubInstallationLabel).join(', '), login: account.login }
-    ),
+    description: asApp
+      ? repos
+      : translate('bots.github.connection.description', '{{repos}} · signed in as @{{login}}', {
+          repos,
+          login: account.login
+        }),
     status: null,
     ready: true
   }

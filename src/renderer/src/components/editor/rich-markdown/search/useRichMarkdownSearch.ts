@@ -293,9 +293,12 @@ export function useRichMarkdownSearch({
         return
       }
 
+      // Review note editors own Escape to cancel; a held Escape closing a note, bubble, or menu must not also close Find.
       if (
         event.key === 'Escape' &&
+        !event.repeat &&
         isSearchOpen &&
+        !(target instanceof HTMLTextAreaElement) &&
         (targetInsideEditor || target === searchInputRef.current)
       ) {
         event.preventDefault()

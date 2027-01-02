@@ -41,9 +41,11 @@ import {
   useAutomationEditorDraft,
   type AutomationEditorSection
 } from './use-automation-editor-draft'
+import type { AutomationTextField } from './automation-text-starts'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
+import { SavedTextChanged } from './SavedTextChanged'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import { AutomationWhereRows } from './AutomationWhereRows'
 import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
@@ -221,6 +223,12 @@ export function AutomationEditor(props: {
     }
   }
 
+  const savedTextChanged = (field: AutomationTextField) =>
+    row && settled && form.savedTextChanged(field) ? (
+      <View key={`${field}-changed`}>
+        <SavedTextChanged disabled={props.busy} onUseSaved={() => form.useSavedText(field)} />
+      </View>
+    ) : null
   const whereRows = (
     <AutomationWhereRows
       draft={draft}
@@ -258,13 +266,11 @@ export function AutomationEditor(props: {
         subtitle={section ? current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: () => leave(props.onClose),
           disabled: props.busy
         }}
         trailing={{
           label: row ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
-          symbol: 'check',
           onPress: submit,
           disabled: !ready || !props.connected || (row !== undefined && !changed),
           busy: props.busy
@@ -312,6 +318,7 @@ export function AutomationEditor(props: {
                 style={groupFieldStyles.line}
               />
             ) : null}
+            {section === undefined ? savedTextChanged('name') : null}
             <MessageBox
               key="prompt"
               value={draft.prompt}
@@ -321,6 +328,7 @@ export function AutomationEditor(props: {
               accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
               style={groupFieldStyles.lines}
             />
+            {savedTextChanged('prompt')}
           </ListGroup>
         ) : null}
         {section === undefined || section === 'where' ? (

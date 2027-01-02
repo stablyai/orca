@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import {
   hasLiveFullWindowOrFallback,
+  onFullWindowOpened,
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { WorktreeBaseCollectedChanges } from './worktree-base-directory-change-collector'
@@ -31,11 +32,15 @@ import {
   notifyWatchedWorktreeHeadsMoved,
   notifyWatchedWorktreeHeadsPatched
 } from '../../catalog/watched-worktree-catalog-notification'
-import { patchWorktreeCatalogHeads } from '../../catalog/repo-worktree-catalog-owner'
+import {
+  invalidateWorktreeCatalogHeadsForRepo,
+  patchWorktreeCatalogHeads
+} from '../../catalog/repo-worktree-catalog-owner'
 import { holdsWatchedWorktreeStructure } from '../../catalog/orca-worktree-mutation-echo'
 import {
   invalidatedSinceWorktreeChange,
-  nextWorktreeChangeSeq
+  nextWorktreeChangeSeq,
+  runWorktreeChangeInvalidators
 } from '../../catalog/worktree-change-invalidators'
 
 export type WorktreeBaseNotificationWatch = WorktreeBaseWatchTarget & {
@@ -145,12 +150,65 @@ function requeueHeldStructure(
   armWorktreeBaseNotification(watch)
 }
 
+// true = structural/overflow/error (full invalidation), false = head-only (revision + resolved cache).
+const windowlessDirtyRepos = new Map<string, boolean>()
+
+export function recordWindowlessWatchDirty(repoIds: Iterable<string>, structural: boolean): void {
+  for (const repoId of repoIds) {
+    if (structural || !windowlessDirtyRepos.has(repoId)) {
+      windowlessDirtyRepos.set(repoId, structural)
+    }
+  }
+}
+
+export function isWindowlessWatchDirtyRepo(repoId: string): boolean {
+  return windowlessDirtyRepos.has(repoId)
+}
+
+export function clearWindowlessWatchDirty(): void {
+  windowlessDirtyRepos.clear()
+}
+
+export function flushWindowlessWatchInvalidations(): void {
+  if (windowlessDirtyRepos.size === 0) {
+    return
+  }
+  const dirty = [...windowlessDirtyRepos]
+  windowlessDirtyRepos.clear()
+  for (const [repoId, structural] of dirty) {
+    if (structural) {
+      runWorktreeChangeInvalidators(repoId)
+    } else {
+      invalidateWorktreeCatalogHeadsForRepo(repoId)
+    }
+  }
+}
+onFullWindowOpened(flushWindowlessWatchInvalidations)
+
+function deferIfWindowless(
+  watch: WorktreeBaseNotificationWatch,
+  changes?: Partial<WorktreeBaseCollectedChanges>
+): boolean {
+  if (!watch.disposed && hasLiveFullWindowOrFallback(watch.mainWindow)) {
+    return false
+  }
+  if (!watch.disposed) {
+    recordWindowlessWatchDirty(watch.pendingStructureRepoIds, true)
+    recordWindowlessWatchDirty(changes?.structureRepoIds ?? [], true)
+    recordWindowlessWatchDirty(watch.pendingHeadIdentityRepoIds, false)
+    recordWindowlessWatchDirty(watch.pendingHeadMoveRepoIds, false)
+    recordWindowlessWatchDirty(changes?.headIdentityRepoIds ?? [], false)
+    recordWindowlessWatchDirty(changes?.headMoveRepoIds ?? [], false)
+  }
+  clearPendingWorktreeBaseNotifications(watch)
+  return true
+}
+
 export function scheduleWorktreeBaseNotification(
   watch: WorktreeBaseNotificationWatch,
   changes: Partial<WorktreeBaseCollectedChanges>
 ): void {
-  if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
-    clearPendingWorktreeBaseNotifications(watch)
+  if (deferIfWindowless(watch, changes)) {
     return
   }
   const arrivalSeq = nextWorktreeChangeSeq()
@@ -191,8 +249,7 @@ function armWorktreeBaseNotification(watch: WorktreeBaseNotificationWatch): void
   }
   watch.notifyTimer = setTimeout(() => {
     watch.notifyTimer = null
-    if (watch.disposed || !hasLiveFullWindowOrFallback(watch.mainWindow)) {
-      clearPendingWorktreeBaseNotifications(watch)
+    if (deferIfWindowless(watch)) {
       return
     }
     const held = takeHeldStructure(watch)

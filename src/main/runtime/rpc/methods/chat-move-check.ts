@@ -63,7 +63,15 @@ export function chatMoveMailCheck(db: OrchestrationDb, root: string) {
     [party.address, ...roleMailboxesOf(db, party)].some((box) => db.inbox.hasUnreadMessages(box))
 }
 
-export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: string) {
+/** A bot's chat and a chat without a project move without a checkout. */
+export const movesWithoutProject = (workspaceId: string, botMove: string | undefined) =>
+  botMove !== undefined || isFloatingWorkspaceId(workspaceId)
+
+export async function sourceRefusal(
+  ctx: RpcContext,
+  host: Host,
+  { sessionId, botMove }: { sessionId: string; botMove?: string }
+) {
   await orchestrationDbClassLoading()
   const record = host.deps.store.requireWritableRecord(sessionId)
   const { location, rewind, conversationCommand } = record
@@ -74,11 +82,15 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
     location.wslDistro ||
     isWslMoveWorkspaceHostOwned(location.workspaceId) ||
     isBotGroupMemberSession(sessionId) ||
-    botOfSession(ctx.runtime.parts.bots.records, sessionId, host)
+    (botOfSession(ctx.runtime.parts.bots.records, sessionId, host) !== null) !==
+      (botMove !== undefined)
   ) {
     return 'unsupported'
   }
-  if (location.workspaceKind !== 'git-worktree' && !isFloatingWorkspaceId(location.workspaceId)) {
+  if (
+    location.workspaceKind !== 'git-worktree' &&
+    !movesWithoutProject(location.workspaceId, botMove)
+  ) {
     return 'no-remote'
   }
   if (chatMoveMailCheck(db, root)()) {
@@ -87,7 +99,9 @@ export async function sourceRefusal(ctx: RpcContext, host: Host, sessionId: stri
   if (chatWorkerDispatches(sessionId, db).length) {
     return 'task'
   }
+  // A bot leaves its workers here; what they report waits in their Run.
   if (
+    !botMove &&
     db.dispatches.listDispatchesCreatedByAny({ orcaSessionIds: [root], paneKeys: [] }, 0).length
   ) {
     return 'workers'
@@ -167,6 +181,23 @@ export async function moveSourceRepo(ctx: RpcContext, workspaceId: string, signa
   return { tree, projects, commits, largeFiles }
 }
 
+/** `working`: also while it waits for an answer, which `asks` says. */
+export async function chatWork(
+  host: Pick<Host, 'currentWork' | 'hasChildWorkOpen' | 'startingSessionIds'>,
+  sessionId: string,
+  signal: AbortSignal
+) {
+  const work = await host.currentWork(sessionId, { signal })
+  const asks = Boolean(work?.actionablePromptIds().length)
+  const working = Boolean(
+    asks ||
+    host.hasChildWorkOpen(sessionId) ||
+    work?.working() ||
+    host.startingSessionIds().includes(sessionId)
+  )
+  return { work, working, asks }
+}
+
 async function checkSource(
   ctx: RpcContext,
   host: Host,
@@ -174,26 +205,20 @@ async function checkSource(
   signal: AbortSignal
 ): Promise<ChatMoveCheckReply> {
   const { installationId, sessionId } = params
-  const reason = await sourceRefusal(ctx, host, sessionId)
+  const reason = await sourceRefusal(ctx, host, params)
   if (reason) {
     return { reason }
   }
   const record = host.deps.store.requireWritableRecord(sessionId)
   const { location, provider: agent, conversationName: name } = record
-  const work = await host.currentWork(sessionId, { signal })
-  const working = Boolean(
-    host.hasChildWorkOpen(sessionId) ||
-    work?.working() ||
-    work?.actionablePromptIds().length ||
-    host.startingSessionIds().includes(sessionId)
-  )
+  const { work, working } = await chatWork(host, sessionId, signal)
   if (isStructuredAgentSessionCommandTurnId(work?.activeTurnId() ?? '')) {
     return { reason: 'command' }
   }
   let projects: string[] = []
   let commits: string[] = []
   let largeFiles = false
-  if (!isFloatingWorkspaceId(location.workspaceId)) {
+  if (!movesWithoutProject(location.workspaceId, params.botMove)) {
     const match = await moveSourceRepo(ctx, location.workspaceId, signal)
     if (match.reason) {
       return match
@@ -341,11 +366,11 @@ export async function checkBothHosts(
   const id = params.from ?? params.to ?? ''
   const { local, remote } = ids
   const { readCheck } = await import('./chat-move-remote')
-  const { sessionId } = params
+  const { sessionId, botMove } = params
   const askSource = (trial?: string[]) =>
     params.from
-      ? readCheck(id, { sessionId, trial, installationId: remote }, signal)
-      : hostCheck(ctx, { sessionId, trial, installationId: local }, signal)
+      ? readCheck(id, { sessionId, botMove, trial, installationId: remote }, signal)
+      : hostCheck(ctx, { sessionId, botMove, trial, installationId: local }, signal)
   const source = await askSource()
   if ('reason' in source) {
     return source

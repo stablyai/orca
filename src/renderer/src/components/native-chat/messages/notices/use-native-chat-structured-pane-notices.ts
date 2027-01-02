@@ -36,6 +36,7 @@ import {
   type useNativeChatInstallSlot
 } from '../../host-access/NativeChatInstallSlot'
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
+import type { NativeChatForkSurface } from '../actions/use-native-chat-fork'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import {
   readAgentSessionFailureFact,
@@ -62,7 +63,8 @@ export function useNativeChatStructuredPaneNotices({
   hostPhase = null,
   hostSendGate,
   hostNotice,
-  kickoffSignIn
+  kickoffSignIn,
+  fork
 }: {
   props: Omit<NativeChatStructuredViewProps, 'mode'>
   ownerWorktreeId: string | null
@@ -83,6 +85,7 @@ export function useNativeChatStructuredPaneNotices({
   /** The account a new bot's refused kickoff needs signed in, which its setup card offers. */
   kickoffSignIn?: { account?: AgentSessionAccountKind } | null
   hostNotice: NativeChatComposerNotice | null
+  fork: NativeChatForkSurface | undefined
 }) {
   const t = useTranslate()
   const launch = { ...provisionalLaunch, retry: submits.retryLaunch }
@@ -216,7 +219,8 @@ export function useNativeChatStructuredPaneNotices({
     live: { items: controller.liveJournalItems, submissions: controller.liveSubmissions },
     phase: hostPhase,
     agentName: agentLabel,
-    host: continuation.view
+    host: continuation.view,
+    fork
   })
   if (startFailure && !installing) {
     notices.push(startFailure)

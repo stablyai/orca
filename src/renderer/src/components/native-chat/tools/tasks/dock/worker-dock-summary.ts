@@ -154,8 +154,9 @@ export function workerDockSummary(
   const finished = endedOnly && done ? workerDockDoneCount(t, done) : ''
   const status = [
     needsYou
-      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
-          count: needsYou
+      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} need you', {
+          count: needsYou,
+          defaultValue_one: '{{count}} needs you'
         })
       : running && !failures
         ? t('components.native-chat.workerDock.runningCount', '{{count}} running', {
@@ -187,7 +188,7 @@ export function workerDockSummary(
 }
 
 /** The chip's text, never empty, and never a worker's own title (its row names it): what needs the
- *  user ("1 needs you · 4 workers", or "2 needs you" when all do), what failed, what runs within one agent kind
+ *  user ("1 needs you · 4 workers", or "2 need you" when all do), what failed, what runs within one agent kind
  *  ("3 running"), or the count ("2 subagents · 1 command", "1 worker · 2 subagents", "1 background
  *  command"), or, once nothing runs, how many agents are done ("5 done"), or the empty copy with no rows. A held roster can outlive its live count by a
  *  gesture, so it then counts its own rows. */
@@ -243,8 +244,9 @@ function openWorkChipLabel(
   const attention = summary.failures + summary.needsYou
   if (attention) {
     const needsYou = summary.needsYou
-      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} needs you', {
-          count: summary.needsYou
+      ? t('components.native-chat.workerDock.needsYouCount', '{{count}} need you', {
+          count: summary.needsYou,
+          defaultValue_one: '{{count}} needs you'
         })
       : ''
     // These counts already cover every listed item of one agent category: no extra count needed.

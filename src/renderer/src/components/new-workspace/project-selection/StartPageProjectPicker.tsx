@@ -19,6 +19,7 @@ import {
   formatShortcutKeyComboDetails,
   useShortcutKeyDetails
 } from '@/lib/keyboard/useShortcutLabel'
+import { pinnedProjectsFirst } from '@/lib/workspace/creation/pinned-projects'
 import type { StartPageProjects } from '@/lib/workspace/creation/start-page-project-order'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import {
@@ -164,7 +165,9 @@ export function StartPageProjectPicker({
   const openSearchRef = useRef<(() => void) | null>(null)
   const shortcuts = useCreateShortcuts()
   const modifiers = useShortcutKeyDetails('workspace.selectByIndex').keys.slice(0, -1)
-  const ranked = projects?.ranked.length ? projects.ranked : picker.options
+  const pinnedIds = useAppStoreKey('pinnedProjectIds')
+  const unpinnedOrder = projects?.ranked.length ? projects.ranked : picker.options
+  const ranked = pinnedProjectsFirst(unpinnedOrder, pinnedIds)
   const mac = getShortcutPlatform() === 'darwin'
   // A narrow row can move projects into More without changing their shortcuts.
   const numbered = ranked.slice(0, START_PAGE_PROJECT_DIGITS.length)

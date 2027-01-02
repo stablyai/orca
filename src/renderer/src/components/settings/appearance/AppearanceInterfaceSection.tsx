@@ -20,7 +20,6 @@ type AppearanceInterfaceSectionProps = {
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
   isDesktopMac: boolean
-  supportsSystemTray: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -31,7 +30,6 @@ export function AppearanceInterfaceSection({
   applyTheme,
   fontSuggestions,
   isDesktopMac,
-  supportsSystemTray,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -106,7 +104,6 @@ export function AppearanceInterfaceSection({
         settings={settings}
         updateSettings={updateSettings}
         isDesktopMac={isDesktopMac}
-        supportsSystemTray={supportsSystemTray}
       />
     </>
   )

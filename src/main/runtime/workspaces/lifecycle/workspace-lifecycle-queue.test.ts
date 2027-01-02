@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { queueWorkspaceDelete, workspaceLifecycleKey } from './workspace-lifecycle-commands'
+import { getWorktreeRemovalOptionsKey } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
 import { WorkspaceLifecycleQueue } from './workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR, type LifecycleCommand } from './workspace-lifecycle-command'
 
@@ -279,7 +280,10 @@ describe('WorkspaceLifecycleQueue', () => {
   })
 
   // Race: joining would answer one workspace's delete with another's outcome.
-  it('does not join a pinned delete meant for another workspace at the path', async () => {
+  it.each([
+    [{ worktreeInstanceId: 'seen' }, { worktreeInstanceId: 'replacement' }],
+    [{ shownCheckoutId: 'seen' }, { shownCheckoutId: 'replacement' }]
+  ])('does not join a delete meant for another workspace: %j', async (seen, replacement) => {
     const runtime = {
       parts: {
         queries: { listTerminals: async () => [] },
@@ -288,25 +292,50 @@ describe('WorkspaceLifecycleQueue', () => {
     }
     const lookup = deferred()
     const checkout = { id: 'repo-1::/wt', repoId: 'repo-1', path: '/wt' }
-    const remove = (worktreeInstanceId: string) =>
+    const remove = (shown: typeof seen) =>
       queueWorkspaceDelete(
         runtime,
         'id:repo-1::/wt',
         'local',
-        { worktreeInstanceId },
+        shown,
         async () => {
           await lookup.promise
           return checkout
         },
-        async () => worktreeInstanceId
+        async () => shown
       )
-    const first = remove('seen')
-    const second = expect(remove('replacement')).rejects.toThrow(
+    const first = remove(seen)
+    const same = remove(seen)
+    const second = expect(remove(replacement)).rejects.toThrow(
       'Worktree deletion already in progress: repo-1::/wt'
     )
     lookup.resolve()
     await second
-    await expect(first).resolves.toBe('seen')
+    await expect(first).resolves.toBe(seen)
+    await expect(same).resolves.toBe(seen)
+  })
+
+  it('joins overlapping desktop deletes only when both were shown the same checkout', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const log: string[] = []
+    const remove = (shownCheckoutId: string) =>
+      gated(
+        log,
+        shownCheckoutId,
+        'delete',
+        shownCheckoutId,
+        deleteOptions(getWorktreeRemovalOptionsKey({ shownCheckoutId }))
+      )
+    const seen = remove('seen')
+    const first = queue.submit(KEY, seen.command)
+    const same = queue.submit(KEY, remove('seen').command)
+    const other = expect(queue.submit(KEY, remove('replacement').command)).rejects.toThrow(
+      'Worktree deletion already in progress: repo-1::/wt'
+    )
+    seen.release()
+    await other
+    expect(await Promise.all([first, same])).toEqual(['seen', 'seen'])
+    expect(log).toEqual(['start seen', 'end seen'])
   })
 
   it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {

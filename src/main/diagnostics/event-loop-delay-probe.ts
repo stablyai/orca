@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { setSlowRpcEventLoopGapReader } from '../observability/slow-rpc-trace'
 import { hasActiveTraceSink, startSpan } from '../observability/tracer'
 import { createLayoutFallbackWindowTracker } from '#shared/workspace-layout/layout-fallback-counters'
 import {
@@ -167,7 +168,7 @@ function createDelayReport(
 }
 
 /**
- * Main always traces a once-a-minute stall summary so a support capture shows main stalls;
+ * Main and orcad trace a once-a-minute stall summary so a support capture shows their stalls;
  * the per-second histogram file stays opt-in for perf runs and keeps a fixed tick.
  */
 export function startEventLoopDelayProbe(
@@ -182,12 +183,14 @@ export function startEventLoopDelayProbe(
     ? createDelayReport(processKind, userDataPath, startedAt)
     : null
   const fallbacks = processKind === 'main' ? createLayoutFallbackWindowTracker() : null
+  // orcad installs its trace sink before this, so without one nothing would read the summary.
   const stallSummary =
-    processKind === 'main'
+    processKind === 'main' || hasActiveTraceSink()
       ? createEventLoopStallSummary(
           startedAt,
           {
             ...MAIN_STALL_SUMMARY,
+            canConfirmAwake: processKind === 'main',
             ...(delayReport ? {} : { idle: MAIN_IDLE_TICKS }),
             syncCalls: { longest: longestSyncCall, reset: resetSyncCalls },
             onWindowReset: fallbacks?.reset,
@@ -204,7 +207,9 @@ export function startEventLoopDelayProbe(
     return
   }
   if (stallSummary) {
-    recordSyncCallsOnThisThread(true)
+    setSlowRpcEventLoopGapReader(stallSummary.overlap)
+    // Most of the recording cost is the per-call CPU read; orcad skips it and keeps maxGapCpuMs.
+    recordSyncCallsOnThisThread(true, processKind === 'main')
     subscribeSystemPowerLifecycle({
       onSuspend: stallSummary.pause,
       onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())

@@ -4,7 +4,7 @@ import { MAX_EDIT_LINES, splitEditContent, type NativeChatEditLine } from './nat
 
 const HUNK_RANGES = /^@@+ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 
-export type UnifiedPatchLines = {
+type UnifiedPatchLines = {
   lines: NativeChatEditLine[]
   /** True only when every hunk carried real `@@` ranges. */
   lineNumbersKnown: boolean
@@ -152,6 +152,8 @@ export function unifiedPatchSections(text: string): {
   const sections: Section[] = []
   let current: Section | null = null
   let inHunk = false
+  let oldRemaining = 0
+  let newRemaining = 0
 
   const open = (): Section => {
     const section: Section = {
@@ -178,9 +180,16 @@ export function unifiedPatchSections(text: string): {
       inHunk = false
       continue
     }
-    // Inside a hunk, header pairs end a file only when immediately followed by column-zero @@; literal removed --/added ++ content cannot satisfy that.
-    // This supports multi-file patches without diff --git boundaries.
-    if (isFileHeaderPair(rows, index) && (!inHunk || (rows[index + 2] ?? '').startsWith('@@'))) {
+    // A removed "-- " and added "++ " can be the last two rows before the next @@.
+    // Without ranges, keep using the following @@ to identify bare file headers.
+    const pairCompletesHunk =
+      oldRemaining === 1 &&
+      newRemaining === 1 &&
+      (current?.fromGitHeader === true || !headerPairNamesOneFile(rows, index))
+    if (
+      isFileHeaderPair(rows, index) &&
+      (!inHunk || (!pairCompletesHunk && (rows[index + 2] ?? '').startsWith('@@')))
+    ) {
       // First pair names the current diff --git section; later pairs open files in header-only patches.
       if (!current || current.hasHeaderPair) {
         current = open()
@@ -195,8 +204,18 @@ export function unifiedPatchSections(text: string): {
     }
     if (raw.startsWith('@@')) {
       inHunk = true
+      const ranges = HUNK_RANGES.exec(raw)
+      oldRemaining = ranges ? Number(ranges[2] ?? 1) : 0
+      newRemaining = ranges ? Number(ranges[4] ?? 1) : 0
     } else if (FILE_SECTION_START.test(raw)) {
       inHunk = false
+    } else if (inHunk && !raw.startsWith('\\')) {
+      if (!raw.startsWith('+')) {
+        oldRemaining -= 1
+      }
+      if (!raw.startsWith('-')) {
+        newRemaining -= 1
+      }
     }
     current ??= open()
     current.rows.push(raw)
@@ -229,6 +248,13 @@ function sectionChangeKind(section: Section): UnifiedPatchSection['changeKind'] 
   }
   // Only explicit Git headers prove moves; bare differing paths may compare directories.
   return section.fromGitHeader ? 'renamed' : 'edited'
+}
+
+/** One path on both sides, or none on one, is a file header even when the hunk counts are off. */
+function headerPairNamesOneFile(rows: readonly string[], index: number): boolean {
+  const oldPath = sourceHeaderPath(rows[index] ?? '')
+  const newPath = sourceHeaderPath(rows[index + 1] ?? '')
+  return oldPath === null || newPath === null || oldPath === newPath
 }
 
 /** `--- a/<path>` / `+++ b/<path>`, where the absent side is `/dev/null` and a

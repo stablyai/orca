@@ -1,4 +1,5 @@
-import { replaceSecretKeys, type SecretKeyKind } from '../observability/secret-key-shapes'
+import { bearerValueAfterEncodedSpace } from '../observability/redactor'
+import { ESCAPE, replaceSecretKeys, type SecretKeyKind } from '../observability/secret-key-shapes'
 
 // Takes keys and login tokens out of posts this computer sends to a chat app itself. Mirror of the
 // token rules Orca Cloud applies to the posts it sends; a guard against accidents, not a boundary.
@@ -40,6 +41,12 @@ const JWT =
 // Long and with a digit, so words after "Bearer" stay. Emphasis around it keeps its closing mark.
 const BEARER =
   /(?<![A-Za-z0-9])([_~]{0,2})(Bearer[ \t]+)(?=[A-Za-z._~+/=-]*\d)(?:[\w.~+/=-]{19,}[\w~+/=-](?=\1(?![\w.~+/=-]))|[\w.~+/=-]{19,}[\w~+/=-])/gi
+// Directly after an escape such as `\n` or `%22`, whose last character reads as part of the word.
+const BEARER_AFTER_ESCAPE = new RegExp(
+  String.raw`(Bearer(?<=${ESCAPE}Bearer)[ \t]+)(?=[A-Za-z._~+/=-]{0,200}\d)[\w.~+/=-]{19,}[\w~+/=-]`,
+  'gi'
+)
+const BEARER_AFTER_ENCODED_SPACE = bearerValueAfterEncodedSpace(20)
 
 const KIND_MARKERS: Partial<Record<SecretKeyKind, string>> = {
   'webhook-url': '[webhook URL removed]',
@@ -58,25 +65,98 @@ const TAKEN_AS_FOUND: readonly SecretKeyKind[] = [
 ]
 const worded = (key: string): boolean => !/\d/.test(key) && !/^glpat-(?=.*[a-z]).*[A-Z]/.test(key)
 
-/** Call it on whole text, before it is formatted, cut or split. */
-export function redactPostText(text: string): string {
+function redactKeys(text: string, mark = (marker: string, _key: string) => marker): string {
   let out = text
-    .replace(PRIVATE_KEY, '[private key removed]')
-    .replace(WEBHOOK_URL, '[orca webhook URL]')
-    .replace(WEBHOOK_KEY, '[orca webhook key]')
-  for (const [key, marker] of KEYS) {
-    out = out.replace(key, (match) => (worded(match) ? match : marker))
+  for (const [shape, marker] of KEYS) {
+    out = out.replace(shape, (key) => (worded(key) ? key : mark(marker, key)))
   }
   // After its own rules, which leave the emphasis around a key closed, and take a Bearer value whole.
   out = out
-    .replace(JWT, '$1[login token removed]')
-    .replace(BEARER, '$1$2[login token removed]')
-    .replace(XAI_OR_LINEAR_KEY, (key) => (worded(key) ? key : '[API key removed]'))
-  return replaceSecretKeys(
+    .replace(JWT, (match, before: string) => {
+      return before + mark('[login token removed]', match.slice(before.length))
+    })
+    .replace(BEARER, (match, emphasis: string, bearer: string) => {
+      const before = emphasis + bearer
+      return before + mark('[login token removed]', match.slice(before.length))
+    })
+    .replace(XAI_OR_LINEAR_KEY, (key) => (worded(key) ? key : mark('[API key removed]', key)))
+  let found = ''
+  out = replaceSecretKeys(
     out,
-    markerOf,
-    (key, kind) => kind === 'jwt' || (!TAKEN_AS_FOUND.includes(kind) && worded(key))
+    (kind) => mark(markerOf(kind), found),
+    (key, kind) => {
+      found = key
+      return kind === 'jwt' || (!TAKEN_AS_FOUND.includes(kind) && worded(key))
+    }
   )
+  // Last, so it takes nothing from the rules above.
+  return out
+    .replace(
+      BEARER_AFTER_ESCAPE,
+      (match, bearer: string) => bearer + mark('[login token removed]', match.slice(bearer.length))
+    )
+    .replace(BEARER_AFTER_ENCODED_SPACE, (value) => mark('[login token removed]', value))
+}
+
+/** Where the keys in one line are. The line holds no break, so breaks can set the marks apart. */
+function findKeys(line: string): { start: number; end: number; marker: string }[] {
+  const parts = redactKeys(line, (marker, key) => `\n${marker}\n${key.length}\n`).split('\n')
+  const keys = []
+  let end = 0
+  for (let i = 0; i + 2 < parts.length; i += 3) {
+    const start = end + parts[i]!.length
+    end = start + Number(parts[i + 2])
+    keys.push({ start, end, marker: parts[i + 1]! })
+  }
+  return keys
+}
+
+// `_` or `-`, Markdown-escaped, percent-encoded or JSON-escaped.
+const ESCAPED = /\\[_-]|(?:%|\\u00)(?:5[Ff]|2[Dd])/g
+
+/** Takes out the keys found in the line as written or unescaped. The rest stays as written. */
+function redactLine(line: string): string {
+  const escapes = [...line.matchAll(ESCAPED)]
+  if (escapes.length === 0) {
+    return redactKeys(line)
+  }
+  const unescaped = line.replace(ESCAPED, (escape) => (/[-Dd]$/.test(escape) ? '-' : '_'))
+  let passed = 0
+  let added = 0
+  // Called with rising positions only.
+  const asWritten = (position: number): number => {
+    for (; passed < escapes.length && escapes[passed]!.index - added < position; passed++) {
+      added += escapes[passed]![0].length - 1
+    }
+    return position + added
+  }
+  const keys = findKeys(unescaped).map(({ start, end, marker }) => ({
+    start: asWritten(start),
+    end: asWritten(end),
+    marker
+  }))
+  // Both, because unescaping can join two keys into one match that ends inside the second.
+  keys.push(...findKeys(line))
+  keys.sort((a, b) => a.start - b.start || b.end - a.end)
+  let out = ''
+  let done = 0
+  for (const { start, end, marker } of keys) {
+    if (start >= done) {
+      out += line.slice(done, start) + marker
+    }
+    done = Math.max(done, end)
+  }
+  return out + line.slice(done)
+}
+
+/** Call it on whole text, before it is formatted, cut or split. */
+export function redactPostText(text: string): string {
+  const masked = text
+    .replace(PRIVATE_KEY, '[private key removed]')
+    .replace(WEBHOOK_URL, '[orca webhook URL]')
+    .replace(WEBHOOK_KEY, '[orca webhook key]')
+  // Going line by line is slow on many short lines.
+  return masked.search(ESCAPED) < 0 ? redactKeys(masked) : masked.replace(/.+/g, redactLine)
 }
 
 /** Every string in plain data, but not its ids, which answers are matched by. */

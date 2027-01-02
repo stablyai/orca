@@ -136,8 +136,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'space-between',
     gap: spacing.md
   },
-  stackedTitle: { fontSize: 17, lineHeight: 22, color: colors.textPrimary },
-  stackedValue: { fontSize: 17, lineHeight: 22, color: colors.textSecondary },
+  stackedTitle: { fontSize: 15, color: colors.textPrimary },
+  stackedValue: { fontSize: 15, color: colors.textSecondary },
   sliderLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   slider: { flex: 1 },
   smallA: { fontSize: 13, color: colors.textSecondary },

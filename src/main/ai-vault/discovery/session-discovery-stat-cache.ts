@@ -1,6 +1,7 @@
 import type { Dirent } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { FileWithMtime } from '../session-scanner-types'
+import type { DirectoryIdentity } from './session-file-observation'
 
 export type SessionDiscoveredFile = {
   file: Omit<FileWithMtime, 'modifiedAt'>
@@ -14,6 +15,16 @@ export type SessionCommittedStat = {
   identity: { dev: number; ino: number } | null
 }
 
+const DIR_ENTRY_OTHER = 0
+export const DIR_ENTRY_FILE = 1
+export const DIR_ENTRY_DIR = 2
+
+export type CachedDirectoryLayout = DirectoryIdentity & {
+  readonly observedAt: number
+  readonly names: readonly string[]
+  readonly kinds: Uint8Array
+}
+
 /** `skip` counts the passes left before a directory that keeps changing is probed again. */
 type DirectoryObservation = { mtimeMs: number; observedAt: number; changes: number; skip: number }
 
@@ -23,6 +34,10 @@ type QuietStat = SessionCommittedStat & { sizeBytes: number }
 export const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
 // A directory that changes between probes saves nothing, so its probes back off to about one per sweep.
 const DIRECTORY_PROBE_BACKOFF_MAX_PASSES = 15
+// Sized above multi-thousand-worktree profiles so sequential scans never thrash LRU.
+const MAX_CACHED_DIRECTORIES = 16_384
+const MAX_CACHED_ENTRIES_PER_DIRECTORY = 16_384
+const MAX_TOTAL_CACHED_ENTRIES = 200_000
 
 /**
  * Lets a walk reuse the committed stat of a quiet file. Directory mtimes expose creates, deletes
@@ -35,6 +50,11 @@ export class SessionDiscoveryStatCache {
   private readonly pending = new Map<string, DirectoryObservation | null>()
   /** Probed directories unchanged since their baseline; only their files reuse stats this pass. */
   private readonly unchanged = new Set<string>()
+  private readonly layouts = new Map<string, CachedDirectoryLayout>()
+  private readonly pendingLayouts = new Map<string, CachedDirectoryLayout | null>()
+  private readonly verifiedLayouts = new Set<string>()
+  private readonly uncacheableLayouts = new Set<string>()
+  private totalCachedEntries = 0
   /** Files whose last stat failed or differed from their committed row stay restat until it matches. */
   private unsettled = new Set<string>()
   /** A complete restat rebuilds `unsettled` here so vanished paths are not retained. */
@@ -50,11 +70,17 @@ export class SessionDiscoveryStatCache {
     return this.reuse
   }
 
+  isQuietTimestamp(mtimeMs: number): boolean {
+    return mtimeMs < this.quietBeforeMs
+  }
+
   beginPass(quietBeforeMs: number, reuse: boolean): void {
     this.quietBeforeMs = quietBeforeMs
     this.reuse = reuse
     this.unchanged.clear()
     this.pending.clear()
+    this.pendingLayouts.clear()
+    this.verifiedLayouts.clear()
     this.restatUnsettled.clear()
   }
 
@@ -63,6 +89,9 @@ export class SessionDiscoveryStatCache {
     if (!this.reuse) {
       // A complete restat listed every directory and stat every file, so drop what it did not see.
       this.directories.clear()
+      this.layouts.clear()
+      this.uncacheableLayouts.clear()
+      this.totalCachedEntries = 0
       this.unsettled = new Set(this.restatUnsettled)
       this.restatUnsettled.clear()
     }
@@ -73,18 +102,136 @@ export class SessionDiscoveryStatCache {
         this.directories.delete(path)
       }
     }
+    for (const [path, layout] of this.pendingLayouts) {
+      const existing = this.layouts.get(path)
+      if (existing) {
+        this.totalCachedEntries -= existing.names.length
+        this.layouts.delete(path)
+      }
+      if (layout) {
+        this.layouts.set(path, layout)
+        this.totalCachedEntries += layout.names.length
+      }
+    }
+    while (
+      this.layouts.size > MAX_CACHED_DIRECTORIES ||
+      this.totalCachedEntries > MAX_TOTAL_CACHED_ENTRIES
+    ) {
+      const oldest = this.layouts.entries().next().value
+      if (!oldest) {
+        break
+      }
+      this.layouts.delete(oldest[0])
+      this.directories.delete(oldest[0])
+      this.totalCachedEntries -= oldest[1].names.length
+    }
     this.pending.clear()
+    this.pendingLayouts.clear()
+    this.verifiedLayouts.clear()
     this.unchanged.clear()
   }
 
+  canProbeDirectoryLayout(path: string): boolean {
+    if (!this.reuse) {
+      return false
+    }
+    const key = directoryKey(path)
+    return this.layouts.has(key) && this.directories.get(key)?.skip === 0
+  }
+
+  canSeedDirectoryLayout(path: string): boolean {
+    const key = directoryKey(path)
+    if (this.uncacheableLayouts.has(key)) {
+      return false
+    }
+    const observation = this.directories.get(key)
+    return (
+      !this.reuse || ((!this.layouts.has(key) || !observation) && (observation?.skip ?? 0) === 0)
+    )
+  }
+
+  reuseDirectoryLayout(
+    path: string,
+    identity: DirectoryIdentity
+  ): CachedDirectoryLayout | undefined {
+    if (!this.reuse || identity.dev === 0 || identity.ino === 0) {
+      return undefined
+    }
+    const key = directoryKey(path)
+    const layout = this.layouts.get(key)
+    if (
+      !layout ||
+      layout.dev !== identity.dev ||
+      layout.ino !== identity.ino ||
+      layout.mtimeMs !== identity.mtimeMs ||
+      layout.ctimeMs !== identity.ctimeMs ||
+      layout.mode !== identity.mode ||
+      layout.observedAt - layout.mtimeMs < DIRECTORY_MTIME_GRANULARITY_MS
+    ) {
+      return undefined
+    }
+    this.layouts.delete(key)
+    this.layouts.set(key, layout)
+    this.observeDirectory(path, identity.mtimeMs)
+    this.verifiedLayouts.add(key)
+    return layout
+  }
+
+  observeDirectoryLayout(
+    path: string,
+    identity: DirectoryIdentity,
+    entries: readonly Dirent[],
+    observedAt: number
+  ): void {
+    const key = directoryKey(path)
+    const uncacheable =
+      identity.dev === 0 || identity.ino === 0 || entries.length > MAX_CACHED_ENTRIES_PER_DIRECTORY
+    if (uncacheable) {
+      this.uncacheableLayouts.add(key)
+      this.evictDirectoryLayout(path)
+      this.observeDirectory(path, identity.mtimeMs, observedAt, false)
+      return
+    }
+    const names: string[] = []
+    const kinds = new Uint8Array(entries.length)
+    for (let i = 0; i < entries.length; i += 1) {
+      const entry = entries[i]!
+      names.push(entry.name)
+      kinds[i] = entry.isDirectory()
+        ? DIR_ENTRY_DIR
+        : entry.isFile()
+          ? DIR_ENTRY_FILE
+          : DIR_ENTRY_OTHER
+    }
+    this.pendingLayouts.set(key, { ...identity, observedAt, names, kinds })
+    // Never mark a freshly re-listed directory unchanged: replacement dirs can preserve mtimeMs.
+    this.observeDirectory(path, identity.mtimeMs, observedAt, false)
+    this.verifiedLayouts.add(key)
+  }
+
+  evictDirectoryLayout(path: string): void {
+    const key = directoryKey(path)
+    this.pendingLayouts.set(key, null)
+    this.verifiedLayouts.delete(key)
+  }
+
+  verifiedDirectoryNames(path: string): ReadonlySet<string> | undefined {
+    const key = directoryKey(path)
+    if (!this.verifiedLayouts.has(key)) {
+      return undefined
+    }
+    const layout = this.pendingLayouts.get(key) ?? this.layouts.get(key)
+    return layout ? new Set(layout.names) : undefined
+  }
+
   /** Probe a directory only when it can save more file stats than the probe costs. */
-  wantsDirectoryMtime(path: string, entries: readonly Dirent[]): boolean {
+  wantsDirectoryMtime(path: string, entries: readonly Dirent[], allowDev0 = false): boolean {
     if (!this.reuse || (this.directories.get(directoryKey(path))?.skip ?? 0) > 0) {
       return false
     }
     let quiet = 0
     for (const entry of entries) {
-      if (entry.isFile() && this.quietRow(join(path, entry.name)) && ++quiet >= 2) {
+      if (entry.isFile() && this.quietRow(join(path, entry.name), allowDev0) && ++quiet >= 2) {
         return true
       }
     }
@@ -92,7 +239,12 @@ export class SessionDiscoveryStatCache {
   }
 
   /** Call after listing; a null mtime (unprobed or unreadable) leaves the entries to be restat. */
-  observeDirectory(path: string, mtimeMs: number | null): void {
+  observeDirectory(
+    path: string,
+    mtimeMs: number | null,
+    observedAt = Date.now(),
+    allowUnchanged = true
+  ): void {
     const key = directoryKey(path)
     const previous = this.directories.get(key)
     if (mtimeMs === null) {
@@ -109,38 +261,41 @@ export class SessionDiscoveryStatCache {
     }
     // The granularity guard also covers a change between the listing and this later stat.
     const unchanged =
+      allowUnchanged &&
       previous?.mtimeMs === mtimeMs &&
       previous.observedAt - previous.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
     // Any probe that grants no reuse counts, including mtimes too close to or after their observation.
-    const changes = previous && !unchanged ? previous.changes + 1 : 0
+    const changes = this.reuse && previous && !unchanged ? previous.changes + 1 : 0
     this.pending.set(key, {
       mtimeMs,
-      observedAt: Date.now(),
+      observedAt,
       changes,
       skip: Math.min(2 ** changes - 1, DIRECTORY_PROBE_BACKOFF_MAX_PASSES)
     })
     if (unchanged) {
       this.unchanged.add(key)
+    } else {
+      this.unchanged.delete(key)
     }
   }
 
-  reusable(path: string): SessionDiscoveredFile | undefined {
+  reusable(path: string, allowDev0 = false): SessionDiscoveredFile | undefined {
     if (!this.reuse || this.unchanged.size === 0 || !this.unchanged.has(dirname(path))) {
       return undefined
     }
-    const row = this.quietRow(path)
+    const row = this.quietRow(path, allowDev0)
     if (!row) {
       return undefined
     }
+    const id = row.identity
     return {
       file: {
         path,
         mtimeMs: row.mtimeMs,
         sizeBytes: row.sizeBytes,
         sidecar: 'none',
-        // Rows lack link counts; reporting a possible link lets Codex alias collapsing compare
-        // the inodes of same-name files, as a fresh stat of a linked file would.
-        ...(row.identity ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 } : {})
+        // Rows lack link counts; only a nonzero device proves same-volume hardlinks.
+        ...(id ? { dev: id.dev, ino: id.ino, ...(id.dev !== 0 ? { nlink: 2 } : {}) } : {})
       }
     }
   }
@@ -159,13 +314,14 @@ export class SessionDiscoveryStatCache {
     }
   }
 
-  private quietRow(path: string): QuietStat | undefined {
+  private quietRow(path: string, allowDev0: boolean): QuietStat | undefined {
     if (this.unsettled.has(path)) {
       return undefined
     }
     const row = this.committed(path)
-    // Device 0 comes from filesystems whose inodes may repeat, so only a fresh link count is proof.
-    return row && isQuiet(row, this.quietBeforeMs) && row.identity?.dev !== 0 ? row : undefined
+    // Device 0 (e.g. WSL 9P) reuses stats when inode is nonzero and the caller does not need nlink proof.
+    const validId = row?.identity?.dev !== 0 || (allowDev0 && row.identity.ino !== 0)
+    return row && isQuiet(row, this.quietBeforeMs) && validId ? row : undefined
   }
 }
 

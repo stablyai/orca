@@ -28,6 +28,7 @@ import {
 import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/runs/bot-run-message-body'
+import type { AgentSessionJournal } from '../native-chat/agent-session-journal/store/journal-store'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
 import { BotSessionRefusedError } from '../bots/chats/bot-session-refused-error'
 import { watchAndDeliverBotRun } from './bot-run-watch-delivery'
@@ -185,7 +186,13 @@ export function createBotAutomationDispatcher(
   results: BotRunResults,
   threads: BotRunThreads | undefined,
   /** How the bot works now, the host's default included. */
-  workChoices: (bot: Bot) => BotWorkChoices
+  workChoices: (bot: Bot) => BotWorkChoices,
+  /** Withdraws the copies earlier failed starts of this run left queued. */
+  withdrawFailedStarts?: (
+    run: AutomationRun,
+    sessionId: string,
+    journal?: AgentSessionJournal
+  ) => Promise<void>
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
@@ -215,6 +222,7 @@ export function createBotAutomationDispatcher(
     let launch: AutomationLaunch | undefined
     // The run took the launch's completion, so its turn watch alone reports how the run ends.
     let handedOff = false
+    let admitted = false
     let completion: AutomationLaunch['completion']
     const launchFor = (send: BotRunSend): AutomationLaunch => {
       if (launch) {
@@ -264,7 +272,17 @@ export function createBotAutomationDispatcher(
       ...(automationRun ? { automationRun } : {}),
       messageId: automationRunOperationId(run, 'run-message'),
       beforeDelivery: gate.open,
-      admitted: (send) => gate.accept(launchFor(send))
+      // Only now: a retry that ends before its own prompt is in a chat leaves the earlier copy there.
+      admitted: (send, journal) => {
+        gate.accept(launchFor(send))
+        if (admitted) {
+          return
+        }
+        admitted = true
+        return withdrawFailedStarts?.(run, send.sessionId, journal).catch((error: unknown) =>
+          console.warn("[automations] could not withdraw a failed start's queued prompt", error)
+        )
+      }
     }
     // A new conversation that never opened has no chat to show why: the bot's Chat does.
     const destination: BotRunChat =

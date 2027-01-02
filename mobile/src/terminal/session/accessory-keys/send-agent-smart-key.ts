@@ -11,7 +11,12 @@ import {
 } from '#shared/terminal/input/agent-smart-keys'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
 import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
-import { noteTerminalInFront, noteTerminalQuestion } from '../../input-delivery/terminal-question'
+import { resolveMobileTerminalTabAgentId } from '../../../session/tabs/mobile-terminal-tab-agent'
+import {
+  noteTerminalAgent,
+  noteTerminalInFront,
+  noteTerminalQuestion
+} from '../../input-delivery/terminal-question'
 
 // By then the agent has taken an answer, or asks the same thing still.
 const ANSWER_LANDS_MS = 2_000
@@ -33,6 +38,12 @@ export function useNotedTerminalQuestion(
   const ask = terminalAgentAsk(tab)
   const { terminal, agentStatus } = tab?.type === 'terminal' ? tab : {}
   const prompt = ask === null ? undefined : agentStatus?.interactivePrompt
+  const hasAgent = tab?.type === 'terminal' && resolveMobileTerminalTabAgentId(tab) !== null
+  useLayoutEffect(() => {
+    if (terminal) {
+      noteTerminalAgent(terminal, hasAgent)
+    }
+  }, [terminal, hasAgent])
   useLayoutEffect(() => {
     if (!terminal) {
       return

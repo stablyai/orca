@@ -1,6 +1,6 @@
 import { createListenerSet } from '#shared/collections/listener-set'
 
-type RestartReason = 'installed-bundle-replaced' | 'renderer-launch-failed'
+type RestartReason = 'installed-bundle-replaced' | 'renderer-crash-loop' | 'renderer-launch-failed'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
@@ -67,7 +67,7 @@ export function createInstalledBundleRestartGate(
       }
       relaunchRegistered = true
     }
-    if (reason === 'renderer-launch-failed') {
+    if (reason !== 'installed-bundle-replaced') {
       reloadSuppressed = true
     }
     // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
@@ -88,13 +88,15 @@ export function createInstalledBundleRestartGate(
       }
       checking = true
       try {
-        if (!bundleWaitTimedOut && (await deps.isInstalledBundleIncomplete())) {
+        let complete = !(await deps.isInstalledBundleIncomplete())
+        if (!complete && !bundleWaitTimedOut) {
           // Reloads would spend every recovery attempt before the installer finishes.
           reloadSuppressed = true
           deps.recordIncompleteBundleBreadcrumb()
-          bundleWaitTimedOut = !(await deps.waitForInstalledBundle())
+          complete = await deps.waitForInstalledBundle()
+          bundleWaitTimedOut = !complete
         }
-        const replaced = await deps.isInstalledBundleReplaced()
+        const replaced = complete && (await deps.isInstalledBundleReplaced())
         // A focus-prompt restart may have registered, or been vetoed, while the checks ran.
         if (!replaced || relaunchRegistered || quitting || deps.isQuitting()) {
           // A restart already quitting keeps the hold; its veto releases it.
