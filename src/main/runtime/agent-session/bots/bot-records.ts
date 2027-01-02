@@ -69,8 +69,17 @@ export function createBotRecords(
       await installBotChat({ runtime: host.service }, ...args)
     },
     unlockDepartedChats: async ({ moveId }) => {
-      const { unlockBotChats } = await import('../../rpc/methods/chat-move')
-      await unlockBotChats({ runtime: host.service }, moveId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'cancelled')
+    },
+    changedInDepartingBot: async (move) => {
+      const { changedInMovingBot } = await import('../../rpc/methods/bot-move-copy')
+      return changedInMovingBot({ runtime: host.service }, move)
+    },
+    endDepartedChats: async ({ moveId, botId }) => {
+      await parts.leaveGroups(botId)
+      const { endBotChats } = await import('../../rpc/methods/chat-move')
+      await endBotChats({ runtime: host.service }, moveId, 'arrived')
     },
     forgetLogins: parts.forgetLogins,
     leaveBotGroups: parts.leaveGroups,
