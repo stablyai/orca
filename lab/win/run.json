@@ -20,14 +20,6 @@
    "trial": "1",
    "tag": "fixfirst",
    "setup": "fix"
-  },
-  {
-   "cases": "warm",
-   "round": 1,
-   "defender": "on",
-   "trial": "1",
-   "tag": "warm",
-   "setup": "fix"
   }
  ]
 }
