@@ -13,6 +13,7 @@ import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-serve
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { withCodexThreadModel } from './codex-thread-model-selection'
 import {
   assertStructuredAgentResolutionCurrent,
   resolutionSignal,
@@ -84,6 +85,8 @@ export type CodexStructuredLaunchPartDeps = {
   workspaceTrust?: StructuredChatWorkspaceTrust
   /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
   backgroundCompaction?: () => boolean
+  /** Whether new chats in this workspace stay out of the Codex and ChatGPT apps' lists. */
+  hideFromCodexApp?: (workspaceId: string) => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -160,8 +163,7 @@ export function withLaunchModel(
   if (options === undefined) {
     return resolved
   }
-  const { model: _savedNextModel, ...settings } = resolved
-  return { ...settings, ...(options.model ? { model: options.model } : {}) }
+  return withCodexThreadModel(resolved, options.model)
 }
 
 /** Derive resume identity from the durable record and the account from the selection. */
@@ -326,6 +328,9 @@ export function codexStructuredLaunchPart(
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
         ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        ...(deps.hideFromCodexApp?.(record.location.workspaceId)
+          ? { hideFromCodexApp: true as const }
+          : {}),
         ...(!basis.readOnly && deps.backgroundCompaction?.() === true
           ? { backgroundCompaction: true as const }
           : {})

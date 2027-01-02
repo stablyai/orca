@@ -11,12 +11,14 @@ async function tidy(
   index: string,
   reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`,
   /** The file as it is once the run replied. */
-  live = memory
+  live = memory,
+  topics: [string, string][] = []
 ) {
   const memoryPath = join('/home', 'MEMORY.md')
-  const all = new Map([[memoryPath, live]])
+  const all = new Map([[memoryPath, live], ...topics])
   const fs = {
     readText: async (path: string) => all.get(path) ?? null,
+    fileMissing: async (path: string) => !all.has(path),
     writeText: async (path: string, text: string) => {
       all.set(path, text)
       return true
@@ -165,17 +167,41 @@ describe('lines with the same words, which are one fact', () => {
   const index = (text: string) => `BEGIN MEMORY.md\n${text}END MEMORY.md\n`
   const topic = (text: string) => `BEGIN memory/release.md\n${text}END memory/release.md\n`
 
+  const release = join('/home', 'memory', 'release.md')
+
+  it('all move when all are filed, each with its own date and source, so the pointer is right', async () => {
+    const { outcome, file, files } = await tidy(
+      a + b + other,
+      '',
+      index(`[L3]\n${pointer}`) + topic('# Release\n[L1]\n[L2]\n')
+    )
+    expect(outcome).toMatchObject({ filed: [{ topic: 'release', count: 2 }], moved: 0 })
+    expect(file.split('\n').toSorted()).toEqual(`${other}${pointer}`.split('\n').toSorted())
+    expect([...files]).toEqual([[release, `# Release\n${a}${b}`]])
+  })
+
   it.each([
-    ['one kept, one filed', index(`[L2]\n[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['one filed, one left out', index(`[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['both filed', index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n'), pointer],
-    ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other), pointer],
-    ['one kept, one left out', index('[L1]\n[L3]\n'), '']
-  ])('all stay as they are: %s', async (_case, reply, added) => {
-    const { file, files } = await tidy(a + b + other, '', reply)
-    expect(file.replace(pointer, '')).toBe(a + b + other)
-    expect(file.includes(pointer)).toBe(added !== '')
+    ['one kept, one filed', index('[L2]\n[L3]\n') + topic('[L1]\n')],
+    ['one filed, one left out', index('[L3]\n') + topic('# Release\n[L1]\n')],
+    ['kept and filed', index('[L1]\n[L2]\n[L3]\n') + topic(other)],
+    ['one kept, one left out', index('[L1]\n[L3]\n')]
+  ])('all stay as they are: %s', async (_case, reply) => {
+    const { outcome, file, files } = await tidy(a + b + other, '', reply)
+    expect(outcome).not.toHaveProperty('error')
+    expect(file).toBe(a + b + other)
     expect(files.size).toBe(0)
+  })
+
+  it('all stay when the nightly limit leaves room for only some', async () => {
+    const facts = range(0, 20).map((n) => `- 2026-01-03 fact ${n}\n`)
+    const { file, files } = await tidy(
+      a + facts.join('') + b,
+      '',
+      index(pointer) + topic([a, ...facts, b].join(''))
+    )
+    expect(file).toContain(a)
+    expect(file).toContain(b.trimEnd())
+    expect(files.get(release)).not.toContain('Deploy Friday')
   })
 
   it('are archived whole, each with its own source, when all are left out', async () => {
@@ -200,5 +226,43 @@ describe('lines with the same words, which are one fact', () => {
     )
     expect(filed.outcome).toEqual({ error: TIDY_UP_FAILURES.changed, alerted: false })
     expect([filed.file, filed.files.size]).toEqual([a + b + other, 0])
+  })
+})
+
+describe('a draft that names a topic file', () => {
+  const old = '- 2026-01-01 Old steps: memory/gone.md\n'
+  const fact = '- 2026-01-02 Other fact\n'
+  const added = (text: string) =>
+    `BEGIN MEMORY.md\n${old}${fact}- 2026-11-22 ${text}\nEND MEMORY.md\n`
+
+  it.each([
+    'Two reviewers: memory/release.md',
+    'memory/release.md | Two reviewers',
+    'Steps: memory/build.md, memory/release.md'
+  ])('is refused, and nothing is written, when the file will not be there: %s', async (line) => {
+    const build: [string, string][] = [[join('/home', 'memory', 'build.md'), '# Build\n']]
+    const { outcome, file, files } = await tidy(old + fact, '', added(line), undefined, build)
+    expect(outcome).toEqual({ error: TIDY_UP_FAILURES.badTopic, alerted: false })
+    expect(file).toBe(old + fact)
+    expect([...files]).toEqual(build)
+  })
+
+  it('is applied when it names the archive, which Orca makes in the same run', async () => {
+    const reply = `BEGIN MEMORY.md\n${old}- 2026-11-22 Retired facts: memory/archive.md\nEND MEMORY.md\n`
+    const { file, files } = await tidy(old + fact, '', reply)
+    expect(file).toContain('- 2026-11-22 Retired facts: memory/archive.md')
+    expect(files.get(join('/home', 'memory', 'archive.md'))).toContain('Other fact')
+  })
+
+  it.each([
+    'Two reviewers',
+    'Steps: memory/build.md.',
+    'See docs/memory/release.md',
+    'See https://example.com/view;memory/release.md'
+  ])('is applied beside an old pointer to a missing file: %s', async (line) => {
+    const build: [string, string][] = [[join('/home', 'memory', 'build.md'), '# Build\n']]
+    const { file } = await tidy(old + fact, '', added(line), undefined, build)
+    expect(file).toContain(old + fact)
+    expect(file).toContain(`- 2026-11-22 ${line}`)
   })
 })

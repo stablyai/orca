@@ -49,7 +49,7 @@ export const WORKSPACE_CLEANUP_SCAN_METHOD = defineMethod({
 })
 
 /** Streams scan progress ticks and final result; closing the stream aborts host work. */
-export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
+const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
   name: 'workspaceCleanup.scanStream',
   permission: 'workspace',
   share: 'not-shared',
@@ -118,7 +118,7 @@ export const WORKSPACE_CLEANUP_SCAN_STREAM_METHOD = defineStreamingMethod({
 })
 
 /** The host's last broad scan snapshot, persisted by its own scans. */
-export const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
+const WORKSPACE_CLEANUP_CACHED_SCAN_METHOD = defineMethod({
   name: 'workspaceCleanup.getCachedScan',
   permission: 'workspace',
   share: 'not-shared',

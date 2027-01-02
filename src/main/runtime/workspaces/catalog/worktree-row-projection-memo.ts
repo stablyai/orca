@@ -32,6 +32,7 @@ function sameGit(a: GitWorktreeInfo, b: GitWorktreeInfo): boolean {
     a.prunable === b.prunable &&
     a.prunableReason === b.prunableReason &&
     a.uncheckedInWslDistro === b.uncheckedInWslDistro &&
+    a.checkoutId === b.checkoutId &&
     a.isMainWorktree === b.isMainWorktree &&
     a.removalError === b.removalError &&
     a.removing === b.removing &&

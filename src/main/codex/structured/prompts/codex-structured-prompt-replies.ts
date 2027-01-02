@@ -28,7 +28,10 @@ export function prepareCodexPromptAnswer(
   response: AgentSessionPromptResponse
 ): CodexPreparedAnswer {
   if (prompt.formReply) {
-    return { kind: 'reply', reply: Object.assign({}, prompt.formReply(response), { _meta: null }) }
+    return {
+      kind: 'reply',
+      reply: Object.assign({ content: null }, prompt.formReply(response), { _meta: null })
+    }
   }
   if (prompt.method !== CODEX_USER_INPUT_METHOD) {
     if (response.kind !== 'option' || !isCodexApprovalDecision(response.optionId)) {

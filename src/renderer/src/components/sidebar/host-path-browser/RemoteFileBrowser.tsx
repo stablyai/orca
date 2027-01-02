@@ -303,6 +303,7 @@ export function RemoteFileBrowser({
           ref={inputRef}
           type="text"
           role="combobox"
+          data-remote-file-browser-filter=""
           aria-expanded
           aria-autocomplete="list"
           aria-label={t('auto.components.sidebar.RemoteFileBrowser.inputLabel', 'Filter or path')}

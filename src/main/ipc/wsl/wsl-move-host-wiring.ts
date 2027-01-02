@@ -66,7 +66,7 @@ export async function connectWslMoveHost(
         listRemoteOrcadRepositories(pairingCode, options),
         listRemoteOrcadFolderCatalog(pairingCode, options)
       ])
-      return wslMoveHostHolding(repositories, folders.folderWorkspaces)
+      return wslMoveHostHolding(repositories, folders)
     }
   }
 }

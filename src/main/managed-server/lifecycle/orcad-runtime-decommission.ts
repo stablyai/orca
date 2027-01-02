@@ -28,7 +28,7 @@ import { removeOrcadMigrationJournalsForDestination } from '../../persistence/mi
 import { decommissionRemoteOrcad } from '../install/orcad-remote-decommission'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
-import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
+import { RemoteInstallLockBusyError } from '../install/install-lock/remote-install-lock'
 
 type ManagedOrcadStopPolicy = {
   isActiveEnvironment: (environmentId: string) => boolean

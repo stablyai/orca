@@ -108,7 +108,7 @@ export function markTextStarts(
       ? [`${field}:${draftTextHash(kept[field])}:${start}`]
       : []
   })
-  marks.set(key, unread ? [...next, ...(marks.get(key) ?? [])] : next)
+  marks.set(key, unread ? [...next, ...(stored.get(key)?.split(' ') ?? [])] : next)
 }
 
 /** For once the draft row has landed, so its marks never go first. `unchanged`: it already held this text, whose

@@ -6,6 +6,7 @@ import { onWorktreeScanGenerationBump } from '../../git/worktrees/catalog/worktr
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
 import { resolveSelectedCheckoutCanonicalPath } from './project-realpath-identity'
 import {
+  notifyWorktreeCatalogHeadsPatched,
   patchMatchingCatalogEntries,
   type WorktreeCatalogObservation,
   type WorktreeCatalogFlightPlan,
@@ -35,6 +36,7 @@ import {
   verify
 } from './repo-worktree-catalog-verification'
 import { onWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-change'
+import { getWorktreeAdminWatchCoverageToken } from '../../runtime/workspaces/catalog/worktree-scan-admin-budget'
 
 type Flight = {
   promise: Promise<WorktreeCatalogObservation | null>
@@ -158,6 +160,7 @@ function startFlight(
     }
     // Capture before Git can yield so a concurrent mutation is never stamped as observed.
     const startedAt = Date.now()
+    const watchCoverageToken = getWorktreeAdminWatchCoverageToken(entry.repoId)
     return runCatalogScanFlight({
       repoPath: repo.path,
       requirement,
@@ -165,6 +168,7 @@ function startFlight(
       probe: probeOverride ?? requirement.verifier?.probe() ?? null,
       witness: plan.captureWitness?.(),
       startedAt,
+      watchCoverageToken,
       generation: getLocalWorktreeScanGeneration(entry.repoId),
       revision: entry.revision,
       normalizeRows: (worktrees) => preserveFolderUpgradeWorktreePath(repo, worktrees),
@@ -323,12 +327,27 @@ export function isCurrentWorktreeCatalogObservation(
   return entry !== undefined && entry.success === observation && isCurrent(entry, observation)
 }
 
+export function isWorktreeCatalogEntryCurrent(observation: WorktreeCatalogObservation): boolean {
+  const entry = entryByObservation.get(observation)
+  return entry !== undefined && isCurrent(entry, observation)
+}
+
 /** Stops readers from reusing settled rows; joiners of an older flight follow the next one. */
-export function invalidateWorktreeCatalogForRepo(repoId: string): void {
+export function invalidateWorktreeCatalogForRepo(repoId: string): boolean {
+  let invalidated = false
   for (const entry of entries.values()) {
     if (entry.repoId === repoId) {
       entry.revision += 1
+      invalidated = true
     }
+  }
+  return invalidated
+}
+
+/** Invalidates cached rows for head-only moves without bumping scan generation or pruning metadata. */
+export function invalidateWorktreeCatalogHeadsForRepo(repoId: string): void {
+  if (invalidateWorktreeCatalogForRepo(repoId)) {
+    notifyWorktreeCatalogHeadsPatched(repoId)
   }
 }
 

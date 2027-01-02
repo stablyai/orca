@@ -1,13 +1,14 @@
 import type { ChatPaneCommand } from './chat-pane-navigation'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { hasModifier } from '#shared/keybindings/parser'
-import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { keybindingMatchesAction, keybindingMatchesInput } from '#shared/keybindings/matching'
 import {
   shortcutProducesText,
   textInputOwnsComposition,
   type TextShortcutInput
 } from '#shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingOverrides } from '#shared/keybindings/types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatContextMenuActions } from '../actions/use-native-chat-context-menu'
 
 export type NativeChatSplitDirection = 'right' | 'down'
@@ -32,6 +33,21 @@ type NativeChatPaneShortcutInput = TextShortcutInput & {
   target?: EventTarget | null
   nativeEvent?: TextShortcutInput
 }
+
+/** The Steer button's chord stays with the message box while a queued message can be sent with it. */
+export function composerOwnsSteerChord(
+  event: KeyboardEvent,
+  composer: NativeChatComposerHandle | null,
+  platform: NodeJS.Platform
+): boolean {
+  return (
+    composer?.steersQueuedHead?.() === true &&
+    event.target instanceof Node &&
+    composer.contains(event.target) &&
+    keybindingMatchesInput('Mod+Shift+Enter', event, platform)
+  )
+}
+
 export function matchNativeChatPaneShortcut(
   input: NativeChatPaneShortcutInput,
   platform: NodeJS.Platform,

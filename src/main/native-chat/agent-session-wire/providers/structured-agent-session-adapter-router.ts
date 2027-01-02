@@ -62,7 +62,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
   launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
-  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) === true
+  launchAuthSwitched = (id: string) => this.liveOwnerOrNull(id)?.launchAuthSwitched?.(id) ?? false
 
   applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
@@ -179,7 +179,9 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
     this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
   newerCliInstalled = async (id: string) => (await this.live(id)?.newerCliInstalled?.(id)) ?? false
+  noteCliUpdated = (id: string) => this.live(id)?.noteCliUpdated?.(id)
   steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesMailNow = (id: string) => !!this.live(id)?.takesMailNow?.(id)
   takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
   queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
   requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>

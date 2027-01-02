@@ -1,17 +1,14 @@
-import { create } from 'zustand'
 import type { PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
-import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { usePaneExpansion } from '@/lib/workspace/tabs/pane-expansion'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys, useAppStoreEntry } from '@/store/use-app-store-keys'
+import { focusNonTerminalTab } from './focus-non-terminal-tab'
 import { resolveTabGroupEdgesById } from './panel/tab-group-frame'
 
-type Expansion = { worktreeId: string; groupId: string; visibleTabId: string; restore: () => void }
-const useExpansion = create<Expansion | null>(() => null)
-
 export function useExpandedTabGroup(worktreeId: string): string | undefined {
-  return useExpansion((current) =>
+  return usePaneExpansion((current) =>
     current?.worktreeId === worktreeId ? current.groupId : undefined
   )
 }
@@ -25,7 +22,7 @@ export function useWorkspacePaneExpansion(
     visibleTabId ? worktreeId : null,
     (layout) => layout?.type === 'split'
   )
-  const expanded = useExpansion(
+  const expanded = usePaneExpansion(
     (current) => current?.worktreeId === worktreeId && current.visibleTabId === visibleTabId
   )
   return split && visibleTabId
@@ -36,7 +33,7 @@ export function useWorkspacePaneExpansion(
     : undefined
 }
 
-// Keep the shared layout untouched. Switching tabs, groups or workspaces restores the split.
+// Keep the shared layout untouched. Switching tabs, groups or workspaces restores the split; pane shortcuts carry the expansion along.
 export function toggleWorkspacePaneExpansion(
   worktreeId: string,
   visibleTabId: string,
@@ -47,7 +44,7 @@ export function toggleWorkspacePaneExpansion(
     .unifiedTabsByWorktree[worktreeId]?.find((candidate) =>
       candidate.contentType === 'terminal'
         ? candidate.entityId === visibleTabId
-        : candidate.contentType === 'agent-session' && candidate.id === visibleTabId
+        : candidate.id === visibleTabId
     )
   if (!tab) {
     return false
@@ -72,21 +69,29 @@ export function toggleWorkspacePaneExpansion(
   if (!available()) {
     return false
   }
-  const current = useExpansion.getState()
+  const current = usePaneExpansion.getState()
   const alreadyExpanded =
     current?.worktreeId === worktreeId && current.visibleTabId === visibleTabId
   if (terminalLeaf && alreadyExpanded) {
     return true
   }
-  current?.restore()
-  if (!alreadyExpanded) {
+  if (alreadyExpanded) {
+    current.restore()
+  } else {
+    let release = (): void => {}
+    const restore = () => {
+      release()
+      usePaneExpansion.setState(null, true)
+    }
+    // Hand over in one step: a restored split in between would mark its other panes' agents as seen.
+    current?.release()
+    usePaneExpansion.setState(
+      { worktreeId, groupId, visibleTabId, restore, release: () => release() },
+      true
+    )
     appStoreActions.focusGroup(worktreeId, groupId)
     const activeWorkspace = useAppStore.getState().activeWorktreeId
-    const restore = () => {
-      unsubscribe()
-      useExpansion.setState(null, true)
-    }
-    const unsubscribe = subscribeAppStoreKeys(
+    release = subscribeAppStoreKeys(
       [
         'activeWorktreeId',
         'activeGroupIdByWorktree',
@@ -106,13 +111,12 @@ export function toggleWorkspacePaneExpansion(
         }
       }
     )
-    useExpansion.setState({ worktreeId, groupId, visibleTabId, restore }, true)
   }
   if (returnFocus) {
     if (terminal) {
       focusTerminalTabSurface(visibleTabId)
     } else {
-      requestNativeChatComposerFocus(tabId)
+      focusNonTerminalTab(worktreeId, tab)
     }
   }
   return true

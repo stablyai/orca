@@ -2,7 +2,7 @@ import {
   type ClaudeSessionContinuationTracker,
   heldByAnotherPane,
   resolvePaneClaudeContinuation
-} from '#shared/agent-hook-listener/claude-session-continuation'
+} from '#shared/agent-hook-listener/providers/claude/session-continuation/claude-session-continuation'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { tokenizeCommandLine } from '#shared/agent-status/process/agent-command-line-entrypoint'

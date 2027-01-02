@@ -1,3 +1,4 @@
+import type { OfferedDispatchOutcome } from '../delivery/structured-agent-session-input-admission'
 import type {
   AgentJournalMcpApp,
   McpAppToolResult
@@ -37,10 +38,7 @@ import type * as pendingRepair from '../delivery/structured-agent-session-pendin
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
-import type {
-  AgentSessionCommandAdmission,
-  AgentSessionDispatchOutcome
-} from './structured-agent-session-dispatch-outcome'
+import type { AgentSessionCommandAdmission } from './structured-agent-session-dispatch-outcome'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
@@ -213,7 +211,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   releaseAcquisition?(input: { sessionId: string }): Promise<boolean>
   hasOwnedAcquisition?(sessionId: string): boolean
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
-  dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome>
+  dispatch(input: StructuredAgentSessionDispatchInput): Promise<OfferedDispatchOutcome>
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
   prepareRewind?: PrepareStructuredRewind
@@ -273,6 +271,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The live agent takes another send now though earlier ones are still unread: it reads every
    *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
   takesSendNow?(sessionId: string): boolean
+  /** The running turn only waits for input, so agent mail may end it though `steeringMode` queues. */
+  takesMailNow?(sessionId: string): boolean
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */
@@ -292,6 +292,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<boolean | 'pending'> | boolean
   /** A start now would run a newer CLI than the live child's; yes while neither can be told apart. */
   newerCliInstalled?(sessionId: string): Promise<boolean>
+  /** An update of this chat's CLI was verified, so `newerCliInstalled` must read again. */
+  noteCliUpdated?(sessionId: string): void
   /** Captures only this input's pending answer/output in the supplied live acquisition. */
   capturePendingOutput?(input: {
     sessionId: string

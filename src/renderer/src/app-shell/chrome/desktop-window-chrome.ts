@@ -1,4 +1,4 @@
-export type DesktopWindowChromeInput = {
+type DesktopWindowChromeInput = {
   platform: NodeJS.Platform
   isWebClient: boolean
 }

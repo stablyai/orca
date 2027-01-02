@@ -304,8 +304,11 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-android-release.yml'
 ]
 
-// Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
-const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
+// Desktop unit tests compare src/shared's copies with these (*-contract-mirror.test.ts).
+const MIRRORED_CONTRACT_PREFIXES = [
+  'cloud/packages/connector-contract/src/',
+  'cloud/packages/relay-contract/src/'
+]
 
 // The main and preload builds read these from inside otherwise skipped trees.
 const MAIN_BUNDLE_PREFIXES = [
@@ -522,7 +525,8 @@ export function isTestFile(file) {
 
 function isDesktopIrrelevantPath(file) {
   return (
-    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) && !file.startsWith(MIRRORED_SLACK_CARD_PREFIX)
+    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) &&
+    !matchesPrefix(file, MIRRORED_CONTRACT_PREFIXES)
   )
 }
 

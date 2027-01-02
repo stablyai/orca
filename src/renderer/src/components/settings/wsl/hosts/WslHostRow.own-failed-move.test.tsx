@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
-import { useWslMoveOrchestratorStatus } from '../../../wsl-move/wsl-move-orchestrator-status'
+import { useWslMoveOrchestratorStatus } from '../../../wsl-move/move-status/wsl-move-orchestrator-status'
 import { ownMoveKeepsFailing } from './WslHostRow.fixture'
 
 afterEach(() => {

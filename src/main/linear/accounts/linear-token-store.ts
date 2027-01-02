@@ -212,14 +212,16 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
     return
   }
 
-  await clearTokenFile(workspaceId)
   if (workspaceId === LEGACY_WORKSPACE_ID) {
+    await clearTokenFile(workspaceId)
     await clearLegacyViewerOnDisk()
     resetLegacyViewerCache()
     return
   }
 
+  // Read first: a disconnect that fails here has removed nothing.
   const file = await getWorkspaceFile()
+  await clearTokenFile(workspaceId)
   const workspaces = file.workspaces.filter((workspace) => workspace.id !== workspaceId)
   const activeWorkspaceId =
     file.activeWorkspaceId === workspaceId ? (workspaces[0]?.id ?? null) : file.activeWorkspaceId
@@ -233,15 +235,36 @@ async function clearStoredToken(workspaceId?: string): Promise<void> {
   })
 }
 
-export async function replaceLegacyWorkspace(
+/** Saves what a passed test of `savedAs` learned, and files its key under its workspace; false when the
+ *  person disconnected or replaced it while Linear was asked. `apiKey`: none for a login. */
+export async function saveTestedConnection(
+  savedAs: string,
   workspace: LinearWorkspace,
-  token: string
-): Promise<void> {
-  await inWorkspaceRegistryOrder(async (upsert) => {
-    await saveWorkspaceToken(workspace.id, token)
-    await clearTokenFile(LEGACY_WORKSPACE_ID)
-    await clearLegacyViewerOnDisk()
-    forgetLegacyViewer()
+  apiKey: string | undefined
+): Promise<boolean> {
+  return inWorkspaceRegistryOrder(async (upsert) => {
+    if (apiKey === undefined) {
+      if ((await usesApiKey(savedAs)) || !(await workspaceLoginFileCache.has(savedAs))) {
+        return false
+      }
+      await upsert(workspace, { select: true })
+      return true
+    }
+    if ((await loadToken({ force: true, workspaceId: savedAs })) !== apiKey) {
+      return false
+    }
+    // A test never replaces another key the workspace has by now: both stay.
+    const kept = await loadToken({ force: true, workspaceId: workspace.id })
+    if (kept && kept !== apiKey) {
+      return true
+    }
+    await saveWorkspaceToken(workspace.id, apiKey)
     await upsert(workspace, { select: true, keyAccepted: true })
+    if (savedAs === LEGACY_WORKSPACE_ID) {
+      await clearTokenFile(LEGACY_WORKSPACE_ID)
+      await clearLegacyViewerOnDisk()
+      forgetLegacyViewer()
+    }
+    return true
   })
 }

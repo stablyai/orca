@@ -1,5 +1,5 @@
 import {
-  credentialFileExists,
+  credentialFileIsAbsent,
   inCredentialFileOrder,
   replaceCredentialMetadataFile
 } from '../../credentials/credential-file-io'
@@ -47,11 +47,12 @@ export function resetWorkspaceFileCacheToEmpty(): void {
 
 async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
   const path = getWorkspaceFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (await credentialFileIsAbsent(path)) {
     return emptyWorkspaceFile()
   }
+  // Outside the try: a failed read taken for an empty list is cached, and the next save keeps it.
+  const raw = await readFile(path, { encoding: 'utf-8' })
   try {
-    const raw = await readFile(path, { encoding: 'utf-8' })
     const parsed = JSON.parse(raw) as Partial<LinearWorkspaceFile>
     const workspaces = Array.isArray(parsed.workspaces)
       ? parsed.workspaces
@@ -117,8 +118,13 @@ export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<voi
   })
 }
 
+let fileWrites = 0
+/** Differs once a sign-in was added, removed or refused: what was read before may no longer hold. */
+export const workspaceFileWrites = (): number => fileWrites
+
 async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
   await replaceCredentialMetadataFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2))
+  fileWrites += 1
   workspaceFileCache.invalidate()
 }
 
@@ -212,7 +218,7 @@ export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
 }
 
 /** Notes that Linear ended the login, or (`null`) forgets whose it was once the person signs out. Only a
- *  note: it never fails its caller, and a list that couldn't be read, which reads as empty, is left alone. */
+ *  note: it never fails its caller, and a list that can't be read is left alone. */
 export async function saveLoginEnd(workspaceId: string, ended: true | null): Promise<void> {
   await inCredentialFileOrder(registryOrderKey(), async () => {
     const file = await getWorkspaceFile()
@@ -242,13 +248,6 @@ type UpsertOptions = {
   loginName?: string
 }
 
-export async function upsertWorkspace(
-  workspace: LinearWorkspace,
-  options: UpsertOptions = {}
-): Promise<void> {
-  return inWorkspaceRegistryOrder((upsert) => upsert(workspace, options))
-}
-
 async function upsertWorkspaceInOrder(
   workspace: LinearWorkspace,
   options: UpsertOptions = {}
@@ -256,11 +255,15 @@ async function upsertWorkspaceInOrder(
   const file = await getWorkspaceFile()
   const current = file.workspaces.find((entry) => entry.id === workspace.id)
   const credentialRevision = (current?.credentialRevision ?? 0) + 1
+  // An older Orca kept a key's owner as displayName alone, which the login's next read replaces.
+  const keyName =
+    current?.keyName ??
+    ((await workspaceTokenFileCache.has(workspace.id)) ? current?.displayName : undefined)
   const workspaceWithRevision = {
     ...workspace,
     credentialRevision,
     apiKeyRefused: options.keyAccepted ? undefined : current?.apiKeyRefused,
-    keyName: options.keyAccepted ? workspace.displayName : current?.keyName,
+    keyName: options.keyAccepted ? workspace.displayName : keyName,
     loginName: options.loginName ?? current?.loginName,
     loginEnded: options.loginName === undefined ? current?.loginEnded : undefined
   }
