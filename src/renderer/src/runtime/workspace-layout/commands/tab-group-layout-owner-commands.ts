@@ -5,6 +5,7 @@ import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import type { WindowLayoutCommand } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isPaneColumnSplitDropNoOp } from '#shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
+import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { sameStringArray } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-core'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
@@ -173,6 +174,10 @@ export function tabDropCommandFor(worktreeId: string, drop: TabDrop): WindowLayo
   const group = groups.find((candidate) => candidate.id === groupId)
   // Paired clients can request same-group moves, which must remain no-ops.
   if (!group || (drop.kind === 'move' && group.tabOrder.includes(tabId))) {
+    return null
+  }
+  // Main would draw only its own tabs' order: reorderUnifiedTabs draws this one, then tells main.
+  if (drop.kind === 'reorder' && pairedFloatingChatIds(state, worktreeId).size > 0) {
     return null
   }
   const order = drop.kind === 'reorder' ? drop.tabOrder : group.tabOrder

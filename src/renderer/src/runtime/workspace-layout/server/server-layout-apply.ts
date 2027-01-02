@@ -275,7 +275,7 @@ export function serverEditorOpen(worktreeId: string, command: EditorOpen): Edito
 type MoveTab = Extract<WindowLayoutCommand, { type: 'moveTab' }>
 
 /** A group's tabs that have a row: a hidden launch slot is not one. */
-function drawnGroupOrder(
+export function drawnGroupOrder(
   drawn: ServerMoveDrawnTabs,
   worktreeId: string,
   groupId: string
@@ -296,10 +296,10 @@ function drawnGroupOrder(
  * are skipped, so the anchor is the nearest server tab before the slot and the index counts only
  * server tabs.
  */
-function serverMove(
+export function serverMove(
   command: MoveTab,
   tabId: string,
-  route: ServerLayoutApplyRoute,
+  route: Pick<ServerLayoutApplyRoute, 'serverTabId'>,
   desktopOrder: readonly string[]
 ): MoveTab {
   const others = desktopOrder.filter((id) => id !== command.tabId)

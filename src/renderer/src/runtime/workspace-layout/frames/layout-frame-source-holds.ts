@@ -14,6 +14,8 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { pairedFloatingChatIds } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
 import { eitherHeld } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
 import { takeTabRowFields } from '../intents/layout-owner-pane-intents'
@@ -26,6 +28,15 @@ import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
 const WINDOW_HELD = { isTabHeld: isDrawnTabHeld, isGroupLayoutHeld: isDrawnGroupLayoutHeld }
+
+function pairedFloatingChatHolds(state: AppState) {
+  const ids = pairedFloatingChatIds(state, FLOATING_TERMINAL_WORKTREE_ID)
+  const isHeld = (workspace: string, id: string): boolean =>
+    workspace === FLOATING_TERMINAL_WORKTREE_ID && ids.has(id)
+  return ids.size > 0
+    ? { isTabHeld: isHeld, isGroupLayoutHeld: () => false, keepsInMainGroups: isHeld }
+    : undefined
+}
 
 /** The host of a workspace in this computer's own frames, which also carry direct SSH ones. */
 function localFrameHostId(state: AppState, key: string): ExecutionHostId | null {
@@ -67,7 +78,7 @@ export function layoutFrameSourceHolds(
   const hostIdOf = (key: string) => frameHostId(source, state, key)
   return {
     keepsTerminalLayout: isTabPaneTreeHeld,
-    held: eitherHeld(WINDOW_HELD, source.heldTabs),
+    held: eitherHeld(eitherHeld(WINDOW_HELD, pairedFloatingChatHolds(state)), source.heldTabs),
     hidesHosted: isRemote ? 'desktopOnly' : hostedTabsHiddenBy(source.target),
     bindsRows: isRemote,
     draftsOnArrivalOnly: isRemote,

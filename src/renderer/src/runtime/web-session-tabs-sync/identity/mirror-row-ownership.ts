@@ -6,7 +6,11 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isSharedFolderWorkspaceId,
   shareIdOfSharedHostEnvironment
@@ -24,13 +28,13 @@ export type RuntimeEnvironmentCatalogState = Partial<
     'removedRuntimeEnvironmentIds' | 'runtimeEnvironments' | 'runtimeEnvironmentCatalogSettled'
   >
 >
+type LiveEnvironmentState = Omit<RuntimeEnvironmentCatalogState, 'runtimeEnvironments'> & {
+  runtimeEnvironments?: readonly { id: string }[]
+}
 export type MirrorRowOwnershipState = WebSessionTabsSyncState & RuntimeEnvironmentCatalogState
 
 /** A runtime that can still publish: not removed, and listed once the catalog has settled. */
-export function isLiveEnvironment(
-  state: RuntimeEnvironmentCatalogState,
-  environmentId: string
-): boolean {
+export function isLiveEnvironment(state: LiveEnvironmentState, environmentId: string): boolean {
   if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
     return false
   }
@@ -90,7 +94,7 @@ export function isMirroredTerminalOfAnotherEnvironment(
 
 /** A chat names its host; this machine's or another live paired runtime's chat is theirs to retire. */
 export function isAgentSessionTabOfAnotherHost(
-  state: MirrorRowOwnershipState,
+  state: MirrorRowOwnershipState | LiveEnvironmentState,
   tab: Pick<Tab, 'executionHostId'> & { worktreeId?: string },
   publisherExecutionHostId: string
 ): boolean {
@@ -105,6 +109,22 @@ export function isAgentSessionTabOfAnotherHost(
       canEnvironmentOwnWorkspace(host.environmentId, tab.worktreeId) &&
       isLiveEnvironment(state, host.environmentId))
   )
+}
+
+/** Tab ids of paired computers' chats shown in the floating workspace: this window alone places
+ *  them, since this computer's saved layout never lists them. */
+export function pairedFloatingChatIds(
+  state: Partial<Pick<AppState, 'unifiedTabsByWorktree'>> & LiveEnvironmentState,
+  workspace: string
+): ReadonlySet<string> {
+  const tabs =
+    workspace === FLOATING_TERMINAL_WORKTREE_ID && state.unifiedTabsByWorktree?.[workspace]
+  const chats = (tabs || []).filter(
+    (tab) =>
+      tab.contentType === 'agent-session' &&
+      isAgentSessionTabOfAnotherHost(state, tab, LOCAL_EXECUTION_HOST_ID)
+  )
+  return new Set(chats.map((tab) => tab.id))
 }
 
 /** This desktop's own page or a live other runtime's; a removed runtime's page is free to reclaim (#38136). */
