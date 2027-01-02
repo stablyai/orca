@@ -47,19 +47,26 @@ export function nativeChatUsageLimitReached(
   }
 }
 
+/** The card's sentence once the reset it waited for passed. */
+export function nativeChatUsageLimitIsBack(
+  agentName: string | null | undefined,
+  t: Translate
+): string {
+  return t('chat.usageLimit.isBack', '{{agent}} is back', {
+    agent: agentName || t('chat.usageLimit.theAgent', 'The agent')
+  })
+}
+
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that
- *  one is out too, or "Reset" once it passed. Null when the host gave no time. */
+ *  one is out too. Null once it passed, or when the host gave no time. */
 export function nativeChatUsageLimitMeta(
   status: { at: number | undefined; passed: boolean; limitedAccount: string | undefined },
   t: Translate,
   locale: string
 ): string | null {
   const { at, passed, limitedAccount } = status
-  if (at === undefined) {
+  if (at === undefined || passed) {
     return null
-  }
-  if (passed) {
-    return t('chat.usageLimit.metaReset', 'Reset')
   }
   const time = nativeChatUsageLimitClock(at, locale)
   return limitedAccount

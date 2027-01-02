@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { Gauge } from 'lucide-react-native'
+import { Check, Gauge } from 'lucide-react-native'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -22,6 +22,7 @@ import {
 import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
   nativeChatUsageLimitClock,
+  nativeChatUsageLimitIsBack,
   nativeChatUsageLimitMeta,
   nativeChatUsageLimitReached,
   nativeChatUsageLimitText
@@ -64,7 +65,7 @@ function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: num
     shownAt,
     shownPassed,
     switchAt: switchPassed ? undefined : actions?.switchAt,
-    // Free on another account before this limit's own reset: neither that reset nor "Reset" is true.
+    // Free on another account before this limit's own reset: neither that reset nor "is back" is true.
     movedFree:
       shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
   }
@@ -145,13 +146,11 @@ function useLimit(notice: NativeChatTextBlock) {
   const shared = useContext(LimitDetailsContext)
   const offer = useLimitOffer(notice)
   const { limit, actions, shownAt, shownPassed, switchAt, movedFree, auto, autoOn } = offer
-  const meta = movedFree
-    ? null
-    : nativeChatUsageLimitMeta(
-        { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-        t,
-        locale
-      )
+  const meta = nativeChatUsageLimitMeta(
+    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
+    t,
+    locale
+  )
   const setAuto = auto?.setAutoContinue ?? null
   const failedText = t(
     'chat.usageLimit.autoContinueFailed',
@@ -175,6 +174,7 @@ function useLimit(notice: NativeChatTextBlock) {
     ...offer,
     title: nativeChatUsageLimitReached(limit, t),
     meta,
+    isBack: shownPassed && shownAt !== undefined && !movedFree,
     clock: clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale),
     settable: auto !== null && setAuto !== null && auto.autoContinuePending === null,
     flip,
@@ -308,7 +308,7 @@ function UsageLimit({
   const state = useContext(MobileNativeChatStateContext)
   const shared = useContext(LimitDetailsContext)
   const limit = useLimit(notice)
-  const { auto, clock, continueNow, switchAccount, title, meta, refused } = limit
+  const { auto, clock, continueNow, switchAccount, title, meta, isBack, refused } = limit
   // The card above the message box says it.
   const said = !docked && state === 'limit' && limit.actions !== null
   if (limit.failure?.kind !== 'usageLimitReached' || said) {
@@ -322,15 +322,17 @@ function UsageLimit({
     <View role="group" aria-label={title} accessibilityLiveRegion={docked ? 'none' : 'polite'}>
       {docked ? (
         <MobileNativeChatStateCard
-          icon={Gauge}
+          icon={isBack ? Check : Gauge}
           text={
             refused ??
-            [
-              nativeChatUsageLimitText(limit.limit, agentName, t),
-              meta && mobileNativeChatStateSentence(meta, t).trim()
-            ]
-              .filter(Boolean)
-              .join(' ')
+            (isBack
+              ? nativeChatUsageLimitIsBack(agentName, t)
+              : [
+                  nativeChatUsageLimitText(limit.limit, agentName, t),
+                  meta && mobileNativeChatStateSentence(meta, t).trim()
+                ]
+                  .filter(Boolean)
+                  .join(' '))
           }
           onOpen={showDetails}
           actions={[
