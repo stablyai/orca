@@ -97,13 +97,15 @@ export function botOwnerOffers(
       offer: Omit<BotOwnerOffer, 'offerId' | 'ended'>
     ): Promise<string | null> => {
       await end(botId)
+      if (rowOf(botId)) {
+        // The cloud hasn't heard yet that the last one ended, and would never again.
+        return 'unreachable'
+      }
       const row = { ...offer, offerId: randomUUID() }
       await save(botId, row)
       const error = await put(row, botId)
-      if (error) {
-        // It may have got there.
-        await end(botId)
-      }
+      // Without a clear no it may have got there.
+      await (error === 'unreachable' ? end(botId) : error && save(botId, undefined, row))
       return error
     },
     /** At start. */

@@ -12,7 +12,7 @@ type Its = {
   botId: string
   isIts: (move: BotMoveIdentity) => boolean
   isItsChat: (chat: { sessionId: string; botMove?: string }) => boolean
-  isMoving: (botMove: string | undefined) => boolean
+  isMoving: (chat: { botMove?: string; targetInstallationId: string }) => boolean
 }
 
 export function mayStepOffered(ctx: RpcContext, { offerId, call }: BotMoveOffered): boolean {
@@ -26,14 +26,26 @@ export function mayStepOffered(ctx: RpcContext, { offerId, call }: BotMoveOffere
   if (offer?.offerId !== offerId || offer.to !== accountId) {
     return false
   }
+  if ('installationId' in call.params && call.params.installationId !== offer.installationId) {
+    return false
+  }
   const isIts = (move: BotMoveIdentity) =>
     move.botId === botId &&
     move.installationId === offer.installationId &&
     move.taker?.offerId === offerId &&
+    move.taker.orgId === offer.orgId &&
     move.taker.account === accountId
   const isItsChat = ({ sessionId, botMove }: { sessionId: string; botMove?: string }) =>
     botMove !== undefined && botOfSession(records, sessionId)?.id === botId
-  const isMoving = (botMove: string | undefined) => records.departures.moveOf(botId) === botMove
+  const isMoving = ({ botMove, targetInstallationId }: Parameters<Its['isMoving']>[0]) => {
+    const move = records.departures.moveOf(botId)
+    return (
+      move !== undefined &&
+      isIts(move) &&
+      move.moveId === botMove &&
+      move.targetInstallationId === targetInstallationId
+    )
+  }
   return isStepThere(call, { botId, isIts, isItsChat, isMoving })
 }
 
@@ -73,7 +85,7 @@ function isStepThere({ method, params }: Call, its: Its): boolean {
       return (
         (params.action === 'stop' || params.action === 'lock' || params.action === 'end') &&
         its.isItsChat(params) &&
-        its.isMoving(params.botMove)
+        its.isMoving(params)
       )
     case 'chatMove.transfer': {
       const { step } = params

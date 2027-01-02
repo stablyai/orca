@@ -78,6 +78,9 @@ const unreadable = unless(['ENOENT', 'ENOTDIR', 'EINVAL', 'EACCES', 'EPERM', 'EL
 /** Without these the bot would be another one. */
 const NEEDED = ['SOUL.md', 'MEMORY.md', 'bot.json']
 
+/** Orca writes these in the home, so nobody misses them where they don't come along. */
+const ORCAS_OWN = ['AGENTS.md', 'CLAUDE.md', 'import', 'webhook-calls']
+
 /** What can't come along, by its path in the home. */
 function leftOutOf() {
   const paths: string[] = []
@@ -153,8 +156,8 @@ function endOf(path: string, links: Index['links']): string {
 async function listHome(
   home: string,
   leave: (path: string) => void,
-  /** These are neither sent nor named. */
-  without: readonly string[] = []
+  /** Only these of the home come along. */
+  only?: readonly string[]
 ) {
   const index: Pick<Index, 'folders' | 'files' | 'links'> = { folders: [], files: [], links: [] }
   const listed = new Map<string, Stats>()
@@ -165,7 +168,10 @@ async function listHome(
     }
     for (const name of names) {
       const path = posix.join(folder, name)
-      if (without.includes(path)) {
+      if (only && folder === '.' && !only.includes(name)) {
+        if (!name.startsWith('.') && !ORCAS_OWN.includes(name)) {
+          leave(path)
+        }
         continue
       }
       const at = join(home, path)
@@ -215,7 +221,7 @@ async function listHome(
     // Some programs take a file away for a moment while they save it.
     await delay(SAVED_MS)
     const there = await lstat(join(home, endOf(missing, index.links))).catch(unreadable)
-    const reason = !there ? 'absent' : there.isFile() ? 'changed' : 'invalid'
+    const reason = !there ? 'absent' : there.isFile() && !only ? 'changed' : 'invalid'
     throw new BotFolderRefused(reason, missing)
   }
   return { index, listed, needed }
@@ -242,11 +248,11 @@ export async function packBotFolder(
   to: string,
   records: unknown,
   base?: PackedHome,
-  without?: readonly string[]
+  only?: readonly string[]
 ): Promise<Omit<ChatMoveFile, 'id'> & { leftOut: string[]; packed: Omit<PackedHome, 'copy'> }> {
   const at = Date.now()
   const { paths: leftOut, leave } = leftOutOf()
-  const { index, listed, needed } = await listHome(home, leave, without)
+  const { index, listed, needed } = await listHome(home, leave, only)
   const isNeeded = new Set([...NEEDED, ...needed.values()])
   refuseTooLarge(index)
   const files: Index['files'] = []
@@ -350,14 +356,14 @@ export async function changedSinceCopy(
   home: string,
   records: object,
   base: Omit<PackedHome, 'copy'>,
-  without?: readonly string[]
+  only?: readonly string[]
 ): Promise<{ files: string[]; records: string[] }> {
   const changed = new Set<string>()
   // What no copy can hold is news only once.
   const { index, listed } = await listHome(
     home,
     (path) => void (base.leftOut.includes(path) || changed.add(path)),
-    without
+    only
   )
   for (const path of base.files.keys()) {
     if (!listed.has(path)) {

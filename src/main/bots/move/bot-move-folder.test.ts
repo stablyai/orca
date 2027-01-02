@@ -21,6 +21,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { HOME_FOR_NEW_OWNER } from './bot-new-owner'
 import {
   changedSinceCopy,
   packBotFolder,
@@ -463,16 +464,26 @@ describe('a second copy of the folder', () => {
     }
   )
 
-  // A new owner would get the keys its old one typed for its tools.
-  it('neither sends nor names a file that stays', async () => {
-    const stays = ['.orca/bot-tools.json']
-    write(stays[0]!, 'a key')
-    write('.orca/other.json', '{}')
-    const { packed } = await packBotFolder(home, packedAt(), {}, undefined, stays)
-    expect(readFileSync(packedAt(), 'latin1')).not.toMatch(/a key|bot-tools/)
-    expect([...packed.files.keys()]).not.toContain(stays[0])
-    write(stays[0]!, 'another')
-    expect(await changedSinceCopy(home, {}, packed, stays)).toEqual({ files: [], records: [] })
+  // A new owner would get the keys its old one typed for its tools, or what was sent to their webhooks.
+  it('sends a new owner only what is theirs, and names what else the bot has there', async () => {
+    write('memory/work.md', 'remembered')
+    write('skills/notes/SKILL.md', 'a skill')
+    write('.orca/bot-tools.json', 'a secret')
+    write('webhook-calls/call_1.untrusted.json', 'a secret')
+    write('report.md', 'a secret')
+    const only = HOME_FOR_NEW_OWNER
+    const { packed, leftOut } = await packBotFolder(home, packedAt(), {}, undefined, only)
+    expect(readFileSync(packedAt(), 'latin1')).not.toContain('a secret')
+    expect([...packed.files.keys()].toSorted()).toEqual([
+      'MEMORY.md',
+      'SOUL.md',
+      'bot.json',
+      'memory/work.md',
+      'skills/notes/SKILL.md'
+    ])
+    expect(leftOut).toEqual(['report.md'])
+    write('.orca/bot-tools.json', 'another')
+    expect(await changedSinceCopy(home, {}, packed, only)).toEqual({ files: [], records: [] })
   })
 
   it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {

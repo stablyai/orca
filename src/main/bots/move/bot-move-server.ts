@@ -121,7 +121,9 @@ export async function stepBotMove(
   )
   if (!result.ok) {
     const { status, error, moveId: other } = result
-    return (status === 404 || status === 409) && error
+    // 400 to an offer's move: a cloud that knows no offers.
+    const isNo = status === 404 || status === 409 || (status === 400 && taker !== undefined)
+    return isNo && error
       ? { refused: error, ...(other ? { moveId: other } : {}) }
       : { refused: 'unreachable' }
   }
@@ -141,7 +143,7 @@ function heard(
 }
 
 // Said before the cloud looks at the bot, or while it can't say: an earlier request may have got there.
-const SAYS_NOTHING = new Set(['hello_required', 'team_not_active', 'unavailable'])
+const SAYS_NOTHING = new Set(['hello_required', 'unavailable'])
 
 /** The last step of a move to another person's computer: the bot gets its new owner with it. Sent again it gets
  *  the same answer, and once it is refused for good nobody there can have it any more. */
@@ -156,24 +158,26 @@ export async function takeOfferedBot(
   if (account !== taker.account) {
     return { refused: 'unreachable' }
   }
-  const result = await cloud.call(
-    `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${taker.offerId}`,
-    { v: 1, orgId: taker.orgId, ownerId, move: moveId },
-    StepAnswer,
-    { method: 'PUT' }
-  )
+  const take = () =>
+    cloud.call(
+      `${CONNECTOR_PATHS.bots}/${encodeURIComponent(botId)}/take-overs/${taker.offerId}`,
+      { v: 1, orgId: taker.orgId, ownerId, move: moveId },
+      StepAnswer,
+      { method: 'PUT' }
+    )
+  let result = await take()
+  if (!result.ok && result.error === 'team_not_active' && cloud.signedInAccount() === account) {
+    await selectTeam?.(taker.orgId).catch((failed: unknown) => {
+      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
+    })
+    result = await take()
+  }
   if (result.ok) {
     return heard(cloud, store, { botId, account }, result.value)
   }
   const { error } = result
   if (cloud.signedInAccount() !== account) {
     return { refused: 'unreachable' }
-  }
-  if (error === 'team_not_active') {
-    // For the next try.
-    await selectTeam?.(taker.orgId).catch((failed: unknown) => {
-      console.warn('[bots] could not choose the team of a bot that gets a new owner', failed)
-    })
   }
   return !error || SAYS_NOTHING.has(error)
     ? { refused: 'unreachable' }

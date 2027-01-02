@@ -11,6 +11,10 @@ import type { BotOldOwner } from '#shared/bots/move/bot-move'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import { refreshSharedHosts } from '../shared-with-me/runtime-environment-shared-hosts'
 import { ghLoginNow } from '../connectors/bot-local-sign-ins'
+import { linksOf } from '../../external-conversations/external-conversation-link-parser'
+import { removeWebhookCallFiles } from '../../webhooks/webhook-call-file'
+import { botHomeFolder } from '../workspaces/bot-home'
+import { comesToNewOwner } from './bot-new-owner'
 
 export async function closeForOldOwner(
   runtime: OrcaRuntimeService,
@@ -29,17 +33,15 @@ export async function closeForOldOwner(
     const pastOwners = [...bot.pastOwners!.slice(0, -1), { ...past, gh }]
     await bots.records.update(botId, () => ({ pastOwners }))
   }
-  // They load after this may run.
-  const isLoading = imessageConnectorOn() && !bots.imessageHost
-  if (isLoading || (bot.pluginAccounts?.length && !bots.chatAppHostLifecycle)) {
-    throw new Error('The chat apps of a bot are not ready yet.')
+  await closeAccounts(runtime, bot)
+  // What came by the old owner's accounts: webhook calls, and conversations in the apps signed out of above.
+  await removeWebhookCallFiles(botHomeFolder(bot))
+  const store = runtime.parts.host.requireStore()
+  const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
+  const links = linksOf(home?.externalConversations)
+  if (home && !links.every(comesToNewOwner)) {
+    store.updateFolderWorkspace(home.id, { externalConversations: links.filter(comesToNewOwner) })
   }
-  await forgetLocalChatApps(bots, botId)
-  if ((await bots.imessageHost?.card())?.botId === botId) {
-    await bots.imessageHost!.setup({ action: 'disconnect', botId })
-  }
-  await removeAllBotTools(runtime, bot)
-  await signBotOutOfComposio(runtime, botId)
   // The new owner chooses anew what the bot may use, and has no share of their own bot.
   await bots.records.update(botId, ({ shares }) => ({
     google: false,
@@ -57,9 +59,18 @@ export async function closeForOldOwner(
   refreshSharedHosts()
 }
 
-/** What is saved for a bot that went to somebody else's computer. Safe to repeat. */
-export async function closeForDeparted(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
-  await forgetLocalChatApps(runtime.parts.bots, bot.id)
+/** All that is needed on the computer of a bot that went to somebody else's. Safe to repeat. */
+export async function closeAccounts(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
+  const { bots } = runtime.parts
+  // They load after this may run.
+  const isLoading = imessageConnectorOn() && !bots.imessageHost
+  if (isLoading || (bot.pluginAccounts?.length && !bots.chatAppHostLifecycle)) {
+    throw new Error('The chat apps of a bot are not ready yet.')
+  }
+  await forgetLocalChatApps(bots, bot.id)
+  if ((await bots.imessageHost?.card())?.botId === bot.id) {
+    await bots.imessageHost!.setup({ action: 'disconnect', botId: bot.id })
+  }
   await removeAllBotTools(runtime, bot)
   await signBotOutOfComposio(runtime, bot.id)
 }

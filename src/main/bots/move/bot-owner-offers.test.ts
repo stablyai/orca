@@ -83,29 +83,38 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
     may(step({ action: 'open', move: { ...its, botId: other.id } })),
     may(step({ action: 'open', move: { ...its, taker: { ...taker, account: 'ben' } } })),
     may(step({ action: 'open', move: { ...its, taker: undefined } })),
+    may(step({ action: 'open', move: { ...its, taker: { ...taker, orgId: 'org_other' } } })),
+    may(step({ action: 'open', move: { ...its, installationId: move.targetInstallationId } })),
+    may(step({ action: 'look', installationId: move.targetInstallationId, botId: bot.id })),
     may(step({ action: 'hand-over', move: its, key: 'k' })),
     may(step({ action: 'take', move: its })),
     may(pack(`${other.id}/one`)),
     may(pack(`${bot.id}/one`, 'github.com/acme/app')),
     // No chat is stopped before the bot itself rests for this move.
     may(stop)
-  ]).toEqual(Array.from({ length: 14 }, () => false))
+  ]).toEqual(Array.from({ length: 17 }, () => false))
 
   here.store.parts.bots.saveBotOfferRow('botDeparture', bot.id, { move: its, state: 'locked' })
   expect(may(stop)).toBe(true)
+  const elsewhere = { ...stop.params, targetInstallationId: INSTALLATION }
+  expect(may({ ...stop, params: elsewhere })).toBe(false)
   // Taken back in the middle, also while the cloud can't be reached.
   answers.mockImplementation(async () => ({ ok: false, status: null, error: null }))
   await ownerOffers.end(bot.id)
   expect([may(look), may(stop), ownerOffers.of(bot.id)]).toEqual([false, false, undefined])
   expect(here.bots.departures.moveOf(bot.id)).toBeUndefined()
   expect(here.store.parts.bots.getBotOwnerOffers()).toHaveLength(1)
+  // Else the cloud would never hear that the first one ended.
+  const next = { orgId: ACME, to: 'lea', installationId: INSTALLATION }
+  expect(await ownerOffers.make(bot.id, next)).toBe('unreachable')
+  expect(here.store.parts.bots.getBotOfferRow('botOwnerOffer', bot.id)?.offerId).toBe(offerId)
   answers.mockImplementation(async () => ({ ok: true, value: { state: 'ended' } }))
   await ownerOffers.settle()
   expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
   expect(sent).toEqual([`PUT bot-offers/ada`])
 
   // Ended at the cloud without this computer.
-  await ownerOffers.make(bot.id, { orgId: ACME, to: 'lea', installationId: INSTALLATION })
+  await ownerOffers.make(bot.id, next)
   const again = ownerOffers.of(bot.id)!.offerId
   const why = () => whyNotOffered(ctx(), { botId: bot.id, offerId: again, call: look })
   answers.mockImplementation(async () => ({ ok: false, status: null, error: null }))

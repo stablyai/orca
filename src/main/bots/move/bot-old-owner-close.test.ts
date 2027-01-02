@@ -1,6 +1,6 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
@@ -22,6 +22,7 @@ import { removeBotTool } from '../tools/bot-tools-removal'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { composioUserOfBot } from '#shared/composio/composio-apps'
 import { saveComposioKey } from '../../composio/composio-key-store'
+import { webhookCallFileIn } from '../../webhooks/webhook-call-file'
 import { setMainHttpClient } from '../../network/http-client'
 import { readGhSignIn } from '../connectors/bot-local-sign-ins'
 import { closeForOldOwner } from './bot-old-owner-close'
@@ -117,8 +118,27 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   gh.login = null
   expect(await readGhSignIn()).toBe('signed-out')
   gh.login = 'maya-gh'
+  const call = webhookCallFileIn(folder, 'call_aaaaaaaaaaaaaaaaaaaa')
+  mkdirSync(dirname(call), { recursive: true })
+  writeFileSync(call, 'sent to maya')
+  const store = runtime.parts.host.requireStore()
+  const link = (source: 'slack' | 'telegram') => ({
+    source,
+    externalId: 'T1:C1:1',
+    sessionId: 'chat',
+    paneKey: 'chat:chat',
+    agent: 'claude' as const,
+    bot: { kind: 'bot' as const, botId: bot.id },
+    createdAt: 1
+  })
+  store.updateFolderWorkspace(bot.folderWorkspaceId, {
+    externalConversations: [link('slack'), link('telegram')]
+  })
   await closeForOldOwner(runtime, bot.id, OLD)
   const closed = async () => {
+    expect(existsSync(call)).toBe(false)
+    const home = store.getFolderWorkspaces().find(({ id }) => id === bot.folderWorkspaceId)
+    expect(home?.externalConversations).toMatchObject([{ source: 'slack' }])
     expect(readBotToolCredential(folder, credential)).toBeNull()
     expect(await readBotToolServers(folder)).toEqual([])
     expect(now()).toMatchObject({ google: false, googleAccounts: [], hostMcpServers: false })

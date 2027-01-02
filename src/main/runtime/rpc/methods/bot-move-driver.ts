@@ -70,6 +70,10 @@ async function inTime<T>(work: Promise<T>, signal: AbortSignal): Promise<T | Lat
   return Promise.race([work, late.promise]).finally(() => signal.removeEventListener('abort', stop))
 }
 
+/** The offer is over, and the old computer ends the move by itself. */
+const isOfferOver = (reply: object | null): boolean =>
+  reply !== null && 'reason' in reply && reply.reason === 'cancelled'
+
 const refusal = (reply: BotMoveStepReply, at: 'source' | 'target' = 'source') =>
   'reason' in reply
     ? new Stopped(reply.reason, reply.reason === 'disk' ? at : undefined)
@@ -127,8 +131,8 @@ async function driveBotMove(
       call(to, { action: 'account', installationId: from ? here : remote }, active)
     ])
     if (!('account' in its) || !('account' in there)) {
-      const { reason } = refusal('account' in its ? there : its)
-      return reason === 'offline' ? null : { result: 'stayed', reason }
+      const { reason, detail } = refusal('account' in its ? there : its)
+      return reason === 'offline' ? null : { result: 'stayed', reason, detail }
     }
     if (!its.account || !there.account) {
       return { result: 'stayed', reason: 'signed-out', detail: its.account ? 'target' : 'source' }
@@ -354,19 +358,28 @@ async function driveBotMove(
       // Whoever was first at the cloud: a bot that was taken in time has moved, whatever failed here.
       if (mayBeLocked) {
         say('ending')
+        let offerEnded = false
         const callOff = async (active: AbortSignal) => {
           // A fault there says as little as silence.
           const ended = await call(from, { action: 'call-off', move }, active).catch(() => null)
+          offerEnded = offer !== undefined && isOfferOver(ended)
           if (!offer && ended && 'state' in ended) {
             await endHandOver(ctx, move.moveId, ended.state === 'gone', local.step)
           }
           return ended && endedWith(ended, leftOut)
         }
         let ended = await callOff(ending)
-        while (!ended && !ending.aborted) {
+        while (!ended && !offerEnded && !ending.aborted) {
           // The connection may come back.
           await delay(ASK_AGAIN_MS, undefined, { signal: ending }).catch(() => {})
           ended = await callOff(ending)
+        }
+        if (offerEnded) {
+          const there = await giveUp(ending)
+          if (there === 'arrived') {
+            return { result: 'moved', leftOut, left: null }
+          }
+          ended = there === 'cancelled' ? 'here' : null
         }
         if (!ended) {
           say('unknown')
@@ -383,7 +396,7 @@ async function driveBotMove(
               if (there === 'arrived') {
                 return { result: 'moved', leftOut, left: null }
               }
-              const reason = signal.aborted ? 'cancelled' : 'offline'
+              const reason = signal.aborted || offerEnded ? 'cancelled' : 'offline'
               return its || there === 'cancelled' ? { result: 'stayed', reason } : null
             }
           }
@@ -396,8 +409,10 @@ async function driveBotMove(
       release?.()
       releaseChatMoveInstall(botId)
     }
+    // Without Cancel too: with the offer over there is nothing to begin again.
+    const isOver = offer !== undefined && why.reason === 'cancelled'
     const next = AGAIN[why.reason === 'invalid' ? (why.detail ?? '') : why.reason]
-    if (signal.aborted || next === undefined) {
+    if (signal.aborted || isOver || next === undefined) {
       await giveUp(ending)
       const reason = signal.aborted ? 'cancelled' : why.reason
       return { result: 'stayed', reason, ...(why.detail ? { detail: why.detail } : {}) }

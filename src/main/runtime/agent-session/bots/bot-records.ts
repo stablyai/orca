@@ -109,9 +109,10 @@ export function createBotRecords(
       await records.ownerOffers.end(botId)
       const bot = taker && host.store?.parts.bots.getBotOfferRow('botDeparture', botId)?.bot
       if (bot) {
+        // First, as it waits for the plugins that hold some of the logins.
+        const { closeAccounts } = await import('../../../bots/move/bot-old-owner-close')
+        await closeAccounts(host.service, bot)
         await parts.forgetLogins(botId)
-        const { closeForDeparted } = await import('../../../bots/move/bot-old-owner-close')
-        await closeForDeparted(host.service, bot)
       }
     },
     forgetLogins: parts.forgetLogins,

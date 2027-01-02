@@ -105,6 +105,12 @@ export async function sweepWebhookCallFiles(
   return left
 }
 
+/** Every call's file in this bot's folder. */
+export async function removeWebhookCallFiles(botFolder: string): Promise<void> {
+  const dir = callsDir(botFolder)
+  await (dir && rm(dir, { recursive: true, force: true }))
+}
+
 function cut(text: string): string {
   return text.length > MAX_AUTOMATION_EVENT_TEXT_LENGTH
     ? `${sliceAtCodeUnitLimit(text, MAX_AUTOMATION_EVENT_TEXT_LENGTH - TRUNCATED.length)}${TRUNCATED}`

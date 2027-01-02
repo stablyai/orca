@@ -2,7 +2,23 @@
 import { withBotLinkOwner } from '#shared/bot-link-owners'
 import type { Bot } from '#shared/bot-types'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import type { BotStore } from '../core/bot-controller-store'
+
+/** All that a new owner gets of the home: who the bot is, what it remembers and what it can do. */
+export const HOME_FOR_NEW_OWNER = ['SOUL.md', 'MEMORY.md', 'bot.json', 'memory', 'skills'] as const
+
+/** The apps whose conversations go to a new owner, and the events that runs came from: the cloud gives these to
+ *  them with the bot. All else came by an account of the old owner. */
+const SOURCES_FOR_NEW_OWNER: readonly string[] = [
+  'slack',
+  'github',
+  'linear',
+  'discord',
+  'teams'
+] satisfies ConnectorSource[]
+export const comesToNewOwner = ({ source }: { source: string }): boolean =>
+  SOURCES_FOR_NEW_OWNER.includes(source)
 
 /** Who had it is read beside what was typed there until now. Their `gh` is not this computer's. */
 export function toNewOwner(bot: Bot, { account, taker }: BotMoveIdentity): Bot {
