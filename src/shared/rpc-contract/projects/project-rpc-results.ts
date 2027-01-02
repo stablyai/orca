@@ -7,6 +7,7 @@ import type {
   ProjectGroup,
   ProjectGroupImportResult
 } from '../../project/groups/project-group-types'
+import type { ProjectMemberDecisionResult } from '../../project/member-selection/project-member-decision'
 import type {
   Project,
   ProjectHostSetup,
@@ -57,6 +58,7 @@ export type ProjectRpcResults = {
   'project.listSecretBindings': { bindings: ProjectSecretBindingSummary[] }
   'project.readInlineIcons': CatalogIconReply
   'project.setSecretBinding': { binding: ProjectSecretBindingSummary }
+  'project.suggestMembers': ProjectMemberDecisionResult
   'project.update': { project: Project }
   'projectGroup.checkHooks': GroupHookCheckResult
   'projectGroup.create': { group: ProjectGroup }

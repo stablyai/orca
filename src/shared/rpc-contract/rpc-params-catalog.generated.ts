@@ -990,6 +990,7 @@ import {
   ProjectSecretBindingSet,
   ProjectSecretBindingsList,
   ProjectSecretsReadinessCheck,
+  ProjectSuggestMembers,
   ProjectUpdate
 } from './projects/project-runtime-params'
 import {
@@ -2578,6 +2579,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'project.listSecretBindings': ProjectSecretBindingsList,
   'project.readInlineIcons': ProjectReadInlineIcons,
   'project.setSecretBinding': ProjectSecretBindingSet,
+  'project.suggestMembers': ProjectSuggestMembers,
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,

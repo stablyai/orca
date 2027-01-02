@@ -17,8 +17,15 @@ import {
   ProjectSecretBindingSet,
   ProjectSecretBindingsList,
   ProjectSecretsReadinessCheck,
+  ProjectSuggestMembers,
   ProjectUpdate
 } from '#shared/rpc-contract/projects/project-runtime-params'
+import { readAntigravityChatApiKey } from '../../../../antigravity/chat/antigravity-chat-api-key-store'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getMainHttpClient } from '../../../../network/http-client'
+import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import { suggestProjectMembers } from '../../../../project/project-member-suggestion'
+import { ensureStructuredAgentSessionHostUnlessRefused } from '../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
   projectCatalogIcons,
   readCatalogIcons
@@ -50,6 +57,37 @@ export const PROJECT_RUNTIME_METHODS = [
       readCatalogIcons(
         [...runtime.parts.catalog.listVisibleRepos(), ...runtime.listProjects()],
         ids
+      )
+  }),
+  defineMethod({
+    name: 'project.suggestMembers',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: ProjectSuggestMembers,
+    handler: (params, { runtime, signal }) =>
+      suggestProjectMembers(
+        {
+          listProjects: () => runtime.listProjects(),
+          getSettings: () => runtime.parts.host.store?.getSettings?.(),
+          getAgentEnvResolvers: () =>
+            runtime.parts.host.accounts.getCommitMessageAgentEnvironment?.(),
+          getStateDirectory: () => getProfileUserDataPath(),
+          ensureChatHost: () =>
+            ensureStructuredAgentSessionHostUnlessRefused(() =>
+              runtime.parts.chatHost.ensureStructuredAgentSessionHost({
+                refuseDuringShutdown: true
+              })
+            ).then(() => undefined),
+          generateNativeText: (input) => {
+            const adapter = getStructuredAgentSessionHost()?.deps.adapter
+            return adapter?.generateText ? adapter.generateText(input) : Promise.resolve(null)
+          },
+          readGeminiApiKey: () => readAntigravityChatApiKey(),
+          fetchDecision: (url, init) => getMainHttpClient().fetch(url, init)
+        },
+        params,
+        signal
       )
   }),
   defineMethod({

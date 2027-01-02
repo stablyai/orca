@@ -45,7 +45,10 @@ export class AcpTextTasks {
     acpPrivateTempConnect(this.deps, closedBeforeSpawn)
 
   generate = async (input: TextInput): Promise<string | null> => {
-    if (input.purpose === 'prompt-suggestion' && this.deps.spec.agent === 'antigravity') {
+    if (
+      (input.purpose === 'prompt-suggestion' || input.purpose === 'member-selection') &&
+      this.deps.spec.agent === 'antigravity'
+    ) {
       const task = this.warmSidecars.run(input)
       this.pending.add(task)
       return task.finally(() => this.pending.delete(task))
@@ -82,7 +85,7 @@ export class AcpTextTasks {
   ): Promise<string | null> {
     const { spec } = this.deps
     const taskPrompt =
-      input.purpose === 'prompt-suggestion'
+      input.purpose === 'prompt-suggestion' || input.purpose === 'member-selection'
         ? input.prompt
         : conversationNameTaskPrompt(input.prompt)
     const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt

@@ -367,7 +367,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
     agent: string
     accountHome: AgentSessionAccountHome
     prompt: string
-    purpose?: 'conversation-name' | 'prompt-suggestion'
+    purpose?: 'conversation-name' | 'prompt-suggestion' | 'member-selection'
     model?: string
     signal?: AbortSignal
     shouldExecute?: () => boolean
