@@ -189,6 +189,7 @@ export async function sendQueuedStructuredAgentMessage(
           kind: 'queue-requeue' as const,
           messageIds: [messageId],
           agent: record.provider,
+          chatModel: record.options?.model,
           staged
         }
         await ctx.journal.queuedMessages.requeue(operation, ctx.operationReceipt)

@@ -149,7 +149,11 @@ export function sendAllQueuedStructuredAgentMessages(
         const row = await Promise.resolve(ctx.journal.queuedMessages.get(batch.messageIds[0]!))
         const first =
           row && record && canRequeue(row)
-            ? requeuedCard(row, { agent: record.provider, staged: record.stagedTargetSelection })
+            ? requeuedCard(row, {
+                agent: record.provider,
+                chatModel: record.options?.model,
+                staged: record.stagedTargetSelection
+              })
             : row
         if (
           first &&

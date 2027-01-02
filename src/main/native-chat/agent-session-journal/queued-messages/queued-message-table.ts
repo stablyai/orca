@@ -1,4 +1,7 @@
-import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type UnreadAgentSessionFailureFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -88,12 +91,24 @@ export type QueueRequeue = {
   kind: 'queue-requeue'
   messageIds: readonly string[]
   agent: string
+  chatModel?: string
   staged?: StructuredAgentSessionTargetSelection
+}
+
+/** A Retry keeps the card's own model when the chat has none saved, unless that model was refused. */
+export function retryFollowsChatModel(
+  card: Pick<QueuedMessageRow, 'returnedRejection'>,
+  chatModel: string | undefined
+): boolean {
+  return (
+    Boolean(chatModel) ||
+    readAgentSessionFailureFact(card.returnedRejection)?.kind === 'modelUnavailable'
+  )
 }
 
 export function requeuedCard(
   card: QueuedMessageRow,
-  { agent, staged }: Pick<QueueRequeue, 'agent' | 'staged'>
+  { agent, chatModel, staged }: Pick<QueueRequeue, 'agent' | 'chatModel' | 'staged'>
 ): QueuedMessageRow {
   const pick = card.body.command ? undefined : (staged ?? card.targetSelection)
   return {
@@ -106,7 +121,7 @@ export function requeuedCard(
     deliveryMode: 'queue',
     steerIntoTurnItemId: undefined,
     steerWithRunningTurnOptions: undefined,
-    followsChatModel: true,
+    ...(retryFollowsChatModel(card, chatModel) ? { followsChatModel: true as const } : {}),
     ...(pick?.agent === agent && pick.options
       ? { options: pick.options, optionsAgent: agent }
       : {}),

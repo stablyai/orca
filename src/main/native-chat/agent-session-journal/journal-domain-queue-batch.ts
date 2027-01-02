@@ -188,6 +188,7 @@ export function admitJournalQueueBatch(
     kind: 'queue-requeue' as const,
     messageIds: batch.messageIds,
     agent: work.record.provider,
+    chatModel: work.record.options?.model,
     staged: operation.picksApply ? work.record.stagedTargetSelection : undefined
   }
   const failed = rows.some(({ card }) => canRequeue(card))

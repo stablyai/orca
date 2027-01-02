@@ -1,8 +1,10 @@
-import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { queuedCardTurnOptions } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withChatModel } from '#shared/agent-session/options/protocol/agent-session-execution-options'
-import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  retryFollowsChatModel,
+  type QueuedMessageRow
+} from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 
@@ -26,10 +28,7 @@ export function queuedSendOptions(
   // Main's one reader for a card's turn options (#56454), as claim and steer use it.
   const base = queuedCardTurnOptions(row, picksApply, record ?? undefined)
   const session = record?.options
-  const followsSession =
-    row.state === 'returned' &&
-    (Boolean(session?.model) ||
-      readAgentSessionFailureFact(row.returnedRejection)?.kind === 'modelUnavailable')
+  const followsSession = row.state === 'returned' && retryFollowsChatModel(row, session?.model)
   if (!followsSession) {
     return base
   }
