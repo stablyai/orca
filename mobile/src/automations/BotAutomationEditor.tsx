@@ -1,7 +1,7 @@
 // An agent's automation, edited as on the desktop: its name and prompt, the agent it runs as, When,
 // its events (changed by chatting with the agent), where it runs and where its results go.
 import { translate } from '../i18n/mobile-i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
@@ -35,6 +35,7 @@ import {
   botAutomationChanged,
   botAutomationDraft,
   botAutomationUpdates,
+  rebasedBotAutomationDraft,
   type BotAutomationDraft
 } from './bot-automation-edit-draft'
 import {
@@ -107,10 +108,8 @@ export function BotAutomationEditor(props: {
   const automationStyles = useThemedStyles(automationStylesSheet)
   const t = useMobileTranslation()
   const [saved, setSaved] = useState<MobileAutomation | null>(null)
-  // As last read, where `saved` stays what the edits are measured from.
-  const [stored, setStored] = useState<MobileAutomation | null>(null)
   const [draft, setDraft] = useState<BotAutomationDraft | null>(null)
-  const [starts, setStarts] = useTextStarts(draft, stored)
+  const [starts, setStarts] = useTextStarts(draft, saved)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agents, setAgents] = useState<BotAgent[] | null>(null)
@@ -131,6 +130,19 @@ export function BotAutomationEditor(props: {
     `${props.hostKey}:${automationId}`
   )
 
+  // What was edited here stays over a newer record, and a save sends only that.
+  const showRead = useEffectEvent((automation: MobileAutomation) => {
+    const kept = keptBotAutomationText(textKey, automation)
+    setDraft(
+      saved && draft
+        ? rebasedBotAutomationDraft(draft, saved, automation)
+        : { ...botAutomationDraft(automation), ...kept.typed }
+    )
+    setSaved(automation)
+    setStarts((current) => ({ ...kept.starts, ...current }))
+    setError(null)
+  })
+
   useEffect(() => {
     if (!client) {
       return
@@ -149,14 +161,7 @@ export function BotAutomationEditor(props: {
       .then(([reply]) => {
         if (!reading.signal.aborted) {
           const { automation } = automationShowRead.interpret(reply)
-          // A new connection re-reads it; the edits and the record they are measured from both stay,
-          // so a save sends only what was edited here.
-          setSaved((current) => current ?? automation)
-          setStored(automation)
-          const kept = keptBotAutomationText(textKey, automation)
-          setDraft((current) => current ?? { ...botAutomationDraft(automation), ...kept.typed })
-          setStarts((current) => ({ ...kept.starts, ...current }))
-          setError(null)
+          showRead(automation)
         }
       })
       .catch((failure: unknown) => {
@@ -214,26 +219,25 @@ export function BotAutomationEditor(props: {
 
   const change = (patch: Partial<BotAutomationDraft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current))
-    if (saved && stored && draft) {
+    if (saved && draft) {
       keepBotAutomationText(
         textKey,
         saved,
         patch,
-        textStarts({ ...draft, ...patch }, stored, starts)
+        textStarts({ ...draft, ...patch }, saved, starts)
       )
     }
     setError(null)
   }
 
   const changedElsewhere = (field: AutomationTextField) =>
-    saved && stored && draft && replacesOtherText(field, draft, saved, stored, starts) ? (
+    saved && draft && replacesOtherText(field, draft, saved, starts) ? (
       <SavedTextChanged
         disabled={disabled}
         onUseSaved={() => {
-          const text = { [field]: stored[field] }
-          setSaved((current) => current && { ...current, ...text })
+          const text = { [field]: saved[field] }
           setDraft((current) => current && { ...current, ...text })
-          keepBotAutomationText(textKey, stored, text, {})
+          keepBotAutomationText(textKey, saved, text, {})
           setError(null)
         }}
       />
