@@ -32,6 +32,7 @@ import {
   type PluginHistoryWorkspace
 } from './plugin-agent-history'
 import type { PluginAgentStatusRow } from './plugin-workspace-projection'
+import { pluginHistorySessionLinker } from './plugin-agent-history-session-links'
 
 const worktreeShowAnswer = lazyZodSchema(() =>
   z.object({
@@ -89,10 +90,12 @@ function isRunning(session: PluginHistorySession, running: ReadonlySet<string>):
 function publicSession(
   session: PluginHistorySession,
   workspaceId: string | null,
-  running: ReadonlySet<string>
+  running: ReadonlySet<string>,
+  orcaSessionId: string | undefined
 ) {
   return {
     sessionId: session.sessionId,
+    ...(orcaSessionId ? { orcaSessionId } : {}),
     agent: sliceAtCodeUnitLimit(session.agent, 128),
     title: sessionTitle(session.title),
     workspaceId,
@@ -121,7 +124,9 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
     const owner = ctx.services.runtimeRpc ?? call
     const history = await pluginAgentHistory(call, owner, scope?.path ?? null)
     const workspaceOf = await pluginHistoryWorkspaceMatcher(workspaces)
-    const running = runningSessions(ctx.services.listAgentStatuses())
+    const statuses = ctx.services.listAgentStatuses()
+    const running = runningSessions(statuses)
+    const orcaSessionOf = pluginHistorySessionLinker(statuses)
     const matching = history.sessions
       .filter((session) => pluginAgentSessionIdSchema.safeParse(session.sessionId).success)
       .map((session) => ({ session, workspaceId: workspaceOf(session) }))
@@ -130,7 +135,9 @@ export const PLUGIN_AGENT_HISTORY_HANDLERS = {
     return {
       sessions: matching
         .slice(0, limit)
-        .map(({ session, workspaceId }) => publicSession(session, workspaceId, running)),
+        .map(({ session, workspaceId }) =>
+          publicSession(session, workspaceId, running, orcaSessionOf(session))
+        ),
       truncated: matching.length > limit || history.depthReached
     }
   })

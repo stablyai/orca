@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isOrcaSessionId } from '../../agent-session/identity/orca-session-address'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { pluginAgentSessionIdSchema } from './plugin-host-api-panel-methods'
 import {
@@ -30,6 +31,8 @@ const agentListSessionsResult = lazyZodSchema(() =>
         z.object({
           /** What `agent.resume` takes. */
           sessionId: pluginAgentSessionIdSchema,
+          /** Orca’s own session ID when the history row is linked with certainty. */
+          orcaSessionId: z.string().refine(isOrcaSessionId).optional(),
           /** Which agent ran it (`claude`, `codex`, ...). */
           agent: z.string().max(128),
           /** The session's name, or a stand-in such as the start of its first message. */
