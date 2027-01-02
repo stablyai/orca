@@ -88,7 +88,13 @@ async function office() {
   const { bots } = runtime.parts
   const bot = await bots.records.create({ name: 'Scout', agent: 'claude' })
   const set = vi.fn(async () => {})
-  bots.botTeamEveryone = { set, view: vi.fn(), offers: vi.fn(), answered: vi.fn() }
+  bots.botTeamEveryone = {
+    set,
+    view: vi.fn(),
+    offers: vi.fn(),
+    ownTeam: () => null,
+    answered: vi.fn()
+  }
   const now = () => bots.records.list().find(({ id }) => id === bot.id)!
   return { store, runtime, bots, bot, folder: botHomeFolder(bot), set, now, rest }
 }

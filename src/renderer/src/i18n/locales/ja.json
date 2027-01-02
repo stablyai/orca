@@ -24837,6 +24837,7 @@
         "cannotReach": "{{computer}} に接続できません。チャットはすでにそちらにある可能性があります。",
         "movingTo": "{{computer}} に移動しています…",
         "unpaired": "このチャットは、ペアリングが解除された {{computer}} にあります。",
+        "wentWithBot": "このチャットは現在 {{computer}} にあります。",
         "deleted": "このチャットは {{computer}} で削除されました。"
       },
       "terminalInstall": {
@@ -36170,7 +36171,16 @@
       "workspaceFailed": "{{name}} さんのワークスペースを読み込めませんでした。戻ってもう一度開いてください。",
       "workspaceLoading": "{{name}} さんのワークスペースを読み込み中…",
       "workspaceNoHome": "{{name}} さんにはまだホームチャットがありません。本人が {{bot}} を開くと開始されます。",
-      "workspaceNoTabs": "{{name}} さんが開いているタブはありません。"
+      "workspaceNoTabs": "{{name}} さんが開いているタブはありません。",
+      "askedOwner": "オーナーに招待済み",
+      "declinedOwner": "オーナーになることを辞退",
+      "takeBack": "取り消す",
+      "makeOwner": {
+        "menu": "オーナーにする…",
+        "title": "{{name}} を {{bot}} のオーナーにしますか？",
+        "body": "{{name}} が承諾すると、{{bot}} はメモリーとすべてのチャットと一緒に {{name}} のコンピューターに移動します。あなたの手元には残りません。",
+        "confirm": "{{name}} に依頼"
+      }
     },
     "offline": "オフライン",
     "telegram": {
@@ -36899,6 +36909,20 @@
         "hostTools": "ボットが使っている {{computer}} のツールは、そのコンピュータに残ります。",
         "unchecked": "Orca はすべてを確認できなかったため、{{computer}} に不足しているものがある可能性があります。",
         "comesAlongGoogle": "{{name}} のチャット、メモリー、オートメーション、Google サインイン情報のコピーも一緒に移動します。"
+      },
+      "beOwner": {
+        "line": "{{owner}} がこのボットのオーナーになるよう依頼しています。",
+        "title": "{{name}} のオーナーになりますか？",
+        "comes": "{{name}} はチャット、メモリー、オートメーションと一緒にこのコンピューターに移動します。",
+        "staysSignIns": "{{owner}} のサインインは {{owner}} の元に残ります。",
+        "staysFile": "{{owner}} のサインインと {{file}} は {{owner}} の元に残ります。",
+        "staysFiles": "{{owner}} のサインインと {{count}} 個のファイルは {{owner}} の元に残ります。",
+        "staysFiles_one": "{{owner}} のサインインと {{count}} 個のファイルは {{owner}} の元に残ります。",
+        "staysFiles_other": "{{owner}} のサインインと {{count}} 個のファイルは {{owner}} の元に残ります。",
+        "stays": "{{owner}} の元に残るもの: {{list}}。",
+        "accept": "承諾",
+        "decline": "辞退",
+        "takenBack": "{{owner}} が依頼を取り消しました。"
       }
     },
     "wish": {

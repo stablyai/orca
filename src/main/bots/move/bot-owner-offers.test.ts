@@ -134,15 +134,46 @@ it('opens the bot’s computer to the one person of its open offer, for that bot
   expect(here.store.parts.bots.getBotOwnerOffers()).toEqual([])
   expect(sent).toEqual([`PUT bot-offers/ada`])
 
-  // Two windows ask at once.
+  // Two windows ask at once, and neither knew of the other's offer.
   const open = new Set<string>()
   answers.mockImplementation(async (path, _body, _schema, how) => {
     const id = path.split('/').at(-1)!
     await (Reflect.get(how ?? {}, 'method') === 'PUT' ? open.add(id) : open.delete(id))
     return { ok: true, value: { state: 'offered' } }
   })
-  await Promise.all([ownerOffers.make(bot.id, next), ownerOffers.make(bot.id, next)])
+  expect(
+    await Promise.all([ownerOffers.make(bot.id, next), ownerOffers.make(bot.id, next)])
+  ).toEqual([null, 'changed'])
   expect([...open]).toEqual([ownerOffers.of(bot.id)?.offerId])
+  // Taken back while it is still being sent.
+  const sending = Promise.withResolvers<void>()
+  answers.mockImplementation(async (_path, _body, _schema, how) => {
+    await (Reflect.get(how ?? {}, 'method') === 'PUT' && sending.promise)
+    return { ok: true, value: { state: 'offered' } }
+  })
+  const before = ownerOffers.of(bot.id)?.offerId
+  const late = ownerOffers.make(bot.id, next, before)
+  await vi.waitFor(() => expect([undefined, before]).not.toContain(ownerOffers.of(bot.id)?.offerId))
+  await ownerOffers.end(bot.id)
+  sending.resolve()
+  expect(await late).toBe('taken_back')
+  expect(await ownerOffers.make(bot.id, next)).toBeNull()
+  // Its owner reads who said no, until they ask again.
+  const last = ownerOffers.of(bot.id)!
+  await ownerOffers.decline(bot.id, before!)
+  await ownerOffers.end(bot.id, before)
+  // A no to an older one leaves it.
+  expect(ownerOffers.standing(bot.id)).toMatchObject({ offer: last, declined: undefined })
+  await ownerOffers.decline(bot.id, last.offerId)
+  expect(ownerOffers.standing(bot.id)).toMatchObject({ offer: undefined, declined: 'lea' })
+  await ownerOffers.make(bot.id, next)
+  expect(ownerOffers.standing(bot.id).declined).toBeUndefined()
+  // Without a team, or a cloud that can: nobody is asked, and its owner can still take back what is open.
+  Object.assign(here.deps, { offersOwners: () => true, hasTeam: () => false })
+  expect(ownerOffers.standing(bot.id)).toMatchObject({ canAsk: false, canAnswer: true })
+  Object.assign(here.deps, { offersOwners: () => false, hasTeam: () => true })
+  const off = ownerOffers.standing(bot.id)
+  expect([off.canAsk, off.canAnswer, off.offer?.to]).toEqual([false, false, 'lea'])
   // It got another owner here, who can't end the offer of the old one.
   Object.assign(cloud!, { signedInAccount: () => 'ben' })
   await ownerOffers.forget(bot.id)

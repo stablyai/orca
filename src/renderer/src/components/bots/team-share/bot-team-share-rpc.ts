@@ -14,6 +14,8 @@ type TeamShareChange =
   | 'bots.teamShares.resend'
   | 'bots.teamShares.levelsSeen'
   | 'bots.teamShares.setLevel'
+  | 'bots.teamShares.askOwner'
+  | 'bots.teamShares.endOwnerAsk'
 
 /** "Everyone on the team" on the bot's host; null with no team, and on an older Orca. */
 export async function callBotTeamEveryone(
@@ -72,6 +74,16 @@ export function resendBotTeamShare(
   emailOnly: boolean
 ): Promise<{ bot: Bot; emailed: boolean }> {
   return changeShares(bot, 'bots.teamShares.resend', { botId: bot.id, shareId, emailOnly })
+}
+
+/** Asks them to be the owner of the bot, in place of the offer `seen`. */
+export function askBotOwner(bot: BotRef, shareId: string, seen?: string): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.askOwner', { botId: bot.id, shareId, seen })
+}
+
+/** The owner takes that back, or the person asked says no. */
+export function endBotOwnerAsk(bot: BotRef, offerId: string): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.endOwnerAsk', { botId: bot.id, offerId })
 }
 
 export function markBotLevelsSeen(bot: BotRef): Promise<{ bot: Bot }> {

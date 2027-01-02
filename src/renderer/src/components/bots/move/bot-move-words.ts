@@ -14,12 +14,36 @@ type Moved = Extract<BotMoveProgress, { result: 'moved' }>
 export const listed = (names: readonly string[]) =>
   new Intl.ListFormat(getIntlLocale(), { type: 'conjunction' }).format(names)
 
+const NAMES_SHOWN = 3
+
+/** In one line, however many there are. */
+function shortlyListed(t: Translate, names: readonly string[]): string {
+  const count = names.length - NAMES_SHOWN
+  return listed(
+    count > 1
+      ? [...names.slice(0, NAMES_SHOWN), t('agentPicker.countMore', '{{count}} more', { count })]
+      : names
+  )
+}
+
+export const firstNameOf = (name: string) => name.split(/\s+/)[0]!
+
+/** What a new owner doesn't get of the bot's folder. */
+const botStaysText = (t: Translate, owner: string, names: readonly string[]) =>
+  t('bots.move.beOwner.stays', 'Stays with {{owner}}: {{list}}.', {
+    owner: firstNameOf(owner),
+    list: shortlyListed(t, names)
+  })
+
 /** The paired one of the two computers, which is the one that can be out of reach. */
 const pairedLabel = (run: BotMoveRun) => (run.from ? run.sourceLabel : run.targetLabel)
 
 function botMoveRowText(t: Translate, run: BotMoveRun): string | null {
   if ('result' in run.progress) {
-    return run.progress.result === 'stayed' ? t('bots.move.row.stopped', 'Couldn’t move') : null
+    // Somebody else's bot says only above its message box why it isn't theirs.
+    return run.progress.result === 'stayed' && !run.offer
+      ? t('bots.move.row.stopped', 'Couldn’t move')
+      : null
   }
   const texts: Record<Phase, () => string> = {
     copying: () =>
@@ -96,7 +120,11 @@ export function botMoveNotes(t: Translate, run: BotMoveStart, { leftOut, left }:
   const changed = [...(left?.files ?? []), ...(left?.records ?? [])]
   return [
     leftOut.length > 0 &&
-      t('bots.move.done.leftOut', 'Couldn’t come along: {{list}}.', { list: listed(leftOut) }),
+      (run.offer
+        ? botStaysText(t, run.offer.ownerName, leftOut)
+        : t('bots.move.done.leftOut', 'Couldn’t come along: {{list}}.', {
+            list: listed(leftOut)
+          })),
     changed.length > 0 &&
       t('bots.move.done.left', 'Changed in the last moment, so only on {{computer}}: {{list}}.', {
         computer: run.sourceLabel,

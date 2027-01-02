@@ -155,7 +155,7 @@ function say(text: string, action?: Action, unsure = false) {
 function sayMoved(
   t: Translate,
   name: { computer?: string },
-  place: 'unpaired' | 'deleted' | 'failed' | undefined,
+  place: 'unpaired' | 'withBot' | 'deleted' | 'failed' | undefined,
   { copy, retry, connect }: Record<'copy' | 'retry' | 'connect', Action>
 ) {
   if (place === 'unpaired') {
@@ -165,6 +165,13 @@ function sayMoved(
       name
     )
     return say(text, copy)
+  }
+  // That computer may be another person's, and never was paired.
+  if (place === 'withBot') {
+    return say(
+      t('components.native-chat.move.wentWithBot', 'This chat is on {{computer}} now.', name),
+      copy
+    )
   }
   if (place === 'deleted') {
     return say(
@@ -306,7 +313,8 @@ export function useNativeChatMovedPlace(
       status: copyButton
     }
     const retry = { ...again(followAgain), disabled: copying, status: copyButton }
-    const place = environmentId === null ? 'unpaired' : failure
+    const unpaired = movedTo?.withBot ? 'withBot' : 'unpaired'
+    const place = environmentId === null ? unpaired : failure
     const line = sayMoved(t, name, place, { copy: copyAction, retry, connect })
     return place || outage || copying ? line : { ...line, notices: [] }
   }

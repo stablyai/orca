@@ -130,10 +130,22 @@ function botShareViewerRole(
   scope: BotShareCallerScope,
   ownerName: string | null
 ): BotShareViewerRole {
-  const { shareRoles } = runtime.parts.bots.records
+  const { shareRoles, ownerOffers } = runtime.parts.bots.records
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
+  const { offer, canAnswer } = ownerOffers.standing(scope.botId)
   return {
+    ...(offer && canAnswer && offer.to === viewer?.accountId
+      ? {
+          ownerOffer: {
+            id: offer.offerId,
+            orgId: offer.orgId,
+            orgName: offer.orgName,
+            ownerId: offer.accountId,
+            installationId: offer.installationId
+          }
+        }
+      : {}),
     ...(role ? { role } : {}),
     ...(onlyOwnerConnects(shareRoles, scope) ? { ownerConnects: true } : {}),
     ...(role === 'member'

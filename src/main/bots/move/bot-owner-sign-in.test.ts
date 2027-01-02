@@ -227,9 +227,28 @@ it('opens the move of an offer whatever team its owner has selected, and asks an
   }
   await account.selectOrg(HOME_TEAM)
   expect(await step({ action: 'account', installationId })).toEqual({ account: 'maya' })
+  // It may have been switched off since the person was asked: nothing of the bot is read then.
+  const look = { action: 'look', installationId, botId: bot.id } as const
+  /** Allowed: it goes on to the chats, whose history can't be read in this test. */
+  const looked = () =>
+    step(look).then(
+      () => false,
+      () => true
+    )
+  const standing = vi.spyOn(records.ownerOffers, 'standing')
+  const stands = { canAsk: false, offer: records.ownerOffers.of(bot.id), declined: undefined }
+  standing.mockReturnValue({ ...stands, isOn: false, canAnswer: false })
+  expect(await step(look)).toEqual({ reason: 'cancelled' })
+  standing.mockReturnValue({ ...stands, isOn: null, canAnswer: false })
+  expect(await step(look)).toEqual({ reason: 'offline' })
+  standing.mockReturnValue({ ...stands, isOn: true, canAnswer: true })
+  expect(await looked()).toBe(true)
   const locked = () =>
     store.parts.bots.saveBotOfferRow('botDeparture', bot.id, { move, state: 'locked' })
   locked()
+  standing.mockReturnValue({ ...stands, isOn: false, canAnswer: false })
+  expect(await looked()).toBe(true)
+  standing.mockRestore()
   expect(await step({ action: 'open', move })).toMatchObject({ state: 'open' })
 
   // The next try, once the offer ended without this computer. Its answer comes after a newer offer was made.

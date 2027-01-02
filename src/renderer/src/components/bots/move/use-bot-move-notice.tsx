@@ -12,6 +12,7 @@ import { useMovesBots } from './use-moves-bots'
 import { canCancelBotMove, cancelBotMove, useBotMoveRun } from './bot-move-runs'
 import { botMovedText, botMoveNotes, botMovePhaseText, botMoveStayedText } from './bot-move-words'
 import { startBotMove } from './start-bot-move'
+import { useBotOwnerOfferNotice } from './use-bot-owner-offer'
 
 /** By home, as every chat in it moves: also one that isn't listed as the bot's own. */
 export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNotice | null {
@@ -19,8 +20,9 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
   const bot = useBotForChat(home)
   const run = useBotMoveRun(bot, useMovesBots())
   const [openedRun, setOpenedRun] = useState<string>()
+  const ownerOffer = useBotOwnerOfferNotice(bot)
   if (!bot || !run) {
-    return null
+    return ownerOffer
   }
   const { progress, run: id, ...params } = run
   const details = openedRun === id
@@ -58,6 +60,20 @@ export function useBotMoveNotice(home: BotChatHome | null): NativeChatComposerNo
       text: `${botMovedText(t, bot.name, run)} ${botMoveNotes(t, run, progress)}`,
       action: { label: t('bots.move.done.ok', 'OK'), onClick: putAway }
     }
+  }
+  const { offer } = params
+  const asked = bot.shareViewer?.ownerOffer?.id
+  if (offer && (progress.reason === 'cancelled' || asked !== offer.id)) {
+    // Asked anew, that is what counts.
+    return (
+      (asked !== offer.id && ownerOffer) || {
+        ...notice,
+        text: t('bots.move.beOwner.takenBack', '{{owner}} took it back.', {
+          owner: offer.ownerName.split(/\s+/)[0]
+        }),
+        action: { label: t('bots.move.done.ok', 'OK'), onClick: putAway }
+      }
+    )
   }
   const { text, known } = botMoveStayedText(t, bot.name, run, progress)
   const why = known ? undefined : [progress.reason, progress.detail].filter(Boolean).join(': ')

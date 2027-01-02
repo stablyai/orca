@@ -24,7 +24,12 @@ const mocks = vi.hoisted(() => ({
   paired: ['mini', 'macbook']
 }))
 vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
-  listEnvironments: async () => mocks.paired.map((id) => ({ id }))
+  resolveEnvironment: async (_root: string, id: string) => {
+    if (!mocks.paired.includes(id)) {
+      throw new Error('not paired')
+    }
+    return { id }
+  }
 }))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -441,6 +446,21 @@ it('hears by its offer how the move ended', async () => {
   } finally {
     timeout.mockRestore()
   }
+})
+
+// Else the line of the move only goes away, and whoever said yes never learns why the bot didn't come.
+it('keeps that the owner took the offer back, until it is put away', async () => {
+  const over = { reason: 'cancelled' as const }
+  mocks.there.mockImplementation(async () => over)
+  accounts.there = 'lea'
+  const offer = { id: params.botId, orgId: 'org_acme', ownerId: 'ada', ownerName: 'Ada' }
+  const given = { ...params, from: 'mini', to: null, offer }
+  const local = { step: async (_ctx: RpcContext, asks: BotMoveStep) => there(asks), chat: vi.fn() }
+  const stayed = { result: 'stayed', reason: 'cancelled' }
+  expect(await startBotMove(ctx, given, () => {}, local)).toEqual(stayed)
+  expect(shown()).toMatchObject([{ offer, progress: stayed }])
+  cancel()
+  expect(shown()).toEqual([])
 })
 
 // What lies there of it would stay, and the person would read of a fault after their own Cancel.

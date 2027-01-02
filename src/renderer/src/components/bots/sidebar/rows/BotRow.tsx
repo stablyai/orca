@@ -18,7 +18,8 @@ import {
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isOthersBot, othersBotText } from '@/lib/bots/others-bot'
+import { saysWhyBotIsClosed } from '@/lib/bots/closed-bot-notice'
+import { othersBotText } from '@/lib/bots/others-bot'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -293,7 +294,7 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
 export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
-  if (isOthersBot(bot)) {
+  if (saysWhyBotIsClosed(bot)) {
     return false
   }
   endSharedBotPendingOpen()

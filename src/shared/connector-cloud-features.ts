@@ -179,6 +179,9 @@ export const botsHearBotsInTeams = (
   cloudFeatures: ReadonlySet<string> | null | undefined
 ): boolean => cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE) === true
 
+/** A bot can be offered to somebody of the team, who takes it at a computer of theirs. */
+export const CONNECTOR_CLOUD_BOT_OFFERS_FEATURE = 'bots.offers'
+
 /** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
  *  `needsOwner`. */
 export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'

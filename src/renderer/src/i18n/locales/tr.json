@@ -26189,6 +26189,7 @@
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
         "movingTo": "{{computer}} bilgisayarına taşınıyor…",
         "unpaired": "Bu sohbet, artık eşleştirilmemiş olan {{computer}} üzerinde.",
+        "wentWithBot": "Bu sohbet artık {{computer}} üzerinde.",
         "deleted": "Bu sohbet {{computer}} üzerinde silindi."
       },
       "terminalInstall": {
@@ -35880,7 +35881,16 @@
       "workspaceFailed": "{{name}} adlı kişinin çalışma alanı yüklenemedi. Geri dönüp yeniden açın.",
       "workspaceLoading": "{{name}} adlı kişinin çalışma alanı yükleniyor…",
       "workspaceNoHome": "{{name}} adlı kişinin henüz ana sohbeti yok. Bu kişi {{bot}} botunu açtığında başlar.",
-      "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok."
+      "workspaceNoTabs": "{{name}} adlı kişinin açık sekmesi yok.",
+      "askedOwner": "Sahip olmaya davet edildi",
+      "declinedOwner": "Sahip olmayı reddetti",
+      "takeBack": "Geri al",
+      "makeOwner": {
+        "menu": "Sahip yap…",
+        "title": "{{bot}} botunun sahibi {{name}} olsun mu?",
+        "body": "{{name}} kabul ettiğinde {{bot}}, belleği ve tüm sohbetleriyle {{name}} adlı kişinin bilgisayarına taşınır. Bot artık sizde olmaz.",
+        "confirm": "{{name}} kişisine sor"
+      }
     },
     "offline": "Çevrimdışı",
     "telegram": {
@@ -36610,6 +36620,20 @@
         "hostTools": "Botun {{computer}} üzerinden kullandığı araçlar orada kalır.",
         "unchecked": "Orca her şeyi kontrol edemedi, bu yüzden {{computer}} üzerinde eksik bir şey olabilir.",
         "comesAlongGoogle": "{{name}} botunun sohbetleri, belleği, otomasyonları ve Google oturumunun bir kopyası da birlikte taşınır."
+      },
+      "beOwner": {
+        "line": "{{owner}} bu botun sahibi olmanızı istiyor.",
+        "title": "{{name}} botunun sahibi olunsun mu?",
+        "comes": "{{name}} sohbetleri, belleği ve otomasyonlarıyla bu bilgisayara taşınır.",
+        "staysSignIns": "{{owner}} adlı kişinin oturumları {{owner}} adlı kişide kalır.",
+        "staysFile": "{{owner}} adlı kişinin oturumları ve {{file}} {{owner}} adlı kişide kalır.",
+        "staysFiles": "{{owner}} adlı kişinin oturumları ve {{count}} dosya {{owner}} adlı kişide kalır.",
+        "staysFiles_one": "{{owner}} adlı kişinin oturumları ve {{count}} dosya {{owner}} adlı kişide kalır.",
+        "staysFiles_other": "{{owner}} adlı kişinin oturumları ve {{count}} dosya {{owner}} adlı kişide kalır.",
+        "stays": "{{owner}} adlı kişide kalanlar: {{list}}.",
+        "accept": "Kabul et",
+        "decline": "Reddet",
+        "takenBack": "{{owner}} isteği geri aldı."
       }
     },
     "wish": {

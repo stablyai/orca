@@ -1,6 +1,8 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca,
 // and an Admin its Members.
 import { randomUUID } from 'node:crypto'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { loadOrCreateHostInstallationId } from '../../../../hosts/platform-probe/host-descriptor'
 import {
   botMemberRefusalText,
   botShareOwnLevel,
@@ -13,6 +15,7 @@ import type { Bot } from '#shared/bot-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   botShareUnemailed,
+  botShareUsable,
   normalizeShareEmail,
   withBotShareInvites,
   withBotLevelsSeen,
@@ -22,6 +25,8 @@ import {
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesAskOwner,
+  BotTeamSharesEndOwnerAsk,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
   BotTeamSharesResend,
@@ -127,6 +132,17 @@ function sharerOnly(context: RpcContext): void {
   }
   // Off, the share list stays as stored until sharing is back.
   requireTeamSharing()
+}
+
+const CANT_ASK = 'Couldn’t ask them. Try again.'
+const NOT_ON_TEAM = 'They aren’t on your team.'
+
+function ownerAskNow(context: RpcContext, botId: string): Bot {
+  const bot = context.runtime.parts.bots.records.listing().bots.find(({ id }) => id === botId)
+  if (!bot) {
+    throw new InvalidArgumentError('That bot is gone.')
+  }
+  return bot
 }
 
 const addedByOf = (admin: Admin | null): Pick<BotShare, 'addedBy'> =>
@@ -360,6 +376,60 @@ export const BOT_TEAM_SHARES_METHODS = [
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.askOwner',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesAskOwner,
+    handler: async ({ botId, shareId, seen }, context) => {
+      sharerOnly(context)
+      const { records, botTeamEveryone } = context.runtime.parts.bots
+      const share = sharesNow(context, botId).find((entry) => entry.shareId === shareId)
+      const team = botTeamEveryone?.ownTeam()
+      const { nextOwner } = ownerAskNow(context, botId)
+      if (!team || !nextOwner?.canAsk || share?.kind !== 'account' || !botShareUsable(share)) {
+        throw new InvalidArgumentError(CANT_ASK)
+      }
+      const error = await records.ownerOffers.make(
+        botId,
+        {
+          orgId: team.orgId,
+          orgName: team.teamName || undefined,
+          to: share.accountId,
+          installationId: await loadOrCreateHostInstallationId(
+            getAppEnvironment().getPath('userData')
+          )
+        },
+        seen
+      )
+      if (error) {
+        console.warn('[bots] could not ask somebody to be a bot’s owner', { botId, error })
+        throw new InvalidArgumentError(error === 'not_on_team' ? NOT_ON_TEAM : CANT_ASK)
+      }
+      return { bot: ownerAskNow(context, botId) }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.endOwnerAsk',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
+    params: BotTeamSharesEndOwnerAsk,
+    handler: async ({ botId, offerId }, context) => {
+      const person = actingShareScopeOf(context.callerScope)
+      if (!person) {
+        sharerOnly(context)
+      }
+      const { ownerOffers } = context.runtime.parts.bots.records
+      if (!person) {
+        await ownerOffers.end(botId, offerId)
+      } else if (ownerOffers.of(botId)?.to === person.accountId) {
+        await ownerOffers.decline(botId, offerId)
+      }
+      return { bot: shownTo(context, person, ownerAskNow(context, botId)) }
     }
   }),
   defineMethod({

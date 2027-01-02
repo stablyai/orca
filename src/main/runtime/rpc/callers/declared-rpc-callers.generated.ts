@@ -512,6 +512,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.suggestions.start': CALLERS_1,
   'bots.takeOver': CALLERS_1,
   'bots.teamShares.add': CALLERS_18,
+  'bots.teamShares.askOwner': CALLERS_0,
+  'bots.teamShares.endOwnerAsk': CALLERS_12,
   'bots.teamShares.everyone': CALLERS_0,
   'bots.teamShares.levelsSeen': CALLERS_10,
   'bots.teamShares.remove': CALLERS_18,

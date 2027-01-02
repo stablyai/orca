@@ -356,6 +356,8 @@ import {
 } from './bots-share-params'
 import {
   BotTeamSharesAdd,
+  BotTeamSharesAskOwner,
+  BotTeamSharesEndOwnerAsk,
   BotTeamSharesEveryone,
   BotTeamSharesLevelsSeen,
   BotTeamSharesRemove,
@@ -1771,6 +1773,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.suggestions.start': BotSuggestionAct,
   'bots.takeOver': BotTakeOverParams,
   'bots.teamShares.add': BotTeamSharesAdd,
+  'bots.teamShares.askOwner': BotTeamSharesAskOwner,
+  'bots.teamShares.endOwnerAsk': BotTeamSharesEndOwnerAsk,
   'bots.teamShares.everyone': BotTeamSharesEveryone,
   'bots.teamShares.levelsSeen': BotTeamSharesLevelsSeen,
   'bots.teamShares.remove': BotTeamSharesRemove,

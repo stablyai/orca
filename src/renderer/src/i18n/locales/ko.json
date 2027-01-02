@@ -24823,6 +24823,7 @@
         "cannotReach": "{{computer}}에 연결할 수 없습니다. 채팅이 이미 그곳에 있을 수 있습니다.",
         "movingTo": "{{computer}}(으)로 이동하는 중…",
         "unpaired": "이 채팅은 더 이상 페어링되지 않은 {{computer}}에 있습니다.",
+        "wentWithBot": "이 채팅은 이제 {{computer}}에 있습니다.",
         "deleted": "이 채팅은 {{computer}}에서 삭제되었습니다."
       },
       "piGoal": {
@@ -36129,7 +36130,16 @@
       "workspaceFailed": "{{name}}님의 워크스페이스를 불러오지 못했습니다. 뒤로 돌아가서 다시 여세요.",
       "workspaceLoading": "{{name}}님의 워크스페이스를 불러오는 중…",
       "workspaceNoHome": "{{name}}님은 아직 홈 채팅이 없습니다. 이 사용자가 {{bot}}을(를) 열면 시작됩니다.",
-      "workspaceNoTabs": "{{name}}님에게 열린 탭이 없습니다."
+      "workspaceNoTabs": "{{name}}님에게 열린 탭이 없습니다.",
+      "askedOwner": "소유자로 초대됨",
+      "declinedOwner": "소유자 요청을 거절함",
+      "takeBack": "요청 취소",
+      "makeOwner": {
+        "menu": "소유자로 지정…",
+        "title": "{{name}}님을 {{bot}}의 소유자로 지정할까요?",
+        "body": "{{name}}님이 수락하면 {{bot}}이(가) 메모리와 모든 채팅과 함께 {{name}}님의 컴퓨터로 이동합니다. 이후에는 내 컴퓨터에 남지 않습니다.",
+        "confirm": "{{name}}님에게 요청"
+      }
     },
     "offline": "오프라인",
     "telegram": {
@@ -36859,6 +36869,20 @@
         "hostTools": "봇이 사용하는 {{computer}}의 도구는 그 컴퓨터에 그대로 남습니다.",
         "unchecked": "Orca가 모든 항목을 확인하지 못해 {{computer}}에 빠진 것이 있을 수 있습니다.",
         "comesAlongGoogle": "{{name}}의 채팅, 메모리, 자동화와 Google 로그인 정보 사본도 함께 옮겨집니다."
+      },
+      "beOwner": {
+        "line": "{{owner}}님이 이 봇의 소유자가 되어 달라고 요청했습니다.",
+        "title": "{{name}}의 소유자가 될까요?",
+        "comes": "{{name}}이(가) 채팅, 메모리, 자동화와 함께 이 컴퓨터로 이동합니다.",
+        "staysSignIns": "{{owner}}님의 로그인은 {{owner}}님에게 남습니다.",
+        "staysFile": "{{owner}}님의 로그인과 {{file}} 파일은 {{owner}}님에게 남습니다.",
+        "staysFiles": "{{owner}}님의 로그인과 파일 {{count}}개는 {{owner}}님에게 남습니다.",
+        "staysFiles_one": "{{owner}}님의 로그인과 파일 {{count}}개는 {{owner}}님에게 남습니다.",
+        "staysFiles_other": "{{owner}}님의 로그인과 파일 {{count}}개는 {{owner}}님에게 남습니다.",
+        "stays": "{{owner}}님에게 남는 항목: {{list}}.",
+        "accept": "수락",
+        "decline": "거절",
+        "takenBack": "{{owner}}님이 요청을 취소했습니다."
       }
     },
     "wish": {

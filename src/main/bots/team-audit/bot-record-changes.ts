@@ -75,6 +75,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   workChoiceDefaults: 'no',
   belongsTo: 'no',
   waitsForTool: 'no',
+  nextOwner: 'no',
   pastOwners: 'no',
   itemsSeen: 'no',
   itemsCleared: 'no',

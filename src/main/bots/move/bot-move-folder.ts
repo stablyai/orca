@@ -16,6 +16,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { lstat, open, readdir } from '../../filesystem/asar-transparent-fs'
 import { readFileHandleBytes } from '../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName, usesWindowsPaths } from '../../filesystem/windows-entry-name'
+import { comingOf, isNamedThatItStays } from './bot-home-for-new-owner'
 import { isOwnSkillsLink } from './bot-own-skills-link'
 import { NATIVE_CHAT_VISUAL_OPEN_FLAGS } from '../../native-chat/conversation-files/native-chat-visual-file-read'
 
@@ -67,9 +68,6 @@ const unreadable = unless(['ENOENT', 'ENOTDIR', 'EINVAL', 'EACCES', 'EPERM', 'EL
 
 /** Without these the bot would be another one. */
 const NEEDED = ['SOUL.md', 'MEMORY.md', 'bot.json']
-
-/** Orca writes these in the home, so nobody misses them where they don't come along. */
-const ORCAS_OWN = ['AGENTS.md', 'CLAUDE.md', 'import', 'webhook-calls']
 
 /** What can't come along, by its path in the home. */
 function leftOutOf() {
@@ -146,10 +144,12 @@ async function listHome(
     if (!names) {
       return leave(folder)
     }
-    for (const name of names) {
+    const coming = only && folder === '.' ? await comingOf(home, names, only) : null
+    for (const found of names) {
+      const name = coming?.get(found) ?? found
       const path = posix.join(folder, name)
-      if (only && folder === '.' && !only.includes(name)) {
-        if (!name.startsWith('.') && !ORCAS_OWN.includes(name)) {
+      if (coming && !coming.has(found)) {
+        if (isNamedThatItStays(name)) {
           leave(path)
         }
         // Skills can lie in an agent's own folder too, beside settings that stay.

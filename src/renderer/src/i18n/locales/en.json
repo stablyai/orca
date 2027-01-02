@@ -26206,6 +26206,7 @@
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
         "movingTo": "Moving to {{computer}}…",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "wentWithBot": "This chat is on {{computer}} now.",
         "deleted": "This chat was deleted on {{computer}}."
       },
       "loadingLatestMessages": "Loading latest messages…",
@@ -36005,7 +36006,16 @@
       "workspaceFailed": "Couldn’t load {{name}}’s workspace. Go back and open it again.",
       "workspaceLoading": "Loading {{name}}’s workspace…",
       "workspaceNoHome": "{{name}} has no Home Chat yet. It starts when they open {{bot}}.",
-      "workspaceNoTabs": "{{name}} has no open tabs."
+      "workspaceNoTabs": "{{name}} has no open tabs.",
+      "askedOwner": "Invited to be owner",
+      "declinedOwner": "Declined to be owner",
+      "takeBack": "Take back",
+      "makeOwner": {
+        "menu": "Make owner…",
+        "title": "Make {{name}} the owner of {{bot}}?",
+        "body": "Once {{name}} says yes, {{bot}} moves to {{name}}’s computer with its memory and all its chats. You won’t have it anymore.",
+        "confirm": "Ask {{name}}"
+      }
     },
     "offline": "Offline",
     "windowMenu": {
@@ -36830,6 +36840,20 @@
         "hostTools": "The tools that it uses from {{computer}} stay there.",
         "unchecked": "Orca couldn’t check everything, so something may be missing on {{computer}}.",
         "comesAlongGoogle": "{{name}}’s chats, memory, automations and a copy of its Google sign-in come along."
+      },
+      "beOwner": {
+        "line": "{{owner}} asks you to be the owner of this bot.",
+        "title": "Be the owner of {{name}}?",
+        "comes": "{{name}} moves to this computer with its chats, memory and automations.",
+        "staysSignIns": "{{owner}}’s sign-ins stay with {{owner}}.",
+        "staysFile": "{{owner}}’s sign-ins and {{file}} stay with {{owner}}.",
+        "staysFiles": "{{owner}}’s sign-ins and {{count}} files stay with {{owner}}.",
+        "staysFiles_one": "{{owner}}’s sign-ins and {{count}} files stay with {{owner}}.",
+        "staysFiles_other": "{{owner}}’s sign-ins and {{count}} files stay with {{owner}}.",
+        "stays": "Stays with {{owner}}: {{list}}.",
+        "accept": "Accept",
+        "decline": "Decline",
+        "takenBack": "{{owner}} took it back."
       }
     },
     "wish": {

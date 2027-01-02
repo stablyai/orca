@@ -4,6 +4,9 @@
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
 import type { BotMoveOffered } from '#shared/rpc-contract/bot-move-start'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { staysOf } from '../../../bots/move/bot-home-for-new-owner'
+import { HOME_FOR_NEW_OWNER } from '../../../bots/move/bot-new-owner'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import type { BotMoveStepReply } from '#shared/rpc-contract/bot-move-step'
 import type { RpcContext } from '../core'
 import { runStep } from './chat-move'
@@ -69,6 +72,14 @@ export async function stepOffered(
     return over
   }
   const { call } = params
+  const { ownerOffers, departures } = ctx.runtime.parts.bots.records
+  // Every try begins with a look. One that has locked the bot goes on to its end, whatever is switched off.
+  if (call.method === 'botMove.step' && call.params.action === 'look') {
+    const { canAnswer, isOn } = ownerOffers.standing(params.botId)
+    if (!canAnswer && !departures.moveOf(params.botId)) {
+      return isOn === null ? ({ reason: 'offline' } as const) : over
+    }
+  }
   switch (call.method) {
     case 'chatMove.step':
       return runStep(ctx, call.params, signal)
@@ -78,11 +89,15 @@ export async function stepOffered(
       return transferStep(ctx, call.params, signal)
     case 'botMove.step': {
       const reply = await moveStep(ctx, call.params, signal)
-      if (!('refused' in reply) || reply.refused !== 'not_offered') {
-        return reply
+      const { records } = ctx.runtime.parts.bots
+      if ('refused' in reply && reply.refused === 'not_offered') {
+        await records.ownerOffers.end(params.botId, params.offerId)
+        return over
       }
-      await ctx.runtime.parts.bots.records.ownerOffers.end(params.botId, params.offerId)
-      return over
+      const bot = 'sessionIds' in reply && records.list().find(({ id }) => id === params.botId)
+      // A home that can't be read is told by the copy of it.
+      const stays = bot && (await staysOf(botHomeFolder(bot), HOME_FOR_NEW_OWNER).catch(() => null))
+      return stays ? { ...reply, stays } : reply
     }
   }
 }

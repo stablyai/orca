@@ -70,6 +70,19 @@ export const BotShareViewerRoleFields = {
   ownerConnects: lazyZodSchema(() => z.literal(true).optional().catch(undefined)),
   /** Sent to a Member who had the bot before there were levels: whether they still have to hear of it. */
   levelsNews: lazyZodSchema(() => z.enum(['new', 'seen']).optional().catch(undefined)),
+  /** Its owner asks this viewer to be the owner. `installationId`: the computer the bot is on. */
+  ownerOffer: lazyZodSchema(() =>
+    z
+      .object({
+        id: z.string(),
+        orgId: z.string(),
+        orgName: z.string().optional(),
+        ownerId: z.string(),
+        installationId: z.string()
+      })
+      .optional()
+      .catch(undefined)
+  ),
   /** Who can change the bot, by name; sent to a Member. */
   admins: lazyZodSchema(() => z.array(z.string()).optional().catch(undefined)),
   /** Sent to an Admin, by share: the Members added by hand who can get the bot again through the team. */

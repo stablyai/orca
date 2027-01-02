@@ -26183,6 +26183,7 @@
         "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
         "movingTo": "正在移動到 {{computer}}…",
         "unpaired": "此聊天位於 {{computer}}，但它已不再配對。",
+        "wentWithBot": "此聊天現在位於 {{computer}}。",
         "deleted": "此聊天已在 {{computer}} 上刪除。"
       },
       "groupMember": {
@@ -36043,7 +36044,16 @@
       "workspaceFailed": "無法載入 {{name}} 的工作區。請返回並重新開啟。",
       "workspaceLoading": "正在載入 {{name}} 的工作區…",
       "workspaceNoHome": "{{name}} 還沒有主聊天。對方開啟 {{bot}} 後，主聊天就會開始。",
-      "workspaceNoTabs": "{{name}} 沒有已開啟的分頁。"
+      "workspaceNoTabs": "{{name}} 沒有已開啟的分頁。",
+      "askedOwner": "已邀請成為擁有者",
+      "declinedOwner": "已拒絕成為擁有者",
+      "takeBack": "撤回",
+      "makeOwner": {
+        "menu": "設為擁有者…",
+        "title": "要讓 {{name}} 成為 {{bot}} 的擁有者嗎？",
+        "body": "{{name}} 同意後，{{bot}} 會帶著記憶和所有聊天移動到 {{name}} 的電腦。你將不再擁有它。",
+        "confirm": "詢問 {{name}}"
+      }
     },
     "telegram": {
       "setup": {
@@ -36713,6 +36723,20 @@
         "hostTools": "{{computer}} 上這個 bot 使用的工具會留在那裡。",
         "unchecked": "Orca 無法檢查所有項目，因此 {{computer}} 上可能缺少某些項目。",
         "comesAlongGoogle": "{{name}} 的聊天、記憶、自動化，以及其 Google 登入資訊的副本會一併轉移。"
+      },
+      "beOwner": {
+        "line": "{{owner}} 邀請你成為這個機器人的擁有者。",
+        "title": "要成為 {{name}} 的擁有者嗎？",
+        "comes": "{{name}} 會帶著聊天、記憶和自動化移動到這台電腦。",
+        "staysSignIns": "{{owner}} 的登入資訊留在 {{owner}} 那裡。",
+        "staysFile": "{{owner}} 的登入資訊和 {{file}} 留在 {{owner}} 那裡。",
+        "staysFiles": "{{owner}} 的登入資訊和 {{count}} 個檔案留在 {{owner}} 那裡。",
+        "staysFiles_one": "{{owner}} 的登入資訊和 {{count}} 個檔案留在 {{owner}} 那裡。",
+        "staysFiles_other": "{{owner}} 的登入資訊和 {{count}} 個檔案留在 {{owner}} 那裡。",
+        "stays": "留在 {{owner}} 那裡：{{list}}。",
+        "accept": "接受",
+        "decline": "拒絕",
+        "takenBack": "{{owner}} 已撤回邀請。"
       }
     },
     "wish": {

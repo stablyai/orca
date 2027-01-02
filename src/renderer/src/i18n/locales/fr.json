@@ -25910,6 +25910,7 @@
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
         "movingTo": "Déplacement vers {{computer}}…",
         "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
+        "wentWithBot": "Ce chat est maintenant sur {{computer}}.",
         "deleted": "Ce chat a été supprimé sur {{computer}}."
       },
       "terminalInstall": {
@@ -36791,7 +36792,16 @@
       "workspaceFailed": "Impossible de charger l’espace de travail de {{name}}. Revenez en arrière et ouvrez-le à nouveau.",
       "workspaceLoading": "Chargement de l’espace de travail de {{name}}…",
       "workspaceNoHome": "{{name}} n’a pas encore de Home Chat. Il démarre quand cette personne ouvre {{bot}}.",
-      "workspaceNoTabs": "{{name}} n’a aucun onglet ouvert."
+      "workspaceNoTabs": "{{name}} n’a aucun onglet ouvert.",
+      "askedOwner": "Invitation à devenir propriétaire",
+      "declinedOwner": "A refusé de devenir propriétaire",
+      "takeBack": "Annuler la demande",
+      "makeOwner": {
+        "menu": "Nommer propriétaire…",
+        "title": "Confier {{bot}} à {{name}} ?",
+        "body": "Dès que {{name}} accepte, {{bot}} passe sur l’ordinateur de {{name}} avec sa mémoire et tous ses chats. Vous ne l’aurez plus.",
+        "confirm": "Demander à {{name}}"
+      }
     },
     "offline": "Hors ligne",
     "telegram": {
@@ -37534,6 +37544,21 @@
         "hostTools": "Les outils de {{computer}} que le bot utilise y restent.",
         "unchecked": "Orca n’a pas pu tout vérifier, il se peut donc qu’il manque quelque chose sur {{computer}}.",
         "comesAlongGoogle": "Les chats, la mémoire et les automatisations de {{name}}, ainsi qu’une copie de sa connexion Google, sont également transférés."
+      },
+      "beOwner": {
+        "line": "{{owner}} souhaite vous confier ce bot.",
+        "title": "Devenir propriétaire de {{name}} ?",
+        "comes": "{{name}} passe sur cet ordinateur avec ses chats, sa mémoire et ses automatisations.",
+        "staysSignIns": "Les connexions de {{owner}} restent chez {{owner}}.",
+        "staysFile": "Les connexions de {{owner}} et {{file}} restent chez {{owner}}.",
+        "staysFiles": "Les connexions de {{owner}} et {{count}} fichiers restent chez {{owner}}.",
+        "staysFiles_one": "Les connexions de {{owner}} et {{count}} fichier restent chez {{owner}}.",
+        "staysFiles_other": "Les connexions de {{owner}} et {{count}} fichiers restent chez {{owner}}.",
+        "staysFiles_many": "Les connexions de {{owner}} et {{count}} fichiers restent chez {{owner}}.",
+        "stays": "Reste chez {{owner}} : {{list}}.",
+        "accept": "Accepter",
+        "decline": "Refuser",
+        "takenBack": "{{owner}} a annulé la demande."
       }
     },
     "wish": {

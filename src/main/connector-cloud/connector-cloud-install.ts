@@ -4,6 +4,7 @@ import { toldTeamOf, withTeamOffers } from '../bots/team-share/team-offers'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
+  CONNECTOR_CLOUD_BOT_OFFERS_FEATURE,
   CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
   leaveThreadCloudFeature
 } from '#shared/connector-cloud-features'
@@ -200,13 +201,23 @@ export function createConnectorCloud({
   }
   const slackDrain = installRuntimeBotItemSlackDrain(runtime)
   const origin = resolveConnectorOrigin(process.env, environment.isPackaged())
+  const cloudOffersOwners = () =>
+    runtime.parts.bots
+      .getConnectorCloud()
+      ?.cloudFeatures()
+      ?.has(CONNECTOR_CLOUD_BOT_OFFERS_FEATURE) === true
+  /** As the lists of bots were last told. After a change of the account the cloud has yet to answer. */
+  let offersOwners = false
   return new ConnectorCloud({
     userDataPath,
     origin,
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
-    onStatusChanged: () => runtime.parts.bots.notifyConnectorStatusChanged(),
+    onStatusChanged: () => {
+      offersOwners &&= cloudOffersOwners()
+      runtime.parts.bots.notifyConnectorStatusChanged()
+    },
     onAccountChanged: () => runtime.parts.bots.records.oldOwners.settle(),
     onAccountSwitched: () => {
       cancelConnectorConnectsForAccountChange()
@@ -333,6 +344,10 @@ export function createConnectorCloud({
         migratePlaces()
         slackDrain.onHello()
         const features = runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+        if (cloudOffersOwners() !== offersOwners) {
+          offersOwners = cloudOffersOwners()
+          runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'] })
+        }
         if (features?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE)) {
           // Also where no bot answers on GitHub: the first chat's commits need the app's name.
           gitHubInstallations.appUser()

@@ -30,7 +30,7 @@ import {
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
 import { isSharedBotPlaceholder } from './shared-bot-placeholder'
-import { isOthersBot } from './bots/others-bot'
+import { saysWhyBotIsClosed } from './bots/closed-bot-notice'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -55,8 +55,8 @@ export async function openBotChat(bot: BotRef, rpc?: BotHomeOpenOptions['rpc']):
 }
 
 const activateBotHome = (bot: Bot): WorkspaceActivationOutcome =>
-  isOthersBot(bot)
-    ? { refused: { reason: 'workspace-missing', failureNotified: false } }
+  saysWhyBotIsClosed(bot)
+    ? { refused: { reason: 'waits-for-owner', failureNotified: true } }
     : activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
         executionHostId: bot.hostId,
         // Bots are not rows of the workspace list, so there is nothing there to reveal.
@@ -183,7 +183,8 @@ export async function openBotWorkspace(
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
-  if (isOthersBot(bot)) {
+  if (saysWhyBotIsClosed(bot)) {
+    options?.onQuietStop?.()
     return false
   }
   dialSharedBotHostNow(bot.hostId)

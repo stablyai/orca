@@ -94,12 +94,12 @@ function rig(shares: BotShare[] = [], bots = 1) {
       list: () => state.bots,
       update: async (id: string, edit: unknown) => {
         const saved = state.bots.find((bot) => bot.id === id)!
-        const updates = typeof edit === 'function' ? edit(saved) : edit
-        const next = { ...saved, ...updates }
+        const next = { ...saved, ...(typeof edit === 'function' ? edit(saved) : edit) }
         state.bots = state.bots.map((bot) => (bot === saved ? next : bot))
         return next
       },
-      shareRoles: roles
+      shareRoles: roles,
+      ownerOffers: { of: () => undefined }
     }
     const everyone = new BotTeamEveryone({
       records,
