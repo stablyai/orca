@@ -35,7 +35,10 @@ import {
   type AutomationDefinitionOperations
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
-import { putMovedAutomations as putMovedAutomationsOperation } from '../../scheduling-automations/automation-moved-with-bot'
+import {
+  automationClocks,
+  putMovedAutomations as putMovedAutomationsOperation
+} from '../../scheduling-automations/automation-moved-with-bot'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
@@ -88,9 +91,14 @@ export class AutomationPersistence {
     private readonly preferences: ProfilePreferences
   ) {}
 
-  /** Its bot is on its way to another computer: it stays due, here or there. */
+  /** Its bot is on its way to another computer or owner: it stays due, here or there. */
   leavesWithBot({ bot }: Pick<Automation, 'bot'>): boolean {
-    return bot !== undefined && departureOf(this.runtime.state, bot.botId) !== undefined
+    const { state } = this.runtime
+    return (
+      bot !== undefined &&
+      (departureOf(state, bot.botId) ?? Reflect.get(state, `botOldOwner:${bot.botId}`)) !==
+        undefined
+    )
   }
 
   listAutomations(): Automation[] {
@@ -192,6 +200,10 @@ export class AutomationPersistence {
 
   deleteAutomation(id: string, options?: { expectedOwner?: AutomationOwnerPrecondition }): void {
     deleteAutomationOperation(this.getAutomationDefinitionOperations(), id, options)
+  }
+
+  automationClocks(automations: readonly Automation[]): Record<string, number> {
+    return automationClocks(automations, this.getAutomationDefinitionOperations().storageAuthority)
   }
 
   putMovedAutomations(...args: ArgsAfterOperations<typeof putMovedAutomationsOperation>): void {

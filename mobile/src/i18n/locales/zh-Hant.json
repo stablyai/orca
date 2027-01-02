@@ -3622,7 +3622,8 @@
       "useAppHostList": "請在 Orca 應用程式的主機清單中移除此主機。"
     },
     "routeNotice": {
-      "worktreeMissing": "此主機上已找不到該工作區。"
+      "worktreeMissing": "此主機上已找不到該工作區。",
+      "botMoved": "這個 bot 現在位於另一台電腦上。"
     }
   },
   "hostScreen": {
@@ -3799,6 +3800,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveTimeoutKept": "封存指令碼執行逾時，Orca 無法確認指令碼是否已停止，因此保留了工作區。請檢查執行中的程序，然後再試一次。",
       "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
@@ -4507,6 +4509,7 @@
       "forkOriginalLatestOnlyNamed": "{{agent}} 只能從「{{detail}}」的最新回覆建立分支。請開啟該聊天，待最新回覆完成後再從中建立分支。",
       "accountSwitchInProgress": "{{agent}} 在此主機上的設定正在變更。請在完成後重試。",
       "agentCommandNotRunnable": "{{agent}} 在「設定 → 代理程式」中的命令必須以 Orca 能找到的程式開頭。不支援變數、管線和其他 shell 語法；變數請使用「環境」設定。請修改或重設。",
+      "agentCommandNotPlain": "{{agent}} 在「設定 → 代理程式」中的命令必須是單純的程式，不含管線或變數。變數請填在「環境」中。",
       "agentCommandFailed": "{{agent}} 在「設定 → 代理程式」中的命令未能啟動 {{agent}}：{{detail}}。請修改或重設。",
       "antigravityAccountTypeUnsupported": "Antigravity 不支援所選的帳戶類型。請更新 Antigravity，或在「設定」中變更帳戶類型。",
       "antigravityCloudProjectMissing": "Google Agent Platform 需要 Google Cloud 專案。請執行 `gcloud config set project <id>`，或在「設定」中輸入專案。",
@@ -4621,6 +4624,7 @@
       "providerRetrying": "{{agent}} 遇到暫時性問題，正在重試。",
       "providerRetryingQuoted": "{{agent}} 正在重試：{{detail}}。",
       "providerStartFailed": "{{agent}} 在完成啟動前已停止。",
+      "providerStoppedWhileStarting": "{{agent}} 在啟動時停止。",
       "savedConversationMissing": "{{agent}} 找不到此聊天已儲存的對話。",
       "claudeBackgroundSessionOwned": "Claude 已在背景工作階段中執行此對話；若要在這裡繼續，請使用 `claude agents` 找到並停止它，這會中斷它的工作。",
       "queueFull": "等待代理程式處理的訊息過多，因此此訊息未傳送。",
@@ -7809,7 +7813,6 @@
       "nameTaken": "已有其他 bot 使用該名稱。",
       "deleteFailed": "出了點問題。請重試。",
       "deleteTitle": "要刪除 {{name}} 嗎？",
-      "deleteDetail": "它的資料夾連同靈魂和記憶會保留在 {{path}}。",
       "deleteConfirm": "刪除 bot",
       "useWorkers": "使用工作者代理程式",
       "trackTasks": "追蹤任務與問題",
@@ -7864,7 +7867,6 @@
       "computerFoot": "它的連接器、工具和檔案位於 {{host}} 上。",
       "computerDetail": "執行此 bot 的聊天、工具和自動化",
       "copyFailed": "無法複製",
-      "deleteDetailNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。",
       "backToAgent": "返回代理程式和模型",
       "useChatDefaults": "使用聊天預設設定",
       "memoryFiles_one": "{{count}} 個檔案",
@@ -8605,16 +8607,21 @@
       },
       "tab": "項目",
       "field": {
-        "doneMeansLower": "完成的定義",
-        "description": "說明",
-        "title": "標題",
         "status": "狀態",
         "chat": "聊天",
         "doneMeans": "完成的定義",
         "snoozed": "已延後"
       },
       "activity": {
-        "changed": "變更了 {{field}}",
+        "edited": "編輯了這個項目",
+        "titleChanged": "變更了標題",
+        "renamed": "將標題改為 {{value}}",
+        "descriptionSet": "將說明設為 {{value}}",
+        "descriptionChanged": "變更了說明",
+        "descriptionRemoved": "移除了說明",
+        "doneMeansSet": "將完成的定義設為 {{value}}",
+        "doneMeansChanged": "變更了完成的定義",
+        "doneMeansRemoved": "移除了完成的定義",
         "closed": "將這個項目標為完成",
         "canceled": "取消了這個項目",
         "reopened": "重新開啟了這個項目",
@@ -9179,41 +9186,20 @@
       "generic": "出了點問題。請重試。"
     },
     "firstScreen": {
-      "settingUp": "正在設定 {{name}}",
-      "fewMoments": "這需要一點時間。",
-      "stepCreate": "建立 bot",
-      "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",
+      "starting": "正在啟動 {{agent}}…",
+      "importing": "正在準備匯入…",
       "failed": "無法完成設定",
       "tryAgain": "重試",
-      "reading": "正在瞭解你的環境…",
-      "read": "正在瞭解你的環境",
-      "namesMore": "{{names}} 及另外 {{count}} 個",
-      "projectsReading": "專案：正在檢視你在 Orca 中有什麼…",
-      "projectsDone": "已檢視你的專案",
-      "projectsNone": "Orca 中還沒有專案",
-      "projectsOne": "找到 1 個專案：{{names}}",
-      "projectsMany": "找到 {{count}} 個專案：{{names}}",
-      "githubReading": "GitHub：正在讀取你未關閉的 PR…",
-      "githubDone": "GitHub：已檢視你的工作",
-      "githubOne": "GitHub：你有 1 個未關閉的 PR",
-      "githubMany": "GitHub：你有 {{count}} 個未關閉的 PR",
-      "linearReading": "Linear：正在讀取你未關閉的議題…",
-      "linearDone": "Linear：已檢視你的議題",
-      "linearMore": "Linear：分配給你的未關閉議題有 {{count}}+ 個",
-      "linearOne": "Linear：分配給你的未關閉議題有 1 個",
-      "linearMany": "Linear：分配給你的未關閉議題有 {{count}} 個",
-      "workspacesReading": "工作區：正在檢視你的代理程式在做什麼…",
-      "workspacesDone": "已檢視你的工作區",
-      "workspacesNone": "沒有開啟代理程式的工作區",
-      "workspacesOne": "工作區：1 個開啟了代理程式",
-      "workspacesMany": "工作區：{{count}} 個開啟了代理程式",
-      "toolsReading": "你的工具：MCP 伺服器…",
-      "toolsDone": "已檢視你的 MCP 伺服器",
-      "toolsNone": "還沒有 MCP 伺服器",
-      "toolsOne": "1 個 MCP 伺服器：{{names}}",
-      "toolsMany": "{{count}} 個 MCP 伺服器：{{names}}",
-      "startAgent": "啟動 {{agent}}"
+      "namesMore": "{{names}} 及另外 {{count}} 個"
+    },
+    "move": {
+      "row": {
+        "moving": "正在移至 {{computer}}…"
+      },
+      "phone": {
+        "moving": "{{name}} 正在移至 {{computer}}。你稍後就能在那裡傳訊息給它。"
+      }
     },
     "accessRequest": {
       "review": "檢視"
@@ -10600,7 +10586,8 @@
       "changed": "情況有變，因此 {{name}} 尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
       "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
-      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。",
+      "botOnly": "這會永久刪除 {{name}}。它的聊天和檔案會保留。"
     },
     "people": {
       "title": "人員",
@@ -10611,6 +10598,10 @@
       "invited": "已邀請"
     },
     "member": {
+      "sharedBotsNotice": "共享機器人現在有權限設定了。現在你只能看到自己的聊天。機器人的擁有者可以給你更多權限。",
+      "otherChat": "你無法開啟此聊天",
+      "otherChatAsk": "身為成員，你只能看到自己與 {{bot}} 的聊天。如果需要此聊天中的內容，請詢問 {{owner}}。",
+      "itsOwner": "擁有者",
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。"
     }
