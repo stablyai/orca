@@ -7,6 +7,14 @@ import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
 
 const ignoreStreamError = (): void => {}
 
+/** A message refused before any of it was written, so the child never saw it. */
+export class ChildMessageNotSentError extends Error {
+  constructor() {
+    super('The server’s process has ended.')
+    this.name = 'ChildMessageNotSentError'
+  }
+}
+
 export class ChildStdioMcpTransport implements Transport {
   onclose?: () => void
   onerror?: (error: Error) => void
@@ -60,11 +68,14 @@ export class ChildStdioMcpTransport implements Transport {
   send(message: JSONRPCMessage): Promise<void> {
     return new Promise((resolve, reject) => {
       if (this.closed || !this.child.stdin.writable) {
-        reject(new Error('The server’s process has ended.'))
+        reject(new ChildMessageNotSentError())
         return
       }
       this.child.stdin.write(serializeMessage(message), (error) => {
         if (error) {
+          // Part of the message may have reached the child, which can then act on it without Orca
+          // knowing which request it answers, so a child that can't be written to is retired.
+          void this.close()
           reject(error)
         } else {
           resolve()
