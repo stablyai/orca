@@ -16,6 +16,8 @@ import {
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
+import { useMobileNativeChatSendAgain } from './composer/delivery/use-mobile-native-chat-send-again'
+import { useMobileNativeChatSettlingSend } from './composer/delivery/use-mobile-native-chat-settling-send'
 import { MobileNativeChatComposerNotices } from './status/MobileNativeChatComposerNotices'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -132,6 +134,7 @@ export function MobileNativeChatView({
   sendErrorMessage,
   onClearSendError,
   onDismissSendError,
+  failedSend,
   filePaths,
   onNeedFiles,
   fileReference,
@@ -213,26 +216,7 @@ export function MobileNativeChatView({
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
   const hasPrompt = promptShown || promptDeferred
   const member = isBotGroupMemberSession(sessionId)
-  const { onStructuredSendSettled } = tail
-  const sendStructured = useCallback<typeof onSend>(
-    async (text, intent) => {
-      let clientMessageId: string | undefined
-      try {
-        return await onSend(text, {
-          ...intent,
-          onCreated: (id) => {
-            clientMessageId = id
-            intent?.onCreated?.(id)
-          }
-        })
-      } finally {
-        if (clientMessageId) {
-          onStructuredSendSettled(clientMessageId)
-        }
-      }
-    },
-    [onSend, onStructuredSendSettled]
-  )
+  const sendStructured = useMobileNativeChatSettlingSend(onSend, tail.onStructuredSendSettled)
   const sendToHost = structuredActivityUi ? sendStructured : onSend
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
@@ -259,8 +243,15 @@ export function MobileNativeChatView({
   })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
+  const botPaused = useContext(MobileBotPausedContext)
+  const sendDisabled = botPaused || (!structuredActivityUi && hasPrompt)
+  const again = useMobileNativeChatSendAgain(handleSend, failedSend, {
+    key: draftKey,
+    followUp: sendFollowUp ?? null,
+    blocked: dictating || sendDisabled || sessionOptions?.controller.pendingId != null
+  })
   const questionAnswer = useMobileBotQuestionAnswering(
-    handleSend,
+    again.send,
     { scope: sendSurfaceId, agent, draftKey, inputRef, hasAttachments, dictating },
     !promptOwnsInput && !offlineQueue.composerHidden
   )
@@ -279,7 +270,6 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
-  const botPaused = useContext(MobileBotPausedContext)
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -383,20 +373,28 @@ export function MobileNativeChatView({
     <MobileNativeChatEmptyStateView copy={emptyState} onRetry={onRetryRead} />
   )
 
+  const stateCard = (
+    <MobileNativeChatComposerNotices
+      {...{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
+      {...{ startFailure: agentInstall ? null : startFailure, error: banner }}
+      onDismissError={onDismissSendError ?? onClearSendError}
+      sendAgain={again.sendAgain}
+      onCoverError={failedSend?.cover}
+    />
+  )
+
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
       <MobileNativeChatPromptStrip prompt={collapsed} />
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
-      <MobileNativeChatComposerNotices
-        lock={{ lockReason: offlineQueue.lockReason, waitingText: composerPlaceholder, hostOutage }}
-        startFailure={agentInstall ? null : startFailure}
-        sendError={{ message: banner, onDismiss: onDismissSendError }}
-        fontScale={fontScale}
-      />
       <MobileNativeChatQueueAbovePromptContext value={promptShown || workerApproval.card !== null}>
         {trayContent}
-        <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
+        <MobileNativeChatOfflineQueue
+          queue={offlineQueue}
+          {...{ agent, sessionId, told: hostOutage?.tellsSends === true }}
+        />
+        {stateCard}
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
       <MobileNativeChatPromptCard
@@ -420,13 +418,13 @@ export function MobileNativeChatView({
           {...{ draftKey, sendSurfaceId, readOnly: member }}
           {...{ onChangeText: onComposerTextChange, onSend: questionAnswer.send }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
+          sendRef={again.sendRef}
           {...{ steerHead: tray.steerHead, agent, sessionOptions, contextUsage }}
           {...{ onAttachImage, onPasteImages, attachments, onRemoveAttachment }}
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...{ ...offlineQueue.composerLock, ...Install.mobileInstallComposerLock(agentInstall) }}
-          sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
-          placeholder={questionAnswer.placeholder ?? composerPlaceholder}
+          {...{ sendDisabled, placeholder: questionAnswer.placeholder ?? composerPlaceholder }}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
@@ -499,7 +497,10 @@ export function MobileNativeChatView({
           isFollowing={tail.pageListProps.isFollowing}
         >
           {readFailedFinally && emptyStateView ? (
-            emptyStateView
+            <>
+              {emptyStateView}
+              {stateCard}
+            </>
           ) : (
             <>
               {body}

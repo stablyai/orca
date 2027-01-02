@@ -8,6 +8,7 @@ import type { PairedRuntimeConnection } from './paired-runtime-connection'
 import type { PairingRelay } from './mobile-relay-pairing-offer'
 import { runtimeRelayEndpoint } from './runtime-relay-endpoint'
 
+export const SHARED_HOST_PAIRING_REVISION = 0
 const SHARED_HOST_TOKEN_PREFIX = 'shared-host:'
 
 export type SharedHost = {
@@ -109,7 +110,7 @@ export function sharedHostEnvironment(environmentId: string): KnownRuntimeEnviro
   return {
     id: environmentId,
     name: host.name,
-    createdAt: 0,
+    createdAt: SHARED_HOST_PAIRING_REVISION,
     updatedAt: 0,
     pairedDeviceId: host.offer.deviceId,
     lastUsedAt: null,

@@ -1,8 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react'
 import type { Worktree } from '#shared/worktree/types'
+import { setsEqual } from '#shared/collections/sets-equal'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
-  areSelectionsEqual,
   getSelectionIntent,
   pruneSelection,
   updateAreaSelection,
@@ -55,7 +55,7 @@ export function useWorkspaceKanbanSelection(
   } else if (selectedWorktreeIds.size > 0 || selectionAnchorId !== null) {
     const pruned = pruneSelection(selectedWorktreeIds, selectionAnchorId, boardWorktreeIds)
     // Prune missing IDs before children render a filtered or reordered board.
-    if (!areSelectionsEqual(selectedWorktreeIds, pruned.selectedIds)) {
+    if (!setsEqual(selectedWorktreeIds, pruned.selectedIds)) {
       setSelectedWorktreeIds(pruned.selectedIds)
     }
     if (selectionAnchorId !== pruned.anchorId) {
@@ -115,7 +115,7 @@ export function useWorkspaceKanbanSelection(
         additive
       })
       setSelectedWorktreeIds((previous) =>
-        areSelectionsEqual(previous, result.selectedIds) ? previous : result.selectedIds
+        setsEqual(previous, result.selectedIds) ? previous : result.selectedIds
       )
       setSelectionAnchorId((previous) =>
         previous === result.anchorId ? previous : result.anchorId

@@ -23,6 +23,7 @@ import {
 import { botItemActivityAt, isBotItemSnoozed } from '#shared/bots/items/bot-items'
 import type { Bot } from '#shared/bot-types'
 import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
+import { beginItemChatFollow } from '../items/opening/bot-item-beside-chat-open'
 import { openBotItem } from '../items/opening/bot-item-open'
 import { openReviewedBotChat } from '../chats/bot-session-open'
 import { botWorkerRowOpener } from '../work/bot-worker-open'
@@ -54,16 +55,21 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
 }
 
 async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
-  return deliver(bot, uid ? { kind: 'item', uid } : { kind: 'needsYou' }, signal, async () => {
+  const target = uid
+    ? ({ kind: 'item', uid, followChat: true } as const)
+    : ({ kind: 'needsYou' } as const)
+  return deliver(bot, target, signal, async () => {
+    const follow = uid ? beginItemChatFollow(bot, uid, true) : undefined
     if (
       isSharedBotPlaceholder(bot) ||
       !(await openBotWorkspace(bot, { current: () => !signal.aborted })) ||
       signal.aborted
     ) {
+      follow?.cancel()
       return false
     }
     if (uid) {
-      openBotItem(bot, uid)
+      openBotItem(bot, uid, undefined, follow)
     } else {
       revealBotHome(bot)
     }

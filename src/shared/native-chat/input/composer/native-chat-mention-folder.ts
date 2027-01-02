@@ -3,7 +3,7 @@ import { formatNativeChatFileReference } from './agent-image-paste'
 
 /** A picked workspace-relative path as the agent reads it from its own folder, when the chat runs
  *  in a workspace sub-folder (`folder`, workspace-relative, `/`-separated). */
-export function mentionPathFromChatFolder(path: string, folder: string): string {
+function mentionPathFromChatFolder(path: string, folder: string): string {
   const from = folder.split('/')
   const to = path.split('/')
   let shared = 0

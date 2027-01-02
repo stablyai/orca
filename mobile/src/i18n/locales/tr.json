@@ -1326,7 +1326,6 @@
         "notConnected": "Bağlı değildi",
         "declined": "Reddedildi",
         "waitingOn": "{{computer}} üzerinde onay bekleniyor",
-        "couldNotReach": "{{name}} ile iletişim kurulamadı",
         "waiting": "Yanıt bekleniyor"
       },
       "offer": {
@@ -1895,6 +1894,11 @@
       "download": "Bir defaya mahsus {{size}} MB indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadNoSize": "Bir defaya mahsus indirilir. Bu sohbeti çalıştıran bilgisayardaki {{agent}} sohbetleri tarafından ortak kullanılır.",
       "downloadShort": "{{size}} MB indirme"
+    },
+    "stateCard": {
+      "unpaired": "{{host}} artık bu telefonu kabul etmiyor.",
+      "savedAt": "Sohbet {{time}} itibarıyla",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -2154,6 +2158,7 @@
       "unlockHint": "Telefonunuzun kilidini açın, ardından yeniden denemek için dokunun",
       "worktreeAccessibilitySummary": "{{summary}}, {{activeCount}} etkin",
       "offlineSameWifiOnly": "Çevrimdışı · yalnızca aynı Wi-Fi",
+      "tapToConnect": "Bağlan",
       "tapToPairAgain": "Yeniden eşleştirmek için dokunun",
       "serverTooLarge": "{{name}}: listelenemeyecek kadar çok çalışma alanı"
     },
@@ -2447,6 +2452,7 @@
       },
       "botRequest": {
         "asked": "Soru yöneltilen:",
+        "answered": "yanıtladı",
         "handedTo": "Devredilen:"
       },
       "clientAsk": {
@@ -4615,10 +4621,11 @@
       "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
       "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
       "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+      "startModelProviderMissing": "{{agent}} bu sohbetin model sağlayıcısını bulamıyor. Onu config.toml dosyasına geri ekleyin veya yeni bir sohbet başlatın.",
       "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
       "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
       "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex CLI oturumunun klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
-      "conversationOpenElsewhere": "Bu konuşma başka bir Codex penceresinde, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
+      "conversationOpenElsewhere": "Bu sohbet başka bir uygulamada, terminalde veya sohbette açık. Orada kapatıp yeniden deneyin.",
       "permissionCheckUnavailable": "{{agent}} araç izinlerini kontrol edemedi. Bazı işlemler çalıştırılmadı. Bu sohbette devam edebilirsiniz.",
       "antigravityAuthUnreachable": "Antigravity, oturumunuzu doğrulamak için Google'a ulaşamadı."
     },
@@ -4654,7 +4661,8 @@
       "quickCommands": "Hızlı komutlar",
       "items": "Öğeler",
       "itemsNeedYou": "Öğeler, {{count}} tanesi sizi bekliyor",
-      "tabsAndFiles": "Sekmeler ve dosyalar"
+      "tabsAndFiles": "Sekmeler ve dosyalar",
+      "notPaired": "Eşleştirilmedi"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Ajan Geçmişi",
@@ -7565,6 +7573,7 @@
     },
     "list": {
       "updateOrcaOn": "{{host}} üzerindeki Orca'yı güncelle",
+      "openInFeed": "Bağlanmak için Akış'ta {{host}} adlı bilgisayarı açın.",
       "cantReach": "{{host}} yanıt vermiyor. Yeniden bağlandığında botları görünür.",
       "waitingFor": "{{host}} bekleniyor…",
       "notConnected": "{{host}} bağlı değil. Bilgisayarınızda kontrol edin.",
@@ -8146,7 +8155,9 @@
         "app": "orca-bots olarak çalışır. Sizin adınıza çalışması için gh auth login komutunu çalıştırın ({{host}}).",
         "appNoGh": "orca-bots olarak çalışır. Pull request açmak için gh gerekir ({{host}}).",
         "connected": "@{{name}} olarak çalışır.",
-        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz."
+        "stopped": "@{{name}} oturumu artık çalışmıyor. Yeniden bağlanana kadar {{bot}} GitHub'da çalışmaz.",
+        "appTeam": "orca-bots olarak çalışır.",
+        "none": "{{bot}} henüz GitHub’da çalışamıyor ({{host}})."
       },
       "connectAccount": {
         "title": "GitHub hesabı bağlayın",
@@ -8155,6 +8166,7 @@
         "expired": "Kodun süresi doldu.",
         "denied": "Oturum açma GitHub’da iptal edildi.",
         "failed": "GitHub’a ulaşılamadı.",
+        "notSaved": "Orca hesabı kaydedemedi.",
         "newCode": "Yeni kod alın",
         "useTitle": "@{{login}} olarak oturum açıldı",
         "useNote": "Bu hesap {{bot}} için kullanılsın mı?",
@@ -8185,6 +8197,7 @@
       "turnOnShort": "Aç"
     },
     "google": {
+      "cleanupUnconfirmed": "Bot silindi. Bazı Google kurulum bilgileri hâlâ ana bilgisayarda kayıtlı olabilir.",
       "isOn": "{{name}} için Google erişimi açık",
       "continuesInChat": "Google kurulumu {{name}} ile sohbette devam ediyor.",
       "file": {

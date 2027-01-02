@@ -13,7 +13,7 @@ import { wslHostsAvailable } from './use-wsl-hosts-enabled'
 import { routeSidebarProjectDrop } from '@/lib/files/drop/sidebar-project-drop'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
-export type WslHostOfferGate = {
+type WslHostOfferGate = {
   /** WSL hosts can take new work here: Windows (or its e2e fake), gate open, server files shipped. */
   gateOpen: boolean
   /** The WSL hosts switch is on. */
@@ -25,7 +25,7 @@ export type WslHostOfferGate = {
  * The distro a `\\wsl.localhost\<distro>\…` or `\\wsl$\<distro>\…` path names; never asks WSL.
  * Null for a Windows drive seen through the share (`…\mnt\c\…`): a WSL host refuses those.
  */
-export function wslHostOfferDistro(path: string): string | null {
+function wslHostOfferDistro(path: string): string | null {
   return wslHostMovableDistroOfPath(path)
 }
 

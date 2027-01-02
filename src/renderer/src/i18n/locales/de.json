@@ -152,6 +152,7 @@
     },
     "loadingActivity": "Aktivität wird geladen…",
     "loadingBots": "Bots werden geladen…",
+    "loadingThreads": "Threads werden geladen…",
     "startupWorktreeRefresh": {
       "loading": "Arbeitsbereiche werden geladen…"
     },
@@ -475,8 +476,7 @@
         "backTitle": "Jederzeit zurückwechseln",
         "settingPath": "Einstellungen › Experimentell › Einheitliche Seitenleiste",
         "close": "Schließen",
-        "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut.",
-        "laterTitle": "Threads-Ansicht jederzeit testen"
+        "failed": "Die neue Seitenleiste konnte nicht gespeichert werden. Versuche es erneut."
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -1520,6 +1520,7 @@
         "editTooltip": "Bearbeiten",
         "removeAria": "{{name}} entfernen",
         "removeTooltip": "Entfernen",
+        "removeDescription": "Orca löscht den Befehl, die Umgebungsvariablen und weitere Einstellungen dieses Agenten auf {{host}}. Dies kann nicht rückgängig gemacht werden.",
         "probeFailed": "Der ACP-Agent konnte nicht erreicht werden.",
         "probeTitle": "Verbindungsprüfung",
         "probing": "Wird getestet…",
@@ -1568,9 +1569,9 @@
         "hostTarget": "Host",
         "launchCommand": "Befehl",
         "checksumLabel": "SHA-256",
-        "checksumSidecar": "Aus .sha256-Begleitdatei verifiziert",
+        "checksumSidecar": "Anhand der .sha256-Datei oder des GitHub-Release verifiziert",
         "pinnedPackage": "Paket",
-        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Begleitdatei und bricht ab, wenn keine veröffentlicht ist.",
+        "checksumSidecarNotice": "Dieser Herausgeber nennt keine integrierte SHA-256-Prüfsumme in der Registry. Orca sucht vor dem Hinzufügen nach einer .sha256-Datei oder der Prüfsumme des GitHub-Release und bricht ab, wenn keine von beiden veröffentlicht ist.",
         "managedPackageTrustNotice": "Installiert ein isoliertes verwaltetes {{runner}}-Paket auf {{host}}, fixiert auf v{{version}}. Füge nur Pakete von Herausgebern hinzu, denen du vertraust.",
         "envHint": "Optionale KEY=value-Paare, die beim Start übergeben werden. Leer lassen, wenn der Agent seine eigene Anmeldung verwendet.",
         "adding": "Wird hinzugefügt…",
@@ -4120,6 +4121,9 @@
     "waitForSettings": "Weiter auf Einstellungen warten",
     "waitAgain": "Weiter warten",
     "taskSearchLoading": "Aufgaben werden gesucht…",
+    "taskAndChatSearchLoading": "Aufgaben und Chats werden durchsucht…",
+    "chatSearchLoading": "Chats werden durchsucht…",
+    "messageSearchSlow": "Nachrichten werden durchsucht…",
     "taskSearchFailed": "Einige Aufgabenquellen konnten nicht durchsucht werden",
     "taskSearchRetry": "Erneut versuchen",
     "noMatches": "Keine Treffer",
@@ -6646,7 +6650,6 @@
         "48565a32bc": "Erneut herunterladen",
         "933c6fdf5b": "Aktivieren & neu starten",
         "1339b82cee": "HTTP/2-Download blockiert",
-        "7274ef6e59": "Tipp ausblenden",
         "a726967bd3": "Ausblenden",
         "e944c2de43": "Überprüfung der Aktualisierung blockiert",
         "5b309b19f3": "Aktualisierung wurde nicht installiert",
@@ -16348,6 +16351,9 @@
           "updating": "Orca auf {{host}} wird aktualisiert…",
           "starting": "Orca auf {{host}} wird gestartet…",
           "notServing": "Orca konnte nicht bestätigen, dass sein Server auf {{host}} antwortet.",
+          "programMissing": "Der Orca-Server läuft auf {{host}} nicht, weil seine Dateien dort fehlen oder nicht lesbar sind. Stelle die Verbindung her, um sie erneut zu installieren.",
+          "hostDiskFull": "Der Orca-Server läuft auf {{host}} nicht, weil der Datenträger dort voll ist. Gib dort Speicherplatz frei und stelle die Verbindung dann erneut her.",
+          "hostNoWrite": "Der Orca-Server läuft auf {{host}} nicht, weil Orca dort nicht in seinen Ordner schreiben kann. Gib deinem Konto Schreibzugriff darauf. Wenn der Server nicht von selbst startet, stelle die Verbindung erneut her.",
           "hostNewer": "Führt eine neuere Version des Orca-Servers als diese App aus; diese Version wird beibehalten.",
           "failureDetails": "Details",
           "cause": {
@@ -16886,6 +16892,8 @@
         "PluginContributionActionPanel": {
           "open": "Panel öffnen",
           "openName": "Panel öffnen: {{value0}}",
+          "openPage": "Seite öffnen",
+          "openPageName": "Seite öffnen: {{value0}}",
           "needsWorkspace": "Benötigt einen geöffneten Arbeitsbereich"
         },
         "PluginContributionActionSyntax": {
@@ -16935,7 +16943,7 @@
           "typeIconTheme": "Dateisymbol-Design",
           "typeSyntax": "Syntaxhervorhebung",
           "typeInstructions": "Agent-Anweisungen",
-          "typePanel": "Seitenleisten-Panel",
+          "typePanel": "Panel",
           "typeWorker": "Hintergrundcode",
           "adds": "Ergänzungen für Orca",
           "replaces": "Ersetzt dein Tastenkürzel für {{value0}}",
@@ -16947,6 +16955,7 @@
           "retry": "Erneut versuchen",
           "customEditor": "Editor",
           "panel": "Seitenleisten-Panel",
+          "page": "Ganze Seite",
           "recipe": "Maschinenrezept",
           "logs": "Protokolle",
           "copyLogs": "Kopieren",
@@ -23086,6 +23095,7 @@
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
         "editorZoom": "Editorzoom",
+        "chatZoom": "Chatzoom",
         "terminalZoom": "Terminalzoom"
       },
       "issueCopy": {
@@ -23766,11 +23776,12 @@
         "startNoAnswerStep": "Prüfe, ob er überlastet ist, und sende deine Nachricht dann erneut.",
         "startNoAnswerHint": "Unter Linux antwortet möglicherweise sein Benutzerdienst (systemd) nicht.",
         "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
+        "startModelProviderMissing": "{{agent}} kann den Modell-Provider dieses Chats nicht finden. Füge ihn wieder zu config.toml hinzu oder starte einen neuen Chat.",
         "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
         "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
         "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
         "autoPermissionUnavailable": "{{agent}} bietet „Genehmigen lassen“ auf diesem Computer oder in diesem Konto nicht an. Wähle eine andere Berechtigung und sende deine Nachricht dann erneut.",
-        "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
+        "conversationOpenElsewhere": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort und versuche es erneut.",
         "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
         "sessionSignInChanged": "Die Anmeldeeinstellung hat sich geändert. Deshalb wird dieser Chat in einer neuen Antigravity-Unterhaltung fortgesetzt.",
         "sessionModels": "Die verfügbaren Antigravity-Modelle passten nicht zur bisherigen Unterhaltung. Deshalb wird dieser Chat in einer neuen Unterhaltung fortgesetzt.",
@@ -25199,7 +25210,7 @@
       "fork": {
         "action": "Ab dieser Antwort abzweigen",
         "lockedAction": "Chat abzweigen",
-        "lockedHint": "Oder zweige den Chat ab der letzten Antwort ab und sende deine Nachricht im neuen Chat.",
+        "lockedHint": "Dieser Chat ist in einer anderen App, einem Terminal oder einem anderen Chat geöffnet. Schließe ihn dort oder zweige ihn ab.",
         "pending": "Chat wird abgezweigt…",
         "checking": "Es wird geprüft, ob dieser Chat abgezweigt werden kann…",
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
@@ -25644,7 +25655,7 @@
         "notConnected": "Nicht verbunden",
         "pairedComputer": "Gekoppelter Computer",
         "waitingForYou": "Wartet auf dich",
-        "waitingOn": "Wartet auf Genehmigung ({{computer}})"
+        "waitingForApproval": "Wartet auf Genehmigung"
       },
       "dock": {
         "label": "Nachrichtenfeld und Abfragen"
@@ -25869,6 +25880,7 @@
       "botRequest": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
+        "answered": "hat geantwortet",
         "handedTo": "Übergeben an",
         "paused": "{{bot}} ist pausiert.",
         "botsOff": "Bots sind ausgeschaltet.",
@@ -27970,6 +27982,7 @@
       "cta": "Sitzungssuche aktivieren"
     },
     "eyebrowNew": "Neu",
+    "showMe": "Ansehen",
     "eyebrowTip": "Tipp",
     "orcaCli": {
       "title": "Agenten Orca mit der Orca CLI steuern lassen",
@@ -28482,6 +28495,10 @@
     "stalledDetail": "Orca hat das Fenster nach einem Absturz neu geladen, aber der Ladevorgang wurde nie abgeschlossen.",
     "crashLoopDetail": "Orca hat {{recoveryCount}} Mal in Folge erfolglos versucht, die App wiederherzustellen.",
     "driverFallback": "Wenn das nicht hilft, liegt die Ursache meist beim Grafiktreiber.",
+    "childrenEndedDetail": "Möglicherweise beendet eine Sicherheitssoftware oder die App, mit der Orca geöffnet wurde, die Prozesse von Orca.",
+    "childrenEndedRestart": "Starte Orca neu. Wenn das nicht hilft, beende Orca und öffne es über das Startmenü. Beim Neustart werden alle Orca-Fenster geschlossen.",
+    "childrenEndedRestartFailed": "Orca konnte nicht neu gestartet werden. Beende Orca und öffne es dann über das Startmenü.",
+    "childrenEndedReopen": "Beende Orca und öffne es dann über das Startmenü.",
     "genericDetail": "Die Ursache ist häufig ein Problem mit dem Grafiktreiber oder der Installation. Neu laden, um es erneut zu versuchen, oder Orca beenden und neu starten.",
     "title": "Orca kann weiterhin nicht geladen werden",
     "stalledMessage": "Das App-Fenster reagierte beim Neuladen nach einem Absturz nicht mehr.",
@@ -29407,8 +29424,19 @@
       "switch": "Wechseln",
       "usageOnly": "Nur Nutzung",
       "openBrowser": "Browser öffnen",
-      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst.",
-      "googleCode": "Code von Google eingeben"
+      "approveAccess": "Orca fügt das Konto hinzu, sobald du den Zugriff erlaubst."
+    },
+    "googleSignIn": {
+      "title": "Bei Antigravity anmelden",
+      "openDetail": "Melde dich mit Google an und füge dann den Code ein, den Google dir gibt.",
+      "continue": "Mit Google fortfahren",
+      "opening": "Google wird geöffnet…",
+      "pasteTitle": "Code einfügen",
+      "pasteDetail": "Google zeigt ihn an, sobald du angemeldet bist.",
+      "verifyDetail": "Antigravity prüft deinen Code.",
+      "openAgain": "Google erneut öffnen",
+      "failedTitle": "Anmeldung nicht abgeschlossen",
+      "retry": "Erneut versuchen"
     },
     "mistralVibe": {
       "title": "Mistral Vibe",
@@ -32483,7 +32511,10 @@
         "connected": "Arbeitet als @{{name}}.",
         "stoppedStatus": "Anmeldung funktioniert nicht mehr",
         "stopped": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist.",
-        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>"
+        "stoppedConnect": "Die Anmeldung von @{{name}} funktioniert nicht mehr. {{bot}} arbeitet nicht in GitHub, bis sie wieder verbunden ist. <action>Erneut verbinden</action>",
+        "appTeam": "Arbeitet als orca-bots.",
+        "appConnect": "Arbeitet als orca-bots. <action>Konto verbinden</action>",
+        "none": "{{bot}} kann auf {{host}} noch nicht auf GitHub arbeiten."
       },
       "connectAccount": {
         "title": "GitHub-Konto verbinden",
@@ -32492,6 +32523,7 @@
         "expired": "Der Code ist abgelaufen.",
         "denied": "Die Anmeldung wurde auf GitHub abgebrochen.",
         "failed": "GitHub war nicht erreichbar.",
+        "notSaved": "Orca konnte das Konto nicht speichern.",
         "open": "GitHub öffnen",
         "newCode": "Neuen Code anfordern",
         "copyCode": "Code kopieren",
@@ -35271,6 +35303,8 @@
       "openFileFailed": "Der Ordner von {{name}} konnte nicht geöffnet werden.",
       "accountChecking": "Wird geprüft…",
       "noHome": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden. Sie bleiben in seinem Ordner unter {{path}}.",
+      "noHomeShared": "Seele und Gedächtnis von {{name}} können hier nicht geöffnet werden.",
+      "notYours": "Du kannst die Einstellungen von {{name}} nicht ändern.",
       "unreadOffline": "{{file}} lässt sich öffnen, sobald {{host}} wieder erreichbar ist.",
       "itemsStale": {
         "days": "{{days}} Tage",
@@ -35436,6 +35470,7 @@
       }
     },
     "google": {
+      "cleanupUnconfirmed": "Bot gelöscht. Einige Angaben zur Google-Einrichtung sind möglicherweise noch auf dem Host gespeichert.",
       "turnOn": {
         "title": "Google für {{name}} aktivieren?",
         "confirm": "Aktivieren"
@@ -36612,6 +36647,14 @@
       "wordsGo": "„{{words}}“ von {{name}} entfällt.",
       "today": "Heutige Zeile",
       "declines": "Der Wunsch von {{name}} wird abgelehnt."
+    },
+    "chatShare": {
+      "sharedWithEveryone": "Mit allen geteilt, die {{name}} haben",
+      "everyone": "Alle, die {{name}} haben",
+      "note": "Sie können alles lesen und mitschreiben.",
+      "share": "Chat teilen",
+      "failed": "Die Freigabe dieses Chats konnte nicht geändert werden",
+      "ended": "„{{title}}“ wird nicht mehr mit dir geteilt."
     }
   },
   "plugins": {
@@ -37223,6 +37266,12 @@
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
       "home": "Der Home-Chat eines verwalteten Agenten kann nicht gelöscht werden"
     }
+  },
+  "pluginPages": {
+    "toolbar": "Plugin-Seiten",
+    "more": "Weitere Plugin-Seiten",
+    "moveOutOfMore": "Aus „Weitere“ herausnehmen",
+    "description": "Seite des Plugins {{name}}"
   },
   "activityBar": {
     "moveUp": "Nach oben verschieben",
@@ -38208,6 +38257,13 @@
     "queued": "In der Warteschlange",
     "readyForReview": "Für das Review freigeben",
     "resolveComments": "Kommentare auflösen",
-    "resolveConflicts": "Konflikte lösen"
+    "resolveConflicts": "Konflikte lösen",
+    "copyLink": "Link kopieren",
+    "copyLinkFailed": "Link konnte nicht kopiert werden",
+    "editTitle": "Titel bearbeiten",
+    "linkCopied": "Link kopiert",
+    "notLinked": "Dieser {{review}} ist nicht mit diesem Arbeitsbereich verknüpft.",
+    "openedAt": "Geöffnet: {{date}}",
+    "refreshing": "Wird aktualisiert…"
   }
 }

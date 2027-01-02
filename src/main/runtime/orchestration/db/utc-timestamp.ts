@@ -9,6 +9,17 @@ export function exposeUtcTimestamp(timestamp: string | null): string | null {
   return `${timestamp.replace(' ', 'T')}Z`
 }
 
+export function epoch(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value
+  }
+  if (typeof value !== 'string') {
+    return null
+  }
+  const ms = Date.parse(exposeUtcTimestamp(value) ?? '')
+  return Number.isFinite(ms) ? ms : null
+}
+
 /** SQLite's datetime('now') spelling, so stored deadlines compare against its timestamps. */
 export function toSqliteUtcTimestamp(ms: number): string {
   return new Date(ms).toISOString().slice(0, 19).replace('T', ' ')

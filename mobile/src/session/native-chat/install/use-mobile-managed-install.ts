@@ -47,7 +47,7 @@ type ManagedInstallFeed = {
 // One per connection and agent; subscribed on the host only while at least one view listens.
 const feeds = new WeakMap<RpcClient, Map<string, ManagedInstallFeed>>()
 
-export function mobileManagedInstallFeed(client: RpcClient, agent: string): ManagedInstallFeed {
+function mobileManagedInstallFeed(client: RpcClient, agent: string): ManagedInstallFeed {
   const ofClient = feeds.get(client) ?? new Map<string, ManagedInstallFeed>()
   feeds.set(client, ofClient)
   const existing = ofClient.get(agent)

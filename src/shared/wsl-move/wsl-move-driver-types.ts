@@ -241,6 +241,8 @@ export type WslMoveResult =
       detail: string
       /** The failure's own code, or its error class. */
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
       connectWait?: WslMoveConnectWait
@@ -251,6 +253,8 @@ export type WslMoveResult =
       migrationId: string
       detail: string
       errorCode?: string
+      /** The code the host sent with its error, for telemetry. */
+      hostErrorCode?: string
       /** Why the host dropped the call that failed, for telemetry. */
       hostDrop?: WslMoveHostDrop
       connectWait?: WslMoveConnectWait

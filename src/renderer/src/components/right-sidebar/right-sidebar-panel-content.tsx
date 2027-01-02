@@ -73,6 +73,7 @@ function ExplorerPanel({
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  hidden: boolean
   tabTitle: string | undefined
   rightSidebarOpen: boolean
   focusVaultSearch: boolean
@@ -81,6 +82,7 @@ type RightSidebarPanelContentProps = {
 
 export function RightSidebarPanelContent({
   effectiveTab,
+  hidden,
   tabTitle,
   rightSidebarOpen,
   focusVaultSearch,
@@ -95,9 +97,9 @@ export function RightSidebarPanelContent({
   }
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+      className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-hidden'}
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
-      data-right-sidebar-panel=""
+      data-right-sidebar-panel={hidden ? undefined : ''}
     >
       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
       {effectiveTab === 'source-control' &&
