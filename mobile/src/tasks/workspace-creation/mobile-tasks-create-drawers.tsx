@@ -50,9 +50,11 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
     createSource,
     createSources,
     createTargetOptions,
+    createTeamId,
     creatingTask,
     githubRepoSources,
     keepCreateRepoId,
+    keepCreateTeamId,
     loadTasks,
     retryCreateDraftLoad,
     selectedCreateGitHubSources,
@@ -102,10 +104,14 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
       t,
       preference === 'origin' ? gitHubOriginSource(sources) : sources?.upstreamCandidate
     )
+  const keepTarget = () => {
+    keepCreateRepoId(createRepoId)
+    keepCreateTeamId(createTeamId)
+  }
   const type = (set: typeof setCreateTitle, text: string) => {
     set(text, createSource)
     setCreateSource(createSource)
-    keepCreateRepoId(createRepoId)
+    keepTarget()
   }
   const close = () => {
     setShowCreateTargetPicker(false)
@@ -139,8 +145,8 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
             onPress: () => {
-              // Creating it clears the kept text, and the next issue starts with the same repository.
-              keepCreateRepoId(createRepoId)
+              // Creating it clears the kept text, and the next issue starts with the same repository or team.
+              keepTarget()
               void createTask()
             },
             disabled:
@@ -281,9 +287,9 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
     createTargetOptions,
     createTeamsRead,
     keepCreateRepoId,
+    keepCreateTeamId,
     retryCreateTeams,
     selectedCreateTarget,
-    setCreateTeamId,
     setShowCreateTargetPicker,
     showCreateTargetPicker,
     showCreateTask,
@@ -316,7 +322,7 @@ export function renderMobileTasksCreateTargetPicker(model: ConnectionPresentatio
         if (createSource === 'github' || createSource === 'gitlab') {
           keepCreateRepoId(value)
         } else {
-          setCreateTeamId(value)
+          keepCreateTeamId(value)
         }
       }}
       onClose={() => setShowCreateTargetPicker(false)}

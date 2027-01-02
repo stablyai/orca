@@ -10,7 +10,11 @@ import {
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { draftTextHash } from '../../drafts/durable-draft-rows'
-import { keepSentTaskCreate, loadSentTaskCreate } from '../item-detail/task-draft-rows'
+import {
+  dropSentTaskCreate,
+  keepSentTaskCreate,
+  loadSentTaskCreate
+} from '../item-detail/task-draft-rows'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
@@ -51,7 +55,7 @@ async function sendTaskCreate(
         return send(host, id)
       })
     ).reply
-  await keepSentTaskCreate(hostId, null)
+  await dropSentTaskCreate(hostId, content)
   return reply
 }
 

@@ -176,13 +176,18 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } = useTaskCreateDraft(
-    hostId,
-    showCreateTask
-  )
+  const {
+    createDraftRepoId,
+    setCreateDraftRepoId,
+    createDraftTeamId,
+    setCreateDraftTeamId,
+    ...createDraft
+  } = useTaskCreateDraft(hostId, showCreateTask)
   const [pickedCreateRepoId, setCreateRepoId] = useState<string | null>(null)
-  // Kept text goes to the repository it was typed for, not to the first one after Tasks opens again.
+  const [pickedCreateTeamId, setCreateTeamId] = useState<string | null>(null)
+  // Kept text goes to the repository or team it was typed for, not to the first one after Tasks opens again.
   const createRepoId = createDraftRepoId || pickedCreateRepoId
+  const createTeamId = createDraftTeamId || pickedCreateTeamId
   const keepCreateRepoId = useCallback(
     (repoId: string | null) => {
       setCreateRepoId(repoId)
@@ -190,7 +195,13 @@ export function useMobileTasksRouteAndItemState() {
     },
     [setCreateDraftRepoId]
   )
-  const [createTeamId, setCreateTeamId] = useState<string | null>(null)
+  const keepCreateTeamId = useCallback(
+    (teamId: string | null) => {
+      setCreateTeamId(teamId)
+      setCreateDraftTeamId(teamId ?? '')
+    },
+    [setCreateDraftTeamId]
+  )
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
   // False until a list read settles, so an unread list is not shown as an empty one.
@@ -354,6 +365,7 @@ export function useMobileTasksRouteAndItemState() {
     keepCreateRepoId,
     createTeamId,
     setCreateTeamId,
+    keepCreateTeamId,
     linearTeams,
     setLinearTeams,
     creatingTask,
