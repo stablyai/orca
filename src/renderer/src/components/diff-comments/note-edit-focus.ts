@@ -74,3 +74,30 @@ export function mayTakeFocusBack(textarea: HTMLTextAreaElement): boolean {
   const typingIn = typingFocusTarget()
   return !typingIn || textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)?.contains(typingIn) === true
 }
+
+/** A box can come back out of view. Clicking or typing in its document before it shows keeps the focus there. */
+export function yieldFocusToDocumentUse(
+  textarea: HTMLTextAreaElement,
+  editKey: string
+): () => void {
+  const waiting = new AbortController()
+  const onUse = ({ target }: Event): void => {
+    if (!interruptedCarets.has(editKey)) {
+      waiting.abort()
+      return
+    }
+    const scope = textarea.closest(`[${EDITOR_PARK_SCOPE_ATTR}]`)
+    // A scrollbar drag that leaves the focus alone is not use of the text.
+    if (target instanceof Node && scope?.contains(target) && scope.contains(typingFocusTarget())) {
+      interruptedCarets.delete(editKey)
+      waiting.abort()
+    }
+  }
+  if (interruptedCarets.has(editKey)) {
+    const options = { capture: true, signal: waiting.signal }
+    document.addEventListener('keydown', onUse, options)
+    // By then the press has moved the focus.
+    document.addEventListener('pointerup', onUse, options)
+  }
+  return () => waiting.abort()
+}

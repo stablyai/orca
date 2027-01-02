@@ -17,7 +17,8 @@ import {
 import {
   mayTakeFocusBack,
   takeInterruptedNoteEditCaret,
-  trackNoteEditFocus
+  trackNoteEditFocus,
+  yieldFocusToDocumentUse
 } from './note-edit-focus'
 import { fitNoteField, refitNoteField } from './note-field-height'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -172,8 +173,10 @@ export function DiffCommentCard({
       settleRestoredEdit()
     }
     onContentResizeRef.current?.()
+    const stopYielding = yieldFocusToDocumentUse(el, editKey)
     const stopTracking = trackNoteEditFocus(el, editKey)
     return () => {
+      stopYielding()
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
       if (!hasUnsentReviewText(editKey)) {
