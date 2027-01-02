@@ -7,8 +7,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   formatCandidateProvenance,
   formatCandidateSource,
-  getDetectedSetupPreviewContent,
-  isSilentSetupScriptPromptState
+  getDetectedSetupPreviewContent
 } from '@/runtime/repo-hooks/setup-script-prompt'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { SetupScriptImportCandidate } from '../../../../../shared/workspace-setup/setup-script-imports'
@@ -19,6 +18,7 @@ import { trackSetupScriptPromptExposure } from './setup-script-prompt-exposure-t
 import {
   findSetupScriptPromptRepo,
   hasSecondWorktreeForRepo,
+  isSetupScriptPromptActionable,
   isSharedSetupIgnored,
   markSetupScriptPromptSaved,
   type SetupScriptDraftEdit,
@@ -134,7 +134,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
       promptState?.repoId !== activeRepo.id ||
       promptState.repoHostIdentity !== activeRepoHostIdentity ||
       promptState.status !== 'ok' ||
-      promptState.hasEffectiveSetup
+      !isSetupScriptPromptActionable(promptState, activeRepo)
     ) {
       return
     }
@@ -376,8 +376,7 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     promptTargetHidden ||
     !activeRepo ||
     !renderedPromptState ||
-    (renderedPromptState.status === 'ok' && renderedPromptState.hasEffectiveSetup) ||
-    isSilentSetupScriptPromptState(renderedPromptState)
+    !isSetupScriptPromptActionable(renderedPromptState, activeRepo)
   ) {
     return null
   }
