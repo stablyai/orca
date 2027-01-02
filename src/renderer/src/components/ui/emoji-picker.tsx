@@ -121,8 +121,7 @@ export function EmojiPicker({
     const normalizedEmojiQuery = stripVariationSelector(trimmed)
     return all.filter(
       (option) =>
-        (words.length > 0 &&
-          words.every((word) => includesComposedSearchText(option.searchText, word))) ||
+        words.every((word) => includesComposedSearchText(option.searchText, word)) ||
         option.normalizedEmoji === normalizedEmojiQuery
     )
   }, [query])
