@@ -76,6 +76,28 @@ function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
+const dateSchema = lazyZodSchema(() => z.iso.date())
+const dateTimeSchema = lazyZodSchema(() => z.iso.datetime({ offset: true }))
+
+function isDateField(property: Property): boolean {
+  return (
+    property.type === 'string' && (property.format === 'date' || property.format === 'date-time')
+  )
+}
+
+function dateFieldError(property: Property, text: string): string | undefined {
+  if (!isDateField(property)) {
+    return undefined
+  }
+  if (property.format === 'date') {
+    return dateSchema.safeParse(text).success ? undefined : 'Expected a valid date (YYYY-MM-DD)'
+  }
+  // RFC 3339 allows lowercase t and z. Preserve the original spelling in the reply.
+  return dateTimeSchema.safeParse(text.toUpperCase()).success
+    ? undefined
+    : 'Expected a date and time with a time zone, such as 2028-02-29T09:30:00Z'
+}
+
 // Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
@@ -129,6 +151,10 @@ function withinLimits<T extends string | string[]>(property: Property, answer: T
 
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
+    const error = dateFieldError(property, text)
+    if (error) {
+      throw new AcpRpcError(-32602, error)
+    }
     return withinLimits(property, text)
   }
   const value = parseNumberField(property, text)
@@ -151,7 +177,10 @@ function defaultText(property: Property): { multiline?: true; initialValue?: str
     const initialValue = String(value)
     return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
+  if (typeof value !== 'string' || dateFieldError(property, value)) {
+    return {}
+  }
+  return { multiline: true, initialValue: value }
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -316,7 +345,9 @@ export function acpFormElicitationPresentation(
       ...(!choices
         ? {
             freeTextInput: {
-              ...(isNumberField(property) || (required.has(key) && (property.minLength ?? 0) >= 1)
+              ...(isNumberField(property) ||
+              isDateField(property) ||
+              (required.has(key) && (property.minLength ?? 0) >= 1)
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
