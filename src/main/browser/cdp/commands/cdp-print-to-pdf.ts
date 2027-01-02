@@ -39,6 +39,12 @@ const IS_FRAME_VISIBLE_FUNCTION = `function () {
   ) {
     return false;
   }
+  if (
+    typeof this.checkVisibility === 'function' &&
+    !this.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+  ) {
+    return false;
+  }
   const rect = this.getBoundingClientRect();
   return this.getClientRects().length > 0 && rect.width > 0 && rect.height > 0;
 }`
