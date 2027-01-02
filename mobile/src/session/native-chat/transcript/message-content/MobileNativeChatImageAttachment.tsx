@@ -30,12 +30,14 @@ export function ImageAttachment({
   block,
   fontScale,
   onLongPress,
-  allowRemote = false
+  allowRemote = false,
+  layout = 'single'
 }: {
   block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
   allowRemote?: boolean
+  layout?: 'single' | 'grid'
 }): React.JSX.Element {
   const remote = !allowRemote ? classifyRemoteImageRefBlock(block) : null
   if (remote) {
@@ -51,12 +53,20 @@ export function ImageAttachment({
             fontScale={fontScale}
             onLongPress={onLongPress}
             allowRemote
+            layout={layout}
           />
         )}
       />
     )
   }
-  return <ImageAttachmentContent block={block} fontScale={fontScale} onLongPress={onLongPress} />
+  return (
+    <ImageAttachmentContent
+      block={block}
+      fontScale={fontScale}
+      onLongPress={onLongPress}
+      layout={layout}
+    />
+  )
 }
 
 type HostRead = {
@@ -75,11 +85,13 @@ type HostRead = {
 function ImageAttachmentContent({
   block,
   fontScale,
-  onLongPress
+  onLongPress,
+  layout
 }: {
   block: NativeChatViewedImage
   fontScale: number
   onLongPress?: () => void
+  layout: 'single' | 'grid'
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -170,12 +182,29 @@ function ImageAttachmentContent({
   )
   // Never the host's path (another person's folders on a shared agent): the desktop's label.
   const placeholder = `🖼 ${block.path ? mobileNativeChatImageLabel(block, t) : label}`
+  const isGrid = layout === 'grid'
+  const thumbStyle = isGrid ? styles.imageGridThumb : styles.imageThumb
   if (hostPath && !read) {
     if (round === 0) {
-      return <View ref={thumb} style={styles.imageThumb} accessibilityLabel={label} />
+      return <View ref={thumb} style={thumbStyle} accessibilityLabel={label} />
     }
     // A retry keeps the row's place and says it is working; the read can wait up to 15 s.
     const loading = t('chat.nativeChatProse.imageLoading', 'Loading image…')
+    if (isGrid) {
+      return (
+        <View
+          ref={thumb}
+          style={styles.imageGridFallback}
+          accessible
+          accessibilityLabel={`${label}. ${loading}`}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={[styles.imageGridFallbackText, chatMetaType(fontScale)]} numberOfLines={2}>
+            {loading}
+          </Text>
+        </View>
+      )
+    }
     return (
       <View
         ref={thumb}
@@ -197,6 +226,15 @@ function ImageAttachmentContent({
         ? () => setFailedDirect(null)
         : null
     if (!retry) {
+      if (isGrid) {
+        return (
+          <View ref={thumb} style={styles.imageGridFallback} accessible accessibilityLabel={label}>
+            <Text style={[styles.imageGridFallbackText, chatMetaType(fontScale)]} numberOfLines={2}>
+              {placeholder}
+            </Text>
+          </View>
+        )
+      }
       return (
         <Text
           ref={thumb}
@@ -207,6 +245,24 @@ function ImageAttachmentContent({
       )
     }
     const unavailable = t('chat.nativeChatProse.imageUnavailable', "Couldn't load image")
+    if (isGrid) {
+      return (
+        <Pressable
+          ref={thumb}
+          style={({ pressed }) => [styles.imageGridFallback, pressed && pressedStyle]}
+          onPress={retry}
+          accessibilityLiveRegion={round > 0 ? 'polite' : 'none'}
+          onLongPress={onLongPress}
+          accessibilityRole="button"
+          accessibilityLabel={`${label}. ${unavailable}`}
+          accessibilityHint={t('chat.nativeChatProse.retryImageHint', 'Tries to load it again')}
+        >
+          <Text style={[styles.imageGridFallbackText, chatMetaType(fontScale)]} numberOfLines={2}>
+            {t('chat.nativeChatProse.imageRetry', "Couldn't load image · Tap to retry")}
+          </Text>
+        </Pressable>
+      )
+    }
     return (
       <Pressable
         ref={thumb}
@@ -240,15 +296,20 @@ function ImageAttachmentContent({
   return (
     <Pressable
       ref={thumb}
-      style={({ pressed }) => pressed && pressedStyle}
+      style={({ pressed }) => [isGrid && styles.imageGridPress, pressed && pressedStyle]}
       onPress={() => openImage?.(viewed)}
       onLongPress={onLongPress}
       accessibilityRole="imagebutton"
       accessibilityLabel={label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <View style={styles.imageThumb}>
-        <ImageFadeIn uri={uri} aspectRatio={CHAT_IMAGE_ASPECT_RATIO} onError={onError} />
+      <View style={thumbStyle}>
+        <ImageFadeIn
+          uri={uri}
+          aspectRatio={isGrid ? 1 : CHAT_IMAGE_ASPECT_RATIO}
+          resizeMode={isGrid ? 'cover' : 'contain'}
+          onError={onError}
+        />
       </View>
     </Pressable>
   )

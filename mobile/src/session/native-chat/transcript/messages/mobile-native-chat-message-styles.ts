@@ -159,6 +159,24 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     fontSize: chatReadingSize().body
   },
+  imageStack: {
+    gap: spacing.sm
+  },
+  imageGrid: {
+    width: 228,
+    maxWidth: '100%',
+    gap: spacing.xs
+  },
+  imageGridRow: {
+    flexDirection: 'row',
+    gap: spacing.xs
+  },
+  imageGridCell: {
+    flex: 1
+  },
+  imageGridPress: {
+    width: '100%'
+  },
   imageThumb: {
     width: 200,
     maxWidth: '100%',
@@ -168,6 +186,30 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
+  },
+  imageGridThumb: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radii.surface,
+    overflow: 'hidden',
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  imageGridFallback: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: radii.surface,
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    padding: spacing.xs,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  imageGridFallbackText: {
+    color: colors.textMuted,
+    textAlign: 'center'
   },
   imageRetry: {
     color: colors.textMuted,
