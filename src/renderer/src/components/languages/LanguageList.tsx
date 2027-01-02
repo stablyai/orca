@@ -72,9 +72,7 @@ export function LanguageList(props: LanguageListProps): React.JSX.Element {
         </ul>
       )}
       {props.builtIns.length > 0 && <BuiltInGroup rows={props.builtIns} />}
-      {!props.pluginsDisabled && props.official.length > 0 && (
-        <OfficialGroup {...props} />
-      )}
+      {!props.pluginsDisabled && props.official.length > 0 && <OfficialGroup {...props} />}
       {showCommunityGroup(props) && <CommunityGroup {...props} />}
     </div>
   )
@@ -110,7 +108,11 @@ function OfficialGroup(props: LanguageListProps): React.JSX.Element {
           </span>
         </h3>
         {!showCommunityGroup(props) && props.catalogSupported && props.catalogStatus === 'ready' && (
-          <CatalogRefresh refreshing={props.refreshing} busy={props.busy} onRefresh={props.onRefresh} />
+          <CatalogRefresh
+            refreshing={props.refreshing}
+            busy={props.busy}
+            onRefresh={props.onRefresh}
+          />
         )}
       </div>
       <ul className="flex flex-col">

@@ -162,7 +162,7 @@ export function LanguageBrowser({
       ? recommendation.id
       : null
   const allPacks = [...entries, ...available]
-  const officialIds = new Set(
+  const officialIds = new Set<string>(
     allPacks
       .filter((pack) => ('listing' in pack ? pack.listing : pack).official === true)
       .map((pack) => pack.id)
@@ -191,7 +191,9 @@ export function LanguageBrowser({
         hint: names.english === names.native ? undefined : names.english,
         // Why: the publisher only earns space when it is what tells two packs apart.
         publisher:
-          !officialIds.has(pack.id) && sharedNames.has(names.native) ? packPublisher(pack) : undefined,
+          !officialIds.has(pack.id) && sharedNames.has(names.native)
+            ? packPublisher(pack)
+            : undefined,
         coverage:
           coverage !== undefined && coverage < PLUGIN_LANGUAGE_PACK_MIN_COVERAGE
             ? coverage
