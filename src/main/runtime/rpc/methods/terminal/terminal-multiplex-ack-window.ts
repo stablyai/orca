@@ -3,7 +3,7 @@ import {
   TERMINAL_MULTIPLEX_PENDING_MAX_BYTES,
   TERMINAL_MULTIPLEX_ACK_STREAM_MAX_WINDOW_BYTES,
   TERMINAL_MULTIPLEX_ACK_TOTAL_MAX_WINDOW_BYTES
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type { TerminalMultiplexConnectionBase } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { PACED_WINDOW_MIN_BYTES } from './terminal-multiplex-link-estimate'

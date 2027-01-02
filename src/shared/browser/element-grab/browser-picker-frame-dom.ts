@@ -71,6 +71,10 @@ function createBrowserPickerFrameDom() {
       const p = this.parentNode(node)
       return this.isElement(p) ? p : null
     },
+    children(el: Element): HTMLCollection {
+      // Named form controls can shadow the inherited children getter.
+      return Reflect.get(Object.getPrototypeOf(el), 'children', el)
+    },
     shadowRoot(el: Element): ShadowRoot | null {
       try {
         return this.isShadowRoot(el.shadowRoot) ? el.shadowRoot : null

@@ -41,17 +41,18 @@ export function ComputerUseAccessButton(): React.JSX.Element {
   }
 
   return (
-    <Button
-      className="mt-6"
-      type="button"
-      disabled={opening}
-      onClick={() => void openPermissions().finally(() => setOpening(false))}
-    >
-      {opening ? <Loader2 className="size-4 animate-spin" /> : <MonitorCog className="size-4" />}
-      {t(
-        'auto.components.feature.wall.AgentCapabilitiesSetupAction.grantMacosAccess',
-        'Grant macOS access'
-      )}
-    </Button>
+    <div className="mt-6 flex items-center">
+      <Button
+        type="button"
+        disabled={opening}
+        onClick={() => void openPermissions().finally(() => setOpening(false))}
+      >
+        {opening ? <Loader2 className="size-4 animate-spin" /> : <MonitorCog className="size-4" />}
+        {t(
+          'auto.components.feature.wall.AgentCapabilitiesSetupAction.grantMacosAccess',
+          'Grant macOS access'
+        )}
+      </Button>
+    </div>
   )
 }

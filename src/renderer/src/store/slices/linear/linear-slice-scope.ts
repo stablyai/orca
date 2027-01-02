@@ -1,13 +1,13 @@
 import type { AppState, AppStoreGet } from '../../types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import {
   canonicalizeLinearIssueAttributeFilter,
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import {
   getProviderRuntimeContextKey,
   getEnvironmentRuntimeContextKey

@@ -13,7 +13,8 @@ import { getLineageGroupKey } from '../../../../../../shared/sidebar-list/sectio
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   capBotWorkspaceLines,
-  countLiveBotWorkspaces
+  countLiveBotWorkspaces,
+  type BotWorkspaceLiveCounts
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
@@ -63,7 +64,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
   selection,
-  asks
+  asks,
+  elsewhere,
+  onReview
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -80,6 +83,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
   asks?: number
+  elsewhere?: BotWorkspaceLiveCounts
+  onReview?: (bot: Bot) => void
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -110,7 +115,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
-  const liveCounts = countLiveBotWorkspaces(statuses.values())
+  const liveCounts = countLiveBotWorkspaces(statuses.values(), elsewhere)
   const lineLive = useBotLineLive(statuses)
   const [frontRowShown, setFrontRowShown] = useState(false)
   // The chat in front marks its own row, so the card marks itself only when that row is not listed.
@@ -144,6 +149,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         isActive={isActive && !chatRowIsCurrent}
         onOpen={onOpen}
         asks={asks}
+        elsewhere={elsewhere}
+        onReview={onReview}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
         dragHandle={dragIndex !== undefined && !offline}
@@ -258,7 +265,9 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
-  const readNote = failed ? <ChatsReadNote key="read-note" retry={chatTree.retry} sidebar /> : null
+  const readNote = failed ? (
+    <ChatsReadNote key="read-note" hostId={bot.hostId} retry={chatTree.retry} sidebar />
+  ) : null
   if (hasChats) {
     const rows = (
       <BotSidebarChats

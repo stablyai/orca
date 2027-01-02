@@ -3,8 +3,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { UnreadFileSurface } from './UnreadFileSurface'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
@@ -24,6 +23,7 @@ import { RecoverableRenderErrorBoundary } from '../../error-boundaries/Recoverab
 import {
   HOST_STARTED,
   USER_RETRY,
+  type DiffContent,
   type FileContent,
   type ReloadContentOptions
 } from '../loading/editor-panel-content-types'
@@ -92,7 +92,7 @@ export function EditorEditFileSurface({
   pdfViewStateKey: string
   pdfPreferenceKey: string
   fileContent: FileContent | undefined
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   activeConflictEntry: GitStatusEntry | null
   monacoLanguage: string
@@ -137,6 +137,8 @@ export function EditorEditFileSurface({
         file={fileContent.csvPreview}
         preferenceKey={pdfPreferenceKey}
         filePath={activeFile.filePath}
+        viewStateKey={`${editorViewStateKey}:csv`}
+        viewStateOwner={viewStateOwner}
         onReload={() => reloadContent(activeFile)}
       />
     )
@@ -238,7 +240,17 @@ export function EditorEditFileSurface({
   )
 
   if (isChangesMode) {
-    const changesView = (
+    // An empty left side on a failed read would offer to revert the entire draft.
+    const changesView = diffContent?.loadError ? (
+      <UnreadFileSurface unsavedText={editBuffer}>
+        <EditorFileLoadErrorView
+          message={diffContent.loadError}
+          worktreeId={activeFile.worktreeId}
+          onRetry={() => reloadContent(activeFile, { ...USER_RETRY, retryChanges: true })}
+          onHostStarted={() => reloadContent(activeFile, { ...HOST_STARTED, retryChanges: true })}
+        />
+      </UnreadFileSurface>
+    ) : (
       <ChangesModeView
         activeFile={activeFile}
         dc={diffContent}
@@ -257,6 +269,9 @@ export function EditorEditFileSurface({
     return (
       <div className="flex flex-1 min-h-0 flex-col">
         {externalChangeBanner}
+        {diffContent?.loadError ? (
+          <ConflictBanner file={activeFile} entry={activeConflictEntry} />
+        ) : null}
         <div className="flex min-h-0 flex-1 flex-col">{changesView}</div>
       </div>
     )

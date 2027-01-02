@@ -1,30 +1,15 @@
 import { chmod, stat } from 'node:fs/promises'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { inCredentialFileOrder, stageCredentialFile } from './credential-file-io'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecret,
+  unsealElectronSyncSecret
+} from './electron-sync-secret-sealing'
 import { isSecretUnavailableError } from './protected-secret-async-cache'
 import {
   credentialDecryptionMessage,
   type IntegrationCredentialService
 } from '../../shared/secure-storage/integration-credential-errors'
-
-const MAX_CONCURRENT_ASYNC_SECRET_OPS = 8
-let activeAsyncSecretOps = 0
-const asyncSecretWaiters: (() => void)[] = []
-
-async function withAsyncSecretSlot<T>(run: () => Promise<T>): Promise<T> {
-  while (activeAsyncSecretOps >= MAX_CONCURRENT_ASYNC_SECRET_OPS) {
-    await new Promise<void>((resolve) => {
-      asyncSecretWaiters.push(resolve)
-    })
-  }
-  activeAsyncSecretOps += 1
-  try {
-    return await run()
-  } finally {
-    activeAsyncSecretOps -= 1
-    asyncSecretWaiters.shift()?.()
-  }
-}
 
 // Empty files mean no saved credential; keep status consistent with token reads.
 export async function credentialFileHasContent(path: string): Promise<boolean> {
@@ -39,21 +24,16 @@ export async function credentialFileHasContent(path: string): Promise<boolean> {
 export async function writeEncryptedCredential(
   service: IntegrationCredentialService,
   path: string,
-  value: string
-): Promise<void> {
-  const store = getSecretStore()
-  if (store.isEncryptionAvailable('electron-sync')) {
-    const encryptAsync = store.encryptStringAsync
-    const sealed = encryptAsync
-      ? await withAsyncSecretSlot(() => encryptAsync.call(store, value, 'electron-sync'))
-      : store.encryptString(value)
-    await writeCredentialFileAtomic(path, sealed)
-    return
+  value: string,
+  shouldPublish?: () => boolean
+): Promise<boolean> {
+  if (isElectronSyncEncryptionAvailable()) {
+    return await writeCredentialFileAtomic(path, await sealElectronSyncSecret(value), shouldPublish)
   }
   console.warn(
     `[${service.toLowerCase()}] secret encryption unavailable — storing credential in plaintext`
   )
-  await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'))
+  return await writeCredentialFileAtomic(path, Buffer.from(value, 'utf-8'), shouldPublish)
 }
 
 export function writeCredentialFileAtomic(
@@ -95,14 +75,9 @@ export async function readStoredCredentialToken(
     return null
   }
 
-  const store = getSecretStore()
-  if (store.isEncryptionAvailable('electron-sync')) {
+  if (isElectronSyncEncryptionAvailable()) {
     try {
-      const decryptAsync = store.decryptStringAsync
-      const decrypted = decryptAsync
-        ? await withAsyncSecretSlot(() => decryptAsync.call(store, raw, 'electron-sync'))
-        : store.decryptString(raw)
-      return usableToken(decrypted)
+      return usableToken(await unsealElectronSyncSecret(raw))
     } catch (error) {
       if (isSecretUnavailableError(error)) {
         throw error

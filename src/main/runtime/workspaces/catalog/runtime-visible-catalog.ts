@@ -7,8 +7,8 @@ import {
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { buildFolderHostGroupIndex } from '../../../../shared/folder-workspaces/folder-host-group-index'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { buildFolderHostGroupIndex } from '#shared/folder-workspaces/folder-host-group-index'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -111,7 +111,7 @@ export function runtimeVisibleFolderWorkspace(
   return store ? visibleFolderWorkspace(catalogStore(store), folderWorkspaceId) : null
 }
 
-export type RuntimeHiddenRepos = {
+type RuntimeHiddenRepos = {
   readonly size: number
   hasRepo: (repo: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>) => boolean
   hasWorktree: (worktree: { repoId: string; hostId?: string | null }) => boolean
@@ -165,7 +165,7 @@ export function runtimeHiddenRepos(store: CatalogSource | null): RuntimeHiddenRe
 }
 
 /** Excludes only retained orcad SSH source rows so WSL-move guards keep their own behavior. */
-export function runtimeHiddenOrcadSourceRepos(store: CatalogSource | null): RuntimeHiddenRepos {
+function runtimeHiddenOrcadSourceRepos(store: CatalogSource | null): RuntimeHiddenRepos {
   const hiddenIds = runtimeHiddenRetainedSourceTargetIds(store)
   if (!store || hiddenIds.length === 0) {
     return NOTHING_HIDDEN

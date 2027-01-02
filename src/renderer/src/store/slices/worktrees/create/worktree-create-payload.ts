@@ -56,7 +56,7 @@ export type CreateWorktreeCallOptions = {
   /** Hash of the confirmed setup content; see CreateWorktreeArgs. */
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
-  setupNotChecked?: true
+  setupNotChecked?: true | 'unreadable'
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']

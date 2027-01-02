@@ -6,6 +6,7 @@ import { BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY } from '../../../../../shared/b
 import type { Project } from '../../../../../shared/project/project-types'
 import { getProjectHostIds } from '../../../../../shared/project/catalog/project-compatibility-host-merge'
 import { composeQuickOpenText } from '../../../../../shared/quick-open/quick-open-path-search'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,7 +30,7 @@ const HostedAddRepoDialog = lazyWithRetry(
 
 const skipGroupImport = (): boolean => false
 
-export function useBotHostedAddProject(
+function useBotHostedAddProject(
   hostId: ExecutionHostId,
   nameInputRef: RefObject<HTMLInputElement | null>,
   selectAddedProjectRepo: (repoId: string) => void
@@ -53,7 +54,7 @@ export function useNewBotProjectField(
   return { ...selection, addProject }
 }
 
-export type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
+type NewBotProjectField = ReturnType<typeof useNewBotProjectField>
 
 export function BotHostedAddProjectDialog({
   field
@@ -80,12 +81,12 @@ export function useBotHostProjects(hostId: ExecutionHostId): Project[] {
     () =>
       projects
         .filter((project) => getProjectHostIds(project, projectHostSetups, repos).has(hostId))
-        .sort((left, right) => left.displayName.localeCompare(right.displayName)),
+        .sort((left, right) => compareDisplayName(left.displayName, right.displayName)),
     [hostId, projectHostSetups, projects, repos]
   )
 }
 
-export function useBotProjectSelection(
+function useBotProjectSelection(
   hostId: ExecutionHostId,
   initialProjectId?: string,
   offerSourceHostId?: ExecutionHostId
@@ -146,10 +147,14 @@ type BotProjectPickerProps = {
   disabled?: boolean
 }
 
-export function BotProjectMark({ project }: { project: Project }): React.JSX.Element {
+export function BotProjectMark({
+  project
+}: {
+  project: Pick<Project, 'id' | 'displayName' | 'badgeColor'> & Partial<Project>
+}): React.JSX.Element {
   const repos = useAppStoreKey('repos')
   const primaryRepo =
-    repos.find((repo) => project.sourceRepoIds.includes(repo.id)) ??
+    repos.find((repo) => project.sourceRepoIds?.includes(repo.id)) ??
     (project.members
       ? repos.find((repo) => project.members?.some((member) => member.repoId === repo.id))
       : undefined)
@@ -158,7 +163,7 @@ export function BotProjectMark({ project }: { project: Project }): React.JSX.Ele
     displayName: project.displayName,
     badgeColor: project.badgeColor,
     repoIcon: project.repoIcon ?? null,
-    addedAt: project.createdAt
+    addedAt: project.createdAt ?? 0
   }
   return <RepoMark repo={markRepo} size="sm" />
 }
@@ -206,7 +211,7 @@ export function BotProjectPicker({
               <button
                 type="button"
                 disabled={disabled}
-                className="inline-flex min-w-0 items-center gap-1.5 truncate outline-none hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-sm outline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
                 <BotProjectMark project={selectedProject} />
                 <span className="truncate">{selectedProject.displayName}</span>

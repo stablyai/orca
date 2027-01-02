@@ -5,6 +5,7 @@ import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { assertRuntimeCompatible } from '../connection/remote-runtime-compat-gate'
 import { RuntimeClientError } from '../connection/types'
 
 // `environment add` works offline; a short probe keeps an unreachable host from stalling it.
@@ -80,6 +81,7 @@ export async function probeCliPairingCode(
   if (typeof status.result.runtimeId !== 'string' || status.result.runtimeId.length === 0) {
     return null
   }
+  assertRuntimeCompatible(status.result, 'the server')
   return {
     offer,
     capabilities: status.result.capabilities,

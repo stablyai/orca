@@ -4,7 +4,7 @@ import { MAX_STITCH_EDGE_PX, MAX_STITCH_PIXELS } from './cdp-screenshot-stitch-w
 const PNG_SIGNATURE = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 const CHANNELS_BY_COLOR_TYPE: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }
 
-export type DecodedRgbaImage = { width: number; height: number; rgba: Uint8Array }
+type DecodedRgbaImage = { width: number; height: number; rgba: Uint8Array }
 
 function paeth(a: number, b: number, c: number): number {
   const p = a + b - c

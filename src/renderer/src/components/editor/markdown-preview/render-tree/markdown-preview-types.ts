@@ -1,4 +1,4 @@
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import type { ViewerFocusPane } from '../../commands/use-viewer-pending-focus'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 
@@ -51,4 +51,5 @@ export type MarkdownPreviewSourceOpenFile = {
 export type MarkdownPreviewBlockRange = {
   startLine: number
   endLine: number
+  nestedNodes?: MarkdownPreviewPositionNode[]
 }

@@ -14,7 +14,7 @@ import type {
   GitHubDescriptionSaved
 } from '../../work-items/issue-mutation-types'
 
-export type GitHubProjectViewErrorType =
+type GitHubProjectViewErrorType =
   | 'auth_required'
   | 'scope_missing'
   | 'not_found'
@@ -27,7 +27,7 @@ export type GitHubProjectViewErrorType =
   | 'unknown'
 
 /** Distinguishes Orca-authored sentences that share one `type`; renderers fall back to `message` for unknown or missing reasons. */
-export type GitHubProjectViewErrorReason =
+type GitHubProjectViewErrorReason =
   | 'project_or_view_not_found'
   | 'project_not_found'
   | 'view_not_found'
@@ -49,6 +49,7 @@ export type GitHubProjectViewErrorReason =
   | 'request_invalid'
   | 'request_failed'
   | 'unexpected_rest_response'
+  | 'assignees_not_changed'
 
 export type GitHubProjectViewError = {
   type: GitHubProjectViewErrorType

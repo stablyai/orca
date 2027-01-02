@@ -23,19 +23,16 @@ import {
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import {
-  WEBHOOK_ADAPTERS,
-  type WebhookAdapterId
-} from '../../../../../shared/connector-webhook-contract'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import { WEBHOOK_ADAPTERS, type WebhookAdapterId } from '#shared/connector-webhook-contract'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookAdapterTakesPastedSecret
-} from '../../../../../shared/bots/connectors/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 import { copyWebhookSecret } from './webhook-secret-copy'
 

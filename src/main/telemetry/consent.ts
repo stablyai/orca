@@ -1,7 +1,7 @@
 // Centralize runtime consent precedence. Environment/CI overrides never mutate persisted preference, so removing them restores user intent.
 
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { TelemetryConsentState } from '../../shared/telemetry/telemetry-consent-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TelemetryConsentState } from '#shared/telemetry/telemetry-consent-types'
 import type { Store } from '../persistence/loading-store/store'
 import { formatLocalDay, shiftDay } from '../usage/reporting/range-query/usage-calendar-range'
 import { getActiveTeamCapabilities } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -119,12 +119,14 @@ export function telemetryWithOptIn(
     ...(turnsOn
       ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
       : {}),
-    ...(optedIn ? {} : { sharingWasOff: true, sidebarChoices: undefined })
+    ...(optedIn
+      ? {}
+      : { sharingWasOff: true, sidebarChoices: undefined, usageDailyPending: undefined })
   }
 }
 
 /** Env overrides can turn sharing off and on between launches, so each launch records the change. */
-export function telemetryAtLaunch(
+function telemetryAtLaunch(
   settings: GlobalSettings,
   now = new Date()
 ): NonNullable<GlobalSettings['telemetry']> | null {
@@ -135,9 +137,14 @@ export function telemetryAtLaunch(
   const on = resolveConsent(settings).effective === 'enabled'
   // A follow-up must not reveal a preference changed while sharing was off.
   if (!on) {
-    return telemetry.sharingWasOff && !telemetry.sidebarChoices
+    return telemetry.sharingWasOff && !telemetry.sidebarChoices && !telemetry.usageDailyPending
       ? null
-      : { ...telemetry, sharingWasOff: true, sidebarChoices: undefined }
+      : {
+          ...telemetry,
+          sharingWasOff: true,
+          sidebarChoices: undefined,
+          usageDailyPending: undefined
+        }
   }
   // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
   return telemetry.sharingWasOff === false
@@ -146,7 +153,8 @@ export function telemetryAtLaunch(
         ...telemetry,
         sharingWasOff: false,
         sharingResumedDay: formatLocalDay(now),
-        sidebarChoices: undefined
+        sidebarChoices: undefined,
+        usageDailyPending: undefined
       }
 }
 

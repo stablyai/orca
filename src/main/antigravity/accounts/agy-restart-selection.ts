@@ -33,10 +33,7 @@ export async function duringAccountSelection<T>(
   }
 }
 
-export type RestartAccountSnapshot = ((
-  account: string | undefined,
-  apiKey?: boolean
-) => boolean) & {
+type RestartAccountSnapshot = ((account: string | undefined, apiKey?: boolean) => boolean) & {
   unchanged: () => boolean
 }
 

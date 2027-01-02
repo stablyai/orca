@@ -50,7 +50,7 @@ type RuntimeWorkspacePathBatch = RuntimeFileTargetBatch & {
   readonly storeDirectoryReader: StoreWorkspaceDirectoryReader
 }
 
-export type RuntimeWorkspaceFileTargetsHost = {
+type RuntimeWorkspaceFileTargetsHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   resolveFolderScope(

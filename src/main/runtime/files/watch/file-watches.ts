@@ -12,16 +12,16 @@ import {
 import type { RuntimeFileCommandHost } from '../file-command-host'
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   isUnavailablePathError,
   watchForPathAvailability
 } from '../../../filesystem/path-availability-watch'
-import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-access/local-file-access'
-import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
-import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
-import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
+import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-file-access'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { sortDirEntries } from '#shared/file-listing/file-name-sort'
 import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import {
@@ -172,7 +172,14 @@ export class RuntimeFileWatches {
       sshTargetId,
       initial.rootPaths,
       initial.unsubscribe,
-      async () => (await open()).unsubscribe,
+      async () => {
+        const { unsubscribe } = await open()
+        // Changes made while the watcher was closed for removal were never reported.
+        if (!signal?.aborted) {
+          callback([{ kind: 'overflow', absolutePath: target.path }])
+        }
+        return unsubscribe
+      },
       onTerminalError
     )
   }

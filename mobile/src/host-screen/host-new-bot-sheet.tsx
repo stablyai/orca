@@ -1,5 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { MobileNewBotSheet } from '../bots/create/MobileNewBotSheet'
 import { newBotComputers } from '../bots/create/new-bot-computers'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
@@ -12,6 +12,7 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
   const openBotHome = useOpenBotHome()
   const t = useMobileTranslation()
   const { bots, client, hidden, hostCapabilities, hostId, newBot, state } = controller
+  const { navigationSeqRef } = controller.actions
   const [collapseEpoch, setCollapseEpoch] = useState(0)
   const [wasHidden, setWasHidden] = useState(hidden)
   if (hidden !== wasHidden) {
@@ -37,6 +38,22 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
   const clientFor = (target: string) =>
     newBotTargetClient({ client, hostCapabilities, target, servers })
   const epoch = collapseEpoch
+  const open: NonNullable<ComponentProps<typeof MobileNewBotSheet>['onOpenBot']> = (
+    bot,
+    computer,
+    homeDraft
+  ) => {
+    if (collapseEpochRef.current !== epoch) {
+      return
+    }
+    newBot.open(null)
+    // Going elsewhere while the bot's chat starts wins over it.
+    const seq = ++navigationSeqRef.current
+    openBotHome({ pairedHostId: hostId, executionHost: computer.hostId }, bot, {
+      homeDraft,
+      current: () => navigationSeqRef.current === seq
+    })
+  }
   return (
     <MobileNewBotSheet
       visible={newBot.hostId !== null}
@@ -50,22 +67,10 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
           newBot.open(null)
         }
       }}
-      onOpenBot={(bot, computer, homeDraft) => {
-        if (collapseEpochRef.current !== epoch) {
-          return
-        }
-        newBot.open(null)
-        openBotHome({ pairedHostId: hostId, executionHost: computer.hostId }, bot, {
-          homeDraft
-        })
-      }}
+      onOpenBot={open}
       onCreated={(bot, computer) => {
         newBot.created(computer.hostId)
-        if (collapseEpochRef.current !== epoch) {
-          return
-        }
-        newBot.open(null)
-        openBotHome({ pairedHostId: hostId, executionHost: computer.hostId }, bot)
+        open(bot, computer)
       }}
     />
   )

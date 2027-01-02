@@ -305,6 +305,226 @@ describe('item worker links', () => {
     expect(calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
   })
 
+  function countKeepCallbacks() {
+    let count = 0
+    const orig = LinkedWorkerStates.prototype.readStates
+    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async function (
+      this: LinkedWorkerStates,
+      ...args
+    ) {
+      const snapshot = await orig.apply(this, args)
+      const keep = snapshot.keep
+      snapshot.keep = () => {
+        count += 1
+        keep()
+      }
+      return snapshot
+    })
+    return {
+      count: () => count,
+      reset: () => {
+        count = 0
+      }
+    }
+  }
+
+  function holdLineageRead() {
+    const reader = orchestrationReader()
+    const read = reader.read.bind(reader)
+    let held = Promise.withResolvers<void>()
+    let started = Promise.withResolvers<void>()
+    const signals: (AbortSignal | undefined)[] = []
+    const calls = vi.spyOn(reader, 'read').mockImplementation(async (conn, name, args, signal) => {
+      if (name === 'workerLineageRows') {
+        signals.push(signal)
+        started.resolve()
+        await held.promise
+      }
+      return read(conn, name, args, signal)
+    })
+    return {
+      calls,
+      signals,
+      started: () => started.promise,
+      release: () => held.resolve(),
+      reset: () => {
+        calls.mockClear()
+        signals.length = 0
+        held = Promise.withResolvers<void>()
+        started = Promise.withResolvers<void>()
+      }
+    }
+  }
+
+  async function flushImmediate() {
+    for (let turn = 0; turn < 3; turn++) {
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
+
+  it('keeps a shared cold flight alive for a live subscriber and aborts it with no keep once the last caller cancels', async () => {
+    const refs = Array.from({ length: 10 }, () => failedWorker('exit'))
+    const join = newJoin()
+    const keeps = countKeepCallbacks()
+    const gate = holdLineageRead()
+    const firstAbort = new AbortController()
+    const first = join.readLinkedWorkers(refs, { ownerDetail: true, signal: firstAbort.signal })
+    const second = join.readLinkedWorkers(refs, { ownerDetail: true })
+    await gate.started()
+    firstAbort.abort(new Error('first caller left'))
+    await expect(first).rejects.toThrow('first caller left')
+    expect(gate.signals[0]?.aborted).toBe(false)
+
+    gate.release()
+    expect((await second).size).toBe(10)
+    expect(gate.calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+    await flushImmediate()
+    expect(keeps.count()).toBe(1)
+    expect(join['detail']['pending'].size).toBe(0)
+
+    // Cancelling the sole caller aborts the flight, skips later hops, and skips scheduleKeep.
+    const freshRefs = Array.from({ length: 5 }, () => failedWorker('exit'))
+    keeps.reset()
+    gate.reset()
+    const expired = vi.fn()
+    const abort = new AbortController()
+    const cancelled = join.readLinkedWorkers(freshRefs, {
+      ownerDetail: true,
+      deadlineMs: 4_000,
+      onDeadlineExpired: expired,
+      signal: abort.signal
+    })
+    await gate.started()
+    abort.abort(new Error('caller left'))
+    await expect(cancelled).rejects.toThrow('caller left')
+    expect(expired).not.toHaveBeenCalled()
+    expect(gate.signals[0]?.aborted).toBe(true)
+    expect(join['detail']['pending'].size).toBe(0)
+
+    gate.release()
+    await flushImmediate()
+    expect(
+      gate.calls.mock.calls.filter(
+        ([, name]) => name === 'dispatchWorkerListing' || name === 'linkedWorkerReportsAndReasons'
+      )
+    ).toHaveLength(0)
+    expect(keeps.count()).toBe(0)
+    expect(join['states']['kept'].has(freshRefs[0]!)).toBe(false)
+
+    // A live successor after cancellation starts a fresh flight and succeeds cleanly.
+    gate.calls.mockRestore()
+    expect((await join.readLinkedWorkers(freshRefs, { ownerDetail: true })).size).toBe(5)
+  })
+
+  it('keeps a deadline-expired flight warming the cache once even if a later caller cancels', async () => {
+    const refs = Array.from({ length: 5 }, () => failedWorker('exit'))
+    const join = newJoin()
+    const keeps = countKeepCallbacks()
+    const gate = holdLineageRead()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const expired = vi.fn()
+    const first = join.readLinkedWorkers(refs, {
+      ownerDetail: true,
+      deadlineMs: 200,
+      onDeadlineExpired: expired
+    })
+    const concurrentAbort = new AbortController()
+    const second = join.readLinkedWorkers(refs, {
+      ownerDetail: true,
+      deadlineMs: 600,
+      signal: concurrentAbort.signal
+    })
+    await gate.started()
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await first).size).toBe(0)
+    expect(expired).toHaveBeenCalledOnce()
+    expect(gate.signals[0]?.aborted).toBe(false)
+
+    // Once any subscriber expired by deadline, cancelling a remaining or later caller must not abort warmup.
+    concurrentAbort.abort(new Error('second caller left'))
+    await expect(second).rejects.toThrow('second caller left')
+    expect(gate.signals[0]?.aborted).toBe(false)
+    expect(join['detail']['pending'].size).toBe(1)
+
+    const lateAbort = new AbortController()
+    const third = join.readLinkedWorkers(refs, {
+      ownerDetail: true,
+      deadlineMs: 600,
+      signal: lateAbort.signal
+    })
+    lateAbort.abort(new Error('late caller left'))
+    await expect(third).rejects.toThrow('late caller left')
+    expect(gate.signals[0]?.aborted).toBe(false)
+    expect(join['detail']['pending'].size).toBe(1)
+
+    gate.release()
+    await flushImmediate()
+    expect(keeps.count()).toBe(1)
+    expect(join['detail']['pending'].size).toBe(0)
+    expect(join['states']['kept'].has(refs[0]!)).toBe(true)
+    expect((await join.readLinkedWorkers(refs, { ownerDetail: true })).size).toBe(5)
+    expect(gate.calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+  })
+
+  it('schedules keep once when a shared flight has both a deadline-expired and a live subscriber', async () => {
+    const join = newJoin()
+    const keeps = countKeepCallbacks()
+    const gate = holdLineageRead()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+
+    // 1. Mixed deadline-expired + live subscriber shares one read and runs keep once.
+    const mixedRefs = Array.from({ length: 5 }, () => failedWorker('exit'))
+    const expiring = join.readLinkedWorkers(mixedRefs, { ownerDetail: true, deadlineMs: 200 })
+    const live = join.readLinkedWorkers(mixedRefs, { ownerDetail: true, deadlineMs: 4_000 })
+    await gate.started()
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await expiring).size).toBe(0)
+    gate.release()
+    expect((await live).size).toBe(5)
+    await flushImmediate()
+    expect(keeps.count()).toBe(1)
+    expect(join['detail']['pending'].size).toBe(0)
+    expect(join['states']['kept'].has(mixedRefs[0]!)).toBe(true)
+    expect(gate.calls.mock.calls.filter(([, name]) => name === 'workerLineageRows')).toHaveLength(1)
+
+    // 2. Deadline expiry still warms once even if the remaining live caller aborts in the PR phase.
+    keeps.reset()
+    gate.reset()
+    const prRefs = Array.from({ length: 3 }, () => failedWorker('exit'))
+    db.db
+      .prepare(
+        "UPDATE worker_dispatches SET worktree_id = 'repo::/' || dispatch_id WHERE dispatch_id IN (?, ?, ?)"
+      )
+      .run(...prRefs)
+    const prStarted = Promise.withResolvers<void>()
+    const prHeld = Promise.withResolvers<null>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hold PR lookup to abort after snapshot resolves.
+    vi.spyOn(join as unknown as { workerPr: () => Promise<null> }, 'workerPr').mockImplementation(
+      () => {
+        prStarted.resolve()
+        return prHeld.promise
+      }
+    )
+    const expiring2 = join.readLinkedWorkers(prRefs, { ownerDetail: true, deadlineMs: 200 })
+    const prAbort = new AbortController()
+    const aborting = join.readLinkedWorkers(prRefs, {
+      ownerDetail: true,
+      deadlineMs: 4_000,
+      signal: prAbort.signal
+    })
+    await gate.started()
+    await vi.advanceTimersByTimeAsync(200)
+    expect((await expiring2).size).toBe(0)
+    gate.release()
+    await prStarted.promise
+    prAbort.abort(new Error('live caller left during pr'))
+    await expect(aborting).rejects.toThrow('live caller left during pr')
+    prHeld.resolve(null)
+    await flushImmediate()
+    expect(keeps.count()).toBe(1)
+    expect(join['states']['kept'].has(prRefs[0]!)).toBe(true)
+  })
+
   function localWorker(dispatchId: string): BotWorkWorker {
     return {
       dispatchId,

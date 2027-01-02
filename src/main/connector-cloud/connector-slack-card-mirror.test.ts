@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as cloud from '../../../cloud/packages/connector-contract/src/slack-card'
-import * as mirror from '#shared/connector-slack-card'
+import * as mirror from '#shared/connectors/connector-slack-card'
 
 const LIMITS = cloud.SLACK_CARD_LIMITS
 const CARD_COUNT = 2_000
@@ -150,7 +150,7 @@ function createCardGenerator(seed: number): () => unknown {
   })
 }
 
-describe('src/shared/connector-slack-card, the copy of cloud/packages/connector-contract', () => {
+describe('src/shared/connectors/connector-slack-card, the copy of cloud/packages/connector-contract', () => {
   it('has the same limits and names', () => {
     expect(mirror.SLACK_CARD_LIMITS).toEqual(cloud.SLACK_CARD_LIMITS)
     expect(mirror.SLACK_CARD_BLOCK_TYPES).toEqual(cloud.SLACK_CARD_BLOCK_TYPES)

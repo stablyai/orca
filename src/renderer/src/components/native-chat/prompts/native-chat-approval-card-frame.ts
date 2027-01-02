@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
 
 /** Dark: lifted off the near-black pane, from host-owned tokens so plugin themes cannot hide consent. */
-export const APPROVAL_CARD_DARK_SURFACE =
+const APPROVAL_CARD_DARK_SURFACE =
   'dark:border-foreground/10 dark:bg-[color-mix(in_srgb,var(--foreground)_7.5%,var(--card))]'
 
 /** The worker dock around its joined cards, which sits outside their SecuritySurface: the same

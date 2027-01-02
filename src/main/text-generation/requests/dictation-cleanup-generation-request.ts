@@ -15,7 +15,7 @@ import { runGenerationRequest } from '../agent-generation-request'
 import { spawnSourceControlAgent } from '../execution/source-control-agent-launch'
 import type { CommitMessageGenerationTarget } from '../source-control-text-generation-types'
 
-export type GenerateDictationCleanupResult =
+type GenerateDictationCleanupResult =
   | { success: true; text: string; agentLabel?: string }
   | ({ success: false; canceled?: boolean } & TextGenerationFailureFields)
 

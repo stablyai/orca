@@ -1,6 +1,25 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
+import {
+  clipboardEventPasteContent,
+  selectClipboardImagePaste
+} from './native-chat-clipboard-payload'
 import { withPastedLinks } from './native-chat-pasted-links'
+
+it('stages all web images in clipboard order when the text only lists their names', () => {
+  const clipboardData = new DataTransfer()
+  clipboardData.items.add(new File(['first'], 'z.png', { type: 'image/png' }))
+  clipboardData.items.add(new File(['second'], 'a.jpg', { type: 'image/jpeg' }))
+  clipboardData.setData('text/plain', 'a.jpg\r\nz.png')
+  const { images } = clipboardEventPasteContent(
+    new ClipboardEvent('paste', { clipboardData }),
+    true
+  )
+  expect(images && selectClipboardImagePaste({ kind: 'local' }, images)).toMatchObject({
+    kind: 'files',
+    files: [{ name: 'z.png' }, { name: 'a.jpg' }]
+  })
+})
 
 it('keeps each link on its own occurrence of a repeated label', () => {
   expect(
@@ -15,6 +34,78 @@ it('keeps each link on its own occurrence of a repeated label', () => {
       'Read docs then <a href="https://example.org/new">docs</a>'
     )
   ).toBe('Read docs then [docs](https://example.org/new)')
+})
+
+it('keeps nonbreaking spaces in the linked occurrence of a repeated label', () => {
+  expect(
+    withPastedLinks(
+      'Yesterday, 1 000 orders. Today, 1\u202f000 orders.',
+      'Yesterday, 1 000 orders. Today, <a href="https://example.org/today">1&#8239;000 orders</a>.'
+    )
+  ).toBe('Yesterday, 1 000 orders. Today, [1\u202f000 orders](https://example.org/today).')
+  expect(
+    withPastedLinks(
+      '☑ API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API&nbsp;docs</a>'
+    )
+  ).toBe('☑ [API\u00a0docs](https://example.org/api)')
+  expect(
+    withPastedLinks(
+      '☑ API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API docs</a>'
+    )
+  ).toBe('☑ [API\u00a0docs](https://example.org/api)')
+  expect(
+    withPastedLinks(
+      '☑ Yesterday 1\u202f000 orders. Today 1 000 orders.',
+      '<input type="checkbox"> Yesterday 1\u202f000 orders. Today <a href="https://example.org/today">1&nbsp;000 orders</a>.'
+    )
+  ).toBe('☑ Yesterday 1\u202f000 orders. Today [1 000 orders](https://example.org/today).')
+})
+
+it('does not skip a link to reach a later label with matching nonbreaking spaces', () => {
+  expect(
+    withPastedLinks(
+      '☑ API docs then guide then API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API&nbsp;docs</a> then <a href="https://example.org/guide">guide</a> then API&nbsp;docs'
+    )
+  ).toBe(
+    '☑ [API docs](https://example.org/api) then [guide](https://example.org/guide) then API\u00a0docs'
+  )
+})
+
+it('keeps every link when many labels differ from a long text in nonbreaking spaces', () => {
+  const filler = ' word'.repeat(200)
+  const numbers = Array.from({ length: 100 }, (_, i) => i + 100)
+  const linkedText = (label: (n: number) => string) =>
+    `☑ ${numbers.map((n) => label(n) + filler).join('\n')}`
+  const html = `<input type="checkbox"> ${numbers
+    .map((n) => `<p><a href="https://example.org/${n}">API&nbsp;${n}</a>${filler}</p>`)
+    .join('')}`
+  const expected = linkedText((n) => `[API ${n}](https://example.org/${n})`)
+  expect(
+    withPastedLinks(
+      linkedText((n) => `API ${n}`),
+      html
+    )
+  ).toBe(expected)
+  // An unrelated no-break space in the text turns the exact lookup on.
+  expect(withPastedLinks(`${linkedText((n) => `API ${n}`)}\u00a0`, html)).toBe(`${expected}\u00a0`)
+  // Many failed exact lookups must leave room to find the last label with ordinary spaces.
+  expect(
+    withPastedLinks(
+      `${linkedText((n) => `API ${n}`)}\nYesterday 1\u202f000 orders. Today 1 000 orders.`,
+      `${html}<p>Yesterday 1\u202f000 orders. Today <a href="https://example.org/today">1&nbsp;000 orders</a>.</p>`
+    )
+  ).toBe(
+    `${expected}\nYesterday 1\u202f000 orders. Today [1 000 orders](https://example.org/today).`
+  )
+  expect(
+    withPastedLinks(
+      linkedText((n) => `API\u00a0${n}`),
+      html.replaceAll('&nbsp;', ' ')
+    )
+  ).toBe(linkedText((n) => `[API\u00a0${n}](https://example.org/${n})`))
 })
 
 it('accounts for list markers and hidden text when locating repeated labels', () => {

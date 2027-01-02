@@ -28,6 +28,29 @@ export {
   type OwnershipWorktreeCreationQueuedChatMessage
 } from './window-ownership-agent-launch'
 
+export {
+  OWNERSHIP_LIST_NOTES_SEND_TARGETS_CHANNEL,
+  OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL,
+  OWNERSHIP_NOTES_SEND_TARGETS_REQUEST_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_REQUEST_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL,
+  parseNotesWorkspaceRef,
+  parseOwnershipNotesSendTargetsReply,
+  parseOwnershipSendNotesToAgentInput,
+  parseOwnershipSendNotesToAgentReply,
+  type CrossWindowNotesSendTarget,
+  type OwnershipNotesSendTargetsQuery,
+  type OwnershipNotesSendTargetsReply,
+  type OwnershipSendNotesSettledNotice,
+  type OwnershipSendNotesToAgentInput,
+  type OwnershipSendNotesToAgentReply,
+  type OwnershipSendNotesToAgentRequest,
+  type OwnershipSendNotesToAgentResult,
+  type WindowLocalNotesSendTarget
+} from './window-ownership-notes-send'
+
 export type ClaimCause = 'user' | 'agent'
 
 /** A tab to pop out; main splits it into its own group and claims that group. */
@@ -177,6 +200,8 @@ export type OwnershipReleaseRequest = {
   /** Set for a group transfer: only these groups (or tabs not yet in their own group) of `workspaces` leave. */
   readonly groupIds?: readonly string[]
   readonly tabIds?: readonly string[]
+  /** `workspaces` were removed and the window closes with them: the window that offers its unsaved text instead. */
+  readonly unsavedTextTo?: string
 }
 
 export type HeldPtyInputSegment = {
@@ -215,7 +240,7 @@ export type OwnershipMoveFailedNotice = {
   readonly reason: string
 }
 
-export const OWNERSHIP_CREATED_ELSEWHERE_CHANNEL = 'ownership:createdElsewhere'
+export { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from './window-ownership-channels'
 
 export type OwnershipCreatedElsewhereNotice = {
   readonly workspace: WorkspaceIdentity

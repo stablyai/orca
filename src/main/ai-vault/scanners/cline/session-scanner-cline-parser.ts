@@ -87,7 +87,7 @@ function consumeClineSessionMessage(accumulator: SessionAccumulator, value: unkn
   addSessionContent(accumulator, role, content, message.ts)
 }
 
-export async function parseClineSessionDocuments(
+async function parseClineSessionDocuments(
   file: FileWithMtime,
   metadataBytes: AsyncIterable<Buffer>,
   readMessages: () => AsyncIterable<Buffer>,

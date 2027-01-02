@@ -11,7 +11,7 @@ import {
   type HistorySwipeDirection,
   type HistorySwipeIndicatorState,
   type HistorySwipeUpdate
-} from '../../../../shared/history-swipe/history-swipe-gesture'
+} from '#shared/history-swipe/history-swipe-gesture'
 import { onMacTrackpadPhase } from './macos-trackpad-lift'
 
 const appHistoryAvailability = new WeakMap<Electron.WebContents, HistorySwipeAvailability>()

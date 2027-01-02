@@ -12,8 +12,8 @@ const MAX_DIRECT_ENDPOINTS = 64
 
 /**
  * Every direct endpoint the live listener answers on, in the QR's preference order. Phones ask on
- * each connect, and on Windows with Hyper-V the default-route lookup spawns PowerShell, so that
- * lookup is shared while in flight and reused briefly.
+ * each connect, and on Windows with Hyper-V the default-route lookup spawns PowerShell for seconds,
+ * so one shared lookup refreshes the last known routes in the background.
  */
 export function createPairingDirectEndpointsReader(
   readBoundEndpoint: () => string | null,
@@ -31,21 +31,22 @@ function shareDefaultRouteLookup(
   lookup: DefaultRouteInterfaceLookup,
   now: () => number
 ): DefaultRouteInterfaceLookup {
-  type CachedLookup = { names: Promise<ReadonlySet<string> | null>; settledAt: number | null }
-  let cached: CachedLookup | null = null
-  return () => {
-    if (
-      cached &&
-      (cached.settledAt === null || now() - cached.settledAt < DEFAULT_ROUTE_CACHE_MS)
-    ) {
-      return cached.names
+  let lastNames: ReadonlySet<string> | null = null
+  let settledAt = -Infinity
+  let refresh: ReturnType<DefaultRouteInterfaceLookup> | null = null
+  return async () => {
+    if (!refresh && now() - settledAt >= DEFAULT_ROUTE_CACHE_MS) {
+      refresh = lookup()
+        .catch(() => null)
+        .then((names) => {
+          lastNames = names ?? lastNames
+          settledAt = now()
+          refresh = null
+          return lastNames
+        })
     }
-    const entry: CachedLookup = { names: lookup().catch(() => null), settledAt: null }
-    void entry.names.then(() => {
-      entry.settledAt = now()
-    })
-    cached = entry
-    return entry.names
+    // Unknown routes rank a reachable vEthernet adapter last, so wait until one lookup has answered.
+    return lastNames ?? refresh
   }
 }
 

@@ -1,10 +1,10 @@
-import type { RuntimeTerminalFocus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalFocus } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   RuntimeTerminalReveal,
-  TerminalPaneRevealTarget
-} from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+  TerminalRevealTarget
+} from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { copyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
@@ -198,11 +198,17 @@ export class TerminalFocus {
     })
   }
 
-  async revealPane(target: TerminalPaneRevealTarget): Promise<RuntimeTerminalReveal> {
+  async revealPane(
+    target: TerminalRevealTarget,
+    options?: { signal?: AbortSignal }
+  ): Promise<RuntimeTerminalReveal> {
     const notifier = this.host.getNotifier()
     if (!notifier) {
       throw new Error('renderer_unavailable')
     }
-    return { ...target, navigated: await notifier.revealTerminalPane(target) }
+    const navigated = options
+      ? await notifier.revealTerminalPane(target, options)
+      : await notifier.revealTerminalPane(target)
+    return { ...target, navigated }
   }
 }

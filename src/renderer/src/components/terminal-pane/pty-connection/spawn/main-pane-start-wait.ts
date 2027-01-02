@@ -2,14 +2,14 @@
 
 import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneStartStatus } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import {
   findWslDistroHoldInText,
   wslDistroHoldUserMessage
-} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
@@ -47,11 +47,20 @@ export function waitsForMainPaneStart(
   }
   const joined = waiting.get(session)
   if (joined) {
+    // The first waiter may use this same connect, and it must stay to attach the pane.
+    const addsConnect = !joined.connects.has(connect)
     joined.connects.add(connect)
     if (onFailed) {
-      joined.failed.add(onFailed)
+      const leaveOnFailure = (reason?: string): void => {
+        joined.failed.delete(leaveOnFailure)
+        if (addsConnect) {
+          joined.connects.delete(connect)
+        }
+        onFailed(reason)
+      }
+      joined.failed.add(leaveOnFailure)
       if (start.status === 'failed') {
-        onFailed(start.reason)
+        leaveOnFailure(start.reason)
       }
     }
     return true
@@ -184,13 +193,14 @@ function startFailureMessage(reason: string | undefined): string {
 export function joinsLateMainPaneStart(
   session: MainPaneStartWaitSession,
   reason: string | undefined,
-  connect: () => void
+  connect: () => void,
+  onFailed: (reason?: string) => void
 ): boolean {
   if (!gated(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)) {
     return false
   }
   clearOfflineStartFailure(session, reason)
-  return waitsForMainPaneStart(session, connect)
+  return waitsForMainPaneStart(session, connect, onFailed)
 }
 
 /** The project is back online: what refused the pane is no longer true. */
@@ -210,6 +220,8 @@ export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boole
   }
   const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
   if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
     onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
   } else {
     onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
@@ -225,10 +237,11 @@ export function clearPaneStartFailure(session: PaneSessionBase, reason: string):
 
 /** Main's start of the pane ran its course and its terminal ended: the pane offers Restart and Close. */
 export function showPaneTerminalEnded(session: PaneSessionBase): void {
-  if (
-    !session.disposed &&
-    useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-  ) {
+  if (session.disposed) {
+    return
+  }
+  session.deps.onPaneStartedRef?.current?.(session.pane.id)
+  if (useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited') {
     session.deps.onPaneProcessDied?.({
       paneId: session.pane.id,
       reason: 'ended',

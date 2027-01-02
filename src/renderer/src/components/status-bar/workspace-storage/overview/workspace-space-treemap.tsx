@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { Loader2, ZoomIn, ZoomOut } from 'lucide-react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import {
   buildTreemapLayout,
   groupSmallTreemapItems,
@@ -143,7 +143,7 @@ export function WorkspaceSpaceTreemap({
             <Button
               variant="outline"
               size="xs"
-              onClick={() => onZoomChange(getWorkspaceSpaceWorktreeIdentity(selectedWorktree))}
+              onClick={() => inspectWorkspace(getWorkspaceSpaceWorktreeIdentity(selectedWorktree))}
             >
               <ZoomIn className="size-3" />
               {t('auto.components.status.bar.WorkspaceSpaceManagerPanel.d3f9c69ddc', 'Zoom')}

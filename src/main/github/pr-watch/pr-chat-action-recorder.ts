@@ -5,7 +5,7 @@ import { nativeChatToolCallScript } from '#shared/native-chat/tools/native-chat-
 import { gitPushUpdates, runsGitPush, type GitPushUpdate } from './git-push-update-lines'
 
 /** A finished shell call in a chat, with the output the journal kept for it. */
-export type PRChatToolCall = {
+type PRChatToolCall = {
   chatId: string
   anchor: { itemId: string; revision: number }
   script: string

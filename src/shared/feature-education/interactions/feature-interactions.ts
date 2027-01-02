@@ -4,7 +4,7 @@ import {
   type FeatureInteractionUsageBucket
 } from './feature-interaction-usage-buckets'
 
-export type FeatureInteractionRecord = {
+type FeatureInteractionRecord = {
   /** Unix timestamp in milliseconds for the first local interaction. */
   firstInteractedAt: number
   interactionCount: number

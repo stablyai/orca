@@ -24,7 +24,7 @@ export type RuntimeLocalWorktreeCreateBase = {
   verifiedBase?: VerifiedWorktreeBase
 }
 
-export type PreprobedTrackingBase = {
+type PreprobedTrackingBase = {
   remoteTrackingBase: RemoteTrackingBase
 }
 

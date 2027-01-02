@@ -122,6 +122,7 @@ export function StartPageSourceMenu({
   const controller = useSmartWorkspaceNameFieldController({
     findsSources: true,
     githubItemType,
+    githubTitleType: pageItemType(page, ''),
     repos: card.eligibleRepos,
     selectedRepo: card.selectedRepo,
     repoId: card.repoId,
@@ -129,12 +130,12 @@ export function StartPageSourceMenu({
     value: pageQuery(githubItemType, query, openOnly),
     onValueChange: noop,
     pendingEmojiShortcodes: emoji,
-    onGitHubItemSelect: (item) => {
+    onGitHubItemSelect: (item, switchedTarget) => {
       onPick(`#${item.number}`)
-      card.onSmartGitHubItemSelect(item)
+      card.onSmartGitHubItemSelect(item, switchedTarget)
     },
     onGitLabItemSelect: (item) => {
-      onPick(`#${item.number}`)
+      onPick(`${item.type === 'mr' ? 'MR !' : '#'}${item.number}`)
       card.onSmartGitLabItemSelect(item)
     },
     onBranchSelect: (refName, localBranchName) => {

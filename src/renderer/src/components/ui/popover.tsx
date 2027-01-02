@@ -8,7 +8,7 @@ import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { getWheelScrollDeltaY } from '@/lib/dom/wheel-scroll-delta'
 import { ignoreAgentInputFocusOutside } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
@@ -83,6 +83,10 @@ function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trig
 
 function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+}
+
+function PopoverClose(props: React.ComponentProps<typeof PopoverPrimitive.Close>) {
+  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />
 }
 
 /** Find the nearest scrollable element from the wheel target through popover content, inclusive. */
@@ -300,4 +304,4 @@ function PopoverArrow({
   )
 }
 
-export { Popover, PopoverAnchor, PopoverArrow, PopoverContent, PopoverTrigger }
+export { Popover, PopoverAnchor, PopoverArrow, PopoverClose, PopoverContent, PopoverTrigger }

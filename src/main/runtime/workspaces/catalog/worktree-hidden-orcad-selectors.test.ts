@@ -8,19 +8,16 @@ import {
   hasAppEnvironment,
   setAppEnvironment,
   type AppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+} from '#shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import {
-  WorktreeSet,
-  WorktreeShow
-} from '../../../../shared/rpc-contract/workspaces/worktree-params'
+} from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { WorktreeSet, WorktreeShow } from '#shared/rpc-contract/workspaces/worktree-params'
 import {
   commitOrcadMigrationDestination,
   stageOrcadMigrationDestination

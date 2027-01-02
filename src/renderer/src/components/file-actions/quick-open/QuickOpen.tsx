@@ -1,3 +1,4 @@
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -19,12 +20,11 @@ import {
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
-  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
-} from '../../../../../shared/quick-open/quick-open-query-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/quick-open/quick-open-query-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
+import { findQuickOpenMatches, type QuickOpenMatch } from './quick-open-matches'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
@@ -46,6 +46,8 @@ import type { WorkspaceSymbolHit } from '@/lib/editor/navigation/workspace-symbo
 import { appStoreActions } from '@/store/actions'
 
 const QUICK_OPEN_CLOSE_LINGER_MS = 300
+
+const focusFrontTab = (): void => returnFocusAfterCancel(null)
 
 export default function QuickOpen(): React.JSX.Element | null {
   const visible = useAppStoreKey('activeModal', (activeModal) => activeModal === 'quick-open')
@@ -111,7 +113,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
   const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible, {
-    preferCapturedElement: 'if-takes-typing'
+    preferCapturedElement: 'if-takes-typing',
+    focusFrontTab
   })
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
@@ -127,19 +130,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(
-    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
-    [files, deferredQuery, parsedTarget]
-  )
-  const filtered = useMemo(() => {
+  const filtered = useMemo((): QuickOpenMatch[] => {
     if (isSymbolMode) {
       return []
     }
     if (absoluteQuery) {
-      return [{ path: parsedTarget.pathQuery, score: 0 }]
+      return [{ path: parsedTarget.pathQuery, target: parsedTarget }]
     }
-    return rankQuickOpenFilesWithHistory(
-      effectiveTarget.pathQuery,
+    return findQuickOpenMatches(
+      deferredQuery,
+      parsedTarget,
       files,
       history,
       () => worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath),
@@ -148,8 +148,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [
     isSymbolMode,
     absoluteQuery,
-    parsedTarget.pathQuery,
-    effectiveTarget.pathQuery,
+    deferredQuery,
+    parsedTarget,
     files,
     hostSearch?.matches,
     history,
@@ -164,7 +164,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [closeModal, skipReturnFocus])
 
   const handleSelect = useCallback(
-    async (selectedPath: string) => {
+    async ({ path, target }: QuickOpenMatch) => {
       if (!activeWorktreeId || !worktreePath || opening) {
         return
       }
@@ -172,13 +172,13 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       setOpenError(null)
       try {
         await openQuickOpenFile(
-          selectedPath,
+          path,
           activeWorktreeId,
           worktreePath,
-          effectiveTarget,
+          target,
           deferredQuery,
           interaction.assertCurrent,
-          closeForOpenedFile
+          { onOpened: closeForOpenedFile }
         )
       } catch (error) {
         if (interaction.isCurrent()) {
@@ -188,15 +188,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         interaction.finish()
       }
     },
-    [
-      activeWorktreeId,
-      worktreePath,
-      effectiveTarget,
-      deferredQuery,
-      opening,
-      begin,
-      closeForOpenedFile
-    ]
+    [activeWorktreeId, worktreePath, deferredQuery, opening, begin, closeForOpenedFile]
   )
 
   const handleSelectSymbol = useCallback(
@@ -329,7 +321,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                   key={item.path}
                   value={item.path}
                   onSelect={() => {
-                    void handleSelect(item.path)
+                    void handleSelect(item)
                   }}
                   disabled={opening}
                   // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.

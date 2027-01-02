@@ -1,7 +1,7 @@
-import type { BotAgent } from '../../shared/bot-types'
-import type { BotAgentSetup } from '../../shared/bots/settings/bot-agent-setup'
-import { BotLaunchSchema, botLaunchFromChoices } from '../../shared/bots/chats/bot-launch'
-import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { BotLaunchSchema, botLaunchFromChoices } from '#shared/bots/chats/bot-launch'
+import { piModelOptionIdRefusal } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 /** --agent, --model and --effort on a bot's automation; `--agent bot` goes back to the bot's own. */

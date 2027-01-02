@@ -102,10 +102,10 @@ function decodeSlackLabel(label: string): string {
   return parts.join('') + label.slice(start)
 }
 
-function codeSpanText(code: string, fenceLength: number): string {
+function codeSpanText(code: string, fenceLength: number, isWholeSource: boolean): string {
   if (fenceLength >= 3) {
     // Flattened multiline fences had `\n``` ` -> trailing space before closer; keep tight inline ` ```go build``` `.
-    return code.endsWith(' ') ? stripFenceLang(code) : code.trim()
+    return code.endsWith(' ') && !isWholeSource ? stripFenceLang(code) : code.trim()
   }
   return code[0] === ' ' && code.at(-1) === ' ' && /[^ ]/.test(code) ? code.slice(1, -1) : code
 }
@@ -174,9 +174,12 @@ function headingMarkEnd(text: string, index: number): number {
 export function stripInlineMarkdown(
   source: string,
   refDefs?: ReadonlySet<string>,
-  depth = 0
+  depth = 0,
+  isWholeSource = false
 ): string {
-  return source ? resolveDelimiters(inlineTokens(source, refDefs, depth)) : ''
+  return source
+    ? resolveDelimiters(inlineTokens(source, refDefs, depth, undefined, isWholeSource))
+    : ''
 }
 
 /** End of the outermost code or emphasis span crossing a proposed cut, or zero. */
@@ -199,7 +202,8 @@ function inlineTokens(
   source: string,
   refDefs?: ReadonlySet<string>,
   depth = 0,
-  spans?: ReadonlyMap<number, number>
+  spans?: ReadonlyMap<number, number>,
+  isWholeSource = false
 ): InlineToken[] {
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
@@ -207,14 +211,18 @@ function inlineTokens(
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
-  let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
+  let lastStopIndex = isWholeSource
+    ? text.length
+    : closeBracket.size > 0
+      ? text.lastIndexOf(')')
+      : -1
   for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
     if (WHITESPACE.test(text[i])) {
       lastStopIndex = i
       break
     }
   }
-  const markup = maskQuotedGlobMarks(text)
+  const markup = maskQuotedGlobMarks(source)
   const tokens: InlineToken[] = []
   let literalStart = 0
   let literalEnd = 0
@@ -294,15 +302,15 @@ function inlineTokens(
       const runLen = runEnd - index
       const spanEnd = codeSpans.get(index)
       if (spanEnd !== undefined) {
-        tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen))
+        tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen, isWholeSource))
         index = spanEnd
         continue
       }
-      if (runLen >= 3) {
+      if (runLen >= 3 && !isWholeSource) {
         tokens.push(stripFenceLang(text.slice(runEnd)))
         break
       }
-      if (keepsUnclosedBackticks(runLen, prevCh, text[runEnd] ?? '')) {
+      if (isWholeSource || keepsUnclosedBackticks(runLen, prevCh, text[runEnd] ?? '')) {
         tokens.push(text.slice(index, runEnd))
       }
       index = runEnd
@@ -317,7 +325,12 @@ function inlineTokens(
           const labelClose = closeIndexOf(rawClose)
           tokens.push(
             depth < 8
-              ? stripInlineMarkdown(source.slice(openBracket + 1, labelClose), refDefs, depth + 1)
+              ? stripInlineMarkdown(
+                  source.slice(openBracket + 1, labelClose),
+                  refDefs,
+                  depth + 1,
+                  isWholeSource
+                )
               : text.slice(openBracket + 1, labelClose)
           )
           index = linkEnd
@@ -336,7 +349,7 @@ function inlineTokens(
       }
     }
     // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop the marks.
-    if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
+    if (!isWholeSource && ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
       const headingEnd = headingMarkEnd(text, index)
       if (headingEnd !== -1) {
         index = headingEnd

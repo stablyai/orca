@@ -1,5 +1,6 @@
 import { sha256 } from '@noble/hashes/sha256'
-import { encodeBase64Url } from '../../../../src/shared/text/base64-url'
+import { encodeBase64Url } from '#shared/text/base64-url'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 
 // Match the gateway’s base64url SHA-256 public-key prefix (16 chars), as relay-http-client derives it, then map back through stored keys.
 // Keep this pure: existing encoder modules pull in native crypto, host storage or tweetnacl.
@@ -8,12 +9,7 @@ const HOST_FINGERPRINT_LENGTH = 16
 
 function decodeBase64(value: string): Uint8Array | null {
   try {
-    const binary = atob(value)
-    const bytes = new Uint8Array(binary.length)
-    for (let index = 0; index < binary.length; index++) {
-      bytes[index] = binary.charCodeAt(index)
-    }
-    return bytes
+    return decodeBase64Bytes(value)
   } catch {
     return null
   }
