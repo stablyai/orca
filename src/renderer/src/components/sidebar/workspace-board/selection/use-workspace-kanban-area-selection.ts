@@ -198,11 +198,13 @@ export function useWorkspaceKanbanAreaSelection({
     document.addEventListener('pointerup', handlePointerUp, true)
     document.addEventListener('pointercancel', handlePointerUp, true)
     document.addEventListener('scroll', handleScroll, true)
+    window.addEventListener('blur', cancelAreaSelectionDrag)
     return () => {
       document.removeEventListener('pointermove', handlePointerMove, true)
       document.removeEventListener('pointerup', handlePointerUp, true)
       document.removeEventListener('pointercancel', handlePointerUp, true)
       document.removeEventListener('scroll', handleScroll, true)
+      window.removeEventListener('blur', cancelAreaSelectionDrag)
       cancelAreaSelectionDrag()
     }
   }, [
