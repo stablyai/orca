@@ -118,6 +118,8 @@ export function createNativeHostFileHandoff(options: {
   noun: string
   outdatedHostCode: BridgeNativeRefusalCode
   allowEmpty: boolean
+  /** Optional download size cap in bytes; defaults to MOBILE_MEDIA_MAX_BYTES. */
+  maxBytes?: number
   readClient: () => RpcClient | null
   isFocused: () => boolean
   beforeDownload?: (request: HostFileRequest) => Promise<void>
@@ -185,6 +187,7 @@ export function createNativeHostFileHandoff(options: {
         () => {},
         {
           allowEmpty: options.allowEmpty,
+          maxBytes: options.maxBytes,
           reuseCached: async (stat) => {
             const hit = findReusableCacheEntry(options.folder, token, generation, key, stat)
             if (!hit) {

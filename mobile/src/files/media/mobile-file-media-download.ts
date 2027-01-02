@@ -115,7 +115,7 @@ export type MobileMediaDownloadOptions = {
   reuseCached?: (stat: MobileMediaStat) => string | null | Promise<string | null>
   /** Report the verified final stat right before returning a newly downloaded URI. */
   onCompletedStat?: (stat: MobileMediaStat) => void
-  /** Cap below the 256 MB media ceiling (e.g. chunked image previews). */
+  /** Size cap in bytes (defaults to the 256 MB media ceiling; pass Number.POSITIVE_INFINITY for unbounded streamed saves). */
   maxBytes?: number
   /** Observe each decoded chunk before finish, e.g. to validate raster image headers. */
   onChunk?: (bytes: Uint8Array) => void
