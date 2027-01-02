@@ -112,6 +112,32 @@ function compareSegments(left: SubagentSessionRow, right: SubagentSessionRow): n
   )
 }
 
+// The last segment supplies the child's state. A compression link is stronger
+// evidence than timestamps, which may tie or move backwards between writes.
+function orderSegments(segments: SubagentSessionRow[]): SubagentSessionRow[] {
+  // Traversal already visits each parent before its continuation.
+  if (segments.every((row, i) => i === 0 || row.parent_session_id === segments[i - 1]!.id)) {
+    return segments
+  }
+
+  // Separate attempts can share a subagent ID. Keep the time order for
+  // unrelated rows, emitting any missing ancestors before each row.
+  const pending = new Map(segments.map((row) => [row.id, row]))
+  const ordered: SubagentSessionRow[] = []
+  for (const row of segments.sort(compareSegments)) {
+    const chain: SubagentSessionRow[] = []
+    let next: SubagentSessionRow | undefined = row
+    while (next && pending.delete(next.id)) {
+      chain.push(next)
+      next = next.parent_session_id ? pending.get(next.parent_session_id) : undefined
+    }
+    while (chain.length) {
+      ordered.push(chain.pop()!)
+    }
+  }
+  return ordered
+}
+
 function compareDeferredAsc(left: DeferredChild, right: DeferredChild): number {
   const leftRecency = left.row.ended_at ?? left.row.started_at
   const rightRecency = right.row.ended_at ?? right.row.started_at
@@ -328,7 +354,7 @@ export function collectHermesSubagents(
 
   for (const child of children) {
     if (child.segments.length > 1) {
-      child.segments.sort(compareSegments)
+      child.segments = orderSegments(child.segments)
     }
   }
   children.sort((left, right) => compareSegments(left.segments[0]!, right.segments[0]!))
