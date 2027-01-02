@@ -1,6 +1,7 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
 import {
   AGY_MODEL,
+  agyTerminalSuspensionTrigger,
   createAgyHarness,
   startAgyChat
 } from './automatic-antigravity-account-switch.test-support'
@@ -22,6 +23,20 @@ import {
 import { QUEUED_RIG_CALLER } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { mailNotice } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import {
+  recordTerminalPaneAccount,
+  resetTerminalPaneAccountRegistryForTests
+} from '../../pty/pane/terminal-pane-account-registry'
+import { createAntigravityAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
+import { createPersistedPaneAccountOps } from '../../runtime/terminal/identity/terminal-pane-account-match'
+import {
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  PANE_KEY
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
+import { RESET } from './automatic-antigravity-account-switch.test-fixture'
 import { followAgyHostMove } from './automatic-antigravity-follow'
 
 it.each([true, false])(
@@ -163,3 +178,160 @@ it.each([true, false])(
     }
   }
 )
+
+it('never marks a healthy terminal account across all six unverified states, and marks only matching conversations', () => {
+  const tos =
+    'PERMISSION_DENIED (code 403): Antigravity is disabled in this account for violation of Terms of Service.'
+  const runCase = (opts: {
+    note: { account: string; conversationId: string | null } | null
+    record: { accountId: string; sessionId?: string } | null
+    reattached?: boolean
+    restarted?: { account: string; sessionId: string }
+    refusedConv: string
+  }) => {
+    resetTerminalPaneAccountRegistryForTests()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'b',
+      accounts: [
+        { id: 'a', email: 'a@example.invalid' },
+        { id: 'b', email: 'b@example.invalid' }
+      ]
+    })
+    const pty = { ...makePty('pty-1'), incarnationId: 'inc-1' }
+    const ptysById = new Map([[pty.ptyId, pty]])
+    const persistedPaneAccounts = createPersistedPaneAccountOps(
+      ptysById,
+      (p) => ({ paneKey: p?.ptyId === pty.ptyId ? PANE_KEY : null }),
+      { getHydratedLaunchTokenHashForPaneKey: () => undefined }
+    )
+    const rt = makeMockRuntime(pty, {
+      ptysById,
+      isReattachedPty: () => Boolean(opts.reattached),
+      getPtyRecordForPaneKey: (k) => (k === PANE_KEY ? pty : undefined),
+      paneOfPty: (p) => ({ paneKey: p?.ptyId === pty.ptyId ? PANE_KEY : null }),
+      agyTerminalOf: () => ({
+        pty,
+        session: { key: 'conversation_id', id: opts.refusedConv }
+      }),
+      persistedPaneAccounts
+    })
+    const terminal = createAntigravityAutomaticTerminalAdapter(rt)
+    if (opts.restarted) {
+      terminal.noteRestarted?.(pty.ptyId, opts.restarted.account, {
+        previousPtyId: 'pty-0',
+        session: { key: 'conversation_id', id: opts.restarted.sessionId }
+      })
+    } else {
+      if (opts.note) {
+        rt.agyTerminalNotes.set(pty.ptyId, { ...opts.note, exit: () => {} })
+      }
+      if (opts.record) {
+        recordTerminalPaneAccount(pty.ptyId, {
+          provider: 'antigravity',
+          paneKey: PANE_KEY,
+          incarnationId: pty.incarnationId!,
+          accountId: opts.record.accountId,
+          ...(opts.record.sessionId ? { sessionId: opts.record.sessionId } : {})
+        })
+      }
+    }
+    const trigger = agyTerminalSuspensionTrigger(terminal, NOW)
+    trigger.observe(
+      movedToDone(),
+      makeRow({
+        agentType: 'antigravity',
+        providerSession: { key: 'conversation_id', id: opts.refusedConv },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: NOW,
+          failure: { error: 'error', message: tos }
+        }
+      })
+    )
+    const result = {
+      a: AGY_HOST_SELECTION.isSuspended('a'),
+      b: AGY_HOST_SELECTION.isSuspended('b')
+    }
+    rt.agyTerminalNotes.get(pty.ptyId)?.exit()
+    return result
+  }
+
+  try {
+    // All 6 states from the review table: healthy account A must never be marked.
+    expect(
+      runCase({
+        note: { account: 'a', conversationId: null },
+        record: { accountId: 'a' },
+        refusedConv: 'conv-2'
+      })
+    ).toEqual({ a: false, b: false })
+    expect(runCase({ note: null, record: { accountId: 'a' }, refusedConv: 'conv-2' })).toEqual({
+      a: false,
+      b: false
+    })
+    expect(
+      runCase({ note: null, record: { accountId: 'a' }, reattached: true, refusedConv: 'conv-2' })
+    ).toEqual({ a: false, b: false })
+    expect(
+      runCase({
+        note: { account: 'a', conversationId: null },
+        record: { accountId: 'a', sessionId: 'conv-1' },
+        refusedConv: 'conv-2'
+      })
+    ).toEqual({ a: false, b: false })
+    expect(
+      runCase({
+        note: null,
+        record: { accountId: 'a', sessionId: 'conv-1' },
+        refusedConv: 'conv-2'
+      })
+    ).toEqual({ a: false, b: false })
+    expect(runCase({ note: null, record: null, refusedConv: 'conv-2' })).toEqual({
+      a: false,
+      b: false
+    })
+    // Matching recorded conversation via automatic restart or persisted record after reattach marks B.
+    expect(
+      runCase({
+        note: null,
+        record: null,
+        restarted: { account: 'b', sessionId: 'conv-b' },
+        refusedConv: 'conv-b'
+      })
+    ).toEqual({ a: false, b: true })
+    expect(
+      runCase({
+        note: null,
+        record: { accountId: 'b', sessionId: 'conv-b' },
+        reattached: true,
+        refusedConv: 'conv-b'
+      })
+    ).toEqual({ a: false, b: true })
+  } finally {
+    resetTerminalPaneAccountRegistryForTests()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it('still reports no-other-account when moving on again with no marks and one paused backup', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  h.settings().pausedAccounts = { antigravity: ['c'] }
+  const cutA = await h.makeCut('chat-onward-paused', 'a', AGY_MODEL)
+  expect(await h.runSwitch([cutA])).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  const onwardB = {
+    ...cutA,
+    onward: {
+      accountId: 'b',
+      signedOutAt: NOW + 1_000,
+      cause: 'quota' as const,
+      resetsAt: RESET
+    }
+  }
+  expect(await h.runSwitch([onwardB], NOW + 2_000)).toMatchObject({
+    reasons: [expect.objectContaining({ reason: 'no-other-account' })]
+  })
+  expect(h.vault().selectedAccountId).toBe('b')
+})

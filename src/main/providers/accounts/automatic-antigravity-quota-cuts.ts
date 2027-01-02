@@ -17,6 +17,7 @@ import {
   parseEligibleAgySwitchCut,
   type AgyQuotaGroup
 } from '../../antigravity/accounts/agy-quota-group'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
@@ -205,7 +206,7 @@ function resolveAgySwitchCandidate(
     if (options?.isCurrent && !options.isCurrent()) {
       return undefined
     }
-    if (options?.visited?.has(account.id)) {
+    if (options?.visited?.has(account.id) || AGY_HOST_SELECTION.isSuspended(account.id)) {
       continue
     }
     const stored = storedAntigravityReading(account, target)

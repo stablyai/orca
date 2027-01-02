@@ -13,6 +13,11 @@ export class AgyAccountProcessTracker {
   private driftGen = 0
   hasProcesses = (): boolean => this.processes.size > 0
   hasProcess = (p: TrackedAgyProcess): boolean => this.processes.has(p)
+  hasSavedId = (id: string): boolean => this.savedIds.has(id)
+  accountOf = (proc: TrackedAgyProcess): string | undefined => {
+    const entry = this.processes.get(proc)
+    return entry && !entry.tentative && this.isNamed(entry.key) ? entry.key : undefined
+  }
   driftGeneration = (): number => this.driftGen
   hasTrackedProcess = (k: string): boolean =>
     (this.confirmedCounts.get(k) ?? 0) + (this.unconfirmedCounts.get(k) ?? 0) > 0
@@ -41,12 +46,18 @@ export class AgyAccountProcessTracker {
     ids: readonly string[],
     before: string | null | undefined,
     sel: string | null,
-    persistedIds?: readonly string[]
+    persistedIds?: readonly string[],
+    onDropped?: (id: string) => void
   ): boolean {
     const saved = new Set(ids)
-    this.savedIds.forEach(
-      (p) => !saved.has(p) && this.hasTrackedProcess(p) && this.removedIds.add(p)
-    )
+    this.savedIds.forEach((p) => {
+      if (!saved.has(p)) {
+        onDropped?.(p)
+        if (this.hasTrackedProcess(p)) {
+          this.removedIds.add(p)
+        }
+      }
+    })
     this.savedIds = saved
     this.removedIds.forEach(
       (id) => (saved.has(id) || !this.hasTrackedProcess(id)) && this.removedIds.delete(id)

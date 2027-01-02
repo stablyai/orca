@@ -3,6 +3,7 @@
 // launched on another account moves to the selected one at its next send.
 
 import { getOptionalEmailAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { UNNAMED_LOGIN } from '../login/agy-login-key'
 import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
 type SelectionChangedListener = (committed: () => boolean) => void
@@ -38,6 +39,10 @@ export class AgyAccountSelection {
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
   private readonly tracked = new AgyAccountProcessTracker()
+  private readonly suspended = new Set<string>()
+  private readonly dropSuspended = (id: string): void => {
+    this.suspended.delete(id)
+  }
   private readVault: (() => Promise<unknown>) | null = null
   private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
@@ -62,7 +67,8 @@ export class AgyAccountSelection {
       vault.accounts.map((account) => account.id),
       before,
       vault.selectedAccountId,
-      vault.driftingAccountIds
+      vault.driftingAccountIds,
+      this.dropSuspended
     )
     if (
       vault.accounts.length === 0 &&
@@ -137,6 +143,22 @@ export class AgyAccountSelection {
       this.emitDriftingChanged()
     }
   }
+
+  /** Marks a saved account id as suspended for automatic switching until removed or Orca restarts. */
+  noteSuspended(accountId: string): void {
+    if (accountId && accountId !== UNNAMED_LOGIN && this.tracked.hasSavedId(accountId)) {
+      this.suspended.add(accountId)
+    }
+  }
+
+  /** Whether `accountId` was refused for suspension in this process. */
+  isSuspended(accountId: string): boolean {
+    return this.suspended.has(accountId)
+  }
+
+  /** Confirmed saved account id a tracked agy process launched on, or undefined if unknown. */
+  readonly processAccount = (process: Process): string | undefined =>
+    this.tracked.accountOf(process)
 
   /** Whether a running terminal on `account` matches a switch leaving `from` (including removed
    *  accounts when leaving an unsaved/removed login `''`). */

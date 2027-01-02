@@ -1,5 +1,6 @@
 // @orca-isolated-worker -- Isolates fake app paths and AGY_HOST_SELECTION.
 import {
+  agyTerminalSuspensionTrigger,
   createAgyHarness,
   root,
   startAgyChat,
@@ -31,13 +32,22 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { claudeAndCodexDeclared } from '../../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { validate } from '../../telemetry/validator'
-import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
+import type {
+  AutomaticSwitchAdapter,
+  AutomaticSwitchTerminalPane
+} from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
+import {
+  makePty,
+  makeRow,
+  movedToDone
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import {
   DESTINATION,
   RESET,
   SOURCE,
+  THIRD,
   switchDuringShellRefresh,
   storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
@@ -727,4 +737,96 @@ it('keeps burst Antigravity refusals under 60 s blocked through the recorder unt
     reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
   })
   expect(h.vault().selectedAccountId).toBe('b')
+})
+
+it('skips a suspended Antigravity backup for C, reports paused/signed-out reasons, and picks a re-added id', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'a' })
+  AGY_HOST_SELECTION.note(h.vault())
+  try {
+    const pane: AutomaticSwitchTerminalPane = {
+      agent: 'antigravity',
+      pty: { ...makePty('pty-b'), incarnationId: 'inc-b' },
+      paneKey: 'tab-1:leaf-1',
+      session: { key: 'conversation_id', id: 'conv-b' }
+    }
+    const trigger = agyTerminalSuspensionTrigger(
+      {
+        agents: ['antigravity'],
+        panes: async () => [pane],
+        resumes: true,
+        paneForKey: (key: string) => (key === pane.paneKey ? pane : null),
+        paneAccount: () => 'b',
+        paneAccountForSession: (_p, id: string) => (id === 'conv-b' ? 'b' : undefined),
+        hostAccount: () => 'a'
+      },
+      NOW
+    )
+    // Selection is already on A; a live ToS refusal from the terminal on B must mark B, not A.
+    trigger.observe(
+      movedToDone({ paneKey: pane.paneKey, transition: null }),
+      makeRow({
+        paneKey: pane.paneKey,
+        agentType: 'antigravity',
+        stateStartedAt: NOW,
+        providerSession: { key: 'conversation_id', id: 'conv-b' },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: NOW,
+          failure: {
+            error: 'error',
+            message:
+              'PERMISSION_DENIED (code 403): Antigravity is disabled in this account for violation of Terms of Service.'
+          }
+        }
+      })
+    )
+    expect(await h.runSwitch([await h.makeCut(THREAD, 'a', MODEL)])).toMatchObject({
+      movedTo: 'c@example.invalid'
+    })
+    expect(h.vault().selectedAccountId).toBe('c')
+    const pausedC = await createAgyHarness({ selectedAccountId: 'a' })
+    pausedC.settings().pausedAccounts = { antigravity: ['c'] }
+    expect(
+      await pausedC.runSwitch([await pausedC.makeCut('chat-paused-c', 'a', MODEL)])
+    ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'all-paused' })] })
+    const signedOutC = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        storedAccount('b', DESTINATION),
+        Object.assign(storedAccount('c', THIRD), { signedOutAt: NOW })
+      ],
+      selectedAccountId: 'a'
+    })
+    expect(
+      await signedOutC.runSwitch([await signedOutC.makeCut('chat-signed-out-c', 'a', MODEL)])
+    ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'not-signed-in' })] })
+    const onlyB = await createAgyHarness({
+      accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+      selectedAccountId: 'a'
+    })
+    expect(await onlyB.runSwitch([await onlyB.makeCut('chat-only-b', 'a', MODEL)])).toMatchObject({
+      reasons: [expect.objectContaining({ reason: 'no-other-account' })]
+    })
+    expect(onlyB.vault().selectedAccountId).toBe('a')
+    // Dropping a row via removal or merge clears its mark and blocks late refusals; re-adding gets a new id.
+    AGY_HOST_SELECTION.noteSuspended('c')
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [h.vault().accounts[0]!] })
+    AGY_HOST_SELECTION.noteRemoved('b')
+    AGY_HOST_SELECTION.noteSuspended('b')
+    AGY_HOST_SELECTION.noteSuspended('c')
+    expect(AGY_HOST_SELECTION.isSuspended('b') || AGY_HOST_SELECTION.isSuspended('c')).toBe(false)
+    const readdedB = await createAgyHarness({
+      accounts: [
+        storedAccount('a', SOURCE),
+        { ...storedAccount('b', DESTINATION), id: 'b-readded' }
+      ],
+      selectedAccountId: 'a'
+    })
+    expect(
+      await readdedB.runSwitch([await readdedB.makeCut('chat-readded-b', 'a', MODEL)])
+    ).toMatchObject({ movedTo: 'b@example.invalid' })
+  } finally {
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
 })

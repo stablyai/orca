@@ -174,7 +174,9 @@ export class TerminalUsageLimit {
       isRetry: Boolean(retry),
       isTurnEnd,
       isRemote,
-      row: eligibleRow
+      row: eligibleRow,
+      paneKey: change.paneKey,
+      adapter: () => this.adapterForAgent('antigravity')
     })
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(

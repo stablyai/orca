@@ -258,6 +258,28 @@ export function createAntigravityAutomaticTerminalAdapter(
       const p = rt.persistedPaneAccounts?.match('antigravity', pane)
       return p?.matched && p.accountId ? p.accountId : undefined
     },
+    paneAccountForSession: (pane, sessionId) => {
+      if (!sessionId) {
+        return undefined
+      }
+      const id = pane.pty.ptyId
+      const noted = rt.agyTerminalNotes.get(id)
+      if (
+        noted &&
+        !noted.inferred &&
+        (explicitlyNotedPtyIds.has(id) || !rt.isReattachedPty(pane.pty))
+      ) {
+        return noted.account !== '' && noted.conversationId === sessionId
+          ? noted.account
+          : undefined
+      }
+      const p = rt.persistedPaneAccounts?.match('antigravity', {
+        ...pane,
+        session: { id: sessionId },
+        requireSession: true
+      })
+      return p?.matched && p.accountId ? p.accountId : undefined
+    },
     paneStillMoves: async (pane, move) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const terminal = pty?.connected ? rt.agyTerminalOf(pty) : null

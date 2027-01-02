@@ -188,7 +188,11 @@ export async function switchAntigravityAfterLimit(
         if (!onward && cut.switchOnly) {
           stops.push(cutId)
         }
-        await onwardState.pushReason(resolution.reason)
+        const reason =
+          !onward && resolution.reason === 'no-other-account'
+            ? snapshot.noBackupReason
+            : resolution.reason
+        await onwardState.pushReason(reason)
         continue
       }
       const { candidate } = resolution

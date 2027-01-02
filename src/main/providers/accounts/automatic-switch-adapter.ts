@@ -260,6 +260,11 @@ export type AutomaticSwitchTerminalAdapter = {
   warm?(): Promise<boolean>
   limit?(row: AgentStatusIpcPayload, now: number): AutomaticSwitchTerminalLimit | null
   paneAccount(pane: AutomaticSwitchTerminalPane): string | null | undefined
+  /** Account recorded for `pane` only when its recorded conversation matches `sessionId`. */
+  paneAccountForSession?(
+    pane: AutomaticSwitchTerminalPane,
+    sessionId: string
+  ): string | null | undefined
   accountRevision?(): number
   hostAccount(): string | null
   noteOffHostLimit?(
