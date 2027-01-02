@@ -8,13 +8,21 @@ import { isStructuredAgentSessionNonRequestRow } from '#shared/agent-session/req
 import { agentJournalSubmissionReturnedToCard } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { hasPendingJournalSubmission } from '../status/journal-sql-usage-limit-lookup'
+import {
+  unsentContinueTag,
+  usageLimitContinueTag
+} from '../../agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+
+const FAILED: ReadonlySet<string> = new Set(['failure'])
+const FAILED_OR_STOPPED: ReadonlySet<string> = new Set(['failure', 'interruption', 'cancellation'])
 
 /** True when `turnItemId` is the newest root turn, ended in failure, and nothing was sent after it.
  *  Anchors at `turnItemId` and scans only strictly newer rows so older child turns never pay O(N). */
 export function isJournalSqlLatestFailedTurn(
   state: JournalSqlStatusContext,
   turnItemId: string,
-  floor = 0
+  floor = 0,
+  stopped = false
 ): boolean {
   if (hasPendingJournalSubmission(state, floor)) {
     return false
@@ -39,10 +47,12 @@ export function isJournalSqlLatestFailedTurn(
   if (
     !target ||
     !lifecycle ||
-    agentTurnVerdict({
-      state: lifecycle.state,
-      outcome: readAgentJournalTurnOutcome(lifecycle)
-    }) !== 'failure'
+    !(stopped ? FAILED_OR_STOPPED : FAILED).has(
+      agentTurnVerdict({
+        state: lifecycle.state,
+        outcome: readAgentJournalTurnOutcome(lifecycle)
+      }) ?? ''
+    )
   ) {
     return false
   }
@@ -95,7 +105,12 @@ export function isJournalSqlLatestFailedTurn(
         ? state.inputForItem(item.itemId)
         : undefined
     const returned = send !== undefined && agentJournalSubmissionReturnedToCard(send)
-    if (!isStructuredAgentSessionNonRequestRow(item, commands) && !returned) {
+    // A fallback move of this turn whose agent never started leaves the turn the latest.
+    const unsentMove =
+      stopped &&
+      send !== undefined &&
+      unsentContinueTag(send) === usageLimitContinueTag({ turnItemId, resetsAt: undefined })
+    if (!isStructuredAgentSessionNonRequestRow(item, commands) && !returned && !unsentMove) {
       return false
     }
   }

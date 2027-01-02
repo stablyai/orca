@@ -13,6 +13,7 @@ import {
   type Bot,
   type BotMember
 } from '#shared/bot-types'
+import { botFallbackMode } from '#shared/bots/bot-fallback-agents'
 import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { botLookAround } from '#shared/bots/look-around/bot-look-around'
 import { botTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
@@ -24,6 +25,10 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   name: 'name',
   agent: 'model',
   launch: 'model',
+  // The agents and models it goes on with; the server takes no setting name it does not know.
+  fallbackMode: 'model',
+  fallbackAgents: 'model',
+  fallbackEntries: 'model',
   paused: 'paused',
   permissionMode: 'permissions',
   members: 'who_can_ask',
@@ -66,6 +71,8 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   deleting: 'no',
   homePermissionFollowed: 'no',
   launchRevision: 'no',
+  fallbackHolds: 'no',
+  lastFallback: 'no',
   slackPending: 'no',
   slackRemoved: 'no',
   projectByTeammate: 'no',
@@ -163,6 +170,9 @@ function settingOf(bot: Bot, field: keyof Bot): unknown {
   }
   if (field === 'tidyUp') {
     return { ...botTidyUp(bot), since: undefined, atSince: undefined }
+  }
+  if (field === 'fallbackMode') {
+    return botFallbackMode(bot)
   }
   if (field === 'itemsStale') {
     return botItemStaleDays(bot.itemsStale)

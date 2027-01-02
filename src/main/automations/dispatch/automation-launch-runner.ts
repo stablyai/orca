@@ -231,6 +231,7 @@ export async function runAutomationLaunch<Target extends RunTarget>(
             precheckResult,
             outputSnapshot: completion.outputSnapshot ?? null,
             ...(completion.claudeChatTurn ? { claudeChatTurn: completion.claudeChatTurn } : {}),
+            ...(completion.changedAgent ? { changedAgent: true as const } : {}),
             error: completion.error ?? null,
             errorCode: completion.errorCode ?? null,
             errorParams: completion.errorParams ?? null,

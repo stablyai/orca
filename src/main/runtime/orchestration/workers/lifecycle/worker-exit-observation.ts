@@ -1,13 +1,19 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 import { isPotentiallyLiveRemoteAttachment } from '../../db/federation/remote-attachment-liveness'
-import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
+import {
+  readWorkerPresence,
+  type WorkerPresenceRow
+} from '../../db/worker-presence/worker-presence-store'
 import {
   observeWorker,
   reconsiderWorkerRest,
   type WorkerGone
 } from '../turn-stops/worker-presence-report'
-import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
+import {
+  isApprovalRestFence,
+  type WorkerTurnStopReportDeps
+} from '../turn-stops/worker-turn-stop-report'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   deriveWorkerOutputReferenceFromSavedState,
@@ -122,6 +128,14 @@ export type WorkerEnd = Pick<
   from: string
 }
 
+/** Working, or waiting on an approval its unfinished turn asked for. */
+function isMidTurn(presence: WorkerPresenceRow | null): boolean {
+  return (
+    presence?.presence === 'working' ||
+    (presence?.presence === 'prompt' && isApprovalRestFence(presence.fence))
+  )
+}
+
 /** A worker that ended without its coordinator asking: its Dispatch fails and it owes the coordinator
  *  a report. A stop the coordinator asked for settles quietly. */
 export function observeWorkerEnd(
@@ -170,7 +184,12 @@ export function observeWorkerEnd(
         presence: 'gone',
         fence: end.fence,
         legacyStopKey: 'gone',
-        gone: { from: end.from, ...end.gone },
+        gone: {
+          from: end.from,
+          ...end.gone,
+          // Only an end that cut a turn short can move the worker to a fallback agent.
+          ...(isMidTurn(readWorkerPresence(db, dispatch.id)) ? { midTurn: true as const } : {})
+        },
         settle: () => {
           const settled = db.dispatchCompletion.failDispatch(
             dispatch.id,

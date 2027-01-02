@@ -13,6 +13,8 @@ export type AgentSessionOptionsReplacement = {
       options: Readonly<Record<string, string>>
       /** Present only when an update records, merges, or explicitly clears a pending same-agent model change. */
       pendingModelChange?: AgentSessionPendingModelChange | null
+      /** A person chose this effort; any other write that changes the effort ends an earlier pick. */
+      effortPicked?: true
     }
   | { permissionMode: string }
 )

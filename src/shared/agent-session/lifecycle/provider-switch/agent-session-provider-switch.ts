@@ -90,6 +90,8 @@ export type AgentSessionProviderSwitchFields = {
   defaultSwitchDismissedAt?: number
   /** A person's latest model choice. Unlike the pending change, it outlives the divider. */
   lastModelPick?: AgentSessionPendingModelChange
+  /** A person picked the chat's current effort; unset for one its agent reported or a move saved. */
+  effortPicked?: true
   pendingModelChange?: AgentSessionPendingModelChange
 }
 
@@ -312,6 +314,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   confirmedHomeKey?: unknown
   defaultSwitchDismissedAt?: unknown
   lastModelPick?: unknown
+  effortPicked?: unknown
   pendingModelChange?: unknown
 }): boolean {
   return (
@@ -330,6 +333,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
       isNonNegativeSafeInteger(record.defaultSwitchDismissedAt)) &&
     (record.lastModelPick === undefined ||
       isAgentSessionPendingModelChange(record.lastModelPick)) &&
+    (record.effortPicked === undefined || record.effortPicked === true) &&
     (record.pendingModelChange === undefined ||
       isAgentSessionPendingModelChange(record.pendingModelChange))
   )
