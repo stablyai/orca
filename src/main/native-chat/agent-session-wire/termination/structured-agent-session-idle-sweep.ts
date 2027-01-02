@@ -147,9 +147,9 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  /** Stop now what a sweep past the window would, for a finished run nobody watches, even with a
-   *  schedule pending; Never keeps it. `anyway` also stops a viewed or Never chat's idle agent,
-   *  e.g. after an account switch. */
+  /** Stop now what a sweep past the window would, for a finished unviewed run even when idle stop
+   *  is Never or a schedule is pending. `anyway` also stops a viewed chat's idle agent, e.g. after
+   *  an account switch. */
   async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
@@ -213,7 +213,7 @@ export class StructuredAgentSessionIdleSweep {
   }
 
   private releaseWindow(sessionId: string): 0 | null {
-    return this.idleWindow() === null || this.deps.viewed?.(sessionId) ? null : 0
+    return this.deps.viewed?.(sessionId) ? null : 0
   }
 
   /** Ask outside serialization so a slow provider never delays user actions; recheck before stopping. */
