@@ -174,7 +174,7 @@ describe('createWorktreeWithNameRetry', () => {
       },
       baseName: 'one',
       buildParams: (name) => ({ repo: 'id:repo', name }),
-      worktreeCreateIdempotency: true,
+      worktreeCreateIdempotency: { dedupeTtlMs: 60_000 },
       agentLaunch: {
         agent: 'codex',
         supported: { replay: true },

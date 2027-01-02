@@ -469,7 +469,10 @@ export function useNewWorkspaceCreateSubmit(args: {
     } catch (error) {
       // A lost create reply may still have created it; an earlier read's can't have.
       const uncertain = createRequested && isRpcDeliveryUnknown(error)
-      await startEnded(uncertain, uncertain)
+      // No answer at all, also the second time: the next Start keeps the id and asks again.
+      if (!uncertain) {
+        await startEnded(false, false)
+      }
       await showCreateError(uncertain, createCopy.createWorkspaceErrorMessage(error))
     } finally {
       if (startId) {
