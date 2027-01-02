@@ -177,9 +177,10 @@ function TeammatesPeople({
   const lastActive = useLastActive(bot)
   const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
   const list = useBotTeamShareList(bot, { readsTeam: false })
+  const listed = list.showsLevels ? viewer.people : undefined
   const teammates = useMemo(() => {
     const shareOf = (accountId: string) =>
-      viewer.people?.find((share) => share.kind === 'account' && share.accountId === accountId)
+      listed?.find((share) => share.kind === 'account' && share.accountId === accountId)
     return viewer.teammates.flatMap((person) =>
       person.joined && person.accountId !== viewer.accountId
         ? [
@@ -196,8 +197,8 @@ function TeammatesPeople({
           ]
         : []
     )
-  }, [bot, viewer, lastActive, t])
-  const manages = viewer.people !== undefined && list.showsLevels
+  }, [bot, viewer, listed, lastActive, t])
+  const manages = listed !== undefined
   // As `useBotPanelSharing` closes it: made an Admin again, they don't find it open.
   if (!manages && sharing === 'people') {
     setSharing(null)

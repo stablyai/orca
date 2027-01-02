@@ -8,6 +8,8 @@ import type { RpcContext } from '../../runtime/rpc/core'
 import { updateBot } from '../../runtime/rpc/methods/bots-update'
 import { skillScanWithoutPaths } from '../skills/skill-scan-without-paths'
 import { botHomeFolder } from '../workspaces/bot-home'
+import type { OrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in'
+import { installOrcaServerSignIn } from '../../orca-profiles/orca-server-sign-in-slot'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import {
   matesComputer,
@@ -55,7 +57,10 @@ function withOwnersProjects(r: Rig): void {
   vi.spyOn(r.runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(as(repos))
   vi.spyOn(r.runtime.parts.catalog, 'listRepos').mockReturnValue(as(repos))
 }
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  installOrcaServerSignIn(null)
+})
 
 describe("a shared bot's settings", () => {
   it('changes and reads none of the settings somebody with full access does', async () => {
@@ -488,7 +493,12 @@ describe('who has the bot', () => {
     const mate = await matesComputer(r)
     const listed = before.map(({ email }) => email)
     const add = (emails: string[]) => mate.call('bots.teamShares.add', { botId, emails })
-    expect(await add(listed)).toMatchObject({ ok: false })
+    // The owner's sign-in loads on first use, as right after a start.
+    const status = () => ({ state: 'signed-in', email: 'Owner@example.com' })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the add reads only the status.
+    const signIn = { status, dispose: () => undefined } as unknown as OrcaServerSignIn
+    installOrcaServerSignIn(async () => signIn)
+    expect(await add([...listed, 'owner@example.com'])).toMatchObject({ ok: false })
     expect(await add([...listed, 'new@example.com'])).toMatchObject({ ok: true })
     expect(shares().slice(0, -1)).toEqual(before)
     expect(shares().at(-1)).toMatchObject({ email: 'new@example.com', level: 'member' })
