@@ -117,6 +117,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   EditorTypographySettings & {
     /** Defaults on for older profiles. Markdown always skips ambiguous character highlighting. */
     editorHighlightAmbiguousCharacters?: boolean
+    /** Per group, excluding pinned tabs, previews and drafts. Zero means unlimited. */
+    editorTabLimit?: number
   } & PluginFileTypeSuggestionSettings &
   PluginUpdatePolicySettings &
   PluginSystemSettings &

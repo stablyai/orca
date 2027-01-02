@@ -1391,6 +1391,11 @@
           "readValueFailed": "Orca 无法读取 Windows 用户 PATH 注册表值。"
         }
       },
+      "tabLimit": {
+        "title": "文件标签页上限",
+        "description": "打开新文件时，关闭同组中最久未使用的文件。已固定、未保存和预览标签页不计入上限。设为 0 表示不限制。",
+        "maximum": "最大值"
+      },
       "previewTabs": {
         "title": "预览标签页",
         "description": "单击时复用预览标签页，直到你编辑或固定它。"

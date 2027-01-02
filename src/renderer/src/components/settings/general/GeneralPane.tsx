@@ -20,6 +20,7 @@ import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
+  getGeneralTabLimitEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
@@ -31,7 +32,7 @@ import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general
 import { RecentTabOrderControl } from '../appearance/RecentTabOrderControl'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { NumberField, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsNavigationRow } from '../form-controls/SettingsNavigationRow'
 import { useTranslate } from '@/i18n/use-translate'
 import { DefaultWindowsProjectRuntimeSetting } from './project-runtime/DefaultWindowsProjectRuntimeSetting'
@@ -192,6 +193,7 @@ function GeneralRootSettings({
   const nestWorkspaces = useNestWorkspacesSetting(hostScope, settings, updateSettings)
   const workspaceDir = useWorkspaceDirSetting(hostScope, settings, updateSettings)
   const tabsEntries = getGeneralNavigationSearchEntries()
+  const tabLimit = getGeneralTabLimitEntry()
   const runtimeEntries = getGeneralProjectRuntimeSearchEntries()
   const showRuntime = shouldShowProjectRuntimeSection(wslSupportedPlatform, query, runtimeEntries)
   const hasDefaultWorktreeHostChoice = useAppStore(selectHasDefaultWorktreeHostChoice)
@@ -311,6 +313,18 @@ function GeneralRootSettings({
                   editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
                 })
               }
+            />
+          </SearchableSetting>
+          <SearchableSetting {...tabLimit}>
+            <NumberField
+              label={tabLimit.title}
+              description={tabLimit.description}
+              value={settings.editorTabLimit ?? 0}
+              defaultValue={0}
+              min={0}
+              max={1000}
+              integer
+              onChange={(editorTabLimit) => updateSettings({ editorTabLimit })}
             />
           </SearchableSetting>
         </SettingsGroup>

@@ -100,6 +100,19 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
   })
 ])
 
+export const getGeneralTabLimitEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.general.tabLimit.title', 'File tab limit'),
+  description: translate(
+    'settings.general.tabLimit.description',
+    'Close the least recently used files in each group when opening a new file. Pinned, unsaved and preview tabs are exempt. Set to 0 for no limit.'
+  ),
+  keywords: searchKeywords([
+    ['settings.general.search.keywords.tabs', 'tabs'],
+    ['auto.components.settings.general.search.e1ee631696', 'editor'],
+    ['settings.general.tabLimit.maximum', 'maximum']
+  ])
+}))
+
 export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('settings.general.previewTabs.title', 'Preview tabs'),
   description: translate(
@@ -141,7 +154,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getGeneralTabLimitEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

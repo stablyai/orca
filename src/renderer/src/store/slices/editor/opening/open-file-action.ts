@@ -21,6 +21,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
 import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-open-link-intent'
+import { limitEditorTabs } from '../tabs/editor-tab-limit'
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group'
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
@@ -89,6 +90,12 @@ export function createOpenFileAction(
     isCurrentRequest?: () => boolean
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
+    const previousTabs =
+      file.mode === 'edit' &&
+      (options?.selection ?? 'focus') === 'focus' &&
+      get().settings?.editorTabLimit
+        ? (get().unifiedTabsByWorktree[editorItemWorktreeId] ?? [])
+        : undefined
     const intent = editorPlacementIntent(get, editorItemWorktreeId, {
       action: 'openFile',
       args: [file, options]
@@ -222,6 +229,9 @@ export function createOpenFileAction(
       const view = (get().unifiedTabsByWorktree?.[editorItemWorktreeId] ?? []).find(
         (tab) => tab.id === shownId && tab.entityId === scratch.editorItemFileId
       )
+      if (view && previousTabs && isCurrentRequest?.() !== false) {
+        limitEditorTabs(get(), view, previousTabs)
+      }
       settled.result = view
         ? { fileId: scratch.editorItemFileId, viewStateId: view.id, groupId: view.groupId }
         : null

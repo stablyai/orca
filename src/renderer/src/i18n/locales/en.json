@@ -2454,6 +2454,11 @@
           "readValueFailed": "Orca could not read the Windows user PATH registry value."
         }
       },
+      "tabLimit": {
+        "title": "File tab limit",
+        "description": "Close the least recently used files in each group when opening a new file. Pinned, unsaved and preview tabs are exempt. Set to 0 for no limit.",
+        "maximum": "maximum"
+      },
       "previewTabs": {
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
