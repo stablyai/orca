@@ -4,11 +4,13 @@ import { Platform } from 'react-native'
 import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
 import { filePreviewExtension, filePreviewForPath } from '#shared/file-preview/file-preview-kind'
 import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
+import { MOBILE_MEDIA_MAX_BYTES } from '../../files/media/mobile-file-media-download'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-video-save-verb'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
+import { discardUnreturnedMediaFile } from '../media-picking/native-media-device'
 
 // Android's share intent needs a type; iOS reads it from the file's extension.
 const UNKNOWN_FILE_MIME = 'application/octet-stream'
@@ -140,7 +142,12 @@ export function createNativeVideoSaver(
     isFocused,
     beforeDownload: Platform.OS === 'ios' ? refuseDeniedPhotosAccess : undefined,
     // The image save's native code picks the video gallery from the type.
-    present: (uri, file) => saveImageToPhotos(uri, mobileFileMediaMime(file.name) ?? file.type)
+    present: async (uri, file) => {
+      await saveImageToPhotos(uri, mobileFileMediaMime(file.name) ?? file.type)
+      if (file.size > MOBILE_MEDIA_MAX_BYTES) {
+        discardUnreturnedMediaFile(file)
+      }
+    }
   })
   return {
     serve: async (params: unknown): Promise<Record<string, never>> => {
