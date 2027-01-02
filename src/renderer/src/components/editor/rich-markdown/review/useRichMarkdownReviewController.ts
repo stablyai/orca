@@ -9,6 +9,7 @@ import { richMarkdownAnnotationHighlightPluginKey } from './rich-markdown-annota
 import { updateRichMarkdownAnnotationHighlightsAfterSubmit } from './rich-markdown-annotation-submit-highlights'
 import {
   clampRichMarkdownAnnotationTarget,
+  followRichMarkdownAnnotationTarget,
   getRichMarkdownAnnotationTarget,
   hasRichMarkdownCommentForRange,
   type RichMarkdownAnnotationTarget
@@ -198,16 +199,18 @@ export function useRichMarkdownReviewController({
       if (!owner) {
         return
       }
+      const target =
+        submittedEditor && !submittedEditor.isDestroyed
+          ? followRichMarkdownAnnotationTarget(submittedEditor, annotationPopover)
+          : annotationPopover
       setSaving(true)
       const result = await addDiffComment(owner, {
         worktreeId,
         filePath: sourceRelativePath,
         source: 'markdown',
         startLine:
-          annotationPopover.startLine === undefined
-            ? undefined
-            : annotationPopover.startLine + markdownSourceLineOffset,
-        lineNumber: annotationPopover.lineNumber + markdownSourceLineOffset,
+          target.startLine === undefined ? undefined : target.startLine + markdownSourceLineOffset,
+        lineNumber: target.lineNumber + markdownSourceLineOffset,
         selectedText: annotationPopover.selectedText,
         body,
         side: 'modified'
@@ -228,7 +231,7 @@ export function useRichMarkdownReviewController({
       }
       const currentComments = markdownCommentsRef.current
       updateRichMarkdownAnnotationHighlightsAfterSubmit({
-        annotationPopover,
+        annotationPopover: followRichMarkdownAnnotationTarget(submittedEditor, annotationPopover),
         comments: currentComments.some((comment) => comment.id === result.id)
           ? currentComments
           : [...currentComments, result],
