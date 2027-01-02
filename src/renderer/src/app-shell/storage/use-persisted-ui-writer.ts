@@ -8,7 +8,7 @@ import {
   type WebChatReadMarks
 } from '@/web/preload-api/preferences/web-chat-read-mark-storage'
 import { adoptChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
-import { panelWidthsChangedSinceBaseline } from '@/web/preload-api/preferences/web-new-host-ui-keys'
+import { panelWidthsForWrite } from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import type { WebUiApi } from '@/web/preload-api/preferences/web-ui-api'
 import {
   sendDesktopPersistedUIUpdates,
@@ -124,10 +124,12 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
     try {
       // A paired web client has no live UI updates; send only panel widths this write changed
       // against the baseline so another client's newer widths for other panels survive. This runs
-      // before both the mark-carrying and the resize-only send paths.
-      const updates = panelWidthsChangedSinceBaseline(
+      // before both the mark-carrying and the resize-only send paths. Desktop windows keep the
+      // complete map because their secondary-window chrome storage replaces the map instead of merging.
+      const updates = panelWidthsForWrite(
         persistedUIWriteFieldsToWireUpdate(changed),
-        baseline?.rightSidebarWidthByPanel
+        baseline?.rightSidebarWidthByPanel,
+        isWebClientLocation()
       )
       if (baseline && marks) {
         const ui: Window['api']['ui'] & {

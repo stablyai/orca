@@ -35,6 +35,14 @@ export function panelWidthsChangedSinceBaseline<
   return { ...updates, rightSidebarWidthByPanel: changed } as T
 }
 
+/** Desktop windows keep the complete map: secondary-window chrome storage replaces the map instead of
+ *  merging entries. Only paired web clients reduce it to baseline changes, because their host merges. */
+export function panelWidthsForWrite<
+  T extends { rightSidebarWidthByPanel?: Readonly<Record<string, number>> }
+>(updates: T, baseline: Readonly<Record<string, number>> | undefined, pairedWebClient: boolean): T {
+  return pairedWebClient ? panelWidthsChangedSinceBaseline(updates, baseline) : updates
+}
+
 /** Sends each newest key in its own write: an older host rejects a whole write that has a key it does not know. */
 export function sendNewHostUiKeysApart(
   updates: UIUpdates,

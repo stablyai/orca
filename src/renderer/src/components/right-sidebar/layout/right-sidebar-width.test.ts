@@ -5,7 +5,8 @@ import {
 } from '#shared/ui-chrome/window-chrome-ui-state-parse'
 import {
   changedRightSidebarPanelWidths,
-  panelWidthsChangedSinceBaseline
+  panelWidthsChangedSinceBaseline,
+  panelWidthsForWrite
 } from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import { clampRightSidebarPanelWidth, selectRightSidebarPanelWidth } from './right-sidebar-width'
 
@@ -99,5 +100,20 @@ describe('panelWidthsChangedSinceBaseline', () => {
     )
     expect(filtered).toEqual({ uiZoomLevel: 1 })
     expect('rightSidebarWidthByPanel' in filtered).toBe(false)
+  })
+})
+
+describe('panelWidthsForWrite', () => {
+  it('keeps the complete map on desktop writes and filters only paired web clients', () => {
+    const write = {
+      rightSidebarWidthByPanel: { explorer: 300, 'bot-activity': 500 },
+      uiZoomLevel: 1
+    }
+    const baseline = { explorer: 300, 'bot-activity': 400 }
+    expect(panelWidthsForWrite(write, baseline, false)).toBe(write)
+    expect(panelWidthsForWrite(write, baseline, true)).toEqual({
+      rightSidebarWidthByPanel: { 'bot-activity': 500 },
+      uiZoomLevel: 1
+    })
   })
 })
