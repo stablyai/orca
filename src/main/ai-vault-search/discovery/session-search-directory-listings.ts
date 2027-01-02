@@ -64,6 +64,42 @@ export class SessionSearchDirectoryListings implements SessionSearchDirectoryRea
   }
 }
 
+/** Reuse directory listings already verified during this pass before issuing another readdir. */
+export function withVerifiedDirectoryListings(
+  base: SessionSearchDirectoryReader,
+  verifiedNames: (directory: string) => ReadonlySet<string> | undefined
+): SessionSearchDirectoryReader {
+  const seeded = new Map<string, ReadonlySet<string>>()
+  const folded = new Map<string, ReadonlyMap<string, readonly string[]>>()
+  return {
+    namesIn(directory, signal) {
+      const existing = seeded.get(directory)
+      if (existing) {
+        return Promise.resolve({ listed: true, names: existing })
+      }
+      const names = verifiedNames(directory)
+      if (names) {
+        seeded.set(directory, names)
+        return Promise.resolve({ listed: true, names })
+      }
+      return base.namesIn(directory, signal)
+    },
+    caseVariantsIn(directory, name) {
+      const names = seeded.get(directory)
+      if (!names) {
+        return base.caseVariantsIn(directory, name)
+      }
+      let byLower = folded.get(directory)
+      if (!byLower) {
+        byLower = Map.groupBy(names, (entry) => entry.toLowerCase())
+        folded.set(directory, byLower)
+      }
+      return byLower.get(name.toLowerCase()) ?? []
+    },
+    entryExists: (path, signal) => base.entryExists(path, signal)
+  }
+}
+
 async function readDirectory(
   directory: string,
   signal?: AbortSignal

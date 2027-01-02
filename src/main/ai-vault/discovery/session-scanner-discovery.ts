@@ -26,8 +26,14 @@ import {
   openAiVaultScanSource
 } from '../scan-lifecycle/ai-vault-scan-progress'
 import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
-import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
+  DIR_ENTRY_DIR,
+  DIR_ENTRY_FILE,
+  type CachedDirectoryLayout,
+  type SessionDiscoveryStatCache
+} from './session-discovery-stat-cache'
+import {
+  directoryIdentity,
   directoryMtime,
   observeSessionFile,
   type SessionFileObservation
@@ -35,7 +41,14 @@ import {
 
 const NATIVE_DISCOVERY_CONCURRENCY = 4
 const NATIVE_DISCOVERY_BATCH_SIZE = 16
+const MAX_DATE_TIMESTAMP_MS = 8.64e15
 const nativeDiscoverySlots = new PrioritySemaphore(8)
+
+type DirectoryWalkListing = readonly Dirent[] | CachedDirectoryLayout
+
+function isCachedDirectoryLayout(listing: DirectoryWalkListing): listing is CachedDirectoryLayout {
+  return !Array.isArray(listing)
+}
 
 export async function withNativeDiscoverySlot<T>(read: () => Promise<T>): Promise<T> {
   const release = await nativeDiscoverySlots.acquire(0)
@@ -74,55 +87,62 @@ export async function discoverFiles(args: {
   let paths: string[] = []
   let pending: Promise<SessionFileObservation[]> | null = null
   const native = !isWslUncPath(args.rootDir)
+  // Sidecars can change without their transcript, so agents with one always restat.
+  const statCache = args.contentDependencyPath ? undefined : args.statCache
+  const allowZeroDevice = args.agent !== 'codex'
+  const canUseLayoutCache = Boolean(
+    statCache && native && !args.onDirectoryEntries && !args.excludeFile
+  )
   const source = { close: (): void => undefined }
+
+  function consumeOne(observation: SessionFileObservation): void {
+    if ('issue' in observation) {
+      recordSessionScanIssue(args.issues, {
+        agent: args.agent,
+        ...observation.issue
+      })
+      return
+    }
+    noteAiVaultScanFileFound(args.signal, args.agent, observation.file)
+    if (observation.file.sidecar === 'unknown' && !refusedSidecar) {
+      refusedSidecar = true
+      recordSessionScanIssue(args.issues, {
+        agent: args.agent,
+        path: observation.sidecarPath ?? args.rootDir,
+        ...aiVaultScanIssueText('sessionMetadataUnreadable')
+      })
+    }
+    const { mtimeMs } = observation.file
+    if (
+      !collectedForSelect &&
+      !scopeFiles &&
+      !args.overflow &&
+      Math.abs(mtimeMs) <= MAX_DATE_TIMESTAMP_MS &&
+      !files.wouldRetain(mtimeMs)
+    ) {
+      return
+    }
+    try {
+      const modifiedAt = new Date(mtimeMs).toISOString()
+      if (collectedForSelect) {
+        collectedForSelect.push({ ...observation.file, modifiedAt })
+      } else {
+        keepOverflow(files.add({ ...observation.file, modifiedAt }))
+      }
+    } catch (err) {
+      recordSessionScanIssue(args.issues, {
+        agent: args.agent,
+        path: observation.file.path,
+        message: errorMessage(err)
+      })
+    }
+  }
 
   function consume(observations: readonly SessionFileObservation[]): void {
     // A stat the cancel cut short is not an unreadable file; never record it.
     throwIfAiVaultScanCancelled(args.signal)
     for (const observation of observations) {
-      if ('issue' in observation) {
-        recordSessionScanIssue(args.issues, {
-          agent: args.agent,
-          ...observation.issue
-        })
-        continue
-      }
-      noteAiVaultScanFileFound(args.signal, args.agent, observation.file)
-      if (observation.file.sidecar === 'unknown' && !refusedSidecar) {
-        refusedSidecar = true
-        recordSessionScanIssue(args.issues, {
-          agent: args.agent,
-          path: observation.sidecarPath ?? args.rootDir,
-          ...aiVaultScanIssueText('sessionMetadataUnreadable')
-        })
-      }
-      try {
-        const modifiedAt = new Date(observation.file.mtimeMs)
-        if (collectedForSelect) {
-          collectedForSelect.push({
-            ...observation.file,
-            modifiedAt: modifiedAt.toISOString()
-          })
-        } else if (
-          Number.isNaN(modifiedAt.getTime()) ||
-          files.wouldRetain(observation.file.mtimeMs) ||
-          scopeFiles ||
-          args.overflow
-        ) {
-          keepOverflow(
-            files.add({
-              ...observation.file,
-              modifiedAt: modifiedAt.toISOString()
-            })
-          )
-        }
-      } catch (err) {
-        recordSessionScanIssue(args.issues, {
-          agent: args.agent,
-          path: observation.file.path,
-          message: errorMessage(err)
-        })
-      }
+      consumeOne(observation)
     }
     noteAiVaultScanWorkChanged(args.signal)
   }
@@ -143,7 +163,33 @@ export async function discoverFiles(args: {
     }
   }
 
+  async function flushNativePending(): Promise<void> {
+    await finishPending()
+    if (paths.length) {
+      const batch = paths
+      paths = []
+      consume(await readBatch(batch))
+      await args.overflow?.settle()
+    }
+  }
+
   function queueNativeFile(path: string): void | Promise<void> {
+    if (!args.excludeFile) {
+      const reused = statCache?.reusable(path, allowZeroDevice)
+      if (reused) {
+        if (!pending && paths.length === 0) {
+          consumeOne(reused)
+          noteAiVaultScanWorkChanged(args.signal)
+          return args.overflow?.settle()
+        }
+        return flushNativePending().then(() => {
+          throwIfAiVaultScanCancelled(args.signal)
+          consumeOne(reused)
+          noteAiVaultScanWorkChanged(args.signal)
+          return args.overflow?.settle()
+        })
+      }
+    }
     paths.push(path)
     if (paths.length < NATIVE_DISCOVERY_BATCH_SIZE) {
       return
@@ -176,10 +222,6 @@ export async function discoverFiles(args: {
     return observations.flat()
   }
 
-  // Sidecars can change without their transcript, so agents with one always restat.
-  const statCache = args.contentDependencyPath ? undefined : args.statCache
-  const allowZeroDevice = args.agent !== 'codex'
-
   async function observe(path: string): Promise<SessionFileObservation[]> {
     const reused = statCache?.reusable(path, allowZeroDevice)
     const seen = reused ?? (await observeSessionFile(path, args.contentDependencyPath, args.signal))
@@ -190,9 +232,66 @@ export async function discoverFiles(args: {
     return excluded ? [] : [seen]
   }
 
-  async function readDirectory(path: string): Promise<Dirent[]> {
+  async function readDirectoryListing(path: string, depth: number): Promise<DirectoryWalkListing> {
+    const isRoot = depth === 0
+    const listNativeDir = () =>
+      withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
+    const statDir = () =>
+      withNativeDiscoverySlot(() => directoryIdentity(path, isRoot, args.signal))
+    const openRootSource = () => {
+      if (isRoot) {
+        source.close = openAiVaultScanSource(args.signal, args.agent)
+      }
+    }
+    if (canUseLayoutCache && statCache) {
+      if (statCache.canProbeDirectoryLayout(path)) {
+        const observedAt = Date.now()
+        const identity = await statDir()
+        if (identity === 'not-directory' && !isRoot) {
+          statCache.evictDirectoryLayout(path)
+          return []
+        }
+        if (identity !== null && identity !== 'not-directory') {
+          const cached = statCache.reuseDirectoryLayout(path, identity)
+          if (cached) {
+            openRootSource()
+            return cached
+          }
+          let entries: Dirent[]
+          try {
+            entries = await listNativeDir()
+          } catch (error) {
+            statCache.evictDirectoryLayout(path)
+            throw error
+          }
+          openRootSource()
+          statCache.observeDirectoryLayout(path, identity, entries, observedAt)
+          return entries
+        }
+        statCache.evictDirectoryLayout(path)
+      }
+      const observedAt = Date.now()
+      const entries = await listNativeDir()
+      openRootSource()
+      if (statCache.canSeedDirectoryLayout(path, entries.length)) {
+        const identity = await statDir()
+        if (identity !== null && identity !== 'not-directory') {
+          statCache.observeDirectoryLayout(path, identity, entries, observedAt)
+        } else {
+          statCache.evictDirectoryLayout(path)
+          statCache.observeDirectory(path, null)
+        }
+      } else if (statCache.wantsDirectoryMtime(path, entries, allowZeroDevice)) {
+        const mtimeMs = await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
+        statCache.observeDirectory(path, mtimeMs)
+      } else {
+        statCache.observeDirectory(path, null)
+      }
+      return entries
+    }
+
     const entries = native
-      ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
+      ? await listNativeDir()
       : await wslGatedReaddir(path, 'scan', args.signal)
     if (statCache?.wantsDirectoryMtime(path, entries, allowZeroDevice)) {
       const mtimeMs = native
@@ -203,16 +302,14 @@ export async function discoverFiles(args: {
       statCache?.observeDirectory(path, null)
     }
     // Report a source only after its root directory can be listed.
-    if (path === args.rootDir) {
-      source.close = openAiVaultScanSource(args.signal, args.agent)
-    }
+    openRootSource()
     args.onDirectoryEntries?.(path, entries)
     return entries
   }
 
   try {
     try {
-      await forEachSessionFile(
+      await walkSessionDirectory(
         args.rootDir,
         args.agent,
         args.issues,
@@ -220,23 +317,20 @@ export async function discoverFiles(args: {
           extensions: new Set(args.extensions),
           filePredicate: filePredicate && ((path) => filePredicate(path, args.rootDir)),
           directoryPredicate: args.directoryPredicate,
-          signal: args.signal,
-          readDirectory
+          signal: args.signal
         },
         native
           ? queueNativeFile
           : async (path) => {
               consume(await observe(path))
               await args.overflow?.settle()
-            }
+            },
+        0,
+        readDirectoryListing
       )
     } finally {
       // One read batch overlaps directory traversal; commit in traversal order.
-      await finishPending()
-      if (paths.length) {
-        consume(await readBatch(paths))
-        await args.overflow?.settle()
-      }
+      await flushNativePending()
     }
   } catch (err) {
     throwIfAiVaultScanCancelled(args.signal)
@@ -287,12 +381,26 @@ export async function forEachSessionFile(
   onFile: (path: string) => void | Promise<void>,
   depth = 0
 ): Promise<void> {
+  await walkSessionDirectory(dirPath, agent, issues, options, onFile, depth)
+}
+
+async function walkSessionDirectory(
+  dirPath: string,
+  agent: AiVaultAgent,
+  issues: AiVaultScanIssue[],
+  options: SessionFileWalkOptions,
+  onFile: (path: string) => void | Promise<void>,
+  depth: number,
+  readListing?: (dirPath: string, depth: number) => Promise<DirectoryWalkListing>
+): Promise<void> {
   options.signal?.throwIfAborted()
-  let entries
+  let entries: DirectoryWalkListing
   try {
-    entries = options.readDirectory
-      ? await options.readDirectory(dirPath)
-      : await wslGatedReaddir(dirPath, 'scan', options.signal)
+    entries = readListing
+      ? await readListing(dirPath, depth)
+      : options.readDirectory
+        ? await options.readDirectory(dirPath)
+        : await wslGatedReaddir(dirPath, 'scan', options.signal)
   } catch (error) {
     options.signal?.throwIfAborted()
     // Propagate gate refusal so stalled distros are not reported as empty trees.
@@ -303,12 +411,45 @@ export async function forEachSessionFile(
     return
   }
 
+  if (isCachedDirectoryLayout(entries)) {
+    const { names, kinds } = entries
+    for (let i = 0; i < names.length; i += 1) {
+      options.signal?.throwIfAborted()
+      const name = names[i]!
+      const kind = kinds[i]
+      if (kind === DIR_ENTRY_DIR) {
+        if (options.directoryPredicate?.(name, depth) ?? true) {
+          await walkSessionDirectory(
+            join(dirPath, name),
+            agent,
+            issues,
+            options,
+            onFile,
+            depth + 1,
+            readListing
+          )
+        }
+        continue
+      }
+      if (kind === DIR_ENTRY_FILE && options.extensions.has(extname(name).toLowerCase())) {
+        const fullPath = join(dirPath, name)
+        if (options.filePredicate?.(fullPath) ?? true) {
+          const observation = onFile(fullPath)
+          if (observation) {
+            await observation
+          }
+        }
+      }
+    }
+    return
+  }
+
   for (const entry of entries) {
     options.signal?.throwIfAborted()
     const fullPath = join(dirPath, entry.name)
     if (entry.isDirectory()) {
       if (options.directoryPredicate?.(entry.name, depth) ?? true) {
-        await forEachSessionFile(fullPath, agent, issues, options, onFile, depth + 1)
+        await walkSessionDirectory(fullPath, agent, issues, options, onFile, depth + 1, readListing)
       }
       continue
     }
