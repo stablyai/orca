@@ -134,6 +134,14 @@ jobs:
           path: C:\wd3\in
           run-id: ${{ needs.plan.outputs.from }}
           github-token: ${{ github.token }}
+      - if: matrix.releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for v in 1.4.328 1.4.329; do mkdir -p /c/wd3/in/$v; gh release download v$v -R "$GITHUB_REPOSITORY" -p orca-windows-setup.exe -D /c/wd3/in/$v; done
+          echo 'SETUP_OLD=C:\wd3\in\1.4.328\orca-windows-setup.exe' >> "$GITHUB_ENV"
+          echo 'SETUP_NEW=C:\wd3\in\1.4.329\orca-windows-setup.exe' >> "$GITHUB_ENV"
       - shell: bash
         run: |
           set -euo pipefail
