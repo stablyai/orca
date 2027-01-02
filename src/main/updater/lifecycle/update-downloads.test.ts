@@ -279,6 +279,21 @@ it('does not auto-check, auto-download, or deadline-restart while update setting
   }
   const tempDir = mkdtempSync(join(tmpdir(), 'orca-req-update-'))
   try {
+    let scopeReads = 0
+    let onScopeRead: (() => void) | null = null
+    const waitForRestartPlanning = (action: () => void): Promise<void> => {
+      // verified() reads scope before disk I/O and again in refresh() right before checking deadlineHours().
+      const targetReads = scopeReads + 2
+      const settled = Promise.withResolvers<void>()
+      onScopeRead = () => {
+        if (scopeReads >= targetReads) {
+          onScopeRead = null
+          settled.resolve()
+        }
+      }
+      action()
+      return settled.promise
+    }
     const u = new UpdaterSetup()
     u.setupAutoUpdater(null, {
       getLastUpdateCheckAt: () => 0,
@@ -286,7 +301,11 @@ it('does not auto-check, auto-download, or deadline-restart while update setting
       getTeamUpdatePolicy: () => policy,
       areAutomaticUpdatesKnown: () => known,
       teamRestart: {
-        scope: () => ({ file: join(tempDir, 'required-orca-update.json'), accountId: 'acct-1' }),
+        scope: () => {
+          scopeReads += 1
+          onScopeRead?.()
+          return { file: join(tempDir, 'required-orca-update.json'), accountId: 'acct-1' }
+        },
         hasWorkingAgents: () => false
       }
     })
@@ -312,7 +331,7 @@ it('does not auto-check, auto-download, or deadline-restart while update setting
     u.downloadUpdate()
     await flushAsync()
     expect(downloadUrls).toEqual([releaseUrl('1.4.325')])
-    jsUpdater.emit('update-downloaded', { version: '1.4.325' })
+    await waitForRestartPlanning(() => jsUpdater.emit('update-downloaded', { version: '1.4.325' }))
     await flushAsync()
     expect(u.getUpdateStatus()).toMatchObject({
       state: 'downloaded',
@@ -337,14 +356,14 @@ it('does not auto-check, auto-download, or deadline-restart while update setting
     })
 
     // Once live settings and team rules become known, applying settings resumes automation and plans the deadline.
-    vi.useRealTimers()
     known = true
-    u.applyAutomaticUpdatesSetting({ forceImmediate: true })
-    await vi.waitFor(() => expect(u.getUpdateStatus()).toHaveProperty('teamRestart'))
+    await waitForRestartPlanning(() => u.applyAutomaticUpdatesSetting({ forceImmediate: true }))
+    await flushAsync()
     expect(u.getUpdateStatus()).toMatchObject({
       state: 'downloaded',
       version: '1.4.325',
-      requiredByTeam: true
+      requiredByTeam: true,
+      teamRestart: { phase: 'ready' }
     })
   } finally {
     rmSync(tempDir, { recursive: true, force: true })

@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   readOfflineUpdaterSettingsFromProfileState: vi.fn(),
   applyElectronProxySettings: vi.fn(async () => ({ source: 'none' })),
   applyProxyToElectronUpdaterSession: vi.fn(async () => {}),
-  setupAutoUpdater: vi.fn(),
+  setupAutoUpdater: vi.fn<(window: BrowserWindow | null, opts?: UpdaterSetupOptions) => void>(),
   applyAutomaticUpdatesSetting: vi.fn(),
   sendToMainWindow: vi.fn(),
   teamReady: Promise.resolve('known' as const)
@@ -82,8 +82,18 @@ function createFakeWindow() {
       }
     }
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BrowserWindow cannot be instantiated without Electron; updater setup only calls once and isDestroyed.
   return { win: win as unknown as BrowserWindow, sent }
 }
+
+type FakeBackendSupervisor = Pick<
+  BackendSupervisor,
+  | 'getConnectionState'
+  | 'onConnectionStateChanged'
+  | 'hasEverBeenReady'
+  | 'callRuntimeControl'
+  | 'readRuntimeControl'
+>
 
 function createFakeBackend() {
   let state: BackendConnectionState = {
@@ -93,17 +103,21 @@ function createFakeBackend() {
     incarnation: null
   }
   const listeners = new Set<(next: BackendConnectionState) => void>()
-  return {
-    backend: {
-      getConnectionState: () => ({ ...state }),
-      onConnectionStateChanged: (fn: (next: BackendConnectionState) => void) => {
-        listeners.add(fn)
-        return () => listeners.delete(fn)
-      },
-      hasEverBeenReady: () => false,
-      callRuntimeControl: vi.fn(),
-      readRuntimeControl: vi.fn()
+  const fake = {
+    getConnectionState: () => ({ ...state }),
+    onConnectionStateChanged: (fn: (next: BackendConnectionState) => void) => {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+      }
     },
+    hasEverBeenReady: () => false,
+    callRuntimeControl: vi.fn<BackendSupervisor['callRuntimeControl']>(),
+    readRuntimeControl: vi.fn<BackendSupervisor['readRuntimeControl']>()
+  } satisfies FakeBackendSupervisor
+  return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BackendSupervisor has private fields; scheduleBackendUpdates only calls the Pick-checked methods above.
+    backend: fake as unknown as BackendSupervisor,
     setState(next: BackendConnectionState) {
       state = next
       for (const fn of listeners) {
@@ -124,15 +138,25 @@ describe('scheduleBackendUpdates failed early read', () => {
     mocks.readOfflineUpdaterSettingsFromProfileState.mockRejectedValue(
       new Error('Unsupported profile state database schema: 2')
     )
-    const noopCheckpoints = {
-      stage: vi.fn(),
+    const noopCheckpoints: BackendShutdownCheckpointClient = {
+      stage: vi.fn<BackendShutdownCheckpointClient['stage']>(() => ({
+        staged: { ok: true },
+        durable: Promise.resolve({ ok: true })
+      })),
       awaitPending: vi.fn(async () => ({ ok: true })),
       onWindowClosed: vi.fn(),
       trackedWindowCount: () => 0
-    } as unknown as BackendShutdownCheckpointClient
-    const noopWrites = {
-      prepareRestart: vi.fn(async () => {})
-    } as unknown as BackendNativeUiWrites
+    }
+    const noopWrites: BackendNativeUiWrites = {
+      seedMainWindowPlace: vi.fn(async () => {}),
+      applyIncomingUi: vi.fn(),
+      onConnectionChanged: vi.fn(),
+      flushOrThrow: vi.fn(async () => {}),
+      flushForQuit: vi.fn(async () => {}),
+      prepareRestart: vi.fn(async () => {}),
+      preparePlainRestart: vi.fn(async () => {}),
+      dispose: vi.fn()
+    }
 
     // Case 1: failed read waits for late live settings and uses them instead of defaults.
     const liveCase = createFakeWindow()
@@ -141,7 +165,7 @@ describe('scheduleBackendUpdates failed early read', () => {
     let isLive = false
     const snapshot1 = Promise.withResolvers<void>()
     scheduleBackendUpdates(liveCase.win, {
-      backend: liveBackend.backend as unknown as BackendSupervisor,
+      backend: liveBackend.backend,
       nativeSettings: liveNative,
       nativeUiWrites: noopWrites,
       backendCheckpoints: noopCheckpoints,
@@ -175,9 +199,9 @@ describe('scheduleBackendUpdates failed early read', () => {
     snapshot1.resolve()
     await livePending
 
-    const liveOpts = mocks.setupAutoUpdater.mock.calls[0]?.[1] as UpdaterSetupOptions
-    expect(liveOpts.getReleaseChannelOverride?.()).toBe('rc')
-    expect(liveOpts.getUpdateDelayDays?.()).toBe(3)
+    const liveOpts = mocks.setupAutoUpdater.mock.calls[0]?.[1]
+    expect(liveOpts?.getReleaseChannelOverride?.()).toBe('rc')
+    expect(liveOpts?.getUpdateDelayDays?.()).toBe(3)
     expect(mocks.applyElectronProxySettings).toHaveBeenCalledWith(
       expect.objectContaining({ httpProxyUrl: 'http://127.0.0.1:8888' })
     )
@@ -190,7 +214,7 @@ describe('scheduleBackendUpdates failed early read', () => {
     const deadNative = createDetachedNativeSettingsProjection('/tmp')
     const snapshot2 = Promise.withResolvers<void>()
     scheduleBackendUpdates(deadCase.win, {
-      backend: deadBackend.backend as unknown as BackendSupervisor,
+      backend: deadBackend.backend,
       nativeSettings: deadNative,
       nativeUiWrites: noopWrites,
       backendCheckpoints: noopCheckpoints,
@@ -220,9 +244,9 @@ describe('scheduleBackendUpdates failed early read', () => {
     })
     await deadPending
 
-    const deadOpts = mocks.setupAutoUpdater.mock.calls[0]?.[1] as UpdaterSetupOptions
-    expect(deadOpts.getReleaseChannelOverride?.()).toBeNull()
-    expect(deadOpts.getUpdateDelayDays?.()).toBe(0)
-    expect(deadOpts.areAutomaticUpdatesKnown?.()).toBe(false)
+    const deadOpts = mocks.setupAutoUpdater.mock.calls[0]?.[1]
+    expect(deadOpts?.getReleaseChannelOverride?.()).toBeNull()
+    expect(deadOpts?.getUpdateDelayDays?.()).toBe(0)
+    expect(deadOpts?.areAutomaticUpdatesKnown?.()).toBe(false)
   })
 })
