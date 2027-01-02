@@ -141,7 +141,7 @@ export class UpdateInstaller {
         { state: 'downloaded', version: pendingVersion, installing: true },
         { force: true }
       )
-      if (!(await preflightMacInstall(this.updater, pendingVersion))) {
+      if (!(await preflightMacInstall(this.updater, pendingVersion, trigger))) {
         this.recordOutcome('deferred', 'running_instances')
         return
       }

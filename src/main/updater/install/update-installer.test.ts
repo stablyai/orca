@@ -1,11 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type { AutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import type * as MeteredNetwork from '../lifecycle/metered-network'
+import type { ServeInstallParkResult } from '../lifecycle/serve-supervisor-install-park'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import {
   AUTO_RESTART_IDLE_RETRY_INITIAL_MS,
-  QUIT_AND_INSTALL_DELAY_MS
+  QUIT_AND_INSTALL_DELAY_MS,
+  setUpdaterOutcomeSink
 } from '../lifecycle/updater-state'
 import { UpdaterSetup } from '../lifecycle/updater-setup'
 
@@ -29,7 +32,18 @@ const nativeMocks = await vi.hoisted(async () => {
     downloadUpdate,
     quitAndInstall
   })
-  return { bus, quitAndInstall, downloadUpdate, checkForUpdates }
+  const parkServeSupervisorsForInstall = vi.fn<() => Promise<ServeInstallParkResult>>(async () => ({
+    kind: 'parked'
+  }))
+  const getMacUpdateRunningInstances = vi.fn<() => Promise<number[]>>(async () => [])
+  return {
+    bus,
+    quitAndInstall,
+    downloadUpdate,
+    checkForUpdates,
+    parkServeSupervisorsForInstall,
+    getMacUpdateRunningInstances
+  }
 })
 
 vi.mock('electron', () => ({
@@ -44,7 +58,14 @@ vi.mock('electron', () => ({
   autoUpdater: { on: vi.fn() },
   powerMonitor: { on: vi.fn() }
 }))
-vi.mock('./mac-install-preflight', () => ({ preflightMacInstall: async () => true }))
+vi.mock('../mac-install/macos-update-running-instances', () => ({
+  getMacUpdateRunningInstances: () => nativeMocks.getMacUpdateRunningInstances()
+}))
+vi.mock('../mac-install/mac-browser-sidecar-recovery', () => ({
+  recoverMacBrowserSidecars: async (_execPath: string, blockers: number[]) => blockers,
+  describeMacUpdateBlockers: async (_execPath: string, pids: number[]) =>
+    pids.map((pid) => ({ pid, kind: 'window' as const }))
+}))
 vi.mock('../mac-install/updater-mac-install', () => ({
   beginMacUpdateDownload: vi.fn(),
   deferMacQuitUntilInstallerReady: () => false,
@@ -68,8 +89,11 @@ vi.mock('../linux-package/linux-update-package-type', () => ({
 }))
 vi.mock('../lifecycle/serve-supervisor-install-park', () => ({
   commitServeSupervisorPark: async () => {},
+  parkServeSupervisorsForInstall: () => nativeMocks.parkServeSupervisorsForInstall(),
   refreshDesktopRestartCommit: async () => {},
-  releaseServeSupervisorPark: async () => {}
+  releaseServeSupervisorPark: async () => {},
+  serveInstallRefusalMessage: (result: { pids: number[] }) =>
+    `Close the other Orca instances (${result.pids.join(', ')})`
 }))
 vi.mock('../lifecycle/updater-installer-session-release', () => ({
   freezeWindowListForInstaller: vi.fn(),
@@ -106,9 +130,12 @@ const originalExecPath = process.execPath
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
   Object.defineProperty(process, 'execPath', { value: originalExecPath, configurable: true })
+  setUpdaterOutcomeSink(null)
   nativeMocks.bus.removeAllListeners()
   nativeMocks.quitAndInstall.mockReset()
   nativeMocks.downloadUpdate.mockReset().mockResolvedValue([])
+  nativeMocks.parkServeSupervisorsForInstall.mockReset().mockResolvedValue({ kind: 'parked' })
+  nativeMocks.getMacUpdateRunningInstances.mockReset().mockResolvedValue([])
   vi.clearAllTimers()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -401,4 +428,208 @@ it('skips unattended automatic restart on Windows Program Files installs and hea
   serve.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
   await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
   expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+})
+
+it('retries automatic restarts held by macOS running instances while keeping manual errors', async () => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  const outcomes: AppUpdateOutcome[] = []
+  setUpdaterOutcomeSink((outcome) => outcomes.push(outcome))
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([4242])
+  nativeMocks.parkServeSupervisorsForInstall.mockResolvedValue({
+    kind: 'refused',
+    reason: 'unregistered',
+    pids: [4242]
+  })
+
+  const auto = createUpdaterCollaborators()
+  auto.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  auto.quitTimeInstall.setSupported(true)
+  auto.available.offer('2.0.0')
+  auto.available.beginDownload('2.0.0', true)
+  auto.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(auto.status.current).toMatchObject({
+    state: 'downloaded',
+    version: '2.0.0',
+    automaticInstallHeld: true
+  })
+  expect(outcomes).toContainEqual({
+    stage: 'install',
+    trigger: 'background',
+    result: 'deferred',
+    reason: 'running_instances'
+  })
+
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([])
+  nativeMocks.parkServeSupervisorsForInstall.mockResolvedValue({ kind: 'parked' })
+  await vi.advanceTimersByTimeAsync(AUTO_RESTART_IDLE_RETRY_INITIAL_MS + QUIT_AND_INSTALL_DELAY_MS)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+
+  nativeMocks.quitAndInstall.mockReset()
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([4242])
+  nativeMocks.parkServeSupervisorsForInstall.mockResolvedValue({
+    kind: 'refused',
+    reason: 'unregistered',
+    pids: [4242]
+  })
+  const manual = createUpdaterCollaborators()
+  manual.available.offer('2.0.0')
+  manual.status.send({ state: 'downloaded', version: '2.0.0' })
+  manual.installs.request('manual')
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(manual.status.current).toMatchObject({
+    state: 'error',
+    version: '2.0.0',
+    retryAction: 'install',
+    installBlock: { reason: 'running-instances', instances: [{ pid: 4242, kind: 'window' }] }
+  })
+})
+
+it('retries automatic restarts held by a WSL move while keeping manual WSL move errors', async () => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+  let wslMove: 'move' | 'undo' | null = 'move'
+
+  const auto = createUpdaterCollaborators()
+  auto.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  auto.preparation.connect({
+    createBackendCheck: () => ({
+      read: async () => ({ runningWork: false, chatMove: false, wslMove }),
+      assertConnected() {}
+    })
+  })
+  auto.quitTimeInstall.setSupported(true)
+  auto.available.offer('2.0.0')
+  auto.available.beginDownload('2.0.0', true)
+  auto.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(auto.status.current).toMatchObject({
+    state: 'downloaded',
+    version: '2.0.0',
+    automaticInstallHeld: true
+  })
+
+  wslMove = null
+  await vi.advanceTimersByTimeAsync(AUTO_RESTART_IDLE_RETRY_INITIAL_MS + QUIT_AND_INSTALL_DELAY_MS)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+
+  nativeMocks.quitAndInstall.mockReset()
+  wslMove = 'move'
+  const manual = createUpdaterCollaborators()
+  manual.preparation.connect({
+    createBackendCheck: () => ({
+      read: async () => ({ runningWork: false, chatMove: false, wslMove }),
+      assertConnected() {}
+    })
+  })
+  manual.available.offer('2.0.0')
+  manual.status.send({ state: 'downloaded', version: '2.0.0' })
+  manual.installs.request('manual')
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(manual.status.current).toMatchObject({
+    state: 'error',
+    version: '2.0.0',
+    retryAction: 'install'
+  })
+})
+
+it('preserves an in-progress automatic install on manual restart while still cancelling on opt-out or queued timer', async () => {
+  vi.useFakeTimers()
+  Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+
+  // 1) In-progress automatic install awaiting backend.read() + manual Restart click completes cleanly.
+  let resolveRead!: (v: { runningWork: boolean; chatMove: boolean; wslMove: null }) => void
+  let firstRead = true
+  const inFlight = createUpdaterCollaborators()
+  inFlight.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  inFlight.preparation.connect({
+    createBackendCheck: () => ({
+      read: () =>
+        firstRead
+          ? ((firstRead = false), new Promise((resolve) => (resolveRead = resolve)))
+          : Promise.resolve({ runningWork: false, chatMove: false, wslMove: null }),
+      assertConnected() {}
+    })
+  })
+  inFlight.quitTimeInstall.setSupported(true)
+  inFlight.available.offer('2.0.0')
+  inFlight.available.beginDownload('2.0.0', true)
+  inFlight.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(inFlight.handoff.isInProgress).toBe(true)
+
+  expect(inFlight.installs.request('manual')).toEqual({ accepted: true, deferred: true })
+  resolveRead({ runningWork: false, chatMove: false, wslMove: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+
+  // 2) Toggling opt-in OFF while awaiting backend.read() still cancels the in-progress automatic install.
+  nativeMocks.quitAndInstall.mockReset()
+  let optIn = true
+  let resolveOptOutRead!: (v: { runningWork: boolean; chatMove: boolean; wslMove: null }) => void
+  const optOut = createUpdaterCollaborators()
+  optOut.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => optIn
+  })
+  optOut.preparation.connect({
+    createBackendCheck: () => ({
+      read: () => new Promise((resolve) => (resolveOptOutRead = resolve)),
+      assertConnected() {}
+    })
+  })
+  optOut.quitTimeInstall.setSupported(true)
+  optOut.available.offer('2.0.0')
+  optOut.available.beginDownload('2.0.0', true)
+  optOut.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(optOut.handoff.isInProgress).toBe(true)
+
+  optIn = false
+  optOut.automaticIdleRestart.cancel()
+  resolveOptOutRead({ runningWork: false, chatMove: false, wslMove: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(nativeMocks.quitAndInstall).not.toHaveBeenCalled()
+  expect(optOut.status.current).toMatchObject({ state: 'downloaded', version: '2.0.0' })
+
+  // 3) Manual Restart while automatic install is still queued in the 1-tick requestTimer replaces it.
+  const queued = createUpdaterCollaborators()
+  queued.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  queued.preparation.connect({
+    createBackendCheck: () => ({
+      read: async () => ({ runningWork: true, chatMove: false, wslMove: null }),
+      assertConnected() {}
+    })
+  })
+  queued.quitTimeInstall.setSupported(true)
+  queued.available.offer('2.0.0')
+  queued.available.beginDownload('2.0.0', true)
+  queued.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS / 2)
+  expect(queued.handoff.isInProgress).toBe(false)
+
+  expect(queued.installs.request('manual')).toEqual({ accepted: true })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(false, true)
 })

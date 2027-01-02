@@ -145,7 +145,7 @@ export function createUpdaterCollaborators() {
     quitTimeInstall,
     requiredRestart,
     installer,
-    onNonAutomaticRequest: () => automaticIdleRestart.cancel({ clearHeldStatus: false })
+    onNonAutomaticRequest: () => automaticIdleRestart.yieldToNonAutomaticRequest()
   })
   const automaticIdleRestart = new AutomaticIdleRestart({
     settings,

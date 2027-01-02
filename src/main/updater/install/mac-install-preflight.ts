@@ -14,7 +14,9 @@ import {
 } from '../lifecycle/serve-supervisor-install-park'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
+import type { UpdateInstallTrigger } from '../lifecycle/updater-state'
 import type { InstallHandoff } from './install-handoff'
+import type { InstallPreparation } from './install-preparation'
 import type { RequiredTeamRestart } from './required-team-restart'
 
 /** Stops or refuses for other Orca processes that run from the macOS bundle about to be replaced. */
@@ -23,9 +25,11 @@ export async function preflightMacInstall(
     settings: UpdaterSettings
     status: UpdateStatusPublisher
     handoff: InstallHandoff
+    preparation: Pick<InstallPreparation, 'holdAutomaticInstall'>
     requiredRestart: RequiredTeamRestart
   },
-  pendingVersion: string
+  pendingVersion: string,
+  trigger: UpdateInstallTrigger
 ): Promise<boolean> {
   const { settings, status, handoff, requiredRestart } = updater
   if (process.platform !== 'darwin') {
@@ -60,6 +64,18 @@ export async function preflightMacInstall(
   // Registered serve supervisors can park their servers; other blockers remain refused.
   // Only a bundle that cannot be resolved refuses with no pids, and then nothing can block it.
   if (park?.kind === 'refused' && park.pids.length > 0) {
+    const refusalDetails = {
+      pids: park.pids.slice(0, 10).join(', '),
+      count: park.pids.length,
+      reason: park.reason
+    }
+    if (trigger === 'automatic') {
+      handoff.reset()
+      status.notifyWindow('updater:quitAndInstallAborted')
+      updater.preparation.holdAutomaticInstall(pendingVersion)
+      recordUpdaterLifecycle('macos_install_blocked_by_running_instances', refusalDetails)
+      return false
+    }
     const instances = await describeMacUpdateBlockers(process.execPath, park.pids)
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
@@ -73,11 +89,7 @@ export async function preflightMacInstall(
         instances
       }
     })
-    recordUpdaterLifecycle('macos_install_blocked_by_running_instances', {
-      pids: park.pids.slice(0, 10).join(', '),
-      count: park.pids.length,
-      reason: park.reason
-    })
+    recordUpdaterLifecycle('macos_install_blocked_by_running_instances', refusalDetails)
     return false
   }
 

@@ -27,7 +27,7 @@ export class AutomaticIdleRestart {
       status: UpdateStatusPublisher
       teamRules: Pick<TeamUpdateRules, 'allows' | 'requires'>
       quitTimeInstall: Pick<QuitTimeInstall, 'isSupported'>
-      handoff: Pick<InstallHandoff, 'cancelPendingRequest' | 'isAdmitted'>
+      handoff: Pick<InstallHandoff, 'cancelPendingRequest' | 'isAdmitted' | 'isInProgress'>
       requestInstall: (isCurrent: () => boolean) => ReturnType<InstallRequests['request']>
     }
   ) {}
@@ -76,6 +76,18 @@ export class AutomaticIdleRestart {
       return
     }
     this.scheduleRetry(version, this.generation)
+  }
+
+  /** Clears automatic retry timers and queued requests without aborting an in-progress install. */
+  yieldToNonAutomaticRequest(): void {
+    this.clearTimer()
+    if (this.updater.handoff.isInProgress) {
+      return
+    }
+    this.generation += 1
+    this.targetVersion = null
+    this.retryAttempts = 0
+    this.updater.handoff.cancelPendingRequest('automatic')
   }
 
   cancel(options?: { clearHeldStatus?: boolean }): void {

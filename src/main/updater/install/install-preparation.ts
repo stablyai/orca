@@ -107,25 +107,38 @@ export class InstallPreparation {
 
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
-    if (!wslHold) {
+    if (wslHold) {
+      recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
+      if (!automatic) {
+        requiredRestart.sendInstallFailure({
+          state: 'error',
+          version,
+          retryAction: 'install',
+          message: wslHold.message
+        })
+        return false
+      }
+    }
+    if (automatic) {
+      this.holdAutomaticInstall(version)
+    } else {
       // Live sessions deliberately hold the restart; a clicked update then waits for Restart to Update.
       status.send(
         { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
         { force: true }
       )
-      if (automatic) {
-        this.updater.onAutomaticInstallHeld?.(version)
-      }
-      return false
     }
-    recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
-    requiredRestart.sendInstallFailure({
-      state: 'error',
-      version,
-      retryAction: 'install',
-      message: wslHold.message
-    })
     return false
+  }
+
+  holdAutomaticInstall(version: string): void {
+    const { settings, status } = this.updater
+    if (!settings.isAutoRestartWhenIdleEnabled()) {
+      status.send({ state: 'downloaded', version }, { force: true })
+      return
+    }
+    status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+    this.updater.onAutomaticInstallHeld?.(version)
   }
 
   cancelAutomaticInstall(version: string): void {

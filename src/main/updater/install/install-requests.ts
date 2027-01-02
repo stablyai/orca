@@ -49,11 +49,11 @@ export class InstallRequests {
   ): QuitAndInstallAdmission {
     const { feed, available, check, status, teamRules, handoff, preparation, quitTimeInstall } =
       this.updater
-    if (trigger !== 'automatic') {
-      this.updater.onNonAutomaticRequest?.()
-    }
     if (feed.isSelectingBuild || (isLocalWindowInstall(trigger) && chatMoveInstallHeld())) {
       return { accepted: false, reason: 'busy' }
+    }
+    if (trigger !== 'automatic') {
+      this.updater.onNonAutomaticRequest?.()
     }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
