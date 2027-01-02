@@ -1,4 +1,6 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -47,14 +49,19 @@ export function patchDashboardSnapshotFromAgentStatus(
     return { matched: false, snapshot }
   }
   const card = snapshot.cards[index]
+  const host = parseExecutionHostId(card.executionHostId)
+  // Title rows carry the time we built the row, not the time a status arrived.
+  const titleOnly = card.startedAt === 0
   if (
-    event.receivedAt <= (card.statusUpdatedAt ?? 0) ||
+    (!titleOnly && event.receivedAt <= (card.statusUpdatedAt ?? 0)) ||
+    (host?.kind === 'ssh' && event.connectionId !== host.targetId) ||
+    (host?.kind === 'local' && !isLocalHookConnectionId(event.connectionId)) ||
     (event.worktreeId !== undefined && event.worktreeId !== card.worktreeId)
   ) {
     return { matched: true, snapshot }
   }
 
-  const stateChanged = event.stateStartedAt > card.stateChangedAt
+  const stateChanged = titleOnly || event.stateStartedAt > card.stateChangedAt
   const restatesTurn = event.state === 'done' && event.sessionBoundary === true
   // An OMP boundary clears the prompt and reply because the conversation they belonged to is gone.
   const dropsConversation = restatesTurn && event.agentType === 'omp'
@@ -86,6 +93,7 @@ export function patchDashboardSnapshotFromAgentStatus(
     verdict: agentVerdictDisplayMark(event) ?? undefined,
     workingMode,
     unseen,
+    startedAt: card.startedAt || event.turnStartedAt || event.stateStartedAt || event.receivedAt,
     stateChangedAt: stateChanged ? event.stateStartedAt : card.stateChangedAt,
     statusUpdatedAt: event.receivedAt,
     statusDecaysAt: agentRowStateDecaysAfter({

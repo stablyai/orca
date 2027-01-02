@@ -159,7 +159,45 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       })
     }
 
-    const unsubscribe = window.api.dashboard.onSnapshot(apply)
+    // A cached board can arrive after a live terminal update. Keep its layout but compare each row's own clock.
+    const unsubscribe = window.api.dashboard.onSnapshot((incoming) => {
+      const shown = new Map(snapshotRef.current.cards.map((card) => [card.paneKey, card]))
+      const now = Date.now()
+      const cards = incoming.cards.map((card) => {
+        const live = shown.get(card.paneKey)
+        if (
+          !live?.ptyId ||
+          live.startedAt === 0 ||
+          live.ptyId !== card.ptyId ||
+          live.worktreeId !== card.worktreeId ||
+          live.executionHostId !== card.executionHostId ||
+          live.agentType !== card.agentType ||
+          (live.statusUpdatedAt ?? 0) <= (card.statusUpdatedAt ?? 0) ||
+          (cardDeadline(live) ?? Infinity) < now
+        ) {
+          return card
+        }
+        return {
+          ...card,
+          bucket: live.bucket,
+          dotState: live.dotState,
+          workingMode: live.workingMode,
+          verdict: live.verdict,
+          unseen: live.unseen,
+          task: live.task,
+          lastUserMessage: live.lastUserMessage,
+          lastAgentMessage: live.lastAgentMessage,
+          askSummary: live.askSummary,
+          subagents: live.subagents,
+          startedAt: card.startedAt || live.startedAt,
+          finishedAt: live.finishedAt,
+          stateChangedAt: live.stateChangedAt,
+          statusUpdatedAt: live.statusUpdatedAt,
+          statusDecaysAt: live.statusDecaysAt
+        }
+      })
+      apply({ ...incoming, cards })
+    })
     const unsubscribeStatus = window.api.agentStatus.onSet((event) => {
       if (
         typeof event.connectionId === 'string' &&
