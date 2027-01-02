@@ -11,11 +11,15 @@ import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-laun
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 
+/** A placed cross-host fork, bound to the caller that imported it. */
+export type ChatForkImportLaunchRef = { importId: string; owner: string }
+
 /** A paired client's terminal create request. */
 export type MobileTerminalCreateOptions = {
   terminalImageViewerSupported?: boolean
   afterTabId?: string
-  sourceChatFork?: { sessionId: string }
+  sourceChatFork?: { sessionId: string; throughEntryId?: string }
+  sourceChatImport?: ChatForkImportLaunchRef
   targetGroupId?: string
   command?: string
   shellOverride?: string

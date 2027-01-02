@@ -10,6 +10,8 @@ import {
   type NativeChatTabSession
 } from './tab-session-history-switch'
 import { runNativeChatCliFork, useNativeChatCliForkPending } from './native-chat-cli-fork-run'
+import { NativeChatWorktreeForkMenuItem } from '@/components/native-chat/messages/actions/NativeChatWorktreeForkMenuItem'
+import { useNativeChatWorktreeForkOffered } from '@/components/native-chat/messages/actions/native-chat-worktree-fork'
 
 export function NativeChatCliForkMenuItems({
   tab,
@@ -35,24 +37,36 @@ export function NativeChatCliForkMenuItems({
     chat ? { executionHostScope: chat.request.executionHostScope, sessionId: chat.sessionId } : null
   )
   const agent = AI_VAULT_AGENTS.find((candidate) => candidate === nativeChat.agent)
-  if (!chat || !agent) {
+  // Worktree forks hang on the workspace and host, not on CLI-copy support.
+  const worktreeOffered = useNativeChatWorktreeForkOffered(tab.worktreeId)
+  const cliCopy = chat && agent ? { chat, agent } : null
+  if (!cliCopy && !worktreeOffered) {
     return null
   }
   const Separator = menuKind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   return (
     <>
       {leadingSeparator ? <Separator /> : null}
-      <AiVaultSessionSurfaceSwitchMenuItems
-        action="copy"
-        menuKind={menuKind}
-        tooltipSide="right"
-        iconClassName={iconClassName}
-        cliPending={pending}
-        onResumeInNewCli={(event) => {
-          event.preventDefault()
-          void runNativeChatCliFork({ subject: chat, tab, agent, confirm, onComplete })
-        }}
-      />
+      {cliCopy ? (
+        <AiVaultSessionSurfaceSwitchMenuItems
+          action="copy"
+          menuKind={menuKind}
+          tooltipSide="right"
+          iconClassName={iconClassName}
+          cliPending={pending}
+          onResumeInNewCli={(event) => {
+            event.preventDefault()
+            void runNativeChatCliFork({
+              subject: cliCopy.chat,
+              tab,
+              agent: cliCopy.agent,
+              confirm,
+              onComplete
+            })
+          }}
+        />
+      ) : null}
+      <NativeChatWorktreeForkMenuItem tab={tab} menuKind={menuKind} onComplete={onComplete} />
     </>
   )
 }

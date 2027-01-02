@@ -33,7 +33,7 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
-import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { MobileNativeChatForkContext } from '../../history/mobile-native-chat-fork-contract'
 import { isTransferableMobileImageBlock } from '../../composer/drafts/mobile-created-chat-draft'
 import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewind-copy'
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
@@ -62,7 +62,7 @@ export function MobileNativeChatMessageActionsSheet({
   const [sheetVisible, setSheetVisible] = useState(true)
   const [selecting, setSelecting] = useState(false)
   // Wait for the drawer to unmount before presenting another native modal.
-  const rewindAfterClose = useRef(false)
+  const afterCloseAction = useRef<'rewind' | 'fork' | null>(null)
   // Streaming updates must not reset an active native text selection.
   const [text] = useState(() =>
     mobileNativeChatDisplayCopyText(message, t('bots.chat.nothingToReport', 'Nothing to report'))
@@ -145,7 +145,7 @@ export function MobileNativeChatMessageActionsSheet({
     hint: rewindDisabledReason ?? undefined,
     hintLines: 4,
     accessibilityLabel: rewindDisabledReason ? `${editLabel}, ${rewindDisabledReason}` : undefined,
-    onPress: () => void (rewindAfterClose.current = true)
+    onPress: () => void (afterCloseAction.current = 'rewind')
   }
   const copyAction: ActionSheetAction = {
     id: 'copyMessage',
@@ -225,7 +225,8 @@ export function MobileNativeChatMessageActionsSheet({
                       label: t('chat.message.forkFromResponse', 'Fork from this response'),
                       icon: GitFork,
                       disabled: forkOffer !== 'available',
-                      onPress: () => fork.fork(message)
+                      // The fork sheet asks where and with which agent; it opens once this sheet is gone.
+                      onPress: () => void (afterCloseAction.current = 'fork')
                     }
                   ]
                 : [])
@@ -239,9 +240,13 @@ export function MobileNativeChatMessageActionsSheet({
       visible={sheetVisible}
       onClose={closeSheet}
       onAfterClose={() => {
+        const next = afterCloseAction.current
+        afterCloseAction.current = null
         onClose()
-        if (rewindAfterClose.current) {
+        if (next === 'rewind') {
           openRewind(message.id)
+        } else if (next === 'fork') {
+          fork?.openSheet(message)
         }
       }}
       dragContentToDismiss

@@ -10,12 +10,12 @@ import {
   isAgentSessionForkSourceAdmissionRefusal,
   isAgentSessionCreateAdmissionRefusal
 } from '../../../../../src/shared/agent-session/failures/agent-session-definitive-refusal'
-import {
-  structuredAgentSessionCreateParams,
-  type StructuredAgentSessionCreateParams,
-  type StructuredAgentSessionForkSource,
-  type StructuredAgentSessionResumeSource
+import type {
+  StructuredAgentSessionCreateParams,
+  StructuredAgentSessionForkSource,
+  StructuredAgentSessionResumeSource
 } from '../../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { createParamsFor, type CreateSource } from './mobile-structured-agent-session-create-params'
 import { readAgentSessionErrorRefusal } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
 import {
   readAgentSessionRefusalReference,
@@ -36,8 +36,6 @@ import {
   offlineRefusalMessage,
   unconfirmedMessage
 } from './mobile-structured-launch-messages'
-import { randomV4Uuid } from '../../../platform/random-v4-uuid'
-import { createOrcaSessionId } from '../../../../../src/shared/agent-session/identity/orca-session-address'
 import { rememberMobileCreatedStructuredSession } from './mobile-created-structured-sessions'
 import { sleep } from '../../../../../src/shared/timers/sleep'
 
@@ -45,6 +43,7 @@ import { sleep } from '../../../../../src/shared/timers/sleep'
 type StructuredCreateSupport = Partial<StructuredAgentCreateSupportReply>
 
 const SELECTOR_NOT_RESOLVABLE_CODE = 'selector_not_found'
+const CREATE_SUPPORT_TIMEOUT_MS = 15_000
 const CREATE_SUPPORT_RETRY_DELAYS_MS: readonly number[] = [50, 150, 300]
 
 export type MobileStructuredAgentLaunchResult =
@@ -63,33 +62,11 @@ type MobileStructuredAgentCreateResult = Exclude<
   { kind: 'unsupported' }
 >
 
-/** A chat starts fresh, forks a native chat, or resumes a provider conversation. */
-type CreateSource = {
-  forkFrom?: StructuredAgentSessionForkSource
-  resumeFrom?: StructuredAgentSessionResumeSource
-}
-
 /** What createSupport is asked about resuming: whether another terminal still runs it, apart from
  *  the panes the phone closes first. */
 type MobileStructuredResumePreflight = {
   providerSessionId: string
   closingPaneKeys?: string[]
-}
-
-function createParamsFor(
-  agent: string,
-  worktree: string,
-  source: CreateSource,
-  tabPlacement: StructuredAgentSessionCreateParams['tabPlacement']
-): StructuredAgentSessionCreateParams {
-  return structuredAgentSessionCreateParams({
-    sessionId: createOrcaSessionId(randomV4Uuid),
-    worktree,
-    agent,
-    ...source,
-    ...(tabPlacement ? { tabPlacement } : {}),
-    randomUuid: randomV4Uuid
-  })
 }
 
 function unknownCreateResult(
@@ -130,11 +107,12 @@ async function createSupportRefusal(
   let supportResponse
   for (let attempt = 0; ; attempt += 1) {
     try {
-      supportResponse = await structuredAgentSupportProbe.request(client, {
-        worktree,
-        agent,
-        ...(resumeFrom ? { resumeFrom } : {})
-      })
+      // Bounded across reconnects: a probe that never answers reads as unsupported.
+      supportResponse = await structuredAgentSupportProbe.request(
+        client,
+        { worktree, agent, ...(resumeFrom ? { resumeFrom } : {}) },
+        { timeoutMs: CREATE_SUPPORT_TIMEOUT_MS, budgetSpansConnect: true }
+      )
     } catch (error) {
       const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
       if (
@@ -177,12 +155,31 @@ async function createSupportRefusal(
 export async function createMobileStructuredAgentSession(
   client: RpcClient,
   worktreeId: string,
-  agent: TuiAgent
+  agent: TuiAgent,
+  /** Sent only to a host advertising forks; skips createSupport like forkMobileStructuredAgentSession. */
+  forkFrom?: StructuredAgentSessionForkSource,
+  /** Sent only to a host advertising create placement; the replay keeps it. */
+  tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement'],
+  /** Sent only to a host advertising create messages: the chat's first prompt. */
+  firstMessageText?: string,
+  /** A transcript already placed on this host, e.g. a chat copied from another host. */
+  resumeFrom?: StructuredAgentSessionResumeSource
 ): Promise<MobileStructuredAgentLaunchResult> {
   const worktree = `id:${worktreeId}`
+  // A fork's copy, recap or placed transcript goes only to a host advertising it, and the user picked
+  // Chat: the legacy probe would apply the host's Terminal launch default to it.
+  const explicitChat = forkFrom || firstMessageText || resumeFrom
+  const refusal = explicitChat ? null : await createSupportRefusal(client, worktree, agent)
   return (
-    (await createSupportRefusal(client, worktree, agent)) ??
-    requestStructuredAgentSessionCreate(client, worktree, agent)
+    refusal ??
+    requestStructuredAgentSessionCreate(
+      client,
+      worktree,
+      agent,
+      { ...(forkFrom ? { forkFrom } : {}), ...(resumeFrom ? { resumeFrom } : {}) },
+      tabPlacement,
+      firstMessageText
+    )
   )
 }
 
@@ -202,6 +199,7 @@ export function createMobileCustomStructuredAgentSession(
     agent,
     {},
     options?.tabPlacement,
+    undefined,
     options?.agentLabel
   )
 }
@@ -258,10 +256,11 @@ async function requestStructuredAgentSessionCreate(
   agent: string,
   source: CreateSource = {},
   tabPlacement?: StructuredAgentSessionCreateParams['tabPlacement'],
+  firstMessageText?: string,
   agentLabel?: string
 ): Promise<MobileStructuredAgentCreateResult> {
   const { forkFrom, resumeFrom } = source
-  const params = createParamsFor(agent, worktree, source, tabPlacement)
+  const params = createParamsFor(agent, worktree, source, tabPlacement, firstMessageText)
   rememberMobileCreatedStructuredSession(params.envelope.sessionId, worktree)
   let response
   let priorCreateOutcomeUnknown = false

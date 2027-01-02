@@ -2,7 +2,7 @@ import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
 import { useMobileTuiAgentLabels } from '../../../../agents/use-mobile-tui-agent-label'
 import { nativeChatSideChatCommandToken } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import { translate } from '../../../../i18n/mobile-i18n'
-import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
+import { MobileNativeChatForkContext } from '../../history/mobile-native-chat-fork-contract'
 import { MobileNativeChatAccountUsageSheet } from '../../usage/MobileNativeChatAccountUsageSheet'
 import {
   forgetMobileNativeChatSkillOrigin,

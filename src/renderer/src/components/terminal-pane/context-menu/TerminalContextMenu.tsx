@@ -1,3 +1,4 @@
+import { NativeChatForkIcon } from '@/components/native-chat/messages/actions/NativeChatForkIcon'
 import { PaneMenuEndItems, type PaneEndActions } from '@/components/pane-header/PaneExpandAndClose'
 import { useMemo, useRef } from 'react'
 import { RestorePaneDraftMenuItem } from './RestorePaneDraftMenuItem'
@@ -5,7 +6,6 @@ import {
   Clipboard,
   Copy,
   Eraser,
-  GitFork,
   MessageSquare,
   Rows2,
   PanelsTopLeft,
@@ -242,7 +242,7 @@ function TerminalContextMenuItems({
         <AgentSessionContinuationMenuItem onSelect={onContinueAgentSessionInNewSession} />
       ) : null}
       <DropdownMenuItem onSelect={onForkAgentSession}>
-        <GitFork />
+        <NativeChatForkIcon />
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent')}
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />

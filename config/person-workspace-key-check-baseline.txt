@@ -9,6 +9,7 @@
 1 src/renderer/src/components/bots/home-chat/BotHomeChat.tsx # agent action that follows the workspace, out of this PR: no owner Home chat auto-opens in a view
 2 src/renderer/src/components/bots/sidebar/rows/BotRow.tsx # view chrome: the agent's sidebar row leaves the view
 1 src/renderer/src/components/bots/people/TeammateViewingRow.tsx # view chrome: the viewing banner resolves the viewed teammate's Home workspace
+1 src/renderer/src/components/native-chat/messages/actions/fork-window/use-native-chat-fork-window-state.ts # device-scoped refusal: a teammate's device is refused aiVault.exportChatFork, so no relay route
 1 src/renderer/src/lib/agent-session/messaging/structured-agent-session-send-attempt.ts # device-scoped send: a teammate's device skips the owner's runtime fence read
 1 src/renderer/src/components/native-chat/session/structured/use-structured-agent-session-hold.ts # device-scoped hold: a teammate's device never holds the host's session open
 1 src/renderer/src/components/tab-group/TabGroupSplitLayout.tsx # view chrome: the viewing row above the tab strips

@@ -22,7 +22,8 @@ const COMPUTER_VERBS = [
   'native.document.view',
   'native.file.share',
   'native.store.rows',
-  'native.video.save'
+  'native.video.save',
+  'native.chat.fork'
 ] as const
 
 const isComputerVerb = (verb: BridgeNativeVerb): verb is (typeof COMPUTER_VERBS)[number] =>

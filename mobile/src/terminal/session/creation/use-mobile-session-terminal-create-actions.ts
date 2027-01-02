@@ -266,7 +266,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         agent: builtInAgent,
         options,
         shell: options?.shell,
-        ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
+        ...(sourceFork ? { sourceChatFork: sourceFork } : {}),
         viewMode:
           sourceFork || options?.terminalView
             ? undefined

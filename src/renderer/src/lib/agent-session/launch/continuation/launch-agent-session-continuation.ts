@@ -10,7 +10,7 @@ import {
   acquireAgentLaunchChoices,
   AgentLaunchChoiceCancelled
 } from '../inventory/host-chat-program-acquisition'
-import { agentChoicePending } from '../inventory/host-chat-program'
+import { agentChoiceOpensAsChat, agentChoicePending } from '../inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '../routing/agent-launch-route-input'
 import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -26,6 +26,7 @@ import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { workspaceNavigationToastAction } from '@/lib/workspace/activation/workspace-navigation-toast-action'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
@@ -58,6 +59,8 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  /** Leaves the prompt in the new session's composer for you to edit and send. */
+  keepPromptUnsent?: boolean
   replacedSessionId?: string
   cancelUsageLimitContinue?: AgentSessionContinuationRequest['cancelUsageLimitContinue']
   onPromptDeliveredNotice?: (notice: AgentSessionContinuationDeliveredNotice) => void
@@ -114,6 +117,7 @@ async function ensureAgentAvailable(
     route === 'terminal-tui'
       ? choices.detected?.includes(agent)
       : choices.offered.includes(agent) ||
+        explicitChatOpens(agent, worktreeId, choices.detected) ||
         agentChoicePending(useAppStore.getState(), agent, worktreeLaunchWorkspace(worktreeId), null)
   ) {
     return true
@@ -129,12 +133,25 @@ async function ensureAgentAvailable(
   return false
 }
 
+/** Whether `agent` opens as a chat there when chat is asked for, whatever its default surface. */
+export function explicitChatOpens(
+  agent: TuiAgent,
+  worktreeId: string,
+  detected: readonly TuiAgent[] | null
+): boolean {
+  const state = useAppStore.getState()
+  return agentChoiceOpensAsChat(state, agent, worktreeLaunchWorkspace(worktreeId), detected, 'chat')
+}
+
 function resolveContinuationPromptDelivery(
   agent: string,
-  route: AgentLaunchRoute
+  route: AgentLaunchRoute,
+  keepPromptUnsent: boolean | undefined
 ): NativeChatLaunchPromptDelivery {
   // An automatic Enter can accept Claude's TUI startup warning and exit it (#21912); native chat has no such screen.
-  return agent === 'claude' && route === 'terminal-tui' ? 'draft' : 'submit-after-ready'
+  return keepPromptUnsent || (agent === 'claude' && route === 'terminal-tui')
+    ? 'draft'
+    : 'submit-after-ready'
 }
 
 export async function launchAgentSessionContinuation({
@@ -150,6 +167,7 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
+  keepPromptUnsent,
   replacedSessionId,
   cancelUsageLimitContinue,
   onPromptDeliveredNotice
@@ -166,7 +184,7 @@ export async function launchAgentSessionContinuation({
     ...(groupId ? { groupId } : {}),
     prompt,
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
-    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
+    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui', keepPromptUnsent),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -175,6 +193,26 @@ export async function launchAgentSessionContinuation({
     onPromptDelivered: () => {
       if (deliveryUnconfirmed) {
         notifyDeliveryUnconfirmed(label, prompt)
+        return
+      }
+      // An unsent prompt waits in the composer the launch just revealed; nothing was delivered.
+      if (keepPromptUnsent) {
+        toast.success(
+          translate(
+            'components.agentSessionContinuation.staged',
+            'Session context added to a new {{agent}} session as a draft. Review it, then send it.',
+            { agent: label }
+          ),
+          {
+            description: workspaceName,
+            duration: Infinity,
+            dismissible: true,
+            action: workspaceNavigationToastAction({
+              workspaceId: worktreeId,
+              executionHostId
+            })
+          }
+        )
         return
       }
       onPromptDeliveredNotice?.({
@@ -202,7 +240,7 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route, keepPromptUnsent)
   })
   // A dialog closed while detection ran must not start the session the user just left.
   if (

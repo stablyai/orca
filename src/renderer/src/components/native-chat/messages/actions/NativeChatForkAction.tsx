@@ -1,8 +1,13 @@
-import { GitFork, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
+import { NativeChatForkIcon } from './NativeChatForkIcon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatForkRowAction } from './use-native-chat-fork'
 
+const FORK_BUTTON_CLASS =
+  'flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50'
+
+/** A response's one Fork button: it opens the Fork window, whose fields pick the worktree or subagent. */
 export function NativeChatForkAction({
   itemId,
   fork
@@ -19,34 +24,49 @@ export function NativeChatForkAction({
       : fork.support.kind === 'unknown'
         ? t('components.native-chat.fork.checking', 'Checking whether this chat can fork…')
         : null
+  const openWorktreeFork = fork.openWorktreeFork
+  const icon =
+    fork.pendingItemId === itemId ? (
+      <Loader2 className="size-3.5 animate-spin" />
+    ) : (
+      <NativeChatForkIcon />
+    )
+  const tooltip =
+    disabledReason ??
+    (openWorktreeFork
+      ? t(
+          'components.native-chat.fork.windowTooltip',
+          'Fork from this response: choose the host, workspace and agent, or press Enter for a new tab here.'
+        )
+      : t(
+          'components.native-chat.fork.tooltip',
+          'Fork from this response. The new chat includes this whole response, up to the end of its turn.'
+        ))
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-50"
+          className={FORK_BUTTON_CLASS}
           aria-label={label}
           aria-description={disabledReason ?? undefined}
           aria-disabled={disabledReason !== null}
           onClick={() => {
-            if (disabledReason === null) {
+            if (disabledReason !== null) {
+              return
+            }
+            if (openWorktreeFork) {
+              openWorktreeFork(itemId, 'tab')
+            } else {
               void fork.request(itemId)
             }
           }}
         >
-          {fork.pendingItemId === itemId ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <GitFork className="size-3.5" />
-          )}
+          {icon}
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {disabledReason ??
-          t(
-            'components.native-chat.fork.tooltip',
-            'Fork from this response. The new chat includes this whole response, up to the end of its turn.'
-          )}
+        {tooltip}
       </TooltipContent>
     </Tooltip>
   )

@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import type {
   MobileTerminalCreateOptions,
   OwnedMobileTerminalCreateOptions
@@ -12,6 +13,8 @@ import {
   prepareStructuredChatCliFork,
   isStructuredChatCliForkSourceCurrent
 } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { prepareTerminalChatForkForWorkspace } from '../../../ai-vault/terminal-chat-fork-cut'
+import { chatForkImportLaunchSource } from '../../../ai-vault/fork-transfer/chat-fork-import-placement'
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
 import type { AiVaultSessionResumePreparation } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
@@ -90,10 +93,11 @@ export class MobileChatForkCreation {
   }): Promise<RuntimeMobileSessionCreateTerminalResult> {
     const { workspace, worktreeId, list, opts, afterTabId, graphEpoch } = args
     const sourceId = opts.sourceChatFork?.sessionId
+    const imported = opts.sourceChatImport
     const mutationId = opts.clientMutationId
     const store = this.host.getStore()
     if (
-      !sourceId ||
+      (!sourceId && !imported) ||
       !mutationId ||
       workspace.connectionId ||
       isWslUncPath(workspace.path) ||
@@ -101,19 +105,42 @@ export class MobileChatForkCreation {
     ) {
       throw new Error('chat_fork_runtime_incompatible')
     }
+    // A cut this create made is its own until its terminal's spawn is dispatched; a failure before then removes it.
+    let cutCopyPath: string | undefined
     const preflight = await (async () => {
       try {
-        await this.host.ensureStructuredAgentSessionHost()
-        const prepared = await prepareStructuredChatCliFork(
-          { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
-          (prepareArgs) => this.host.prepareSessionResume(prepareArgs)
-        )
+        const throughEntryId = opts.sourceChatFork?.throughEntryId
+        // A terminal Claude chat: cut its own transcript; the copy lands in this worktree's project.
+        const prepared = imported
+          ? chatForkImportLaunchSource(imported, worktreeId)
+          : !sourceId
+            ? null
+            : throughEntryId
+              ? await prepareTerminalChatForkForWorkspace(
+                  sourceId,
+                  throughEntryId,
+                  workspace.path,
+                  opts.signal
+                ).then((cut) => {
+                  cutCopyPath = cut.forkedSession?.filePath
+                  return cut
+                })
+              : await (async () => {
+                  await this.host.ensureStructuredAgentSessionHost()
+                  return prepareStructuredChatCliFork(
+                    { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
+                    (prepareArgs) => this.host.prepareSessionResume(prepareArgs)
+                  )
+                })()
         this.host.assertStableReadyGraph(graphEpoch)
         if (
-          !isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
-          !this.host
-            .readMobileTabs(list)
-            ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)
+          !prepared ||
+          (sourceId &&
+            !throughEntryId &&
+            (!isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
+              !this.host
+                .readMobileTabs(list)
+                ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)))
         ) {
           throw new Error('chat_fork_source_unavailable')
         }
@@ -154,6 +181,9 @@ export class MobileChatForkCreation {
           targetGroupId: opts.targetGroupId ?? placement.targetGroupId
         }
       } catch (error) {
+        if (cutCopyPath) {
+          await rm(cutCopyPath, { force: true }).catch(() => undefined)
+        }
         const code =
           error instanceof OrchestrationError
             ? error.code
@@ -180,12 +210,10 @@ export class MobileChatForkCreation {
     const seed = `${clientIdentity}\0${worktreeId}\0${mutationId}`
     const releaseThrottle =
       windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
+    let dispatched = false
     try {
-      const created = await this.host.createOwnedTerminal(
-        list,
-        opts.activate !== false,
-        phoneAnchor,
-        {
+      const created = await this.host
+        .createOwnedTerminal(list, opts.activate !== false, phoneAnchor, {
           // The phone user's own fork.
           wslUserAct: true,
           ...startup,
@@ -199,9 +227,17 @@ export class MobileChatForkCreation {
           viewMode: 'terminal',
           supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
           presentation: 'background',
-          signal: opts.signal
-        }
-      )
+          signal: opts.signal,
+          onPtySpawnDispatched: () => {
+            dispatched = true
+          }
+        })
+        .catch(async (error: unknown) => {
+          if (cutCopyPath && !dispatched) {
+            await rm(cutCopyPath, { force: true }).catch(() => undefined)
+          }
+          throw error
+        })
       if (windowId === null) {
         return created
       }
