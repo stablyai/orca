@@ -11,9 +11,7 @@ import { useCsvClipboard } from './clipboard/useCsvClipboard'
 import {
   csvRowChange,
   csvSourceRow,
-  csvViewRow,
   remapCsvInspectionSelection,
-  rowOfSameCsvRecord,
   type CsvInspectionView,
   type CsvRowChange
 } from './csv-inspection'
@@ -59,20 +57,28 @@ function createCsvCellEditSession(
   }
 }
 
-/** The open cell in its record's new place after another program changed the file; null when that is not certain. */
+/** The open cell in its record's new place after the text was replaced; null when that is not certain. */
 function movedCsvCellEdit(
   draft: CsvCellEditSession,
-  document: CsvTextDocument,
-  inspectionRows: readonly number[] | null,
-  isDirty: boolean | undefined
+  before: CsvTextDocument | null,
+  after: { document: CsvTextDocument; inspectionRows: readonly number[] | null },
+  isDirty: boolean
 ): CsvCellEditSession | null {
-  const before = parseCsvTextDocument(draft.source, document.delimiter, document.filePath)
-  const sourceRow = rowOfSameCsvRecord(before, document, draft.sourceRow)
-  const row = sourceRow < 0 ? -1 : csvViewRow(sourceRow, inspectionRows)
-  const { column } = draft.position
-  return row < 0
-    ? null
-    : { ...createCsvCellEditSession(document, row, column, sourceRow, isDirty), value: draft.value }
+  const cell = { row: draft.sourceRow, column: draft.position.column }
+  const moved = remapCsvInspectionSelection(
+    { anchor: cell, focus: cell },
+    { document: before, inspectionRows: null },
+    after
+  )
+  if (!moved) {
+    return null
+  }
+  const { row, column } = moved.focus
+  const sourceRow = csvSourceRow(row, after.inspectionRows)
+  return {
+    ...createCsvCellEditSession(after.document, row, column, sourceRow, isDirty),
+    value: draft.value
+  }
 }
 
 function selectedCsvSourceRows(
@@ -145,19 +151,33 @@ export function useCsvTableEditor({
   const [error, setError] = useState<unknown>(null)
   const mounted = useRef(true)
   const current = useRef(document)
+  const editedDocument = useRef(document)
   useLayoutEffect(() => {
     current.current = document
-    const draft = editingRef.current
-    if (!document || !draft || isCsvSessionAlignedToDocument(draft, document.source)) {
+    if (!document) {
       return
     }
-    // The selection follows its record through a change by another program; the text being typed must too.
-    const moved = movedCsvCellEdit(draft, document, inspectionRows, isDirty)
-    if (moved) {
-      editingRef.current = moved
-      setEditing(moved)
+    const draft = editingRef.current
+    if (!draft || isCsvSessionAlignedToDocument(draft, document.source)) {
+      editedDocument.current = document
+      return
     }
-  }, [document, inspectionRows, isDirty])
+    // Typing alone marks the file dirty, so after a replacement only a stored draft still needs saving.
+    const wasDirty =
+      fileId !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
+    const moved = movedCsvCellEdit(
+      draft,
+      editedDocument.current,
+      { document, inspectionRows },
+      wasDirty
+    )
+    if (moved) {
+      editedDocument.current = document
+    }
+    const next = moved ?? { ...draft, wasDirty }
+    editingRef.current = next
+    setEditing(next)
+  }, [document, inspectionRows, fileId])
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -368,9 +388,7 @@ export function useCsvTableEditor({
             onContentChange,
             onRowsRestore,
             onSelectionSource: setSelectionSource,
-            onDirtyStateHint,
-            hasDraft: () =>
-              fileId !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
+            onDirtyStateHint
           })
           setError(null)
         },
