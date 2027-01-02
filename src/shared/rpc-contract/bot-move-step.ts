@@ -17,10 +17,12 @@ export const ArrivingBot = lazyZodSchema(() =>
   }).strict()
 )
 
-/** The tools that the new computer has to be signed in to, by name, and the programs that others start. */
+/** The tools that the new computer has to be signed in to, by name, those whose sign-in comes along, and the
+ *  programs that others start. */
 export const BotMoveTools = lazyZodSchema(() =>
   z.strictObject({
     tools: z.array(z.string()),
+    saved: z.array(z.string()),
     programs: z.array(z.string()),
     composio: z.boolean()
   })
@@ -55,6 +57,26 @@ export const BotMoveStep = lazyZodSchema(() =>
       move: BotMoveIdentity
     }),
     z.strictObject({ action: z.literal('arrive'), move: BotMoveIdentity, bot: ArrivingBot }),
+    /** Once the bot has moved, in this order, all safe to repeat. The new one makes a key for this move; the
+     *  old one seals the bot's sign-ins to it; the new one keeps them; the old one forgets what was kept. */
+    z.strictObject({ action: z.literal('sign-in-key'), move: BotMoveIdentity }),
+    z.strictObject({
+      action: z.literal('hand-over'),
+      move: BotMoveIdentity,
+      key: z.string().max(64)
+    }),
+    z.strictObject({
+      action: z.literal('keep'),
+      move: BotMoveIdentity,
+      sealed: z.string(),
+      part: z.number().int().nonnegative(),
+      of: z.number().int().positive().max(32)
+    }),
+    z.strictObject({
+      action: z.literal('forget'),
+      move: BotMoveIdentity,
+      kept: z.array(z.string()).max(4096)
+    }),
     /** On the new one. 'take' asks the cloud for the bot. */
     z.strictObject({ action: z.enum(['take', 'give-up']), move: BotMoveIdentity })
   ])
@@ -77,7 +99,14 @@ export const BotMoveStepReply = lazyZodSchema(() =>
     }),
     z.strictObject({ changed: BotMoveLeft }),
     BotMoveTools,
-    z.strictObject({ programs: z.array(z.string()) }),
+    /** `keeps`: whether it can lock sign-ins away, so that they come along. */
+    z.strictObject({ programs: z.array(z.string()), keeps: z.boolean() }),
+    /** Null: it can't lock them away. */
+    z.strictObject({ key: z.string().nullable() }),
+    /** `isWhole`: false while some of them can't be read there, so it is asked again later. */
+    z.strictObject({ sealed: z.string(), isWhole: z.boolean() }),
+    /** Each sign-in that is saved there now. `isWhole`: false while another one could be later. */
+    z.strictObject({ kept: z.array(z.string()), isWhole: z.boolean() }),
     /** Null while it is signed out. */
     z.strictObject({ account: z.string().nullable() }),
     z.strictObject({

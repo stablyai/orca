@@ -1,19 +1,18 @@
 import React, { useCallback, useEffect, useRef } from 'react'
-import { getAreaSelectionCardRects } from './workspace-kanban-area-selection-card-rects'
 import {
   clearPreviewSelection,
-  getAreaSelectionAutoScrollDelta,
-  getAreaSelectionCardIds,
-  getAreaSelectionRect,
-  getAreaSelectionScrollContainer,
-  getAreaSelectionScrollStartContentYByElement,
   isScrollbarPointerDown,
   setOverlayRect,
-  shouldIgnoreAreaSelectionStart,
-  updatePreviewSelection
+  shouldIgnoreAreaSelectionStart
 } from './workspace-kanban-area-selection-dom'
 import {
-  AREA_SELECTION_DRAG_THRESHOLD,
+  beginAreaSelectionDrag,
+  cancelAreaSelectionFrames,
+  measureAreaSelectionCards,
+  scrollLaneNearAreaSelectionPointer,
+  showAreaSelection
+} from './workspace-kanban-area-selection-drag'
+import {
   shouldCommitWorkspaceKanbanAreaSelection,
   type AreaSelectionDragState,
   type UseWorkspaceKanbanAreaSelectionParams
@@ -37,13 +36,8 @@ export function useWorkspaceKanbanAreaSelection({
 
   const cancelAreaSelectionDrag = useCallback(() => {
     const state = dragRef.current
-    if (state?.frameId !== null && state?.frameId !== undefined) {
-      window.cancelAnimationFrame(state.frameId)
-    }
-    if (state?.scrollFrameId !== null && state?.scrollFrameId !== undefined) {
-      window.cancelAnimationFrame(state.scrollFrameId)
-    }
     if (state) {
+      cancelAreaSelectionFrames(state)
       clearPreviewSelection(state.cardRects, state.previewIds)
     }
     dragRef.current = null
@@ -57,70 +51,7 @@ export function useWorkspaceKanbanAreaSelection({
     }
 
     state.frameId = null
-    const deltaX = state.currentX - state.startX
-    const deltaY = state.currentY - state.startY
-    if (!state.started && Math.hypot(deltaX, deltaY) < AREA_SELECTION_DRAG_THRESHOLD) {
-      return
-    }
-
-    state.started = true
-
-    // Deferred card mounting needs fresh virtual layout before any scroll event occurs.
-    if (state.cardRects.length === 0) {
-      const board = boardRef.current
-      if (board) {
-        state.boardRect = board.getBoundingClientRect()
-        state.cardRects = getAreaSelectionCardRects(board)
-        state.scrollStartContentYByElement = getAreaSelectionScrollStartContentYByElement(
-          board,
-          state.startY
-        )
-      }
-    }
-
-    const viewportRect = getAreaSelectionRect(
-      state.startX,
-      state.startY,
-      state.currentX,
-      state.currentY
-    )
-    const clippedLeft = Math.max(viewportRect.left, state.boardRect.left)
-    const clippedTop = Math.max(viewportRect.top, state.boardRect.top)
-    const clippedRight = Math.min(viewportRect.left + viewportRect.width, state.boardRect.right)
-    const clippedBottom = Math.min(viewportRect.top + viewportRect.height, state.boardRect.bottom)
-
-    if (clippedRight <= clippedLeft || clippedBottom <= clippedTop) {
-      state.finalAreaIds = []
-      setOverlayRect(overlayRef.current, null)
-      updatePreviewSelection(
-        state.cardRects,
-        state.previewIds,
-        state.baseSelectedIds,
-        state.additive,
-        []
-      )
-      return
-    }
-
-    setOverlayRect(overlayRef.current, {
-      left: clippedLeft - state.boardRect.left,
-      top: clippedTop - state.boardRect.top,
-      width: clippedRight - clippedLeft,
-      height: clippedBottom - clippedTop
-    })
-
-    const areaIds = getAreaSelectionCardIds(state.cardRects, viewportRect, {
-      scrollStartContentYByElement: state.scrollStartContentYByElement,
-      currentY: state.currentY
-    })
-    state.finalAreaIds = areaIds
-    updatePreviewSelection(
-      state.cardRects,
-      state.previewIds,
-      state.baseSelectedIds,
-      state.additive,
-      areaIds
-    )
+    showAreaSelection(state, boardRef.current, overlayRef.current)
   }, [boardRef, overlayRef])
 
   const refreshAreaSelectionMeasurements = useCallback(() => {
@@ -131,8 +62,7 @@ export function useWorkspaceKanbanAreaSelection({
     }
 
     clearPreviewSelection(state.cardRects, state.previewIds)
-    state.boardRect = board.getBoundingClientRect()
-    state.cardRects = getAreaSelectionCardRects(board)
+    measureAreaSelectionCards(state, board)
   }, [boardRef])
 
   const scheduleAreaSelectionDragFlush = useCallback(() => {
@@ -152,25 +82,9 @@ export function useWorkspaceKanbanAreaSelection({
     }
 
     state.scrollFrameId = null
-    const scrollContainer = getAreaSelectionScrollContainer(board, state.currentX, state.currentY)
-    if (!scrollContainer) {
+    if (!scrollLaneNearAreaSelectionPointer(state, board)) {
       return
     }
-
-    const rect = scrollContainer.getBoundingClientRect()
-    const scrollDelta = getAreaSelectionAutoScrollDelta({
-      pointerY: state.currentY,
-      containerTop: rect.top,
-      containerBottom: rect.bottom,
-      scrollTop: scrollContainer.scrollTop,
-      scrollHeight: scrollContainer.scrollHeight,
-      clientHeight: scrollContainer.clientHeight
-    })
-    if (scrollDelta === 0) {
-      return
-    }
-
-    scrollContainer.scrollTop += scrollDelta
     refreshAreaSelectionMeasurements()
     scheduleAreaSelectionDragFlush()
     state.scrollFrameId = window.requestAnimationFrame(runAreaSelectionAutoScroll)
@@ -192,14 +106,7 @@ export function useWorkspaceKanbanAreaSelection({
       }
       state.currentX = event.clientX
       state.currentY = event.clientY
-      if (state.frameId !== null) {
-        window.cancelAnimationFrame(state.frameId)
-        state.frameId = null
-      }
-      if (state.scrollFrameId !== null) {
-        window.cancelAnimationFrame(state.scrollFrameId)
-        state.scrollFrameId = null
-      }
+      cancelAreaSelectionFrames(state)
       refreshAreaSelectionMeasurements()
       flushAreaSelectionDrag()
       if (shouldCommitWorkspaceKanbanAreaSelection(state)) {
@@ -233,30 +140,10 @@ export function useWorkspaceKanbanAreaSelection({
         return
       }
       cancelAreaSelectionDrag()
-      const isMac = navigator.userAgent.includes('Mac')
-      const additive =
-        event.shiftKey ||
-        (isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
-      dragRef.current = {
-        startX: event.clientX,
-        startY: event.clientY,
-        currentX: event.clientX,
-        currentY: event.clientY,
-        additive,
-        baseSelectedIds: new Set(selectedWorktreeIds),
-        baseAnchorId: selectionAnchorId,
-        boardRect: board.getBoundingClientRect(),
-        cardRects: getAreaSelectionCardRects(board),
-        scrollStartContentYByElement: getAreaSelectionScrollStartContentYByElement(
-          board,
-          event.clientY
-        ),
-        previewIds: new Set(),
-        finalAreaIds: [],
-        started: false,
-        frameId: null,
-        scrollFrameId: null
-      }
+      dragRef.current = beginAreaSelectionDrag(event, board, {
+        ids: selectedWorktreeIds,
+        anchorId: selectionAnchorId
+      })
       event.preventDefault()
     },
     [boardRef, cancelAreaSelectionDrag, selectedWorktreeIds, selectionAnchorId]

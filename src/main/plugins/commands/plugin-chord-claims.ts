@@ -4,6 +4,7 @@ import {
   type BrowserPageTabShortcut
 } from '#shared/browser/guest-lifecycle/browser-page-command-target'
 import {
+  nativeChatPromptClaimsShortcut,
   textInputOwnsComposition,
   type TextShortcutInput
 } from '#shared/keybindings/text-input-shortcut-policy'
@@ -53,6 +54,31 @@ export function pluginServiceChordSource(
   }
 }
 
+function isBoundToChord(
+  command: PluginCommandRegistration,
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  matchOptions: KeybindingMatchOptions
+): boolean {
+  return (
+    pluginCommandMatchesChord(command, input, process.platform, keybindings, matchOptions) &&
+    chordSource.isRunnable(command.pluginKey)
+  )
+}
+
+/** Whether a live plugin binds a key that neither types nor edits text. */
+export function pluginBindsNonEditingChord(
+  input: TextShortcutInput,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  return (
+    !nativeChatPromptClaimsShortcut(input, process.platform) &&
+    chordSource
+      .commands()
+      .some((command) => isBoundToChord(command, input, keybindings, { context: 'app' }))
+  )
+}
+
 /** Hands a key a live plugin binds back to the renderer in place of Orca's action; returns whether it did. */
 export function claimChordForPlugin(args: {
   action: WindowShortcutAction
@@ -78,8 +104,7 @@ export function claimChordForPlugin(args: {
     .find(
       (candidate) =>
         (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(candidate.context)) &&
-        pluginCommandMatchesChord(candidate, input, process.platform, keybindings, matchOptions) &&
-        chordSource.isRunnable(candidate.pluginKey)
+        isBoundToChord(candidate, input, keybindings, matchOptions)
     )
   if (!command) {
     return false

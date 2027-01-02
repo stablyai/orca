@@ -14,6 +14,15 @@ import { forPerson, runStep, streamMove } from './chat-move'
 import { cancelBotMove, startBotMove } from './bot-move-driver'
 import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
+import {
+  canKeepSignIns,
+  forgetSignIns,
+  keepSignIns,
+  sealSignIns,
+  signInKey
+} from './bot-move-sign-ins'
+import { handOverSignIns } from './bot-move-hand-over'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botMoveTools } from '../../../bots/move/bot-move-tools'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { botMoveFault } from '../../../bots/move/bot-move-fault'
@@ -66,7 +75,7 @@ async function runBotStep(
 ): Promise<BotMoveStepReply> {
   const { records } = ctx.runtime.parts.bots
   const { arrivals, departures } = records
-  const isTarget = step.action === 'arrive' || step.action === 'take' || step.action === 'give-up'
+  const isTarget = ['arrive', 'take', 'give-up', 'sign-in-key', 'keep'].includes(step.action)
   const asked =
     'installationId' in step
       ? step.installationId
@@ -83,7 +92,10 @@ async function runBotStep(
     // As the agent itself would find them.
     const settings = ctx.runtime.parts.host.requireStore().getSettings()
     const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
-    return { programs: [...(await findCommandsOnLocalPath(step.programs, { env }))] }
+    return {
+      programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
+      keeps: canKeepSignIns()
+    }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
   const findBot = () => {
@@ -135,11 +147,45 @@ async function runBotStep(
     }
     case 'give-up':
       return { answer: await arrivals.cancel(step.move) }
+    case 'sign-in-key': {
+      const isSettled = await arrivals.settled(step.move.moveId)
+      if (records.movedWith(step.move)) {
+        return signInKey(step.move)
+      }
+      // Deleted there, or gone on to a third computer.
+      const isNoMore = isSettled && !records.list().some(({ id }) => id === botId)
+      return isNoMore ? { key: null } : { reason: 'busy' }
+    }
+    case 'hand-over': {
+      const state = await departures.hear(step.move)
+      const bot = records.movedWith(step.move)
+      return bot
+        ? sealSignIns(bot, step.key, ctx.runtime.parts.bots)
+        : typeof state === 'string' && state !== 'gone'
+          ? { state }
+          : { reason: 'busy' }
+    }
+    case 'keep': {
+      const bot = records.movedWith(step.move)
+      return bot ? keepSignIns(step.move, step, bot, ctx.runtime.parts.bots) : { reason: 'busy' }
+    }
+    case 'forget': {
+      const bot = records.movedWith(step.move)
+      if (!bot) {
+        return { reason: 'busy' }
+      }
+      await forgetSignIns(bot, step.kept, ctx.runtime.parts.bots)
+      return { kept: [], isWhole: true }
+    }
   }
 }
 
 const answer = (ctx: RpcContext, step: BotMoveStep, signal: AbortSignal) =>
   runBotStep(ctx, step, signal).catch(refusedWith)
+
+/** At start: what a stop kept from going along. */
+export const resumeBotHandOvers = (runtime: OrcaRuntimeService): void =>
+  void handOverSignIns({ runtime }, answer)
 
 export const BOT_MOVE_METHODS = [
   defineStreamingMethod({

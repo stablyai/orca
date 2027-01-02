@@ -3652,7 +3652,8 @@
       "useAppHostList": "Orca 앱의 호스트 목록에서 이 호스트를 제거하세요."
     },
     "routeNotice": {
-      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다."
+      "worktreeMissing": "해당 워크스페이스가 이 호스트에 더 이상 존재하지 않습니다.",
+      "botMoved": "이 봇은 이제 다른 컴퓨터에 있습니다."
     }
   },
   "hostMutation": {
@@ -9713,6 +9714,14 @@
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
       "namesMore": "{{names}} 외 {{count}}개"
+    },
+    "move": {
+      "row": {
+        "moving": "{{computer}}(으)로 이동 중…"
+      },
+      "phone": {
+        "moving": "{{name}}이(가) {{computer}}(으)로 이동하는 중입니다. 잠시 후 그곳에서 이 봇에게 메시지를 보낼 수 있습니다."
+      }
     },
     "accessRequest": {
       "review": "리뷰"
