@@ -63,7 +63,7 @@ async function executeOwnerWindowAgentLaunch(
         }
       }
       if (payload.action === 'explain-commit') {
-        void explainCommitWithDefaultAgent(worktreeId, payload.item)
+        void explainCommitWithDefaultAgent(worktreeId, payload.item, null, undefined, hostId)
       } else if (payload.action === 'resume') {
         void resumeAiVaultSessionInNewChat(
           { executionHostId: hostId, sessionId: payload.sessionId, prepared: true },
