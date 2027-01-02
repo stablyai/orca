@@ -35,9 +35,6 @@ export function filterEntries(entries: DirEntry[], filter: string): DirEntry[] {
     return []
   }
   const words = toSearchWords(filter)
-  if (words.length === 0) {
-    return entries
-  }
   return entries.filter((e) => {
     const folded = foldSearchText(e.name)
     return words.every((word) => includesComposedSearchText(folded, word))
