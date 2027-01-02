@@ -5,7 +5,6 @@ import {
   type ParsedMarkdownDocLink
 } from '../../markdown/documents/markdown-doc-links'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
-import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
 import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
@@ -130,7 +129,7 @@ export function encodeRawMarkdownHtmlForRichEditor(
   codec: RichMarkdownEditorCodec,
   options: RawMarkdownHtmlEncodeOptions = {}
 ): string {
-  return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
+  return encodeMarkdownSource(content, codec, options)
 }
 
 /** Encode a whole document that is being loaded into the codec's editor. */
@@ -144,7 +143,7 @@ export function encodeLoadedMarkdownForRichEditor(
   return encodeRawMarkdownHtmlForRichEditor(content, codec, options)
 }
 
-/** Encode without reference inlining, recording where each envelope ends in both strings. */
+/** Encode raw HTML and document links, recording where each envelope ends in both strings. */
 export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   content: string,
   codec: RichMarkdownEditorCodec,

@@ -31,7 +31,7 @@ function createRoundTripMarkdownManager(
   return new MarkdownManager({ marked: codec.marked, markedOptions: { gfm: true }, extensions })
 }
 
-/** Rich mode drops definitions: the encoder strips its own, and the production parser consumes the rest. */
+/** Rich mode drops definitions: the production parser consumes them during lexing. */
 export function hasRichMarkdownReferenceDefinition(content: string): boolean {
   if (hasMarkdownReferenceDefinitionLines(content)) {
     return true

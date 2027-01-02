@@ -59,6 +59,39 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+const TASK_ITEM_RAW = /^\s*[-+*]\s+\[[ xX]\](?:\s|$)/
+
+function hasMixedTaskList(tokens: readonly Token[]): boolean {
+  for (const token of tokens) {
+    if (token.type === 'list' && Array.isArray(token.items)) {
+      let hasTask = false
+      let hasNonTask = false
+      for (const item of token.items) {
+        if (TASK_ITEM_RAW.test(item.raw ?? '')) {
+          hasTask = true
+        } else {
+          hasNonTask = true
+        }
+        if (Array.isArray(item.tokens) && hasMixedTaskList(item.tokens)) {
+          return true
+        }
+      }
+      if (hasTask && hasNonTask) {
+        return true
+      }
+    } else if ('tokens' in token && Array.isArray(token.tokens) && hasMixedTaskList(token.tokens)) {
+      return true
+    } else if (
+      'bodyTokens' in token &&
+      Array.isArray(token.bodyTokens) &&
+      hasMixedTaskList(token.bodyTokens)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 // The preview's email shape; its domain may not end in a digit, `-` or `_`, so react@18.2.0 is a package version.
 const EMAIL_AUTOLINK = /^[-.\w+]+@([-\w]+(?:\.[-\w]+)+)/
 
@@ -222,7 +255,8 @@ class RichMarkdownTokenizer extends Tokenizer {
   }
 
   def(source: string): Tokens.Def | undefined {
-    const token = super.def(source)
+    // A definition complete on its line leaves a title-like next line as text.
+    const token = super.def(source.slice(0, source.indexOf('\n') + 1)) ?? super.def(source)
     if (!token?.raw.includes(this.envelopePrefix)) {
       return token
     }
@@ -254,13 +288,49 @@ class RichMarkdownTokenizer extends Tokenizer {
 
 export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   const registry = new Marked()
+  let activeMixedListLinks: TokensList['links'] | undefined
 
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
     private insideParagraph = false
+    private collectingLinks = false
+    private isSubLex = false
+
+    lexNested(source: string, inheritedLinks?: TokensList['links']): TokensList {
+      if (inheritedLinks) {
+        Object.assign(this.tokens.links, inheritedLinks)
+      }
+      this.isSubLex = true
+      return this.lex(source)
+    }
+
+    // Tiptap's list and details tokenizers lex text at once, so read every link definition first.
+    lex(source: string): TokensList {
+      if (!this.isSubLex) {
+        activeMixedListLinks = undefined
+      }
+      if (source.includes(']:')) {
+        this.collectingLinks = true
+        try {
+          this.blockTokens(source.replace(/\r\n?/g, '\n'), [])
+        } finally {
+          this.collectingLinks = false
+          this.inlineQueue = []
+          this.state = { inLink: false, inRawBlock: false, top: true }
+        }
+      }
+      const tokens = super.lex(source)
+      if (!this.isSubLex && Object.keys(tokens.links).length > 0 && hasMixedTaskList(tokens)) {
+        activeMixedListLinks = tokens.links
+      }
+      return tokens
+    }
 
     inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      if (this.collectingLinks) {
+        return tokens
+      }
       const outer = this.insideParagraph
       // Emphasis and links lex their text into a list of their own.
       if (outer) {
@@ -310,6 +380,19 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
     ): Token[] {
       const previousExtensions = this.options.extensions
       const extensions = this.registeredExtensions
+      if (
+        this.collectingLinks &&
+        !source.includes(':block-html:') &&
+        !source.includes('$$') &&
+        !/<details\b/i.test(source)
+      ) {
+        this.options.extensions = undefined
+        try {
+          return super.blockTokens(source, tokens, lastParagraphClipped)
+        } finally {
+          this.options.extensions = previousExtensions
+        }
+      }
       if (!extensions?.startBlock) {
         return super.blockTokens(source, tokens, lastParagraphClipped)
       }
@@ -346,7 +429,7 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
 
   const parser = (tokens: Token[], options?: MarkedOptions) => registry.parser(tokens, options)
   const lexer = (src: string, options?: MarkedOptions): TokensList =>
-    new RegistryLexer(options).lex(src)
+    new RegistryLexer(options).lexNested(src, activeMixedListLinks)
   const facade = new Proxy(marked, {
     apply: (_target, _thisArg, args: [src: string, options?: MarkedOptions | null]) =>
       registry.parse(...args),

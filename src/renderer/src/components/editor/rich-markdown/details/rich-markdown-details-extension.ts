@@ -276,10 +276,11 @@ const OrcaDetails = Details.extend({
       return []
     }
 
-    const title = helpers.parseInline(detailsToken.summaryTokens ?? [])
+    const summaryTokens = detailsToken.summaryTokens ?? []
+    const title = helpers.parseInline(summaryTokens)
     const summary = helpers.createNode(
       'detailsSummary',
-      { sourceKey: summarySource(detailsToken.summaryHtml, title) },
+      { sourceKey: summarySource(detailsToken.summaryHtml, title, summaryTokens) },
       title
     )
     const body = helpers.parseChildren(detailsToken.bodyTokens ?? [])

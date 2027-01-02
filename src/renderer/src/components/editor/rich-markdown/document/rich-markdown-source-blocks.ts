@@ -87,7 +87,6 @@ export function readSourceDocument(
   const normalized = source.replace(/\r\n/g, '\n')
   const document = expected ?? parse(editor, context, normalized)
   // Lex like the editor: raw HTML lines become block envelopes that split Markdown tokens.
-  // Reference inlining is skipped so every encoded offset maps back to the source.
   const { encoded, envelopeEnds } = encodeRawMarkdownHtmlWithEnvelopeEnds(
     normalized,
     context.codec,

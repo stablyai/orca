@@ -19,8 +19,3 @@ export function encodeMarkdownLinkDestination(href: string): string {
     .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
   return hasBalancedParentheses(href) ? escaped : escaped.replace(/[()]/g, '\\$&')
 }
-
-/** Re-encode a destination copied from Markdown source, whose backslash escapes are still raw. */
-export function encodeMarkdownSourceLinkDestination(source: string): string {
-  return encodeMarkdownLinkDestination(source.replace(ASCII_PUNCTUATION_ESCAPE, '$1'))
-}
