@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import type { AppState } from '@/store/types'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { hasActivityInboxAgentAttention } from './activity-inbox'
 import { agentEntriesOf, type AgentEntryCache } from './activity-inbox-agent-entries'
 
 const NOW = 1_000_000
+
+const TEST_BOT = {
+  id: 'bot-1',
+  name: 'Helper Bot',
+  hostId: 'host-1',
+  folderWorkspaceId: 'wt-bot'
+} as unknown as Bot
 
 function entry(overrides: Partial<AgentStatusEntry> = {}): AgentStatusEntry {
   return {
@@ -55,23 +64,35 @@ describe('completed bot chats in Activity inbox', () => {
     ).toBe(false)
   })
 
-  it('lists an unread completed bot turn in agentEntriesOf', () => {
+  it('keeps anchorless silent bot turns out of the Activity dot', () => {
+    const isBotRow = (): boolean => true
+    expect(
+      hasActivityInboxAgentAttention(
+        source({ a: entry({ state: 'done', attentionTurnAt: 0 }) }),
+        NOW,
+        isBotRow
+      )
+    ).toBe(false)
+  })
+
+  it('lists an unread completed bot turn in agentEntriesOf with its matching Bot', () => {
     const thread = {
       paneKey: 'tab-1:leaf-1',
       unread: true,
       latestTimestamp: NOW,
-      worktree: { id: 'wt-bot' },
+      worktree: { id: folderWorkspaceKey(TEST_BOT.folderWorkspaceId), hostId: TEST_BOT.hostId },
       paneEntry: entry({ state: 'done' }),
       events: []
     } as unknown as AgentPaneThread
     const cache: AgentEntryCache = new WeakMap()
-    const entries = agentEntriesOf([thread], [], cache)
+    const entries = agentEntriesOf([thread], [TEST_BOT], cache)
     expect(entries).toHaveLength(1)
     expect(entries[0]).toMatchObject({
       kind: 'agent',
       key: 'agent:tab-1:leaf-1',
       ask: false,
-      read: false
+      read: false,
+      bot: TEST_BOT
     })
   })
 })
