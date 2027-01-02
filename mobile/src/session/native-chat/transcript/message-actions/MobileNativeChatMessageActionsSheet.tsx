@@ -50,6 +50,17 @@ type Props = {
   onClose: () => void
 }
 
+export function quoteIntoDraft(editDraft: NonNullable<Props['editDraft']>, passage: string): void {
+  editDraft(
+    (draft) =>
+      // The same strip as the composer's Quote tab, so no hidden instructions ride in.
+      stripHiddenCharactersFromEdit(
+        draft,
+        appendNativeChatQuote(draft, formatNativeChatQuote(passage))
+      ).text
+  )
+}
+
 export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
@@ -106,15 +117,7 @@ export function MobileNativeChatMessageActionsSheet({
   // Only agent replies are quotable, as on desktop and in the transcript.
   const quote =
     editDraft && message.role === 'assistant'
-      ? (passage: string) =>
-          editDraft(
-            (draft) =>
-              // The same strip as the composer's Quote tab, so no hidden instructions ride in.
-              stripHiddenCharactersFromEdit(
-                draft,
-                appendNativeChatQuote(draft, formatNativeChatQuote(passage))
-              ).text
-          )
+      ? (passage: string) => quoteIntoDraft(editDraft, passage)
       : undefined
   // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
   const [quoteListed] = useState(quote !== undefined)

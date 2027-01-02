@@ -88,6 +88,11 @@ export function MobileNativeChatRowOverlaysHost({
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
   // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
   const [composerPresent, setComposerPresent] = useState(false)
+  // A ref, so the composer coming and going does not redraw every row.
+  const quoteDraftRef = useRef<typeof editDraft>(undefined)
+  useLayoutEffect(() => {
+    quoteDraftRef.current = composerPresent && !shown ? editDraft : undefined
+  }, [composerPresent, shown, editDraft])
   // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
   const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
   useLayoutEffect(() => {
@@ -113,6 +118,7 @@ export function MobileNativeChatRowOverlaysHost({
         setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
       },
       openRewind,
+      quoteDraftRef,
       imageSource,
       routeLink,
       openLinkInOrca: onOpenUrlInOrca,

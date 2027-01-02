@@ -19,7 +19,7 @@ const POP_WAIT_MS = 300
 // Let go this close to the edge, the screens just drop back with no settle.
 const SETTLE_MIN_PROGRESS = 0.02
 // The shell's edge strip, where a touch may become its swipe; matches MobileWebShellBackEdgeSwipe.
-const EDGE_STRIP_PX = 20
+export const EDGE_STRIP_PX = 20
 // A cancelled touch may be the swipe taking over, its first step still on the way.
 const CANCEL_WAIT_MS = 200
 
