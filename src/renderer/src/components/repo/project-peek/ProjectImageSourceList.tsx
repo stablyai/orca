@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, Globe, ImageUp } from 'lucide-react'
+import { Check, Github, Globe, ImageUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -9,11 +9,12 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   githubAvatarIcon,
+  isRenderableGitHubAvatarIcon,
   type RepoIcon
 } from '../../../../../shared/repository/appearance/repo-icon'
 import { useRepositoryIconImagePicks } from '../../settings/repository/identity/use-repository-icon-image-picks'
 import { RepoIconGlyph } from '../repo-icon'
-import type { ProjectRemoteDisplay } from './project-remote-display'
+import { isKnownNonPublicGitHubHost, type ProjectRemoteDisplay } from './project-remote-display'
 
 type FetchStatus = 'idle' | 'fetching' | 'invalid' | 'notFound'
 
@@ -143,10 +144,20 @@ export function ProjectImageSourceList({
     setStatus('idle')
   }
 
-  const githubPreview =
-    remote?.owner && remote.name
-      ? githubAvatarIcon({ owner: remote.owner, repo: remote.name, host: remote.host ?? undefined })
+  const activeGitHubIcon =
+    repoIcon?.type === 'image' &&
+    repoIcon.source === 'github' &&
+    isRenderableGitHubAvatarIcon(repoIcon)
+      ? repoIcon
       : null
+  const showGitHubAvatar = Boolean(
+    remote?.owner && remote.name && !isKnownNonPublicGitHubHost(remote)
+  )
+  const githubPreviewIcon =
+    activeGitHubIcon ??
+    (remote?.provider === 'github' && !remote.host && remote.owner && remote.name
+      ? githubAvatarIcon({ owner: remote.owner, repo: remote.name })
+      : null)
 
   const fetchIcon = async (): Promise<void> => {
     setSizeError(false)
@@ -175,18 +186,24 @@ export function ProjectImageSourceList({
 
   return (
     <div className="flex flex-col gap-px">
-      {githubPreview && remote?.owner ? (
+      {showGitHubAvatar && remote?.owner ? (
         <SourceRow
-          thumb={<SourceThumb repoIcon={githubPreview} />}
+          thumb={
+            githubPreviewIcon ? (
+              <SourceThumb repoIcon={githubPreviewIcon} />
+            ) : (
+              <PlaceholderThumb icon={Github} />
+            )
+          }
           label={t('auto.components.repo.ProjectPeek.githubAvatar', 'GitHub avatar')}
           detail={`@${remote.owner}`}
-          active={source === 'github'}
+          active={activeGitHubIcon !== null}
           busy={loadingGitHub}
           disabled={loadingGitHub}
           onClick={() => {
             setSizeError(false)
             cancelFetch()
-            if (source !== 'github') {
+            if (!activeGitHubIcon) {
               onUseGitHubAvatar()
             }
           }}

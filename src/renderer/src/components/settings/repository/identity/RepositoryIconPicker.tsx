@@ -8,6 +8,10 @@ import { RepoMarkTile, useRepoMarkAppearance } from '../../../repo/RepoMark'
 import { RepositoryIconColorSection } from './RepositoryIconColorSection'
 import { RepositoryIconTabs } from './RepositoryIconTabs'
 import { LettersPanel } from '../../../repo/project-peek/ProjectIconStylePanels'
+import {
+  getProjectRemoteDisplay,
+  isKnownNonPublicGitHubHost
+} from '../../../repo/project-peek/project-remote-display'
 import { useRepositoryIconActions, type RepoAppearanceUpdate } from './use-repository-icon-actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -54,11 +58,12 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => unknown
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useRepositoryIconActions(repo, updateRepo)
   const appearance = useRepoMarkAppearance(repo)
+  const showGitHubAvatar = !isKnownNonPublicGitHubHost(getProjectRemoteDisplay(repo))
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
   const initialTab =
@@ -71,7 +76,7 @@ export function RepositoryIconPicker({
           : 'avatar'
   const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
 
-  const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
+  const setIcon = actions.setIcon
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
   return (
@@ -104,6 +109,7 @@ export function RepositoryIconPicker({
         lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}
         selectedEmoji={selectedEmoji}
+        showGitHubAvatar={showGitHubAvatar}
         loadingGitHub={actions.loadingGitHub}
         onSetIcon={setIcon}
         onUseGitHubAvatar={() => void actions.applyGitHubAvatar()}

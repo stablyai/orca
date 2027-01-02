@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getProjectRemoteDisplay } from './project-remote-display'
+import { getProjectRemoteDisplay, isKnownNonPublicGitHubHost } from './project-remote-display'
 
 function webUrlFor(remoteUrl: string): string | null | undefined {
   return getProjectRemoteDisplay({
@@ -42,5 +42,66 @@ describe('getProjectRemoteDisplay', () => {
     expect(webUrlFor('https://dev.azure.com/contoso/Project/_git/_full')).toBe(
       'https://dev.azure.com/contoso/Project/_git/_full'
     )
+  })
+
+  it('extracts the GHES host from legacy GitHub avatars instead of assuming github.com', () => {
+    const fromAvatar = (src: string, label: string) =>
+      getProjectRemoteDisplay({ repoIcon: { type: 'image', src, source: 'github', label } })
+
+    expect(fromAvatar('https://ghe.corp.example/acme.png?size=64', 'acme/app')).toEqual({
+      provider: 'github',
+      slug: 'acme/app',
+      owner: 'acme',
+      name: 'app',
+      host: 'ghe.corp.example',
+      webUrl: 'https://ghe.corp.example/acme/app'
+    })
+    expect(fromAvatar('https://acme.ghe.com/acme.png?size=64', 'acme/app')?.host).toBe(
+      'acme.ghe.com'
+    )
+    expect(
+      isKnownNonPublicGitHubHost(
+        fromAvatar('https://ghe.corp.example/acme.png?size=64', 'acme/app')
+      )
+    ).toBe(true)
+    expect(
+      isKnownNonPublicGitHubHost(fromAvatar('https://acme.ghe.com/acme.png?size=64', 'acme/app'))
+    ).toBe(true)
+    expect(
+      isKnownNonPublicGitHubHost(
+        fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')
+      )
+    ).toBe(false)
+    expect(
+      isKnownNonPublicGitHubHost(
+        getProjectRemoteDisplay({
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@github-work:acme/widgets.git'
+          }
+        })
+      )
+    ).toBe(false)
+    expect(
+      isKnownNonPublicGitHubHost(
+        getProjectRemoteDisplay({
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@github.com-work:acme/widgets.git'
+          }
+        })
+      )
+    ).toBe(false)
+    expect(fromAvatar('https://github.com/octocat.png?size=64', 'octocat/hello')?.host).toBeNull()
+    expect(fromAvatar('not-a-url', 'octocat/hello')).toEqual({
+      provider: 'github',
+      slug: 'octocat/hello',
+      owner: 'octocat',
+      name: 'hello',
+      host: null,
+      webUrl: 'https://github.com/octocat/hello'
+    })
   })
 })

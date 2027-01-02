@@ -1,5 +1,6 @@
 import type { Repo } from '#shared/repository/repo-types'
 import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { getGitRemoteProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
@@ -17,6 +18,16 @@ export type ProjectRemoteDisplay = {
   webUrl: string | null
 }
 
+/** True for a known non-github.com GitHub host, excluding unresolved SSH aliases. */
+export function isKnownNonPublicGitHubHost(remote: ProjectRemoteDisplay | null): boolean {
+  return (
+    remote?.provider === 'github' &&
+    remote.host !== null &&
+    remote.webUrl !== null &&
+    !remote.host.toLowerCase().startsWith('github.com')
+  )
+}
+
 type RemoteRepo = Pick<Repo, 'gitRemoteIdentity' | 'upstream' | 'repoIcon'>
 
 // Repos registered before remote identities were recorded still carry the slug on their GitHub avatar.
@@ -27,7 +38,21 @@ function githubIdentityFromAvatar(
     return null
   }
   const [owner, name, ...rest] = (repo.repoIcon.label ?? '').split('/')
-  return owner && name && rest.length === 0 ? { owner, repo: name } : null
+  if (!owner || !name || rest.length > 0) {
+    return null
+  }
+  let host: string | undefined
+  try {
+    const url = new URL(repo.repoIcon.src)
+    host = url.protocol === 'https:' ? url.host : undefined
+  } catch {
+    // Legacy persisted icons can be malformed; keep the host-less fallback.
+  }
+  return {
+    owner,
+    repo: name,
+    ...(host && !isDefaultGitHubHost(host) ? { host } : {})
+  }
 }
 
 // A dotless SSH host can be just a Host alias from ~/.ssh/config, which is not a website. Without

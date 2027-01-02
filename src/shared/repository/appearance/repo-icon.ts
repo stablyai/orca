@@ -1,4 +1,5 @@
 import { validateRasterImageDataUri } from '../../file-preview/image-data-uri'
+import { isKnownRasterImageMimeType } from '../../file-preview/raster-image-preview-limits'
 
 export type RepoIconImageSource = 'upload' | 'file' | 'favicon' | 'github'
 
@@ -65,6 +66,34 @@ export function isGitHubAvatarOf(
     icon.source === 'github' &&
     icon.label?.trim().toLowerCase() === `${slug.owner}/${slug.repo}`.toLowerCase()
   )
+}
+
+type RepoIconLike = { readonly type: string; readonly src?: unknown; readonly source?: unknown }
+const RASTER_DATA_URI_HEADER_RE = /^data:([^;,]+);base64,\S/i
+
+/** Only github.com and pre-inlined raster data URLs can render without GHES cookies or SSRF. */
+export function isRenderableGitHubAvatarIcon(icon: RepoIconLike | null | undefined): boolean {
+  if (!icon || icon.type !== 'image' || icon.source !== 'github') {
+    return true
+  }
+  if (typeof icon.src !== 'string') {
+    return false
+  }
+  const dataHeader = RASTER_DATA_URI_HEADER_RE.exec(icon.src.slice(0, 64))
+  if (dataHeader) {
+    return isKnownRasterImageMimeType(dataHeader[1])
+  }
+  try {
+    const url = new URL(icon.src)
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      url.host.toLowerCase() === 'github.com'
+    )
+  } catch {
+    return false
+  }
 }
 
 function normalizeGitHubAvatarHost(rawHost?: string): string {

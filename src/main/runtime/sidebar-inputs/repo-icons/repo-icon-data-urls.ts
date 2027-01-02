@@ -1,5 +1,9 @@
 import { createHash } from 'node:crypto'
-import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon,
+  type RepoIconImageSource
+} from '../../../../shared/repository/appearance/repo-icon'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   MAX_REPO_ICON_DATA_URL_BYTES,
@@ -23,9 +27,21 @@ const MAX_CACHE_BYTES = 1024 * 1024
 const CACHE_ENTRY_OVERHEAD_BYTES = 128
 // Four concurrent fetches keep a slow 16-id read within 20s, under the phone's 30s timeout.
 const MAX_CONCURRENT_FETCHES = 4
+const GITHUB_AVATAR_CDN_HOST_RE = /^avatars\d*\.githubusercontent\.com$/
+const FAVICON_CDN_HOST_RE = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:gstatic|googleusercontent)\.com$/
 
 type ImageRepoIcon = Extract<RepoIcon, { type: 'image' }>
 type CacheEntry = { dataUrl: string | null; expiresAt: number }
+
+function isAllowedRemoteRepoIconHop(source: RepoIconImageSource, hop: URL): boolean {
+  if (source === 'github') {
+    return (hop.host === 'github.com' || GITHUB_AVATAR_CDN_HOST_RE.test(hop.hostname)) && !hop.port
+  }
+  if (source === 'favicon') {
+    return (hop.host === 'www.google.com' || FAVICON_CDN_HOST_RE.test(hop.hostname)) && !hop.port
+  }
+  return false
+}
 
 /** Content-addressed, so repos sharing an avatar share one id and a changed icon gets a new one. */
 function repoIconId(icon: RepoIcon | null | undefined): string | null {
@@ -85,7 +101,7 @@ export class RepoIconDataUrls {
     const idsBySrc = new Map<string, { source: string; id: string }>()
     for (const repo of this.options.repos()) {
       const { repoIcon } = repo
-      if (repoIcon?.type !== 'image') {
+      if (repoIcon?.type !== 'image' || !isRenderableGitHubAvatarIcon(repoIcon)) {
         continue
       }
       // Why keyed by the src itself: an upload's src is up to 400 KB, and hydration keeps handing
@@ -128,8 +144,11 @@ export class RepoIconDataUrls {
   }
 
   private async produce(icon: ImageRepoIcon): Promise<string | null> {
+    if (!isRenderableGitHubAvatarIcon(icon)) {
+      return null
+    }
     const remote = icon.src.startsWith('https:')
-    const image = remote ? await this.fetchLimited(icon.src) : decodeDataUrl(icon.src)
+    const image = remote ? await this.fetchLimited(icon.src, icon.source) : decodeDataUrl(icon.src)
     if (!image) {
       return null
     }
@@ -144,7 +163,10 @@ export class RepoIconDataUrls {
     )
   }
 
-  private async fetchLimited(url: string): Promise<FetchedRepoIcon | null> {
+  private async fetchLimited(
+    url: string,
+    source: RepoIconImageSource
+  ): Promise<FetchedRepoIcon | null> {
     if (this.activeFetches < MAX_CONCURRENT_FETCHES) {
       this.activeFetches += 1
     } else {
@@ -152,7 +174,12 @@ export class RepoIconDataUrls {
       await new Promise<void>((resolve) => this.fetchQueue.push(resolve))
     }
     try {
-      return await fetchRemoteRepoIcon(url, this.options.fetch, this.options.fetchTimeoutMs)
+      return await fetchRemoteRepoIcon(
+        url,
+        this.options.fetch,
+        this.options.fetchTimeoutMs,
+        (hop) => isAllowedRemoteRepoIconHop(source, hop)
+      )
     } finally {
       const next = this.fetchQueue.shift()
       if (next) {

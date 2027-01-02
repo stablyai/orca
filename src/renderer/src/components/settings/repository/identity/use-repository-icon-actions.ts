@@ -1,6 +1,10 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon
+} from '#shared/repository/appearance/repo-icon'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -15,19 +19,43 @@ import { useTranslate } from '@/i18n/use-translate'
 
 export type RepoAppearanceUpdate = Partial<Pick<Repo, 'repoIcon' | 'badgeColor' | 'upstream'>>
 
+function githubAvatarHost(repoIcon: RepoIcon): string | null {
+  try {
+    return repoIcon.type === 'image' ? new URL(repoIcon.src).host || null : null
+  } catch {
+    return null
+  }
+}
+
 type RepositoryIconActions = {
   loadingGitHub: boolean
   applyGitHubAvatar: () => Promise<void>
+  setIcon: (repoIcon: RepoIcon | null) => void
   resetToDefault: () => void
 }
 
 export function useRepositoryIconActions(
   repo: Repo,
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => unknown
 ): RepositoryIconActions {
   const t = useTranslate()
   const [loadingGitHub, setLoadingGitHub] = useState(false)
   const mountedRef = useMountedRef()
+  const queuedIconRef = useRef<{ repoId: string; icon: RepoIcon | null } | null>(null)
+  const writeRepo = (repoId: string, updates: RepoAppearanceUpdate): void => {
+    const result = updateRepo(repoId, updates)
+    if (!('repoIcon' in updates)) {
+      return
+    }
+    const write = { repoId, icon: updates.repoIcon ?? null }
+    queuedIconRef.current = write
+    const clear = (): void => {
+      if (queuedIconRef.current === write) {
+        queuedIconRef.current = null
+      }
+    }
+    void Promise.resolve(result).then(clear, clear)
+  }
   // Resolve avatars/upstream on the selected repo owner, independent of focused host.
   const selectedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
   const ownerEnvironmentId = selectedHost?.kind === 'runtime' ? selectedHost.environmentId : null
@@ -68,16 +96,42 @@ export function useRepositoryIconActions(
       )
       return
     }
+    if (!isRenderableGitHubAvatarIcon(resolution.repoIcon)) {
+      const updates = buildRepositoryGitHubAvatarUpdate(repo, {
+        repoIcon: null,
+        upstream: resolution.upstream
+      })
+      if (updates) {
+        writeRepo(repo.id, updates)
+      }
+      toast.error(
+        t('auto.components.TaskPage.745ae567d4', '"{{value0}}" is not available for {{value1}}', {
+          value0: t('auto.components.settings.RepositoryIconPicker.githubAvatar', 'GitHub avatar'),
+          value1: githubAvatarHost(resolution.repoIcon) ?? 'GitHub Enterprise'
+        })
+      )
+      return
+    }
     const updates = buildRepositoryGitHubAvatarUpdate(repo, resolution)
     if (updates) {
-      updateRepo(repo.id, updates)
+      writeRepo(repo.id, updates)
     }
   }
 
-  // The default mark is the project's letters, so resetting just clears the chosen icon.
-  const resetToDefault = (): void => {
-    updateRepo(repo.id, { repoIcon: null })
+  const setIcon = (repoIcon: RepoIcon | null): void => {
+    writeRepo(repo.id, { repoIcon })
   }
 
-  return { loadingGitHub, applyGitHubAvatar, resetToDefault }
+  // The default mark is the project's letters; leave a non-renderable GHES carrier untouched.
+  const resetToDefault = (): void => {
+    const pending = queuedIconRef.current?.repoId === repo.id ? queuedIconRef.current : null
+    const hasEffectiveIcon = pending
+      ? pending.icon !== null
+      : Boolean(repo.repoIcon && isRenderableGitHubAvatarIcon(repo.repoIcon))
+    if (hasEffectiveIcon) {
+      writeRepo(repo.id, { repoIcon: null })
+    }
+  }
+
+  return { loadingGitHub, applyGitHubAvatar, setIcon, resetToDefault }
 }

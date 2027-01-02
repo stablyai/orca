@@ -1,6 +1,6 @@
 import { getRepoExecutionHostId, getRepoSshConnectionId } from '../../execution-host/execution-host'
 import type { Repo } from '../repo-types'
-import type { RepoIcon } from './repo-icon'
+import { isRenderableGitHubAvatarIcon, type RepoIcon } from './repo-icon'
 import { suggestRepoMonogram } from './repo-monogram'
 import {
   AUTO_REPO_COLORS,
@@ -60,7 +60,7 @@ function withDefaultIcons(ordered: readonly RepoMarkInput[]): MarkEntry[] {
     }
   }
   return ordered.map((repo) => {
-    if (repo.repoIcon) {
+    if (repo.repoIcon && isRenderableGitHubAvatarIcon(repo.repoIcon)) {
       return { repo, icon: repo.repoIcon }
     }
     if (isHomeProjectName(repo.displayName)) {

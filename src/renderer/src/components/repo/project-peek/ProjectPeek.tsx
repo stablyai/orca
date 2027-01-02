@@ -14,7 +14,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
+import {
+  isRenderableGitHubAvatarIcon,
+  type RepoIcon
+} from '../../../../../shared/repository/appearance/repo-icon'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { RepoAppearanceUpdate } from '../../settings/repository/identity/use-repository-icon-actions'
 import { RepoMarkTile, useRepoAutoMarkColor, useRepoMarkAppearance } from '../RepoMark'
@@ -23,6 +26,10 @@ import { getProjectRemoteDisplay, type ProjectRemoteDisplay } from './project-re
 import { appStoreActions } from '@/store/actions'
 
 const REMOTE_ICONS = { github: Github, gitlab: Gitlab, other: Globe } as const
+
+function effectiveRepoIcon(repoIcon: Repo['repoIcon']): RepoIcon | null {
+  return repoIcon && isRenderableGitHubAvatarIcon(repoIcon) ? repoIcon : null
+}
 
 function ExternalLinkLine({
   url,
@@ -130,18 +137,20 @@ function RemoteLines({
 function ProjectPeekHeader({
   repo,
   remote,
+  hasCustomIcon,
   onOpenSettings,
   onReset
 }: {
   repo: Repo
   remote: ProjectRemoteDisplay | null
+  hasCustomIcon: boolean
   onOpenSettings: () => void
   onReset: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const appearance = useRepoMarkAppearance(repo)
   const optionsLabel = t('auto.components.repo.ProjectPeek.options', 'Options')
-  const isDefault = repo.badgeColor === DEFAULT_REPO_BADGE_COLOR && repo.repoIcon == null
+  const isDefault = repo.badgeColor === DEFAULT_REPO_BADGE_COLOR && !hasCustomIcon
   return (
     <div className="flex items-center gap-3 px-3 pt-3 pb-2">
       <RepoMarkTile appearance={appearance} />
@@ -203,6 +212,7 @@ export function ProjectPeek({
   // Why: the repo prop lags queued writes on a slow host. Every icon write from this card passes
   // here, so tab switches read the icon it last asked for until that write settles.
   const queuedIconRef = React.useRef<{ icon: RepoIcon | null } | null>(null)
+  const [queuedIcon, setQueuedIcon] = React.useState<{ icon: RepoIcon | null } | null>(null)
   const updateRepo = React.useCallback(
     (repoId: string, updates: RepoAppearanceUpdate): Promise<boolean> => {
       const sent = storeUpdateRepo(repoId, updates, { hostId })
@@ -211,16 +221,19 @@ export function ProjectPeek({
       }
       const write = { icon: updates.repoIcon ?? null }
       queuedIconRef.current = write
+      setQueuedIcon(write)
       return sent.finally(() => {
         if (queuedIconRef.current === write) {
           queuedIconRef.current = null
+          setQueuedIcon(null)
         }
       })
     },
     [storeUpdateRepo, hostId]
   )
   const intendedIcon = (): RepoIcon | null =>
-    queuedIconRef.current ? queuedIconRef.current.icon : (repo.repoIcon ?? null)
+    queuedIconRef.current ? queuedIconRef.current.icon : effectiveRepoIcon(repo.repoIcon)
+  const currentEffectiveIcon = queuedIcon ? queuedIcon.icon : effectiveRepoIcon(repo.repoIcon)
   const openRepoSettings = React.useCallback(() => {
     onRequestClose()
     openSettingsTarget({ pane: 'repo', repoId: repo.id })
@@ -229,11 +242,15 @@ export function ProjectPeek({
   // Reset and Undo bump this so in-flight picks and previews never land on top of them.
   const [appearanceEpoch, setAppearanceEpoch] = React.useState(0)
   const reset = async (): Promise<void> => {
-    const previous = { repoIcon: repo.repoIcon ?? null, badgeColor: repo.badgeColor }
+    const currentIcon = intendedIcon()
+    const clearIcon = currentIcon !== null
+    const previous: RepoAppearanceUpdate = clearIcon
+      ? { repoIcon: currentIcon, badgeColor: repo.badgeColor }
+      : { badgeColor: repo.badgeColor }
     setAppearanceEpoch((epoch) => epoch + 1)
-    // The default mark is the project's letters, so resetting clears the chosen icon and color.
+    // The default mark is the project's letters; leave a non-renderable GHES carrier untouched.
     const saved = await updateRepo(repo.id, {
-      repoIcon: null,
+      ...(clearIcon ? { repoIcon: null } : {}),
       badgeColor: DEFAULT_REPO_BADGE_COLOR
     })
     if (!saved) {
@@ -254,6 +271,7 @@ export function ProjectPeek({
       <ProjectPeekHeader
         repo={repo}
         remote={remote}
+        hasCustomIcon={currentEffectiveIcon !== null}
         onOpenSettings={openRepoSettings}
         onReset={() => void reset()}
       />
