@@ -147,7 +147,7 @@ export default function RichMarkdownEditor({
   })
   useMarkdownNoteFocus(
     rootRef,
-    scrollCacheKey,
+    viewStateId,
     review.canAnnotateRichMarkdown && !pendingAnchor ? commentOwner : null,
     review.markdownComments,
     review.setReviewRailOpen

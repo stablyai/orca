@@ -83,6 +83,7 @@ export function DiffCommentCard({
   useActiveEditorTransientDraft(editing, cardRef)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const startedEditRef = useRef(startedEdit)
+  const savedBodyRef = useRef(body)
   const wasEditingRef = useRef(false)
   const restoringEditRef = useRef(edited)
   const observesRenderedSize = observeRenderedSize === true && onContentResize !== undefined
@@ -147,7 +148,8 @@ export function DiffCommentCard({
 
   useLayoutEffect(() => {
     startedEditRef.current = startedEdit
-  }, [startedEdit])
+    savedBodyRef.current = body
+  }, [body, startedEdit])
 
   // Measure the newly edited textarea before paint so its view zone cannot jump on the next frame.
   useLayoutEffect(() => {
@@ -173,7 +175,7 @@ export function DiffCommentCard({
       settleRestoredEdit()
     }
     onContentResizeRef.current?.()
-    const leftWithView = trackMarkdownEditBox(el, editKey, body)
+    const leftWithView = trackMarkdownEditBox(el, editKey, () => savedBodyRef.current)
     const stopTracking = trackNoteEditFocus(el, editKey)
     return () => {
       stopTracking()
@@ -182,7 +184,7 @@ export function DiffCommentCard({
         takeInterruptedNoteEditCaret(editKey)
       }
     }
-  }, [body, editKey, editing, settleRestoredEdit])
+  }, [editKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
     setStartedEdit(false)

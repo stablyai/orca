@@ -17,7 +17,10 @@ import { EDITOR_PARK_SCOPE_ATTR } from './active-diff-comment-drafts'
 
 type Edit = { key: string; start: number; end: number }
 const editsByView = new BoundedMap<string, Edit>({ maxEntries: 50 })
-const boxes = new WeakMap<HTMLTextAreaElement, { key: string; body: string; leaving: boolean }>()
+const boxes = new WeakMap<
+  HTMLTextAreaElement,
+  { key: string; getSavedBody: () => string; leaving: boolean }
+>()
 
 // Monaco's cards have their own React roots. A handoff belongs to one mounted document.
 const handoffs = new WeakMap<Element, { edit: Edit; stop: AbortController }>()
@@ -41,9 +44,9 @@ export function markdownNoteOwnsFocus(root: HTMLElement | null): boolean {
 export function trackMarkdownEditBox(
   box: HTMLTextAreaElement,
   key: string,
-  body: string
+  getSavedBody: () => string
 ): () => boolean {
-  const edit = { key, body, leaving: false }
+  const edit = { key, getSavedBody, leaving: false }
   boxes.set(box, edit)
   return () => edit.leaving
 }
@@ -163,7 +166,7 @@ export function useMarkdownNoteFocus(
       const box = boxes.get(last)
       if (box && hasEdit(box.key)) {
         box.leaving = true
-        if (last.value.trim() !== box.body.trim()) {
+        if (last.value.trim() !== box.getSavedBody().trim()) {
           editsByView.set(scope, {
             key: box.key,
             start: last.selectionStart,
