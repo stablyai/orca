@@ -1,6 +1,6 @@
 import type { MobileWebBundleAssetRead } from './mobile-web-bundle-reply-schemas'
 
-export type MobileWebBundlePartialAsset = {
+type MobileWebBundlePartialAsset = {
   readonly whole: Uint8Array<ArrayBuffer>
   readonly received: Set<number>
 }
@@ -59,7 +59,7 @@ function createMobileWebBundlePartialWindows(): MobileWebBundlePartialWindows {
   }
 }
 
-export type HostPartialWindows = {
+type HostPartialWindows = {
   of(hostKey: string, buildId: string): MobileWebBundlePartialWindows
   drop(hostKey: string, buildId?: string): void
 }

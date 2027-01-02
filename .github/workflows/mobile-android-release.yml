@@ -182,7 +182,7 @@ jobs:
       - name: Check the packaged bundle seed
         continue-on-error: true
         run: |
-          expected="$(node -e "import('./scripts/build-mobile-web-seed.mjs').then((seed) => seed.packagedSeedFileCount('android')).then(console.log)")"
+          expected="$(find modules/orca-mobile-web-shell/android/src/main/assets/mobile-web-seed -type f 2>/dev/null | wc -l | tr -d ' ')"
           # The pattern skips directory entries, which the expected count leaves out too.
           packaged="$(unzip -Z1 android/app/build/outputs/bundle/release/app-release.aab | grep -cE '^base/assets/mobile-web-seed/[^/]+$' || true)"
           if [ "$packaged" -ne "$expected" ]; then

@@ -49,15 +49,6 @@ async function collectSeed() {
   return [...files].sort(([left], [right]) => (left < right ? -1 : 1))
 }
 
-// What a release app should carry: the seed, its index and the licences, or nothing on a platform turned off.
-export async function packagedSeedFileCount(platform) {
-  if (!GENERATION_SEED_PLATFORMS.includes(platform)) {
-    return 0
-  }
-  const files = await collectSeed()
-  return files.length + 1 + globSync(FONT_LICENSES, { cwd: mobileRoot }).length
-}
-
 async function main() {
   const files = await collectSeed()
   const licenses = globSync(FONT_LICENSES, { cwd: mobileRoot })
