@@ -2,6 +2,7 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatOneDecimal } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
 import { formatUsd } from '@/lib/usd-format'
+import type { CostSummary } from './unpriced-cost-label'
 
 const TOKEN_UNITS_BELOW_BILLION = [
   { divisor: 1_000, suffix: 'k' },
@@ -28,6 +29,12 @@ export function formatCost(value: number | null, intlLocale: string): string {
     return 'n/a'
   }
   return formatUsd(value, value < 0.01 ? 4 : 2, intlLocale)
+}
+
+export function appendPartialCostIndicator(summary: CostSummary, formattedAmount: string): string {
+  return summary.hasUnpricedModels && summary.estimatedCostUsd !== null
+    ? `${formattedAmount}+`
+    : formattedAmount
 }
 
 export function formatUpdatedAt(
