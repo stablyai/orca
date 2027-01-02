@@ -49,16 +49,22 @@ export function createSupervisedParkWatch(
     during: async (run) => {
       let parking: string | null = null
       let holding = false
+      let sawChild = false
       let stoppedPid: number | null = null
       const tick = (): void => {
         const child = deps.currentChild()
+        if (child) {
+          sawChild = true
+        }
         beat(child?.pid ?? null)
         if (parking === null) {
           const pending = park.pendingPark()
           parking = pending && !acked.has(pending.attemptId) ? pending.attemptId : null
         }
-        // Why holds() too: a server another profile's supervisor started mid-install is not listed.
-        holding = holding || park.holds()
+        // Why stopsRunningChild(): automatic block-new-only parks prevent new launches while
+        // preflight rechecks, without stopping a serve child that already started.
+        const stopsChild = park.stopsRunningChild ? park.stopsRunningChild() : park.holds()
+        holding = holding || stopsChild
         // Why per pid: a park can land between preflight and spawn, before any child exists.
         if ((parking !== null || holding) && child && child.pid !== stoppedPid) {
           stoppedPid = child.pid
@@ -78,8 +84,17 @@ export function createSupervisedParkWatch(
         ack(parking)
         return { parked: true, settled }
       }
-      // A first spawn refused by the hold, or a server stopped for it, is not a failure either.
-      return { parked: holding || park.holds(), settled }
+      // A first spawn refused by a hold (including blockNewOnly) must not count against the crash brake;
+      // a child that actually ran and exited on its own while blockNewOnly held was not parked.
+      const parkedAfterRun = sawChild
+        ? park.stopsRunningChild
+          ? park.stopsRunningChild()
+          : park.holds()
+        : park.holds()
+      return {
+        parked: holding || parkedAfterRun,
+        settled
+      }
     },
     close: () => park.unregister()
   }

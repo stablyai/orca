@@ -38,7 +38,7 @@ export class InstallRequests {
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       quitTimeInstall: Pick<QuitTimeInstall, 'isMacStagingDeferred'>
       requiredRestart: Pick<RequiredTeamRestart, 'recordAttempt'>
-      installer: Pick<UpdateInstaller, 'run'>
+      installer: Pick<UpdateInstaller, 'run' | 'promoteInFlightAutomatic'>
       onNonAutomaticRequest?: () => void
     }
   ) {}
@@ -57,6 +57,9 @@ export class InstallRequests {
     }
     // The earlier admitted install owns the restart; refusing would abort its renderer preparation.
     if (handoff.isAdmitted) {
+      if (trigger !== 'automatic') {
+        this.updater.installer.promoteInFlightAutomatic(trigger, isCurrentTeamRestart)
+      }
       if (isLocalWindowInstall(trigger)) {
         dropWaitingMacQuit()
       }

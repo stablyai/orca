@@ -1885,6 +1885,8 @@
       "teamRequired": "チームにより必須",
       "autoRestartWhenIdleTitle": "アイドル時に自動で再起動",
       "autoRestartWhenIdleDescription": "アップデートのダウンロード後、作業を中断しない状態であれば自動的に再起動します。実行中の作業がある場合は後で再試行します。",
+      "autoRestartUnavailableProgramFiles": "Program Files にインストールされた Windows 版では、アップデートのインストールに管理者の承認が必要なため利用できません。",
+      "autoRestartUnavailableLinuxPackage": "この Linux パッケージでは Orca がアップデートを自動インストールできないため利用できません。",
       "keywordRestart": "再起動",
       "keywordIdle": "アイドル",
       "keywordUnattended": "無人"

@@ -1,7 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
-import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
-import { resolveAutomaticUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
+import {
+  teamDisablesUpdatesFor,
+  type OrcaCloudTeamPolicy
+} from '#shared/orca-profiles/orca-cloud-team-policy'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import {
@@ -34,12 +37,15 @@ export function isAutoRestartAfterUpdateSettingVisible(
   settings: Parameters<typeof resolveAutomaticUpdateMode>[0],
   teamPolicy:
     | Pick<OrcaCloudTeamPolicy, 'disableUpdates' | 'minimumVersion' | 'forceUpdates'>
-    | undefined
+    | undefined,
+  appVersion: string | null = null
 ): boolean {
-  const definitelyDisabledByTeam =
-    teamPolicy?.disableUpdates === true && teamPolicy.minimumVersion === undefined
+  const disabledByTeam =
+    appVersion !== null
+      ? teamDisablesUpdatesFor(teamPolicy, appVersion)
+      : teamPolicy?.disableUpdates === true && teamPolicy.minimumVersion === undefined
   return (
-    !definitelyDisabledByTeam &&
+    !disabledByTeam &&
     teamPolicy?.forceUpdates !== true &&
     resolveAutomaticUpdateMode(settings) === 'auto'
   )

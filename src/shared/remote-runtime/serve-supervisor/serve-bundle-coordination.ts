@@ -38,6 +38,8 @@ export type ServeParkRecord = {
   /** Info.plist identity when the park began: a change proves the install happened. */
   bundleBefore: string
   supervisorPids: number[]
+  /** Automatic idle restarts hold new launches without stopping already-running children. */
+  blockNewOnly?: true
   /** Present only on packaged macOS interactive update restarts, never on install-on-quit. */
   desktopRestart?: true
   sourceVersion?: string
@@ -164,6 +166,8 @@ export function parseServeParkRecord(value: unknown): ServeParkRecord | null {
   ) {
     return null
   }
+  const blockNewOnly: true | undefined =
+    'blockNewOnly' in value && value.blockNewOnly === true ? true : undefined
   return {
     schemaVersion: 1,
     attemptId: value.attemptId,
@@ -174,6 +178,7 @@ export function parseServeParkRecord(value: unknown): ServeParkRecord | null {
     commitDeadlineAt,
     bundleBefore: value.bundleBefore,
     supervisorPids: value.supervisorPids.filter(isPositiveSafeInteger),
+    ...(blockNewOnly ? { blockNewOnly } : {}),
     ...parseDesktopRestartMetadata(value)
   }
 }

@@ -3020,6 +3020,8 @@
       "teamRequired": "你的團隊要求啟用",
       "autoRestartWhenIdleTitle": "閒置時自動重新啟動",
       "autoRestartWhenIdleDescription": "更新下載完成後，在不會中斷任何工作的情況下自動重新啟動。若有進行中的工作，則稍後重試。",
+      "autoRestartUnavailableProgramFiles": "不適用於安裝在 Program Files 中的 Windows 版本，因為安裝更新需要系統管理員核准。",
+      "autoRestartUnavailableLinuxPackage": "不適用於此 Linux 套件，因為 Orca 無法自動安裝更新。",
       "keywordRestart": "重新啟動",
       "keywordIdle": "閒置",
       "keywordUnattended": "無人值守"

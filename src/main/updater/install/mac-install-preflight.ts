@@ -29,9 +29,11 @@ export async function preflightMacInstall(
     requiredRestart: RequiredTeamRestart
   },
   pendingVersion: string,
-  trigger: UpdateInstallTrigger
+  trigger: UpdateInstallTrigger | (() => UpdateInstallTrigger)
 ): Promise<boolean> {
   const { settings, status, handoff, requiredRestart } = updater
+  const currentTrigger = (): UpdateInstallTrigger =>
+    typeof trigger === 'function' ? trigger() : trigger
   if (process.platform !== 'darwin') {
     return true
   }
@@ -54,14 +56,27 @@ export async function preflightMacInstall(
   }
   // The desktop parks even with no blockers so its commit also holds helpers started later.
   // A supervised serve is itself its supervisor's child, which a blocker-free park would stop.
-  const park =
+  let activeTrigger = currentTrigger()
+  let park =
     blockers.length > 0 || settings.installMode === 'interactive'
       ? await parkServeSupervisorsForInstall(process.execPath, blockers, {
           macUserDataRoot: macCoordinationRoot(homedir()),
           listBlockers: () => getMacUpdateRunningInstances(),
-          allowParkSupervisors: trigger !== 'automatic'
+          allowParkSupervisors: activeTrigger !== 'automatic'
         })
       : null
+  // A manual or team restart arriving mid-preflight promotes an automatic refusal into a real park attempt.
+  if (park?.kind === 'refused' && activeTrigger === 'automatic') {
+    const promotedTrigger = currentTrigger()
+    if (promotedTrigger !== 'automatic') {
+      activeTrigger = promotedTrigger
+      park = await parkServeSupervisorsForInstall(process.execPath, blockers, {
+        macUserDataRoot: macCoordinationRoot(homedir()),
+        listBlockers: () => getMacUpdateRunningInstances(),
+        allowParkSupervisors: true
+      })
+    }
+  }
   // Registered serve supervisors can park their servers; other blockers remain refused.
   // Only a bundle that cannot be resolved refuses with no pids, and then nothing can block it.
   if (park?.kind === 'refused' && park.pids.length > 0) {
@@ -70,7 +85,7 @@ export async function preflightMacInstall(
       count: park.pids.length,
       reason: park.reason
     }
-    if (trigger === 'automatic') {
+    if (currentTrigger() === 'automatic') {
       handoff.reset()
       status.notifyWindow('updater:quitAndInstallAborted')
       updater.preparation.holdAutomaticInstall(pendingVersion)

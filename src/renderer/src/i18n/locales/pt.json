@@ -4329,6 +4329,8 @@
       "teamRequired": "Exigido pela sua equipe",
       "autoRestartWhenIdleTitle": "Reiniciar automaticamente quando ocioso",
       "autoRestartWhenIdleDescription": "Reinicia após baixar uma atualização quando nada for interrompido. Tenta novamente mais tarde se houver trabalho ativo.",
+      "autoRestartUnavailableProgramFiles": "Indisponível para instalações do Windows em Program Files porque a instalação de atualizações exige aprovação de administrador.",
+      "autoRestartUnavailableLinuxPackage": "Indisponível para este pacote Linux porque o Orca não pode instalar atualizações automaticamente.",
       "keywordRestart": "reiniciar",
       "keywordIdle": "ocioso",
       "keywordUnattended": "autônomo"

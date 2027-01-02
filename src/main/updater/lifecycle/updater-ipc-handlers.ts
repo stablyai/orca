@@ -9,11 +9,14 @@ import { isFullTrustUIRendererMainFrame } from '../../ipc/ui'
 import { updaterErrorMessage } from './updater-coded-error'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { getLoadedUpdateStatus, loadUpdaterService } from '../updater-service-slot'
+import { resolveAutoRestartAfterUpdateAvailability } from '../install/auto-restart-availability'
+import { readLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { ensureAutoUpdaterConfigured } from './main-window-updater'
 
 export const UPDATER_IPC_CHANNELS = [
   'updater:getStatus',
   'updater:getVersion',
+  'updater:getAutoRestartAvailability',
   'updater:check',
   'updater:download',
   'updater:quitAndInstall',
@@ -33,6 +36,14 @@ export function registerUpdaterHandlers(): void {
 
   ipcMain.handle('updater:getStatus', () => getLoadedUpdateStatus())
   ipcMain.handle('updater:getVersion', () => app.getVersion())
+  ipcMain.handle('updater:getAutoRestartAvailability', async () =>
+    resolveAutoRestartAfterUpdateAvailability({
+      platform: process.platform,
+      execPath: process.execPath,
+      env: process.env,
+      linuxPackageType: await readLinuxPackageType()
+    })
+  )
   ipcMain.handle('updater:check', async (event, options?: UpdateCheckOptions) => {
     assertTrustedUpdaterSender(event)
     await ensureAutoUpdaterConfigured()

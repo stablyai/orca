@@ -582,7 +582,78 @@ it('preserves an in-progress automatic install on manual restart while still can
   resolveRead({ runningWork: false, chatMove: false, wslMove: null })
   await vi.advanceTimersByTimeAsync(0)
   expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
-  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(true, true)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(false, true)
+
+  // 1b) Manual Restart during automatic backend.read() that reports runningWork: true still restarts
+  // without aborting the renderer's prepared state, even if the user also disables the opt-in toggle.
+  nativeMocks.quitAndInstall.mockReset()
+  let busyOptIn = true
+  let busyFirstRead = true
+  let resolveBusyRead!: (v: { runningWork: boolean; chatMove: boolean; wslMove: null }) => void
+  const inFlightBusy = createUpdaterCollaborators()
+  const notifySpy = vi.spyOn(inFlightBusy.status, 'notifyWindow')
+  inFlightBusy.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => busyOptIn
+  })
+  inFlightBusy.preparation.connect({
+    createBackendCheck: () => ({
+      read: () =>
+        busyFirstRead
+          ? ((busyFirstRead = false), new Promise((resolve) => (resolveBusyRead = resolve)))
+          : Promise.resolve({ runningWork: true, chatMove: false, wslMove: null }),
+      assertConnected() {}
+    })
+  })
+  inFlightBusy.quitTimeInstall.setSupported(true)
+  inFlightBusy.available.offer('2.0.0')
+  inFlightBusy.available.beginDownload('2.0.0', true)
+  inFlightBusy.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(inFlightBusy.handoff.isInProgress).toBe(true)
+
+  expect(inFlightBusy.installs.request('manual')).toEqual({ accepted: true, deferred: true })
+  busyOptIn = false
+  inFlightBusy.automaticIdleRestart.syncFromSettings()
+  resolveBusyRead({ runningWork: true, chatMove: false, wslMove: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(notifySpy).not.toHaveBeenCalledWith('updater:quitAndInstallAborted')
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(false, true)
+
+  // 1c) Manual Restart arriving during automatic macOS preflight refusal promotes to manual park instead of holding.
+  nativeMocks.quitAndInstall.mockReset()
+  let resolveMacPark!: (v: ServeSupervisorInstallPark.ServeInstallParkResult) => void
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([5001])
+  nativeMocks.parkServeSupervisorsForInstall
+    .mockImplementationOnce(() => new Promise((resolve) => (resolveMacPark = resolve)))
+    .mockResolvedValueOnce({ kind: 'parked' })
+  const inFlightMac = createUpdaterCollaborators()
+  const macNotifySpy = vi.spyOn(inFlightMac.status, 'notifyWindow')
+  inFlightMac.settings.connect({
+    getAutomaticUpdateMode: () => 'auto',
+    getAutoRestartAfterUpdateWhenIdle: () => true
+  })
+  inFlightMac.quitTimeInstall.setSupported(true)
+  inFlightMac.available.offer('2.0.0')
+  inFlightMac.available.beginDownload('2.0.0', true)
+  inFlightMac.downloads.publishProgress({ state: 'downloaded', version: '2.0.0' })
+  await vi.advanceTimersByTimeAsync(QUIT_AND_INSTALL_DELAY_MS)
+  expect(inFlightMac.handoff.isInProgress).toBe(true)
+
+  expect(inFlightMac.installs.request('manual')).toEqual({ accepted: true, deferred: true })
+  resolveMacPark({ kind: 'refused', reason: 'busy', pids: [5001] })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(macNotifySpy).not.toHaveBeenCalledWith('updater:quitAndInstallAborted')
+  expect(nativeMocks.parkServeSupervisorsForInstall).toHaveBeenLastCalledWith(
+    process.execPath,
+    [5001],
+    expect.objectContaining({ allowParkSupervisors: true })
+  )
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledTimes(1)
+  expect(nativeMocks.quitAndInstall).toHaveBeenCalledWith(false, true)
+  nativeMocks.getMacUpdateRunningInstances.mockResolvedValue([])
+  nativeMocks.parkServeSupervisorsForInstall.mockReset().mockResolvedValue({ kind: 'parked' })
 
   // 2) Toggling opt-in OFF while awaiting backend.read() still cancels the in-progress automatic install.
   nativeMocks.quitAndInstall.mockReset()

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,6 +31,7 @@ import { getUpdateStatusRowModel } from './update-status-row-model'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 import { getCheckForUpdatesSearchEntry } from './updates-search'
+import { useUpdaterAppVersion } from './use-updater-app-version'
 
 export function GeneralUpdateSettingsSection({
   headerAction,
@@ -60,7 +61,7 @@ export function GeneralUpdateSettingsSection({
     setRetainedVersion(nextRetainedVersion)
   }
 
-  const [appVersion, setAppVersion] = useState<string | null>(null)
+  const appVersion = useUpdaterAppVersion(!isWebClientLocation())
   const installTarget = useAppStoreKey('retainedUpdateTarget')
   const appIcon = useAppStoreKey('settings', (settings) => settings?.appIcon)
   const automaticUpdateMode = useAppStoreKey('settings', (settings) =>
@@ -95,18 +96,6 @@ export function GeneralUpdateSettingsSection({
   )
   // Hide channel switching behind Option/Alt-click because it can downgrade to unvetted builds.
   const [channelSwitcherRevealed, setChannelSwitcherRevealed] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    void window.api.updater.getVersion().then((version) => {
-      if (!cancelled) {
-        setAppVersion(version)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   const handleRestartToUpdate = (): void => {
     void window.api.updater.quitAndInstall().catch((error: unknown) => {

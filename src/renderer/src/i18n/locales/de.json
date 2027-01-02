@@ -3204,6 +3204,8 @@
       "teamRequired": "Von deinem Team vorgeschrieben",
       "autoRestartWhenIdleTitle": "Im Leerlauf automatisch neu starten",
       "autoRestartWhenIdleDescription": "Nach einem heruntergeladenen Update automatisch neu starten, wenn nichts unterbrochen wird. Versucht es später erneut, falls Arbeit aktiv ist.",
+      "autoRestartUnavailableProgramFiles": "Für Windows-Installationen unter Program Files nicht verfügbar, da das Installieren von Updates Administratorrechte erfordert.",
+      "autoRestartUnavailableLinuxPackage": "Für dieses Linux-Paket nicht verfügbar, da Orca Updates nicht automatisch installieren kann.",
       "keywordRestart": "neu starten",
       "keywordIdle": "Leerlauf",
       "keywordUnattended": "unbeaufsichtigt"

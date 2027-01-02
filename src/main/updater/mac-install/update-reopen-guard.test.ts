@@ -328,6 +328,33 @@ describe('decideMacUpdateReopenGuard', () => {
         now: () => now
       })
       expect(automaticAfterStop).toEqual({ kind: 'parked' })
+      // While the automatic block-new-only park is active, new launches are held without stopping existing children.
+      expect(servePark!.holds()).toBe(true)
+      expect(servePark!.stopsRunningChild?.()).toBe(false)
+      await releaseServeSupervisorPark()
+      rmSync(fixture.parkPath, { force: true })
+
+      // Race: a supervisor registers between the initial registration snapshot and writing park.json.
+      let nowCalls = 0
+      let sawStopsRunningChildWhileParked: boolean | null = null
+      const racedResult = await parkServeSupervisorsForInstall(fixture.execPath, [], {
+        macUserDataRoot: fixture.macUserDataRoot,
+        listBlockers: async () => {
+          sawStopsRunningChildWhileParked = servePark!.stopsRunningChild?.() ?? servePark!.holds()
+          return []
+        },
+        allowParkSupervisors: false,
+        now: () => {
+          nowCalls += 1
+          if (nowCalls === 2) {
+            servePark!.heartbeat(childPid)
+          }
+          return now
+        }
+      })
+      expect(sawStopsRunningChildWhileParked).toBe(false)
+      expect(racedResult).toEqual({ kind: 'refused', reason: 'busy', pids: [childPid] })
+      expect(servePark!.holds()).toBe(false)
     } finally {
       servePark!.unregister()
     }

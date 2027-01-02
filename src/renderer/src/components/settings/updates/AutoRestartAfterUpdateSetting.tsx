@@ -1,13 +1,18 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { resolveAutoRestartAfterUpdateWhenIdle } from '#shared/updater/automatic-update-mode'
+import type { AutoRestartAfterUpdateAvailability } from '#shared/updater/update-status-types'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { getAutoRestartAfterUpdateSettingCopy } from './automatic-updates-copy'
+import {
+  getAutoRestartAfterUpdateSettingCopy,
+  getAutoRestartAfterUpdateUnavailableNote
+} from './automatic-updates-copy'
 import { getAutoRestartAfterUpdateSearchEntry } from './updates-search'
 
 export function AutoRestartAfterUpdateSetting({
@@ -19,10 +24,32 @@ export function AutoRestartAfterUpdateSetting({
   )
   const settingsLoaded = useAppStoreKey('settings', (settings) => settings !== null)
   const [saving, setSaving] = useState(false)
+  const [availability, setAvailability] = useState<AutoRestartAfterUpdateAvailability>({
+    supported: true
+  })
   const { title, description } = getAutoRestartAfterUpdateSettingCopy(t)
+  const unavailableNote = getAutoRestartAfterUpdateUnavailableNote(availability, t)
+
+  useEffect(() => {
+    if (isWebClientLocation() || !window.api.updater.getAutoRestartAvailability) {
+      return
+    }
+    let cancelled = false
+    void window.api.updater.getAutoRestartAvailability().then(
+      (next) => {
+        if (!cancelled) {
+          setAvailability(next)
+        }
+      },
+      () => {}
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function handleChange(next: boolean): void {
-    if (next === enabled) {
+    if (!availability.supported || next === enabled) {
       return
     }
     setSaving(true)
@@ -44,8 +71,15 @@ export function AutoRestartAfterUpdateSetting({
       <SettingsSwitchRow
         label={title}
         description={description}
-        checked={enabled}
-        disabled={!settingsLoaded || saving}
+        note={
+          unavailableNote ? (
+            <p role="note" className="mt-1 select-text text-xs text-muted-foreground">
+              {unavailableNote}
+            </p>
+          ) : undefined
+        }
+        checked={availability.supported && enabled}
+        disabled={!settingsLoaded || saving || !availability.supported}
         onChange={handleChange}
       />
     </SearchableSetting>

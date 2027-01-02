@@ -153,10 +153,40 @@ export async function parkServeSupervisorsForInstall(
     parkDeadlineAt: createdAt + SERVE_PARK_DEADLINE_MS,
     commitDeadlineAt: null,
     bundleBefore: await readBundleIdentity(bundle),
-    supervisorPids
+    supervisorPids,
+    ...(!allowParkSupervisors ? { blockNewOnly: true } : {})
   }
   await writeRecordDurably(dir, record)
   activePark = { dir, record }
+
+  // Store-load barrier for automatic idle restarts: park.json is now durable on disk (blocking new launches),
+  // so rechecking registrations and blockers catches any supervisor/child that started before the write.
+  if (!allowParkSupervisors) {
+    const postWriteRegistrations = await liveRegistrations(dir, now())
+    const postWriteBlockers = await deps.listBlockers().catch(() => null)
+    if (
+      postWriteRegistrations.length > 0 ||
+      postWriteBlockers === null ||
+      postWriteBlockers.length > 0
+    ) {
+      await releaseServeSupervisorPark()
+      const racingPids = [
+        ...new Set([
+          ...(postWriteBlockers ?? []),
+          ...postWriteRegistrations.map((entry) => entry.childPid ?? entry.pid)
+        ])
+      ]
+      return {
+        kind: 'refused',
+        reason:
+          postWriteRegistrations.length === 0 && (postWriteBlockers?.length ?? 0) > 0
+            ? 'unregistered'
+            : 'busy',
+        pids: racingPids.length > 0 ? racingPids : [process.pid]
+      }
+    }
+    return { kind: 'parked' }
+  }
 
   const deadline = createdAt + (deps.ackWaitMs ?? SERVE_PARK_ACK_WAIT_MS)
   let missing = supervisorPids
@@ -323,6 +353,7 @@ export async function releaseServeSupervisorPark(): Promise<void> {
   }
   await pendingWrite
   const {
+    blockNewOnly: _blockNewOnly,
     committedAt: _committedAt,
     desktopRestart: _desktopRestart,
     sourceVersion: _sourceVersion,

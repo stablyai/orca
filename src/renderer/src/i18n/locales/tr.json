@@ -3180,6 +3180,8 @@
       "teamRequired": "Ekibiniz tarafından zorunlu tutuluyor",
       "autoRestartWhenIdleTitle": "Boştayken otomatik olarak yeniden başlat",
       "autoRestartWhenIdleDescription": "İndirilen güncellemeden sonra hiçbir şey kesintiye uğramayacaksa yeniden başlatır. Aktif iş varsa daha sonra yeniden dener.",
+      "autoRestartUnavailableProgramFiles": "Güncellemeleri yüklemek yönetici onayı gerektirdiğinden Program Files altındaki Windows kurulumları için kullanılamaz.",
+      "autoRestartUnavailableLinuxPackage": "Orca güncellemeleri otomatik olarak yükleyemediğinden bu Linux paketi için kullanılamaz.",
       "keywordRestart": "yeniden başlat",
       "keywordIdle": "boşta",
       "keywordUnattended": "gözetimsiz"

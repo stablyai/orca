@@ -2501,6 +2501,8 @@
       "teamRequired": "Requis par votre équipe",
       "autoRestartWhenIdleTitle": "Redémarrer automatiquement en cas d’inactivité",
       "autoRestartWhenIdleDescription": "Redémarre après le téléchargement d’une mise à jour lorsque rien ne serait interrompu. Réessaie plus tard si une tâche est en cours.",
+      "autoRestartUnavailableProgramFiles": "Indisponible pour les installations Windows dans Program Files, car l’installation des mises à jour nécessite une autorisation administrateur.",
+      "autoRestartUnavailableLinuxPackage": "Indisponible pour ce paquet Linux, car Orca ne peut pas installer les mises à jour automatiquement.",
       "keywordRestart": "redémarrer",
       "keywordIdle": "inactif",
       "keywordUnattended": "sans surveillance"

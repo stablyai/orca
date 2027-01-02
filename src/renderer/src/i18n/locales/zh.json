@@ -1885,6 +1885,8 @@
       "teamRequired": "你的团队要求启用",
       "autoRestartWhenIdleTitle": "空闲时自动重启",
       "autoRestartWhenIdleDescription": "更新下载完成后，在不会中断任何工作的情况下自动重启。如果有正在运行的任务，则稍后重试。",
+      "autoRestartUnavailableProgramFiles": "不适用于安装在 Program Files 中的 Windows 版本，因为安装更新需要管理员批准。",
+      "autoRestartUnavailableLinuxPackage": "不适用于此 Linux 安装包，因为 Orca 无法自动安装更新。",
       "keywordRestart": "重启",
       "keywordIdle": "空闲",
       "keywordUnattended": "无人值守"

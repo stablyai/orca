@@ -1,4 +1,5 @@
 import type {
+  AutoRestartAfterUpdateAvailability,
   InstallReadiness,
   LinuxPackageInstallInstructions,
   QuitAndInstallAdmission,
@@ -11,6 +12,7 @@ import type { ReleaseChannel } from '#shared/updater/release-channel'
 export type UpdaterApi = {
   getVersion: () => Promise<string>
   getStatus: () => Promise<UpdateStatus>
+  getAutoRestartAvailability: () => Promise<AutoRestartAfterUpdateAvailability>
   check: (options?: UpdateCheckOptions) => Promise<void>
   download: () => Promise<void>
   /** `afterDownload` waits when the restart would cut running work. */

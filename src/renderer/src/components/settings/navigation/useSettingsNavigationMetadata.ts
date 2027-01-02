@@ -61,6 +61,7 @@ import {
   isAutoRestartAfterUpdateSettingVisible,
   isUpdateDelaySettingVisible
 } from '../updates/updates-search'
+import { useUpdaterAppVersion } from '../updates/use-updater-app-version'
 import { useUpdatesGroupSearchOptions } from '../updates/use-updates-group-search-options'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
 import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
@@ -194,20 +195,22 @@ export function useSettingsNavigationMetadata(
     pickedHost,
     defaultHost: runtimeTarget
   })
-  const showAutoRestartAfterUpdate = useAppStoreFields(
-    ['settings', 'orcaProfileAuthStatus'],
-    (state) =>
-      isAutoRestartAfterUpdateSettingVisible(
-        state.settings,
-        getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
-      )
+  const teamPolicy = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => getOrcaCloudTeamCapabilities(orcaProfileAuthStatus)?.teamPolicy
   )
-  const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
-    isUpdateDelaySettingVisible(
-      state.settings,
-      getOrcaCloudTeamCapabilities(state.orcaProfileAuthStatus)?.teamPolicy
-    )
+  const appVersion = useUpdaterAppVersion(
+    enabled &&
+      !isWebClient &&
+      teamPolicy?.disableUpdates === true &&
+      teamPolicy.minimumVersion !== undefined
   )
+  const showAutoRestartAfterUpdate = isAutoRestartAfterUpdateSettingVisible(
+    settings,
+    teamPolicy,
+    appVersion
+  )
+  const showUpdateDelay = isUpdateDelaySettingVisible(settings, teamPolicy)
   const showSettingsFile = isSettingsFileActive(settings?.settingsFileState)
   const {
     includeUpdatesHeading: showUpdatesHeading,
