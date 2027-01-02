@@ -135,10 +135,7 @@ export class SessionDiscoveryStatCache {
     return this.layouts.has(key) && this.directories.get(key)?.skip === 0
   }
 
-  canSeedDirectoryLayout(path: string, entryCount: number): boolean {
-    if (entryCount > MAX_CACHED_ENTRIES_PER_DIRECTORY) {
-      return false
-    }
+  canSeedDirectoryLayout(path: string): boolean {
     const key = directoryKey(path)
     if (this.uncacheableLayouts.has(key)) {
       return false
@@ -183,11 +180,10 @@ export class SessionDiscoveryStatCache {
     observedAt: number
   ): void {
     const key = directoryKey(path)
-    const uncacheable = identity.dev === 0 || identity.ino === 0
+    const uncacheable =
+      identity.dev === 0 || identity.ino === 0 || entries.length > MAX_CACHED_ENTRIES_PER_DIRECTORY
     if (uncacheable) {
       this.uncacheableLayouts.add(key)
-    }
-    if (uncacheable || entries.length > MAX_CACHED_ENTRIES_PER_DIRECTORY) {
       this.evictDirectoryLayout(path)
       this.observeDirectory(path, identity.mtimeMs, observedAt, false)
       return

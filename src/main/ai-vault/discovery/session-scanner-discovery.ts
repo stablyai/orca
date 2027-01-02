@@ -323,7 +323,8 @@ async function readCachedNativeDirectoryListing(
       ctx.source.close = openAiVaultScanSource(signal, ctx.agent)
     }
   }
-  if (statCache.canProbeDirectoryLayout(path)) {
+  const canProbe = statCache.canProbeDirectoryLayout(path)
+  if (canProbe || statCache.canSeedDirectoryLayout(path)) {
     const observedAt = Date.now()
     const identity = await statDir()
     if (identity === 'not-directory' && !isRoot) {
@@ -331,10 +332,12 @@ async function readCachedNativeDirectoryListing(
       return []
     }
     if (identity && identity !== 'not-directory') {
-      const cached = statCache.reuseDirectoryLayout(path, identity)
-      if (cached) {
-        openRoot()
-        return cached
+      if (canProbe) {
+        const cached = statCache.reuseDirectoryLayout(path, identity)
+        if (cached) {
+          openRoot()
+          return cached
+        }
       }
       try {
         const entries = await listDir()
@@ -348,17 +351,9 @@ async function readCachedNativeDirectoryListing(
     }
     statCache.evictDirectoryLayout(path)
   }
-  const observedAt = Date.now()
   const entries = await listDir()
   openRoot()
-  if (statCache.canSeedDirectoryLayout(path, entries.length)) {
-    const identity = await statDir()
-    if (identity && identity !== 'not-directory') {
-      statCache.observeDirectoryLayout(path, identity, entries, observedAt)
-      return entries
-    }
-    statCache.evictDirectoryLayout(path)
-  } else if (statCache.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)) {
+  if (statCache.wantsDirectoryMtime(path, entries, ctx.allowZeroDevice)) {
     const mtimeMs = await withNativeDiscoverySlot(() => directoryMtime(path, signal))
     statCache.observeDirectory(path, mtimeMs)
     return entries
