@@ -3,6 +3,10 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { agyExpiredOn, agyAccountSearchText, agyAccountView } from './antigravity-account-view'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { antigravityAccountUseNote } from '@/lib/provider-accounts/antigravity-account-use-note'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
@@ -61,6 +65,9 @@ export function AntigravityAgyAccountRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
+  const opensChats = useAppStoreKey('settings', (settings) =>
+    nativeChatPreferenceFor(settings, 'antigravity')
+  )
   const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
@@ -91,7 +98,7 @@ export function AntigravityAgyAccountRows({
         )
       : t(
           'accounts.antigravity.changed',
-          'The native account changed. Select a saved account again before launching agy.'
+          "Antigravity's account changed. Select a saved one to switch back."
         )
   const changedNote = <span className="text-status-warning-text">{changedText}</span>
   // An expired login shows a failed sign-in on its row; any other login, under the accounts.
@@ -142,7 +149,7 @@ export function AntigravityAgyAccountRows({
     cards.push(
       <AccountCard
         key="error"
-        title={t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")}
+        title={t('accounts.antigravity.loadFailed', "Couldn't load accounts")}
         detail={<ActionError message={error.message} />}
         action={
           // aria-disabled, not disabled: a disabled button would drop keyboard focus mid-retry.
@@ -223,7 +230,7 @@ export function AntigravityAgyAccountRows({
       email ??
       (expired
         ? t('accounts.antigravity.googleLogin', 'Google login')
-        : t('accounts.antigravity.currentLogin', 'Current agy login'))
+        : cliLoginLabel('antigravity', t))
     const problem = expired ? { lines: [agyExpiredOn(currentExpiredAt, locale, t, adc)] } : null
     const alert = currentError ?? (expired ? signInAlert : null)
     // Without a button to say it, the row itself says the login has expired.
@@ -245,11 +252,8 @@ export function AntigravityAgyAccountRows({
             (changed && !expired
               ? changedNote
               : email || expired
-                ? t('accounts.antigravity.currentNotSaved', 'Current agy login · not saved')
-                : t(
-                    'accounts.antigravity.noEmailNotSaved',
-                    "agy didn't report an email · not saved"
-                  )))
+                ? t('accounts.antigravity.currentNotSaved', 'Antigravity CLI login · not saved')
+                : t('auto.components.settings.AccountsPane.23afe8f226', 'Not saved')))
           )
         }
         action={
@@ -294,12 +298,10 @@ export function AntigravityAgyAccountRows({
           const active = state?.activeAccountId === account.id
           const note =
             account.id === launchesUse
-              ? t('accounts.antigravity.launchesUse', 'New agy launches use this account')
-              : launchesUse && active
-                ? t('accounts.antigravity.loginNow', "agy's login right now")
-                : active && terminalOnly && !adc
-                  ? t('accounts.antigravity.terminalUses', 'agy in the terminal uses this account')
-                  : null
+              ? antigravityAccountUseNote(opensChats && state?.chatUsesAgy === true, t)
+              : !launchesUse && active && terminalOnly && !adc
+                ? t('accounts.antigravity.terminalUses', 'agy in the terminal uses this account')
+                : null
           return (
             <AntigravitySavedAccountCard
               key={account.id}

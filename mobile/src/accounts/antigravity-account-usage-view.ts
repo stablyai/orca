@@ -23,7 +23,7 @@ type AntigravityAccountRowView = {
   displayName?: string
   active: boolean
   current: boolean
-  note: 'launchesUse' | 'loginNow' | null
+  note: 'launchesUse' | 'chatsUse' | null
   usage: AntigravityAccountRowUsage
 }
 
@@ -152,10 +152,10 @@ export function resolveAntigravityAccountView({
     }
     const note =
       account.id === notes.launchesUse
-        ? 'launchesUse'
-        : notes.launchesUse && active
-          ? 'loginNow'
-          : null
+        ? listedState.chatUsesAgy
+          ? 'chatsUse'
+          : 'launchesUse'
+        : null
     return {
       id: account.id,
       email: account.email,

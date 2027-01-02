@@ -119,8 +119,7 @@ export function renderAccountsRemovalDialogs(
         account={removalAccountLabel(codexAccounts.accounts, removeCodexTarget)}
         description={t(
           'settings.accounts.codexRemoveHome',
-          "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses the Codex CLI login.",
-          { host: accountRuntimeSentenceLabel }
+          'Orca deletes this sign-in and its tool logins. Your chats stay.'
         )}
         onClose={() => setRemoveCodexTarget(null)}
         onRemove={() => {
