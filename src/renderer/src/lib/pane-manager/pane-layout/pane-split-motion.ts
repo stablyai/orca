@@ -1,6 +1,8 @@
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { findPaneChildren, getSplitDirection } from './pane-tree-equalization'
-import { queuePaneMotion, type PaneFrame } from './pane-motion'
+
+const motion = { duration: 180, easing: 'cubic-bezier(0.22, 0.7, 0.25, 1)' }
+const active = new WeakMap<HTMLElement, () => void>()
 
 /** Animate the boxes after the whole frame has applied its ratios. Inline flex stays authoritative. */
 export function preparePaneMotion(
@@ -27,11 +29,27 @@ export function preparePaneMotion(
   const sibling =
     change === 'close' && parent ? findPaneChildren(parent).find((el) => el !== source) : null
   const leading = parent?.firstElementChild === source
-  queuePaneMotion(root, () => {
-    if (change === 'split' && !root.contains(source)) {
-      return []
+  active.get(root)?.()
+  const animations: Animation[] = []
+  const cancel = (): void => {
+    root.removeEventListener('pointerdown', cancel, true)
+    if (active.get(root) === cancel) {
+      active.delete(root)
     }
-    const frames: PaneFrame[] = []
+    for (const animation of animations) {
+      animation.cancel()
+    }
+  }
+  active.set(root, cancel)
+  queueMicrotask(() => {
+    if (active.get(root) !== cancel) {
+      return
+    }
+    if (!root.isConnected || (change === 'split' && !root.contains(source))) {
+      cancel()
+      return
+    }
+    const frames: [HTMLElement, Keyframe, Keyframe][] = []
     const splits = new Set<HTMLElement>()
     for (const el of boxes()) {
       const from = before.get(el) ?? 0
@@ -67,17 +85,21 @@ export function preparePaneMotion(
     // Fix both halves together so a fractional flex-grow can't claim the free space mid-frame.
     for (const split of splits) {
       for (const child of findPaneChildren(split)) {
-        const from = before.get(child)
-        // Keep focus from scrolling the clipped grid or the divider's grab area into view.
-        const fixed = from === undefined ? { flexGrow: 0, overflow: 'clip' } : { flexGrow: 0 }
-        const start = from === undefined ? 'var(--divider-grab-reach, 7px)' : `${from}px`
         frames.push([
           child,
-          { ...fixed, flexBasis: start },
-          { ...fixed, flexBasis: `${child.getBoundingClientRect()[axis]}px` }
+          { flexBasis: `${before.get(child) ?? 0}px`, flexGrow: 0 },
+          { flexBasis: `${child.getBoundingClientRect()[axis]}px`, flexGrow: 0 }
         ])
       }
     }
-    return frames
+    for (const [el, start, end] of frames) {
+      animations.push(el.animate([start, end], motion))
+    }
+    if (!animations.length) {
+      cancel()
+      return
+    }
+    root.addEventListener('pointerdown', cancel, true)
+    animations[0]!.onfinish = cancel
   })
 }

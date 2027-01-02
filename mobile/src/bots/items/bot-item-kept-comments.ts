@@ -40,7 +40,11 @@ keepBotItemPendingComments((itemKey, entries) => {
   // One that changed is saved anew, so a restart matches it as this run does.
   const old = kept.get(itemKey)?.filter((entry) => !waiting.includes(entry)) ?? []
   old.forEach(({ event }) => settleMobileNativeChatInFlightSend(event.id))
-  kept.set(itemKey, waiting)
+  if (waiting.length > 0) {
+    kept.set(itemKey, waiting)
+  } else {
+    kept.delete(itemKey)
+  }
   registerSavedMobileNativeChatInFlightSends(
     draftKey,
     waiting.map((entry) => ({

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, type } from '../../../theme/mobile-theme'
+import { radii, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../../components/list/ListGroup'
 
@@ -21,7 +21,7 @@ export const smartWorkspaceSourceDrawerStylesSheet = themedStyleSheet((colors) =
     flex: 1,
     marginBottom: spacing.sm,
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     overflow: 'hidden'
   },
   // With no rows the footer's message stands alone on the sheet, not in an empty group.
@@ -33,13 +33,14 @@ export const smartWorkspaceSourceDrawerStylesSheet = themedStyleSheet((colors) =
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET,
-    marginRight: spacing.lg
+    backgroundColor: colors.borderSubtle,
+    marginLeft: LIST_LEADING_INSET
   },
   // Pin dock to fill sheet bottom so flex-greedy FlatList cannot push TextInput below frame/keyboard.
   dock: {
     flexShrink: 0,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.sheetSurface,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
@@ -55,65 +56,87 @@ export const smartWorkspaceSourceDrawerStylesSheet = themedStyleSheet((colors) =
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
-    minHeight: 36,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.control,
     borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: colors.sheetGroup
+    borderColor: colors.borderSubtle
   },
-  tabSelected: { borderColor: colors.textPrimary },
-  tabText: { ...type.rowSubtitle, color: colors.textPrimary },
-  tabTextSelected: { fontWeight: '600' },
+  tabSelected: {
+    backgroundColor: colors.sheetGroup,
+    borderColor: colors.textSecondary
+  },
+  tabText: {
+    fontSize: 13,
+    color: colors.textSecondary
+  },
+  tabTextSelected: {
+    color: colors.textPrimary,
+    fontWeight: '600'
+  },
   chipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.xs
   },
   chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 36,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.button,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
     borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: colors.sheetGroup
+    borderColor: colors.borderSubtle
   },
-  chipSelected: { borderColor: colors.textPrimary },
-  chipText: { ...type.rowSubtitle, color: colors.textPrimary },
-  chipTextSelected: { fontWeight: '600' },
+  chipSelected: {
+    backgroundColor: colors.sheetGroup,
+    borderColor: colors.textSecondary
+  },
+  chipText: {
+    fontSize: 12,
+    color: colors.textSecondary
+  },
+  chipTextSelected: {
+    color: colors.textPrimary,
+    fontWeight: '600'
+  },
   crossRepo: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.group,
+    borderRadius: radii.surface,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
     marginBottom: spacing.sm,
     gap: spacing.sm
   },
-  crossRepoText: { ...type.rowSubtitle, color: colors.textSecondary },
+  crossRepoText: {
+    fontSize: 13,
+    color: colors.textSecondary
+  },
   crossRepoActions: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: spacing.sm
   },
   crossRepoDismiss: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.button,
-    backgroundColor: colors.translucentFill
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.control,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle
   },
-  crossRepoDismissText: { ...type.button, color: colors.textPrimary },
+  crossRepoDismissText: {
+    fontSize: 13,
+    color: colors.textSecondary
+  },
   crossRepoSwitch: {
-    minHeight: 40,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.button,
-    backgroundColor: colors.accentBlue
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radii.control,
+    backgroundColor: colors.textPrimary
   },
-  crossRepoSwitchText: { ...type.button, color: colors.onAccent },
+  crossRepoSwitchText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.bgBase
+  },
   notice: {
     fontSize: 13,
     color: colors.textSecondary,

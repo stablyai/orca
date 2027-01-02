@@ -50,11 +50,7 @@ export function MobileBotWebhookRotate(props: {
     <>
       <SheetHeader
         title={t('bots.webhooks.rotate.confirm', 'Rotate key')}
-        leading={{
-          label: t('bots.webhooks.cancel', 'Cancel'),
-          symbol: 'close',
-          onPress: props.onCancel
-        }}
+        leading={{ label: t('bots.webhooks.cancel', 'Cancel'), onPress: props.onCancel }}
         trailing={{
           label: t('bots.webhooks.rotate.action', 'Rotate'),
           onPress: () => props.onRotate(stopNow),
@@ -203,11 +199,7 @@ export function MobileBotWebhookSecret(props: {
         {copyAnnouncement}
         <SheetHeader
           title={t('bots.webhooks.secret.generatedTitle', 'Signing secret ready')}
-          trailing={{
-            label: t('bots.webhooks.secret.done', 'Done'),
-            symbol: 'check',
-            onPress: finish
-          }}
+          trailing={{ label: t('bots.webhooks.secret.done', 'Done'), onPress: finish }}
         />
         <SettingsSection
           first
@@ -269,7 +261,6 @@ export function MobileBotWebhookSecret(props: {
         title={title}
         leading={{
           label: t('bots.webhooks.cancel', 'Cancel'),
-          symbol: 'close',
           onPress: cancel,
           disabled: busy
         }}
@@ -277,7 +268,6 @@ export function MobileBotWebhookSecret(props: {
           label: generates
             ? t('bots.webhooks.secret.create', 'Create')
             : t('bots.webhooks.secret.save', 'Save'),
-          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || (!generates && secret.trim().length === 0),
           busy
