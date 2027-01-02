@@ -71,6 +71,7 @@ import { removeWin32OpenSshPosixFdStateEnv } from '../shared/shell/launch/win32-
 import { dropE2eSpawnLogOutsideE2e } from './startup/testing/e2e-spawn-log-env'
 import {
   argvRequestsBackgroundOpen,
+  argvRequestsStartHidden,
   BACKGROUND_OPEN_ARG
 } from '../shared/app-lifecycle/launch/background-open-argv'
 import { errorMessage } from '../shared/errors/error-message'
@@ -143,6 +144,10 @@ function requestDesktopActivation(
   if (!shouldActivateDesktopForSecondInstance(argv)) {
     return
   }
+  // A repeated --start-hidden/--minimized launch must leave the background instance hidden.
+  if (argvRequestsStartHidden(argv)) {
+    return
+  }
   if (takeOpenForDesktopApp(origin)) {
     return
   }
@@ -187,7 +192,7 @@ function publishOsOpenedDocuments(): void {
 
 const handleMacAppActivation = createMacAppActivationHandler({
   getWindow: () => mainWindow(),
-  requestActivation: () => requestDesktopActivation([], 'activate')
+  requestActivation: () => requestDesktopActivation([], 'activate', 'user')
 })
 
 // Early, while the process that launched Orca may still run.

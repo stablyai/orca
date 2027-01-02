@@ -1,4 +1,5 @@
 import { app as electronApp, BaseWindow, type BrowserWindow } from 'electron'
+import { argvRequestsStartHidden } from '#shared/app-lifecycle/launch/background-open-argv'
 
 /** Automation must not steal OS foreground. Background/sidecar requests override E2E_FOREGROUND; the hosted-Xvfb benchmark may present explicitly after startup (tests/AGENTS.md), while automatic reveals stay suppressed. */
 
@@ -17,24 +18,55 @@ export function isOrcadSidecarLaunch(env: PolicyEnv = process.env): boolean {
 let userForegroundAccepted = false
 
 /** The user asked this background process for its window; the environment stays set for child processes. */
-export function acceptUserForegroundRequest(): void {
-  if (userForegroundAccepted || !isWindowlessLaunch()) {
+export function acceptUserForegroundRequest(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): void {
+  if (
+    userForegroundAccepted ||
+    isOrcadSidecarLaunch(env) ||
+    env.ORCA_E2E_HEADLESS === '1' ||
+    env.ORCA_E2E_HEADFUL === '1' ||
+    !isWindowlessLaunch(env, argv)
+  ) {
     return
   }
   userForegroundAccepted = true
-  applyServeDesktopWindowActivationPolicy({ warn: console.warn })
+  applyServeDesktopWindowActivationPolicy({ env, warn: console.warn })
 }
 
-function isExplicitBackgroundLaunch(env: PolicyEnv): boolean {
-  return env.ORCA_BACKGROUND_LAUNCH === '1' || isOrcadSidecarLaunch(env)
+export function resetUserForegroundRequestForTest(): void {
+  userForegroundAccepted = false
+}
+
+export function isStartHiddenLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  if (env === process.env && userForegroundAccepted) {
+    return false
+  }
+  return argvRequestsStartHidden(argv)
+}
+
+function isExplicitBackgroundLaunch(
+  env: PolicyEnv,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  return (
+    env.ORCA_BACKGROUND_LAUNCH === '1' || isOrcadSidecarLaunch(env) || argvRequestsStartHidden(argv)
+  )
 }
 
 /** True when this process must not steal focus, raise windows, or activate the app. */
-export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
-  if (userForegroundAccepted) {
+export function isBackgroundLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  if (env === process.env && userForegroundAccepted) {
     return false
   }
-  if (isExplicitBackgroundLaunch(env)) {
+  if (isExplicitBackgroundLaunch(env, argv)) {
     return true
   }
   if (env.ORCA_E2E_FOREGROUND === '1') {
@@ -44,10 +76,13 @@ export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
 }
 
 /** Suppresses automatic presentation on launch; this is not a query of current window visibility. */
-export function isWindowlessLaunch(env: PolicyEnv = process.env): boolean {
+export function isWindowlessLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
   return (
-    isBackgroundLaunch(env) &&
-    (isExplicitBackgroundLaunch(env) ||
+    isBackgroundLaunch(env, argv) &&
+    (isExplicitBackgroundLaunch(env, argv) ||
       (env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'))
   )
 }
