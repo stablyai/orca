@@ -46,6 +46,7 @@ export type BotOldOwner = {
   name: string
   /** The team it was shared with, whose admin takes it. */
   orgId: string
+  orgName?: string | undefined
   /** The account that said so. */
   to: string
   /** The page they said it on named this bot. One it didn't name only rests. */

@@ -154,7 +154,7 @@ function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
 const TakeOver = lazyZodSchema(() =>
   z.object({
     ownerId: z.string().min(1),
-    owner: z.string(),
+    owner: z.string().trim().min(1),
     orgId: z.string().min(1),
     botIds: z.array(z.string())
   })

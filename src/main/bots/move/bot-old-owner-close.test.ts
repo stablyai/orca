@@ -44,7 +44,7 @@ afterEach(async () => {
   rmSync(root, { recursive: true, force: true })
 })
 
-const OLD = { orgId: 'org_acme', to: 'lea' }
+const OLD = { orgId: 'org_acme', orgName: 'Acme', to: 'lea' }
 
 async function office() {
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'orca-data.json') })
@@ -85,7 +85,7 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
     expect(now()).toMatchObject({ google: false, googleAccounts: [], hostMcpServers: false })
   }
   await closed()
-  expect(set).toHaveBeenCalledWith(bot.id, { orgId: 'org_acme', ownerId: 'lea' }, true)
+  expect(set).toHaveBeenCalledWith(bot.id, { orgId: 'org_acme', ownerId: 'lea' }, true, 'Acme')
   // Once more after a cut, when somebody else may be signed in to gh.
   gh.login = 'lea-gh'
   await closeForOldOwner(runtime, bot.id, OLD)

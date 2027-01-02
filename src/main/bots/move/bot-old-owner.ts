@@ -237,7 +237,7 @@ export function botOldOwners(
     /** Before the new owner `to` is signed in: the bots here rest. One whose earlier hand-over isn't over keeps
      *  that. The answer is called once that sign-in is over, with whether they are signed in. */
     begin: async (
-      old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId' | 'to'>,
+      old: Pick<BotOldOwner, 'accountId' | 'name' | 'orgId' | 'orgName' | 'to'>,
       named: readonly string[]
     ): Promise<(isSignedIn: boolean) => Promise<void>> => {
       signingIn += 1
