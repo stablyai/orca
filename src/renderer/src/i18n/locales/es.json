@@ -25582,8 +25582,8 @@
         "bareGitHubReferencesSearchPreview": "vista previa"
       },
       "TerminalInteraction": {
-        "animateSplits": "Animar las divisiones de terminal",
-        "animateSplitsDescription": "Cambia el tamaño de los paneles de forma suave cuando divides o cierras un terminal.",
+        "animateSplits": "Animar los cambios de panel",
+        "animateSplitsDescription": "Ajusta suavemente el tamaño de los paneles al dividirlos, ampliarlos, restaurarlos o cerrar una terminal.",
         "equalizeSplits": "Igualar las divisiones de terminal",
         "equalizeSplitsDescription": "Comparte el espacio por igual en una fila o columna cuando divides o cierras un panel.",
         "balance": "equilibrar",
@@ -36569,7 +36569,8 @@
         "stillTeam": "{{firstName}} puede volver a obtener {{agent}} a través del equipo.",
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
-        "confirm": "Quitar acceso"
+        "confirm": "Quitar acceso",
+        "bodyOf": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en el equipo de {{owner}} se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan."
       },
       "addPlaceholderOrca": "Correo o cuenta de Orca",
       "namesAnd": " y ",
@@ -36584,7 +36585,19 @@
         "titleOne": "¿Dar a {{person}} acceso a {{name}} en tu equipo?",
         "titleMany": "¿Dar a {{count}} personas acceso a {{name}} en tu equipo?",
         "confirm": "Dar acceso",
-        "warning": "Tendrán el mismo acceso que tienes tú en este equipo."
+        "warning": "Tendrán el mismo acceso que tienes tú en este equipo.",
+        "titleAdmin": "¿Hacer a {{person}} administrador de {{name}}?",
+        "confirmAdmin": "Hacer administrador",
+        "memberFiles": "Preguntar a {{name}}, que puede ejecutar comandos y modificar tus archivos",
+        "memberAccounts": "Obtener respuestas hechas con tus cuentas, como GitHub y Google",
+        "memberChats": "Ver solo sus propios chats",
+        "memberWarning": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías este equipo.",
+        "memberChatsShared": "Ver sus propios chats y los que se compartan con ellos",
+        "titleOneOf": "¿Dar a {{person}} acceso a {{name}}?",
+        "titleManyOf": "¿Dar a {{count}} personas acceso a {{name}}?",
+        "memberFilesOf": "Preguntar a {{name}}, que puede ejecutar comandos y modificar los archivos de {{owner}}",
+        "memberAccountsOf": "Obtener respuestas hechas con las cuentas de {{owner}}, como GitHub y Google",
+        "memberWarningOf": "Usarán {{name}} como miembros. Comparte solo con personas a las que confiarías el equipo de {{owner}}."
       },
       "teammate": "Compañero",
       "everyone": {
@@ -36598,9 +36611,23 @@
         "unreadable": "Orca no puede leer ahora quién tiene {{agent}} a través del equipo.",
         "leftOutOne": "1 persona de {{team}} aún no tiene {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
         "leftOutMany": "{{people}} personas de {{team}} aún no tienen {{agent}}. Un bot se puede compartir con un máximo de {{max}}.",
-        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}."
+        "what": "Los miembros de {{team}} pueden usar {{agent}}. Sus administradores también pueden cambiarlo y usar {{host}}.",
+        "titleIn": "Todos en {{team}}",
+        "whoOne": "1 persona y quienes se unan después",
+        "whoMany": "{{count}} personas y quienes se unan después"
       },
-      "member": "Miembro"
+      "member": "Miembro",
+      "level": {
+        "memberLine": "Sus propios chats con {{agent}}.",
+        "adminLine": "Modifica {{agent}} y ve todos los chats.",
+        "none": "Sin acceso",
+        "admin": "Administrador",
+        "memberLineShared": "Sus propios chats con {{agent}} y los que se compartan con ellos."
+      },
+      "accessWarningLevels": "{{name}} siempre usa tu plan, tus archivos y tus cuentas.",
+      "addedBy": "Añadido por {{name}}",
+      "theOwner": "la persona propietaria",
+      "accessWarningOf": "{{name}} siempre usa el plan, los archivos y las cuentas de {{owner}}."
     },
     "sharingPage": {
       "teammates": "Compañeros",

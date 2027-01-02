@@ -1,3 +1,4 @@
+import { awakeNow } from '../../../power/awake-clock'
 import type { spawnCodexAppServerConnection } from '../codex-app-server-connection'
 import type { CodexAppServerConnectionHandlers } from '../codex-app-server-connection-types'
 import { CodexAppServerTimeoutError } from '../codex-app-server-request-error'
@@ -15,7 +16,7 @@ export function armReadingDeadline(
   onExpired: (readerPaused: boolean) => void,
   keepWaiting?: () => boolean
 ): () => void {
-  const startedAt = performance.now()
+  const startedAt = awakeNow()
   const pausedAtStart = pausedMs()
   let timer = setTimeout(check, ms)
   timer.unref?.()
@@ -25,7 +26,7 @@ export function armReadingDeadline(
       return
     }
     const pausedDuration = pausedMs() - pausedAtStart
-    const readingMs = performance.now() - startedAt - pausedDuration
+    const readingMs = awakeNow() - startedAt - pausedDuration
     if (readingMs >= ms) {
       onExpired(pausedDuration > 0)
     } else {
