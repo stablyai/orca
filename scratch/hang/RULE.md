@@ -422,3 +422,5 @@ Starting a server with damaged files installs them again under the start lock, a
 - `repair_*` PASS: no installed file, no lock, record or process file changed, no upload folder and no install lock is left, the host refused a command of the first desktop, and its start ended as "took over", not as a failed start.
 - `publish_*` PASS: no file of the lock, journal, records or server changed. In `publish_holder` the host refused the command.
 - All: the same one server before and after, never two at once, the terminals survive, the other desktop is still served. INVALID: not stopped at that point with the lock held, the lock never changed hands, the other desktop not served, or the ssh log does not fit.
+
+Pilot 53313630301 (not counted), judged from its raw files before this was pushed: `sleep_launch_drop`, `sleep_wait_drop` and `sleep_wait_holder` PASS in all 12 cases, two per row and chip. The host refused the wait command in all four `sleep_wait_holder` cases. The final code above has a second commit of the fix, about the install lock after a refused promotion.
