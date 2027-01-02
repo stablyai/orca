@@ -146,7 +146,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         admitted.params,
         request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
         options,
-        request.orchestrationCompatibilityEvidence
+        // Linear names its terminal only for whose name it uses there.
+        method.name.startsWith('linear.') ? undefined : request.orchestrationCompatibilityEvidence
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }

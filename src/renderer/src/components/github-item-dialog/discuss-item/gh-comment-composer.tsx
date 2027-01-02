@@ -1,10 +1,8 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import React, { useCallback, useState } from 'react'
-import { LoaderCircle, Send } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { CommentSendButton } from '@/components/github/comment-send-button'
 import { cn } from '@/lib/class-names'
 import { GitHubMarkdownComposer } from '@/components/github/GitHubMarkdownComposer'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
@@ -119,27 +117,12 @@ export function GHCommentComposer({
           onSubmitShortcut={() => void handleSubmit()}
         />
       </div>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            size="icon-sm"
-            onClick={handleSubmit}
-            disabled={!field.canSubmit || submitting || uploading}
-            className="absolute bottom-3 right-3 shadow-sm"
-            aria-label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-          >
-            {submitting ? (
-              <LoaderCircle className="size-4 animate-spin" />
-            ) : (
-              <Send className="size-4" />
-            )}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>
-          {t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
-        </TooltipContent>
-      </Tooltip>
+      <CommentSendButton
+        label={t('auto.components.GitHubItemDialog.0a73f59e85', 'Send comment')}
+        sending={submitting}
+        disabled={!field.canSubmit || submitting || uploading}
+        onSend={handleSubmit}
+      />
     </div>
   )
 }

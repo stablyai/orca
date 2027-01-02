@@ -34,6 +34,7 @@ export type ResolveProjectRuntimeContextArgs = {
   stage?: 'build' | 'runtime'
   /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
   timeoutMs?: number
+  loadHooks?: (path: string) => Promise<ReturnType<typeof parseOrcaYaml>>
   resolveSecrets?: (args: {
     projectId: string
     declarations: readonly ProjectSecretDeclaration[]
@@ -114,7 +115,8 @@ function resolvePrimaryMemberRepoIds(
 
 async function readLocalOrcaYamlSecrets(
   store: ProjectRuntimeContextStore,
-  repoId: string | undefined
+  repoId: string | undefined,
+  loadHooks?: ResolveProjectRuntimeContextArgs['loadHooks']
 ): Promise<ProjectSecretDeclaration[] | undefined> {
   if (!repoId) {
     return undefined
@@ -124,6 +126,9 @@ async function readLocalOrcaYamlSecrets(
     return undefined
   }
   try {
+    if (loadHooks) {
+      return (await loadHooks(repo.path))?.secrets
+    }
     const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
     return parseOrcaYaml(raw)?.secrets
   } catch {
@@ -221,7 +226,7 @@ export async function resolveProjectRuntimeContext(
   const yamlSecrets =
     args.principal.kind === 'chat'
       ? undefined
-      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId, args.loadHooks)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets

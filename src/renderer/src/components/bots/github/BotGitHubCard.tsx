@@ -4,7 +4,11 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
-import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
+import {
+  type BotGitHubView,
+  readBotGitHub,
+  useBotGitHub
+} from '@/lib/bots/connectors/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
 import { botMemberKey, botMembersFrom, type Bot } from '#shared/bot-types'
@@ -16,7 +20,8 @@ import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
   gitHubUserFor,
-  gitHubWorksAsOf
+  gitHubWorksAsOf,
+  hasConnectedGitHubAccount
 } from '#shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
@@ -27,9 +32,10 @@ import {
 import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
-import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
-import type { ConnectorWorksAs } from '#shared/connectors/connector-works-as'
+import { GhSignedOutLine, useGhSignedOutHost } from './GhSignedOutLine'
+import type { GitHubWorksAs } from '#shared/connectors/connector-works-as'
 import { GitHubWorksAsLine } from './GitHubWorksAsLine'
+import { gitHubRowWarning, useGitHubOwnAccount } from './use-github-own-account'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { gitHubCardFace, gitHubInstallationFace, type GitHubCardFace } from './bot-github-card-face'
 
@@ -42,7 +48,7 @@ export function useGitHubCard(
   view: BotGitHubView
   face: GitHubCardFace
   people: BotWhoCanAskService
-  worksAs: ConnectorWorksAs | undefined
+  worksAs: GitHubWorksAs | undefined
   ghHost: string | null
 } {
   const view = useBotGitHub(bot.hostId)
@@ -52,10 +58,12 @@ export function useGitHubCard(
       : null
   const worksAs = gitHubWorksAsOf(view.status === 'ready' ? view.github : null, bot.id)
   const hostName = useBotHostLabel(bot.hostId)
+  const asSomeoneElse =
+    worksAs?.kind === 'bot' || worksAs?.kind === 'none' || hasConnectedGitHubAccount(worksAs)
   const face =
     installation && login
-      ? gitHubInstallationFace(installation, worksAs?.kind === 'bot' ? null : login)
-      : gitHubCardFace(view, hostName, worksAs?.kind === 'bot')
+      ? gitHubInstallationFace(installation, asSomeoneElse ? null : login)
+      : gitHubCardFace(view, hostName, asSomeoneElse)
   const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
   const signedOutHost = useGhSignedOutHost(bot.hostId, view)
   return { view, face, people, worksAs, ghHost: worksAs ? null : signedOutHost }
@@ -179,18 +187,16 @@ export function BotGitHubCard({
     view.status === 'ready' &&
     !!view.github.accounts &&
     !isPairedWebClientWindow()
+  const own = useGitHubOwnAccount(bot, view)
   return (
     <BotConnectorRow
       connector={{ id: 'github', Icon: GitHubIcon }}
       name={title ?? 'GitHub'}
       description={face.description}
-      status={
-        face.status ??
-        (ghHost ? { label: ghSignedOutStatus(ghHost), tone: 'warning', listOnly: true } : null)
-      }
+      status={face.status ?? gitHubRowWarning(ghHost, worksAs)}
       lead={
-        worksAs && face.ready ? (
-          <GitHubWorksAsLine bot={bot} worksAs={worksAs} />
+        worksAs && (face.ready || own.isConnected) ? (
+          <GitHubWorksAsLine bot={bot} worksAs={worksAs} onConnect={own.connect} />
         ) : ghHost ? (
           <GhSignedOutLine host={ghHost} />
         ) : null
@@ -206,6 +212,7 @@ export function BotGitHubCard({
       }
       bot={bot}
       howToAsk={gitHubHowToAsk(bot)}
+      extra={own.menu}
       people={people}
       defaultOpen={defaultOpen}
       add={
@@ -248,6 +255,8 @@ export function BotGitHubCard({
               onSelect: () => void remove()
             }
       }
-    />
+    >
+      {own.dialog}
+    </BotConnectorRow>
   )
 }

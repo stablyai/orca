@@ -18,12 +18,7 @@ function runAfterNextFrame(callback: () => void): () => void {
 export function activateTabAndFocusPane(
   tabId: string,
   leafId: string | null,
-  opts?: {
-    ackPaneKeyOnSuccess?: string
-    flashFocusedPane?: boolean
-    scrollToBottomIfOutputSinceLastView?: boolean
-    collapseExpandedPane?: boolean
-  }
+  opts?: Omit<FocusTerminalPaneDetail, 'tabId' | 'leafId'>
 ): void {
   const { setActiveTab, setActiveTabType, tabsByWorktree, activeWorktreeId } =
     useAppStore.getState()
@@ -33,6 +28,14 @@ export function activateTabAndFocusPane(
     resolveActiveTabOwnerWorktreeId(tabsByWorktree, activeWorktreeId, tabId) ?? activeWorktreeId
   )
   setActiveTab(tabId)
+  focusPaneAfterActivation(tabId, leafId, opts)
+}
+
+export function focusPaneAfterActivation(
+  tabId: string,
+  leafId: string | null,
+  opts?: Omit<FocusTerminalPaneDetail, 'tabId' | 'leafId'>
+): void {
   cancelPendingPaneFocus?.()
   cancelPendingPaneFocus = null
   if (leafId === null) {
@@ -42,16 +45,7 @@ export function activateTabAndFocusPane(
   // Wait one frame for the new TerminalPane’s focus-event listener to mount.
   cancelPendingPaneFocus = runAfterNextFrame(() => {
     cancelPendingPaneFocus = null
-    const detail: FocusTerminalPaneDetail = {
-      tabId,
-      leafId,
-      ...(opts?.ackPaneKeyOnSuccess ? { ackPaneKeyOnSuccess: opts.ackPaneKeyOnSuccess } : {}),
-      ...(opts?.flashFocusedPane ? { flashFocusedPane: true } : {}),
-      ...(opts?.scrollToBottomIfOutputSinceLastView
-        ? { scrollToBottomIfOutputSinceLastView: true }
-        : {}),
-      ...(opts?.collapseExpandedPane ? { collapseExpandedPane: true } : {})
-    }
+    const detail: FocusTerminalPaneDetail = { ...opts, tabId, leafId }
     window.dispatchEvent(
       new CustomEvent<FocusTerminalPaneDetail>(FOCUS_TERMINAL_PANE_EVENT, {
         detail

@@ -1,7 +1,6 @@
-import { useContext, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, ChevronRight, X } from 'lucide-react-native'
-import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Platform, ScrollView, Text, View, type TextStyle } from 'react-native'
+import type { NativeChatMessage, NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   nativeChatFirstScreen,
@@ -10,40 +9,34 @@ import {
   nativeChatKickoffRefusal,
   type NativeChatFirstScreen
 } from '#shared/bots/create/bot-first-screen'
-import { botSetupSteps, type BotSetupStepState } from '#shared/bots/create/bot-setup-steps'
-import { firstLookRows, type FirstLookRow } from '#shared/bots/look-around/bot-first-look'
-import { firstLookRowText } from '#shared/bots/look-around/bot-first-look-words'
+import { botSetupLine, botSetupStatus } from '#shared/bots/create/bot-setup-status'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '#shared/agent-session/view/agent-session-attention-capabilities'
-import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
+import { BOT_HERO_FACE, MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { botKickoffRetry } from '../../bots/core/bot-sheet-operations'
 import { useHostBotById } from '../../bots/core/host-bot-store'
-import { botAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
-import { AgentWorkingSpinner } from '../../agents/presentation/AgentWorkingSpinner'
-import { DisclosureChevron } from '../../components/list/DisclosureChevron'
-import {
-  LIST_LEADING_INSET,
-  ListGroup,
-  ListRow,
-  SectionHeader
-} from '../../components/list/ListGroup'
+import { useBotAgentLabel } from '../../bots/core/mobile-bot-sheet-copy'
+import { MobileStateButton, MobileStateDetails } from '../../components/feedback/MobileStateView'
+import { ShimmerText } from '../../components/text/ShimmerText'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { spacing, type } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileStructuredSessionHostExecutionPhase } from './agent-session/use-mobile-structured-session-host-execution'
-import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
-import { CHAT_CARD_ICON, CHAT_CARD_INSET } from './transcript/kit/mobile-native-chat-card-layout'
-import { MobileNativeChatCard } from './transcript/kit/MobileNativeChatCard'
-import {
-  MobileBotCardSteps,
-  type MobileBotCardStepState
-} from './transcript/bot-cards/MobileBotCardParts'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
-import { agentSessionSignInCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
+import type { Translate } from '../../i18n/mobile-i18n'
+import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
+import { mobileAgentSessionFailureSay } from './agent-session/agent-session-failure-copy'
+import { antigravityVerificationAction } from './transcript/notices/antigravity-verification-action'
+import { nativeChatHostDetailText } from './transcript/notices/native-chat-host-detail-text'
+import { noticeLineText } from './transcript/notices/native-chat-notice-line-text'
+import { mobileBuiltInSignInCommand } from './transcript/notices/native-chat-notice-sign-in'
 
 /** A new bot's Home Chat while Orca's kickoff turn runs, or after it failed without a word; null
  *  otherwise. Only from a confirmed read of a host that reports its turns (`turnJournal` null until
@@ -71,31 +64,18 @@ export function useMobileBotFirstScreen(
   }, [botId, messages, turnJournal, isWorking])
 }
 
-function stepState(state: BotSetupStepState): MobileBotCardStepState {
-  return state === 'done' || state === 'failed' ? state : state === 'pending' ? 'todo' : 'current'
-}
-
-function LookMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
-  const colors = useMobileColors()
-  switch (state) {
-    case 'done':
-      return <Check size={15} color={colors.textMuted} strokeWidth={2.2} />
-    case 'running':
-      return <AgentWorkingSpinner size={15} />
-    case 'stopped':
-      return <X size={15} color={colors.textMuted} strokeWidth={2.2} />
-  }
-}
-
-/** The desktop's first screen as a setup card: the bot's face, its setup step by step, a failure inline
- *  with Sign in or Try again, and what it finds as it first looks around. */
+/** The desktop's first screen: the bot's face, its name and one line for what it does now; a failure
+ *  says why, with Sign in or Try again. */
 export function MobileBotFirstScreen({
-  firstScreen
+  firstScreen,
+  startFailure
 }: {
   firstScreen: NativeChatFirstScreen
+  /** The failed start the composer would say; the screen says it in its place. */
+  startFailure: NativeChatMessage | null
 }): React.JSX.Element | null {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const identity = useContext(MobileNativeChatBotIdentityContext)
   const bot = useHostBotById(identity?.botId ?? '')
@@ -109,178 +89,196 @@ export function MobileBotFirstScreen({
       enabled: statusFeed
     }) === 'ready'
   const failed = firstScreen.phase === 'failed'
-  const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [asking, setAsking] = useState(false)
-  const [retryError, setRetryError] = useState<string | null>(null)
+  const [retryFailedFor, setRetryFailedFor] = useState<string | null>(null)
+  const agent = useBotAgentLabel(bot?.agent ?? 'claude')
   if (!identity?.botId || !bot) {
     return null
   }
   const { botId } = identity
-  const agent = botAgentLabel(bot.agent)
-  const { start, reply } = botSetupSteps({
+  const status = botSetupStatus({
     turn: firstScreen.turn,
     ended: failed,
     agentReady,
+    imported: bot.importedFrom !== undefined,
     refused: firstScreen.refused
   })
-  const steps = [
-    {
-      id: 'create',
-      step: { state: 'done' as const },
-      label: t('bots.firstScreen.stepCreate', 'Create bot')
-    },
-    {
-      id: 'start',
-      step: start,
-      label: t('bots.firstScreen.startAgent', 'Start {{agent}}', { agent })
-    },
-    { id: 'reply', step: reply, label: t('bots.firstScreen.stepReply', 'First message') }
-  ]
-  const providerDetail = start.providerDetail ?? reply.providerDetail
-  const stepFailed = start.state === 'failed' || reply.state === 'failed'
+  const line = botSetupLine(status, agent, t)
   // A sign-in the failure owes, as the transcript's own failure row offers it: in a host terminal.
   const owed = nativeChatFirstScreenSignIn(firstScreen)
-  // Its usage limit keeps the transcript row's own recovery: the reset, Switch account, Continue.
-  const failureBlock = firstScreen.turn
-    .flatMap((message) => message.blocks)
-    .findLast((block) => block.type === 'text' && block.failure !== undefined)
+  const started = startFailure?.blocks.find((block) => block.type === 'text')
+  const notice = started ?? status.notice ?? null
+  const said: NativeChatTextBlock | null =
+    notice ??
+    (status.detail
+      ? { type: 'text', text: status.detail, failure: firstScreen.refused?.failure }
+      : null)
+  const why = said ? noticeLineText(said, { ...notices, view: 'firstScreen' }, t) : undefined
+  const details = said ? noticeDetails(said, why, t) : status.providerDetail
+  // Its card names the limit itself and keeps the transcript row's own recovery.
+  const limited = readWholeAgentSessionFailureFact(notice?.failure)?.kind === 'usageLimitReached'
   const runInTerminal = notices.onRunInTerminal
   const signInCommand =
-    owed && runInTerminal
-      ? agentSessionSignInCommand(notices.agentName, { account: owed.account, remote: true })
-      : null
+    owed && runInTerminal ? mobileBuiltInSignInCommand(notices.agent, owed.account) : null
+  const verify = notice
+    ? antigravityVerificationAction(notice, 'error', notices.agent, t)?.action
+    : null
+  const retryError =
+    retryFailedFor === firstScreen.kickoffId
+      ? t('bots.firstScreen.retryFailed', 'Could not try again. Try in a moment.')
+      : ''
   const tryAgain = () => {
     if (!client) {
       return
     }
     setAsking(true)
-    setRetryError(null)
+    setRetryFailedFor(null)
     void botKickoffRetry
       .request(client, { botId })
       .then((outcome) => botKickoffRetry.interpret(outcome))
       .catch(() => {
         triggerError()
-        setRetryError(t('bots.firstScreen.retryFailed', 'Could not try again. Try in a moment.'))
+        setRetryFailedFor(firstScreen.kickoffId)
       })
       .finally(() => setAsking(false))
   }
-  const reading = rows.some((row) => row.state === 'running')
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.content}>
-      <MobileNativeChatCard
-        icon={<MobileBotAvatar avatar={identity.avatar} size={CHAT_CARD_ICON} />}
-        title={t('bots.firstScreen.settingUp', 'Setting up {{name}}', { name: bot.name })}
-        text={stepFailed ? null : t('bots.firstScreen.fewMoments', 'This takes a few moments.')}
-        problem={stepFailed && retryError ? { tone: 'red', text: retryError } : null}
-        later={null}
-        actions={
-          stepFailed
-            ? [
-                signInCommand && runInTerminal
-                  ? {
-                      label: t('chat.notice.signIn', 'Sign in'),
-                      accessibilityHint: t(
-                        'chat.notice.signInHint',
-                        'Opens a terminal on the computer running this chat'
-                      ),
-                      onPress: () => runInTerminal(signInCommand)
-                    }
-                  : null,
-                {
-                  label: t('bots.firstScreen.tryAgain', 'Try again'),
-                  pending: asking,
-                  disabled: !client,
-                  onPress: tryAgain
-                }
-              ]
-            : []
-        }
-        fontScale={1}
-      >
-        <View style={styles.steps}>
-          <MobileBotCardSteps
-            steps={steps.map(({ id, step, label }) => ({
-              key: id,
-              label,
-              state: stepState(step.state),
-              note:
-                step.detail ??
-                (step.state === 'failed'
-                  ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
-                  : null)
-            }))}
-            fontScale={1}
-          />
-        </View>
-      </MobileNativeChatCard>
-      {stepFailed && failureBlock?.type === 'text' ? (
-        <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
-      ) : null}
-      {providerDetail ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: detailsOpen }}
-          onPress={() => setDetailsOpen(!detailsOpen)}
-          style={({ pressed }) => [styles.details, pressed && pressedStyle]}
-        >
-          <Text style={styles.detailsLabel}>{t('common.details', 'Details')}</Text>
-          <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
-            <ChevronRight size={14} color={colors.textMuted} strokeWidth={2.2} />
-          </DisclosureChevron>
-        </Pressable>
-      ) : null}
-      {providerDetail && detailsOpen ? (
-        <Text selectable style={styles.providerDetail}>
-          {providerDetail}
-        </Text>
-      ) : null}
-      {rows.length > 0 ? (
+      <MobileBotAvatar avatar={identity.avatar} size={BOT_HERO_FACE} />
+      <Text style={styles.name}>{bot.name}</Text>
+      <LiveWords words={failed && why ? `${line}. ${why}` : line}>
+        {failed ? (
+          <>
+            <Text style={[styles.line, styles.failed]}>{line}</Text>
+            {why && !limited ? <Text style={[styles.line, styles.reason]}>{why}</Text> : null}
+          </>
+        ) : (
+          <ShimmerText style={styles.line} numberOfLines={0} surfaceColor={colors.chatCanvas}>
+            {line}
+          </ShimmerText>
+        )}
+      </LiveWords>
+      {failed ? (
         <>
-          <SectionHeader
-            title={
-              reading || !failed
-                ? t('bots.firstScreen.reading', 'Getting to know your setup…')
-                : t('bots.firstScreen.read', 'Getting to know your setup')
-            }
-          />
-          <ListGroup separatorInset={LIST_LEADING_INSET} style={styles.group}>
-            {rows.map((row) => (
-              <ListRow
-                key={row.area}
-                title={firstLookRowText(row, t)}
-                leading={<LookMark state={row.state} />}
-              />
-            ))}
-          </ListGroup>
+          {notice && limited ? (
+            <View style={styles.card}>
+              <MobileNativeChatUsageLimitCard notice={notice} fontScale={1} />
+            </View>
+          ) : null}
+          <LiveWords words={retryError}>
+            {retryError ? <Text style={[styles.line, styles.failed]}>{retryError}</Text> : null}
+          </LiveWords>
+          {verify ? (
+            <MobileStateButton
+              label={verify.label}
+              accessibilityHint={verify.accessibilityHint}
+              onPress={verify.onPress}
+            />
+          ) : null}
+          {signInCommand && runInTerminal ? (
+            <MobileStateButton
+              label={t('chat.notice.signIn', 'Sign in')}
+              accessibilityHint={t(
+                'chat.notice.signInHint',
+                'Opens a terminal on the computer running this chat'
+              )}
+              onPress={() => runInTerminal(signInCommand)}
+            />
+          ) : null}
+          <MobileStateDetails details={details}>
+            <MobileStateButton
+              label={t('bots.firstScreen.tryAgain', 'Try again')}
+              disabled={!client || asking}
+              onPress={tryAgain}
+            />
+          </MobileStateDetails>
         </>
       ) : null}
     </ScrollView>
   )
 }
 
+/** What the chat's own notice keeps behind Details. */
+function noticeDetails(
+  notice: NativeChatTextBlock,
+  said: string | undefined,
+  t: Translate
+): string {
+  const report = agentSessionFailureDetails(
+    readWholeAgentSessionFailureFact(notice.failure),
+    mobileAgentSessionFailureSay(t)
+  )
+  return [
+    report && report.trim() !== said?.trim() ? nativeChatHostDetailText(report, t) : '',
+    notice.providerFrame?.payload.head
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Words a screen reader says when they change: iOS has no live regions, so it is told. */
+function LiveWords({
+  words,
+  children
+}: {
+  words: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const announce = useAccessibilityAnnouncer()
+  const said = useRef(words)
+  useEffect(() => {
+    if (said.current === words) {
+      return
+    }
+    said.current = words
+    if (words && Platform.OS === 'ios') {
+      void announce(words)
+    }
+  }, [words, announce])
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      aria-live="polite"
+      style={[styles.lineBox, words === '' && styles.silent]}
+    >
+      {children}
+    </View>
+  )
+}
+
+// The page breaks lines evenly; native has no such setting.
+const EVEN_LINES: TextStyle | null =
+  Platform.OS === 'web'
+    ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes this through as CSS; guarded by Platform.OS === 'web'.
+      ({ textWrap: 'balance' } as unknown as TextStyle)
+    : null
+
 const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
-  // On the chat's own background, not a sheet's, so a step above it in both themes.
-  group: { backgroundColor: colors.bgRaised },
   content: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xl,
-    gap: spacing.md
-  },
-  steps: { marginTop: spacing.sm, marginBottom: spacing.xs, paddingHorizontal: CHAT_CARD_INSET },
-  details: {
-    flexDirection: 'row',
+    flexGrow: 1,
     alignItems: 'center',
-    gap: spacing.xs,
-    alignSelf: 'flex-start',
-    minHeight: 44
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.sm
   },
-  detailsLabel: { fontSize: typography.metaSize, fontWeight: '600', color: colors.textSecondary },
-  providerDetail: {
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize,
-    color: colors.textSecondary
-  }
+  name: {
+    ...type.emptyTitle,
+    marginTop: spacing.xs,
+    color: colors.textPrimary,
+    textAlign: 'center'
+  },
+  card: { alignSelf: 'stretch' },
+  lineBox: { maxWidth: '100%', alignItems: 'center', gap: spacing.sm },
+  // Takes back the gap an empty line would leave.
+  silent: { marginTop: -spacing.sm },
+  line: {
+    ...type.emptyBody,
+    ...EVEN_LINES,
+    color: colors.textSecondary,
+    textAlign: 'center'
+  },
+  reason: { maxWidth: 280 },
+  failed: { color: colors.statusRed }
 }))

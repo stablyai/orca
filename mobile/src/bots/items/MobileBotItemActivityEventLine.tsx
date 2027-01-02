@@ -6,6 +6,7 @@ import {
   botItemWorkerStopReason,
   type BotItemActivityEntry
 } from '#shared/bots/items/bot-item-activity'
+import { botItemEditLines, type BotItemEditLine } from '#shared/bots/items/bot-item-edit-lines'
 import { botItemActorName } from '#shared/bots/items/bot-item-actor-name'
 import type { Bot } from '#shared/bot-types'
 import { linkedWaitsOnly } from '#shared/automations/item-wait-events'
@@ -15,20 +16,26 @@ import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-t
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { fieldName, statusWord, str } from './bot-item-activity-words'
+import { statusWord, str } from './bot-item-activity-words'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { styles as stylesSheet } from './mobile-bot-item-activity-styles'
 import { mobileBotItemCommentWords } from './MobileBotItemCommentAttachments'
 import { MobileItemWaitEndedLine, MobileItemWaitSetLine } from './MobileItemWaitLines'
 
-/** "changed done means ⌄": the before and after open on tap, as on the desktop. */
-function FieldChange({ by, field, change }: { by: string; field: string; change: unknown }) {
+function EditLine({ by, line }: { by: string; line: BotItemEditLine }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
-  const diff: { from?: unknown; to?: unknown } =
-    typeof change === 'object' && change !== null ? change : {}
+  const sentence = (
+    <Text style={[styles.line, styles.inlineText]}>
+      <Text style={styles.actor}>{by}</Text> {line.lead}
+      {line.value ? <Text style={styles.actor}>{line.value}</Text> : null}
+      {line.tail}
+    </Text>
+  )
+  if (!line.before && !line.after) {
+    return sentence
+  }
   return (
     <View>
       <Pressable
@@ -37,19 +44,16 @@ function FieldChange({ by, field, change }: { by: string; field: string; change:
         accessibilityState={{ expanded: open }}
         style={({ pressed }) => [styles.inline, pressed && pressedStyle]}
       >
-        <Text style={styles.line}>
-          <Text style={styles.actor}>{by}</Text>{' '}
-          {t('bots.items.activity.changed', 'changed {{field}}', { field: fieldName(field, t) })}
-        </Text>
+        {sentence}
         {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
-        <View style={open ? undefined : styles.chevronClosed}>
+        <View style={[styles.chevron, !open && styles.chevronClosed]}>
           <ChevronDown size={12} color={colors.textMuted} />
         </View>
       </Pressable>
       {open ? (
         <View style={styles.diff}>
-          {str(diff.from) ? <Text style={styles.removed}>{str(diff.from)}</Text> : null}
-          {str(diff.to) ? <Text style={styles.added}>{str(diff.to)}</Text> : null}
+          {line.before ? <Text style={styles.removed}>{line.before}</Text> : null}
+          {line.after ? <Text style={styles.added}>{line.after}</Text> : null}
         </View>
       ) : null}
     </View>
@@ -73,16 +77,14 @@ export function MobileBotItemEventLine({
   switch (event.kind) {
     case 'commented':
       return <Text style={styles.line}>{mobileBotItemCommentWords(data)}</Text>
-    case 'edited': {
-      const fields = typeof data.fields === 'object' && data.fields !== null ? data.fields : {}
+    case 'edited':
       return (
-        <>
-          {Object.entries(fields).map(([field, change]) => (
-            <FieldChange key={field} by={by} field={field} change={change} />
+        <View style={styles.edits}>
+          {botItemEditLines(data, t).map((line) => (
+            <EditLine key={line.field} by={by} line={line} />
           ))}
-        </>
+        </View>
       )
-    }
     case 'status': {
       const note = str(data.note)
       const closed = (value: unknown) => value === 'done' || value === 'canceled'

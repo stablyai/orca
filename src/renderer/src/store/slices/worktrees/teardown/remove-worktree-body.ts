@@ -61,6 +61,7 @@ export function createCompleteWorktreeRemoval(
 ): CompleteWorktreeRemoval {
   return async ({
     worktreeId,
+    shownCheckoutId,
     requiredExecutionHostId,
     options,
     policy,
@@ -129,6 +130,7 @@ export function createCompleteWorktreeRemoval(
         force: policy.force,
         skipArchive: archiveHook.skipArchive,
         approvedArchiveHash: archiveHook.approvedArchiveHash,
+        shownCheckoutId,
         get,
         target,
         options: policy.options,
@@ -172,13 +174,14 @@ export function createCompleteWorktreeRemoval(
           assertDeleteGuard(removalGenerationGuard, outcome)
         }
         try {
-          removalResult = await window.api.worktrees.forgetLocal({
+          const forgotten = await window.api.worktrees.forgetLocal({
             worktreeId,
             hostId,
             ...(options?.snapshotPruneBatchId
               ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
               : {})
           })
+          removalResult = { ...forgotten, commitRecoveryUnknown: true }
           snapshotPruneHandledByLocalMain = true
           setOut({ mirrorOnly: true })
         } catch (fallbackError) {
@@ -319,7 +322,7 @@ export function createCompleteWorktreeRemoval(
       checkoutReplaced,
       canFinish,
       paired: original?.vmCleanup,
-      catalogVersion: removalResult?.catalogVersion,
+      removalResult,
       confirmedDiscards: options?.confirmedDiscards
     })
     if (!samePairing() && get().deleteStateByWorktreeId[deleteStateKey] === deleteMark) {

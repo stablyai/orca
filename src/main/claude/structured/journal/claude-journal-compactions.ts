@@ -15,7 +15,10 @@ import {
   agentSessionFailureWords,
   isClaudeCompactionReason
 } from '#shared/agent-session/failures/agent-session-failure-words'
-import { providerContextFullFailure } from '#shared/agent-session/failures/provider-context-full'
+import {
+  providerContextFullFailure,
+  providerInputTokenLimitFailure
+} from '#shared/agent-session/failures/provider-context-full'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -130,6 +133,24 @@ function repeatsCompaction(detail: ProviderDiagnostic | undefined, display: unkn
   return false
 }
 
+/** A gateway's input-token refusal is a full chat even though Claude never compacted; the provider's
+ *  error stays as the detail. */
+function gatewayInputLimitFull(
+  message: Record<string, unknown>
+): ReturnType<typeof claudeResultFailure> {
+  // Claude 2.1.358 separates the failure from its compaction detail with a middle dot.
+  const error = claudeText(message.result)?.split(/\s\u00b7\s/, 1)[0]
+  if (claudeResultOutcome(message) !== 'failure' || error === undefined) {
+    return null
+  }
+  const full = providerInputTokenLimitFailure({ status: message.api_error_status, message: error })
+  if (!full) {
+    return null
+  }
+  const failure = { ...full, detail: providerDiagnostic(error, 'person') }
+  return { display: { ...agentSessionFailureWords(failure, { surface: 'row' }), tone: 'error' } }
+}
+
 /** At a root result: writes the turn's held compaction failure when the turn failed, or returns how
  *  the result itself reads when the chat is full. */
 export function writeClaudeAutoCompactionFailure(
@@ -141,7 +162,7 @@ export function writeClaudeAutoCompactionFailure(
 ): ReturnType<typeof claudeResultFailure> {
   const held = heldFailures.get(turn)
   if (!held || held.turnId !== turn.id) {
-    return null
+    return shown ? gatewayInputLimitFull(message) : null
   }
   heldFailures.delete(turn)
   // Claude also reports compactions it declined (too_few_groups) or a Stop cut as failed and

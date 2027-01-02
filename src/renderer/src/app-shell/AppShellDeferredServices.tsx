@@ -5,7 +5,6 @@ import { useWindowsTerminalFontWeightNotice } from '../components/terminal-pane/
 import { useLegacyChatRenameMigration } from '../runtime/native-chat/naming/legacy-chat-rename-migration'
 import { useBrowserClientHostedDownloadNotices } from '../components/browser-pane/navigate/browser-client-hosted-download-notices'
 import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice'
-import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
 import { useVisibleHostedReviewRefresh } from '../store/slices/hosted-review/refresh/use-visible-hosted-review-refresh'
 import { useOutdatedServerNotice } from '../runtime/hosts/updates/use-outdated-servers'
@@ -25,7 +24,6 @@ export default function AppShellDeferredServices(): null {
   useWindowsTerminalFontWeightNotice(persistedUIReady)
   useBrowserClientHostedDownloadNotices()
   useCodexTerminalServerIsolationNotice()
-  useClaudeThemeSyncOffer()
   usePerfNotices()
   return null
 }

@@ -266,7 +266,8 @@ export type BrowserFocusResult = { focused: string }
 export type BrowserClearResult = { cleared: string }
 export type BrowserSelectAllResult = { selected: string }
 export type BrowserKeypressResult = { pressed: string; clipboardText?: string }
-export type BrowserPdfResult = { data: string }
+/** `omittedFrames` is set only when Electron had to hide visible cross-site frames so printing could finish; older hosts omit it. */
+export type BrowserPdfResult = { data: string; omittedFrames?: number }
 /** One slice of a print handed to the viewer; the last slice releases it on the host. */
 export type BrowserReadPrintPdfResult = RuntimeFileReadChunkResult
 

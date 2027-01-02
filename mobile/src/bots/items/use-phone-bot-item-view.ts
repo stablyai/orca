@@ -119,7 +119,9 @@ export function usePhoneBotItemView({
   itemKey,
   uid,
   row,
-  reads
+  reads,
+  isNew,
+  onRead
 }: {
   client: RpcClient | null
   /** One item on one host, which `rereadBotItemViews` re-reads by. */
@@ -128,6 +130,9 @@ export function usePhoneBotItemView({
   /** The item as the list it opened from shows it; null when it opened from elsewhere. */
   row: BotItem | null
   reads: number
+  isNew: (item: BotItem) => boolean
+  /** Called while the list marks the item new, with the item as of its newest activity read here. */
+  onRead: (item: BotItem) => void
 }): PhoneBotItemView {
   const [loaded, setLoaded] = useState<Loaded | null>(() =>
     seed?.itemKey === itemKey ? loadedFrom(uid, seed.page) : keptPage(itemKey, row)
@@ -251,6 +256,12 @@ export function usePhoneBotItemView({
   }, [client, uid])
 
   const own = loaded?.uid === uid ? loaded : null
+  const unread = own && isNew(own.item) ? own.item : null
+  useEffect(() => {
+    if (unread) {
+      onRead(unread)
+    }
+  }, [unread, onRead])
   // The waiting question is read even when older than the loaded page (later comments can push it
   // back): earlier pages load until it shows.
   const waitingOn = own ? (own.item.waitingAsk ?? own.item.question?.eventId) : undefined

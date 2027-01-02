@@ -1,5 +1,3 @@
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import * as overlay from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -12,6 +10,7 @@ import {
 } from '@/runtime/jira/runtime-jira-image-cache'
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { installRemovedWindowTextNotices } from '@/app-shell/window-ownership/removed-window-text-handover'
 import { installStageSavesForOtherWindows } from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
@@ -30,10 +29,11 @@ import {
 import { installEditorOpensFromOtherWindows } from '@/store/slices/editor/opening/open-in-window-showing-file'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
-import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/codex-history-size-changed-window-event'
+import { emitCodexHistorySizeChangedWindowEvent } from '@/lib/provider-accounts/codex-history-size-changed-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitThreadsChangedWindowEvent } from '@/lib/threads-changed-window-event'
 import { installBotHostListing } from '@/lib/bot-host-listing'
+import { installEndedChatShares } from '@/components/bots/chat-tree/ended-chat-shares'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { installSharedBotHomeCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-home-catalog'
 import { installSharedBotNewChatSwap } from '@/runtime/hosts/shared-bot-hosts/shared-bot-new-chat-swap'
@@ -133,7 +133,8 @@ export function installAppLifetimeIpcEvents(): () => void {
     unsubs.push(
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
-      installSharedBotNewChatSwap()
+      installSharedBotNewChatSwap(),
+      installEndedChatShares()
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
@@ -211,12 +212,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     void readStatuses()
     if (window.api.ssh.onBackendConnectionChanged) {
       unsubs.push(
-        subscribeAppStoreKeys(
-          ['openFiles', 'editorDrafts', 'strandedEditorDrafts'],
-          overlay.scheduleRecoveringTexts
-        ),
         window.api.ssh.onBackendConnectionChanged((connected) => {
-          overlay.onOverlayBackendConnection(connected, useAppStore.getState)
           if (!connected) {
             lost = true
             generation++
@@ -264,6 +260,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   installStageSavesForOtherWindows(unsubs)
+  installRemovedWindowTextNotices(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
   startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)

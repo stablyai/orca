@@ -8,9 +8,15 @@ import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
-import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import {
+  setFrameDrawnServerWorkspaces,
+  setPureClientPartitionFrozen
+} from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
-import { createPureClientFreezeController } from './pure-client-freeze-controller'
+import {
+  createPureClientFreezeController,
+  installPureClientOverlaySavers
+} from './pure-client-freeze-controller'
 
 const ENV = 'env-returned'
 const WS = 'repo::/away'
@@ -25,7 +31,9 @@ const typed: PersistedOpenFile = {
 const group = { id: 'group', worktreeId: WS, activeTabId: null, tabOrder: [] }
 const closed = { fileId: 'a', filePath: typed.filePath, content: 'typed', draft: typed }
 
+let stop: (() => void) | undefined
 afterEach(() => {
+  stop?.()
   useAppStore.setState(useAppStore.getInitialState(), true)
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
   setFrameDrawnServerWorkspaces(ENV, new Set())
@@ -39,13 +47,16 @@ function openWindow(kept: PersistedOpenFile[]) {
     ...getDefaultWorkspaceSession(),
     openFilesByWorktree: { [WS]: kept }
   }))
-  const savePureClientDesktopOverlay = async (_env: string, patch: PureClientDesktopOverlayPatch) =>
-    void patches.push(patch)
+  const savePureClientDesktopOverlay = async (
+    _env: string,
+    patch: PureClientDesktopOverlayPatch
+  ) => (patches.push(patch), true)
   vi.stubGlobal('window', {
     api: { session: { get, savePureClientDesktopOverlay } },
     addEventListener: () => {},
     removeEventListener: () => {}
   })
+  stop = installPureClientOverlaySavers(useAppStore)
   const controller = createPureClientFreezeController(ENV, useAppStore.getState)
   const draws = (groups: (typeof group)[] | undefined, hasFile: boolean): void => {
     setFrameDrawnServerWorkspaces(ENV, new Set(groups ? [WS] : []))
@@ -58,11 +69,12 @@ function openWindow(kept: PersistedOpenFile[]) {
   }
   draws([group], true)
   controller.settle(true, false)
+  setPureClientPartitionFrozen(ENV, true)
   /** The worktree list, not a frame, takes the workspace; the window then waits before it reports. */
   const purges = (): void => {
     setFrameDrawnServerWorkspaces(ENV, new Set())
     useAppStore.setState({ groupsByWorktree: {}, openFiles: [], editorDrafts: {} })
-    controller.onStoreChange(useAppStore.getState(), true)
+    controller.onStoreChange(useAppStore.getState())
   }
   return { draws, purges, get, lastPatch: () => patches.at(-1) }
 }
@@ -103,7 +115,7 @@ it('still calls a workspace missing whose files close with a later change', () =
   const patches: PureClientDesktopOverlayPatch[] = []
   const { sync } = createPureClientDesktopOverlaySync(ENV, {
     debounceMs: 0,
-    sendPatch: (_env, patch) => patches.push(patch)
+    sendPatch: (_env, patch) => (patches.push(patch), true)
   })
   const shows = (state: Partial<AppState>): void => {
     useAppStore.setState(state)
