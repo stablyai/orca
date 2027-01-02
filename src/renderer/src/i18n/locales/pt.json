@@ -1312,7 +1312,7 @@
     "stalledDetail": "O Orca recarregou a janela após uma falha, mas o carregamento nunca foi concluído.",
     "crashLoopDetail": "O Orca tentou se recuperar {{recoveryCount}} vezes consecutivas sem sucesso.",
     "driverFallback": "Se isso não ajudar, a causa geralmente é um driver de vídeo.",
-    "childrenEndedDetail": "Algo neste computador está fechando os processos do Orca assim que eles iniciam. Um software de segurança ou o aplicativo que abriu o Orca pode causar isso.",
+    "childrenEndedDetail": "Um software de segurança ou o aplicativo que abriu o Orca pode estar encerrando os processos do Orca.",
     "childrenEndedRestart": "Reinicie o Orca. Se isso não ajudar, saia do Orca e abra-o pelo menu Iniciar. Ao reiniciar, todas as janelas do Orca serão fechadas.",
     "childrenEndedRestartFailed": "Não foi possível reiniciar o Orca. Saia do Orca e abra-o pelo menu Iniciar.",
     "childrenEndedReopen": "Saia do Orca e abra-o pelo menu Iniciar.",

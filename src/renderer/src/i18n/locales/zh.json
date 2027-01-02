@@ -28468,7 +28468,7 @@
     "stalledDetail": "Orca 在崩溃后重新加载了窗口，但始终未能完成加载",
     "crashLoopDetail": "Orca 连续尝试恢复 {{recoveryCount}} 次，但均未成功",
     "driverFallback": "如果仍无效，通常是显卡驱动导致的",
-    "childrenEndedDetail": "这台电脑上有程序在 Orca 的进程启动时就将其关闭。可能是安全软件，或打开 Orca 的应用所致。",
+    "childrenEndedDetail": "安全软件或打开 Orca 的应用可能正在终止 Orca 的进程。",
     "childrenEndedRestart": "请重启 Orca。如果仍未解决，请退出 Orca，再从“开始”菜单打开。重启会关闭所有 Orca 窗口。",
     "childrenEndedRestartFailed": "Orca 无法重启。请退出 Orca，再从“开始”菜单打开。",
     "childrenEndedReopen": "请退出 Orca，再从“开始”菜单打开。",

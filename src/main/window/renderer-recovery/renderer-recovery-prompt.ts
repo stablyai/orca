@@ -9,7 +9,7 @@ type RendererRecoveryPromptFailure = RecoveryExhaustionCause
 type RendererRecoveryPromptDeps = {
   recentRecoveryCount: number
   failure?: RendererRecoveryPromptFailure
-  /** Windows is ending Orca's child processes as they start, so Reload cannot work. */
+  /** Windows renderer crashes with exit code 5 may indicate external interference. */
   childrenEnded?: boolean
   /** Shown with failure 'low-commit'. */
   availableCommitMB?: number
@@ -83,7 +83,7 @@ export async function presentRendererRecoveryPrompt(
       continue
     }
     if (response === 1 && restart) {
-      if (!restart.available()) {
+      if (!restart.available() || deps.diagnose()) {
         continue
       }
       try {
@@ -174,7 +174,7 @@ function describeChildrenEnded(
   )
   const cause = translateMain(
     'rendererRecovery.childrenEndedDetail',
-    "Something on this computer keeps closing Orca's processes as they start. Security software, or the app that opened Orca, can cause this."
+    "Security software or the app that opened Orca may be closing Orca's processes."
   )
   const advice =
     restart === 'available'
