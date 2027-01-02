@@ -490,8 +490,7 @@
         "backTitle": "Switch back anytime",
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
-        "failed": "Could not save the new sidebar. Try again.",
-        "laterTitle": "Try Threads view anytime"
+        "failed": "Could not save the new sidebar. Try again."
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -6665,7 +6664,6 @@
         "48565a32bc": "Retry Download",
         "933c6fdf5b": "Enable & Restart",
         "1339b82cee": "HTTP/2 Download Blocked",
-        "7274ef6e59": "Dismiss tip",
         "a726967bd3": "Dismiss",
         "e944c2de43": "Update Verification Blocked",
         "5b309b19f3": "Update Wasn't Installed",
@@ -27998,6 +27996,7 @@
       "cta": "Enable session search"
     },
     "eyebrowNew": "New",
+    "showMe": "Show me",
     "eyebrowTip": "Tip",
     "orcaCli": {
       "title": "Let agents drive Orca with the Orca CLI",
@@ -30515,7 +30514,7 @@
         "hostUpdate": "the host needs an update first",
         "attemptsExhausted": "it didn't complete after several tries"
       },
-      "openAtLastTry": "At the last try, these terminals were open in the projects’ folders: {{names}}. Close any that still are, then try again.",
+      "openAtLastTry": "At the last try, these open terminals belonged to the projects or had been in their folders: {{names}}. Finish or save your work in any still open, close them, then try again.",
       "finishPending": "An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.",
       "pathConflict": "Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.",
       "pathConflictUnnamed": "Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.",

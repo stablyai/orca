@@ -2006,6 +2006,12 @@
       "download": "Однократная загрузка {{size}} МБ. Эта копия общая для чатов {{agent}} на компьютере, где работает этот чат.",
       "downloadNoSize": "Однократная загрузка. Эта копия общая для чатов {{agent}} на компьютере, где работает этот чат.",
       "downloadShort": "Загрузка {{size}} МБ"
+    },
+    "stateCard": {
+      "paused": "{{bot}} не принимает сообщения, пока вы не возобновите его работу.",
+      "unpaired": "{{host}} больше не принимает этот телефон.",
+      "savedAt": "Данные чата: {{time}}",
+      "sentence": "{{text}}. "
     }
   },
   "common": {
@@ -4916,7 +4922,9 @@
       "quickCommands": "Быстрые команды",
       "items": "Элементы",
       "itemsNeedYou": "Элементы, вас ждут: {{count}}",
-      "tabsAndFiles": "Вкладки и файлы"
+      "tabsAndFiles": "Вкладки и файлы",
+      "notPaired": "Нет сопряжения",
+      "limitReached": "Лимит исчерпан"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "История агентов",
@@ -6809,7 +6817,8 @@
       "connectLinear": "Подключить Linear",
       "source": "Создать в",
       "linearTeamsFailed": "Не удалось загрузить команды Linear.",
-      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере.",
+      "draftLoadFailed": "Не удалось загрузить черновик"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"

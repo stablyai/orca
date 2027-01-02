@@ -93,6 +93,7 @@ const stateSchema = lazyZodSchema(() =>
       error: z.string().max(2_000).optional().catch(undefined),
       detail: z.string().max(200).optional().catch(undefined),
       openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined),
       hostSetup: z.literal(true).optional().catch(undefined)
     }),
     z.object({
@@ -102,7 +103,8 @@ const stateSchema = lazyZodSchema(() =>
       cause: z.enum(['released-here', 'removed', 'not-asked']).optional(),
       stateLost: z.literal(true).optional(),
       conflictPath: z.string().max(4_096).optional().catch(undefined),
-      openTerminals: openTerminalsSchema
+      openTerminals: openTerminalsSchema,
+      openTerminalsMore: z.number().int().positive().optional().catch(undefined)
     }),
     z.object({
       kind: z.literal('done'),

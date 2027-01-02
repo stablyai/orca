@@ -34,6 +34,7 @@ import {
 } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
+import { botArrivals } from '../move/bot-arrival'
 import {
   assertBotOwnsHome,
   type BotHomeFilesystem,
@@ -219,6 +220,12 @@ export class BotController {
     notify: () => this.deps.notifyBotsWritten(true)
   })
   readonly createFromOffer = this.offers.local
+
+  /** Bots that move here from another computer. */
+  readonly arrivals = botArrivals(
+    () => this.deps,
+    (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
+  )
 
   /** The new bot with its home written, not yet saved; run inside the queue. */
   private async makeBot(
