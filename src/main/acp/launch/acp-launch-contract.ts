@@ -171,6 +171,15 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
+  /** `launchesWithModel` also carries the chat's saved model when reopening an earlier session.
+   *  Only for a spec whose saved model is a concrete value the CLI accepts at launch; a load
+   *  otherwise restores the conversation's own model and a stale role there can stop it opening. */
+  launchesWithModelOnResume?: true
+  /** Adopt the launch line's model only when the opened session reports it running (the saved
+   *  value, or the listed key that names a saved display name); otherwise the chat's own model
+   *  write applies it. Covers a CLI that ignores `--model` and a user launch argument that
+   *  overrides it. */
+  launchModelAdoptedWhenRunning?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */

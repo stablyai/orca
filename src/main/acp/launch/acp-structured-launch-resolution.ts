@@ -29,6 +29,7 @@ import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-p
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
+import { acpLaunchModel } from './acp-launch-model'
 import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
@@ -244,8 +245,9 @@ export function acpStructuredLaunchPart(
     )
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    // before it opens; resumed chats apply their model through the session instead unless the
+    // spec opts into carrying its saved model on resume.
+    const model = acpLaunchModel(spec, head !== null, record.options?.model)
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [
