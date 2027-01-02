@@ -79,6 +79,7 @@ import { useBotItems } from '../items/list/use-bot-items'
 import { useBotItemsFilter, useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import { useBotItemsHeldView } from '../items/list/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from '../items/list/use-bot-items-seen-mark'
+import { useBotItemsViewMode } from '../items/list/use-bot-items-view-mode'
 import {
   loadedBotItemWalkList,
   useBotItemWalk,
@@ -240,8 +241,14 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         : null,
     [entries, shownPick.kind, bot.shareViewer, ownerFallback]
   )
-  const walk = useBotItemWalk(walkList, botRefKey(bot), {
-    skipColdRestore: hasPendingBotItemOpenRequest(bot)
+  const walkKey = botRefKey(bot)
+  const { mode } = useBotItemsViewMode(walkKey)
+  const counts = list.read?.counts
+  const walk = useBotItemWalk(walkList, walkKey, {
+    skipColdRestore: hasPendingBotItemOpenRequest(bot),
+    ...(mode === 'board' && !search.result
+      ? { done: counts?.done, canceled: counts?.canceled }
+      : {})
   })
   const openUid = walk.uid
   // Given to another bot while it's open, the item stays up as that bot's. A teammate reads only this one.
@@ -347,6 +354,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
       </BotItemOwnerCheck>
     )
   }
+  const panelContents = `contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`
   return (
     <div
       data-bot-items-scroller=""
@@ -388,10 +396,7 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
         </div>
       </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings may not. */}
-      <fieldset
-        disabled={offline}
-        className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
-      >
+      <fieldset disabled={offline} className={panelContents}>
         {/* Each notice pads its own bottom, so this adds no gap while empty. */}
         <div className="-mb-3.5 flex flex-col">
           <CollapsePresence value={hasFilterChips ? filter : null}>
@@ -411,6 +416,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             </div>
           </Collapse>
         </div>
+      </fieldset>
+      <div className={panelContents}>
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}
@@ -437,6 +444,8 @@ function BotActivityTab({ bot }: { bot: Bot }): React.JSX.Element {
             onClear: () => search.dismiss(true)
           }}
         />
+      </div>
+      <fieldset disabled={offline} className={panelContents}>
         {!search.searching ? (
           <>
             {/* It reads the project's details from this person's own list. */}

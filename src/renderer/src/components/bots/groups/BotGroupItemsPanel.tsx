@@ -26,10 +26,12 @@ import { botNeedWaits, botNeedsYouCount } from '../../../../../shared/bots/needs
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
 import { BotGroupPanelHeader } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
-import { useBotGroupMemberResolution } from './use-bot-group-members'
+import { useBotGroupMemberResolution, useGroupCatalogReady } from './use-bot-group-members'
 import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
 import { renderBotGroupItemsAllClear } from '../items/list/BotItemsAllClear'
-import { BotItemsList } from '../items/list/BotItemsList'
+import { BotItemsView } from '../items/list/BotItemsBoard'
+import { showBotItemsToolbar } from '../items/list/bot-items-view-state'
+import { useBotItemsViewMode } from '../items/list/use-bot-items-view-mode'
 import { BotGroupFacePicturesContext, useBotGroupFacePictures } from './bot-group-face-pictures'
 import { BotItemsLoading, BotItemsLoadingStatus } from '../items/list/BotItemsLoading'
 import { BotItemsReadFailed } from '../items/list/BotItemsReadFailed'
@@ -57,6 +59,7 @@ const heldByWalk = new Map<string, string>()
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${botRefKey(group)}`
+  const view = useBotItemsViewMode(walkKey)
   const [heldKey, setHeldKey] = useState<string | null>(() => heldByWalk.get(walkKey) ?? null)
   useEffect(() => {
     if (heldKey === null) {
@@ -66,6 +69,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
   }, [walkKey, heldKey])
   const { members, hasUnresolvedRemotes } = useBotGroupMemberResolution(group, heldKey)
+  const catalogReady = useGroupCatalogReady(group, members)
   const [scope, setScopeState] = useBotGroupItemsScope(group)
   const [{ botIds, needsYou: needsYouOnly }, setPickedFilter] = useBotItemsFilter(walkKey)
   // Keyed on session IDs so new chat posts/previews do not recompute filters or lists.
@@ -118,16 +122,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   )
   const offline = merged.offline || latest.offline
   const allGroups = useBotGroups(shownScope === 'all')
+  const groups = view.mode === 'board' ? merged.boardGroups : merged.list.groups
   const pictures = useBotGroupFacePictures()
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [readMarks, noteRead] = useReducer(withBotItemRead, NO_BOT_ITEM_READ_MARKS)
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
-  const walk = useBotItemWalk(
-    isHeld ? loadedBotItemWalkList(merged.list.groups) : merged.list,
-    walkKey,
-    { skipColdRestore: hasPendingBotItemOpenRequest(group) }
-  )
+  const walkList = isHeld ? loadedBotItemWalkList(groups) : { ...merged.list, groups }
+  const walk = useBotItemWalk(walkList, walkKey, {
+    skipColdRestore: hasPendingBotItemOpenRequest(group),
+    ...(view.mode === 'board' ? merged.counts : {})
+  })
   const openItem = (uid: string, ownerBotId?: string, ownerHostId?: ExecutionHostId): void => {
     setReturnTo(null)
     setOpenOwner(ownerBotId ? { uid, botId: ownerBotId, hostId: ownerHostId } : null)
@@ -141,9 +146,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     facePictures.retryFailed()
     setOpenOwner(null)
     const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) =>
-      merged.list.groups[id].map((item) => item.uid)
-    )
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id].map((item) => item.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
   const scroll = React.useRef<HTMLDivElement | null>(null)
@@ -235,7 +238,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const checkOwner = useGroupItemOwnerCheck(openUid, openBot, missing, setOpenOwner)
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
   const rows = merged.shown.length > 0 || asking
-  const { botOf, needBot, needChatOf, itemOf } = merged
+  const { botOf, seenOf, needBot, needChatOf, itemOf } = merged
   const { placeOf, placed, needPlaceOf } = useMemo(() => {
     if (shownScope === 'group') {
       return { placeOf: () => null, placed: null, needPlaceOf: null }
@@ -271,6 +274,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !offline &&
     !hasUnresolvedRemotes &&
     merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
+  const toolbar = { mode: view.mode, ready: merged.ready, catalogReady, rows, filtered: !!named }
   const loading = members.length > 0 && !merged.ready && !merged.failedRetry && !rows
   const note = (): React.ReactNode => {
     if (members.length === 0) {
@@ -372,53 +376,50 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             {merged.ready && merged.failedRetry ? (
               <BotItemsReadFailed stale onRetry={merged.failedRetry} />
             ) : null}
-            <BotItemsList
-              allClear={
-                allClear
-                  ? renderBotGroupItemsAllClear(
-                      members,
-                      shownScope === 'group' ? group.name : undefined
-                    )
+          </fieldset>
+          <BotItemsView
+            {...view}
+            showToolbar={showBotItemsToolbar(toolbar)}
+            counts={merged.counts}
+            allClear={
+              allClear
+                ? renderBotGroupItemsAllClear(
+                    members,
+                    shownScope === 'group' ? group.name : undefined
+                  )
+                : null
+            }
+            bot={{ foldKey: walkKey, botOf, seenOf, needBot, placeOf, placed }}
+            groups={groups}
+            listKey={`${walkKey}:${shownScope}`}
+            seenEventId=""
+            readMarks={readMarks}
+            closedTotal={merged.list.closedTotal}
+            onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
+            staleDays={null}
+            now={clock}
+            focusUid={returnTo}
+            onOpen={(item) => {
+              const owner = botOf(item)
+              openItem(item.uid, owner.id, owner.hostId)
+            }}
+            asks={{
+              needs: merged.needs,
+              stoppedForSignIn: merged.stoppedForSignIn,
+              itemOf,
+              placeOf: needPlaceOf,
+              stoppedPlace:
+                shownScope === 'all'
+                  ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
                   : null
-              }
-              bot={{
-                foldKey: walkKey,
-                botOf: merged.botOf,
-                seenOf: merged.seenOf,
-                needBot: merged.needBot,
-                placeOf,
-                placed
-              }}
-              groups={merged.list.groups}
-              listKey={`${walkKey}:${shownScope}`}
-              seenEventId=""
-              readMarks={readMarks}
-              closedTotal={merged.list.closedTotal}
-              onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
-              staleDays={null}
-              now={clock}
-              focusUid={returnTo}
-              onOpen={(item) => {
-                const owner = merged.botOf(item)
-                openItem(item.uid, owner.id, owner.hostId)
-              }}
-              asks={{
-                needs: merged.needs,
-                stoppedForSignIn: merged.stoppedForSignIn,
-                itemOf: merged.itemOf,
-                placeOf: needPlaceOf,
-                stoppedPlace:
-                  shownScope === 'all'
-                    ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
-                    : null
-              }}
-              offline={offline}
-              focusFallback={scroll}
-              scroller={scroll}
-            />
+            }}
+            offline={offline}
+            focusFallback={scroll}
+            scroller={scroll}
+          >
             <BotItemsLoadingStatus loading={loading} />
             {note()}
-          </fieldset>
+          </BotItemsView>
         </div>
       )}
     </BotGroupFacePicturesContext.Provider>

@@ -1,4 +1,12 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
+import {
+  isBotHostListingHydrated,
+  readBotHostListed,
+  readBotHostListFailed,
+  readBotHostState,
+  subscribeToBotChanges
+} from '@/lib/bot-catalog-snapshot'
+
 import { useBots } from '@/lib/bot-catalog'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
@@ -8,7 +16,11 @@ import {
   botGroupHostMemberBots,
   resolveRemoteMemberInCatalog
 } from '#shared/bots/groups/bot-group-roster'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { groupCatalogReady } from '../items/list/bot-items-view-state'
 
 type BotGroupMemberResolution = {
   members: readonly Bot[]
@@ -52,4 +64,16 @@ export function useBotGroupMemberResolution(
 
 export function useBotGroupMembers(group: BotGroup | null): readonly Bot[] {
   return useBotGroupMemberResolution(group).members
+}
+
+function memberHostSettled(host: ExecutionHostId): boolean {
+  const state = readBotHostState(host)
+  return state === null
+    ? isBotHostListingHydrated()
+    : state === 'offline' || readBotHostListed(host) || readBotHostListFailed(host)
+}
+
+export function useGroupCatalogReady(group: BotGroup, members: readonly Bot[]): boolean {
+  const read = () => groupCatalogReady(group, members, memberHostSettled)
+  return useSyncExternalStore(subscribeToBotChanges, read, read)
 }

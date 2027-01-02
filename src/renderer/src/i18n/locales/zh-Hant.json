@@ -33521,6 +33521,20 @@
       "deleteDescriptionNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。"
     },
     "items": {
+      "board": {
+        "board": "看板",
+        "list": "清單",
+        "view": "項目檢視",
+        "progress": "共 {{total}} 項，已完成 {{done}} 項",
+        "clear": "無需處理",
+        "idle": "閒置",
+        "none": "暫無",
+        "less": "收合",
+        "expand": "展開看板",
+        "restore": "還原側邊欄寬度",
+        "options": "{{count}} 個選項",
+        "question": "問題"
+      },
       "view": {
         "activity": "活動",
         "canceledNote": "已取消：",

@@ -34052,6 +34052,20 @@
       "deleteDescriptionNoPath": "A pasta dele continua em {{host}}, com a alma e a memória."
     },
     "items": {
+      "board": {
+        "board": "Quadro",
+        "list": "Lista",
+        "view": "Visualização de itens",
+        "progress": "{{done}} de {{total}} concluídos",
+        "clear": "Tudo certo",
+        "idle": "Ocioso",
+        "none": "Nenhum",
+        "less": "Mostrar menos",
+        "expand": "Expandir quadro",
+        "restore": "Restaurar largura da barra lateral",
+        "options": "{{count}} opções",
+        "question": "Pergunta"
+      },
       "view": {
         "placeOf": "{{index}} de {{total}}",
         "navigation": "Item {{index}} de {{total}}",

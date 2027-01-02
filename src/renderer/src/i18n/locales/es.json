@@ -34377,6 +34377,20 @@
       "deleteDescriptionNoPath": "Su carpeta se queda en {{host}}, con su alma y su memoria."
     },
     "items": {
+      "board": {
+        "board": "Tablero",
+        "list": "Lista",
+        "view": "Vista de tareas",
+        "progress": "{{done}} de {{total}} completadas",
+        "clear": "Todo en orden",
+        "idle": "Sin actividad",
+        "none": "Ninguna",
+        "less": "Mostrar menos",
+        "expand": "Ampliar tablero",
+        "restore": "Restaurar el ancho de la barra lateral",
+        "options": "{{count}} opciones",
+        "question": "Pregunta"
+      },
       "view": {
         "activity": "Actividad",
         "canceledNote": "Cancelado:",

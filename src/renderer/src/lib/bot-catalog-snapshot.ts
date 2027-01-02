@@ -320,7 +320,7 @@ export function markBotsListFailed(hostId: ExecutionHostId): void {
     return
   }
   entry.firstReadEnded = true
-  if (entry.listed === 'pending') {
+  if (entry.listed === 'pending' || entry.listed === 'kept') {
     entry.listed = 'failed'
   }
   listeners.notify()
