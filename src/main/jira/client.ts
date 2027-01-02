@@ -35,10 +35,8 @@ import {
   toViewer
 } from './site-identity'
 import { verifyJiraCredentials } from './credential-verification'
-import {
-  JIRA_CREDENTIAL_UNREADABLE_MESSAGE,
-  type JiraIssueSearchFailure
-} from './jira-read-failure'
+import { JIRA_CREDENTIAL_UNREADABLE_MESSAGE } from '#shared/jira/jira-status-error'
+import type { JiraIssueSearchFailure } from './jira-read-failure'
 
 export { isAuthError } from './jira-api-error'
 

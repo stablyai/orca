@@ -9,7 +9,8 @@ export const longUrlError = defineFixture({
     <TaskPageJiraErrorBanner
       error={{
         title: "Couldn't load Jira issues. Try again in a moment.",
-        details: JIRA_SCOPE_ERROR
+        details: JIRA_SCOPE_ERROR,
+        loginHint: null
       }}
       open
       onOpenChange={() => {}}

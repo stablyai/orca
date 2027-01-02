@@ -29928,6 +29928,16 @@
     }
   },
   "jira": {
+    "failedRead": {
+      "title": "Jira Issue を読み込めませんでした",
+      "site": "<address/> の Issue を読み込めませんでした。",
+      "sites_one": "{{count}} 件の Jira サイトの Issue を読み込めませんでした。",
+      "sites_other": "{{count}} 件の Jira サイトの Issue を読み込めませんでした。",
+      "unreadable": "キーチェーンへのアクセスを許可するか、Jira に再接続してください。",
+      "unavailable": "再試行してください。問題が続く場合は Jira に再接続してください。",
+      "description": "説明を読み込めませんでした。",
+      "descriptionAndComments": "説明とコメントを読み込めませんでした。"
+    },
     "savedFilters": {
       "loading": "読み込み中…",
       "retry": "再試行",

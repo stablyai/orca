@@ -30095,6 +30095,16 @@
     "remoteUpdateBusy": "This server is already updating. Check again once it finishes."
   },
   "jira": {
+    "failedRead": {
+      "title": "Couldn't load Jira issues",
+      "site": "Couldn't load issues from <address/>.",
+      "sites_one": "Couldn't load issues from {{count}} Jira site.",
+      "sites_other": "Couldn't load issues from {{count}} Jira sites.",
+      "unreadable": "Approve Keychain access or reconnect Jira.",
+      "unavailable": "Try again, or reconnect Jira if this continues.",
+      "description": "Couldn't load the description.",
+      "descriptionAndComments": "Couldn't load the description or comments."
+    },
     "connect": {
       "scopedTokenGuide": "Scoped tokens need read:jira-work, write:jira-work, and read:jira-user. Leave email empty to use Bearer authentication.",
       "oldHostGuide": "This remote runtime requires an email and an unscoped API token. Update the remote runtime to use scoped tokens.",

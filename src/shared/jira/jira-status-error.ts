@@ -1,3 +1,6 @@
+export const JIRA_CREDENTIAL_UNREADABLE_MESSAGE =
+  'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
+
 // Not anchored: local IPC prefixes "Error invoking remote method '…': Error: ".
 const STATUS_ERROR_PATTERN = /\bError (\d{3}):\s*([\s\S]*)$/
 

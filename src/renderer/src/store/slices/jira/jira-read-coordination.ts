@@ -2,7 +2,12 @@ import type { AppState } from '../../types'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { CacheEntry } from '../../github/cache/cache-model'
 import type { JiraSlice } from './jira-slice-contract'
-import type { JiraConnectionStatus, JiraIssue, JiraSiteSelection } from '#shared/jira/jira-types'
+import type {
+  JiraCollectionResult,
+  JiraConnectionStatus,
+  JiraIssue,
+  JiraSiteSelection
+} from '#shared/jira/jira-types'
 import {
   getTaskSourceCacheScope,
   getTaskSourceRuntimeSettings,
@@ -39,8 +44,9 @@ export type JiraReadScope = JiraReadIdentity & {
 
 export const inflightIssueRequests = new Map<string, InflightJiraReadRequest<JiraIssue | null>>()
 export const inflightIssueSummaryRequests = new Map<string, SharedJiraSummaryRequest>()
-export const inflightSearchRequests = new Map<string, InflightJiraReadRequest<JiraIssue[]>>()
-export const inflightListRequests = new Map<string, InflightJiraReadRequest<JiraIssue[]>>()
+export type InflightJiraCollection = InflightJiraReadRequest<JiraCollectionResult<JiraIssue>>
+export const inflightSearchRequests = new Map<string, InflightJiraCollection>()
+export const inflightListRequests = new Map<string, InflightJiraCollection>()
 
 let jiraStatusReadGeneration = 0
 let jiraMutationGeneration = 0

@@ -30059,6 +30059,16 @@
     "remoteUpdateBusy": "Bu sunucu zaten güncelleniyor. Güncelleme tamamlandığında yeniden kontrol edin."
   },
   "jira": {
+    "failedRead": {
+      "title": "Jira sorunları yüklenemedi",
+      "site": "<address/> sitesindeki sorunlar yüklenemedi.",
+      "sites_one": "{{count}} Jira sitesindeki sorunlar yüklenemedi.",
+      "sites_other": "{{count}} Jira sitesindeki sorunlar yüklenemedi.",
+      "unreadable": "Anahtar Zinciri erişimine izin verin veya Jira'ya yeniden bağlanın.",
+      "unavailable": "Yeniden deneyin. Sorun devam ederse Jira'ya yeniden bağlanın.",
+      "description": "Açıklama yüklenemedi.",
+      "descriptionAndComments": "Açıklama ve yorumlar yüklenemedi."
+    },
     "connect": {
       "scopedTokenGuide": "Kapsamı belirlenmiş belirteçler için read:jira-work, write:jira-work ve read:jira-user izinleri gerekir. Bearer kimlik doğrulaması kullanmak için e-posta alanını boş bırakın.",
       "oldHostGuide": "Bu uzak çalışma zamanı, e-posta ve kapsamı belirlenmemiş bir API belirteci gerektirir. Kapsamı belirlenmiş belirteçler kullanmak için uzak çalışma zamanını güncelleyin.",

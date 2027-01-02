@@ -2,9 +2,6 @@ import { errorMessage } from '#shared/errors/error-message'
 import type { JiraSite, JiraSiteError, JiraSiteSelection } from '#shared/jira/jira-types'
 import type { JiraClientForSite } from './authenticated-request'
 
-export const JIRA_CREDENTIAL_UNREADABLE_MESSAGE =
-  'Could not read the saved Jira credential. Try again, or reconnect Jira if this continues.'
-
 export type JiraIssueSearchFailure = {
   error: unknown
   auth: boolean

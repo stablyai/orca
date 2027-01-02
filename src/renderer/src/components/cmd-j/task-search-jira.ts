@@ -56,7 +56,7 @@ export async function searchJira(
   const search = async (jql: string, searchSiteId?: string): Promise<JiraIssue[]> => {
     const siteIds = searchSiteId ? [searchSiteId] : readSiteIds
     const issues = await readJiraSites(siteIds, (id) =>
-      jiraSearchIssuesForTarget(target, jql, limit, id, signal)
+      jiraSearchIssuesForTarget(target, jql, limit, id, signal).then(({ items }) => items)
     )
     return siteIds.length > 1 ? sortByUpdatedAtDescending(issues).slice(0, limit) : issues
   }

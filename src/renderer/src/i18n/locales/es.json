@@ -30746,6 +30746,17 @@
     "remoteUpdateBusy": "Este servidor ya se está actualizando. Vuelve a comprobarlo cuando termine."
   },
   "jira": {
+    "failedRead": {
+      "title": "No se pudieron cargar las incidencias de Jira",
+      "site": "No se pudieron cargar las incidencias de <address/>.",
+      "sites_one": "No se pudieron cargar las incidencias de {{count}} sitio de Jira.",
+      "sites_other": "No se pudieron cargar las incidencias de {{count}} sitios de Jira.",
+      "sites_many": "No se pudieron cargar las incidencias de {{count}} sitios de Jira.",
+      "unreadable": "Permite el acceso al llavero o reconecta Jira.",
+      "unavailable": "Vuelve a intentarlo o reconecta Jira si el problema continúa.",
+      "description": "No se pudo cargar la descripción.",
+      "descriptionAndComments": "No se pudieron cargar la descripción ni los comentarios."
+    },
     "savedFilters": {
       "loading": "Cargando…",
       "retry": "Reintentar",

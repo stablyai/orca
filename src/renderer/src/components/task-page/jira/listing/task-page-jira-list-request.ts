@@ -4,12 +4,18 @@ import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-worksp
 import { isRuntimeProviderSearchQueryWithinLimit } from '@/runtime/issue-search/runtime-provider-search-bounds'
 import type { JiraFavouriteFilter } from '#shared/jira/jira-favourite-filters'
 import type { JiraInputSearchResult } from '#shared/jira/jira-issue-input-search'
+import { parseJiraStatusError } from '#shared/jira/jira-status-error'
 import { searchJiraPreset } from '#shared/jira/jira-preset-jql'
 import {
   restrictJiraQueryToProject,
   type JiraProjectReference
 } from '#shared/jira/jira-project-reference'
-import type { JiraIssue, JiraIssueFilter, JiraProject } from '#shared/jira/jira-types'
+import type {
+  JiraIssue,
+  JiraIssueFilter,
+  JiraProject,
+  JiraSiteError
+} from '#shared/jira/jira-types'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { JIRA_ITEM_LIMIT } from '../../task-page-source-context'
 import { readLinkedJiraIssues } from './task-page-jira-linked-issues'
@@ -35,6 +41,8 @@ type TaskPageJiraListRequest = {
   sourceContext: TaskSourceContext | null
   force: boolean
   onQueryTooLong: () => void
+  /** Collects, by site id, the sites missing from the issues. */
+  siteErrors: Map<string, JiraSiteError>
 }
 
 type TaskPageJiraListResult = JiraInputSearchResult & { error: TaskPageJiraLoadError | null }
@@ -49,10 +57,22 @@ function favouriteSiteMismatch(request: TaskPageJiraListRequest): boolean {
   )
 }
 
+function collectSiteErrors(request: TaskPageJiraListRequest, isKeyLookup = false) {
+  return (errors: JiraSiteError[]): void => {
+    for (const error of errors) {
+      // A site answers 400 when a key made from the search text isn't one of its issues.
+      if (!isKeyLookup || parseJiraStatusError(error.message)?.code !== 400) {
+        request.siteErrors.set(error.siteId, error)
+      }
+    }
+  }
+}
+
 async function searchJql(
   request: TaskPageJiraListRequest,
   jql: string,
-  lookupSiteId?: string
+  lookupSiteId?: string,
+  isKeyLookup?: boolean
 ): Promise<JiraIssue[]> {
   if (favouriteSiteMismatch(request)) {
     throw new Error(
@@ -70,7 +90,8 @@ async function searchJql(
   return appStoreActions.searchJiraIssues(jql, JIRA_ITEM_LIMIT, {
     sourceContext: request.sourceContext,
     ...(siteId === undefined ? {} : { siteId }),
-    force: request.force
+    force: request.force,
+    onSiteErrors: collectSiteErrors(request, isKeyLookup)
   })
 }
 
@@ -92,7 +113,7 @@ export function loadTaskPageJiraIssues(
   if (request.query) {
     return searchScopedTaskPageJiraIssues(
       request.query,
-      (jql, siteId) => searchJql(request, jql, siteId),
+      (jql, siteId, isKeyLookup) => searchJql(request, jql, siteId, isKeyLookup),
       request.favourite || request.isSavedJql ? 'jql' : 'input',
       currentSprint,
       projectFilter,
@@ -118,6 +139,7 @@ export function loadTaskPageJiraIssues(
     .listJiraIssues(preset, JIRA_ITEM_LIMIT, {
       sourceContext,
       force,
+      onSiteErrors: collectSiteErrors(request),
       ...(statuses.length > 0 || currentSprint ? { filters } : {})
     })
     .then((issues) => ({ issues, jqlRejection: null, error: null }))

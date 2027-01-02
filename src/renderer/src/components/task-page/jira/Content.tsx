@@ -12,6 +12,7 @@ import { jiraListGridStyle } from './listing/jira-list-columns'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
 import { TaskPageJiraErrorBanner } from './listing/task-page-jira-error-banner'
+import { TaskPageJiraSiteErrorsNotice } from './listing/task-page-jira-site-errors-notice'
 import { TaskPageJiraTextFallbackNotice } from './listing/task-page-jira-text-fallback-notice'
 import { TaskPageJiraIssueList } from '@/components/task-page/jira/listing/task-page-jira-issue-list'
 import { TaskPageJiraBoardView } from '@/components/task-page/jira/boards/task-page-jira-board-view'
@@ -60,6 +61,7 @@ export function TaskPageJiraContent({
     jiraIssues,
     jiraLoading,
     jiraError,
+    jiraSiteErrors,
     jiraErrorDetailsOpen,
     setJiraErrorDetailsOpen,
     jiraJqlRejection,
@@ -87,6 +89,11 @@ export function TaskPageJiraContent({
   // An open issue keeps its page, and any text typed there, when Jira refuses a request.
   const jiraRefused =
     !selectedJiraIssue && isJiraAccessRefused(jiraStatus.sites ?? [], selectedJiraSiteId)
+  // What this read says replaces the status text; while nothing is shown yet, its answer is still coming.
+  const credentialError =
+    jiraError || jiraSiteErrors.length > 0 || (jiraLoading && jiraIssues.length === 0)
+      ? undefined
+      : jiraStatus.credentialError
   return taskSource === 'jira' ? (
     !jiraStatusReady ? (
       <div className="mt-4 flex items-center justify-center py-14">
@@ -158,21 +165,20 @@ export function TaskPageJiraContent({
             />
           ) : null}
 
-          {jiraStatus.credentialError ? (
+          {credentialError ? (
             <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-              {jiraStatus.credentialError}
+              {credentialError}
             </div>
           ) : null}
-          {!jiraStatus.credentialError && jiraError ? (
+          {jiraError && !jiraError.loginHint ? (
             <TaskPageJiraErrorBanner
               error={jiraError}
               open={jiraErrorDetailsOpen}
               onOpenChange={setJiraErrorDetailsOpen}
             />
           ) : null}
-          <TaskPageJiraTextFallbackNotice
-            rejection={jiraStatus.credentialError ? null : jiraJqlRejection}
-          />
+          <TaskPageJiraSiteErrorsNotice errors={jiraSiteErrors} />
+          <TaskPageJiraTextFallbackNotice rejection={credentialError ? null : jiraJqlRejection} />
 
           {jiraLoading && jiraIssues.length === 0 ? (
             <div className="divide-y divide-border/50">
@@ -187,10 +193,20 @@ export function TaskPageJiraContent({
             </div>
           ) : null}
 
+          {jiraError?.loginHint ? (
+            <div className="px-4 py-10 text-center">
+              <p className="text-sm font-medium text-foreground">
+                {t('jira.failedRead.title', "Couldn't load Jira issues")}
+              </p>
+              <p className="mt-2 text-sm text-muted-foreground">{jiraError.loginHint}</p>
+            </div>
+          ) : null}
+
           {!jiraLoading &&
           displayedJiraIssues.length === 0 &&
           !jiraError &&
-          !jiraStatus.credentialError ? (
+          jiraSiteErrors.length === 0 &&
+          !credentialError ? (
             <div className="px-4 py-10 text-center">
               <p className="text-sm font-medium text-foreground">
                 {t('auto.components.TaskPage.eba87f2edb', 'No Jira issues found')}

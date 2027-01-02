@@ -71,6 +71,7 @@ export default function JiraIssueWorkspace({
     issueLoading,
     labelsDraft,
     labelsSource,
+    loadFailure,
     loadedRequestKeyRef,
     optimisticCommentsRef,
     pendingFields,
@@ -249,6 +250,7 @@ export default function JiraIssueWorkspace({
               handleSaveTitle={handleSaveTitle}
               handleSaveLabels={handleSaveLabels}
               pendingFields={pendingFields}
+              loadFailure={loadFailure}
               comments={comments}
               commentsError={commentsError}
               commentsLoading={commentsLoading}

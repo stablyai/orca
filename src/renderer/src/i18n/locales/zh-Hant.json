@@ -30056,6 +30056,16 @@
     }
   },
   "jira": {
+    "failedRead": {
+      "title": "無法載入 Jira 議題",
+      "site": "無法載入 <address/> 的議題。",
+      "sites_one": "無法載入 {{count}} 個 Jira 網站的議題。",
+      "sites_other": "無法載入 {{count}} 個 Jira 網站的議題。",
+      "unreadable": "請允許存取鑰匙圈，或重新連線 Jira。",
+      "unavailable": "請再試一次。如果問題仍然存在，請重新連線 Jira。",
+      "description": "無法載入描述。",
+      "descriptionAndComments": "無法載入描述和留言。"
+    },
     "connect": {
       "scopedTokenGuide": "限定範圍的權杖需要 read:jira-work、write:jira-work 和 read:jira-user。將電子郵件留空以使用 Bearer 身分驗證。",
       "oldHostGuide": "此遠端執行環境需要電子郵件和未限定範圍的 API 權杖。請更新遠端執行環境以使用限定範圍的權杖。",

@@ -5,6 +5,7 @@ import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
+  JiraSiteError,
   JiraSiteSelection,
   JiraViewer
 } from '#shared/jira/jira-types'
@@ -18,6 +19,8 @@ type JiraReadOptions = {
 type JiraCollectionReadOptions = JiraReadOptions & {
   force?: boolean
   filters?: JiraIssueListFilters
+  /** Asks for read failures: sites missing beside the issues go here, and a login failure rejects. */
+  onSiteErrors?: (errors: JiraSiteError[]) => void
 }
 type JiraSearchOptions = JiraCollectionReadOptions & {
   signal?: AbortSignal

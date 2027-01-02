@@ -41,11 +41,11 @@ export async function searchJiraIssuesByKeyOrText(
 
 export async function searchJiraIssueKeys(
   keys: string[],
-  search: (jql: string) => Promise<JiraIssue[]>
+  search: (jql: string, siteId?: string, isKeyLookup?: boolean) => Promise<JiraIssue[]>
 ): Promise<JiraIssue[]> {
   for (let lookup = 0; lookup < MAX_KEY_LOOKUPS && keys.length > 0; lookup += 1) {
     try {
-      return await search(buildJiraIssueKeysJql(keys))
+      return await search(buildJiraIssueKeysJql(keys), undefined, true)
     } catch (error) {
       // Key-shaped text such as utf-8 can yield a 400; it doesn't rule out a text match.
       const reason = getJiraBadRequestReason(error)

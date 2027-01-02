@@ -35,12 +35,12 @@ function splitJiraKeysToFit(keys: string[], scopeJql: (jql: string) => string): 
 async function searchBoundedJiraKeys(
   keys: string[],
   scopeJql: (jql: string) => string,
-  search: (jql: string) => Promise<JiraIssue[]>,
+  search: (jql: string, siteId?: string, isKeyLookup?: boolean) => Promise<JiraIssue[]>,
   limit: number
 ): Promise<JiraIssue[]> {
   const batches = splitJiraKeysToFit(keys, scopeJql)
   const searchBatch = (batch: string[]) =>
-    searchJiraIssueKeys(batch, (jql) => search(scopeJql(jql)))
+    searchJiraIssueKeys(batch, (jql, ...rest) => search(scopeJql(jql), ...rest))
   if (batches.length === 1) {
     return searchBatch(batches[0])
   }
@@ -63,7 +63,7 @@ async function searchBoundedJiraKeys(
  */
 export async function searchScopedTaskPageJiraIssues(
   query: string,
-  search: (jql: string, siteId?: string) => Promise<JiraIssue[]>,
+  search: (jql: string, siteId?: string, isKeyLookup?: boolean) => Promise<JiraIssue[]>,
   mode: 'input' | 'jql',
   currentSprint: boolean,
   projectFilter: JiraProjectReference | null,
@@ -75,7 +75,8 @@ export async function searchScopedTaskPageJiraIssues(
     const sprintJql = currentSprint ? withCurrentSprintClause(jql) : jql
     return projectFilter ? restrictJiraQueryToProject(sprintJql, projectFilter) : sprintJql
   }
-  const scopedSearch = (jql: string) => search(scopeJql(jql))
+  const scopedSearch = (jql: string, siteId?: string, isKeyLookup?: boolean) =>
+    search(scopeJql(jql), siteId, isKeyLookup)
   if (mode === 'jql' || !isBareJiraIssueNumber(query)) {
     return searchJiraIssuesByInput(query, scopedSearch, mode)
   }
@@ -99,7 +100,7 @@ export async function searchScopedTaskPageJiraIssues(
       searchBoundedJiraKeys(
         listJiraIssueKeyCandidates(query, projectKeys),
         scopeJql,
-        (jql) => search(jql, siteId),
+        (jql, _, isKeyLookup) => search(jql, siteId, isKeyLookup),
         limit
       )
     )
