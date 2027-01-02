@@ -1,7 +1,7 @@
 import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import {
   includesComposedSearchText,
-  toComposedSearchQuery
+  toSearchWords
 } from '#shared/quick-open/quick-open-path-search'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 
@@ -11,14 +11,16 @@ export function filterReviewerCandidates(
   query: string,
   author: string | null | undefined
 ): GitHubAssignableUser[] {
-  const q = toComposedSearchQuery(foldSearchText(query.trim().replace(/^@/, '')))
+  const words = toSearchWords(query.trim().replace(/^@/, ''))
   const authorLogin = author?.toLowerCase()
   return users
     .filter((user) => user.login.toLowerCase() !== authorLogin)
-    .filter(
-      (user) =>
-        includesComposedSearchText(foldSearchText(user.login), q) ||
-        includesComposedSearchText(foldSearchText(user.name ?? ''), q)
-    )
+    .filter((user) => {
+      const login = foldSearchText(user.login)
+      const name = foldSearchText(user.name ?? '')
+      return words.every(
+        (word) => includesComposedSearchText(login, word) || includesComposedSearchText(name, word)
+      )
+    })
     .slice(0, 20)
 }
