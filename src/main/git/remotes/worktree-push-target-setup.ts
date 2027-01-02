@@ -15,6 +15,7 @@ import {
   type GitRemoteExec
 } from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
+import { parseGitLabProjectRefCandidate } from '../../gitlab/projects/project-ref-parser'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteAlsoTracksBranch,
@@ -49,7 +50,8 @@ async function isKnownPushTargetHost(
     return true
   }
   for (const url of parseGitRemoteFetchUrls(remotesVerbose).values()) {
-    const knownHost = parseGitHubRemoteIdentity(url)?.host
+    // A GitLab project can be in a subgroup.
+    const knownHost = (parseGitHubRemoteIdentity(url) ?? parseGitLabProjectRefCandidate(url))?.host
     // Enterprise SSH-over-443 remotes use ssh.<host> while the API reports <host>.
     if (knownHost === host || knownHost === `ssh.${host}`) {
       return true
