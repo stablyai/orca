@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react'
-import { Text } from 'react-native'
+import { Text, type TextStyle } from 'react-native'
 
 type Line = { text: string; width: number }
 
@@ -18,12 +18,17 @@ function evenWidth(lines: readonly Line[]): number | null {
 }
 
 /** Breaks a text of two lines near its middle: iOS has no balanced wrapping. Key it by its text. */
-export function EvenLinesText({ style, ...props }: ComponentProps<typeof Text>) {
+export function EvenLinesText({
+  style,
+  ...props
+}: Omit<ComponentProps<typeof Text>, 'style'> & { style: TextStyle }) {
   const [maxWidth, setMaxWidth] = useState<number | null>(null)
+  // The lines are measured without the text's own padding and border, which the width includes.
+  const edges = 2 * (Number(style.paddingHorizontal ?? 0) + (style.borderWidth ?? 0))
   return (
     <Text
       {...props}
-      style={[style, maxWidth !== null && { maxWidth, textAlign: 'center' }]}
+      style={[style, maxWidth !== null && { maxWidth: maxWidth + edges, textAlign: 'center' }]}
       // Measured once, at full width, so the result never feeds itself.
       onTextLayout={
         maxWidth === null
