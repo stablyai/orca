@@ -1,13 +1,7 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
-import { toast } from 'sonner'
+import { useState, type JSX } from 'react'
 import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { useAppStore } from '@/store'
 import { setUpDictation } from '../settings/voice/first-run-setup'
-import {
-  ORCHESTRATION_ENABLED_STORAGE_KEY,
-  ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
-  notifyOrchestrationSetupStateChanged
-} from '@/lib/skills/orchestration-setup-state'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatUiHereTipDialog } from './ChatUiHereTipDialog'
 import { BotsTeammateTipDialog } from './BotsTeammateTipDialog'
@@ -19,21 +13,17 @@ import {
 } from './chat-ui-here-actions'
 import { CliSetupTipDialog } from './CliSetupTipDialog'
 import { CmdJPaletteTipDialog } from './CmdJPaletteTipDialog'
-import { installCliFromFeatureTip } from './feature-tip-cli-install-action'
 import { getFeatureTipForModal } from './feature-tip-modal-state'
 import { localizeFeatureTip } from './feature-tip-copy'
 import {
   getOrcaCliFeatureTipTelemetrySource,
   trackChatUiFeatureTipAction,
-  trackCmdJPaletteFeatureTipAcknowledged,
-  trackOrcaCliFeatureTipSetupClicked,
-  trackOrcaCliFeatureTipSetupResult
+  trackCmdJPaletteFeatureTipAcknowledged
 } from './feature-tip-telemetry'
-import { useMountedRef } from '@/hooks/useMountedRef'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
+import { useCliTipSetup } from './use-cli-tip-setup'
 import { useSessionSearchTipSetup } from './use-session-search-tip-setup'
 import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
 import { appStoreActions } from '@/store/actions'
@@ -52,11 +42,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const modalData = useAppStoreKey('modalData')
   const showAiVaultSearch = appStoreActions.showAiVaultSearch
-  const mountedRef = useMountedRef()
-  const activeModalRef = useRef(activeModal)
-  const setupRequestIdRef = useRef(0)
   const [primaryBusy, setPrimaryBusy] = useState(false)
-  const [skillTerminalOpen, setSkillTerminalOpen] = useState(false)
   // Outlives the tip, which closes as the New bot dialog opens.
   const [newBotOpen, setNewBotOpen] = useState(false)
   const isOpen = activeModal === 'feature-tips'
@@ -73,14 +59,23 @@ export default function FeatureTipsModal(): JSX.Element | null {
     webClient: isWebClientLocation(),
     botsEnabled
   })
-  const currentTip = rawTip ? localizeFeatureTip(rawTip) : null
+  const currentTip = rawTip ? localizeFeatureTip(rawTip, t) : null
   const sessionSearchSetup = useSessionSearchTipSetup({
     dialogOpen: isOpen && currentTip?.id === 'agent-session-search'
   })
-
-  useEffect(() => {
-    activeModalRef.current = activeModal
-  }, [activeModal])
+  const {
+    skillTerminalOpen,
+    start: startCliSetup,
+    cancel: cancelCliSetup
+  } = useCliTipSetup({
+    activeModal,
+    setBusy: setPrimaryBusy,
+    onNeedsAttention: () => {
+      closeModal()
+      openSettingsTarget({ pane: 'general', repoId: null, sectionId: 'cli' })
+      openSettingsPage()
+    }
+  })
 
   const markCurrentTipSeen = (): void => {
     if (currentTip) {
@@ -88,51 +83,27 @@ export default function FeatureTipsModal(): JSX.Element | null {
     }
   }
 
+  const handleSkip = (): void => {
+    cancelCliSetup()
+    markCurrentTipSeen()
+    setPrimaryBusy(false)
+    closeModal()
+  }
+
   const handleOpenChange = (open: boolean): void => {
     if (!open) {
       if (currentTip?.id === 'chat-ui-here') {
         trackChatUiFeatureTipAction(chatUiLaunchTipVariant, 'dismissed')
       }
-      setupRequestIdRef.current += 1
-      markCurrentTipSeen()
-      setSkillTerminalOpen(false)
-      setPrimaryBusy(false)
-      closeModal()
+      handleSkip()
     }
   }
 
-  const handleSkip = (): void => {
-    setupRequestIdRef.current += 1
-    markCurrentTipSeen()
-    setSkillTerminalOpen(false)
-    setPrimaryBusy(false)
-    closeModal()
-  }
-
-  const openCliSettings = (): void => {
-    openSettingsTarget({ pane: 'general', repoId: null, sectionId: 'cli' })
-    openSettingsPage()
-  }
-
-  const openShortcutsSettings = (): void => {
+  const leaveForSettings = (pane: 'shortcuts' | 'voice' | 'session-history'): void => {
     // Dismiss before opening Settings so closing Settings cannot resurrect the tip.
     markCurrentTipSeen()
     closeModal()
-    openSettingsTarget({ pane: 'shortcuts', repoId: null })
-    openSettingsPage()
-  }
-
-  const openVoiceSettings = (): void => {
-    markCurrentTipSeen()
-    closeModal()
-    openSettingsTarget({ pane: 'voice', repoId: null })
-    openSettingsPage()
-  }
-
-  const openSessionSearchSettings = (): void => {
-    markCurrentTipSeen()
-    closeModal()
-    openSettingsTarget({ pane: 'session-history', repoId: null })
+    openSettingsTarget({ pane, repoId: null })
     openSettingsPage()
   }
 
@@ -151,12 +122,6 @@ export default function FeatureTipsModal(): JSX.Element | null {
     markCurrentTipSeen()
     closeModal()
     openChatUiFeatureTipSettings()
-  }
-
-  const enableOrchestrationSkillSetup = (): void => {
-    localStorage.setItem(ORCHESTRATION_ENABLED_STORAGE_KEY, '1')
-    localStorage.removeItem(ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY)
-    notifyOrchestrationSetupStateChanged()
   }
 
   const handlePrimaryAction = async (): Promise<void> => {
@@ -213,90 +178,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         break
       }
       case 'setup-cli': {
-        const setupRequestId = setupRequestIdRef.current + 1
-        setupRequestIdRef.current = setupRequestId
-        // Closing this lazily mounted modal does not unmount it; ignore dismissed installs’ async results.
-        const canApplySetupResult = (): boolean =>
-          mountedRef.current &&
-          activeModalRef.current === 'feature-tips' &&
-          setupRequestIdRef.current === setupRequestId
-        const telemetrySource = getOrcaCliFeatureTipTelemetrySource(modalData.source)
-        trackOrcaCliFeatureTipSetupClicked(telemetrySource)
-        setPrimaryBusy(true)
-        try {
-          const result = await installCliFromFeatureTip(() => window.api.cli.install())
-          if (result.kind === 'installed') {
-            trackOrcaCliFeatureTipSetupResult(telemetrySource, 'installed')
-            if (!canApplySetupResult()) {
-              return
-            }
-            enableOrchestrationSkillSetup()
-            toast.success(
-              t(
-                'auto.components.feature.tips.FeatureTipsModal.ce13a742d0',
-                'Registered `orca` in PATH.'
-              )
-            )
-            setSkillTerminalOpen(true)
-            return
-          }
-
-          trackOrcaCliFeatureTipSetupResult(telemetrySource, 'needs_attention')
-          if (!canApplySetupResult()) {
-            return
-          }
-          toast.warning(
-            t(
-              'auto.components.feature.tips.FeatureTipsModal.1da82af45b',
-              'Orca CLI needs attention'
-            ),
-            {
-              description:
-                formatCliUserFacingDetail(result.status.detail) ||
-                t(
-                  'auto.components.feature.tips.FeatureTipsModal.d1a86c7eb5',
-                  'Open Settings to finish CLI setup.'
-                )
-            }
-          )
-          closeModal()
-          openCliSettings()
-        } catch (error) {
-          const message =
-            error instanceof Error
-              ? error.message
-              : t(
-                  'auto.components.feature.tips.FeatureTipsModal.cliInstallFailed',
-                  'Failed to install Orca CLI.'
-                )
-          if (
-            import.meta.env.DEV &&
-            message.includes('Development mode uses a generated launcher for validation only')
-          ) {
-            trackOrcaCliFeatureTipSetupResult(telemetrySource, 'dev_preview')
-            if (!canApplySetupResult()) {
-              return
-            }
-            enableOrchestrationSkillSetup()
-            toast.info(
-              t(
-                'auto.components.feature.tips.FeatureTipsModal.53905bd076',
-                'Development preview: opening skills setup terminal.'
-              )
-            )
-            setSkillTerminalOpen(true)
-            return
-          }
-
-          trackOrcaCliFeatureTipSetupResult(telemetrySource, 'failed')
-          if (canApplySetupResult()) {
-            toast.error(formatCliUserFacingDetail(message) || message)
-          }
-        } finally {
-          if (canApplySetupResult()) {
-            setPrimaryBusy(false)
-          }
-        }
+        await startCliSetup(getOrcaCliFeatureTipTelemetrySource(modalData.source))
       }
     }
   }
@@ -364,7 +246,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         onOpenChange={handleOpenChange}
         onPrimaryAction={() => void handlePrimaryAction()}
         onSkip={handleSkip}
-        onRebindClick={openShortcutsSettings}
+        onRebindClick={() => leaveForSettings('shortcuts')}
       />
     )
   }
@@ -377,7 +259,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
         primaryBusy={primaryBusy}
         onOpenChange={handleOpenChange}
         onPrimaryAction={() => void handlePrimaryAction()}
-        onSettingsClick={openSessionSearchSettings}
+        onSettingsClick={() => leaveForSettings('session-history')}
         stage={sessionSearchSetup.stage}
         status={sessionSearchSetup.status}
       />
@@ -397,7 +279,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
       onOpenChange={handleOpenChange}
       onPrimaryAction={() => void handlePrimaryAction()}
       onSkip={handleSkip}
-      onVoiceSettingsClick={openVoiceSettings}
+      onVoiceSettingsClick={() => leaveForSettings('voice')}
     />
   )
 }
