@@ -11,7 +11,11 @@ import {
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 
 import type { WorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-observation'
-import { WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS } from './worktree-scan-admin-budget'
+import { skipsOversizedAdminProbe } from './repo-worktree-admin-fingerprint'
+import {
+  isWorktreeAdminWatchLive,
+  WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
+} from './worktree-scan-admin-budget'
 
 const WORKTREE_SCAN_CACHE_TTL_MS = 30_000
 const WORKTREE_SCAN_AGENT_SCRATCH_TTL_MS = 5 * 60_000
@@ -85,13 +89,43 @@ export function runtimeWorktreeScanTtlMs(
   )
 }
 
+type WatchedOversizedKnownObservation = {
+  observation: WorktreeCatalogObservation
+  current: boolean
+  latestScanFailed: boolean
+}
+
+/** Oversized repos skip per-worktree admin probes; while a native git-common watch is live, rely on
+ *  watcher invalidations and the 5-minute reconcile cadence instead of rescanning every 30-60s. */
+export function watchedOversizedWorktreeScanTtlMs(
+  repo: Pick<Repo, 'id'>,
+  baseTtlMs: number,
+  known: WatchedOversizedKnownObservation | null,
+  allowWatchExtension: boolean
+): number {
+  if (
+    !allowWatchExtension ||
+    baseTtlMs >= WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS ||
+    !known?.current ||
+    known.latestScanFailed ||
+    !skipsOversizedAdminProbe(known.observation) ||
+    !isWorktreeAdminWatchLive(repo.id)
+  ) {
+    return baseTtlMs
+  }
+  return WORKTREE_SCAN_ADMIN_RECONCILE_INTERVAL_MS
+}
+
 // Last-known rows keep a listing useful after a failed scan but cannot justify dropping an alert.
 export function isFreshForNotification(
   repo: Repo,
-  known: { observation: WorktreeCatalogObservation; latestScanFailed: boolean }
+  known: WatchedOversizedKnownObservation,
+  allowLocalAdminWatch = false
 ): boolean {
-  return (
-    !known.latestScanFailed &&
-    Date.now() - known.observation.confirmedAt <= runtimeWorktreeScanTtlMs(repo, known.observation)
-  )
+  if (known.latestScanFailed) {
+    return false
+  }
+  const baseTtlMs = runtimeWorktreeScanTtlMs(repo, known.observation)
+  const ttlMs = watchedOversizedWorktreeScanTtlMs(repo, baseTtlMs, known, allowLocalAdminWatch)
+  return Date.now() - known.observation.confirmedAt <= ttlMs
 }
