@@ -4,7 +4,8 @@ import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/view
 
 const updatesItself = (entry: RuntimeEnvironmentStatus | undefined): boolean => {
   const support = entry?.status?.remoteUpdateSupport
-  return support?.automatic === true && support.installMode === 'supervised-headless-serve'
+  // An installed app serving as a host takes updates too, but never starts one by itself.
+  return support?.automatic === true && support.distribution?.kind === 'server'
 }
 
 /** Whether `target` is a server that can restart itself onto an update. */
