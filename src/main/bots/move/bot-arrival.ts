@@ -23,6 +23,7 @@ import type { BotControllerDependencies } from '../core/bot-controller'
 import { persistBotStore, requireBotStore, type BotStore } from '../core/bot-controller-store'
 import { botsHomeCreateInput } from '../core/bot-home-allocation'
 import { assertBotNameFree } from '../create/bot-free-name'
+import type { UnpackedHome } from './bot-move-folder'
 import { newBotRecord } from '../create/bot-new-record'
 import { botHomeFolder, generatedBotHomeFiles, writeBotHome } from '../workspaces/bot-home'
 
@@ -363,7 +364,7 @@ export function botArrivals(
     keepHome: <T>(
       input: BotMoveIdentity,
       copy: number,
-      unpack: (home: string, records: string) => Promise<T>
+      unpack: (home: string, records: string, earlier?: UnpackedHome) => Promise<T>
     ) =>
       inLane(input.moveId, async () => {
         const { row } = await queue(async (store) => readMove(store, input))
@@ -377,7 +378,9 @@ export function botArrivals(
         await filesystem.removeTree(to)
         await filesystem.makeDirectory(to)
         try {
-          const unpacked = await unpack(join(to, 'home'), join(to, 'records'))
+          const before = homeIn(path, home)
+          const earlier = home.copy && before ? { copy: home.copy, home: before } : undefined
+          const unpacked = await unpack(join(to, 'home'), join(to, 'records'), earlier)
           // The save switches to the new folder.
           await queue((store) => save(store, { ...row!, home: { ...home, copy } }))
           const older = home.copy && copyIn(path, home.copy)
