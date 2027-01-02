@@ -104,6 +104,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  listReads.failures = 0
   listWrites.fail = false
   await clearToken()
   setMainHttpClient(null)
@@ -598,9 +599,7 @@ it('keeps a copy of a damaged workspace list and preserves readable rows on the 
   await connectLogin('org-2', 'Beta')
   expect(copies()).toEqual([])
 
-  const parsed = JSON.parse(readFileSync(list, 'utf-8')) as {
-    workspaces: Record<string, unknown>[]
-  }
+  const parsed: { workspaces: Record<string, unknown>[] } = JSON.parse(readFileSync(list, 'utf-8'))
   const broken = parsed.workspaces.find((workspace) => workspace.id === WORKSPACE)
   expect(broken).toBeDefined()
   delete broken!.displayName
@@ -622,4 +621,60 @@ it('keeps a copy of a damaged workspace list and preserves readable rows on the 
   rmSync(list)
   await connectLogin('org-6', 'Zeta')
   expect(copies()).toHaveLength(1)
+})
+
+it('still saves login and workspace list together when one list read fails on a warm cache', async () => {
+  await getWorkspaceFile()
+  listReads.failures = 1
+  await keepConnectedLinearLogin(
+    { ...EXPIRED, accessToken: 'second-token' },
+    {
+      identity: { userId: 'u2', name: 'Grace', handle: 'grace' },
+      workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+    }
+  )
+  resetCredentialCaches()
+  resetWorkspaceFileCacheToEmpty()
+  expect(await readWorkspaceLogin(WORKSPACE)).toMatchObject({ accessToken: 'second-token' })
+  expect(await readLinearSignIn(WORKSPACE)).toEqual({
+    id: WORKSPACE,
+    name: 'Grace',
+    stopped: false
+  })
+})
+
+it('keeps only one copy across failed retries on the same damaged workspace list', async () => {
+  const list = getWorkspaceFilePath()
+  const dir = dirname(list)
+  const copies = () =>
+    readdirSync(dir).filter((name) => name.startsWith('linear-workspaces.json.corrupt-'))
+  const connectLogin = (id: string, name: string) =>
+    keepConnectedLinearLogin(
+      { ...EXPIRED, accessToken: `token-${id}` },
+      {
+        identity: { userId: `u-${id}`, name: 'Ada', handle: 'ada' },
+        workspace: { id, name, urlKey: id }
+      }
+    )
+
+  const damaged = Buffer.from('{"workspaces": [broken')
+  writeFileSync(list, damaged)
+  resetWorkspaceFileCacheToEmpty()
+
+  let tick = 1_700_000_000_000
+  const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => ++tick)
+  const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    listWrites.fail = true
+    await expect(connectLogin('org-2', 'Beta')).rejects.toThrow('disk full')
+    await expect(connectLogin('org-2', 'Beta')).rejects.toThrow('disk full')
+    listWrites.fail = false
+    await connectLogin('org-2', 'Beta')
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  } finally {
+    nowSpy.mockRestore()
+    warnSpy.mockRestore()
+  }
+
+  expect(copies().map((name) => readFileSync(join(dir, name)))).toEqual([damaged])
 })
