@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useId } from 'react'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -9,12 +9,12 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { appStoreActions } from '@/store/actions'
 import { getDefaultBrowserProfileForHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { WebsiteDraft, WebsiteForm } from './use-website-form'
 import { IconChoices } from './WebsiteDialogParts'
+import { resolveWebsiteProfileOptions } from './website-profile-options'
 
 /** Icon, logins and links: everything that has a good default. */
 export function WebsiteOptions({
@@ -28,17 +28,16 @@ export function WebsiteOptions({
   const { choose, iconUpload } = form
   const ids = { profile: useId(), links: useId() }
   const profiles = useAppStoreEntry('browserSessionProfilesByHostId', LOCAL_EXECUTION_HOST_ID)
-  useEffect(() => {
-    if (!profiles?.length) {
-      void appStoreActions.fetchBrowserSessionProfiles(LOCAL_EXECUTION_HOST_ID)
-    }
-  }, [profiles?.length])
+  const { selectableProfiles, loadingProfileId, removedProfileId, visible } =
+    resolveWebsiteProfileOptions({
+      profiles,
+      draftProfileId: draft.profileId,
+      savedProfileId: form.saved?.profileId
+    })
   const tabsUseDefault = useAppStoreFields(
     ['settings'],
     (state) => getDefaultBrowserProfileForHost(state, LOCAL_EXECUTION_HOST_ID) === null
   )
-  const ownProfiles =
-    profiles?.filter((profile) => !profile.owner && profile.id !== 'default') ?? []
   return (
     <div className="flex flex-col gap-3.5 pt-2.5">
       <IconChoices
@@ -49,13 +48,14 @@ export function WebsiteOptions({
           choose(choice)
         }}
       />
-      {ownProfiles.length > 0 || draft.profileId ? (
+      {visible ? (
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={ids.profile} variant="dialog-field">
             {t('websites.signedInAs', 'Use logins from')}
           </Label>
           <Select
             value={draft.profileId ?? 'default'}
+            disabled={Boolean(loadingProfileId)}
             onValueChange={(value) => choose({ profileId: value === 'default' ? null : value })}
           >
             <SelectTrigger id={ids.profile} size="sm" className="w-full">
@@ -67,13 +67,31 @@ export function WebsiteOptions({
                   ? t('websites.defaultLogins', 'Your browser tabs')
                   : translateBrowserSessionProfileLabel('Default', 'default', t)}
               </SelectItem>
-              {ownProfiles.map((profile) => (
+              {loadingProfileId ? (
+                <SelectItem value={loadingProfileId} disabled>
+                  {t('common.loading', 'Loading…')}
+                </SelectItem>
+              ) : null}
+              {removedProfileId ? (
+                <SelectItem value={removedProfileId} disabled>
+                  {t('components.RepositoryBrowserProfileSection.deletedOption', 'Deleted profile')}
+                </SelectItem>
+              ) : null}
+              {selectableProfiles.map((profile) => (
                 <SelectItem key={profile.id} value={profile.id}>
                   {translateBrowserSessionProfileLabel(profile.label, profile.id, t)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {removedProfileId ? (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'websites.removedProfileHint',
+                'This website’s browser profile was removed. Choose another profile and save to reopen it.'
+              )}
+            </p>
+          ) : null}
         </div>
       ) : null}
       <div className="flex flex-col gap-1.5">

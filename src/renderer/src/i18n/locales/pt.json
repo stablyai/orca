@@ -1731,7 +1731,9 @@
       "title": "Página do navegador parou",
       "failed": "A página do navegador parou inesperadamente. Tente novamente para restaurá-la.",
       "keyringUnavailable": "Desbloqueie seu chaveiro e reinicie o Orca com --password-store=gnome-libsecret para o GNOME Keyring ou --password-store=kwallet6 para o KWallet.",
-      "keychainUnavailable": "Configure e desbloqueie o chaveiro do sistema e reinicie o Orca a partir de uma sessão de desktop conectada."
+      "keychainUnavailable": "Configure e desbloqueie o chaveiro do sistema e reinicie o Orca a partir de uma sessão de desktop conectada.",
+      "pinnedWebsiteProfileRemoved": "O perfil de navegador deste site foi removido. Abra Editar site… para escolher outro perfil.",
+      "profileRemoved": "O perfil de navegador desta página foi removido. Escolha outro perfil no menu da barra de ferramentas do navegador."
     },
     "claimedDownload": {
       "saved": "Salvo em {{place}}"
@@ -2456,6 +2458,11 @@
     },
     "popup": {
       "unknownOrigin": "desconhecida"
+    },
+    "profileDelete": {
+      "pinnedWebsitesTitle": "Remover o perfil \"{{profile}}\"?",
+      "pinnedWebsitesDescriptionOne": "O site fixado {{websites}} usa este perfil. Após removê-lo, abra Editar site… para escolher outro perfil.",
+      "pinnedWebsitesDescriptionMany": "Os sites fixados ({{websites}}) usam este perfil. Após removê-lo, abra Editar site… em cada um para escolher outro perfil."
     }
   },
   "settings": {
@@ -39190,6 +39197,7 @@
     "unpinned": "{{name}} desafixado",
     "undo": "Desfazer",
     "openedInTab": "{{host}} aberto em uma aba do navegador",
-    "rename": "Renomear"
+    "rename": "Renomear",
+    "removedProfileHint": "O perfil de navegador deste site foi removido. Escolha outro perfil e salve para reabri-lo."
   }
 }
