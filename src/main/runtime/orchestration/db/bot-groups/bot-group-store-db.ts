@@ -24,7 +24,6 @@ import { BotGroupReplyStore, ensureBotGroupReplyTables } from './bot-group-poste
 export type { PendingGroupTurn } from './bot-group-messages-db'
 export type {
   BotGroupRemoteHandOffIntent,
-  PendingBotGroupRemoteHandOff,
   UnreadBotGroupRoomMailRow
 } from './bot-group-peer-mail-db'
 export type BotGroupLatestOrder =

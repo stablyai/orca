@@ -19,8 +19,6 @@ export type BotGroupRemoteHandOffIntent = {
   requestId: string
 }
 
-export type PendingBotGroupRemoteHandOff = BotGroupRemoteHandOffIntent & { id: number }
-
 export function hasBotGroupTable(db: Database.Database): boolean {
   return !!db
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_groups'")
@@ -114,7 +112,7 @@ export class BotGroupMailStore {
     )
   }
 
-  listBotGroupRemoteHandOffs(afterId: number): PendingBotGroupRemoteHandOff[] {
+  listBotGroupRemoteHandOffs(afterId: number): (BotGroupRemoteHandOffIntent & { id: number })[] {
     return this.db
       .prepare(
         `SELECT rowid AS id, mail_id, group_id, message_id, request_id
