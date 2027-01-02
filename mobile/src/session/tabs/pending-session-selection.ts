@@ -67,7 +67,7 @@ export function launchedSelection(
 export function withLaunchReply(
   selection: PendingSessionSelection | null,
   lock: string,
-  reply: { handle: string } | { sessionId: string }
+  reply: { handle: string } | { sessionId: string } | { markdownPath: string }
 ): PendingSessionSelection | null {
   if (selection?.kind !== 'launched' || selection.lock !== lock) {
     return selection
