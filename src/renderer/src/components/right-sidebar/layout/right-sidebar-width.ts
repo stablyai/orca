@@ -1,4 +1,4 @@
-import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
+import type { ActiveRightSidebarTab, ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
 import { selectLeftColumnWidth } from '@/components/app-rail/app-rail-layout'
 
 export const RIGHT_SIDEBAR_MIN_WIDTH = 220
@@ -45,4 +45,15 @@ export function selectRightSidebarOccupiedWidth(
   state: Parameters<typeof selectLeftColumnWidth>[0] & { activityBarPosition: ActivityBarPosition }
 ): number {
   return selectRightSidebarActivityBarWidth(state) + selectLeftColumnWidth(state)
+}
+
+/** The width saved for one panel; a panel never sized yet falls back to the shared width. */
+export function selectRightSidebarPanelWidth(
+  state: {
+    rightSidebarWidth: number
+    rightSidebarWidthByPanel?: Readonly<Record<string, number>>
+  },
+  panel: ActiveRightSidebarTab
+): number {
+  return state.rightSidebarWidthByPanel?.[panel] ?? state.rightSidebarWidth
 }

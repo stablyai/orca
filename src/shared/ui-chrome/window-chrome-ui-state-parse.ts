@@ -1,3 +1,4 @@
+import { isSafePersistedRecordKey } from '../agent-session/view/pane-key-timestamp-record'
 import { clampUIZoomLevel } from '../app-lifecycle/windows/ui-zoom-level'
 import { normalizeBotChatFolds } from '../bots/chat-tree/bot-chat-tree'
 import { normalizeBotSidebarView } from '../bots/sidebar/bot-sidebar-view'
@@ -94,6 +95,21 @@ function parseCollapsedGroups(value: unknown): string[] | undefined {
   return groups
 }
 
+/** Per-panel right sidebar widths; values clamp like the shared width and malformed entries are dropped. */
+export function parseRightSidebarWidthByPanel(value: unknown): Record<string, number> | undefined {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  const widths: Record<string, number> = {}
+  for (const [panel, raw] of Object.entries(value)) {
+    const width = clampSidebarWidth(raw, MAX_RIGHT_SIDEBAR_WIDTH)
+    if (width !== undefined && panel.length > 0 && isSafePersistedRecordKey(panel)) {
+      widths[panel] = width
+    }
+  }
+  return Object.keys(widths).length > 0 ? widths : undefined
+}
+
 /** Parse and sanitize a persisted or IPC-supplied per-window UI chrome record; returns undefined when empty or invalid. */
 export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | undefined {
   if (!isPlainRecord(raw)) {
@@ -106,6 +122,10 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   const rightSidebarWidth = clampSidebarWidth(raw.rightSidebarWidth, MAX_RIGHT_SIDEBAR_WIDTH)
   if (rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = rightSidebarWidth
+  }
+  const rightSidebarWidthByPanel = parseRightSidebarWidthByPanel(raw.rightSidebarWidthByPanel)
+  if (rightSidebarWidthByPanel !== undefined) {
+    out.rightSidebarWidthByPanel = rightSidebarWidthByPanel
   }
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {

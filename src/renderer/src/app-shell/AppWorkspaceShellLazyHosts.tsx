@@ -9,6 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -31,7 +32,8 @@ import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
   RIGHT_SIDEBAR_MIN_WIDTH,
-  selectRightSidebarActivityBarWidth
+  selectRightSidebarActivityBarWidth,
+  selectRightSidebarPanelWidth
 } from '@/components/right-sidebar/layout/right-sidebar-width'
 import { RightSidebarPanelCard } from '@/components/right-sidebar/layout/right-sidebar-panel-card'
 import {
@@ -122,12 +124,13 @@ function RightSidebarLoadingFallback({
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab, awaitsWorkspace } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const panel = pendingBot ? 'bot-chats' : awaitsWorkspace ? null : effectiveTab
+  const widthPanel = panel ?? effectiveTab
+  const savedWidth = useAppStore((s) => selectRightSidebarPanelWidth(s, widthPanel))
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
@@ -154,7 +157,7 @@ function RightSidebarLoadingFallback({
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarWidth,
-    setWidth: setRightSidebarWidth,
+    setWidth: (width) => setRightSidebarWidth(width, widthPanel),
     onDraftWidthChange: announceDraftWidth,
     onResizeEnd: () => onResizingChange?.(false)
   })

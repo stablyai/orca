@@ -8,7 +8,8 @@ import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-re
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
   clampRightSidebarPanelWidth,
-  selectRightSidebarOccupiedWidth
+  selectRightSidebarOccupiedWidth,
+  selectRightSidebarPanelWidth
 } from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
 
@@ -42,7 +43,7 @@ function measurePluginShotReplay(): {
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
   return clampRightSidebarPanelWidth(
-    state.rightSidebarWidth,
+    selectRightSidebarPanelWidth(state, state.rightSidebarEffectiveTab ?? state.rightSidebarTab),
     window.innerWidth,
     selectRightSidebarOccupiedWidth(state)
   )

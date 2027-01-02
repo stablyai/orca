@@ -11,6 +11,7 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
+  rightSidebarWidthByPanel?: PersistedUIState['rightSidebarWidthByPanel']
   activityBarOrder: string[]
   activityBarBotOrder: string[]
   activityBarHidden: string[]
@@ -48,6 +49,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarTab: true,
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
+  rightSidebarWidthByPanel: true,
   activityBarPosition: true,
   activityBarOrder: true,
   activityBarBotOrder: true,
@@ -168,6 +170,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     return a === b || (Array.isArray(a) && Array.isArray(b) && stringArrayEqual(a, b))
   }
   if (
+    field === 'rightSidebarWidthByPanel' ||
     field === 'explorerDisplayRootByWorktree' ||
     field === 'showDotfilesByWorktree' ||
     field === 'notificationsMutedByWorktree' ||

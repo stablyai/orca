@@ -97,6 +97,7 @@ const UI_STATE_GLOBAL_FIELDS = [
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
+  'rightSidebarWidthByPanel',
   'activityBarPosition',
   'activityBarOrder',
   'activityBarBotOrder',
