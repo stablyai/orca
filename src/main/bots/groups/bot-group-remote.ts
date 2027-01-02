@@ -270,9 +270,12 @@ export async function deliverRemoteAsks(
                   ask.chatSessionId,
                   questions?.get(ask.requestId)?.files ?? []
                 )
-                // Stopped while its computer was reached or its files were copied.
-                if (storedAsk(groups, message.id, ask.requestId)?.stopped) {
-                  await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                // Stopped or deleted while its computer was reached or its files were copied.
+                const currentAsk = storedAsk(groups, message.id, ask.requestId)
+                if (!currentAsk || currentAsk.stopped) {
+                  if (currentAsk) {
+                    await settleAsk(groups, message, ask.requestId, { state: 'failed' })
+                  }
                   continue
                 }
                 await deliverPeerMail(groups.runtime, server, conversation, {

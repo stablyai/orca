@@ -33683,7 +33683,15 @@
       "continuedInNextMessage": "Continued with your next message",
       "renameThreadNeedsHostUpdate": "Update Orca on {{host}} to rename threads.",
       "claimWindowFailed": "Could not add this group to this window.",
-      "needsTwoBots": "A group needs at least two bots."
+      "needsTwoBots": "A group needs at least two bots.",
+      "deleteThreadNeedsHostUpdate": "Update Orca on {{host}} to delete threads.",
+      "deleteThreadAria": "Delete {{name}}",
+      "deleteThreadTitle": "Delete {{name}}?",
+      "deleteThreadDescription": "This permanently removes this thread’s messages and closes its bot chats. The group and its other threads stay intact.",
+      "deletingThread": "Deleting…",
+      "deleteThreadConfirm": "Delete thread",
+      "deleteThreadMenu": "Delete thread…",
+      "deleteThreadOpenMainFailed": "Thread deleted, but Orca couldn’t open {{name}}."
     },
     "google": {
       "cleanupUnconfirmed": "Bot deleted. Some Google setup details may still be saved on the host.",
@@ -35760,6 +35768,11 @@
       "groupChanged": "The group changed. Reopen this dialog and try again.",
       "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupEmptyBeforeThread": "Every bot has left this group. Add a bot before starting a thread.",
+      "groupMainRoomCannotDelete": "The main group chat can't be deleted.",
+      "groupThreadGone": "This thread is no longer in the group.",
+      "groupThreadWorkerOwed": "An orchestration still waits on a chat in this thread.",
+      "groupThreadCloseFailed": "One of this thread's bot chats couldn't be stopped, so the thread wasn't deleted. Try again.",
+      "groupThreadHandoverFailed": "One of this thread's bot chats couldn't hand over its work to Home Chat, so the thread wasn't deleted. Try again.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",

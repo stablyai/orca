@@ -21,6 +21,10 @@ export function groupMailHeld(
   sessionId: string,
   mailbox?: string
 ): boolean {
+  if (loadedBotGroups(runtime)?.deletingSessionIds.has(sessionId)) {
+    holdGroupMailForRecheck(runtime, sessionId, mailbox)
+    return true
+  }
   try {
     if (botGroupSessionMembershipCurrent(runtime, sessionId)) {
       return pausedBotOfChat(runtime, sessionId) !== null

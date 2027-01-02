@@ -1,9 +1,15 @@
+import { toast } from 'sonner'
 import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { translate } from '@/i18n/i18n'
 import { paletteChatId } from '@/lib/workspace/search/palette/palette-chat-id'
 import { botGroupRoomLabel } from './bot-group-room-label'
 import { bringHomeUpWithReturn } from './bot-group-home-return'
-import { homeUnavailable, roomNotOpened } from './bot-group-room-open-error'
+import {
+  BotGroupRoomUnavailableError,
+  homeUnavailable,
+  roomNotOpened
+} from './bot-group-room-open-error'
 import { lastShownThread, roomTab } from './bot-group-room-tab'
 import { watchTabPicks, type TabPicks } from './bot-group-tab-picks'
 import { refreshBotHostGroups } from './bot-group-list'
@@ -335,4 +341,74 @@ export async function deleteBotGroup(group: BotGroup): Promise<void> {
     }
   }
   await refreshBotHostGroups(group.hostId)
+}
+
+/** Deletes one thread on its host, closes any open tab for it, and lands on the main room if none remain. */
+export async function deleteBotGroupThread(group: BotGroup, threadId: string): Promise<BotGroup> {
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const before = useAppStore.getState()
+  const wasActiveRoom = selectActiveBotGroupRoomId(before) === threadId
+  const intent = wasActiveRoom ? watchChatOpenIntent() : null
+  const picks = wasActiveRoom ? watchTabPicks() : null
+  try {
+    const { group: updated } = await callBotGroupRpc(group, 'bots.groups.deleteThread', {
+      groupId: group.id,
+      threadId
+    })
+    await refreshBotHostGroups(group.hostId).catch(console.error)
+    const afterRefresh = useAppStore.getState()
+    const remainingOtherTabs = (afterRefresh.unifiedTabsByWorktree[workspace] ?? []).filter(
+      (tab) => !(tab.contentType === 'room' && tab.entityId === threadId)
+    )
+    const stillHere = (): boolean => {
+      if (!intent || intent.moved()) {
+        return false
+      }
+      const current = useAppStore.getState()
+      return current.activeView === 'terminal' && current.activeWorktreeId === workspace
+    }
+    if (
+      wasActiveRoom &&
+      remainingOtherTabs.length === 0 &&
+      !picks?.pickedOtherThan(null) &&
+      stillHere()
+    ) {
+      const label = botGroupRoomLabel(updated, undefined)
+      try {
+        await openRoom(updated, updated.id, label, {
+          current: stillHere,
+          picked: true,
+          picks: picks ?? undefined
+        })
+      } catch (error) {
+        if (stillHere()) {
+          const unavailable = error instanceof BotGroupRoomUnavailableError ? error : null
+          if (!unavailable?.userNotified) {
+            const title = translate(
+              'bots.groups.deleteThreadOpenMainFailed',
+              'Thread deleted, but Orca couldn’t open {{name}}.',
+              { name: updated.name }
+            )
+            const generic = translate('bots.errors.generic', 'Something went wrong. Try again.')
+            if (unavailable && unavailable.message !== generic) {
+              toast.error(title, { description: unavailable.message })
+            } else {
+              toast.error(title)
+            }
+          }
+        }
+      }
+    }
+    const state = useAppStore.getState()
+    const openThreadTabs = (state.unifiedTabsByWorktree[workspace] ?? []).filter(
+      (tab) => tab.contentType === 'room' && tab.entityId === threadId
+    )
+    for (const tab of openThreadTabs) {
+      state.closeUnifiedTab(tab.id, { pinConfirmed: true })
+    }
+    return updated
+  } finally {
+    picks?.stop()
+    intent?.stop()
+  }
 }

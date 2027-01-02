@@ -215,6 +215,7 @@ export type BotRpcResults = {
     | { routed: 'offer' | 'on' | 'server'; message: string }
   'bots.groups.create': { group: BotGroup }
   'bots.groups.delete': { deleted: boolean }
+  'bots.groups.deleteThread': { group: BotGroup }
   'bots.groups.list': { groups: BotGroup[] }
   'bots.groups.newThread': { group: BotGroup; threadId: string }
   'bots.groups.read': BotGroupTranscript

@@ -13,8 +13,19 @@ import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-b
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isGroupStorageBusy, retryBotGroupWrite } from './bot-group-write-retry'
 
+export class ThreadDeletionInProgressError extends Error {
+  constructor(readonly settled: Promise<void>) {
+    super('Thread deletion is in progress.')
+    this.name = 'ThreadDeletionInProgressError'
+  }
+}
+
 export function isGroupTurnReadFailure(error: unknown): boolean {
-  return error instanceof UnreadableBotGroupError || isGroupStorageBusy(error)
+  return (
+    error instanceof UnreadableBotGroupError ||
+    error instanceof ThreadDeletionInProgressError ||
+    isGroupStorageBusy(error)
+  )
 }
 
 export function groupOperationTurn(
@@ -34,13 +45,15 @@ export function isGroupTurnStopped(
   message: BotGroupMessage,
   turn: BotGroupTurn
 ): boolean {
-  return !groups.store
-    .room(message.groupId, message.threadId)
-    .members.some(
-      (member) =>
-        member.sessionId === turn.sessionId &&
-        (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
-    )
+  const group = groups.store.get(message.groupId)
+  const members = message.threadId
+    ? group.threads?.find((thread) => thread.id === message.threadId)?.members
+    : group.members
+  return !(members ?? []).some(
+    (member) =>
+      member.sessionId === turn.sessionId &&
+      (member.stoppedThroughSequence ?? 0) < (message.rootSequence ?? message.sequence)
+  )
 }
 
 /** The room message of a member's queued card when the room no longer runs that turn. */
@@ -131,6 +144,12 @@ export function assertTurnActive(
   run?: BotRunFields
 ): void {
   assertBotRunWanted(run)
+  const deleting = message.threadId
+    ? groups.threadDeletionInFlight?.(message.groupId, message.threadId)
+    : undefined
+  if (deleting) {
+    throw new ThreadDeletionInProgressError(deleting)
+  }
   if (isGroupTurnStopped(groups, message, turn)) {
     throw new BotFailureError('groupTurnInactive')
   }

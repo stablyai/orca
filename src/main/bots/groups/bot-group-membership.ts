@@ -6,6 +6,7 @@ import {
   botGroupRoomMembers,
   type BotGroup,
   type BotGroupCreate,
+  type BotGroupDeleteThread,
   type BotGroupMember,
   type BotGroupUpdate
 } from '../../../shared/bots/groups/bot-group'
@@ -20,10 +21,13 @@ import {
   type NewBotGroupSeatPermissions
 } from '../workspaces/bot-home-permission-sync'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { heldGroupMail } from './bot-group-runtime-registry'
 import * as remote from './bot-group-remote'
-import { closeSessions, startMembers } from './bot-group-member-sessions'
+import { closeSessions, closeThreadSessions, startMembers } from './bot-group-member-sessions'
 import { publishMembershipRevocation } from './bot-group-membership-revocation'
+import { closeGroupRoomTabs } from './bot-group-room-tabs'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
@@ -212,6 +216,104 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     groups.changed()
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await removeBotGroupHome(groups.runtime, group)
+  })
+}
+
+function assertNoOpenDispatchInThread(
+  groups: BotGroupRuntime,
+  sessionIds: readonly string[]
+): void {
+  const host = getStructuredAgentSessionHost()
+  for (const sessionId of sessionIds) {
+    const record = host?.deps.store.getRecord(sessionId)
+    if (record && host?.deps.hasOpenDispatch?.(record) === true) {
+      throw new BotFailureError('groupThreadWorkerOwed')
+    }
+  }
+  if (groups.store.hasActiveDispatch(sessionIds)) {
+    throw new BotFailureError('groupThreadWorkerOwed')
+  }
+}
+
+/** Permanently deletes one thread of a group, leaving the group, main room, and other threads intact. */
+export function deleteBotGroupThread(
+  groups: BotGroupRuntime,
+  input: z.infer<typeof BotGroupDeleteThread>
+): Promise<BotGroup> {
+  return runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+    const previous = groups.store.get(input.groupId)
+    if (input.threadId === previous.id) {
+      throw new BotFailureError('groupMainRoomCannotDelete')
+    }
+    const thread = previous.threads?.find((entry) => entry.id === input.threadId)
+    if (!thread) {
+      throw new BotFailureError('groupThreadGone')
+    }
+    const sessionIds = [
+      ...new Set([
+        ...thread.members.map((member) => member.sessionId),
+        ...(thread.formerSessionIds ?? [])
+      ])
+    ]
+    await groups.runtime.parts.chatHost?.ensureStructuredAgentSessionHost().catch(() => undefined)
+    assertNoOpenDispatchInThread(groups, sessionIds)
+    const endDeletion = groups.beginThreadDeletion(previous.id, input.threadId, sessionIds)
+    try {
+      // Prove every member and former chat stopped before removing the thread, keeping failures retryable.
+      await closeThreadSessions(groups, thread)
+      assertNoOpenDispatchInThread(groups, sessionIds)
+      const remainingThreads = (previous.threads ?? []).filter(
+        (entry) => entry.id !== input.threadId
+      )
+      const { threads: _threads, ...withoutThreads } = previous
+      const next: BotGroup =
+        remainingThreads.length > 0
+          ? { ...withoutThreads, threads: remainingThreads }
+          : withoutThreads
+      const { deletedOperationIds, deletedRemoteAskIds } = groups.store.deleteThread(
+        next,
+        input.threadId
+      )
+      for (const operationId of deletedOperationIds) {
+        groups.mailTurnChecks.delete(operationId)
+      }
+      const held = groups.db ? heldGroupMail.get(groups.db) : undefined
+      if (held) {
+        for (const sessionId of sessionIds) {
+          held.delete(sessionId)
+        }
+      }
+      // Post-commit cleanup is best-effort so transient failures cannot reject a committed delete or skip later steps.
+      if (deletedRemoteAskIds.length > 0 && groups.db) {
+        try {
+          groups.db.botGroups.retireDeletedBotGroupThreadMail(
+            groups.db,
+            previous.id,
+            deletedRemoteAskIds
+          )
+        } catch (error) {
+          console.warn('[bot-groups] retiring deleted thread mail failed', error)
+        }
+      }
+      try {
+        publishMembershipRevocation(sessionIds.map((sessionId) => ({ botId: '', sessionId })))
+      } catch (error) {
+        console.warn('[bot-groups] publishing deleted thread membership revocation failed', error)
+      }
+      try {
+        groups.changed(previous.id)
+      } catch (error) {
+        console.warn('[bot-groups] notifying deleted thread change failed', error)
+      }
+      try {
+        await closeGroupRoomTabs(groups, previous, input.threadId)
+      } catch (error) {
+        console.warn('[bot-groups] closing deleted thread tabs failed', error)
+      }
+      return next
+    } finally {
+      endDeletion()
+    }
   })
 }
 

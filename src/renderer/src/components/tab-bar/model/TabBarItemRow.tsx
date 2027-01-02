@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, Suspense, useRef, useState } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -48,6 +49,12 @@ import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-acti
 import { useTranslate } from '@/i18n/use-translate'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+
+const LazyBotGroupThreadDeleteDialog = lazy(() =>
+  import('@/components/bots/groups/BotGroupThreadDeleteDialog').then((module) => ({
+    default: module.BotGroupThreadDeleteDialog
+  }))
+)
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -102,6 +109,8 @@ function TabBarItemRow({
   gitStatus
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
+  const [deletingThreadId, setDeletingThreadId] = useState<string | null>(null)
+  const threadTabRef = useRef<HTMLDivElement | null>(null)
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
@@ -331,35 +340,52 @@ function TabBarItemRow({
     )
   }
   if (effectiveItem.type === 'room') {
+    const deleteThreadId = room.group && room.threadId ? room.threadId : null
     return (
-      <SortableTab
-        {...sortableTabProps}
-        tab={{
-          id: effectiveItem.id,
-          worktreeId,
-          title: effectiveItem.data.label,
-          customTitle: effectiveItem.data.customLabel,
-          color: effectiveItem.data.color
-        }}
-        agent={null}
-        isExpanded={false}
-        onActivate={actions.activateAgentSession}
-        onToggleExpand={() => {}}
-        canSplitTerminal={false}
-        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
-        onSetCustomTitle={(_tabId, name) => {
-          renameBotGroupRoom(
-            effectiveItem.data.entityId,
-            name,
-            effectiveItem.data.customLabel ?? effectiveItem.data.label
-          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
-        }}
-        identityIcon={<BotGroupTabIcon members={room.members} />}
-        identityDetail={
-          room.members.length > 0 ? room.members.map((member) => member.name).join(', ') : undefined
-        }
-        unread={roomUnread}
-      />
+      <>
+        <SortableTab
+          {...sortableTabProps}
+          tab={{
+            id: effectiveItem.id,
+            worktreeId,
+            title: effectiveItem.data.label,
+            customTitle: effectiveItem.data.customLabel,
+            color: effectiveItem.data.color
+          }}
+          agent={null}
+          isExpanded={false}
+          onActivate={actions.activateAgentSession}
+          onToggleExpand={() => {}}
+          canSplitTerminal={false}
+          onDeleteThread={deleteThreadId ? () => setDeletingThreadId(deleteThreadId) : undefined}
+          tabRef={deleteThreadId ? threadTabRef : undefined}
+          // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
+          onSetCustomTitle={(_tabId, name) => {
+            renameBotGroupRoom(
+              effectiveItem.data.entityId,
+              name,
+              effectiveItem.data.customLabel ?? effectiveItem.data.label
+            ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
+          }}
+          identityIcon={<BotGroupTabIcon members={room.members} />}
+          identityDetail={
+            room.members.length > 0
+              ? room.members.map((member) => member.name).join(', ')
+              : undefined
+          }
+          unread={roomUnread}
+        />
+        {deletingThreadId && room.group ? (
+          <Suspense fallback={null}>
+            <LazyBotGroupThreadDeleteDialog
+              group={room.group}
+              threadId={deletingThreadId}
+              returnFocusRef={threadTabRef}
+              onClose={() => setDeletingThreadId(null)}
+            />
+          </Suspense>
+        ) : null}
+      </>
     )
   }
   const closeScope = {

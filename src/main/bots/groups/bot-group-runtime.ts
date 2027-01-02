@@ -6,6 +6,7 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupDeleteThread,
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
@@ -34,6 +35,7 @@ import {
   createBotGroup,
   createBotGroupThread,
   deleteBotGroup,
+  deleteBotGroupThread,
   removeBotFromGroups,
   updateBotGroup
 } from './bot-group-membership'
@@ -172,6 +174,43 @@ export class BotGroupRuntime {
   readonly pendingHomes = new Set<string>()
   /** Operations whose native admission is in flight. */
   readonly deliveries = new Set<string>()
+  /** Threads currently closing sessions before committing deletion; turns wait until settled. */
+  private readonly deletingThreads = new Map<string, Promise<void>>()
+  /** Session ids of threads currently closing before deletion; holds incoming mail until settled. */
+  readonly deletingSessionIds = new Set<string>()
+
+  threadDeletionInFlight(groupId: string, threadId: string): Promise<void> | undefined {
+    return this.deletingThreads.get(`${groupId}\0${threadId}`)
+  }
+
+  isDeletingThread(groupId: string, threadId: string): boolean {
+    return this.deletingThreads.has(`${groupId}\0${threadId}`)
+  }
+
+  beginThreadDeletion(
+    groupId: string,
+    threadId: string,
+    sessionIds: readonly string[]
+  ): () => void {
+    const key = `${groupId}\0${threadId}`
+    let settle!: () => void
+    const settled = new Promise<void>((resolve) => {
+      settle = resolve
+    })
+    this.deletingThreads.set(key, settled)
+    for (const sessionId of sessionIds) {
+      this.deletingSessionIds.add(sessionId)
+    }
+    return () => {
+      if (this.deletingThreads.get(key) === settled) {
+        this.deletingThreads.delete(key)
+      }
+      for (const sessionId of sessionIds) {
+        this.deletingSessionIds.delete(sessionId)
+      }
+      settle()
+    }
+  }
   /** Mail turns being checked for a dead attempt, last found open, or whose chat answers for them now. */
   readonly mailTurnChecks = new Map<
     string,
@@ -274,6 +313,7 @@ export class BotGroupRuntime {
   }
   renameThread = (input: z.infer<typeof BotGroupRenameThread>) =>
     renameBotGroupThread(this, input).then(this.named)
+  deleteThread = (input: z.infer<typeof BotGroupDeleteThread>) => deleteBotGroupThread(this, input)
   read = (params: z.infer<typeof BotGroupRead>): BotGroupTranscript => {
     const { groupId, threadId, includeReplies, replyRange } = params
     if (includeReplies && replyRange) {

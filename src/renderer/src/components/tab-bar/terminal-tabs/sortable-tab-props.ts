@@ -33,6 +33,10 @@ export type SortableTabProps = {
   onCloseToRight: (tabId: string) => void
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
+  /** Deletes a non-main bot group thread permanently; absent for all other tabs. */
+  onDeleteThread?: () => void
+  /** Focusable tab root element, used to restore focus when a tab menu dialog closes. */
+  tabRef?: React.Ref<HTMLDivElement>
   onSetCustomTitle: (tabId: string, title: string | null) => void
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void

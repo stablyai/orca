@@ -1,6 +1,16 @@
 import { BotChatTabShareMenu } from '@/components/bots/chat-tree/BotChatShareMenu'
 import { PaneExpandMenuItem, type PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
-import { CopyX, Pencil, Pin, PinOff, RefreshCw, SquareTerminal, Timer, X } from 'lucide-react'
+import {
+  CopyX,
+  Pencil,
+  Pin,
+  PinOff,
+  RefreshCw,
+  SquareTerminal,
+  Timer,
+  Trash2,
+  X
+} from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -45,6 +55,7 @@ type SortableTabContextMenuProps = {
   onCloseToRight: (tabId: string) => void
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
+  onDeleteThread?: () => void
   onRenameOpen: () => void
   renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
@@ -74,6 +85,7 @@ export function SortableTabContextMenu({
   onClose,
   onCloseOthers,
   onCloseSplitPane,
+  onDeleteThread,
   onRenameOpen,
   renameBlockedReason,
   onSetTabColor,
@@ -211,6 +223,15 @@ export function SortableTabContextMenu({
               )
             : t('components.tab.bar.SortableTabContextMenu.regenerateTitle', 'Regenerate Title')}
         </ContextMenuItem>
+      ) : null}
+      {onDeleteThread ? (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={onDeleteThread}>
+            <Trash2 className="size-3.5" />
+            {t('bots.groups.deleteThreadMenu', 'Delete thread…')}
+          </ContextMenuItem>
+        </>
       ) : null}
       <TabColorPickerRow
         selectedColor={tab.color}

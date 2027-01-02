@@ -3,8 +3,13 @@
 // member's chat closes.
 import type { Bot } from '#shared/bot-types'
 import type { BotGroupMember } from '#shared/bots/groups/bot-group'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import {
+  closeStructuredAgentSessionChild,
+  type StructuredAgentSessionCloseOutcome
+} from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   botChatMailReach,
@@ -107,14 +112,41 @@ export async function botItemChatOpenTarget(
   return reach.kind === 'closed' ? home : chatId
 }
 
-/** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
- *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
-export async function closeMemberChat(
+export type CloseMemberChatOutcome = StructuredAgentSessionCloseOutcome & {
+  handoverFailed?: boolean
+}
+
+/** Hands a closed room member chat's active Runs and automations back to its bot's Home Chat. */
+export async function handOverMemberChat(
   runtime: OrcaRuntimeService,
-  member: BotGroupMember
+  member: BotGroupMember,
+  options?: { chatTitle?: string | null; strict?: boolean }
 ): Promise<void> {
+  if (isBotHandoverSuppressed(member.botId)) {
+    return
+  }
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
+  if (!bot) {
+    return
+  }
+  await handOverBotChatToHome(runtime, bot, {
+    sessionIds: [member.sessionId],
+    chatId: member.sessionId,
+    chatTitle: options?.chatTitle ?? null,
+    reason: 'closed',
+    ...(options?.strict ? { strict: true } : {})
+  })
+}
+
+/** Closes a room member's chat and returns its close outcome. When `awaitStartEndMs` is given,
+ *  waits up to that budget for a cancelled start to prove exit before deciding `stopped`. */
+export async function closeMemberChatWithOutcome(
+  runtime: OrcaRuntimeService,
+  member: BotGroupMember,
+  options?: { awaitStartEndMs?: number; strictHandover?: boolean }
+): Promise<CloseMemberChatOutcome> {
   // A closed host would skip the close, leaving the chat taking mail and its Runs where they are.
-  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost?.ensureStructuredAgentSessionHost().catch(() => undefined)
   const suppressed = isBotHandoverSuppressed(member.botId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(member.sessionId)?.conversationName ?? null
@@ -123,24 +155,41 @@ export async function closeMemberChat(
     runtime,
     skipBotHandover: true
   })
-  if (suppressed || isBotHandoverSuppressed(member.botId)) {
-    return
-  }
-  const finish = async () => {
-    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === member.botId)
-    if (!bot) {
-      return
+  const finish = async (strict = false): Promise<{ handoverFailed?: boolean; reason?: string }> => {
+    if (suppressed || isBotHandoverSuppressed(member.botId)) {
+      return {}
     }
-    await handOverBotChatToHome(runtime, bot, {
-      sessionIds: [member.sessionId],
-      chatId: member.sessionId,
-      chatTitle,
-      reason: 'closed'
-    })
+    try {
+      await handOverMemberChat(runtime, member, { chatTitle, strict })
+      return {}
+    } catch (error) {
+      return { handoverFailed: true, reason: errorMessage(error) }
+    }
   }
   if (closed.stopped) {
-    await finish()
-  } else if (closed.whenStartEnds) {
-    void closed.whenStartEnds.then((settled) => (settled ? finish() : undefined))
+    const handed = await finish(options?.strictHandover)
+    return handed.handoverFailed ? { ...closed, ...handed } : closed
   }
+  if (closed.whenStartEnds) {
+    if (options?.awaitStartEndMs !== undefined) {
+      const settled = await withTimeout(closed.whenStartEnds, options.awaitStartEndMs, false)
+      if (settled) {
+        const handed = await finish(options?.strictHandover)
+        return handed.handoverFailed
+          ? { ...closed, stopped: true, ...handed }
+          : { ...closed, stopped: true }
+      }
+    }
+    void closed.whenStartEnds.then((settled) => (settled ? finish(false) : undefined))
+  }
+  return closed
+}
+
+/** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
+ *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
+export async function closeMemberChat(
+  runtime: OrcaRuntimeService,
+  member: BotGroupMember
+): Promise<void> {
+  await closeMemberChatWithOutcome(runtime, member)
 }

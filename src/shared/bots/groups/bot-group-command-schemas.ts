@@ -91,4 +91,6 @@ export const BotGroupRenameThread = lazyZodSchema(() =>
   Room.required({ threadId: true }).extend({ title: ThreadName })
 )
 
+export const BotGroupDeleteThread = lazyZodSchema(() => Room.required({ threadId: true }))
+
 export const BotGroupDelete = GroupId
