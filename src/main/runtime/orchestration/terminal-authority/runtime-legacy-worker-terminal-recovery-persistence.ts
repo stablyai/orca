@@ -70,7 +70,10 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
                   incarnationId: candidate.incarnationId
                 })
               : session
-          const record = next.sleepingAgentSessionsByPaneKey?.[candidate.paneKey]
+          const record =
+            resolution === 'exited'
+              ? next.sleepingAgentSessionsByPaneKey?.[candidate.paneKey]
+              : undefined
           if (record && worktreeIdsEqual(record.worktreeId, candidate.worktreeId)) {
             const sleeping = { ...next.sleepingAgentSessionsByPaneKey }
             delete sleeping[candidate.paneKey]
