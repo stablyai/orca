@@ -10,9 +10,6 @@ export function matchesRepositoryIdentitySearch(query: string, repo: Repo): bool
   if (searchWords.length === 0) {
     return false
   }
-  const haystack = [repo.displayName, repo.path]
-    .filter(Boolean)
-    .map(foldSettingsSearchText)
-    .join('\n')
-  return searchWords.every((word) => includesComposedSearchText(haystack, word))
+  const text = foldSettingsSearchText(`${repo.displayName}\n${repo.path}`)
+  return searchWords.every((word) => includesComposedSearchText(text, word))
 }
