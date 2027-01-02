@@ -151,6 +151,12 @@ beforeEach(() => {
   )
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([AGENT])
   vi.spyOn(runtime.parts.bots.records.ownerOffers, 'of').mockReturnValue(undefined)
+  vi.spyOn(runtime.parts.bots.records.ownerOffers, 'standing').mockReturnValue({
+    canAsk: false,
+    offer: undefined,
+    canAnswer: false,
+    declined: undefined
+  })
   const composio = composioBotsOf(runtime)
   const pending = [{ app: 'jira', url: 'https://connect.composio.dev/secret', startedAt: 1 }]
   vi.spyOn(composio, 'connections').mockResolvedValue({ connections: SIGN_INS, pending })
