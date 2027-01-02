@@ -38,6 +38,38 @@ type SearchIdentity = {
   revision: number
 }
 
+type ManualSearchTrigger = {
+  token: number
+  request: AiVaultSearchRequest | null
+  scope: ExecutionHostScope | null
+  policyKey: string
+}
+
+function manualTriggerRevision(
+  manual: ManualSearchTrigger | null,
+  request: AiVaultSearchRequest | null,
+  scope: ExecutionHostScope | null,
+  policyKey: string
+): number {
+  return manual !== null &&
+    manual.request === request &&
+    manual.scope === scope &&
+    manual.policyKey === policyKey
+    ? manual.token
+    : 0
+}
+
+function buildSearchPageRequest(
+  request: AiVaultSearchRequest,
+  cursor: string | undefined,
+  fresh: boolean
+): AiVaultSearchRequest {
+  if (cursor) {
+    return { ...request, cursor }
+  }
+  return fresh ? { ...request, freshness: 'wait-until-current' } : request
+}
+
 // One shared empty list, so "no hits" keeps the same identity across renders.
 const NO_HITS: readonly AiVaultSearchHit[] = Object.freeze([])
 
@@ -61,8 +93,11 @@ export function useAiVaultSearch(
 ) {
   const associations = useAiVaultAssociationObservation(request ? scope : null)
   const [page, setPage] = useState<SearchPage | null>(null)
-  const [revision, setRevision] = useState(0)
+  const [manual, setManual] = useState<ManualSearchTrigger | null>(null)
+  const latestTokenRef = useRef(0)
+  const pendingFreshTokenRef = useRef<number | null>(null)
   const loadPage = useRef<((cursor: string) => void) | null>(null)
+  const revision = manualTriggerRevision(manual, request, scope, policyKey)
   const identity = useMemo(
     () => ({ request, scope, policyKey, revision }),
     [request, scope, policyKey, revision]
@@ -79,12 +114,24 @@ export function useAiVaultSearch(
     let started = false
     const searchSessions: AiVaultSearchSend = send ?? window.api.aiVault.searchSessions
     const isWanted = (): boolean => !cancelled
+    const immediate = identity.revision > 0
+    if (!immediate) {
+      pendingFreshTokenRef.current = null
+    }
     async function run(cursor?: string) {
       if (pending || cancelled || !request || !scope) {
         return
       }
       pending = true
       started = true
+      const wantFresh =
+        cursor === undefined &&
+        identity.revision > 0 &&
+        pendingFreshTokenRef.current === identity.revision
+      if (wantFresh) {
+        pendingFreshTokenRef.current = null
+      }
+      const pageRequest = buildSearchPageRequest(request, cursor, wantFresh)
       const revision = associations.getSnapshot()
       const isCurrent = () => !cancelled && revision === associations.getSnapshot()
       // Only a rerun of the same request touches its page, keeping its reply so its cursor survives revalidation.
@@ -92,7 +139,7 @@ export function useAiVaultSearch(
         previous?.identity === identity ? { ...previous, error: false, loading: true } : previous
       )
       try {
-        let response = await searchSessions({ ...request, cursor }, scope, isWanted)
+        let response = await searchSessions(pageRequest, scope, isWanted)
         let append = Boolean(cursor)
         if (!isCurrent()) {
           return
@@ -152,7 +199,7 @@ export function useAiVaultSearch(
         void run()
       }
     })
-    const timer = setTimeout(() => void run(), debounceMs)
+    const timer = setTimeout(() => void run(), immediate ? 0 : debounceMs)
     return () => {
       cancelled = true
       followUp = false
@@ -192,7 +239,16 @@ export function useAiVaultSearch(
         (previous) =>
           previous && { ...previous, hits: previous.hits.filter((entry) => entry !== hit) }
       ),
-    retry: () => setRevision((value) => value + 1),
+    retry: () => {
+      latestTokenRef.current += 1
+      pendingFreshTokenRef.current = null
+      setManual({ token: latestTokenRef.current, request, scope, policyKey })
+    },
+    refresh: () => {
+      latestTokenRef.current += 1
+      pendingFreshTokenRef.current = latestTokenRef.current
+      setManual({ token: latestTokenRef.current, request, scope, policyKey })
+    },
     loadMore: () => {
       if (current?.response?.kind === 'results' && current.response.page.cursor) {
         loadPage.current?.(current.response.page.cursor)
@@ -266,7 +322,7 @@ export function useAiVaultPanelSearch(
   const searching = hasQuery && !needsLocalConsent && !titleOnly
   // Callers must memoize within; new objects restart the search before it can settle.
   const request = useMemo(() => {
-    if (!(searching && scope && agents.length > 0)) {
+    if (!(searching && scope && agents.length > 0 && policyKey)) {
       return null
     }
     // Tab names live on this client only, so it tells the host which sessions they match.
@@ -281,7 +337,7 @@ export function useAiVaultPanelSearch(
       ...(within ? { within } : {}),
       ...(namedSessions.length > 0 ? { namedSessions } : {})
     }
-  }, [searching, scope, agents, allAgentsSelected, trimmed, within, sort, host])
+  }, [searching, scope, agents, allAgentsSelected, trimmed, within, sort, host, policyKey])
   const search = useAiVaultSearch(request, scope, policyKey, undebouncedFor ? 0 : undefined)
   const hostSearchOff =
     search.response?.kind === 'unavailable' &&
