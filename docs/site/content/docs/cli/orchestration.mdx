@@ -212,7 +212,10 @@ orca orchestration dispatch-show --task <taskId>
 orca orchestration dispatch-show --task <taskId> --preamble
 orca orchestration task-list
 orca orchestration task-update --id <taskId> --status blocked --result '{"reason":"waiting on credentials"}'
+orca orchestration task-update --id <taskId> --deps '["<depTaskId>"]'
 ```
+
+`--deps` replaces a task's dependencies in place; the task moves between `pending` and `ready` to match. It works only while the task is `pending` or `ready`.
 
 Reset only when you are intentionally abandoning orchestration state:
 

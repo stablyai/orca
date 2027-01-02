@@ -57,6 +57,7 @@ const NOTICED_MUTATIONS = [
   'settleWorkerReport',
   'settleWorkerReportInTransaction',
   'promoteReadyTasks',
+  'updateTaskDeps',
   'updateTaskStatus',
   'transitionLifecycle',
   'createWorkerTerminalResourceStatement',

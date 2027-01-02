@@ -1109,7 +1109,7 @@
 3 src/main/runtime/orchestration/db/schema/worker-dock-schema.ts # one backfill transaction when the worker dock tables are first installed at database open; later dock facts are written by triggers inside lifecycle statements that were already synchronous
 4 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
 10 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
-4 src/main/runtime/orchestration/db/tasks/task-store.ts
+9 src/main/runtime/orchestration/db/tasks/task-store.ts # +5 updateTaskDeps runs the deps write and its readiness transition inside one lifecycle transaction
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-abandon.ts
 17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
@@ -1333,7 +1333,7 @@
 1 src/main/runtime/rpc/methods/orchestration/messaging/client-ask-card.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/client-ask-send.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/mailbox-message-receipt.ts
-4 src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts
+5 src/main/runtime/rpc/methods/orchestration/messaging/message-methods.ts # +1 taskUpdate runs a combined deps and status edit in one lifecycle write transaction
 3 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-reply.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 4 src/main/runtime/rpc/methods/orchestration/messaging/peer-mail-send.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/recipient-routing.ts

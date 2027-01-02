@@ -228,7 +228,7 @@
 2 src/main/runtime/orchestration/db/tasks/task-start-claim.ts
 6 src/main/runtime/orchestration/db/tasks/task-status-queries.ts
 4 src/main/runtime/orchestration/db/tasks/task-status-transition.ts
-20 src/main/runtime/orchestration/db/tasks/task-store.ts
+22 src/main/runtime/orchestration/db/tasks/task-store.ts # +2 updateTaskDeps writes deps and its readiness transition on the synchronous orchestration writer
 2 src/main/runtime/orchestration/db/worker-dispatch/external-worker-terminal-holds.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/same-name-worker-start.ts
 8 src/main/runtime/orchestration/db/worker-dispatch/worker-created-worktrees.ts

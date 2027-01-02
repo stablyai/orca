@@ -126,15 +126,16 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-update': async ({ flags, client, cwd, json }) => {
     const hasStatus = flags.has('status')
     const hasNote = flags.has('note') || flags.has('note-file')
-    if (hasStatus === hasNote) {
+    const editsTask = hasStatus || flags.has('deps')
+    if (editsTask === hasNote) {
       throw new RuntimeClientError(
         'invalid_argument',
-        hasStatus
-          ? '--note is for passive worker updates and cannot be combined with --status.'
-          : 'Choose --status or --note (or --note-file).'
+        hasNote
+          ? '--note is for passive worker updates and cannot be combined with --status or --deps.'
+          : 'Choose --status, --deps or --note (or --note-file).'
       )
     }
-    if (hasNote && flags.has('result')) {
+    if (flags.has('result') && !hasStatus) {
       throw new RuntimeClientError('invalid_argument', '--result requires --status.')
     }
     let status: (typeof TASK_STATUS_VALUES)[number] | undefined
@@ -148,7 +149,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       }
       status = requested
     }
-    const id = hasStatus
+    const id = editsTask
       ? getRequiredStringFlag(flags, 'id')
       : getPresentNonBlankStringFlag(flags, 'id')
     const run = getPresentNonBlankStringFlag(flags, 'run')
@@ -179,6 +180,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       {
         id,
         status,
+        deps: getPresentNonBlankStringFlag(flags, 'deps'),
         result: getOptionalStringFlag(flags, 'result'),
         note,
         run,

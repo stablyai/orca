@@ -178,14 +178,15 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['orchestration', 'task-update'],
-    summary: 'Update a task status or passive worker note',
+    summary: 'Update a task status or dependencies, or add a passive worker note',
     rootHelp: { section: 'Orchestration', order: -1 },
     usage:
-      'orca orchestration task-update [--id <task_id>] (--status <status> [--result <text>] | --note <text> | --note-file <path|->) [--run <run_id>] [--from <handle>] [--dispatch-capability <token>] [--retry-request <id>] [--json]',
+      'orca orchestration task-update [--id <task_id>] (--status <status> [--deps <json_array>] [--result <text>] | --deps <json_array> | --note <text> | --note-file <path|->) [--run <run_id>] [--from <handle>] [--dispatch-capability <token>] [--retry-request <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'id',
       'status',
+      'deps',
       'result',
       'note',
       'note-file',
@@ -199,6 +200,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
+      '--deps is a JSON array of task IDs this task depends on (same shape as task-create), editable only while the task is pending or ready.',
       `To cancel a Task, stop or abandon its worker, then set --status failed --result ${CANCELLED_TASK_RESULT}; a later worker-start --retry-of reopens it.`
     ]
   },
