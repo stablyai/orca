@@ -285,6 +285,8 @@ export type BotSearchMatch<E> = {
 type BotSidebarSearchResult<E> = {
   /** Name matches, then purpose-only matches, each in the list's own order. */
   matches: BotSearchMatch<E>[]
+  /** Hidden entries the list leaves out that match by name. */
+  hiddenMatches: number
   /** Paused bots the list leaves out that match by name. */
   hiddenPausedMatches: number
 }
@@ -303,7 +305,7 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
 }: {
   /** The entries as the list shows them, in its order. */
   shown: readonly E[]
-  /** Every entry, filters ignored, for the hidden paused bots that match. */
+  /** Every entry, filters ignored, for hidden entries that match. */
   all: readonly E[]
   purposeOf: (entry: E) => string | null
 }): (query: string, currentPurposeOf?: (entry: E) => string | null) => BotSidebarSearchResult<E> {
@@ -316,13 +318,16 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
     }
   })
   const shownIds = new Set(shown.map((entry) => entry.id))
-  const hiddenPaused = all
-    .filter((entry) => entry.kind === 'bot' && entry.bot.paused && !shownIds.has(entry.id))
-    .map((entry) => indexText(nameOf(entry)))
+  const hidden = all
+    .filter((entry) => !shownIds.has(entry.id))
+    .map((entry) => ({
+      name: indexText(nameOf(entry)),
+      paused: entry.kind === 'bot' && entry.bot.paused
+    }))
   return (query, currentPurposeOf = purposeOf) => {
     const parsed = parseBotSearchQuery(query)
     if (!parsed) {
-      return { matches: [], hiddenPausedMatches: 0 }
+      return { matches: [], hiddenMatches: 0, hiddenPausedMatches: 0 }
     }
     const byName: BotSearchMatch<E>[] = []
     const byPurpose: BotSearchMatch<E>[] = []
@@ -347,9 +352,20 @@ export function createBotSidebarSearchIndex<E extends SearchableEntry>({
         })
       }
     }
+    let hiddenMatches = 0
+    let hiddenPausedMatches = 0
+    for (const item of hidden) {
+      if (matchIndexed(item.name, parsed) !== null) {
+        hiddenMatches += 1
+        if (item.paused) {
+          hiddenPausedMatches += 1
+        }
+      }
+    }
     return {
       matches: [...byName, ...byPurpose],
-      hiddenPausedMatches: hiddenPaused.filter((name) => matchIndexed(name, parsed) !== null).length
+      hiddenMatches,
+      hiddenPausedMatches
     }
   }
 }

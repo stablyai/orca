@@ -80,7 +80,7 @@ export function BotSidebarSearchButton({
 type SearchPanelProps = {
   /** The entries the list shows, in its order. */
   entries: readonly BotSearchEntry[]
-  /** Every entry, filters ignored, to tell about hidden paused bots that match. */
+  /** Every entry, filters ignored, to tell about hidden entries that match. */
   allEntries: readonly BotSearchEntry[]
   bots: readonly Bot[]
   onRenameEntry: (entryId: string) => void
@@ -210,10 +210,10 @@ function BotSidebarSearchPanel({
     () =>
       createBotSidebarSearchIndex({
         shown: entries,
-        all: hidePaused ? allEntries : entries,
+        all: hidePaused || otherFilters ? allEntries : entries,
         purposeOf: (entry) => getBotPurpose(entry.id)
       }),
-    [entries, allEntries, hidePaused]
+    [entries, allEntries, hidePaused, otherFilters]
   )
   const memberNames = useMemo(
     () =>
@@ -270,7 +270,12 @@ function BotSidebarSearchPanel({
   const first = result.matches[0]
   // Nothing to list: the no-match line fills the held box under the field, centered in it.
   const empty = hasQuery && result.matches.length === 0
-  const paused = result.hiddenPausedMatches > 0
+  const hasHiddenMatches = result.hiddenMatches > 0
+  const hasOtherFilters = otherFilters && entries.length < allEntries.length
+  const pausedOnly =
+    !hasOtherFilters &&
+    result.hiddenPausedMatches > 0 &&
+    result.hiddenPausedMatches === result.hiddenMatches
   return (
     <div
       // The split holds the section's height: a field-only panel must not shrink, or the field spills onto the list.
@@ -359,13 +364,14 @@ function BotSidebarSearchPanel({
               menuActions={menuActions}
             />
           ))}
-          {empty || paused ? (
+          {empty || hasHiddenMatches ? (
             <BotSidebarFilterHint
               focusRef={inputRef}
               search={{
                 empty,
+                hiddenMatches: result.hiddenMatches,
                 pausedMatches: result.hiddenPausedMatches,
-                hasOtherFilters: otherFilters && entries.length < allEntries.length,
+                hasOtherFilters,
                 clearSearch: clear
               }}
             />
@@ -375,7 +381,8 @@ function BotSidebarSearchPanel({
       <BotSearchAnnouncement
         active={hasQuery}
         count={result.matches.length}
-        pausedCount={result.hiddenPausedMatches}
+        hiddenCount={result.hiddenMatches}
+        pausedOnly={pausedOnly}
       />
     </div>
   )
@@ -384,11 +391,13 @@ function BotSidebarSearchPanel({
 function BotSearchAnnouncement({
   active,
   count,
-  pausedCount
+  hiddenCount,
+  pausedOnly
 }: {
   active: boolean
   count: number
-  pausedCount: number
+  hiddenCount: number
+  pausedOnly: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [text, setText] = useState('')
@@ -398,7 +407,7 @@ function BotSearchAnnouncement({
       return
     }
     const message =
-      count === 0 && pausedCount > 0
+      count === 0 && hiddenCount > 0
         ? ''
         : count === 0
           ? t('bots.search.noMatches', 'No matches')
@@ -406,21 +415,29 @@ function BotSearchAnnouncement({
               count,
               defaultValue_one: '{{count}} match'
             })
-    const paused =
-      pausedCount > 0
-        ? t('bots.search.pausedMatches', '{{count}} paused matches', {
-            count: pausedCount,
-            defaultValue_one: '{{count}} paused match'
-          })
+    const hidden =
+      hiddenCount > 0
+        ? pausedOnly
+          ? t('bots.search.pausedMatches', '{{count}} paused matches', {
+              count: hiddenCount,
+              defaultValue_one: '{{count}} paused match'
+            })
+          : t('bots.search.hiddenMatches', '{{count}} matches hidden by filters', {
+              count: hiddenCount,
+              defaultValue_one: '{{count}} match hidden by filters'
+            })
         : null
     // One message when both are spoken, so a language can order and join them its own way.
     const announcement =
-      message && paused
-        ? t('bots.search.announcement', '{{matches}}. {{paused}}', { matches: message, paused })
-        : message || paused || ''
+      message && hidden
+        ? t('bots.search.announcement', '{{matches}}. {{paused}}', {
+            matches: message,
+            paused: hidden
+          })
+        : message || hidden || ''
     const timer = window.setTimeout(() => setText(announcement), ANNOUNCE_DELAY_MS)
     return () => window.clearTimeout(timer)
-  }, [active, count, pausedCount, t])
+  }, [active, count, hiddenCount, pausedOnly, t])
   return (
     <div role="status" aria-live="polite" className="sr-only">
       {text}

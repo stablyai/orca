@@ -174,7 +174,7 @@ export const rows = defineFixture({
           permissions={new Map()}
           onReview={noop}
           dragging={false}
-          filtered={false}
+          hiddenCount={0}
         />
       ))}
     </div>
@@ -205,7 +205,7 @@ const asking = (open: boolean) =>
             permissions={new Map(askingBots.map((bot) => [botRefKey(bot), [null]]))}
             onReview={noop}
             dragging={false}
-            filtered={false}
+            hiddenCount={0}
           />
         ))}
       </div>

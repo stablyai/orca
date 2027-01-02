@@ -4,6 +4,7 @@ import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
 import { BotFolderProvider } from '../folders/BotFolderProvider'
+import { countHiddenFolderMembers } from '../folders/bot-sidebar-folders'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
 import { useReviewFolder } from '../sharing/use-review-folder'
@@ -307,12 +308,17 @@ export function SidebarBotsSectionContent({
                         if (entry.kind === 'folder') {
                           const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                             drag.onHandlePointerDown(event, entry.id)
+                          const hiddenCount = countHiddenFolderMembers(
+                            entry.folder,
+                            entry.members,
+                            list.savedIds
+                          )
                           return (
                             <BotFolderRow
                               row={entry}
                               permissions={list.permissions}
                               onReview={review}
-                              filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
+                              hiddenCount={hiddenCount}
                               showFilterHint={arranged.length > 0}
                               dragging={draggingId === entry.id}
                               onPointerDown={canDragFolders ? onPointerDown : undefined}
