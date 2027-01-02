@@ -52,7 +52,7 @@ export function NativeChatEmptyState({
       }
     : emptyStateCopy(kind, { message, headline }, agent, retrying, t)
   return (
-    <div className="native-chat-empty-state h-full min-h-0 w-full overflow-hidden has-[>div:focus-visible]:ring-2 has-[>div:focus-visible]:ring-inset has-[>div:focus-visible]:ring-ring">
+    <div className="native-chat-empty-state h-full min-h-0 w-full overflow-hidden has-[>div:focus-visible]:ring-2 has-[>div:focus-visible]:ring-inset has-[>div:focus-visible]:ring-chat-focus-ring">
       <div
         ref={scrollRef}
         role={scrollable ? 'region' : undefined}
