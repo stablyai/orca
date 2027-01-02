@@ -2625,6 +2625,16 @@
           "animation": "애니메이션",
           "working": "작업 중"
         }
+      },
+      "gamepad": {
+        "title": "게임 컨트롤러",
+        "description": "Xbox 방식 컨트롤러로 워크스페이스와 탭을 오가고, 에이전트에 답하고, 빠른 명령을 보냅니다. 에이전트가 끝나거나 답을 기다리면 진동합니다.",
+        "kw": {
+          "gamepad": "게임패드",
+          "controller": "컨트롤러",
+          "xbox": "엑스박스",
+          "joystick": "조이스틱"
+        }
       }
     },
     "recoverServer": {
@@ -38473,5 +38483,56 @@
     "openInOrcaNeedsLocalWorkspace": "브라우저 탭에서 열려면 로컬 워크스페이스를 선택하세요.",
     "rename": "이름 바꾸기",
     "removedProfileHint": "이 웹사이트의 브라우저 프로필이 삭제되었습니다. 다른 프로필을 선택하고 저장하여 다시 여세요."
+  },
+  "gamepad": {
+    "call": {
+      "needsAnswer": "답을 기다립니다",
+      "finished": "끝났습니다",
+      "none": "부르는 에이전트가 없습니다",
+      "open": "이동"
+    },
+    "send": {
+      "done": "보냈습니다",
+      "agentAsks": "에이전트가 답을 기다리는 중일 수 있습니다. 십자키와 A로 먼저 답한 다음 다시 보내세요.",
+      "failed": "이 터미널에 입력하지 못했습니다."
+    },
+    "holdEscape": "계속 누르면 Esc를 보냅니다",
+    "empty": {
+      "title": "빠른 명령이 없습니다",
+      "description": "자주 보내는 말을 저장해 두면 여기서 고를 수 있습니다.",
+      "add": "추가하기"
+    },
+    "action": {
+      "close": "닫기",
+      "send": "보내기",
+      "cancel": "취소"
+    },
+    "wheel": {
+      "choose": "튕겨서 고르기"
+    },
+    "controls": {
+      "move": "이동",
+      "workspace": "워크스페이스",
+      "tab": "터미널 탭",
+      "call": "나를 기다리는 에이전트",
+      "answer": "답하기",
+      "escape": "Esc. 작업 중에는 길게",
+      "dpad": "방향키",
+      "scroll": "스크롤. 누르면 맨 아래로",
+      "prompt": "빠른 명령 보내기",
+      "wheel": "X를 누른 채 튕겨서 고르기",
+      "change": "다시 튕겨서 바꾸기",
+      "send": "고른 명령 보내기",
+      "drop": "고른 명령 취소",
+      "quickCommands": "휠에는 앞에서부터 8개의 빠른 명령이 들어가며, 화면에 보이는 터미널에 입력됩니다.",
+      "editQuickCommands": "빠른 명령 편집"
+    },
+    "vibration": {
+      "off": "끔",
+      "light": "약하게",
+      "strong": "세게",
+      "label": "진동",
+      "description": "휠을 움직이면 톡톡 울립니다. 부드럽게 울리면 에이전트가 끝난 것, 길고 세게 울리면 답이 필요한 것입니다."
+    }
   }
 }

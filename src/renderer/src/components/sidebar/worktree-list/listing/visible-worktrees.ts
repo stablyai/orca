@@ -71,7 +71,8 @@ export type VisibleWorktreeShortcutTarget = {
 }
 /** Publish rendered order for shortcut parity; [] means no visible rows, null means the list is unmounted. */
 let _publishedVisibleShortcutTargets: VisibleWorktreeShortcutTarget[] | null = null
-let _worktreeViewportKeyboardHandlerCount = 0
+type SidebarStep = (direction: 'up' | 'down', isRepeat?: boolean) => void
+const _worktreeViewportSteps: SidebarStep[] = []
 
 export function setVisibleWorktreeShortcutTargets(
   targets: VisibleWorktreeShortcutTarget[] | null
@@ -85,15 +86,25 @@ export function getPublishedVisibleWorktreeShortcutTargets():
   return _publishedVisibleShortcutTargets
 }
 
-export function registerWorktreeViewportKeyboardHandler(): () => void {
-  _worktreeViewportKeyboardHandlerCount += 1
+export function registerWorktreeViewportKeyboardHandler(step: SidebarStep): () => void {
+  _worktreeViewportSteps.push(step)
   return () => {
-    _worktreeViewportKeyboardHandlerCount = Math.max(0, _worktreeViewportKeyboardHandlerCount - 1)
+    const index = _worktreeViewportSteps.indexOf(step)
+    if (index !== -1) {
+      _worktreeViewportSteps.splice(index, 1)
+    }
   }
 }
 
 export function hasWorktreeViewportKeyboardHandler(): boolean {
-  return _worktreeViewportKeyboardHandlerCount > 0
+  return _worktreeViewportSteps.length > 0
+}
+
+/** Steps through the mounted list as its shortcut does; false when no list is mounted. */
+export function stepWorktreeViewport(direction: 'up' | 'down', isRepeat: boolean): boolean {
+  const step = _worktreeViewportSteps.at(-1)
+  step?.(direction, isRepeat)
+  return step !== undefined
 }
 
 /** The unmounted list's visible rows in sidebar sort order, ranked per host copy like the mounted list. */

@@ -14,6 +14,7 @@ import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/Eph
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
 import { AgentHibernationExperimentalSetting } from './AgentHibernationExperimentalSetting'
 import { PetExperimentalSetting } from './PetExperimentalSetting'
+import { GamepadExperimentalSetting } from './GamepadExperimentalSetting'
 import { NewAgentLoaderExperimentalSetting } from './NewAgentLoaderExperimentalSetting'
 import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
@@ -42,6 +43,7 @@ export function ExperimentalPane({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const showPet = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().pet])
+  const showGamepad = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().gamepad])
   const showUnifiedSidebar = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().unifiedSidebar
   ])
@@ -78,6 +80,10 @@ export function ExperimentalPane({
 
         {showPet ? (
           <PetExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showGamepad ? (
+          <GamepadExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showAgentHibernation ? (
