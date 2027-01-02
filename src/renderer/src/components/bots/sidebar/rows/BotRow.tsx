@@ -78,8 +78,6 @@ type BotRowProps = {
   onReview?: (bot: Bot) => void
   /** Extra context-menu actions supplied by a host surface such as group management. */
   menuFooterExtra?: React.ReactNode
-  /** Optional trailing action supplied by a specialized row surface. */
-  chatInfo?: React.ReactNode
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -99,8 +97,7 @@ export function BotRow({
   asks,
   elsewhere,
   onReview,
-  menuFooterExtra = null,
-  chatInfo = null
+  menuFooterExtra = null
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -222,14 +219,7 @@ export function BotRow({
             />
           ) : null
         }
-        lineEnd={
-          showsUpNext || chatInfo ? (
-            <span className="flex items-center gap-1">
-              {showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
-              {chatInfo}
-            </span>
-          ) : null
-        }
+        lineEnd={showsUpNext ? <BotUpNextCount count={upNextNew} /> : null}
         foldedStatus={
           offline
             ? null
