@@ -69,7 +69,8 @@ const recent = new Map<string, Loaded>()
 
 function keepPage(itemKey: string, page: Loaded): void {
   recent.delete(itemKey)
-  recent.set(itemKey, page)
+  // The read in flight belongs to the view that asked, so a reopened page never waits on it.
+  recent.set(itemKey, { ...page, loadingEarlier: false })
   for (const oldest of recent.keys()) {
     if (recent.size <= RECENT_PAGES) {
       break

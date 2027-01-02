@@ -56,7 +56,7 @@ async function answer(client: FakeRpcClient, at: number, earlierCursor?: string)
   )
 }
 
-it('keeps older activity failed while Retry reads again, then recovers', async () => {
+it('keeps older activity failed while Retry reads again, even reopened mid-read, then recovers', async () => {
   const client = createFakeRpcClient()
   let view: PhoneBotItemView | null = null
   function Harness() {
@@ -64,7 +64,7 @@ it('keeps older activity failed while Retry reads again, then recovers', async (
       client,
       itemKey: 'k',
       uid: 'uid-1',
-      row: null,
+      row: makeTestBotItem(1),
       reads: 0,
       isNew: () => false,
       onRead: () => {}
@@ -81,7 +81,12 @@ it('keeps older activity failed while Retry reads again, then recovers', async (
   expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: false })
   await act(async () => view!.loadEarlier())
   expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: true })
-  await answer(client, 3)
+  await show(createElement(Harness, { key: 'reopened' }))
+  await answer(client, 4, 'e5')
+  expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: false })
+  await act(async () => view!.loadEarlier())
+  expect(view).toMatchObject({ earlierFailed: true, loadingEarlier: true })
+  await answer(client, 5)
   expect(view).toMatchObject({ earlierFailed: false, loadingEarlier: false, hasEarlier: false })
 })
 
