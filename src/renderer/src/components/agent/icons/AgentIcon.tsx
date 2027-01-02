@@ -1,17 +1,12 @@
 import type React from 'react'
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useId, useState } from 'react'
 import { getAgentCatalog, getAgentLabel } from '../../../lib/agent-catalog/agent-catalog'
 import { ClaudeIcon, DroidIcon, OpenAIIcon } from '@/components/status-bar/accounts/provider-icons'
 import { cn } from '@/lib/class-names'
 import { recomputeOn } from '@/lib/recompute-on'
-import {
-  hostStructuredAgentsVersion,
-  readRegisteredAgentIcon,
-  subscribeHostStructuredAgents
-} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { readRegisteredAgentIcon } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostAgentCatalogRevision } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useAppStateView } from '@/store/retained-views/app-state-view'
-import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { customAcpAgentIcon, type CustomAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
@@ -104,11 +99,7 @@ export function DynamicAgentIcon({
   size: number
   className?: string
 }): React.JSX.Element {
-  const agentsVersion = useSyncExternalStore(
-    subscribeHostStructuredAgents,
-    hostStructuredAgentsVersion
-  )
-  const view = useAppStateView()
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId)
   const localConfig = useAppStoreKey('settings', (settings) =>
     executionHostId !== undefined && parseExecutionHostId(executionHostId)?.kind !== 'local'
       ? undefined
@@ -119,24 +110,16 @@ export function DynamicAgentIcon({
     icon ??
     (localConfig
       ? customAcpAgentIcon(localConfig)
-      : recomputeOn([agentsVersion, agent, executionHostId, view], () =>
-          readRegisteredAgentIcon(
-            agent,
-            executionHostId,
-            executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
-          )
+      : recomputeOn([revision, agent, executionHostId, statuses], () =>
+          readRegisteredAgentIcon(agent, executionHostId, statuses)
         ))
   const fallbackLetter = recomputeOn(
-    [agentsVersion, agent, executionHostId, label, localConfig?.name, view],
+    [revision, agent, executionHostId, label, localConfig?.name, statuses],
     () => {
       const source =
         label?.trim() ||
         localConfig?.name?.trim() ||
-        getAgentLabel(
-          agent,
-          executionHostId,
-          executionHostId !== undefined ? readRuntimeStatusesForView(view) : undefined
-        ).trim()
+        getAgentLabel(agent, executionHostId, statuses).trim()
       return Array.from(source)[0]?.toUpperCase() ?? '?'
     }
   )
