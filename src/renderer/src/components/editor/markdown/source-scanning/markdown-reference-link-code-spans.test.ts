@@ -335,6 +335,18 @@ describe('rich markdown reference links', () => {
     ['[<b>docs</b>][docs]\n\n[docs]: /guide', '[<b>docs</b>](/guide)'],
     ['[<b>docs</b>]\n\n[<b>docs</b>]: /guide', '[<b>docs</b>](/guide)'],
     ['*a [b*c][docs] d*\n\n[docs]: /guide', '*a [b*c](/guide) d*'],
+    [
+      '*a [b*c <b>d</b>] z*\n\n[b*c <b>d</b>]: /guide',
+      '*a [b\\*c](/guide)* [<b>*d*</b>](/guide) *z*'
+    ],
+    [
+      '*a [b*c <b>d</b>][docs] z*\n\n[docs]: /guide',
+      '*a [b\\*c](/guide)* [<b>*d*</b>](/guide) *z*'
+    ],
+    [
+      '*a [b\\[*c <b>d</b>] z*\n\n[b\\[*c <b>d</b>]: /guide',
+      '*a [b\\[\\*c](/guide)* [<b>*d*</b>](/guide) *z*'
+    ],
     ['[docs]<br>\n\n[docs]: /guide', '[docs](/guide)<br>'],
     ['<b>[docs]</b>\n\n[docs]: /guide', '<b>[docs](/guide)</b>'],
     ['[a]<br>\n\n[a]: /guide', '[a](/guide)<br>'],
@@ -403,6 +415,44 @@ describe('rich markdown reference links', () => {
       expect(editor.getMarkdown()).toBe(`Middle\n\n${second}\n\nEnd\n\n[Docs]: /guide`)
       deleteFirstRawBlock()
       expect(editor.getMarkdown()).toBe('Middle\n\nEnd')
+    } finally {
+      editor.destroy()
+    }
+  })
+
+  it('keeps definitions when a raw HTML block is cut and pasted, and ignores forged ones', () => {
+    const codec = createRichMarkdownEditorCodec()
+    const block = '<details>\n<summary><b>[docs]</b></summary>\n\nBody\n\n</details>'
+    const source = `${block}\n\n[docs]: /guide "A \\"b\\" <c>"`
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec }),
+      content: encodeRawMarkdownHtmlForRichEditor(source, codec),
+      contentType: 'markdown'
+    })
+    try {
+      const copied = document.createElement('div')
+      copied.innerHTML = editor.getHTML()
+      expect(copied.textContent).toBe(block)
+      editor.commands.setContent(copied.innerHTML)
+      expect(editor.getMarkdown()).toBe(source)
+
+      const copiedBlock = copied.querySelector('[data-raw-markdown-html-definitions]')!
+      for (const forged of [
+        '{',
+        'null',
+        '{"label":"docs"}',
+        '[null]',
+        '[{"label":"docs","href":1}]',
+        '[{"label":"docs","href":"/x","title":1}]',
+        '[{"label":"docs","href":"/x\\n\\n# Injected"}]',
+        '[{"label":"docs","href":"/x","title":"a\\n\\n# Injected"}]',
+        '[{"label":"other]: /x\\n\\n# Injected","href":"/x"}]'
+      ]) {
+        copiedBlock.setAttribute('data-raw-markdown-html-definitions', forged)
+        editor.commands.setContent(copied.innerHTML)
+        expect(editor.getMarkdown()).toBe(block)
+      }
     } finally {
       editor.destroy()
     }

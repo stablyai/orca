@@ -10,6 +10,9 @@ import {
   type RichMarkdownSourceKind,
   type RichMarkdownSourceTransport
 } from '../document/rich-markdown-source-transport'
+import { parseCopiedDefinitions } from '../document/rich-markdown-reference-definitions'
+
+const DEFINITIONS_ATTRIBUTE = 'data-raw-markdown-html-definitions'
 
 export function createRichMarkdownLiteral(transport: RichMarkdownSourceTransport) {
   return createRawSourceNode({
@@ -120,7 +123,19 @@ export function createRawMarkdownHtmlBlock(codec: RichMarkdownEditorCodec) {
   }).extend({
     addAttributes() {
       // `appendUsedDefinitions` saves these once per document.
-      return { ...this.parent?.(), definitions: { default: [], rendered: false } }
+      return {
+        ...this.parent?.(),
+        definitions: {
+          default: [],
+          parseHTML: (element: HTMLElement) =>
+            parseCopiedDefinitions(
+              element.getAttribute(DEFINITIONS_ATTRIBUTE),
+              element.textContent ?? ''
+            ),
+          renderHTML: ({ definitions }) =>
+            definitions.length > 0 ? { [DEFINITIONS_ATTRIBUTE]: JSON.stringify(definitions) } : {}
+        }
+      }
     },
     parseMarkdown: (token, helpers) => {
       const value = token.text ?? ''

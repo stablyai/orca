@@ -52,8 +52,10 @@ function sliceBeforeOuterQuote(source: string): string {
   return source
 }
 
-// Inline HTML as rich-markdown-source-transport writes it; a URI-encoded body holds no `]`.
-const INLINE_HTML_ENVELOPE = /\[\[(ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*)\]\]/g
+// Inline HTML as rich-markdown-source-transport writes it; a URI-encoded body holds no bracket.
+const INLINE_HTML_ENVELOPE = /\[\[(ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^[\]]*)\]\]/g
+const ESCAPED_INLINE_HTML_ENVELOPE =
+  /\\\[\\\[(ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^[\]\\]*)\\\]\\\]/g
 // Marked's link label, with backticks read as text and inline HTML envelopes as single items.
 const INLINE_HTML_LINK_LABEL =
   /^\[(?:\[\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\]\]|\[(?:\\[\s\S]|[^[\]\\])*\]|\\[\s\S]|[^[\]\\])*\]/
@@ -234,12 +236,8 @@ class RichMarkdownTokenizer extends Tokenizer {
       return undefined
     }
     const reference = match[2] || match[1]
-    const definition = definitions.get(
-      normalizeReferenceLabel(
-        this.decodeEnvelopes(
-          escapedLabel === label ? reference : reference.replace(/\\([[\]])/g, '$1')
-        ) ?? reference
-      )
+    const definition = this.findDefinition(
+      reference.replace(ESCAPED_INLINE_HTML_ENVELOPE, '[[$1]]')
     )
     if (!definition) {
       return super.reflink(source, NO_LINKS)
@@ -257,6 +255,12 @@ class RichMarkdownTokenizer extends Tokenizer {
       }
     }
     return { ...token, raw: source.slice(0, token.raw.length - added) }
+  }
+
+  findDefinition(reference: string): ReferenceDefinition | undefined {
+    return this.lexer.definitions.get(
+      normalizeReferenceLabel(this.decodeEnvelopes(reference) ?? reference)
+    )
   }
 
   // An envelope in a target was saved as the link's address; read the target from its source instead.
@@ -394,15 +398,19 @@ export function createTiptapMarkedFacade(transportKey: string): TiptapMarkedFaca
 
     // Emphasis must not open or close inside a resolved reference.
     private maskReferences(masked: string): string {
-      if (this.definitions.size === 0) {
+      const { tokenizer } = this.options
+      if (this.definitions.size === 0 || !(tokenizer instanceof RichMarkdownTokenizer)) {
         return masked
       }
+      // Without their brackets, envelopes fit in a label; the same length keeps every offset.
+      const source = this.inlineSource.replace(INLINE_HTML_ENVELOPE, '--$1--')
       let result = ''
       let end = 0
-      for (const match of this.inlineSource.matchAll(
-        this.options.tokenizer!.rules.inline.reflinkSearch
-      )) {
-        if (this.definitions.has(normalizeReferenceLabel(match[2] ?? match[3]))) {
+      for (const match of source.matchAll(tokenizer.rules.inline.reflinkSearch)) {
+        const label = match[2] ?? match[3]
+        const labelStart = match.index + match[0].lastIndexOf(`[${label}]`) + 1
+        const reference = this.inlineSource.slice(labelStart, labelStart + label.length)
+        if (tokenizer.findDefinition(reference)) {
           result += `${masked.slice(end, match.index)}[${'a'.repeat(match[0].length - 2)}]`
           end = match.index + match[0].length
         }

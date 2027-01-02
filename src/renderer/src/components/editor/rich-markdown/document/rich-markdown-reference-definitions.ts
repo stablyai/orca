@@ -31,6 +31,42 @@ export function findUsedDefinitions(
   return [...used.values()]
 }
 
+/** Read definitions copied with raw HTML; pasted content may hold anything in their place. */
+export function parseCopiedDefinitions(
+  copied: string | null,
+  source: string
+): UsedReferenceDefinition[] {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(copied ?? '[]')
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed) || !parsed.every(isUsedDefinition)) {
+    return []
+  }
+  const definitions = new Map(
+    parsed.map((definition) => [normalizeReferenceLabel(definition.label), definition])
+  )
+  return findUsedDefinitions(source, definitions)
+}
+
+function isUsedDefinition(value: unknown): value is UsedReferenceDefinition {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'label' in value &&
+    typeof value.label === 'string' &&
+    'href' in value &&
+    typeof value.href === 'string' &&
+    // A line break would end the definition and start new Markdown.
+    !/[\r\n]/.test(value.href) &&
+    (!('title' in value) ||
+      value.title === null ||
+      (typeof value.title === 'string' && !/[\r\n][ \t]*[\r\n]/.test(value.title)))
+  )
+}
+
 /** Saving drops link definitions; write each one that raw HTML still refers to once, at the end. */
 export function appendUsedDefinitions(markdown: string, document: ProseMirrorNode): string {
   const used = new Map<string, UsedReferenceDefinition>()
