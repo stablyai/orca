@@ -294,4 +294,83 @@ describe('Grok ACP Auto-review host permission lifecycle', () => {
       await env.dispose()
     }
   })
+
+  it('reacquires a Grok chat started in own and reopens with _meta.autoMode: false when switched to Ask', async () => {
+    const sessionId = 'grok-own-to-ask'
+    const env = await startGrokHostRig({
+      version: '2.0.31',
+      initializeResult: {
+        protocolVersion: ACP_PROTOCOL_VERSION,
+        agentCapabilities: { loadSession: true },
+        _meta: { agentVersion: '2.0.31' }
+      },
+      secondarySessionId: sessionId
+    })
+    try {
+      expect(
+        await env.rig.host.create(
+          QUEUED_RIG_CALLER,
+          createTestParams(
+            undefined,
+            {
+              provider: 'grok',
+              agent: 'grok',
+              accountHome: { variable: 'GROK_HOME', path: join(env.dataDirectory, '.grok') }
+            },
+            sessionId
+          )
+        )
+      ).toMatchObject({ ok: true })
+      const fence = env.rig.store.getRecord(sessionId)!.lease.runtimeFence
+      await env.rig.store.replaceSessionOptions({
+        sessionId,
+        fence,
+        permissionMode: 'own',
+        now: HOST_TEST_NOW + 1
+      })
+      env.opens.length = 0
+
+      expect(
+        await env.rig.send('first turn', undefined, { sessionId, fence }).result
+      ).toMatchObject({ ok: true })
+      await eventually(() => expect(env.prompts).toEqual(['first turn']))
+      expect(env.opens).toEqual([{ method: 'session/new', meta: undefined }])
+      expect(env.adapter.runningPermissionMode(sessionId)).toBe('own')
+
+      // Moving through Full access or directly to Ask must not mutate own in place.
+      const activeFence = env.rig.store.getRecord(sessionId)!.lease.runtimeFence
+      await env.adapter.applyPermissionMode({
+        sessionId,
+        fence: activeFence,
+        mode: 'full-access'
+      })
+      expect(env.adapter.runningPermissionMode(sessionId)).toBe('own')
+
+      await env.rig.store.replaceSessionOptions({
+        sessionId,
+        fence: activeFence,
+        permissionMode: 'ask',
+        now: HOST_TEST_NOW + 2
+      })
+      await env.adapter.applyPermissionMode({
+        sessionId,
+        fence: activeFence,
+        mode: 'ask'
+      })
+      expect(env.adapter.runningPermissionMode(sessionId)).toBe('own')
+      expect(env.adapter.permissionModeRequiresAcquisition(sessionId, 'ask')).toBe(true)
+
+      expect(
+        await env.rig.send('second turn', undefined, { sessionId, fence: activeFence }).result
+      ).toMatchObject({ ok: true })
+      await eventually(() => expect(env.prompts).toEqual(['first turn', 'second turn']))
+      expect(env.opens).toEqual([
+        { method: 'session/new', meta: undefined },
+        { method: 'session/load', meta: { autoMode: false } }
+      ])
+      expect(env.adapter.runningPermissionMode(sessionId)).toBe('ask')
+    } finally {
+      await env.dispose()
+    }
+  })
 })

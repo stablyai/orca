@@ -187,16 +187,39 @@ describe('kept ACP launch permission', () => {
       }
     }
 
-    // A kept Ask or unannotated non-bypass Grok relay stays Ask when the chat now wants Auto.
-    expect(
-      await keptAcpLaunchPermission(
-        GROK_LAUNCH_SPEC,
-        noted('ask tools=t'),
-        { fullAccess: false },
-        { permissionMode: 'auto' },
-        noRead
-      )
-    ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    // A kept Grok own relay reports own under any wanted mode so switching to Ask/Full access/Auto reopens with explicit _meta.autoMode.
+    for (const [launch, wanted] of [
+      [{ fullAccess: false }, { permissionMode: 'own' as const }],
+      [{ fullAccess: false }, { permissionMode: 'ask' as const }],
+      [{ fullAccess: true }, { permissionMode: 'full-access' as const }],
+      [{ fullAccess: false }, { permissionMode: 'auto' as const }]
+    ] as const) {
+      expect(
+        await keptAcpLaunchPermission(
+          GROK_LAUNCH_SPEC,
+          noted('own tools=t'),
+          launch,
+          wanted,
+          noRead
+        )
+      ).toMatchObject({ permission: 'own', launchArgsGrantFullAccess: false })
+    }
+
+    // A kept Ask or unannotated non-bypass Grok relay stays Ask when the chat now wants Auto or own.
+    for (const wanted of [
+      { permissionMode: 'auto' as const },
+      { permissionMode: 'own' as const }
+    ]) {
+      expect(
+        await keptAcpLaunchPermission(
+          GROK_LAUNCH_SPEC,
+          noted('ask tools=t'),
+          { fullAccess: false },
+          wanted,
+          noRead
+        )
+      ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+    }
     expect(
       await keptAcpLaunchPermission(
         GROK_LAUNCH_SPEC,
@@ -207,7 +230,7 @@ describe('kept ACP launch permission', () => {
       )
     ).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
 
-    // Rollback safety: Grok Auto relays use a distinct agent tag; only pre-launch confirmed versions write `auto`.
+    // Rollback safety: Grok Auto and own relays use a distinct agent tag; only pre-launch confirmed versions write `auto`.
     const grokAutoConfirmed = acpRelayLaunchIdentity(
       GROK_LAUNCH_SPEC,
       { fullAccess: false, toolsKey: 't', version: '2.0.31' },
@@ -224,6 +247,14 @@ describe('kept ACP launch permission', () => {
     )
     expect(grokAutoPending.markers.agent).toBe('acp-auto:grok')
     expect(grokAutoPending.note).toBe('auto-pending tools=t account=null')
+    const grokOwn = acpRelayLaunchIdentity(
+      GROK_LAUNCH_SPEC,
+      { fullAccess: false, toolsKey: 't', version: '2.0.31' },
+      undefined,
+      'own'
+    )
+    expect(grokOwn.markers.agent).toBe('acp-auto:grok')
+    expect(grokOwn.note).toBe('own tools=t account=null')
     expect(
       acpRelayLaunchIdentity(
         GROK_LAUNCH_SPEC,

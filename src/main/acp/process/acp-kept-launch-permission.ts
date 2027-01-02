@@ -19,6 +19,7 @@ const FULL_ACCESS_NOTE = 'full-access'
 const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const AUTO_NOTE = 'auto'
 const AUTO_PENDING_NOTE = 'auto-pending'
+const OWN_NOTE = 'own'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
@@ -29,18 +30,20 @@ export const acpLaunchNote = (
   fullAccess: boolean,
   toolsKey = '',
   envGrant = false,
-  autoGrant: false | 'confirmed' | 'pending' = false
+  sessionPermission: false | 'confirmed' | 'pending' | 'own' = false
 ): string =>
   `${
     fullAccess
       ? envGrant
         ? FULL_ACCESS_ENV_NOTE
         : FULL_ACCESS_NOTE
-      : autoGrant === 'confirmed'
+      : sessionPermission === 'confirmed'
         ? AUTO_NOTE
-        : autoGrant === 'pending'
+        : sessionPermission === 'pending'
           ? AUTO_PENDING_NOTE
-          : ASK_NOTE
+          : sessionPermission === 'own'
+            ? OWN_NOTE
+            : ASK_NOTE
   }${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
@@ -79,7 +82,12 @@ async function keptLaunchFullAccess(
   if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
     return true
   }
-  if (access === ASK_NOTE || access === AUTO_NOTE || access === AUTO_PENDING_NOTE) {
+  if (
+    access === ASK_NOTE ||
+    access === AUTO_NOTE ||
+    access === AUTO_PENDING_NOTE ||
+    access === OWN_NOTE
+  ) {
     return false
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
@@ -137,6 +145,9 @@ export async function keptAcpLaunchPermission(
   ) {
     return acpLaunchPermission(spec, false, 'auto')
   }
+  if (relayed?.reattached && spec.sessionAutoPermission !== undefined && access === OWN_NOTE) {
+    return acpLaunchPermission(spec, false, 'own')
+  }
   const kept = relayed?.reattached
     ? await keptLaunchFullAccess(spec, relayed.child.pid, note, readCommandLine)
     : null
@@ -145,7 +156,7 @@ export async function keptAcpLaunchPermission(
     relayed?.reattached &&
     spec.sessionAutoPermission !== undefined &&
     kept !== true &&
-    permission === 'auto'
+    (permission === 'auto' || permission === 'own')
   ) {
     return acpLaunchPermission(spec, false, 'ask')
   }

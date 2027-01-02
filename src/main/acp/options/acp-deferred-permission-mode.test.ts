@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GROK_LAUNCH_SPEC } from '../../agent-acp/acp-launch-registry'
 import { HERMES_LAUNCH_SPEC } from '../../hermes/hermes-acp-launch-spec'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
-import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import {
+  acpLaunchPermission,
+  acpNonSelectorModeTakesLive
+} from '../launch/acp-launch-permission-modes'
 import { AcpAgentError } from '../transport/acp-errors'
-import { applyAcpPermissionModeWithDeferral } from './acp-deferred-permission-mode'
+import {
+  acpPermissionModeRequiresAcquisition,
+  applyAcpPermissionModeWithDeferral
+} from './acp-deferred-permission-mode'
 import {
   acpModeTakesLive,
   acpRunningPermission,
@@ -224,5 +231,40 @@ describe('deferred ACP permission mode lifecycle', () => {
     // Only the initial busy attempt for full-access ran; the post-idle retry never overwrote 'ask'.
     expect(fake.writes).toEqual(['session'])
     expect(acpRunningPermission(fake.session)).toBe('ask')
+  })
+
+  it('refuses live permission transitions out of own on sessionAutoPermission specs while keeping own->own and other agents live', async () => {
+    const grokOwn = {
+      spec: GROK_LAUNCH_SPEC,
+      launchArgsGrantFullAccess: false,
+      permission: 'own' as const,
+      options: new AcpStructuredOptions(GROK_LAUNCH_SPEC.dialect)
+    }
+    expect(acpNonSelectorModeTakesLive(grokOwn, 'ask')).toBe(false)
+    expect(acpNonSelectorModeTakesLive(grokOwn, 'full-access')).toBe(false)
+    expect(acpNonSelectorModeTakesLive(grokOwn, 'auto')).toBe(false)
+    expect(acpNonSelectorModeTakesLive(grokOwn, 'own')).toBe(true)
+    expect(acpNonSelectorModeTakesLive({ ...grokOwn, permission: 'ask' }, 'own')).toBe(false)
+    expect(acpNonSelectorModeTakesLive({ ...grokOwn, permission: 'ask' }, 'full-access')).toBe(true)
+
+    const plainNonSelector = {
+      spec: { fullAccessEnv: undefined },
+      launchArgsGrantFullAccess: false,
+      permission: 'own' as const
+    }
+    expect(acpNonSelectorModeTakesLive(plainNonSelector, 'ask')).toBe(true)
+
+    const liveGrokOwn = {
+      ...grokOwn,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-selector permission checks read only kept and turns.running.
+      connection: { kept: null } as unknown as LivePermissionSession['connection'],
+      permissionModes: undefined,
+      turns: { running: false }
+    }
+    await applyAcpPermissionModeWithDeferral(liveGrokOwn, 'full-access', { timeoutMs: 5_000 })
+    await applyAcpPermissionModeWithDeferral(liveGrokOwn, 'ask', { timeoutMs: 5_000 })
+    expect(liveGrokOwn.permission).toBe('own')
+    expect(acpPermissionModeRequiresAcquisition(liveGrokOwn, 'ask')).toBe(true)
+    expect(acpPermissionModeRequiresAcquisition(liveGrokOwn, 'own')).toBe(false)
   })
 })

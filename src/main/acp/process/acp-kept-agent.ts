@@ -81,18 +81,23 @@ export function acpRelayLaunchIdentity(
   permissionMode?: AgentChatPermissionChoice
 ): { markers: ProviderRelayWorkMarkers; note: string } {
   const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
-  const autoSpec =
-    !launch.fullAccess && permissionMode === 'auto' ? spec.sessionAutoPermission : undefined
-  const autoGrant = autoSpec !== undefined
-  const autoNote = !autoSpec
-    ? false
-    : hasAcpAutoPermissionVersion(launch.version, autoSpec.minimumVersion)
-      ? 'confirmed'
-      : 'pending'
+  const sessionAuto = !launch.fullAccess ? spec.sessionAutoPermission : undefined
+  const autoGrant =
+    sessionAuto !== undefined && (permissionMode === 'auto' || permissionMode === 'own')
+  const sessionPermission =
+    sessionAuto === undefined
+      ? false
+      : permissionMode === 'auto'
+        ? hasAcpAutoPermissionVersion(launch.version, sessionAuto.minimumVersion)
+          ? 'confirmed'
+          : 'pending'
+        : permissionMode === 'own'
+          ? 'own'
+          : false
   return {
     markers: acpRelayWorkMarkers(spec.agent, envGrant, autoGrant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, autoNote),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant, sessionPermission),
       launchAccountKey
     )
   }
