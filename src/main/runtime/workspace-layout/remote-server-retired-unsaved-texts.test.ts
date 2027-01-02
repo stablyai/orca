@@ -7,7 +7,6 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
-import { RuntimeHostStatusOwner } from '#shared/remote-runtime/host-status/runtime-host-status-owner'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
@@ -16,6 +15,7 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import { registerSessionHandlers } from '../../ipc/session'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from './remote-server-desktop-overlay-store'
 import { RemoteServerLayoutManager } from './remote-server-layout-client'
+import { attachStatusFeed } from './remote-server-retired.test-fixture'
 import { forgetServersExcept } from './remote-server-removed-servers'
 
 const ENV = 'env-retired'
@@ -24,6 +24,7 @@ const FILE = '/ws/a.txt'
 
 let profileDir: string
 let layouts: RemoteServerLayoutManager
+let connection: ReturnType<typeof attachStatusFeed>
 let saved: WorkspaceSessionState
 let windows: string[]
 let relayedHostIds: ExecutionHostId[]
@@ -32,6 +33,7 @@ let flushSessions: () => Promise<void>
 
 async function launch(whileLoading?: () => void): Promise<void> {
   layouts = new RemoteServerLayoutManager(() => ({ kind: 'all' }))
+  connection = attachStatusFeed(layouts, ENV)
   layouts.partitions.initialize(profileDir, {
     getLiveWindowKeys: () => windows,
     readStoredSession: (hostId) => relayedSessions[hostId] ?? saved,
@@ -92,16 +94,6 @@ const downgrade = (): void => {
   layouts.partitions.onPureClientDowngraded(ENV)
 }
 
-/** The app's own connection status for the server, which closing the connection retires. */
-const connection = (pairingRevision: number): RuntimeHostStatusOwner =>
-  new RuntimeHostStatusOwner({
-    environmentId: ENV,
-    pairingRevision,
-    request: () => new Promise(() => {}),
-    verified: () => true,
-    publish: (snapshot) => layouts.handleStatus(snapshot)
-  })
-
 /** The handlers a window's saves reach. */
 function sessionHandlers(): Map<string, (...args: never[]) => unknown> {
   const handlers = new Map<string, (...args: never[]) => unknown>()
@@ -142,12 +134,20 @@ afterEach(() => {
   rmSync(profileDir, { recursive: true, force: true })
 })
 
+it('keeps text typed in a second window while pairing again', () => {
+  windows.push('w2')
+  layouts.partitions.setHandoverSettled(ENV, true, null, saved, 'w2')
+  connection(1, false).dispose()
+  layouts.partitions.applyDesktopOverlayPatch(ENV, 'w2', { draftsSet: draft('typed in gap') })
+  expect(storedTexts()).toEqual(['typed in gap'])
+})
+
 describe.each([
   ['pairing the same server again', 2],
   ['Disconnect and then Connect', 1]
 ])('over %s', (_, nextRevision) => {
   const reconnect = (): void => {
-    connection(1).dispose()
+    connection(1, nextRevision === 1).dispose()
     connection(nextRevision).activate()
   }
 
@@ -245,9 +245,9 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
     [
       'pairing again and then a renewed pairing',
       () => {
-        connection(1).dispose()
+        connection(1, false).dispose()
         connection(2).activate()
-        connection(2).dispose()
+        connection(2, false).dispose()
         connection(3).activate()
       }
     ]

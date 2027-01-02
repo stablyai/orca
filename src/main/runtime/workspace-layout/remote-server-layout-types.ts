@@ -52,6 +52,7 @@ export type RemoteLayoutUpstreamCallbacks = {
 }
 
 export type RemoteServerLayoutTransport = {
+  readonly isManuallyDisconnected?: (environmentId: string) => boolean
   readonly getInitialStatuses: () => readonly RuntimeHostStatusSnapshot[]
   readonly getStatus: (environmentId: string) => RuntimeHostStatusSnapshot | null
   readonly onStatusChanged: (listener: (snapshot: RuntimeHostStatusSnapshot) => void) => () => void

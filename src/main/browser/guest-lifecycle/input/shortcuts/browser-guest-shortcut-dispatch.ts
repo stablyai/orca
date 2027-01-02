@@ -37,6 +37,7 @@ export type GuestShortcutForwardContext = {
   browserTabId: string
   resolveRenderer: ResolveRenderer
   isLocalRenderer?: (renderer: Electron.WebContents) => boolean
+  hasActiveWorkspace?: (renderer: Electron.WebContents) => boolean
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   resolveWorktreeId?: (browserTabId: string) => string | null
@@ -57,6 +58,8 @@ type GuestKeyPress = {
   page: boolean
   keybindings: KeybindingOverrides | undefined
   pageChord: () => BrowserPageChord | null
+  getRenderer: () => Electron.WebContents | null
+  hasActiveWorkspace: () => boolean
 }
 
 /** Orca actions that only tell the renderer to act. */
@@ -99,11 +102,16 @@ function replaysRightSidebar({ input, action, page, keybindings, pageChord }: Gu
 }
 
 /** A chord only a plugin binds replays too, unless the page may be typing, saving or picking an element with it. */
-function replaysPluginChord({ input, action, keybindings }: GuestKeyPress): boolean {
+function replaysPluginChord({
+  input,
+  action,
+  keybindings,
+  hasActiveWorkspace
+}: GuestKeyPress): boolean {
   return (
     action === null &&
     !mayBeAltGraph(input) &&
-    pluginBindsNonEditingChord(input, keybindings) &&
+    pluginBindsNonEditingChord(input, keybindings, hasActiveWorkspace) &&
     !keybindingMatchesAction('editor.save', input, process.platform, keybindings) &&
     !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   )
@@ -119,7 +127,7 @@ function forwardsDictation({ ctx, input, action }: GuestKeyPress): boolean {
 }
 
 /** Only a local renderer can show the plugins view. */
-function opensPluginsView({ ctx, input, keybindings }: GuestKeyPress): boolean {
+function opensPluginsView({ ctx, input, keybindings, getRenderer }: GuestKeyPress): boolean {
   if (
     mayBeAltGraph(input) ||
     !usesPrimaryModifier(input) ||
@@ -130,7 +138,7 @@ function opensPluginsView({ ctx, input, keybindings }: GuestKeyPress): boolean {
   ) {
     return false
   }
-  const renderer = ctx.resolveRenderer(ctx.browserTabId)
+  const renderer = getRenderer()
   return renderer !== null && ctx.isLocalRenderer?.(renderer) === true
 }
 
@@ -221,11 +229,31 @@ export function forwardGuestShortcutInput(
     }
     return matchedChord
   }
-  const press: GuestKeyPress = { ctx, input, action, page, keybindings, pageChord }
+  let resolvedRenderer: Electron.WebContents | null | undefined
+  const getRenderer = (): Electron.WebContents | null => {
+    if (resolvedRenderer === undefined) {
+      resolvedRenderer = resolveRenderer(browserTabId)
+    }
+    return resolvedRenderer
+  }
+  const hasActiveWorkspace = (): boolean => {
+    const renderer = getRenderer()
+    return renderer !== null && ctx.hasActiveWorkspace?.(renderer) === true
+  }
+  const press: GuestKeyPress = {
+    ctx,
+    input,
+    action,
+    page,
+    keybindings,
+    pageChord,
+    getRenderer,
+    hasActiveWorkspace
+  }
   /** Suppresses the guest's own handling even if no renderer can be resolved. */
   const claimAndSend = (channel: string, ...args: unknown[]): true => {
     event.preventDefault()
-    resolveRenderer(browserTabId)?.send(channel, ...args)
+    getRenderer()?.send(channel, ...args)
     return true
   }
 
@@ -259,7 +287,8 @@ export function forwardGuestShortcutInput(
       keybindings,
       matchOptions: { context: 'app' },
       isAutoRepeat: Boolean(input.isAutoRepeat),
-      target: resolveRenderer(browserTabId)
+      target: getRenderer(),
+      hasActiveWorkspace: hasActiveWorkspace()
     })
   ) {
     event.preventDefault()
@@ -295,7 +324,7 @@ export function forwardGuestShortcutInput(
     return claimAndSend('ui:switchRecentTab')
   }
 
-  const renderer = resolveRenderer(browserTabId)
+  const renderer = getRenderer()
   if (!renderer) {
     return false
   }
