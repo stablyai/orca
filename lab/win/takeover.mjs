@@ -27,7 +27,7 @@ const look = async (o, ts) => {
 }
 const fresh = (o) => o.rpc('terminal.create', { worktree: `id:${o.wt}`, shell: 'cmd.exe' }, 20000).then(async ({ terminal }) => { const t = new L.Term(o, terminal.handle, 'cmd.exe'); return until('prompt', async () => /[A-Z]:\\[^>\n]*>/.test(await t.text()), 8000).then(() => 'yes', () => 'no prompt') }, (e) => e.message.slice(0, 160))
 const shot = (o, name) => o.page?.screenshot({ path: join(OUT, name + '.png'), timeout: 8000 }).catch(() => {})
-const points = mode === 'cross' ? ['2 claimed', '4 resumed', '5 owner written'] : ['2 claimed', '3 adopted', '4 resumed', '5 owner written', '6 told to move in', '7 moved in']
+const points = process.env.DEFENDER === 'on' ? ['1 before the claim', '2 claimed', '4 resumed', '5 owner written'] : mode === 'cross' ? ['2 claimed', '4 resumed', '5 owner written'] : ['2 claimed', '3 adopted', '4 resumed', '5 owner written', '6 told to move in', '7 moved in']
 const one = async (point, i) => {
   const o = new Orca(newProfile('node'), OLD), name = `${point ?? 'nothing'} ${i}`, file = `${mode}-${(point ?? 'nothing').split(' ')[0]}-${i}`
   await check(name, async () => {
@@ -36,14 +36,14 @@ const one = async (point, i) => {
     await o.quit(); need(L.alive(d.pid), 'the daemon ended with the app'); fs.rmSync(join(d0, 'lab-points'), { force: true }); if (point) fs.writeFileSync(join(d0, 'lab-die'), point)
     o.exe = NEW; o.log = ''; const v = { name: point ?? 'nothing', i, mode, from: d.version, shells: shells.length, looks: [], t0: Date.now() }
     const state = () => { const all = L.procs(); return { shells: live(all), daemons: daemons(o, all).length, old: all.some((p) => p.pid === d.pid && /daemon-entry/.test(p.cmd ?? '')), hosts: o.hosts(all).length } }
-    await o.open(); const end = Date.now() + (point ? 50000 : 6000)
+    await o.open(); const end = Date.now() + (point ? (process.env.DEFENDER === 'on' && !/^5/.test(point) ? 110000 : 50000) : 6000)
     while (Date.now() < end) { const r = await look(o, ts).catch((e) => ({ at: Date.now() - o.openedAt, error: e.message.slice(0, 140) })); Object.assign(r, state()); if (v.looks.length % 3 === 1 || v.looks.length === 0) r.fresh = await fresh(o); v.looks.push(r); if (v.looks.length === 2) await shot(o, file + '-early'); await sleep(2500) }
     await shot(o, file + '-late'); v.died = fs.existsSync(join(d0, 'lab-died'))
     const ps = fs.existsSync(join(d0, 'lab-points')) ? fs.readFileSync(join(d0, 'lab-points'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : []; v.steps = ps.map((p) => `${(p.at - ps[0].at).toFixed(1)} ${p.n}`); v.said = said(o)
     try { const f = fs.readdirSync(d0).concat(fs.existsSync(join(o.ud, 'logs')) ? fs.readdirSync(join(o.ud, 'logs')).map((x) => '../logs/' + x) : []).filter((x) => /daemon.*\.log$/.test(x)); v.daemonLog = f.flatMap((x) => fs.readFileSync(join(d0, x), 'utf8').split('\n')).filter((l) => /handover|shutdown|orphan|exit/.test(l)).slice(-14).map((l) => l.slice(0, 220)) } catch (e) { v.daemonLog = e.message }
     if (point) {
       await o.quit(); o.log = ''; v.closed = state(); await o.open(); await sleep(5000); v.restart = { ...(await look(o, ts).catch((e) => ({ error: e.message.slice(0, 140) }))), ...state(), fresh: await fresh(o), said: said(o).slice(-6) }; await shot(o, file + '-restart')
-      const left = 100000 - (Date.now() - v.t0); if (v.restart.shells && left > 0) await sleep(left); v.end = { after: Date.now() - v.t0, ...state() }
+      const left = (process.env.DEFENDER === 'on' ? 175000 : 100000) - (Date.now() - v.t0); if (v.restart.shells && left > 0) await sleep(left); v.end = { after: Date.now() - v.t0, ...state() }
     }
     keep(v); need(!point || v.died, 'the new daemon did not die at that step'); need(point || v.steps.some((s) => /old: retires|claimed/.test(s)), 'no takeover happened'); return v.steps
   })

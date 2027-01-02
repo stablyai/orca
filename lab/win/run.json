@@ -3,17 +3,21 @@
  "from": "53256312997",
  "jobs": [
   {
-   "cases": "cause",
+   "cases": "restarttrace",
    "round": 1,
    "defender": "on",
-   "tag": "cause",
+   "trial": "1",
+   "tag": "restarttrace",
    "setup": "fix"
   },
   {
-   "cases": "cause",
+   "cases": "same",
+   "script": "takeover.mjs",
    "round": 2,
    "defender": "on",
-   "tag": "cause",
+   "trial": "1",
+   "tag": "takeover-same",
+   "releases": "1",
    "setup": "fix"
   }
  ]

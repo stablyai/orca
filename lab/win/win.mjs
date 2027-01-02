@@ -113,6 +113,27 @@ const cause = async () => {
     for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
   }
 }
+// One recorded start of each kind after a restart: who reads which file, which opens wait, and when.
+const restarttrace = async () => {
+  for (let i = 0; i < 3; i++) for (const arm of rotate(['node', 'bun'], i)) {
+    const o = new Orca(newProfile(kindOf(arm), { terminalWindowsShell: 'cmd.exe' }))
+    await check(`restart trace ${i} ${arm}`, async () => {
+      await o.open(); for (let k = 0; k < 5; k++) await o.create('cmd.exe', 120000)
+      if (arm === 'bun') await until('the copy is ready', () => ready(o), 180000); else await sleep(20000)
+      await sleep(2000); await o.quit(); await o.stopDaemons()
+      await realStart(o, arm, 'several come back', 5); await sleep(2000); await o.quit(); await o.stopDaemons()
+      if (DEFENDER) { ps('Set-MpPreference -DisableRealtimeMonitoring $true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring $false; Start-Sleep 5'); need(protection() === 'True', 'protection did not come back') }
+      // The first restart of each kind is not recorded, so the recording's own cost can be seen.
+      script('purge.ps1'); const t = i ? await tracer(`${arm}${i}`) : null, cpu = () => Number(ps('(Get-Process MsMpEng).TotalProcessorTime.TotalMilliseconds')), c = cpu()
+      try { await realStart(o, arm, 'after a restart', 5) } finally { t?.end() }
+      const v = rows.real.at(-1); say('DEFENDER CPU ms', arm, Math.round(cpu() - c), 'recorded', !!t)
+      if (t) { const l = await t.report(o.runningAt, o.runningAt + v.first + 500); fs.writeFileSync(join(OUT, `restart-${i}-${arm}.txt`), [j(v, 5000), ...l].join('\n')); say('TRACED', i, arm, l.length, 'lines') }
+      await o.quit(); await o.stopDaemons()
+    })
+    o.destroy(); await sleep(500)
+    for (const d of [profileDir(o), o.ud]) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  }
+}
 const start = async () => {
   const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 5
   say('protection', protection())
@@ -558,6 +579,6 @@ const which = process.argv[2] === 'huntload' ? ((process.env.CASE = 'load'), 'hu
 const r = L.install(process.env.SETUP)
 need(r.exit === 0, j(r))
 say('installed', j(r), 'runtime', fs.statSync(RUNTIME).size, L.sha(RUNTIME), j([L.signature(L.EXE), L.signature(RUNTIME)]))
-await check(`${which} ran to its end`, () => ({ fixfirst, warm, start, why, real, cause, memory, typing, stall, hunt, disk, trace })[which]())
+await check(`${which} ran to its end`, () => ({ fixfirst, warm, start, why, real, cause, restarttrace, memory, typing, stall, hunt, disk, trace })[which]())
 say(`RESULT ${which} good=${L.tally.good} bad=${L.tally.bad}`)
 process.exit(L.tally.bad ? 1 : 0)
