@@ -183,6 +183,9 @@ export class Orca {
     ws.onmessage = (m) => {
       const v = JSON.parse(m.data)
       if (v.method === 'Debugger.paused') paused()
+      // --inspect-brk also stops every worker thread before its first line; without this none of the app's threads ever ran in a timed start.
+      if (v.method === 'NodeWorker.attachedToWorker') { this.threads = (this.threads ?? 0) + 1; for (const x of ['Runtime.enable', 'Debugger.enable', 'Runtime.runIfWaitingForDebugger']) toThread(v.params.sessionId, x) }
+      if (v.method === 'NodeWorker.receivedMessageFromWorker' && v.params.message.includes('"Debugger.paused"')) for (const x of ['Debugger.resume', 'Debugger.disable']) toThread(v.params.sessionId, x)
       const w = wait.get(v.id)
       if (w) (wait.delete(v.id), v.error ? w[1](new Error(j(v.error))) : w[0](v.result))
     }
@@ -193,6 +196,10 @@ export class Orca {
       need(!r.exceptionDetails, j(r.exceptionDetails))
       return r.result.value
     }
+    let threadId = 0
+    const toThread = (sessionId, method) => void send('NodeWorker.sendMessageToWorker', { sessionId, message: JSON.stringify({ id: ++threadId, method, params: {} }) }).catch(() => {})
+    this.threads = 0
+    await send('NodeWorker.enable', { waitForDebuggerOnStart: false })
     await send('Runtime.enable')
     await send('Debugger.enable')
     await send('Runtime.runIfWaitingForDebugger')

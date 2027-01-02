@@ -464,7 +464,7 @@ const ready = (o) => fs.existsSync(join(bunDir(o), 'ready-for'))
 const timed = async (o, mode = '') => {
   await o.openTimed(HOOK.replace('MEMO', 'null').replace('MODE', () => JSON.stringify(mode)))
   const t = await o.create('cmd.exe', 120000), { marks, late } = await o.ev('globalThis.__lab'), at = Object.fromEntries(marks.toReversed().map(([n, k]) => [k, Math.round(n - o.runningAt)])), d = o.daemon()
-  return { t, d, v: { kind: d.kind, pid: d.pid, live: d.live, total: t.askedAt + t.promptMs - o.runningAt, asked: t.promptMs, spawnCall: at.spawned - at.spawn, lookedAt: late && Math.round(late - o.runningAt), marks: at } }
+  return { t, d, v: { threads: o.threads, answers: o.answersAt - o.runningAt, kind: d.kind, pid: d.pid, live: d.live, total: t.askedAt + t.promptMs - o.runningAt, asked: t.promptMs, spawnCall: at.spawned - at.spawn, lookedAt: late && Math.round(late - o.runningAt), marks: at } }
 }
 const stop = async (o) => { need(!(await o.quit()).forced, 'the app had to be killed'); await o.stopDaemons() }
 const said = (o) => o.log.split('\n').filter((l) => /\[daemon\]/.test(l)).slice(-8)
