@@ -59,6 +59,8 @@ export type PersistedUIState = {
   rightSidebarTab: RightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarWidth: number
+  /** Per-panel right sidebar widths; panels without an entry fall back to the shared width above. */
+  rightSidebarWidthByPanel?: Record<string, number>
   /** Right sidebar activity-bar edge. Missing on older profiles, which stay at the top. */
   activityBarPosition?: ActivityBarPosition
   activityBarOrder?: string[]

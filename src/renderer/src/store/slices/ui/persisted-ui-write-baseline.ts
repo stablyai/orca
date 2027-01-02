@@ -11,6 +11,7 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
+  rightSidebarWidthByPanel?: PersistedUIState['rightSidebarWidthByPanel']
   activityBarOrder: string[]
   activityBarBotOrder: string[]
   activityBarHidden: string[]
@@ -48,6 +49,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarTab: true,
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
+  rightSidebarWidthByPanel: true,
   activityBarPosition: true,
   activityBarOrder: true,
   activityBarBotOrder: true,
@@ -168,6 +170,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     return a === b || (Array.isArray(a) && Array.isArray(b) && stringArrayEqual(a, b))
   }
   if (
+    field === 'rightSidebarWidthByPanel' ||
     field === 'explorerDisplayRootByWorktree' ||
     field === 'showDotfilesByWorktree' ||
     field === 'notificationsMutedByWorktree' ||
@@ -241,4 +244,92 @@ function assignSameNameWireField<K extends SameNameWriteField>(
   value: PersistedUIWriteBaseline[K]
 ): void {
   ;(update as Record<SameNameWriteField, unknown>)[field] = value
+}
+
+/** Panel keys whose values differ between a write snapshot and the baseline, including dropped keys. */
+export function changedPanelWidthKeys(
+  widths: Readonly<Record<string, number>> | undefined,
+  baseline: Readonly<Record<string, number>> | undefined
+): string[] {
+  const panels = new Set([...Object.keys(widths ?? {}), ...Object.keys(baseline ?? {})])
+  return [...panels].filter((panel) => widths?.[panel] !== baseline?.[panel])
+}
+
+/** A paired web client persists only the widths that differ from the acknowledged baseline. While a
+ *  width write is in flight that baseline has not folded it, so a second delta could omit a panel
+ *  restored to its previous width and ordered acknowledgements would fold both snapshots. Desktop
+ *  windows replace the whole record, so they keep writing while the earlier write settles. */
+export function panelWidthWriteWaitsForSettlement(
+  changed: Partial<PersistedUIWriteBaseline>,
+  inFlightCounts: Partial<Record<keyof PersistedUIWriteBaseline, number>>,
+  pairedWebClient: boolean
+): boolean {
+  return (
+    pairedWebClient &&
+    changed.rightSidebarWidthByPanel !== undefined &&
+    (inFlightCounts.rightSidebarWidthByPanel ?? 0) > 0
+  )
+}
+
+/** Holds back only the panel widths of a paired web write while a width write is in flight; the
+ *  other fields in the same batch still persist. The settle handlers reschedule the trailing diff,
+ *  which computes the width delta against the folded baseline once the acknowledgement lands. */
+export function deferPanelWidthsWhileInFlight(
+  changed: Partial<PersistedUIWriteBaseline>,
+  inFlightCounts: Partial<Record<keyof PersistedUIWriteBaseline, number>>,
+  pairedWebClient: boolean
+): { changed: Partial<PersistedUIWriteBaseline>; deferred: boolean } {
+  if (!panelWidthWriteWaitsForSettlement(changed, inFlightCounts, pairedWebClient)) {
+    return { changed, deferred: false }
+  }
+  const { rightSidebarWidthByPanel: _deferredWidths, ...remaining } = changed
+  return { changed: remaining, deferred: true }
+}
+
+/** Hydration starts from the incoming width map and overlays only the panels edited locally since the
+ *  previous baseline. Panels owned by an in-flight write keep their local value even when the user
+ *  flipped them back to the baseline value (that diff is empty), so an echo cannot revive the sent
+ *  width before the trailing write restores it. */
+export function reconcilePersistedPanelWidths(
+  incoming: Readonly<Record<string, number>> | undefined,
+  local: Readonly<Record<string, number>> | undefined,
+  previousBaseline: Readonly<Record<string, number>> | undefined,
+  inFlightPanels: Readonly<Record<string, number>> | undefined
+): Record<string, number> {
+  const merged: Record<string, number> = { ...(incoming ?? {}) }
+  if (previousBaseline === undefined) {
+    return merged
+  }
+  const panels = new Set([...Object.keys(local ?? {}), ...Object.keys(previousBaseline)])
+  for (const panel of panels) {
+    const width = local?.[panel]
+    if (width !== previousBaseline[panel] || (inFlightPanels?.[panel] ?? 0) > 0) {
+      if (width === undefined) {
+        delete merged[panel]
+      } else {
+        merged[panel] = width
+      }
+    }
+  }
+  return merged
+}
+
+/** Reconciliation result that reuses the current map when the merged value equals it, so a sync
+ *  changing no width keeps the reference and does not restart the persisted-write debounce. */
+export function reconciledPanelWidthsKeepingReference(
+  incoming: Readonly<Record<string, number>> | undefined,
+  local: Readonly<Record<string, number>> | undefined,
+  previousBaseline: Readonly<Record<string, number>> | undefined,
+  inFlightPanels: Readonly<Record<string, number>> | undefined,
+  current: Readonly<Record<string, number>>
+): Record<string, number> {
+  const reconciled = reconcilePersistedPanelWidths(
+    incoming,
+    local,
+    previousBaseline,
+    inFlightPanels
+  )
+  return persistedUIValuesEqual(reconciled, current)
+    ? (current as Record<string, number>)
+    : reconciled
 }

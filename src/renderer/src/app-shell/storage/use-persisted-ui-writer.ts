@@ -8,6 +8,7 @@ import {
   type WebChatReadMarks
 } from '@/web/preload-api/preferences/web-chat-read-mark-storage'
 import { adoptChatReadMarkAliases } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
+import { panelWidthsForWrite } from '@/web/preload-api/preferences/web-new-host-ui-keys'
 import type { WebUiApi } from '@/web/preload-api/preferences/web-ui-api'
 import {
   sendDesktopPersistedUIUpdates,
@@ -16,9 +17,11 @@ import {
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   capturePersistedUIWriteBaseline,
+  changedPanelWidthKeys,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS,
   createPersistedUIWriteSelector,
+  deferPanelWidthsWhileInFlight,
   persistedUIWriteFieldsToWireUpdate,
   type PersistedUIWriteBaseline
 } from '../../store/slices/ui/persisted-ui-write-baseline'
@@ -69,6 +72,19 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
     }
     const state = useAppStore.getState()
     const baseline = state.persistedUIWriteBaseline
+    const deferredWidths = deferPanelWidthsWhileInFlight(
+      changed,
+      state.persistedUIWriteInFlightCounts,
+      isWebClientLocation()
+    )
+    if (deferredWidths.deferred) {
+      // A paired web width write sends a delta against the baseline, which only moves when the
+      // in-flight write settles. Sending the widths now could omit a panel restored to its old
+      // width, so hold back only the widths and let the trailing diff compute their next delta
+      // against the folded baseline. Unrelated fields in this batch still persist.
+      changed = deferredWidths.changed
+      scheduleTrailing()
+    }
     let marks: Partial<WebChatReadMarks> | undefined
     if (isWebClientLocation()) {
       const {
@@ -118,10 +134,27 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
       return
     }
     const sentAtGeneration = state.persistedUIWriteBaselineGeneration
-    state.notePersistedUIWriteStarted(fields)
+    // Widths this write carries that differ from the baseline: hydration keeps these panels local
+    // even if the user flips one back to its old width while the write is in flight.
+    const sentPanelWidths =
+      changed.rightSidebarWidthByPanel === undefined
+        ? []
+        : changedPanelWidthKeys(
+            changed.rightSidebarWidthByPanel,
+            baseline?.rightSidebarWidthByPanel
+          )
+    state.notePersistedUIWriteStarted(fields, sentPanelWidths)
     let request: Promise<void>
     try {
-      const updates = persistedUIWriteFieldsToWireUpdate(changed)
+      // A paired web client has no live UI updates; send only panel widths this write changed
+      // against the baseline so another client's newer widths for other panels survive. This runs
+      // before both the mark-carrying and the resize-only send paths. Desktop windows keep the
+      // complete map because their secondary-window chrome storage replaces the map instead of merging.
+      const updates = panelWidthsForWrite(
+        persistedUIWriteFieldsToWireUpdate(changed),
+        baseline?.rightSidebarWidthByPanel,
+        isWebClientLocation()
+      )
       if (baseline && marks) {
         const ui: Window['api']['ui'] & {
           setPersistedUIWithAck?: WebUiApi['setPersistedUIWithAck']
@@ -141,7 +174,9 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
       }
     } catch {
       // Settle even synchronous failure so fields cannot stay pinned against hydration forever.
-      useAppStore.getState().notePersistedUIWriteSettled(fields, null)
+      useAppStore.getState().notePersistedUIWriteSettled(fields, null, {
+        panelWidths: sentPanelWidths
+      })
       return
     }
     // Use two-argument then so an ack-handler throw cannot trigger double settlement in the rejection branch.
@@ -151,11 +186,16 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
         if (latest.persistedUIWriteBaselineGeneration === sentAtGeneration) {
           adoptChatReadMarkAliases(changed)
         }
-        latest.notePersistedUIWriteSettled(fields, changed, { sentAtGeneration })
+        latest.notePersistedUIWriteSettled(fields, changed, {
+          sentAtGeneration,
+          panelWidths: sentPanelWidths
+        })
         scheduleTrailing()
       },
       () => {
-        useAppStore.getState().notePersistedUIWriteSettled(fields, null)
+        useAppStore.getState().notePersistedUIWriteSettled(fields, null, {
+          panelWidths: sentPanelWidths
+        })
         // Flush newer pending edits, not the rejected patch itself; terminal failures must not loop.
         const state = useAppStore.getState()
         const baseline = state.persistedUIWriteBaseline

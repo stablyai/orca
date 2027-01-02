@@ -1,4 +1,12 @@
-import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { LazyBotNowProbe } from '../bots/needs-you/LazyBotNowProbe'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
@@ -99,6 +107,12 @@ function RightSidebarInner(): React.JSX.Element {
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
   const { effectiveTab, awaitsWorkspace, panelTab, selectActivityTab } =
     useRightSidebarTabRouting(items)
+  // A pending shared-agent open shows Chats instead of the routed tab; the width belongs to what is shown.
+  const widthPanel = pendingBot ? 'bot-chats' : effectiveTab
+  const setPanelWidth = useCallback(
+    (width: number) => setRightSidebarWidth(width, widthPanel),
+    [setRightSidebarWidth, widthPanel]
+  )
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -158,7 +172,8 @@ function RightSidebarInner(): React.JSX.Element {
   useCancelVaultSearchFocusOnPress(focusVaultSearch, setFocusVaultSearch)
 
   const activityBarSideWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const { maxWidth, renderedWidth: renderedRightSidebarWidth } = useRightSidebarPanelWidth()
+  const { maxWidth, renderedWidth: renderedRightSidebarWidth } =
+    useRightSidebarPanelWidth(widthPanel)
   const resizeHandleRef = useRef<HTMLDivElement | null>(null)
   const announceDraftWidth = useWidthReadout(resizeHandleRef)
   const { containerRef, isResizing, onResizeStart } = useSidebarResize<HTMLDivElement>({
@@ -168,7 +183,8 @@ function RightSidebarInner(): React.JSX.Element {
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarSideWidth,
-    setWidth: setRightSidebarWidth,
+    setWidth: setPanelWidth,
+    cancelKey: widthPanel,
     onDraftWidthChange: announceDraftWidth
   })
   const topActivityStripRef = useMeasuredWidth(setTopActivityStripWidth)
@@ -370,7 +386,7 @@ function RightSidebarInner(): React.JSX.Element {
             width={renderedRightSidebarWidth}
             maxWidth={maxWidth}
             onResizeStart={onResizeStart}
-            onWidthChange={setRightSidebarWidth}
+            onWidthChange={setPanelWidth}
           />
         ) : null}
 

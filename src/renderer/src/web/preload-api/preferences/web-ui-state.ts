@@ -41,6 +41,10 @@ export function mergeWebUIState(
   return {
     ...base,
     ...safeUpdates,
+    rightSidebarWidthByPanel:
+      safeUpdates.rightSidebarWidthByPanel !== undefined
+        ? { ...base.rightSidebarWidthByPanel, ...safeUpdates.rightSidebarWidthByPanel }
+        : base.rightSidebarWidthByPanel,
     workspaceCleanup: mergeWorkspaceCleanupUIState(
       base.workspaceCleanup,
       safeUpdates.workspaceCleanup

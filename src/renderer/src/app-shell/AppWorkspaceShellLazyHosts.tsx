@@ -9,7 +9,8 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,7 +32,8 @@ import {
   clampRightSidebarPanelWidth,
   computeMaxRightSidebarPanelWidth,
   RIGHT_SIDEBAR_MIN_WIDTH,
-  selectRightSidebarActivityBarWidth
+  selectRightSidebarActivityBarWidth,
+  selectRightSidebarPanelWidth
 } from '@/components/right-sidebar/layout/right-sidebar-width'
 import { RightSidebarPanelCard } from '@/components/right-sidebar/layout/right-sidebar-panel-card'
 import {
@@ -122,12 +124,15 @@ function RightSidebarLoadingFallback({
   onRetry?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedWidth = useAppStoreKey('rightSidebarWidth')
   const bot = useRightSidebarActivityBot(true)
   const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab, awaitsWorkspace } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const panel = pendingBot ? 'bot-chats' : awaitsWorkspace ? null : effectiveTab
+  const widthPanel = panel ?? effectiveTab
+  const savedWidth = useAppStoreFields(['rightSidebarWidth', 'rightSidebarWidthByPanel'], (s) =>
+    selectRightSidebarPanelWidth(s, widthPanel)
+  )
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   const isFolderWorkspace = items.activeFolderWorkspaceKey !== null
   useEffect(() => {
@@ -154,7 +159,8 @@ function RightSidebarLoadingFallback({
     maxWidth,
     deltaSign: -1,
     renderedExtraWidth: activityBarWidth,
-    setWidth: setRightSidebarWidth,
+    setWidth: (width) => setRightSidebarWidth(width, widthPanel),
+    cancelKey: widthPanel,
     onDraftWidthChange: announceDraftWidth,
     onResizeEnd: () => onResizingChange?.(false)
   })
@@ -235,7 +241,7 @@ function RightSidebarLoadingFallback({
           onResizingChange?.(true)
           onResizeStart(event)
         }}
-        onWidthChange={setRightSidebarWidth}
+        onWidthChange={(width) => setRightSidebarWidth(width, widthPanel)}
       />
       {activityBarPosition === 'side' ? (
         <div className="flex flex-col items-center w-10 min-w-[40px] bg-app-canvas side-activity-bar-windows-inset" />

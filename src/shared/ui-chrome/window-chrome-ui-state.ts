@@ -18,6 +18,7 @@ export {
 const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
+  'rightSidebarWidthByPanel',
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'activityBarPosition',
@@ -79,6 +80,8 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
   const picked = parseWindowChromeUIState(ui) ?? {}
   return {
     ...picked,
+    // A secondary window with no saved panel widths must mask later resizes from the main window.
+    rightSidebarWidthByPanel: picked.rightSidebarWidthByPanel ?? {},
     groupBy: picked.groupBy ?? 'repo',
     sortBy: picked.sortBy ?? 'smart',
     projectOrderBy: picked.projectOrderBy ?? 'manual',
@@ -118,6 +121,9 @@ export function pickWindowChromeLayoutUIState(
   }
   if (parsed.rightSidebarWidth !== undefined) {
     out.rightSidebarWidth = parsed.rightSidebarWidth
+  }
+  if (parsed.rightSidebarWidthByPanel !== undefined) {
+    out.rightSidebarWidthByPanel = parsed.rightSidebarWidthByPanel
   }
   if (parsed.rightSidebarTab !== undefined) {
     out.rightSidebarTab = parsed.rightSidebarTab
@@ -172,6 +178,9 @@ export function mergeWindowChromeUIState(
 
 export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChromeUIState {
   const out: WindowChromeUIState = { ...state }
+  if (state.rightSidebarWidthByPanel) {
+    out.rightSidebarWidthByPanel = { ...state.rightSidebarWidthByPanel }
+  }
   if (state.botSidebarView) {
     out.botSidebarView = { ...state.botSidebarView }
   }

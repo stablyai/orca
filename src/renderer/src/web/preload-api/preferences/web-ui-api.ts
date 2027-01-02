@@ -4,7 +4,11 @@ import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-no
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
 import { createWebStatusBarCompat, webStatusBarHostKey } from './web-status-bar-compat'
-import { sendNewHostUiKeysApart, type UIUpdates } from './web-new-host-ui-keys'
+import {
+  panelWidthsChangedSinceBaseline,
+  sendNewHostUiKeysApart,
+  type UIUpdates
+} from './web-new-host-ui-keys'
 import { createWebJiraFilterStateApi } from '../jira/web-jira-filter-state-api'
 import { WEB_PENDING_LINK_API } from './web-pending-link-api'
 import { createWebUiNativeWindowApi } from './web-ui-native-window'
@@ -43,7 +47,7 @@ export type WebUiApi = NonNullable<PreloadApi['ui']> & {
   setPersistedUIWithAck: (
     updates: UIUpdates,
     marks: Partial<WebChatReadMarks>,
-    baseline: WebChatReadMarks
+    baseline: WebChatReadMarks & { rightSidebarWidthByPanel?: Readonly<Record<string, number>> }
   ) => { marks: WebChatReadMarks; request: Promise<void> }
 }
 
@@ -65,8 +69,14 @@ export function createWebUiApi(): WebUiApi {
         isStillActive: () => activeHostKey() === hostKey
       })
     )
-  const sendHostUpdatesWithAck = async (updates: UIUpdates): Promise<void> => {
-    const { environmentId, hostKey, hostUpdates } = prepareHostUpdates(updates)
+  const sendHostUpdatesWithAck = async (
+    updates: UIUpdates,
+    baseline?: WebChatReadMarks & { rightSidebarWidthByPanel?: Readonly<Record<string, number>> }
+  ): Promise<void> => {
+    const { environmentId, hostKey, hostUpdates: prepared } = prepareHostUpdates(updates)
+    const hostUpdates = baseline
+      ? panelWidthsChangedSinceBaseline(prepared, baseline.rightSidebarWidthByPanel)
+      : prepared
     await sendHostUiSet(hostKey, hostUpdates)
     explorerRoots.acknowledge(environmentId, hostUpdates)
     if (
@@ -151,7 +161,7 @@ export function createWebUiApi(): WebUiApi {
         })
       )
       zoomLevel = nextZoomLevel
-      return { marks: persisted, request: sendHostUpdatesWithAck(updates) }
+      return { marks: persisted, request: sendHostUpdatesWithAck(updates, baseline) }
     },
     recordFeatureInteraction: async (id: FeatureInteractionId) => {
       const current = readLocalWebUIState()

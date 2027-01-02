@@ -17,6 +17,8 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  /** Per-panel widths; panels without an entry fall back to rightSidebarWidth. */
+  rightSidebarWidthByPanel: Record<string, number>
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -43,7 +45,7 @@ export type RightSidebarState = {
   activityBarPosition: ActivityBarPosition
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
-  setRightSidebarWidth: (width: number) => void
+  setRightSidebarWidth: (width: number, panel?: ActiveRightSidebarTab) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   reconcileRightSidebarTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
   rememberRightSidebarTab: (workspaceKey: string, tab: ActiveRightSidebarTab | null) => void
@@ -63,6 +65,7 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarWidthByPanel: {},
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
@@ -82,7 +85,19 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
-    setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
+    setRightSidebarWidth: (width, panel) =>
+      set((s) => {
+        if (!panel) {
+          return { rightSidebarWidth: width }
+        }
+        return s.rightSidebarWidthByPanel[panel] === width
+          ? s
+          : {
+              rightSidebarWidthByPanel: replaceRecordEntries(s.rightSidebarWidthByPanel, [
+                [panel, width]
+              ])
+            }
+      }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,
