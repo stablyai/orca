@@ -99,27 +99,29 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
   if (!homes.guestHome) {
     reportCodexConfigSyncOutcome(homes.runtimeHomePath, getCodexConfigSyncStatus(homes))
   }
-  if (mirrorResult.status === 'skipped-missing-source') {
-    // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
-    const seeded = !readCodexSettingsBaseline(homes.runtimeHomePath)
-    const complete =
-      !seeded || snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, promotionPlan)
-    return { ran: true, complete }
+  const mirrored = mirrorResult.status === 'mirrored' ? mirrorResult : null
+  // Bootstrap seeded homes only; advancing an existing baseline would strand unmirrored changes.
+  if (!mirrored && readCodexSettingsBaseline(homes.runtimeHomePath)) {
+    return { ran: true, complete: true }
   }
   // Advance the baseline only after mirroring so unpromoted changes remain eligible for retry.
-  const complete = snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, {
+  const snapshot = mirrored && {
     ...promotionPlan,
     conflicts: new Map(
-      [...promotionPlan.conflicts].filter(([key]) => mirrorResult.preservedConflictKeys.has(key))
+      [...promotionPlan.conflicts].filter(([key]) => mirrored.preservedConflictKeys.has(key))
     ),
     // Missing marketplace/plugin tables in later source configs now count as removals.
     mirroredRegistrations: true,
-    mirroredMcpServers: mirrorResult.mirroredMcpServerNames,
-    mirroredMcpServerRoot: mirrorResult.mirroredMcpServerRoot,
-    mirroredRefusals: mirrorResult.mirroredRefusals,
-    mirroredToolApprovals: mirrorResult.mirroredToolApprovals,
+    mirroredMcpServers: mirrored.mirroredMcpServerNames,
+    mirroredMcpServerRoot: mirrored.mirroredMcpServerRoot,
+    mirroredRefusals: mirrored.mirroredRefusals,
+    mirroredToolApprovals: mirrored.mirroredToolApprovals,
     previousToolApprovals: promotionPlan.mirroredToolApprovals
-  })
+  }
+  const complete = snapshotCodexRuntimeSettingsBaseline(
+    homes.runtimeHomePath,
+    snapshot ?? promotionPlan
+  )
   return { ran: true, complete }
 }
 
