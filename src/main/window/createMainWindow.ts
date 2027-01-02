@@ -97,7 +97,11 @@ export function createMainWindow(
     )
   }
   const savedMaximized = nativeSettings?.getUI().windowMaximized ?? false
-  const savedFullScreen = nativeSettings?.getUI().windowFullScreen ?? false
+  // Windows starts windowed but can reopen a fullscreen main window within this session.
+  const savedFullScreen =
+    process.platform === 'win32'
+      ? appWindowList.wasLastClosedMainFullScreen()
+      : nativeSettings?.getUI().windowFullScreen === true
   // Fill the primary work area on first launch; later launches honor saved bounds.
   const defaultBounds = (() => {
     try {

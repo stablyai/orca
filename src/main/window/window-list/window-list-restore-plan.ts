@@ -214,7 +214,8 @@ export function planWindowRestore(
   ): PlannedRestoreWindow<Kind> => {
     const bounds = record.bounds ? validateBounds(record.bounds, record.kind) : null
     const display = bounds ? (resolveDisplay(bounds) ?? record.display) : null
-    let fullScreen = record.fullScreen === true
+    // Match the main window on Windows, including for detached workspaces and tabs.
+    let fullScreen = platform !== 'win32' && record.fullScreen === true
     if (fullScreen) {
       if (bounds === null || display === null) {
         fullScreen = false

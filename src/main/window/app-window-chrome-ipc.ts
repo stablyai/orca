@@ -64,7 +64,10 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     if (!entry) {
       return
     }
-    if (entry.window.isMaximized()) {
+    // The middle caption button restores the previous window state from Windows fullscreen.
+    if (process.platform === 'win32' && entry.window.isFullScreen()) {
+      entry.window.setFullScreen(false)
+    } else if (entry.window.isMaximized()) {
       entry.window.unmaximize()
     } else {
       entry.window.maximize()

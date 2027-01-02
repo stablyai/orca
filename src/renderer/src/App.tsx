@@ -21,6 +21,7 @@ import { AppRootSurfaces } from './app-shell/AppRootSurfaces'
 import { AppWorkspaceShell } from './app-shell/AppWorkspaceShell'
 import { CollapsedSidebarHeaderWidthContext } from './app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { WindowControls } from './app-shell/chrome/WindowControls'
+import { isLocalWindowsDesktopClient } from './app-shell/chrome/desktop-window-chrome'
 import { TitleBarOverlaySync } from './app-shell/chrome/TitleBarOverlaySync'
 import {
   MAC_TRAFFIC_LIGHTS_WIDTH,
@@ -101,13 +102,17 @@ function App(): React.JSX.Element {
       (window.api.orcaProfiles?.initialManagedDevice === true && orcaProfileAuthStatus === null)
   )
   const nativeControls = useWindowControlsOverlay(layout.isFullScreen)
+  const windowsFullScreen = layout.isFullScreen && isLocalWindowsDesktopClient()
   // A native overlay was fixed at window creation; tiling's close-only chrome applies to frameless windows only.
   const tilingControls = tilingWindowMode && !nativeControls.active
-  const windowControlsWidth = nativeControls.active
-    ? `${nativeControls.trailing}px`
-    : tilingControls
-      ? '46px'
-      : WINDOW_CONTROLS_WIDTH
+  // The three renderer buttons scale with zoom and each occupy 46 CSS pixels.
+  const windowControlsWidth = windowsFullScreen
+    ? '138px'
+    : nativeControls.active
+      ? `${nativeControls.trailing}px`
+      : tilingControls
+        ? '46px'
+        : WINDOW_CONTROLS_WIDTH
   const leadingWindowControlsWidth = `${nativeControls.leading}px`
   const compactWorkspaceChrome = tilingControls && layout.workspaceChromeActive
   const windowControlsHeight = compactWorkspaceChrome
@@ -240,9 +245,9 @@ function App(): React.JSX.Element {
           <AppGlobalKeybindings layout={layout} floatingWorkspace={floatingWorkspace} />
         </>
       )}
-      {/* Electron drag hit-testing follows DOM order, ignoring z-index; render Linux controls last to keep them clickable. */}
-      {hasCustomWindowControls && !nativeControls.active && (
-        <WindowControls closeOnly={tilingWindowMode} />
+      {/* Electron drag hit-testing follows DOM order, so render caption buttons last. */}
+      {(windowsFullScreen || (hasCustomWindowControls && !nativeControls.active)) && (
+        <WindowControls closeOnly={tilingWindowMode} fullScreen={windowsFullScreen} />
       )}
     </div>
   )

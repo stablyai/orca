@@ -369,6 +369,15 @@ describe('window list persistence and sequenced restore', () => {
     })
 
     expect(plan.prunedKeys).toEqual(['ws-dead'])
+    const windows = planWindowRestore(savedRecords, { platform: 'win32' })
+    expect(windows.primary).toMatchObject({
+      bounds: { x: 40, y: 40, width: 1400, height: 900 },
+      fullScreen: false
+    })
+    expect(windows.secondaries.find((entry) => entry.windowKey === 'ws-live')).toMatchObject({
+      bounds: { x: 120, y: 100, width: 900, height: 650 },
+      fullScreen: false
+    })
     expect(plan.primary).toEqual({
       windowKey: 'main',
       kind: 'main',
@@ -608,6 +617,7 @@ describe('window list persistence and sequenced restore', () => {
     mainWin.bounds = { x: 0, y: 0, width: 600, height: 400 }
     mainWin.emit('unmaximize')
     mainWin.close()
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(false)
     coordinator.freezeAndFlushForQuit()
 
     const persisted = await new WindowListPersistence(file).read()
@@ -639,6 +649,7 @@ describe('window list persistence and sequenced restore', () => {
     fsMain.fullScreen = false
     fsMain.emit('leave-full-screen')
     fsMain.close()
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(true)
     coordinator.freezeAndFlushForQuit()
 
     expect(await new WindowListPersistence(file).read()).toEqual([
@@ -650,5 +661,10 @@ describe('window list persistence and sequenced restore', () => {
         fullScreen: true
       }
     ])
+    // A new Windows launch must not mistake the on-disk record for a same-session close.
+    coordinator.dispose()
+    coordinator = new AppWindowListCoordinator({ platform: 'win32' })
+    await coordinator.initialize(profileDir)
+    expect(coordinator.wasLastClosedMainFullScreen()).toBe(false)
   })
 })
