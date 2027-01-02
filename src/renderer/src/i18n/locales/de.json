@@ -3086,6 +3086,7 @@
           "unconfirmed": "Nicht bestätigt",
           "checkAgain": "Erneut prüfen",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca lässt ~ in Argumenten und Umgebungsvariablen unverändert. Wenn der Server ~ nicht auflöst, gib den vollständigen Pfad auf dem Rechner an, auf dem der Server läuft.",
           "commandWarningOnHost": "Der Befehl läuft im Home-Ordner dieses Bots auf {{host}}. Wenn du das Tool hinzufügst oder speicherst, kann Orca den Befehl auch ausführen, um das Tool zu testen. Füge nur Software hinzu, der du vertraust.",
           "hideValue": "Wert ausblenden",
           "showValue": "Wert anzeigen"

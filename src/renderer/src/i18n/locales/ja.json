@@ -1776,6 +1776,7 @@
           "unconfirmed": "未確認",
           "checkAgain": "再確認",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca は引数と環境変数の ~ をそのまま渡します。サーバーが ~ を展開しない場合は、サーバーを実行するコンピューター上のフルパスを指定してください。",
           "commandWarningOnHost": "このコマンドは、{{host}} 上のこのボットのホームフォルダーで実行されます。ツールを追加または保存するときにも、動作確認のために Orca が実行することがあります。信頼できるソフトウェアのみ追加してください。",
           "hideValue": "値を非表示",
           "showValue": "値を表示"

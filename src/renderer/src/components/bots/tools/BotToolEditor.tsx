@@ -158,6 +158,21 @@ export function BotToolEditor({
   // but do show validation errors right away after a paste or manual edit.
   const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
 
+  const isHomePath = (value: string): boolean =>
+    value.startsWith('~/') || (context.platform === 'win32' && value.startsWith('~\\'))
+  const showHomePathHint =
+    !unread &&
+    !pending &&
+    (many
+      ? picked.some(
+          (server) =>
+            'command' in server &&
+            (server.args.some(isHomePath) || Object.values(server.env ?? {}).some(isHomePath))
+        )
+      : draft.mode === 'command' &&
+        (draft.args.some((arg) => isHomePath(arg.value)) ||
+          draft.env.some((row) => isHomePath(row.value))))
+
   const warnsAboutCommand = (next: BotToolDraft): boolean => next.mode === 'command' && !words
   const commandWarned = warnsAboutCommand(draft)
 
@@ -375,6 +390,14 @@ export function BotToolEditor({
           {!unread && (pasteError || error || showInvalid) ? (
             <p className="text-xs text-destructive" role="alert">
               {pasteError ?? error ?? invalid}
+            </p>
+          ) : null}
+          {showHomePathHint ? (
+            <p className="text-xs text-muted-foreground" role="status">
+              {t(
+                'settings.bots.tools.details.homePathHint',
+                'Orca leaves ~ unchanged in arguments and environment variables. If the server doesn’t expand it, use the full path on the computer running the server.'
+              )}
             </p>
           ) : null}
           {commandWarned ? <CommandWarning host={host} /> : null}

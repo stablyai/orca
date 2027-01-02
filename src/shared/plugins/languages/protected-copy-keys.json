@@ -2702,6 +2702,7 @@
     "settings.bots.tools.details.editTitle",
     "settings.bots.tools.details.executionContext",
     "settings.bots.tools.details.executionContextOnHost",
+    "settings.bots.tools.details.homePathHint",
     "settings.bots.tools.details.keepDetails",
     "settings.bots.tools.details.nameTaken",
     "settings.bots.tools.details.pasteDecision",

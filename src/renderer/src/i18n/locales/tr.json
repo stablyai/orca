@@ -3078,6 +3078,7 @@
           "unconfirmed": "Doğrulanmadı",
           "checkAgain": "Yeniden kontrol et",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca, bağımsız değişkenlerde ve ortam değişkenlerinde ~ işaretini olduğu gibi bırakır. Sunucu bu işareti ev dizinine dönüştürmüyorsa sunucunun çalıştığı bilgisayardaki tam yolu kullanın.",
           "commandWarningOnHost": "Komut {{host}} üzerinde bu botun ana klasöründe çalışır. Aracı eklediğinizde veya kaydettiğinizde Orca aracı test etmek için bu komutu da çalıştırabilir. Yalnızca güvendiğiniz yazılımları ekleyin.",
           "hideValue": "Değeri gizle",
           "showValue": "Değeri göster"

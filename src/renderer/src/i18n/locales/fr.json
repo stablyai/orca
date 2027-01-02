@@ -2423,6 +2423,7 @@
           "unconfirmed": "Non confirmé",
           "checkAgain": "Revérifier",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca conserve ~ dans les arguments et les variables d’environnement. Si le serveur ne remplace pas ~ par le dossier personnel, utilisez le chemin complet sur la machine qui exécute le serveur.",
           "commandWarningOnHost": "La commande s’exécute dans le dossier personnel de ce bot sur {{host}}. Orca peut aussi exécuter cette commande pour tester l’outil lorsque vous l’ajoutez ou l’enregistrez. N’ajoutez que des logiciels de confiance.",
           "hideValue": "Masquer la valeur",
           "showValue": "Afficher la valeur"

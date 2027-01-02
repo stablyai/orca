@@ -1603,6 +1603,7 @@
           "unconfirmed": "Sin confirmar",
           "checkAgain": "Verificar de nuevo",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca conserva ~ en los argumentos y las variables de entorno. Si el servidor no lo expande, usa la ruta completa del equipo donde se ejecuta el servidor.",
           "commandWarningOnHost": "El comando se ejecuta en la carpeta de inicio de este bot en {{host}}. Cuando agregas o guardas la herramienta, Orca también puede ejecutar el comando para probarla. Agrega solo software en el que confíes.",
           "hideValue": "Ocultar valor",
           "showValue": "Mostrar valor"

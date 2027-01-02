@@ -2782,6 +2782,7 @@
           "unconfirmed": "Not confirmed",
           "checkAgain": "Check again",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca leaves ~ unchanged in arguments and environment variables. If the server doesn’t expand it, use the full path on the computer running the server.",
           "commandWarningOnHost": "The command runs in this bot’s home folder on {{host}}. Orca may also run it to test the tool when you add or save it. Only add software you trust.",
           "hideValue": "Hide value",
           "showValue": "Show value"

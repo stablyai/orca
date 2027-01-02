@@ -1753,6 +1753,7 @@
           "unconfirmed": "未确认",
           "checkAgain": "重新检查",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca 会保留参数和环境变量中的 ~。如果服务器不会展开它，请使用运行服务器的电脑上的完整路径。",
           "commandWarningOnHost": "该命令会在 {{host}} 上该 bot 的主文件夹中运行。添加或保存工具时，Orca 也可能会运行它，检查工具能否正常工作。请只添加你信任的软件",
           "hideValue": "隐藏值",
           "showValue": "显示值"

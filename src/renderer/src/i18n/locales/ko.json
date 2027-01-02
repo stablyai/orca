@@ -1527,6 +1527,7 @@
           "unconfirmed": "확인되지 않음",
           "checkAgain": "다시 확인",
           "executionContextOnHost": "{{agent}} · {{host}}",
+          "homePathHint": "Orca는 인수와 환경 변수의 ~를 그대로 전달합니다. 서버가 ~를 홈 디렉터리로 바꾸지 않으면 서버가 실행되는 컴퓨터의 전체 경로를 사용하세요.",
           "commandWarningOnHost": "명령은 {{host}}에 있는 이 봇의 홈 폴더에서 실행됩니다. 도구를 추가하거나 저장할 때 Orca가 도구를 테스트하기 위해 이 명령을 실행할 수도 있습니다. 신뢰할 수 있는 소프트웨어만 추가하세요.",
           "hideValue": "값 숨기기",
           "showValue": "값 표시"
