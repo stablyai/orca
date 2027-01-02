@@ -67,7 +67,6 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
   let installed = false
   let active = false
   let activation = 0
-  let controlInstalled = false
   let stopWatching: (() => void) | undefined
   const lifecycle = new AbortController()
   const sockets = new Map<string, { targetId?: string; retire(): void }>()
@@ -129,11 +128,10 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
   function dispose(): void {
     lifecycle.abort()
     active = false
-    installed = false
     stopWatching?.()
     stopWatching = undefined
-    if (controlInstalled) {
-      controlInstalled = false
+    if (installed) {
+      installed = false
       setDesktopBrowserBridgeControl(null)
     }
     retireAll()
@@ -145,7 +143,6 @@ export function createHostedBridge(root: string, control: BackendPortRpc) {
       return dispose
     }
     installed = true
-    controlInstalled = true
     setDesktopBrowserBridgeControl({
       reconcile,
       resetEnvironment(environmentId) {

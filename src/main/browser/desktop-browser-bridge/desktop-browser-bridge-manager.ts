@@ -97,6 +97,15 @@ export class DesktopBrowserBridgeManager {
     this.reconcile()
   }
 
+  resetUnattached(): void {
+    for (const environmentId of this.entries.keys()) {
+      if (!this.isAttached(environmentId)) {
+        this.detach(environmentId, 'backend was replaced')
+      }
+    }
+    this.reconcile()
+  }
+
   isAttached(environmentId: string): boolean {
     return this.entries.get(environmentId)?.connection?.ready === true
   }

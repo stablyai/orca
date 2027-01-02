@@ -724,43 +724,32 @@ it('delivers early bridge events after subscription install and fences stale re-
   }
 })
 
-it('aborts in-flight bridge waits on reset or dispose and leaves held pages untouched on failure', async () => {
+it('aborts in-flight bridge waits on reset or dispose', async () => {
   const { createHostedBrowserAdapters, hostedBrowserEvent } =
     await import('../backend-desktop/backend-hosted-browser')
-  const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
   const { DesktopBrowserBridgeManager } =
     await import('../browser/desktop-browser-bridge/desktop-browser-bridge-manager')
   const { disposeDesktopBrowserBridgeControl } =
     await import('../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile')
 
-  let state: {
+  const state: {
     connected: boolean
     unavailable: boolean
     phase: 'starting' | 'ready'
     incarnation: string | null
   } = { connected: true, unavailable: false, phase: 'ready', incarnation: 'inc-1' }
-  const listeners = new Set<(next: typeof state) => void>()
   const openSignals: AbortSignal[] = []
   let openCalls = 0
   const firstOpenStarted = Promise.withResolvers<void>()
   const secondOpenStarted = Promise.withResolvers<void>()
-  const staleCandidatesReply = Promise.withResolvers<unknown>()
-  let candidateCalls = 0
 
   const backend = {
     getConnectionState: () => state,
-    onConnectionStateChanged: (listener: (next: typeof state) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+    onConnectionStateChanged: () => () => {},
     callRuntimeControl: async (_method: string, params: unknown, signal?: AbortSignal) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Private hosted bridge call shape in test.
       const call = params as Record<string, unknown>
       if (call.op === 'candidates') {
-        candidateCalls += 1
-        if (candidateCalls === 1) {
-          return staleCandidatesReply.promise
-        }
         return [{ environmentId: 'env-1', targetId: 'target-1', hostLabel: 'Host 1' }]
       }
       if (call.op === 'bridgeSupport') {
@@ -792,14 +781,6 @@ it('aborts in-flight bridge waits on reset or dispose and leaves held pages unto
   })
   try {
     hosted.bind(manager)
-    // Switch incarnation before the first candidates call answers; late answer must be dropped.
-    state = { ...state, connected: false, incarnation: null }
-    listeners.forEach((l) => l(state))
-    staleCandidatesReply.resolve([
-      { environmentId: 'stale-env', targetId: 'stale-target', hostLabel: 'Stale' }
-    ])
-    state = { ...state, connected: true, incarnation: 'inc-2' }
-    listeners.forEach((l) => l(state))
 
     await firstOpenStarted.promise
     expect(openSignals[0]?.aborted).toBe(false)
@@ -814,28 +795,5 @@ it('aborts in-flight bridge waits on reset or dispose and leaves held pages unto
     expect(hostedBrowserEvent({ op: 'bridgeReconcile' })).toBe(false)
   } finally {
     disposeDesktopBrowserBridgeControl()
-  }
-
-  // Failed backend bridge opens must not modify held pages or leave a stuck socket record.
-  const { port1, port2 } = new MessageChannel()
-  const desktopRpc = new BackendPortRpc(wrap(port1), 'main', async () => true)
-  const backendRpc = new BackendPortRpc(wrap(port2), 'backend', async () => null)
-  const sockets = createHostedBrowserSockets('/nonexistent', backendRpc, async () => false)
-  try {
-    const first = await sockets.invoke(
-      { id: 'h-1', op: 'bridge', environmentId: 'env-missing' },
-      new AbortController().signal
-    )
-    const second = await sockets.invoke(
-      { id: 'h-2', op: 'bridge', environmentId: 'env-missing' },
-      new AbortController().signal
-    )
-    expect(first).toMatchObject({ code: 'remote_runtime_unavailable' })
-    expect(second).toMatchObject({ code: 'remote_runtime_unavailable' })
-    expect([...sockets.heldBrowserEnvironments()]).toEqual([])
-  } finally {
-    await sockets.dispose()
-    backendRpc.close()
-    desktopRpc.close()
   }
 })

@@ -116,7 +116,6 @@ export function createHostedBridge(
   }
 
   function bind(manager: DesktopBrowserBridgeManager): void {
-    let managerDisposed = false
     const resetEnv = (environmentId: string) => {
       abortOpening(environmentId)
       targets.delete(environmentId)
@@ -124,7 +123,7 @@ export function createHostedBridge(
     }
 
     listen((event) => {
-      if (managerDisposed || disposed.signal.aborted || !backend.getConnectionState().connected) {
+      if (disposed.signal.aborted || !backend.getConnectionState().connected) {
         return false
       }
       switch (event.op) {
@@ -141,23 +140,14 @@ export function createHostedBridge(
     })
 
     const offConnection = backend.onConnectionStateChanged(({ connected }) => {
-      if (managerDisposed || disposed.signal.aborted) {
+      if (disposed.signal.aborted) {
         return
       }
       if (!connected) {
         abortAllOpenings()
         return
       }
-      let reset = false
-      for (const id of Array.from(targets.keys())) {
-        if (!manager.isAttached(id)) {
-          manager.resetEnvironment(id)
-          reset = true
-        }
-      }
-      if (!reset) {
-        manager.reconcile()
-      }
+      manager.resetUnattached()
     })
 
     setDesktopBrowserBridgeControl({
@@ -177,10 +167,9 @@ export function createHostedBridge(
         }
       },
       dispose() {
-        if (managerDisposed) {
+        if (disposed.signal.aborted) {
           return
         }
-        managerDisposed = true
         disposed.abort()
         abortAllOpenings()
         offConnection()
