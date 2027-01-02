@@ -1,5 +1,5 @@
 import React from 'react'
-import { newAgentLoaderEnabled } from '#shared/settings/new-agent-loader'
+import { agentLoaderStyle } from '#shared/settings/new-agent-loader'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import {
@@ -77,14 +77,18 @@ export const AgentWorkingSpinner = React.memo(function AgentWorkingSpinner({
   /** Drawn instead of the ring, for places whose spinner was never the ring. */
   classic?: React.JSX.Element
 }): React.JSX.Element {
-  const newLoader = useAppStoreKey('settings', newAgentLoaderEnabled)
+  const loader = useAppStoreKey('settings', agentLoaderStyle)
   const presetSize = size === undefined ? undefined : PRESET_SIZE_CLASS[size]
   const style =
     size !== undefined && presetSize === undefined ? { width: size, height: size } : undefined
   // A ring without a size outlines a face, which the dots would cover.
-  if (newLoader && size !== undefined) {
-    const Mark = size < MIN_BRAILLE_SIZE ? AgentWorkingPulseDot : AgentWorkingBraille
-    return <Mark style={style} className={cn(presetSize, className)} />
+  if (loader !== 'ring' && size !== undefined) {
+    const markClass = cn(presetSize, className)
+    return size < MIN_BRAILLE_SIZE ? (
+      <AgentWorkingPulseDot style={style} className={markClass} />
+    ) : (
+      <AgentWorkingBraille style={style} className={markClass} smooth={loader === 'smooth'} />
+    )
   }
   if (classic) {
     return classic

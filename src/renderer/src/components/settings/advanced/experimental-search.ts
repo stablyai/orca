@@ -153,7 +153,12 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['settings.experimental.newAgentLoader.kw.loader', 'loader'],
           ['settings.experimental.newAgentLoader.kw.spinner', 'spinner'],
           ['settings.experimental.newAgentLoader.kw.animation', 'animation'],
-          ['settings.experimental.newAgentLoader.kw.working', 'working']
+          ['settings.experimental.newAgentLoader.kw.working', 'working'],
+          ['settings.experimental.newAgentLoader.smooth', 'Smoother dots'],
+          [
+            'settings.experimental.newAgentLoader.smoothDescription',
+            'Animate at 60 frames per second instead of 12. This can use more GPU power.'
+          ]
         ])
       }
     }) satisfies Record<string, SettingsSearchEntry>

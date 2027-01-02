@@ -4174,7 +4174,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   animation: agent-spinner-rotate 86400s steps(1036800, end) infinite;
 }
 
-/* The braille loader's 20 frames on the 12 Hz spinner clock, in a grid of four rows of five: each stop pair steps along one row, and the last frame holds until the next row starts. */
+/* Four rows of five frames on the 12 Hz spinner clock. Each stop pair steps along a row. */
 /* Three loops make the iteration whole seconds, so it never drifts off the rings. Stops stay within the six digits the CSS build keeps. */
 @keyframes agent-working-braille-step {
   0%,
@@ -4185,7 +4185,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   8.3333%,
   41.6666%,
   75% {
-    transform: translate(-80%, 0);
+    transform: translate(var(--braille-row-end, -80%), 0);
     animation-timing-function: step-end;
   }
   8.3334%,
@@ -4196,7 +4196,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   16.6666%,
   50%,
   83.3333% {
-    transform: translate(-80%, -25%);
+    transform: translate(var(--braille-row-end, -80%), -25%);
     animation-timing-function: step-end;
   }
   16.6667%,
@@ -4207,7 +4207,7 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   25%,
   58.3333%,
   91.6666% {
-    transform: translate(-80%, -50%);
+    transform: translate(var(--braille-row-end, -80%), -50%);
     animation-timing-function: step-end;
   }
   25.0001%,
@@ -4218,13 +4218,19 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   33.3333%,
   66.6666%,
   100% {
-    transform: translate(-80%, -75%);
+    transform: translate(var(--braille-row-end, -80%), -75%);
     animation-timing-function: step-end;
   }
 }
 
 .agent-working-braille-frames {
   animation: agent-working-braille-step 5s steps(5, jump-none) infinite;
+}
+
+/* Opt in to five times as many frames over the same cycle. The last cell starts at 24/25. */
+.agent-working-braille-frames[data-smooth] {
+  --braille-row-end: -96%;
+  animation-timing-function: steps(25, jump-none);
 }
 
 /* The rings' cadence and clock: a smooth spin made the GPU present every refresh; these steps land on the rings' frames. */

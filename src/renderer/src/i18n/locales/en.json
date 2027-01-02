@@ -3953,7 +3953,9 @@
           "spinner": "spinner",
           "animation": "animation",
           "working": "working"
-        }
+        },
+        "smooth": "Smoother dots",
+        "smoothDescription": "Animate at 60 frames per second instead of 12. This can use more GPU power."
       }
     },
     "recoverServer": {

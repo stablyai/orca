@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { newAgentLoaderEnabled } from '#shared/settings/new-agent-loader'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +16,8 @@ export function NewAgentLoaderExperimentalSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const entry = getExperimentalSearchEntry(t).newAgentLoader
+  const smoothDescriptionId = useId()
+  const smoothLabel = t('settings.experimental.newAgentLoader.smooth', 'Smoother dots')
   return (
     <SearchableSetting
       title={entry.title}
@@ -36,6 +39,25 @@ export function NewAgentLoaderExperimentalSetting({
           }
         />
       </div>
+      {newAgentLoaderEnabled(settings) && (
+        <div className="flex items-start justify-between gap-4 pl-4">
+          <div className="min-w-0 shrink space-y-0.5">
+            <Label>{smoothLabel}</Label>
+            <p id={smoothDescriptionId} className="text-xs text-muted-foreground">
+              {t(
+                'settings.experimental.newAgentLoader.smoothDescription',
+                'Animate at 60 frames per second instead of 12. This can use more GPU power.'
+              )}
+            </p>
+          </div>
+          <Switch
+            aria-label={smoothLabel}
+            aria-describedby={smoothDescriptionId}
+            checked={settings.smoothAgentLoader === true}
+            onCheckedChange={(checked) => void updateSettings({ smoothAgentLoader: checked })}
+          />
+        </div>
+      )}
     </SearchableSetting>
   )
 }

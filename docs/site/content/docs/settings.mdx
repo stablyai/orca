@@ -245,7 +245,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Experimental
 
 - **Unified sidebar** — show threads and workspaces in one list, with a choice of Threads or Workspaces view. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is on by default for new users. See [Threads view](/docs/agents/session-history#threads-view).
-- **New agent loader** — show moving dots while an agent works. Turn it off to use the spinning ring instead.
+- **New agent loader** — show moving dots while an agent works. Turn it off to use the spinning ring instead. **Smoother dots** adds intermediate frames on this computer, increasing the animation rate from 12 to 60 frames per second. It uses more GPU power and is off by default.
 - [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
 - [Put idle agents to sleep](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
 - **Agent Dashboard** — no longer offered to new users; the switch appears here only if you already turned it on. Kanban of Needs You / Working / Done agents (optional Idle), with search and project/workspace/PR filters; open in-window or as a pop-out. **Show idle agents** lives on the dashboard board settings control, not here. See [Agents & sessions](/docs/model/agents-sessions#agent-dashboard).
@@ -264,6 +264,7 @@ A missing line means the default.
 | `appearance.language`              | `"system"` or a language code such as `"en"` or `"ja"` | `"system"`    |
 | `appearance.fontFamily`            | Font for Orca's interface                              | `"Geist"`     |
 | `appearance.codeFontSmoothing`     | `"grayscale"`, `"native"` (macOS)                      | `"grayscale"` |
+| `appearance.smoothAgentLoader`     | `true`, `false`                                        | `false`       |
 | `appearance.reduceVisualEffects`   | `true`, `false`                                        | `false`       |
 | `appearance.showAppNameInTitleBar` | `true`, `false`                                        | `true`        |
 | `sidebar.showTasks`                | `true`, `false`                                        | `true`        |
