@@ -14,7 +14,7 @@ export type SettingsNavigationBuildOptions = {
   hostQueuesMessages: boolean
   typedChatPermissions?: boolean
   /** Agents open in a terminal by default, which is where Prompt history is offered. */
-  showPromptHistory?: boolean
+  showPromptHistory: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean
   showWorkspaceCardLayout: boolean

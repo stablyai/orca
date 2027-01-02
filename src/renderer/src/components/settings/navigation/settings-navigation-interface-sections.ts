@@ -25,7 +25,7 @@ export function buildInterfaceSettingsSections(
     isWebClient,
     hostQueuesMessages,
     typedChatPermissions,
-    showPromptHistory = true,
+    showPromptHistory,
     managedBrowserCreationEnabled,
     mobileEmulatorCreationEnabled,
     showWorkspaceCardLayout,
