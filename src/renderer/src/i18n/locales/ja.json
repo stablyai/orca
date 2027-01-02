@@ -36952,6 +36952,12 @@
       "title": "共有ボットに権限を設定できるようになりました",
       "line": "すべてのチャットを見てボットを変更できる人を選べます。",
       "choose": "選ぶ"
+    },
+    "hosts": {
+      "filterLabel": "ホスト別にボットを絞り込む",
+      "filterAll": "すべて",
+      "localShort": "ローカル",
+      "sharedSection": "共有"
     }
   },
   "speechModelUpdate": {

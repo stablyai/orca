@@ -36811,6 +36811,12 @@
       "title": "共享 bot 现在有权限设置了",
       "line": "选择谁可以查看所有聊天并更改 bot。",
       "choose": "选择"
+    },
+    "hosts": {
+      "filterLabel": "按主机筛选 bots",
+      "filterAll": "全部",
+      "localShort": "本地",
+      "sharedSection": "共享"
     }
   },
   "speechModelUpdate": {

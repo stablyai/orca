@@ -44,6 +44,7 @@ import {
   type BotWindowEntryWorkersHandler
 } from '../../hosts/bot-window-scope'
 import { appStoreActions } from '@/store/actions'
+import type { BotHostOriginBadgeInfo } from '../hosts/BotHostOriginBadge'
 
 // One small step in from the bot's avatar, so its chats read as nested and titles keep their room.
 export const BOT_WORKSPACE_LINE_INDENT = 16
@@ -58,6 +59,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   isPreviewed = false,
   onOpen,
   dragIndex,
+  dragBucket,
   rowRef,
   beginRename = false,
   onBeginRenameConsumed,
@@ -67,7 +69,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   selection,
   asks,
   elsewhere,
-  onReview
+  onReview,
+  hostBadge = null,
+  hideHostOrigin = false
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -76,6 +80,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   isPreviewed?: boolean
   onOpen: () => void
   dragIndex?: number
+  dragBucket?: string
   rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -86,6 +91,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   asks?: number
   elsewhere?: BotWorkspaceLiveCounts
   onReview?: (bot: Bot) => void
+  hostBadge?: BotHostOriginBadgeInfo | null
+  hideHostOrigin?: boolean
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId) || isOthersBot(bot)
@@ -143,7 +150,13 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
+    <BotSidebarDragFrame
+      id={entryKey}
+      dragIndex={dragIndex}
+      dragBucket={dragBucket}
+      offline={offline}
+      rowRef={rowRef}
+    >
       <BotRow
         bot={bot}
         home={home}
@@ -152,6 +165,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
         asks={asks}
         elsewhere={elsewhere}
         onReview={onReview}
+        hostBadge={hostBadge}
+        hideHostOrigin={hideHostOrigin}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
         dragHandle={dragIndex !== undefined && !offline}

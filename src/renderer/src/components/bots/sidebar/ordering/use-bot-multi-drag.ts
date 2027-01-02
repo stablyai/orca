@@ -43,7 +43,7 @@ function readRowBoxes(list: HTMLElement, lifted: LiftedRows): BotRowBox[] {
   const rows = list.querySelector<HTMLElement>('[data-bot-rows]')
   for (const row of rows?.querySelectorAll<HTMLElement>(':scope > [data-bot-row]') ?? []) {
     const id = row.dataset.botRow
-    if (id && !lifted.has(id)) {
+    if (id && !lifted.has(id) && !row.querySelector('[data-bot-host-header]')) {
       // The gap after Pinned is no part of the row, so nothing drops there.
       const gap = Number.parseFloat(row.style.paddingTop) || 0
       boxes.push({

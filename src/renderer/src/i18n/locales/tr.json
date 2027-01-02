@@ -36663,6 +36663,12 @@
       "title": "Paylaşılan botların artık izinleri var",
       "line": "Tüm sohbetleri kimin görebileceğini ve botu kimin değiştirebileceğini seçin.",
       "choose": "Seç"
+    },
+    "hosts": {
+      "filterLabel": "Botları sunucuya göre filtrele",
+      "filterAll": "Tümü",
+      "localShort": "Yerel",
+      "sharedSection": "Paylaşılan"
     }
   },
   "plugins": {

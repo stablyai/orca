@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Bot } from '#shared/bot-types'
 import { botSidebarHostShown } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import { placeCreatedBotInFolder } from '../folders/bot-folder-create'
@@ -14,6 +15,7 @@ import { readFolderLayout } from '../folders/bot-sidebar-folders'
 import { saveFolders } from '../folders/bot-folder-storage'
 import { botSidebarEntryKey } from '../hosts/bot-sidebar-entry-keys'
 import { openBotTemplates } from '../templates/bot-templates-open'
+import { readEffectiveBotsVisibleHostIds } from './hosts/bot-sidebar-host-state'
 import { revealBotSidebarRow } from './reveal-bot-sidebar-row'
 
 // “No folder” leaves no key at the top level until manual ordering starts.
@@ -32,8 +34,14 @@ function watchPreviousPlacements(remember: (key: string) => void): () => void {
   })
 }
 
-function hostVisible(bot: BotRef): boolean {
-  return botSidebarHostShown(bot.hostId, useAppStore.getState().botsVisibleHostIds, isSharedBotHost)
+/** Whether a newly created bot's host is visible under the effective Bots host filter. */
+export function isCreatedBotHostVisible(bot: BotRef): boolean {
+  const visibleHostIds = readEffectiveBotsVisibleHostIds({
+    state: useAppStore.getState(),
+    statuses: readRuntimeStatuses(),
+    isShared: isSharedBotHost
+  })
+  return botSidebarHostShown(bot.hostId, visibleHostIds, isSharedBotHost)
 }
 
 async function savePlacement(
@@ -61,7 +69,7 @@ async function savePlacement(
   if (saved) {
     revealBotSidebarRow({
       sidebarKey,
-      isCurrent: () => listRef.current !== null && hostVisible(bot),
+      isCurrent: () => listRef.current !== null && isCreatedBotHostVisible(bot),
       focusName: false,
       getList: () => listRef.current
     })
@@ -99,7 +107,7 @@ export function useSidebarBotCreation({
     if (!folderId) {
       return
     }
-    if (!hostVisible(bot)) {
+    if (!isCreatedBotHostVisible(bot)) {
       toast.info(
         t('bots.folders.hiddenByHost', 'The Hosts filter hides {{name}}.', {
           name: bot.name

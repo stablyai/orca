@@ -26,6 +26,7 @@ import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
+import { spliceBotHostBucketOrder } from '#shared/bots/sidebar/bot-sidebar-host-grouping'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
@@ -37,33 +38,54 @@ export function useBotSidebarReorder(
   manual: boolean,
   showOrder: (ids: readonly string[]) => void,
   groupedDrag?: FolderListDrag,
-  selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>,
+  selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'> & {
+    readonly hostBucketById?: ReadonlyMap<string, string>
+    readonly hostSectionById?: ReadonlyMap<string, string>
+    readonly sectionedOrder?: readonly string[]
+  },
   /** In saved order, also what other windows hold, so a drop keeps their places. */
   everyEntry = entries,
   pins = NO_KEYS
 ) {
+  const hostBucketById = selection?.hostBucketById
+  const hostSectionById = selection?.hostSectionById
+  const sectionedOrder = selection?.sectionedOrder
   // A pin holds no place among the loose rows, whose order is saved on their hosts.
   const botIdsByBucket = useMemo(() => {
-    if (!pins.length) {
-      return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]])
-    }
-    const own = new Set(pins)
-    const loose: string[] = []
+    const own = pins.length ? new Set(pins) : null
+    const buckets = new Map<string, string[]>()
     for (const { id } of entries) {
-      if (!own.has(id)) {
-        loose.push(id)
+      if (own?.has(id)) {
+        continue
       }
+      const hostKey = hostBucketById?.get(id)
+      const bucketKey = hostKey ? `parent:${hostKey}` : ROOT_PROJECT_GROUP_HEADER_BUCKET
+      const list = buckets.get(bucketKey) ?? []
+      list.push(id)
+      buckets.set(bucketKey, list)
     }
-    return new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, loose]])
-  }, [entries, pins])
+    if (buckets.size === 0) {
+      buckets.set(ROOT_PROJECT_GROUP_HEADER_BUCKET, [])
+    }
+    return buckets
+  }, [entries, pins, hostBucketById])
   const folders = groupedDrag?.layout.folders
   const folderDrag = canReorder ? groupedDrag : undefined
   const listedEntries = groupedDrag?.visibleEntries
   const dragItemById = useMemo(() => {
-    const folderIds = folders?.map(({ id }) => `folder:${id}`) ?? []
-    const ids = [...entries.map(({ id }) => id), ...folderIds]
-    return new Map(ids.map((id) => [id, { parentGroupId: null }]))
-  }, [entries, folders])
+    const map = new Map<string, { parentGroupId: string | null }>()
+    for (const { id } of entries) {
+      const hostKey = hostBucketById?.get(id) ?? null
+      map.set(id, { parentGroupId: hostKey })
+      if (hostKey && !map.has(hostKey)) {
+        map.set(hostKey, { parentGroupId: null })
+      }
+    }
+    for (const folder of folders ?? []) {
+      map.set(`folder:${folder.id}`, { parentGroupId: null })
+    }
+    return map
+  }, [entries, folders, hostBucketById])
   const draggedIdRef = useRef<string | null>(null)
   const restingHeightRef = useRef(0)
   const startRef = useRef<DragStart>({ y: 0, scrollTop: 0, scrolled: 0 })
@@ -73,11 +95,21 @@ export function useBotSidebarReorder(
       if (dragged && !canSaveBotOrder(dragged)) {
         return
       }
+      const bucketKey = dragged ? hostSectionById?.get(dragged.id) : undefined
+      const nextOrder =
+        !manual && bucketKey && hostSectionById && sectionedOrder
+          ? spliceBotHostBucketOrder({
+              bucketOrder: order,
+              fullSectionedOrder: sectionedOrder,
+              bucketKey,
+              hostSectionById
+            })
+          : order
       const sortGuard = captureBotSortSwitchGuard()
-      const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
-      startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
+      const saved = saveBotOrder(nextOrder, everyEntry, manual ? dragged?.id : undefined)
+      startTransition(() => previewBotOrder(nextOrder, saved, sortGuard, showOrder))
     },
-    [entries, everyEntry, manual, showOrder]
+    [entries, everyEntry, hostSectionById, manual, sectionedOrder, showOrder]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   // The list as it was let go over another window, held until that drop is answered.

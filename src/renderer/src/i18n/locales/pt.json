@@ -37497,6 +37497,12 @@
       "title": "Os bots compartilhados agora têm permissões",
       "line": "Escolha quem pode ver todos os chats e alterar o bot.",
       "choose": "Escolher"
+    },
+    "hosts": {
+      "filterLabel": "Filtrar bots por host",
+      "filterAll": "Todos",
+      "localShort": "Local",
+      "sharedSection": "Compartilhados"
     }
   },
   "speechModelUpdate": {

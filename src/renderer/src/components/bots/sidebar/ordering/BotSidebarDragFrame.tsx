@@ -17,19 +17,25 @@ export function BotSidebarDragFrame({
   id,
   rowRef,
   dragIndex,
+  dragBucket,
   offline,
   children
 }: {
   id: string
   rowRef?: React.Ref<HTMLDivElement>
   dragIndex: number | undefined
+  dragBucket?: string
   offline?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const reorder = useContext(BotSidebarDragContext)
   const pins = useContext(FolderMenuContext)?.pins ?? null
   // A pin is no drop place for the loose rows, which measure this group.
-  const bucket = pins?.own?.has(id) ? 'bot-pins' : ROOT_PROJECT_GROUP_HEADER_BUCKET
+  const bucket = pins?.own?.has(id)
+    ? 'bot-pins'
+    : dragBucket
+      ? `parent:${dragBucket}`
+      : ROOT_PROJECT_GROUP_HEADER_BUCKET
   const drag = dragIndex === undefined ? null : reorder
   const draggingId = drag?.state.draggingGroupId ?? null
   const offset = drag?.offsets?.get(id)

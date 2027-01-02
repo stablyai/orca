@@ -23,6 +23,7 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { readBotHostIds, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
+import { readBotListsRead } from '@/lib/bot-lists-read'
 import { withKeptBotHomes } from '@/lib/bots/hosts/bot-host-kept-homes'
 import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/hosts/bot-sidebar-entry-keys'
@@ -45,8 +46,16 @@ import {
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
-import { botSidebarHostShown } from '../../../../shared/bots/sidebar/bot-sidebar-host-filter'
-import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  botSidebarHostShown,
+  type HostedEntry
+} from '../../../../shared/bots/sidebar/bot-sidebar-host-filter'
+import type { VisibleWorkspaceHostIds } from '../../../../shared/ui-chrome/ui-chrome-types'
+import { readEffectiveBotsVisibleHostIds } from '@/components/bots/sidebar/hosts/bot-sidebar-host-state'
+import {
+  isSharedBotHost,
+  readSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -61,7 +70,15 @@ import {
 
 const NO_WORKER_OWNERS: ReadonlyMap<string, BotWorkerOwnership> = new Map()
 
-let lastEntries: { inputs: readonly unknown[]; entries: SidebarRevealOwner[] } | null = null
+let lastEntries: {
+  inputs: readonly unknown[]
+  entries: SidebarRevealOwner[]
+  hostedEntries: HostedEntry[]
+} | null = null
+let lastEffectiveHostFilter: {
+  inputs: readonly unknown[]
+  visibleHostIds: VisibleWorkspaceHostIds
+} | null = null
 let lastWorkerOwners: {
   entries: readonly SidebarRevealOwner[]
   worktreeMap: AppState['worktreesByRepo']
@@ -80,28 +97,67 @@ function ownerEntries(
   groups: readonly BotGroup[],
   folderWorkspaces: readonly FolderWorkspace[],
   hostIds: readonly ExecutionHostId[]
-): SidebarRevealOwner[] {
+): { entries: SidebarRevealOwner[]; hostedEntries: HostedEntry[] } {
   const inputs = [bots, groups, folderWorkspaces, hostIds]
   if (lastEntries && sameInputs(lastEntries.inputs, inputs)) {
-    return lastEntries.entries
+    return lastEntries
   }
-  const entries =
+  const resolved =
     bots.length === 0 && groups.length === 0
       ? []
       : getHostKeyedBotSidebarEntries(
           bots,
           groups,
           withKeptBotHomes(folderWorkspaces, hostIds, bots)
-        ).map((entry) => ({
-          kind: entry.kind,
-          entryKey: entry.id,
-          home: entry.home,
-          ...(entry.kind === 'bot' ? { botId: entry.bot.id } : {}),
-          paused: entry.kind === 'bot' && entry.bot.paused,
-          hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
-        }))
-  lastEntries = { inputs, entries }
-  return entries
+        )
+  const entries = resolved.map((entry) => ({
+    kind: entry.kind,
+    entryKey: entry.id,
+    home: entry.home,
+    ...(entry.kind === 'bot' ? { botId: entry.bot.id } : {}),
+    paused: entry.kind === 'bot' && entry.bot.paused,
+    hostId: entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
+  }))
+  lastEntries = { inputs, entries, hostedEntries: resolved }
+  return lastEntries
+}
+
+// Rebuilt only when host, catalog, or filter inputs change, not on every store write.
+function effectiveBotsVisibleHostIds(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  hostedEntries: readonly HostedEntry[]
+): VisibleWorkspaceHostIds {
+  const visibleHostIds = state.botsVisibleHostIds ?? null
+  if (visibleHostIds === null) {
+    lastEffectiveHostFilter = null
+    return null
+  }
+  const listsRead = readBotListsRead()
+  const inputs = [
+    visibleHostIds,
+    hostedEntries,
+    listsRead,
+    readSharedBotHosts(),
+    state.repos,
+    state.settings,
+    state.sshTargetLabels,
+    state.sshConnectionStates,
+    state.runtimeEnvironments,
+    statuses
+  ]
+  if (lastEffectiveHostFilter && sameInputs(lastEffectiveHostFilter.inputs, inputs)) {
+    return lastEffectiveHostFilter.visibleHostIds
+  }
+  const resolved = readEffectiveBotsVisibleHostIds({
+    state,
+    statuses,
+    entries: hostedEntries,
+    listsRead,
+    isShared: isSharedBotHost
+  })
+  lastEffectiveHostFilter = { inputs, visibleHostIds: resolved }
+  return resolved
 }
 
 // A host can change installations without changing its bots.
@@ -183,14 +239,19 @@ function ownerInputs(
   groups: readonly BotGroup[],
   pins = readBotPins()
 ): SidebarWorkspaceOwnerInputs {
-  const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
+  const { entries, hostedEntries } = ownerEntries(
+    bots,
+    groups,
+    selectFolderWorkspaces(state) ?? [],
+    readBotHostIds()
+  )
   const botsEnabled = selectBotsListed(state)
   const hideBotCreatedWorkspaces =
     state.hideBotCreatedWorkspaces !== false || !selectProjectsListed(state)
   const hidePausedBots = state.botSidebarView?.hidePausedBots === true
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
-  const visibleHostIds = state.botsVisibleHostIds ?? null
+  const visibleHostIds = effectiveBotsVisibleHostIds(state, statuses, hostedEntries)
   return {
     botsEnabled,
     hideBotCreatedWorkspaces,

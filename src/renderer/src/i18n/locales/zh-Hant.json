@@ -36766,6 +36766,12 @@
       "title": "共享 bot 現在有權限設定了",
       "line": "選擇誰可以查看所有聊天並變更 bot。",
       "choose": "選擇"
+    },
+    "hosts": {
+      "filterLabel": "依主機篩選 bots",
+      "filterAll": "全部",
+      "localShort": "本機",
+      "sharedSection": "共用"
     }
   },
   "plugins": {

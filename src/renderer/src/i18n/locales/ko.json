@@ -36912,6 +36912,12 @@
       "title": "공유 봇에 이제 권한이 있습니다",
       "line": "모든 채팅을 보고 봇을 변경할 수 있는 사람을 선택하세요.",
       "choose": "선택"
+    },
+    "hosts": {
+      "filterLabel": "호스트별 봇 필터",
+      "filterAll": "전체",
+      "localShort": "로컬",
+      "sharedSection": "공유됨"
     }
   },
   "plugins": {

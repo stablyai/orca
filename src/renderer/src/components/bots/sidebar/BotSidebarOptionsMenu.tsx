@@ -14,21 +14,18 @@ import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
 import { SidebarHostScopeMenuSection } from '@/components/sidebar/worktree-list/controls/SidebarHostScopeMenuSection'
 import { SectionHeading } from '@/components/sidebar/worktree-list/controls/workspace-options-menu-items'
-import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
 import {
   getSidebarHostVisibilityLabel,
   type SidebarHostOption
 } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { pickerExecutionHosts } from '#shared/execution-host/managed-orcad-execution-host'
 import {
-  botSidebarHostOptions,
   shouldShowBotHostFilter,
   type HostedEntry
 } from '#shared/bots/sidebar/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  isSharedBotHost,
   useSharedBotHosts,
   useTeamSharingOffered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -37,7 +34,9 @@ import {
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { VisibleWorkspaceHostIds } from '#shared/ui-chrome/ui-chrome-types'
 import { BOT_SORT_LABELS } from './ordering/bot-manual-sort-switch'
+import { useBotHostScopeInfo } from './hosts/use-bot-sidebar-hosts'
 import { appStoreActions } from '@/store/actions'
 
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
@@ -48,12 +47,13 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
 }
 
 function BotHostsOptionItem({
-  botHostOptions
+  botHostOptions,
+  visibleHostIds
 }: {
   botHostOptions: readonly SidebarHostOption[]
+  visibleHostIds: VisibleWorkspaceHostIds
 }): React.JSX.Element {
   const t = useTranslate()
-  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
   const setVisibleHostIds = appStoreActions.setBotsVisibleHostIds
   return (
     <SidebarHostScopeMenuSection
@@ -80,21 +80,15 @@ export function BotSidebarOptionsMenu({
   const sharingOffered = useTeamSharingOffered()
   const anyShared = useSharedBotHosts().length > 0
   // Hosts lists only this account's own computers that run a bot, never a shared agent's host.
-  const { hostOptions } = useSidebarHostScopeOptions()
-  const botHostOptions = botSidebarHostOptions(
-    hostOptions,
-    entries,
-    (hostId) => anyShared && isSharedBotHost(hostId)
-  )
-  const showHosts = useAppStoreKey('botsVisibleHostIds', (botsVisibleHostIds) =>
-    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, botsVisibleHostIds)
+  const { botHostOptions, effectiveVisibleHostIds } = useBotHostScopeInfo(entries)
+  const rawVisibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const showHosts = shouldShowBotHostFilter(
+    pickerExecutionHosts(botHostOptions).length,
+    effectiveVisibleHostIds
   )
   const view = useAppStoreKey('botSidebarView')
   const setView = appStoreActions.setBotSidebarView
-  const hostFiltered = useAppStoreKey(
-    'botsVisibleHostIds',
-    (botsVisibleHostIds) => botsVisibleHostIds !== null
-  )
+  const hostFiltered = effectiveVisibleHostIds !== null
   const showHidePoppedOut = canHidePoppedOut()
   const activeFilterCount =
     countActiveBotSidebarFilters({
@@ -126,7 +120,10 @@ export function BotSidebarOptionsMenu({
       {showHosts ? (
         <>
           <SectionHeading section="show" />
-          <BotHostsOptionItem botHostOptions={botHostOptions} />
+          <BotHostsOptionItem
+            botHostOptions={botHostOptions}
+            visibleHostIds={effectiveVisibleHostIds}
+          />
           <DropdownMenuSeparator />
         </>
       ) : null}
@@ -203,7 +200,7 @@ export function BotSidebarOptionsMenu({
                 ...(showHidePoppedOut ? { hidePoppedOutBots: false } : {}),
                 ...(showHideShared ? { hideSharedBots: false } : {})
               })
-              if (hostFiltered) {
+              if (hostFiltered || rawVisibleHostIds !== null) {
                 appStoreActions.setBotsVisibleHostIds(null)
               }
             }}

@@ -48,6 +48,7 @@ import {
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from '../../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../../team-share/use-bot-panel-sharing'
+import { BotHostOriginBadge, type BotHostOriginBadgeInfo } from '../hosts/BotHostOriginBadge'
 
 type BotRowFold = {
   folded: boolean
@@ -78,6 +79,10 @@ type BotRowProps = {
   elsewhere?: BotWorkspaceLiveCounts
   /** Opens its next pending decision from its Needs you badge; left out, the badge only counts. */
   onReview?: (bot: Bot) => void
+  /** Subtle host badge shown in flat/recent-sorted/pinned multi-host views. */
+  hostBadge?: BotHostOriginBadgeInfo | null
+  /** Suppresses the legacy server icon when the enclosing host section or filter already names the host. */
+  hideHostOrigin?: boolean
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -96,7 +101,9 @@ export function BotRow({
   selection,
   asks,
   elsewhere,
-  onReview
+  onReview,
+  hostBadge = null,
+  hideHostOrigin = false
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -128,7 +135,11 @@ export function BotRow({
   const sharedHost = useSharedBotHostOf(bot.hostId)
   const others = othersBotText(t, bot)
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && access === 'owner' ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = hostBadge ? (
+    <BotHostOriginBadge badge={hostBadge} />
+  ) : !hideHostOrigin && hostLabel && access === 'owner' ? (
+    <BotRowHostIcon label={hostLabel} />
+  ) : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {

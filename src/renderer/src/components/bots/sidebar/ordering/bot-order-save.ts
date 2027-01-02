@@ -21,6 +21,19 @@ export const canSaveBotOrder = (entry: BotSidebarSelectionEntry): boolean => {
   return (entry.kind === 'bot' && isSharedBotHost(hostId)) || readBotHostState(hostId) === 'live'
 }
 
+/** Entries whose homes must be supplied to `saveBotOrder` so hidden or collapsed rows stay ranked. */
+export function selectBotOrderKnownEntries<E>(args: {
+  readonly visibleEntries: readonly E[]
+  readonly allEntries: readonly E[]
+  readonly windowScoped: boolean
+  readonly hasPinned: boolean
+  readonly hasHostSections: boolean
+}): readonly E[] {
+  return args.windowScoped || args.hasPinned || args.hasHostSections
+    ? args.allEntries
+    : args.visibleEntries
+}
+
 function saveRanks(ranked: readonly [BotSidebarSelectionEntry, number][]): Promise<unknown>[] {
   const writes: Promise<unknown>[] = []
   const groupOrders = new Map<ExecutionHostId, Map<string, number>>()
