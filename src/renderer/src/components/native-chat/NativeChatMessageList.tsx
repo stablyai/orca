@@ -377,6 +377,7 @@ export function NativeChatMessageList({
     scrollMessageToTop
   })
   useNativeChatMessageListHandle(ref, {
+    preserveReaderOnSend: turnBot != null,
     readerAtEnd,
     navigation,
     scrollToBottom,
