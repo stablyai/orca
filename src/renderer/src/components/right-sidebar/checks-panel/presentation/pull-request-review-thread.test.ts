@@ -34,6 +34,7 @@ let reviews = 0
 let reviewKey: string
 
 beforeEach(() => {
+  vi.useFakeTimers()
   reviewKey = `card-test-${++reviews}`
   host = document.body.appendChild(document.createElement('div'))
   root = createRoot(host)
@@ -48,6 +49,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   host.remove()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   mocks.toastError.mockReset()
@@ -65,8 +67,7 @@ const show = (comments: PRComment[], props: Partial<CardProps> = {}): void =>
     })
     root.render(createElement(TooltipProvider, null, card))
   })
-const settle = (): Promise<void> =>
-  act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)))
+const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(20)))
 const boxes = (): HTMLTextAreaElement[] => [...host.querySelectorAll('textarea')]
 const button = (text: string): HTMLButtonElement =>
   [...host.querySelectorAll('button')].find(
