@@ -15645,8 +15645,7 @@
           }
         },
         "ProviderHostScopeControl": {
-          "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Открыть удалённые серверы"
+          "scope_label": "{{value0}}: {{value1}}"
         },
         "computerUseSummary": {
           "checkingTitle": "Проверка доступа Computer Use.",

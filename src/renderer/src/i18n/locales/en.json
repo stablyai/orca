@@ -15115,8 +15115,7 @@
           }
         },
         "ProviderHostScopeControl": {
-          "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Open Remote Servers"
+          "scope_label": "{{value0}}: {{value1}}"
         },
         "computerUseSummary": {
           "checkingTitle": "Checking Computer Use access.",

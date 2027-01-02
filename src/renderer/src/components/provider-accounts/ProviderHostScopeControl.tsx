@@ -46,10 +46,7 @@ export function ProviderHostScopeControl({
           onClick={openHostsSettings}
         >
           <ServerCog className="size-3.5" />
-          {t(
-            'auto.components.settings.ProviderHostScopeControl.change_host',
-            'Open Remote Servers'
-          )}
+          {t('settings.pages.remoteHosts', 'Remote hosts')}
         </Button>
       </div>
     </div>
