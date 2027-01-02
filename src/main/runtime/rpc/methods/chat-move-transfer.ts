@@ -12,6 +12,7 @@ import {
   type ChatMoveTransferParams
 } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import type { BotMoveIdentity } from '#shared/bots/move/bot-move'
+import { assertNoComposioEvents } from './bots/composio/composio-ingress'
 import {
   BotFolderRefused,
   packBotFolder,
@@ -140,6 +141,7 @@ async function packBot(
   const stores = movedRecordStores(ctx.runtime)
   const bot = records.list().find((each) => each.id === botId)
   requireMove(bot, 'changed')
+  await assertNoComposioEvents(stores.store.listAutomations(), botId)
   const id = randomUUID()
   files.add(id)
   const path = chatMovePath(root, { id }, 'out')
