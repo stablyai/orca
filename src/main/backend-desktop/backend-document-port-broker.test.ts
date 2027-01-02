@@ -721,6 +721,7 @@ const NOT_FOLLOWED_BY_WINDOW = new Set([
   'network.portForward',
   'notifications.subscribe',
   'orcaAccount.subscribe',
+  'orchestration.fleetSubscribe',
   'runtime.clientEvents.subscribe',
   'terminal.multiplex',
   'terminal.subscribe',
