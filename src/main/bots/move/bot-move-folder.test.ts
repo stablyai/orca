@@ -21,7 +21,12 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { packBotFolder, unpackBotFolder } from './bot-move-folder'
+import {
+  changedSinceCopy,
+  packBotFolder,
+  unpackBotFolder,
+  type PackedHome
+} from './bot-move-folder'
 
 let root: string
 let home: string
@@ -50,7 +55,7 @@ const pack = () => packBotFolder(home, packedAt(), { items: 'of Scout' })
 const records = () => join(root, 'records')
 
 async function move() {
-  const { leftOut, ...file } = await pack()
+  const { leftOut, packed: _, ...file } = await pack()
   const bytes = readFileSync(packedAt())
   expect(file).toEqual({
     byteLength: bytes.length,
@@ -285,5 +290,117 @@ describe("a bot's folder on its way to another computer", () => {
     }
     await expect(pack()).rejects.toMatchObject({ reason: 'size', path: 'big' })
     expect(existsSync(packedAt())).toBe(false)
+  })
+})
+
+// Sent as unchanged when it isn't, a file the bot wrote in between is lost.
+describe('a second copy of the folder', () => {
+  const kept = (path: string) => readFileSync(join(there, path), 'utf8')
+
+  /** The first copy is at `first`; the second packs what changed since and lands at `there`. */
+  async function twice(change: () => void, sure = true) {
+    const first = join(root, 'first')
+    const { leftOut: _, packed, ...file } = await pack()
+    await unpackBotFolder(packedAt(), { id: ID, ...file }, first, records())
+    // As if the files had rested for a while when they were listed.
+    const base: PackedHome = { ...packed, copy: 1, at: packed.at + (sure ? 60_000 : 0) }
+    change()
+    rmSync(packedAt())
+    rmSync(records())
+    const second = await packBotFolder(home, packedAt(), { items: 'newer' }, base)
+    const again = { id: ID, byteLength: second.byteLength, sha256: second.sha256 }
+    const land = (copy = 1, room?: Parameters<typeof unpackBotFolder>[5]) =>
+      unpackBotFolder(packedAt(), again, there, records(), { copy, home: first }, room)
+    return { first, land, sent: second.byteLength }
+  }
+
+  it('sends what changed, also where size and date are the same, and keeps the rest', async () => {
+    const large = Buffer.alloc(2_500_000, 7)
+    write('files/large.bin', large)
+    chmodSync(write('files/run.sh', 'echo'), 0o755)
+    write('memory/gone.md', 'forget me')
+    const same = write('memory/same.md', 'tea ')
+    utimesSync(same, 1_700_000_000, 1_700_000_000)
+    utimesSync(join(home, 'files', 'large.bin'), 1_600_000_000, 1_600_000_000)
+    const { land, sent } = await twice(() => {
+      writeFileSync(same, 'milk')
+      utimesSync(same, 1_700_000_000, 1_700_000_000)
+      rmSync(join(home, 'memory', 'gone.md'))
+      write('memory/new.md', 'new')
+      renameSync(write('swap', '# Nemory'), join(home, 'MEMORY.md'))
+    })
+    expect(sent).toBeLessThan(5_000)
+    const noRoom = async ([need]: { path: string; bytes: number }[]) => {
+      expect(need!.bytes).toBeGreaterThan(large.length)
+      throw new Error('disk')
+    }
+    await expect(land(1, noRoom)).rejects.toThrow('disk')
+    expect(existsSync(there)).toBe(false)
+    expect(await land()).toEqual([])
+    expect(readFileSync(join(there, 'files', 'large.bin')).equals(large)).toBe(true)
+    expect(lstatSync(join(there, 'files', 'large.bin')).mtimeMs).toBe(1_600_000_000_000)
+    expect(lstatSync(join(there, 'files', 'run.sh')).mode & 0o777).toBe(0o755)
+    expect(['memory/same.md', 'memory/new.md', 'MEMORY.md', 'SOUL.md'].map(kept)).toEqual([
+      'milk',
+      'new',
+      '# Nemory',
+      'I am Scout'
+    ])
+    expect(existsSync(join(there, 'memory', 'gone.md'))).toBe(false)
+    expect(JSON.parse(readFileSync(records(), 'utf8'))).toEqual({ items: 'newer' })
+  })
+
+  // What this doesn't name, nobody knows is missing on the other computer.
+  it('names what changed since the copy, whatever its size and date, and nothing else', async () => {
+    write('notes/same.md', 'one')
+    write('notes/gone.md', 'one')
+    write('notes/touched.md', 'one')
+    mkdirSync(join(home, 'empty'))
+    const before = { items: 'of Scout', work: [1] }
+    const { packed } = await packBotFolder(home, packedAt(), before)
+    const changed = (records = before) => changedSinceCopy(home, records, packed)
+    expect(await changed()).toEqual({ files: [], records: [] })
+    const at = lstatSync(join(home, 'notes/same.md')).mtime
+    utimesSync(write('notes/same.md', 'two'), at, at)
+    write('notes/touched.md', 'one')
+    rmSync(join(home, 'notes/gone.md'))
+    rmSync(join(home, 'empty'), { recursive: true })
+    write('notes/new.md', 'new')
+    expect(await changed({ ...before, work: [2] })).toEqual({
+      files: ['empty', 'notes/gone.md', 'notes/new.md', 'notes/same.md'],
+      records: ['work']
+    })
+  })
+
+  it.skipIf(process.platform === 'win32')('names a file that may only now be run', async () => {
+    const script = write('run.sh', 'one')
+    chmodSync(script, 0o644)
+    const { packed } = await packBotFolder(home, packedAt(), {})
+    chmodSync(script, 0o755)
+    expect((await changedSinceCopy(home, {}, packed)).files).toEqual(['run.sh'])
+  })
+
+  it('sends a file again that was written just before it was listed', async () => {
+    const large = Buffer.alloc(100_000, 7)
+    write('large.bin', large)
+    const { sent } = await twice(() => {}, false)
+    expect(sent).toBeGreaterThan(large.length)
+  })
+
+  it('asks for a whole copy where the earlier one is another or was changed', async () => {
+    const { first, land } = await twice(() => {})
+    await expect(land(2)).rejects.toThrow('changed')
+    writeFileSync(join(first, 'SOUL.md'), 'I am Robin')
+    await expect(land()).rejects.toThrow('changed')
+  })
+
+  it('takes no other file for one that is the same but for its bytes', async () => {
+    const at = (path: string) => utimesSync(path, 1_700_000_000, 1_700_000_000)
+    at(write('files/a', 'four'))
+    const { first, land } = await twice(() => {})
+    // As where two names are one: the other file's words, of the same length and date.
+    writeFileSync(join(first, 'files', 'a'), 'FOUR')
+    at(join(first, 'files', 'a'))
+    await expect(land()).rejects.toMatchObject({ reason: 'changed', path: 'files/a' })
   })
 })

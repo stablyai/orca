@@ -112,6 +112,23 @@ export async function underLinearOwnName<T>(
   }
 }
 
+/** A read that names no workspace, in a bot's chat: in the one the bot was woken in, else its only linked
+ *  one, and not in whichever its owner has selected in Orca. Only where the computer is signed in to it. */
+export async function inBotsLinearWorkspace<T extends { workspaceId?: string }>(
+  context: Context,
+  params: T
+): Promise<T> {
+  const features = context.runtime.parts.bots.getConnectorCloud()?.cloudFeatures()
+  const isOn = features?.has(CONNECTOR_CLOUD_BOT_OWN_NAME_FEATURE) === true
+  const caller = params.workspaceId ? null : callingBot(context, isOn)
+  const links = caller ? botLinearWorkspaces(caller.bot) : []
+  const link =
+    links.find(({ workspaceId }) => workspaceId === caller?.wokenIn) ??
+    (links.length === 1 ? links[0] : undefined)
+  const signIn = link ? await readLinearSignIn(link.workspaceId) : null
+  return signIn && !signIn.stopped ? { ...params, workspaceId: signIn.id } : params
+}
+
 /** The bot a command works for, where the cloud has its own name on; null for anybody else. */
 export async function botOwnNameIsOnFor(context: Context): Promise<Caller | null> {
   const cloud = context.runtime.parts.bots.getConnectorCloud()
@@ -240,7 +257,8 @@ async function workspaceUnderOwnName(
   }
   const signIns = await Promise.all(
     possible.map(async (link) =>
-      linearWorksAs(await readLinearSignIn(link.workspaceId), '', onTeam)
+      // A team's bot never uses it, so one that can't be read stops none of its commands.
+      linearWorksAs(onTeam ? null : await readLinearSignIn(link.workspaceId), '', onTeam)
     )
   )
   // One that works counts before one that stopped, in whichever order they are linked.

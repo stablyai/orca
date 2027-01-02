@@ -17,7 +17,7 @@ import {
   type LauncherSend
 } from './launcher-sent-drafts'
 import {
-  flushLauncherStart,
+  clearLauncherStart,
   forgetClearedLauncherStart,
   launcherStartKey
 } from './launcher-start-id'
@@ -66,14 +66,35 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
   const [prompt, setPromptField] = useDurableDraftField(key, task.field, hostId)
   const setPrompt = useCallback(
     (update: SetStateAction<string>) => {
-      setPromptField(update)
-      if (key) {
-        forgetClearedLauncherStart(key)
+      if (!key) {
+        setPromptField(update)
+        return
       }
+      const current = readDurableDraftFields(key).prompt ?? ''
+      const next = typeof update === 'function' ? update(current) : update
+      if (!next.trim() && current.trim()) {
+        forgetClearedLauncherStart(key, 'prompt')
+      }
+      setPromptField(next)
     },
     [key, setPromptField]
   )
-  const [attachments, setAttachments] = useDurableDraftField(key, 'attachments', hostId)
+  const [attachments, setAttachmentsField] = useDurableDraftField(key, 'attachments', hostId)
+  const setAttachments = useCallback(
+    (update: SetStateAction<string>) => {
+      if (!key) {
+        setAttachmentsField(update)
+        return
+      }
+      const current = readDurableDraftFields(key).attachments ?? ''
+      const next = typeof update === 'function' ? update(current) : update
+      if (!next && current) {
+        forgetClearedLauncherStart(key, 'attachments')
+      }
+      setAttachmentsField(next)
+    },
+    [key, setAttachmentsField]
+  )
   // Kept after a send, so the next opening starts on the last pick.
   const [agentChoice, setAgentChoice] = useDurableDraftField(key, 'agentChoice', hostId)
   const [botChoice, setBotChoice] = useDurableDraftField(key, 'botChoice', hostId)
@@ -107,6 +128,7 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
     void loadDurableDraftFields(key, hostId, attempt ? 'retry' : undefined).then((loaded) => {
       if (loaded && !stale) {
         stopRecovering = keepRecoveringSends({ key, hostId })
+        forgetClearedLauncherStart(key)
       }
       if (!stale) {
         setStatus(loaded ? 'loaded' : 'failed')
@@ -184,15 +206,26 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
       if (!key || (!note && !prompt && !attachments)) {
         return
       }
+      const clearsPrompt = promptSent && Boolean(prompt.trim() || attachments)
+      if (clearsPrompt) {
+        const clearStart = () => clearLauncherStart(key)
+        const startCleared = (await clearStart()) || (await clearStart())
+        if (!startCleared) {
+          return translate(
+            'newWorkspace.launcher.draftSaveFailed',
+            'Couldn’t save draft changes. Check the workspace before sending again.'
+          )
+        }
+      }
       if (noteSent && note.trim()) {
         setNote((current) => (current === note ? '' : current))
       }
       if (promptSent && attachments) {
-        setAttachments((current) => (current === attachments ? '' : current))
+        setAttachmentsField((current) => (current === attachments ? '' : current))
       }
       if (promptSent && prompt.trim()) {
         recordTerminalInputHistory(prompt.trim(), 'chat')
-        setPrompt((current) => (current === prompt ? '' : current))
+        setPromptField((current) => (current === prompt ? '' : current))
       }
       const save = () =>
         persistDurableDraftFields(key, [
@@ -207,7 +240,6 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean, s
           'start'
         ])
       const saved = (await save()) || (await save())
-      await flushLauncherStart(key)
       if (!saved) {
         return translate(
           'newWorkspace.launcher.draftSaveFailed',

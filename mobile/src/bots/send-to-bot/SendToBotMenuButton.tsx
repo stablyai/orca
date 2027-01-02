@@ -29,7 +29,7 @@ export function SendToBotMenuButton({ attachedTo, onSend }: MenuProps) {
   const anchor = useRef<HostInstance | null>(null)
   const [open, setOpen] = useState(false)
   const onButton = attachedTo === 'button'
-  const color = onButton ? colors.onAccent : colors.textPrimary
+  const color = onButton ? colors.bgBase : colors.textPrimary
   const close = () => setOpen(false)
   const action = useSendToBotAction(onSend)
   return (
@@ -62,16 +62,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   center: { alignItems: 'center', justifyContent: 'center' },
   button: {
     width: 48,
-    alignSelf: 'stretch',
+    height: 48,
     overflow: 'hidden',
-    borderTopRightRadius: radii.button,
-    borderBottomRightRadius: radii.button,
-    backgroundColor: colors.accentBlue
+    borderTopRightRadius: radii.control,
+    borderBottomRightRadius: radii.control,
+    backgroundColor: colors.textPrimary
   },
   buttonPressed: { opacity: feedback.pressedOpacity },
-  buttonOpen: { ...StyleSheet.absoluteFill, backgroundColor: colors.onAccent, opacity: 0.2 },
+  buttonOpen: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase, opacity: 0.2 },
   divider: { position: 'absolute', left: 0, width: 1 },
-  buttonDivider: { top: 0, bottom: 0, backgroundColor: colors.onAccent, opacity: 0.35 },
+  buttonDivider: { top: 0, bottom: 0, backgroundColor: colors.bgBase, opacity: 0.35 },
   row: { width: 52 },
   rowOpen: { backgroundColor: colors.translucentFill },
   rowDivider: { top: 10, bottom: 10, backgroundColor: colors.separator }
