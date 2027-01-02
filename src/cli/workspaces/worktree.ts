@@ -108,6 +108,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     assertWorkspaceTargetFlagsCompatible(flags)
     const branchNameOverride = getPresentStringFlag(flags, 'branch')
     const baseBranch = getPresentNonBlankStringFlag(flags, 'base-branch')
+    const displayName = getPresentNonBlankStringFlag(flags, 'display-name')
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
@@ -166,7 +167,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...repoTarget,
       ...(selectedGitMemberIds ? { selectedGitMemberIds } : {}),
       name,
-      displayName: name,
+      displayName: displayName ?? name,
       displayNameKind: 'user',
       baseBranch,
       branchNameOverride,
