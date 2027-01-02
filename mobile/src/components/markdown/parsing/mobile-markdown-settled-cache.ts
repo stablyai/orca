@@ -1,5 +1,6 @@
 import type { Root } from 'mdast'
 import type { ChatPeople } from '#shared/connectors/slack-mention-tokens'
+import type { NativeChatInvocations } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import type { ParsedTerminalFileLink } from '#shared/terminal/links/terminal-links'
 import type { MobileMarkdownLinks } from '../links/mobile-markdown-links-context'
@@ -28,6 +29,7 @@ type SettledVariantOptions = {
   readonly documentImages: boolean
   readonly slackMentions: boolean
   readonly slackPeople: ChatPeople | null
+  readonly invocations?: NativeChatInvocations | null
   readonly hasFileLinkExists: boolean
   readonly fileLinkRootName: string | undefined
   readonly githubRepo: MobileMarkdownLinks['githubRepo'] | undefined
@@ -77,20 +79,20 @@ const ESTIMATED_BYTES_PER_CHAR = 4
 const ESTIMATED_BYTES_PER_NODE = 200
 const ESTIMATED_BYTES_PER_PROBE = 200
 
-const slackPeopleIds = new WeakMap<ChatPeople, number>()
-let nextSlackPeopleId = 1
+const identityIds = new WeakMap<object, number>()
+let nextIdentityId = 1
 
-function slackPeopleKey(people: ChatPeople | null): number {
-  if (!people) {
+function identityKey(value: object | null | undefined): number {
+  if (!value) {
     return 0
   }
-  const existing = slackPeopleIds.get(people)
+  const existing = identityIds.get(value)
   if (existing !== undefined) {
     return existing
   }
-  const id = nextSlackPeopleId
-  nextSlackPeopleId += 1
-  slackPeopleIds.set(people, id)
+  const id = nextIdentityId
+  nextIdentityId += 1
+  identityIds.set(value, id)
   return id
 }
 
@@ -110,6 +112,7 @@ export function mobileMarkdownSettledVariantKey(options: SettledVariantOptions):
     documentImages,
     slackMentions,
     slackPeople,
+    invocations,
     hasFileLinkExists,
     fileLinkRootName,
     githubRepo,
@@ -121,9 +124,9 @@ export function mobileMarkdownSettledVariantKey(options: SettledVariantOptions):
     (slackMentions ? 4 : 0) |
     (hasFileLinkExists ? 8 : 0) |
     (emojiShortcodes ? 16 : 0)
-  const peopleId = !slackMentions && slackPeople ? slackPeopleKey(slackPeople) : 0
+  const peopleId = slackMentions ? 0 : identityKey(slackPeople)
   const rootName = hasFileLinkExists ? (fileLinkRootName ?? '') : ''
-  return `${flags}\0${peopleId}\0${rootName.length}:${rootName}\0${githubRepoKey(githubRepo)}`
+  return `${flags}\0${peopleId}\0${identityKey(invocations)}\0${rootName.length}:${rootName}\0${githubRepoKey(githubRepo)}`
 }
 
 function cloneMdastValue(value: unknown): unknown {

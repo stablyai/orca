@@ -40,6 +40,8 @@ declare module 'mdast' {
   interface Mention extends Literal {
     /** A Slack message's `@Name` or `#channel`, drawn as a mention. */
     type: 'mention'
+    /** A command or skill the message invokes, drawn in the composer's skill colours. */
+    invocation?: true
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface PhrasingContentMap {

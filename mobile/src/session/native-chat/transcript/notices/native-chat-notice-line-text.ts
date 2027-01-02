@@ -102,6 +102,7 @@ export function noticeLineText(
       [
         'antigravityAuthUnreachable',
         'savedConversationMissing',
+        'conversationOpenElsewhere',
         'autoPermissionUnavailable',
         'claudeBackgroundSessionOwned',
         'pluginInputRequired',

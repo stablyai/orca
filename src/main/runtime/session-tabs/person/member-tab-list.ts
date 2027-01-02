@@ -26,5 +26,12 @@ export function withoutUnseenChats(
   const unseen = frame.tabs.flatMap((tab) =>
     tab.type === 'agent-session' && !botShareSeesChat(runtime, scope, tab.sessionId) ? [tab.id] : []
   )
-  return unseen.length > 0 ? withoutSessionTabs(frame, new Set(unseen)) : frame
+  if (unseen.length === 0) {
+    return frame
+  }
+  const chatsTakenBack = runtime.parts.chats.personChatTabs.takenBackFrom(frame.worktree)
+  return {
+    ...withoutSessionTabs(frame, new Set(unseen)),
+    ...(chatsTakenBack.length > 0 ? { chatsTakenBack } : {})
+  }
 }
