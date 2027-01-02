@@ -493,6 +493,11 @@
         "settingPath": "Settings › Experimental › Unified sidebar",
         "close": "Close",
         "failed": "Could not save the new sidebar. Try again."
+      },
+      "statusTip": {
+        "title": "Group threads by status",
+        "body": "See at a glance what needs you and what’s done. Change it anytime in Thread options.",
+        "accept": "Group by status"
       }
     },
     "agentElsewhere": "in {{workspace}}"
@@ -25271,7 +25276,11 @@
         "titleLimitHit": "Account limit hit",
         "titleModelLimitHit": "{{model}} limit hit",
         "titleUnnamedModelLimitHit": "Model limit hit",
-        "titleIsBack": "{{agent}} is back",
+        "titleSessionReset": "{{agent}}'s session limit has reset",
+        "titleWeeklyReset": "{{agent}}'s weekly limit has reset",
+        "titleWeeklyModelReset": "{{agent}}'s weekly model limit has reset",
+        "titleCreditsReset": "{{agent}}'s extra usage limit has reset",
+        "titleLimitReset": "{{agent}}'s limit has reset",
         "backAt": "Back at {{time}}",
         "backOn": "Back {{time}}",
         "autoAt": "Auto at {{time}}",
