@@ -63,9 +63,14 @@ export function commitAgentSessionFounding(
   }
   assertReservedTabUnheld(state, request, legacyIds)
   const founded = foundAgentSessionRecord(request, request)
-  const record = request.adoptedHandleLink
-    ? { ...founded, providerHandleChain: [request.adoptedHandleLink] }
-    : founded
+  const inheritedSharedLessons =
+    request.forkedFrom &&
+    state.records.get(request.forkedFrom.sessionId)?.botContextKeys?.sharedLessons !== undefined
+  const record = {
+    ...founded,
+    ...(request.adoptedHandleLink ? { providerHandleChain: [request.adoptedHandleLink] } : {}),
+    ...(inheritedSharedLessons ? { botContextKeys: { sharedLessons: '?' } } : {})
+  }
   const operationRow = {
     ...decision.row,
     outcome: { status: 'succeeded' as const, sessionId: request.sessionId }

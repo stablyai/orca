@@ -74,6 +74,25 @@ function buildTurnExtraContextKeys(
   }
 }
 
+function buildUncertainTurnUpdate(
+  lists: ReturnType<typeof botTurnListsUpdate> | null,
+  lessonsNow: ReturnType<typeof sharedLessonsTurnUpdate>
+): { fields: Partial<Omit<Given, 'botId' | 'folder'>>; keys: AgentSessionBotContextKeys } | null {
+  if (!lists && !lessonsNow) {
+    return null
+  }
+  return {
+    fields: {
+      ...(lists ? { lists: lists.uncertain } : {}),
+      ...(lessonsNow ? { sharedLessons: null } : {})
+    },
+    keys: {
+      ...(lists ? { recentChats: botListKey(lists.uncertain) } : {}),
+      ...(lessonsNow ? { sharedLessons: '?' } : {})
+    }
+  }
+}
+
 function buildLaunchedInstructions(entry: Given | undefined) {
   if (!entry) {
     return null
@@ -81,7 +100,9 @@ function buildLaunchedInstructions(entry: Given | undefined) {
   const sharedLessonsKey =
     entry.launchedSharedLessons && entry.launchedSharedLessons !== EMPTY_SHARED_LESSONS_KEY
       ? entry.launchedSharedLessons
-      : undefined
+      : entry.sharedLessons === null
+        ? '?'
+        : undefined
   return {
     ...botLaunchedInstructions(entry.orcaRules),
     botContextKeys: {
@@ -262,11 +283,12 @@ export function createBotTurnContext(
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
       uncertain: () => {
         noteBotPromptUpdates(entry, home.carried)
-        if (!lists || !isCurrent()) {
+        const next = isCurrent() ? buildUncertainTurnUpdate(lists, lessonsNow) : null
+        if (!next) {
           return undefined
         }
-        update(sessionId, { lists: lists.uncertain })
-        return { recentChats: botListKey(lists.uncertain) }
+        update(sessionId, next.fields)
+        return next.keys
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.

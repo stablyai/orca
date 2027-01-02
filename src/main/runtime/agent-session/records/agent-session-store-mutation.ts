@@ -182,7 +182,17 @@ export function applyAgentSessionStoreMutation(
       if (!record) {
         throw new Error('agent_session_fork:record-missing')
       }
-      state.records.set(record.sessionId, { ...record, forkedFrom: mutation.forkedFrom })
+      const sourceSharedLessons = state.records.get(mutation.forkedFrom.sessionId)?.botContextKeys
+        ?.sharedLessons
+      const botContextKeys =
+        record.botContextKeys?.sharedLessons === undefined && sourceSharedLessons !== undefined
+          ? { ...record.botContextKeys, sharedLessons: '?' }
+          : record.botContextKeys
+      state.records.set(record.sessionId, {
+        ...record,
+        forkedFrom: mutation.forkedFrom,
+        ...(botContextKeys ? { botContextKeys } : {})
+      })
       return
     }
     case 'clear':

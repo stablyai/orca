@@ -43,7 +43,10 @@ export function resumedSharedLessonsState(
   heldKey: string | undefined
 ): BotTurnSharedLessonsState {
   if (!resumed) {
-    return initialSharedLessonsState()
+    // Portable forks start with an empty handle chain but carry '?' when their source had lessons.
+    return recordedKey === '?'
+      ? { sharedLessons: null, launchedSharedLessons: null }
+      : initialSharedLessonsState()
   }
   if (kept) {
     return {
@@ -51,7 +54,7 @@ export function resumedSharedLessonsState(
       launchedSharedLessons: kept.launchedSharedLessons
     }
   }
-  // '?' is persisted by unrunBotTurn and compaction when prior shared-lessons state is unknown.
+  // '?' is persisted by unrunBotTurn, compaction, and forks when prior shared-lessons state is unknown.
   const sharedLessons =
     recordedKey === '?'
       ? null
