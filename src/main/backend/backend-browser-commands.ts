@@ -269,7 +269,14 @@ export function backendBrowserCommands(
     const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
     if (host) {
       throwIfSignalAborted(lifetime)
-      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      request.snapshot = await readBrowserHostSnapshot(
+        host,
+        command,
+        args[0],
+        livePages,
+        lifetime,
+        request.automationId !== undefined
+      )
       throwIfSignalAborted(lifetime)
     }
     if (!watch) {

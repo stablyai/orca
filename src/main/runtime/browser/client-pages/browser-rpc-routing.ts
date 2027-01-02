@@ -33,7 +33,11 @@ import { runtimeBrowserCommandsFactoryIsAvailable } from '../installation/runtim
 import { canPlacePairedPage } from './browser-client-page-opening'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RpcContext } from '../../rpc/core'
-import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
+import {
+  resolveBrowserPageAlias,
+  resolveBrowserPageReference,
+  type BrowserPageAliasHost
+} from '../tabs/browser-page-alias'
 
 type BrowserRpcRoutingHost = {
   readonly key: RuntimeKey
@@ -104,12 +108,35 @@ export class BrowserRpcRouting {
 
   /** Map a copied workspace tab id (or browser workspace id) to its `browserPageId`, matching browser command resolution. */
   async resolvePageReference(page: string, worktreeSelector?: string): Promise<string> {
-    const resolved = await resolveBrowserPageReference(
-      this.host.pageAliases,
-      page,
-      worktreeSelector
-    )
-    return resolved ?? page
+    if (this.host.pages.getPage(page)) {
+      return page
+    }
+    if (worktreeSelector) {
+      const resolved = await resolveBrowserPageReference(
+        this.host.pageAliases,
+        page,
+        worktreeSelector
+      )
+      return resolved ?? page
+    }
+    const clientPages = this.host.pages.pagesOf()
+    if (clientPages.length === 0) {
+      return page
+    }
+    if (
+      this.host.pageAliases.getAgentBrowserBridge()?.getRegisteredPageWebContentsId(page) !==
+      undefined
+    ) {
+      return page
+    }
+    const workspaces = new Set(clientPages.map((clientPage) => clientPage.workspaceId))
+    for (const worktreeId of workspaces) {
+      const resolved = resolveBrowserPageAlias(this.host.pageAliases, page, worktreeId)
+      if (resolved && resolved !== page && this.host.pages.getPage(resolved)) {
+        return resolved
+      }
+    }
+    return page
   }
 
   async workspaceIdOf(selector: string): Promise<string> {

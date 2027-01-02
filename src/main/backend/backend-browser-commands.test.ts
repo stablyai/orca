@@ -1,6 +1,6 @@
 import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_HOST,
@@ -374,10 +374,17 @@ it('forgets a server released between bootstrap and the first lease attach', asy
 it('refuses a hosted action if the page was replaced while the backend admitted it', async () => {
   const { hostedAutomation } = await import('../backend-desktop/backend-hosted-browser')
   const { hostedAutomationId } = await import('./backend-browser-commands')
+  const browserGet = vi.fn(async () => 'replacement')
+  const readBrowserTabBar = vi.fn(() => [])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only browserGet can reach this command host.
-  const { main, backend, proxy } = connect({
-    browserGet: async () => 'replacement'
-  } as never)
+  const { main, backend } = connect({ browserGet } as never)
+  const proxy = backendBrowserCommands(
+    backend,
+    new AbortController().signal,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only runtimeId and tab-bar reads are inspected here.
+    { getRuntimeId: () => 'core', readBrowserTabBar } as never,
+    new Map()
+  )
   let current = true
   const execute = hostedAutomation({
     callRuntimeControl: async (_, call) => {
@@ -386,7 +393,7 @@ it('refuses a hosted action if the page was replaced while the backend admitted 
       }
       current = false
       const result = await hostedAutomationId.run(call.id, () =>
-        proxy.browserGet({ what: 'title' })
+        proxy.browserGet({ page: 'p', what: 'title' })
       )
       return { ok: true, result }
     }
@@ -405,6 +412,8 @@ it('refuses a hosted action if the page was replaced while the backend admitted 
         }
       )
     ).rejects.toThrow('page replaced')
+    expect(browserGet).not.toHaveBeenCalled()
+    expect(readBrowserTabBar).not.toHaveBeenCalled()
   } finally {
     backend.close()
     main.close()
