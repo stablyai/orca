@@ -164,17 +164,33 @@ const FLAG_ALTERNATIVES = new Map([
   ['bot item done --comment', 'note']
 ])
 
+// auth and pair refuse --environment, and a Discord server is not an Orca server.
+const WITHOUT_SERVER_CHOICE = new Set(['auth', 'pair', 'discord'])
+
+function guessesServerFlag(flag: string, spec: CommandSpec): boolean {
+  return (
+    (flag === 'host' || flag === 'server') &&
+    spec.argumentMode !== 'passthrough' &&
+    spec.allowedFlags.includes('environment') &&
+    // Where --on exists, it may be the flag that names the server.
+    !spec.allowedFlags.includes('on') &&
+    !WITHOUT_SERVER_CHOICE.has(spec.path[0])
+  )
+}
+
 export function unknownFlagData(
   flag: string,
   validFlags: string[],
-  command: string
+  spec: CommandSpec
 ): FlagErrorData {
   const sortedValid = [...validFlags].sort((a, b) => a.localeCompare(b))
-  const alternative = FLAG_ALTERNATIVES.get(`${command} --${flag}`)
+  const alternative = FLAG_ALTERNATIVES.get(`${spec.path.join(' ')} --${flag}`)
   const suggestions =
     alternative && validFlags.includes(alternative)
       ? [alternative]
-      : suggestFlags(flag, sortedValid)
+      : guessesServerFlag(flag, spec)
+        ? ['environment']
+        : suggestFlags(flag, sortedValid)
   const nextSteps: string[] = []
   if (suggestions.length > 0) {
     nextSteps.push(`Did you mean: ${suggestions.map((name) => `--${name}`).join(', ')}`)
