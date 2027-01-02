@@ -141,6 +141,7 @@ export function useTargetChangeActions(
         if (!sourceReset.preserveLinkedIssueNumber) {
           setLinkedIssue('')
         }
+        // Cross-repo `{{issue}}` expansion is blocked at submit/hook preparation so `linkedIssue` stays safe across switches.
         setLinkedPR(null)
         setLinkedGitLabIssue(null)
         setLinkedGitLabMR(null)

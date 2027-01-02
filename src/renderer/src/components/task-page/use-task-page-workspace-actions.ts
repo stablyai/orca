@@ -27,8 +27,10 @@ import {
   getGitLabWorkItemWorkspaceSeed
 } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-import { resolveGitHubWorkItemComposerStartTarget } from '@/lib/work-items/github/github-issue-start-target'
-import { buildComposerHosts } from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import {
+  getComposerActionableHostIds,
+  resolveGitHubWorkItemComposerStartTarget
+} from '@/lib/work-items/github/github-issue-start-target'
 export function useTaskPageWorkspaceActions(
   groups: Pick<TaskPageGroups, 'repoCatalog' | 'taskPage'>
 ) {
@@ -55,11 +57,9 @@ export function useTaskPageWorkspaceActions(
             }
           : {})
       }
-      const actionableHostIds = new Set(
-        buildComposerHosts(
-          { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
-          runtimeStatusByEnvironmentId
-        ).map((host) => host.id)
+      const actionableHostIds = getComposerActionableHostIds(
+        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+        runtimeStatusByEnvironmentId
       )
       const startTarget = resolveGitHubWorkItemComposerStartTarget({
         item,

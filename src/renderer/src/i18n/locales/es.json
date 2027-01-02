@@ -30300,6 +30300,11 @@
       "taskChanges": "Haz commit o stash de los cambios en cada repositorio antes de eliminar.",
       "taskUnavailable": "Orca no pudo comprobar todos los repositorios. Restaura los checkouts que faltan en sus rutas originales e inténtalo de nuevo."
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Se omitió el comando de Issue para {{repo}}",
+      "skippedCrossRepoPlaceholderTitleFallback": "Se omitió el comando de Issue del repositorio",
+      "skippedCrossRepoPlaceholderDescription": "El comando de Issue de este repositorio usa {{issue}}, que solo coincide con Issues del mismo repositorio. Reemplázalo con {{artifact_url}} para ejecutarlo entre proyectos."
+    },
     "archiveTrust": {
       "changedKept": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script.",
       "deletedApproveTitle": "¿Aprobar el script de archivado de {{repo}}?",

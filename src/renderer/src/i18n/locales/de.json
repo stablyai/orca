@@ -29671,6 +29671,11 @@
       "taskChanges": "Committe oder stashe Änderungen in jedem Repository vor dem Löschen.",
       "taskUnavailable": "Orca konnte nicht jedes Repository prüfen. Stelle fehlende Checkouts an ihren ursprünglichen Pfaden wieder her und versuche es erneut."
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Issue-Befehl für {{repo}} übersprungen",
+      "skippedCrossRepoPlaceholderTitleFallback": "Repository-Issue-Befehl übersprungen",
+      "skippedCrossRepoPlaceholderDescription": "Der Issue-Befehl dieses Repositorys verwendet {{issue}}, was nur zu Issues aus demselben Repository passt. Ersetze ihn durch {{artifact_url}}, um ihn projektübergreifend auszuführen."
+    },
     "archiveTrust": {
       "changedKept": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen.",
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",

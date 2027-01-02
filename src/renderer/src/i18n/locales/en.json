@@ -29737,6 +29737,11 @@
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
       "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Skipped issue command for {{repo}}",
+      "skippedCrossRepoPlaceholderTitleFallback": "Skipped repository issue command",
+      "skippedCrossRepoPlaceholderDescription": "This repository's issue command uses {{issue}}, which only matches issues from the same repository. Replace it with {{artifact_url}} to run it across projects."
     }
   },
   "projectBoard": {

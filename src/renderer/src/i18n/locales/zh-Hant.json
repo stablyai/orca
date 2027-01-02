@@ -29668,6 +29668,11 @@
       "taskChanges": "刪除前請先提交或貯存每個存放庫中的變更。",
       "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "已略過 {{repo}} 的議題命令",
+      "skippedCrossRepoPlaceholderTitleFallback": "已略過存放庫議題命令",
+      "skippedCrossRepoPlaceholderDescription": "此存放庫的議題命令使用了僅符合相同存放庫議題的 {{issue}}。請將其取代為 {{artifact_url}} 以跨專案執行。"
+    },
     "archiveTrust": {
       "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",
       "deletedApproveTitle": "要核准 {{repo}} 的封存指令碼嗎？",

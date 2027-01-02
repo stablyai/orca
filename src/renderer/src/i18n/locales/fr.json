@@ -30297,6 +30297,11 @@
       "taskChanges": "Commitez ou remisez les modifications dans chaque dépôt avant de supprimer.",
       "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Commande d'issue ignorée pour {{repo}}",
+      "skippedCrossRepoPlaceholderTitleFallback": "Commande d'issue du dépôt ignorée",
+      "skippedCrossRepoPlaceholderDescription": "La commande d'issue de ce dépôt utilise {{issue}}, qui ne correspond qu'aux issues du même dépôt. Remplacez-le par {{artifact_url}} pour l'exécuter entre projets."
+    },
     "archiveTrust": {
       "changedKept": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script.",
       "deletedApproveTitle": "Approuver le script d’archivage de {{repo}} ?",

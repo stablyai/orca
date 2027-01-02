@@ -94,6 +94,8 @@ export type WorktreeCreationRequest = {
       provider: FolderWorkspaceLinkedTask['provider'] | null
       issueNumber: number
       artifactUrl: string | null
+      /** False when a linked GitHub issue belongs to another repository so `{{issue}}` must not expand. */
+      issueNumberMatchesTargetRepo?: boolean
     }
   }
   /** What the issue command is made from; a retry reads and checks it again. */

@@ -163,7 +163,8 @@ function ProjectViewBody({
             item: { ...item, repoId: dialogItem.workItem.repoId },
             repos: state.repos,
             projectHostSetups: state.projectHostSetups,
-            settings: state.settings
+            settings: state.settings,
+            hostFactsState: state
           })
           // Project actions start work immediately; TaskPage’s background creation flow does not apply.
           void launchWorkItemDirect({

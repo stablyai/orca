@@ -14,10 +14,21 @@ import {
   resolveGitHubWorkItemStartRepo
 } from '#shared/work-items/default-github-issue-project'
 import { compareDisplayName } from '#shared/worktree/display-name-order'
+import { buildComposerHosts } from '@/lib/workspace/creation/new-workspace-composer-hosts'
 import {
   getRepoWorkspaceCreationTargetHint,
   type WorkspaceCreationTargetHint
 } from '@/lib/workspace/creation/project-host-workspace-target'
+import {
+  resolveRepoExecutionHostPlatform,
+  resolveRepoExecutionHostTarget
+} from '@/runtime/hosts/platform/execution-host-facts'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { AppState } from '@/store/types'
 
 type GitHubStartWorkItem = {
   type: 'issue' | 'pr'
@@ -31,6 +42,55 @@ type GitHubStartSettings = Pick<
   GlobalSettings,
   'defaultGitHubIssueRepoId' | 'defaultWorktreeHostId'
 > | null
+
+type DirectStartHostFactsState = Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>
+
+const EMPTY_DIRECT_START_HOST_FACTS: DirectStartHostFactsState = {
+  sshConnectionStates: new Map(),
+  sshStateByEnvironment: new Map()
+}
+
+export function getComposerActionableHostIds(
+  state: Pick<
+    AppState,
+    'repos' | 'settings' | 'sshTargetLabels' | 'sshConnectionStates' | 'runtimeEnvironments'
+  >,
+  runtimeStatusByEnvironmentId: RuntimeStatuses = readRuntimeStatuses()
+): ReadonlySet<ExecutionHostId> {
+  return new Set(buildComposerHosts(state, runtimeStatusByEnvironmentId).map((host) => host.id))
+}
+
+function isDirectStartRepoHostLaunchable(
+  repo: Repo,
+  hostFactsState: DirectStartHostFactsState,
+  runtimeStatusByEnvironmentId: RuntimeStatuses
+): boolean {
+  const executionHostId = getRepoExecutionHostId(repo)
+  if (!ipcOrRuntimeTargetForHostId(executionHostId)) {
+    return false
+  }
+  const target = resolveRepoExecutionHostTarget(repo)
+  const sshTargetId = target.host?.kind === 'ssh' ? target.host.targetId : target.nestedSshTargetId
+  if (sshTargetId) {
+    const ownerEnvironmentId =
+      target.host?.kind === 'runtime' ? target.host.environmentId : target.sshOwnerEnvironmentId
+    const sshState = ownerEnvironmentId
+      ? hostFactsState.sshStateByEnvironment
+          .get(ownerEnvironmentId)
+          ?.connectionStates.get(sshTargetId)
+      : hostFactsState.sshConnectionStates.get(sshTargetId)
+    if (sshState?.status !== 'connected') {
+      return false
+    }
+  }
+  const fact = resolveRepoExecutionHostPlatform(
+    hostFactsState,
+    runtimeStatusByEnvironmentId,
+    repo,
+    () => undefined
+  )
+  return fact.kind === 'known'
+}
 
 export function resolveGitHubWorkItemComposerStartTarget(args: {
   item: GitHubStartWorkItem
@@ -63,6 +123,8 @@ export function resolveGitHubWorkItemDirectStartRepoId(args: {
   repos: readonly Repo[]
   projectHostSetups: readonly ProjectHostSetup[]
   settings?: GitHubStartSettings
+  hostFactsState?: DirectStartHostFactsState
+  runtimeStatusByEnvironmentId?: RuntimeStatuses
 }): string {
   const { defaultRepo } = resolveGitHubWorkItemStartRepo({
     item: args.item,
@@ -71,8 +133,16 @@ export function resolveGitHubWorkItemDirectStartRepoId(args: {
     projectHostSetups: args.projectHostSetups,
     preferredHostId: normalizeDefaultWorktreeHostId(args.settings?.defaultWorktreeHostId)
   })
-  // Direct launch requires a single repo row owner; host twins fall back to the issue's repo.
-  if (defaultRepo && args.repos.filter((repo) => repo.id === defaultRepo.id).length === 1) {
+  // Direct launch requires a single repo row owner and a launch-ready host; otherwise fall back to the issue's repo.
+  if (
+    defaultRepo &&
+    args.repos.filter((repo) => repo.id === defaultRepo.id).length === 1 &&
+    isDirectStartRepoHostLaunchable(
+      defaultRepo,
+      args.hostFactsState ?? EMPTY_DIRECT_START_HOST_FACTS,
+      args.runtimeStatusByEnvironmentId ?? readRuntimeStatuses()
+    )
+  ) {
     return defaultRepo.id
   }
   return args.item.repoId

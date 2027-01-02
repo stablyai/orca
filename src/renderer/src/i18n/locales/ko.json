@@ -29612,6 +29612,11 @@
       "taskChanges": "삭제하기 전에 각 저장소의 변경 사항을 커밋하거나 스태시하세요.",
       "taskUnavailable": "Orca가 모든 저장소를 확인하지 못했습니다. 누락된 체크아웃을 원래 경로로 복원한 후 다시 시도하세요."
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "{{repo}}의 이슈 명령을 건너뛰었습니다",
+      "skippedCrossRepoPlaceholderTitleFallback": "저장소 이슈 명령을 건너뛰었습니다",
+      "skippedCrossRepoPlaceholderDescription": "이 저장소의 이슈 명령은 같은 저장소의 이슈에만 해당하는 {{issue}}를 사용합니다. 다른 프로젝트에서도 실행하려면 {{artifact_url}}로 변경하세요."
+    },
     "archiveTrust": {
       "changedKept": "아카이브 스크립트가 실행되지 않았습니다. 승인한 후 orca.yaml이 변경되었습니다. 워크스페이스는 유지되었습니다. 새 스크립트를 검토하려면 다시 삭제하세요.",
       "deletedApproveTitle": "{{repo}}의 아카이브 스크립트를 승인하시겠습니까?",

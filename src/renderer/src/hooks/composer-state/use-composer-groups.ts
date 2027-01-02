@@ -278,6 +278,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState,
+    selectedRepoSlug,
     setupScript,
     quickSubmitSourcePreparation
   })

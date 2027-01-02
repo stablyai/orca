@@ -21,7 +21,10 @@ import {
 import type { CmdJTaskSearchResult } from './task-search-results'
 import { getJiraIssueWorkspaceSeed } from '../task-page/task-page-source-context'
 import { useAppStore } from '@/store/index'
-import { resolveGitHubWorkItemComposerStartTarget } from '@/lib/work-items/github/github-issue-start-target'
+import {
+  getComposerActionableHostIds,
+  resolveGitHubWorkItemComposerStartTarget
+} from '@/lib/work-items/github/github-issue-start-target'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 
 function sourceMatches(source: TaskSourceContext, target: TaskSourceContext): boolean {
@@ -88,7 +91,10 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
             number: task.provider === 'jira' ? 0 : task.issue.number,
             title: task.issue.title,
             url: task.issue.url,
-            ...(task.provider === 'jira' ? { jiraIdentifier: task.issue.key } : {})
+            ...(task.provider === 'jira' ? { jiraIdentifier: task.issue.key } : {}),
+            ...(task.provider === 'github' && result.initialRepoId
+              ? { repoId: result.initialRepoId }
+              : {})
           }
     const prefilledName =
       task.provider === 'linear'
@@ -110,7 +116,8 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
         },
         repos: state.repos,
         projectHostSetups: state.projectHostSetups,
-        settings: state.settings
+        settings: state.settings,
+        actionableHostIds: getComposerActionableHostIds(state)
       })
       initialRepoId = startTarget.initialRepoId || result.initialRepoId
       initialWorkspaceTarget = startTarget.initialWorkspaceTarget

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
   toSshExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import { runtimeEnvironmentStatusFromSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Repo } from '#shared/repository/repo-types'
 import { withoutRemovedProject } from '@/components/start-page/start-page-resume'
 import { resolveInitialWorkspaceRunSeed } from '@/hooks/composer-state/composer-decisions'
 import { resolveWorkspaceCreationTarget } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   buildDefaultGitHubIssueProjectOptions,
   resolveGitHubWorkItemComposerStartTarget,
@@ -16,6 +20,7 @@ import {
 } from './github-issue-start-target'
 
 const SSH_HOST = toSshExecutionHostId('devbox')
+const RUNTIME_HOST = toRuntimeExecutionHostId('env-remote')
 
 function makeRepo(overrides: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo {
   return {
@@ -298,6 +303,164 @@ describe('resolveGitHubWorkItemDirectStartRepoId', () => {
         settings: { defaultGitHubIssueRepoId: homeRepo.id }
       })
     ).toBe(apiRepo.id)
+  })
+
+  it('falls back to the issue repo when the saved default belongs to an unavailable SSH or runtime host', () => {
+    const apiRepo = makeRepo({
+      id: 'repo-api',
+      path: '/Users/dev/api',
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    })
+    const sshHomeRepo = makeRepo({
+      id: 'repo-ssh-home',
+      path: '/srv/home',
+      connectionId: 'devbox',
+      executionHostId: SSH_HOST
+    })
+    const runtimeHomeRepo = makeRepo({
+      id: 'repo-runtime-home',
+      path: '/srv/runtime-home',
+      executionHostId: RUNTIME_HOST
+    })
+    const issue = {
+      type: 'issue' as const,
+      number: 11,
+      repoId: apiRepo.id,
+      url: 'https://github.com/acme/api/issues/11'
+    }
+    const disconnectedSsh = new Map<string, SshConnectionState>([
+      [
+        'devbox',
+        {
+          targetId: 'devbox',
+          status: 'disconnected',
+          error: null,
+          reconnectAttempt: 0
+        }
+      ]
+    ])
+    const disconnectedSshWithCachedPlatform = new Map<string, SshConnectionState>([
+      [
+        'devbox',
+        {
+          targetId: 'devbox',
+          status: 'disconnected',
+          error: null,
+          reconnectAttempt: 0,
+          remotePlatform: 'linux'
+        }
+      ]
+    ])
+    const connectedSsh = new Map<string, SshConnectionState>([
+      [
+        'devbox',
+        {
+          targetId: 'devbox',
+          status: 'connected',
+          error: null,
+          reconnectAttempt: 0,
+          remotePlatform: 'linux'
+        }
+      ]
+    ])
+    const emptyStatuses: RuntimeStatuses = new Map()
+    const readyStatuses: RuntimeStatuses = new Map([
+      [
+        'env-remote',
+        runtimeEnvironmentStatusFromSnapshot({
+          environmentId: 'env-remote',
+          pairingRevision: 1,
+          sequence: 1,
+          checkedAt: 1,
+          transport: 'ready',
+          verification: 'verified',
+          status: {
+            runtimeId: 'rt-remote',
+            rendererGraphEpoch: 1,
+            graphStatus: 'ready',
+            authoritativeWindowId: 1,
+            liveTabCount: 0,
+            liveLeafCount: 0,
+            hostPlatform: 'linux',
+            protocolVersion: 1
+          }
+        })
+      ]
+    ])
+
+    // Disconnected SSH host without remotePlatform falls back cleanly to the issue's own local repo.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [sshHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: sshHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: disconnectedSsh,
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    // Disconnected SSH host even with stale remotePlatform falls back cleanly.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [sshHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: sshHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: disconnectedSshWithCachedPlatform,
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    // Connected SSH host with known remotePlatform redirects cleanly to the saved default repo.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [sshHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: sshHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: connectedSsh,
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(sshHomeRepo.id)
+
+    // Unreachable runtime server falls back cleanly; verified runtime server redirects cleanly.
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [runtimeHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: runtimeHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: emptyStatuses
+      })
+    ).toBe(apiRepo.id)
+
+    expect(
+      resolveGitHubWorkItemDirectStartRepoId({
+        item: issue,
+        repos: [runtimeHomeRepo, apiRepo],
+        projectHostSetups: [],
+        settings: { defaultGitHubIssueRepoId: runtimeHomeRepo.id },
+        hostFactsState: {
+          sshConnectionStates: new Map(),
+          sshStateByEnvironment: new Map()
+        },
+        runtimeStatusByEnvironmentId: readyStatuses
+      })
+    ).toBe(runtimeHomeRepo.id)
   })
 })
 

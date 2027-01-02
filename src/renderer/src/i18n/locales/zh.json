@@ -29619,6 +29619,11 @@
       "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
       "taskUnavailable": "Orca 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
     },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "已跳过 {{repo}} 的议题命令",
+      "skippedCrossRepoPlaceholderTitleFallback": "已跳过仓库议题命令",
+      "skippedCrossRepoPlaceholderDescription": "此仓库的议题命令使用了仅匹配同一仓库议题的 {{issue}}。请将其替换为 {{artifact_url}} 以跨项目运行。"
+    },
     "archiveTrust": {
       "changedKept": "归档脚本未运行：orca.yaml 在你批准后发生了更改。工作区已保留。再次删除即可查看新脚本。",
       "deletedApproveTitle": "批准 {{repo}} 的归档脚本？",
