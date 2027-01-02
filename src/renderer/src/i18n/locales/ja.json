@@ -25173,8 +25173,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "ペインの変更をアニメーション表示",
-        "animateSplitsDescription": "ペインの分割、拡大、復元時やターミナルを閉じるときに、サイズを滑らかに変更します。",
+        "animateSplits": "ターミナルの分割をアニメーション化",
+        "animateSplitsDescription": "ターミナルを分割または閉じるときにペインのサイズをスムーズに変更します。",
         "equalizeSplits": "ターミナルの分割を均等化",
         "equalizeSplitsDescription": "ペインを分割または閉じるときに、行または列のスペースを均等に共有します。",
         "balance": "均等",

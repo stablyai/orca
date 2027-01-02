@@ -25181,8 +25181,8 @@
     },
     "settings": {
       "TerminalInteraction": {
-        "animateSplits": "窗格动画",
-        "animateSplitsDescription": "拆分、展开、还原窗格或关闭终端时，平滑调整窗格大小。",
+        "animateSplits": "终端拆分动画",
+        "animateSplitsDescription": "拆分或关闭终端时，平滑调整窗格大小。",
         "equalizeSplits": "均分终端窗格",
         "equalizeSplitsDescription": "拆分或关闭窗格时，同一行或同一列的窗格会均分空间。",
         "balance": "均衡",
