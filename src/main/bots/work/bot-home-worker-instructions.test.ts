@@ -17,6 +17,7 @@ import {
 } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { createBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botStructuredSessionWiring } from '../chats/bot-structured-session-wiring'
 import { NO_BOT_CHAT_JOURNAL } from '../turns/bot-turn-rows'
@@ -102,6 +103,7 @@ async function launch(orchestrationDb = () => db) {
     bots: {
       endFirstRun: async () => {},
       memory: createBotMemoryRecord(localBotHomeFilesystem),
+      soul: new BotSoulRecord(localBotHomeFilesystem, () => undefined),
       setHome: async () => bot,
       homeCleared: async () => {},
       update: async () => bot,

@@ -111,7 +111,7 @@ function runInWslAsRoot(distro: string, script: string, timeout = WSL_ANSWER_TIM
 }
 
 /** The distro Orca will list first, read without Orca; none on a computer without WSL. */
-function readFirstWslDistro(): string | undefined {
+export function readFirstWslDistro(): string | undefined {
   try {
     const list = execFileSync('wsl.exe', ['--list', '--quiet'], {
       stdio: ['ignore', 'pipe', 'ignore'],

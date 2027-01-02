@@ -18,6 +18,11 @@ export class WebhookCallEnds {
   /** A connection said hello: it reports from now on, first what none confirmed (a restart, an outage). */
   reportTo(reporter: WebhookEndReporter): void {
     this.reporter = reporter
+    this.reportAll()
+  }
+
+  /** Says every end none confirmed again. */
+  reportAll(): void {
     this.ledger.calls().forEach((call) => this.report(call))
   }
 

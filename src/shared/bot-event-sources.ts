@@ -42,6 +42,8 @@ export type BotConnectors = Pick<Bot, 'name'> &
     githubWorkflows?: boolean
     /** Its host's Orca Cloud sends github.ci_finished (`triggers.ci_finished`). */
     githubCiFinished?: boolean
+    /** Its host's Orca Cloud sends github.release_published (`triggers.releases`). */
+    githubReleases?: boolean
     /** Its host's Orca Cloud sends events of Teams (`triggers.teams`); absent where nobody asked. */
     teamsEvents?: boolean
   }

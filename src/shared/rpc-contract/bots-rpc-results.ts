@@ -101,6 +101,7 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  githubReleases?: boolean
   /** Absent until the host's Orca Cloud answered, and from an older host. */
   teams?: boolean
   teamsEvents?: true
