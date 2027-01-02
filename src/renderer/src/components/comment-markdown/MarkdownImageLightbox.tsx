@@ -19,6 +19,8 @@ type ExpandableMarkdownImageProps = {
   triggerRef?: React.Ref<HTMLButtonElement>
   /** Replaces the fallback label and sizes the trigger until the image loads. */
   spacer?: React.ReactNode
+  /** False when the caller shows its own lightbox; the trigger still reports open state. */
+  lightbox?: boolean
   dialogProps?: Omit<
     React.ComponentProps<typeof PanZoomImageDialog>,
     'open' | 'onOpenChange' | 'src' | 'title' | 'showTitle'
@@ -41,6 +43,7 @@ export function ExpandableMarkdownImage({
   triggerAttributes,
   triggerRef,
   spacer,
+  lightbox = true,
   dialogProps
 }: ExpandableMarkdownImageProps): React.JSX.Element {
   const t = useTranslate()
@@ -92,14 +95,16 @@ export function ExpandableMarkdownImage({
           <span className="text-sm text-muted-foreground">{label}</span>
         )}
       </button>
-      <PanZoomImageDialog
-        {...dialogProps}
-        open={open}
-        onOpenChange={setOpen}
-        src={src}
-        title={label}
-        showTitle
-      />
+      {lightbox ? (
+        <PanZoomImageDialog
+          {...dialogProps}
+          open={open}
+          onOpenChange={setOpen}
+          src={src}
+          title={label}
+          showTitle
+        />
+      ) : null}
     </>
   )
 }

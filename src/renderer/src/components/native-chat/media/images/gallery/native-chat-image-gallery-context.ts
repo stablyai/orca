@@ -64,6 +64,9 @@ export type NativeChatGalleryRecord =
       messageId: string
       near: boolean
       ready: boolean
+      /** Opens this image in its own viewer with notes, ready to annotate; false when its row is
+       *  no longer mounted to take it. */
+      annotate?: () => boolean
       image: NativeChatGalleryImage
     }
   | {

@@ -74,6 +74,12 @@ function ViewerDialogShell(props: Viewer.NativeChatMediaViewerProps): React.JSX.
       surface="media-canvas"
       data-native-chat-copy-image-src={picture.copySrc}
       {...focusHandlers}
+      onCloseAutoFocus={(event) => {
+        props.onCloseAutoFocus?.(event)
+        if (!event.defaultPrevented) {
+          focusHandlers.onCloseAutoFocus(event)
+        }
+      }}
       onInteractOutside={(event) => {
         props.onInteractOutside?.(event)
         if (event.defaultPrevented) {
@@ -119,6 +125,8 @@ function ViewerBody({
   kind = 'image',
   videoTab,
   onOpenInEditor,
+  toolbarActions,
+  closeThenRef,
   actionsRef,
   picture: { frame, src: currentSrc, imageFailed, stepped: animateSwap, onImageLoaded },
   frozenDockTop,
@@ -211,6 +219,16 @@ function ViewerBody({
       setAnnotating(true)
     }
   })
+  // Dock actions that close first (File/Link actions) go through the same guarded close.
+  useLayoutEffect(() => {
+    if (!closeThenRef) {
+      return
+    }
+    closeThenRef.current = (then) => void close(then)
+    return () => {
+      closeThenRef.current = null
+    }
+  }, [close, closeThenRef])
   // A click outside closes through the same guard as Close, never dropping notes without a word.
   const handleScrimClick = useCallback((): void => {
     if (menuOpenAtPointerDownRef.current) {
@@ -337,7 +355,15 @@ function ViewerBody({
         videoContext={videoContext}
         videoTab={videoTab}
         sendNotes={sendNotes}
-        retryImage={failed ? onRetryImage : undefined}
+        retryImage={
+          failed
+            ? () => {
+                // Clear the viewer's own failure latch so the loader mounts and retries.
+                setBrokenSrc(null)
+                onRetryImage?.()
+              }
+            : undefined
+        }
         editor={editor}
         onClose={() => void close()}
       />
@@ -428,6 +454,7 @@ function ViewerBody({
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
           onToggleList={listOpen ? () => setPanelHidden(true) : showList}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
+          toolbarActions={toolbarActions}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}
           notice={isVideo ? videoNotice : placementReason}

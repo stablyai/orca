@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Image as ImageIcon, ImageOff, X } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -14,6 +14,8 @@ import {
 } from '../../media/images/native-chat-image-thumbnail'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { NativeChatMediaViewer } from '../../media/notes/NativeChatMediaViewer'
+import { nominateNativeChatMediaViewerOpener } from '../../media/notes/use-native-chat-media-viewer-focus'
+import { registerNativeChatImageAnnotate } from '../../media/images/native-chat-image-annotate'
 import { nativeChatSentNotesNumberMax } from '../../media/notes/native-chat-media-notes'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
@@ -202,8 +204,11 @@ function NativeChatImageThumbnail({
 }: Props): React.JSX.Element {
   const t = useTranslate()
   const [isOpen, setIsOpen] = useState(false)
+  // Opened by Annotate (context menu): the viewer starts placing notes.
+  const [annotatingOnOpen, setAnnotatingOnOpen] = useState(false)
   const [isNearViewport, setIsNearViewport] = useState(false)
   const thumbnailRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const element = thumbnailRef.current
     if (!element || isNearViewport) {
@@ -318,6 +323,21 @@ function NativeChatImageThumbnail({
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
   const drag = thumbnailDragProps(attachment, Boolean(canReorder && onRemove), reorderHint)
+  // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
+  const annotatable = Boolean(onRemove && notesScopeKey) && !isPending && !isPairedClientStagedImage
+  const canAnnotate = annotatable && !isFile && !canRetryUpload
+  const annotate = (): boolean => {
+    if (!canAnnotate || !buttonRef.current) {
+      return false
+    }
+    nominateNativeChatMediaViewerOpener(buttonRef.current)
+    setAnnotatingOnOpen(true)
+    setIsOpen(true)
+    return true
+  }
+  useLayoutEffect(() => {
+    registerNativeChatImageAnnotate(buttonRef.current, canAnnotate ? annotate : undefined)
+  })
 
   return (
     <>
@@ -326,6 +346,7 @@ function NativeChatImageThumbnail({
         className={isFile ? 'relative h-14 w-40 max-w-full shrink-0' : 'relative size-14 shrink-0'}
       >
         <button
+          ref={buttonRef}
           type="button"
           data-image-number={number}
           {...drag}
@@ -403,7 +424,12 @@ function NativeChatImageThumbnail({
       </div>
       <NativeChatMediaViewer
         open={isOpen}
-        onOpenChange={setIsOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAnnotatingOnOpen(false)
+          }
+          setIsOpen(open)
+        }}
         src={fileSrc ?? null}
         validatedSrc={fileSrc}
         validatedPreviewSrc={availableSrc ?? preview.src}
@@ -418,9 +444,9 @@ function NativeChatImageThumbnail({
           ...(attachment.connectionId ? { connectionId: attachment.connectionId } : {})
         }}
         opener={thumbnailRef}
-        // Notes go into this chat's message box as a marked copy and text; paired staged images stay view-only.
-        annotatable={Boolean(onRemove && notesScopeKey) && !isPending && !isPairedClientStagedImage}
+        annotatable={annotatable}
         annotateHidden={isPairedClientStagedImage}
+        startAnnotating={annotatingOnOpen}
         // Numbering goes on after the notes already in the message, as it does for a sent message.
         offset={
           isOpen && notesScopeKey
