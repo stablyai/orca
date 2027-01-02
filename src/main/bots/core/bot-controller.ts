@@ -4,6 +4,8 @@ import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-w
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import { withTeamAccessSettled } from '../team-share/team-offers'
+import type { BotTeam } from '#shared/bots/sharing/bot-share-role'
 import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
   type BotAllocationCheckpoint,
@@ -160,6 +162,7 @@ export class BotController {
       file: deps.shareRolesFile,
       bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
+      teamsRead: (teams) => this.settleTeamAccess(teams),
       ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
       ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
@@ -201,6 +204,31 @@ export class BotController {
     return before
       ? this.list().map((bot) => (bot.id === before.id ? withShareLevelsOf(bot, before) : bot))
       : this.list()
+  }
+
+  /** Settles who had full access through a team before levels: at once, as who is let in goes by it, and
+   *  again in the queue, as a change under way may save a bot as it was before. What fails to save is
+   *  made up for by the next save, or at the next start. */
+  private async settleTeamAccess(teams: ReadonlyMap<string, BotTeam>): Promise<void> {
+    const warn = (error: unknown) =>
+      console.warn('[bots] could not settle who had full access through a team', error)
+    const settling = this.saveTeamAccess(teams).catch(warn)
+    void this.serialize(() => this.saveTeamAccess(teams)).catch(warn)
+    await settling
+  }
+
+  private async saveTeamAccess(teams: ReadonlyMap<string, BotTeam>): Promise<void> {
+    const settled = this.list().flatMap((bot) => {
+      const team = teams.get(bot.id)
+      const shares = team && withTeamAccessSettled(bot.shares ?? [], team)
+      return shares ? [{ ...bot, shares }] : []
+    })
+    if (settled.length > 0) {
+      const store = requireBotStore(this.deps.getStore())
+      store.saveBot(...settled)
+      await persistBotStore(store)
+      this.deps.notifyBotsWritten(false)
+    }
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */

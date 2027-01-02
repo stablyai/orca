@@ -90,15 +90,11 @@ export function botAutomationServiceOptions(runtime: OrcaRuntimeService) {
     recordedAutomationHome(runtime, bot, target)
   const botPrecheckRefusal: BotPrecheckRefusal = (bot, target) => {
     const person = target.home && { botId: bot.id, accountId: target.home }
+    const { shareRoles } = runtime.parts.bots.records
+    const member = person && shareRoles.roleNow(person) === 'member' && shareRoles.shareOf(person)
     // Theirs from before there were levels, when they could add one: it runs on.
-    const hadFullAccess = bot.shares?.some(
-      (share) =>
-        share.kind === 'account' && share.accountId === target.home && isFromBeforeLevels(share)
-    )
     // The command runs as its chat, where Orca can't tell it is the Member's and not the owner's.
-    return person &&
-      !hadFullAccess &&
-      runtime.parts.bots.records.shareRoles.roleNow(person) === 'member'
+    return member && !isFromBeforeLevels(member)
       ? 'A Member’s automation may not run a check command.'
       : automationPersonRefusal(runtime, bot, target)
   }

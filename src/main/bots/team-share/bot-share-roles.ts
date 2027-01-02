@@ -91,6 +91,9 @@ export class BotShareRoles {
       now?: () => number
       /** Who is signed in here; null for nobody, when nothing is shared at all. */
       account?: () => string | null
+      /** The teams were read from the disk, before anybody is let in by them: none is saved again until
+       *  this is done. */
+      teamsRead?: (teams: ReadonlyMap<string, BotTeam>) => Promise<void>
       /** After people or roles changed: the shared bots read differently. */
       changed: () => void
       /** Who got or lost a team's bot, for that team's audit log; absent where none is kept. */
@@ -273,6 +276,8 @@ export class BotShareRoles {
   ): Promise<void> {
     // Now, as another account may be signed in once it is on the disk.
     const by = moving === undefined && this.deps.reports?.isOn() ? this.caller() : {}
+    // A first read puts its own save before this one.
+    this.teams()
     // Decided in its turn: what it changes is known only once the saves before it have ended.
     const write = this.writing.then(async () => {
       const teams = this.teams()
@@ -557,15 +562,24 @@ export class BotShareRoles {
   }
 
   private teams(): ReadonlyMap<string, BotTeam> {
-    this.loaded ??= this.read()
+    this.loaded ??= this.load()
     if (this.unreadable && this.now() >= this.readAgainAt) {
       this.readAgainAt = this.now() + READ_AGAIN_MS
       const botIds = this.deps.bots().map((bot) => bot.id)
       this.reread(botIds, () => {
-        this.loaded = this.read()
+        this.loaded = this.load()
       })
     }
     return this.loaded
+  }
+
+  private load(): ReadonlyMap<string, BotTeam> {
+    const teams = this.read()
+    this.loaded = teams
+    if (teams.size > 0) {
+      this.writing = Promise.all([this.writing, this.deps.teamsRead?.(teams)]).then(() => {})
+    }
+    return teams
   }
 
   private read(): Map<string, BotTeam> {
