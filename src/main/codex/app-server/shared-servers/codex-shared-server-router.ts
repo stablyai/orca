@@ -1,4 +1,3 @@
-import { BoundedMap } from '#shared/collections/bounded-map'
 import type { CodexAppServerServerRequest } from '../codex-app-server-connection-types'
 import {
   codexChildThreadIdsInItem,
@@ -13,7 +12,6 @@ import { CodexSharedServerUnrouted } from './codex-shared-server-unrouted'
 import type { CodexSharedServerRequests } from './codex-shared-server-requests'
 
 const MAX_RETIRED_THREADS = 4_096
-const MARKETPLACE_WARNING_WINDOW_MS = 60_000
 /** The only server requests Codex sends without a thread; both are per account, and a server
  *  never serves two accounts, so any chat on it may answer. */
 const SERVER_WIDE_REQUESTS: ReadonlySet<string> = new Set([
@@ -53,11 +51,6 @@ const SERVER_WIDE_NOTIFICATIONS: ReadonlySet<string> = new Set([
 
 /** Which chat owns each thread on one server, and where each frame goes. */
 export class CodexSharedServerRouter {
-  private readonly marketplaceWarnings = new BoundedMap<string, { leaseId: string; at: number }>({
-    maxEntries: 32,
-    maxBytes: 32 * 1024,
-    sizeOf: (_, message) => message.length * 2
-  })
   private readonly owners = new Map<string, CodexSharedServerLease>()
   private readonly retired = new Set<string>()
   private readonly unrouted: CodexSharedServerUnrouted
@@ -218,7 +211,6 @@ export class CodexSharedServerRouter {
   }
 
   clear(): void {
-    this.marketplaceWarnings.clear()
     this.unrouted.clear()
     this.owners.clear()
     this.requests?.clear()
@@ -305,40 +297,18 @@ export class CodexSharedServerRouter {
       console.warn('[codex-shared-server] threadless frame reached no chat', frameMethod(frame))
       return
     }
-    if (frame.method === 'warning') {
-      const message = field(frame.params, 'message')
-      if (
-        typeof message === 'string' &&
-        message.startsWith('Codex could not update marketplace `')
-      ) {
-        this.routeMarketplaceWarning(frame, message)
-        return
-      }
+    const message = frame.method === 'warning' ? field(frame.params, 'message') : null
+    if (typeof message === 'string' && message.startsWith('Codex could not update marketplace `')) {
+      const open = [...this.leases()].filter((lease) => lease.open && !lease.handedOff)
+      const recipient = open.find((lease) => lease.reading) ?? open[0]
+      recipient?.deliver(frame)
+      return
     }
     for (const lease of this.leases()) {
       if (frame.method === 'skills/changed') {
         lease.skillGeneration++
       }
       lease.deliver(frame)
-    }
-  }
-
-  /** One background update belongs to the server. Keep its full diagnostic in one chat. */
-  private routeMarketplaceWarning(frame: CodexSharedServerFrame, message: string): void {
-    const open = [...this.leases()].filter((lease) => lease.open && !lease.handedOff)
-    const previous = this.marketplaceWarnings.peek(message)
-    const now = performance.now()
-    if (
-      previous &&
-      now - previous.at < MARKETPLACE_WARNING_WINDOW_MS &&
-      open.some((lease) => lease.id === previous.leaseId)
-    ) {
-      return
-    }
-    const recipient = open.find((lease) => lease.reading) ?? open[0]
-    if (recipient) {
-      this.marketplaceWarnings.set(message, { leaseId: recipient.id, at: now })
-      recipient.deliver(frame)
     }
   }
 }

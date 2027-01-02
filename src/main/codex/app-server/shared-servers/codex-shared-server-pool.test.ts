@@ -34,7 +34,7 @@ describe('shared Codex app-servers', () => {
     expect(servers[0]!.requests.filter((r) => r.method === 'initialize')).toHaveLength(1)
   })
 
-  it('keeps a thread warning with its owner even when it repeats a shared marketplace failure', async () => {
+  it('sends each marketplace failure to one reader and keeps thread warnings with their owner', async () => {
     const { servers, pool } = fakeCodex()
     const a = chat()
     const b = chat()
@@ -45,14 +45,16 @@ describe('shared Codex app-servers', () => {
     connA.pauseReading?.()
     const message = 'Codex could not update marketplace `demo`: git ls-remote failed'
     const { handlers } = servers[0]!
-    handlers.onNotification?.('warning', { threadId: null, message })
-    handlers.onNotification?.('warning', { threadId: null, message })
+    const failure = { threadId: null, message }
+    handlers.onNotification?.('warning', failure)
+    handlers.onNotification?.('warning', failure)
     handlers.onNotification?.('warning', { threadId, message })
     connA.resumeReading?.()
 
     expect(a.notifications.slice(1)).toEqual([{ method: 'warning', params: { threadId, message } }])
     expect(b.notifications.slice(1)).toEqual([
-      { method: 'warning', params: { threadId: null, message } }
+      { method: 'warning', params: failure },
+      { method: 'warning', params: failure }
     ])
   })
 
