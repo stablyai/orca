@@ -92,6 +92,7 @@ function ContextMenuSubContent({
   style,
   alignOffset = -5,
   density,
+  loop = true,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.SubContent> &
   VariantProps<typeof contentAnimationVariants> & {
@@ -109,6 +110,7 @@ function ContextMenuSubContent({
             data-slot="context-menu-sub-content"
             // Level the first submenu row with its trigger (border + padding).
             alignOffset={alignOffset}
+            loop={loop}
             className={cn(
               'z-[70] min-w-[11rem] origin-(--radix-context-menu-content-transform-origin) overflow-hidden',
               MENU_SURFACE_CLASS,
@@ -133,6 +135,7 @@ function ContextMenuContent({
   animation,
   style,
   density = 'default',
+  loop = true,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content> &
   VariantProps<typeof contentAnimationVariants> & {
@@ -147,6 +150,7 @@ function ContextMenuContent({
         <MenuDensityProvider value={density}>
           <ContextMenuPrimitive.Content
             data-slot="context-menu-content"
+            loop={loop}
             className={cn(
               'z-[70] max-h-(--radix-context-menu-content-available-height) min-w-[11rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
               MENU_SURFACE_CLASS,
