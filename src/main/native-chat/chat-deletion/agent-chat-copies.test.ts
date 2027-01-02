@@ -6,6 +6,7 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -14,7 +15,10 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { installClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-observed-config-dirs'
+import { createCodexRolloutHistoryReferences } from '../../codex/history/cleanup/codex-rollout-history-references'
+import * as codexReferences from '../../codex/history/cleanup/codex-rollout-history-references-client'
 import * as codexHomes from '../../codex/history/cleanup/codex-host-rollout-homes'
+import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -42,15 +46,27 @@ afterEach(async () => {
   void (home && rmSync(home, { recursive: true, force: true }))
 })
 
-/** A home of its own with one Claude Code copy of the chat in it. */
-async function setUp(codex: Awaited<ReturnType<typeof codexHomes.listHostCodexRolloutHomes>>) {
+/** A home of its own with one copy of the chat in it, Claude Code's unless told otherwise. */
+async function setUp(
+  codex: Awaited<ReturnType<typeof codexHomes.listHostCodexRolloutHomes>>,
+  agent: 'claude' | 'codex' = 'claude'
+) {
   home = realpathSync(mkdtempSync(join(tmpdir(), 'agent-copies-')))
   vi.stubEnv('HOME', home)
   vi.stubEnv('USERPROFILE', home)
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home, 'second'))
   expect(homedir()).toBe(home)
-  vi.spyOn(codexHomes, 'listHostCodexRolloutHomes').mockResolvedValue(codex)
-  rig = await createQueuedMessageTestRig({ agent: 'claude' })
+  vi.spyOn(codexHomes, 'listHostCodexRolloutHomes').mockImplementation(async () => ({
+    ...codex,
+    homes: [...codex.homes, ...(agent === 'codex' ? [join(home, 'codex')] : [])]
+  }))
+  // The same fork index, without the worker thread only a build has.
+  vi.spyOn(codexReferences, 'createCodexRolloutHistoryReferencesClient').mockImplementation(() =>
+    Object.assign(createCodexRolloutHistoryReferences(join(home, 'forks.json')), {
+      close: async () => {}
+    })
+  )
+  rig = await createQueuedMessageTestRig(agent === 'claude' ? { agent } : {})
   const { store } = rig
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these runtime members are read for a Claude chat.
   const runtime = {
@@ -59,9 +75,16 @@ async function setUp(codex: Awaited<ReturnType<typeof codexHomes.listHostCodexRo
       chats: { mayRunInAnotherTerminal: async () => false }
     }
   } as unknown as OrcaRuntimeService
-  const first = join(home, '.claude', 'projects', 'scout', `${CONVERSATION}.jsonl`)
+  const rollout = `rollout-2026-11-01T10-00-00-${CONVERSATION}.jsonl`
+  const first =
+    agent === 'claude'
+      ? join(home, '.claude', 'projects', 'scout', `${CONVERSATION}.jsonl`)
+      : join(home, 'codex', 'sessions', '2026', '11', '01', rollout)
   mkdirSync(dirname(first), { recursive: true })
-  writeFileSync(first, '{}\n')
+  // A Codex without this folder can't say which chats are open, so none would go.
+  mkdirSync(join(home, 'codex', 'thread-writer-locks'), { recursive: true })
+  const meta = { id: CONVERSATION, cwd: home, cli_version: '0.172.0', history_mode: 'paginated' }
+  writeFileSync(first, `${JSON.stringify({ type: 'session_meta', payload: meta })}\n`)
   const run = (agents: ('claude' | 'codex')[], heldAlsoBy: string[] = []) =>
     deleteAgentCopies(
       runtime,
@@ -72,7 +95,7 @@ async function setUp(codex: Awaited<ReturnType<typeof codexHomes.listHostCodexRo
             .flatMap((chat) => [chat, ...heldAlsoBy.map((sessionId) => ({ ...chat, sessionId }))])
       },
       new Set([SESSION]),
-      agents.map((agent) => ({ agent, id: CONVERSATION }))
+      agents.map((agent) => ({ agent, id: CONVERSATION, deletedAt: Date.now() }))
     )
   return { first, run }
 }
@@ -154,12 +177,12 @@ it('never reads a Codex import folder inside WSL, and says that a chat may be le
 })
 
 /** A bot whose one chat is deleted, with its copy still there. `saved`: bots in the list; `unsaved`: the
- *  list can't be saved; `inUse`: another terminal runs the chat. */
-async function botWithDeletedChat() {
-  const { first } = await setUp({ homes: [], protectedRoots: [] })
+ *  list can't be saved; `inUse`: another terminal runs the chat. `deleting`: a quit cut its delete. */
+async function botWithDeletedChat(agent?: 'claude' | 'codex', deleting?: Bot['deleting']) {
+  const { first } = await setUp({ homes: [], protectedRoots: [] }, agent)
   const current = rig!
   await current.workingSend()
-  const bot = makeTestBot({ id: 'old', name: 'Scout' })
+  const bot = makeTestBot({ id: 'old', name: 'Scout', deleting })
   const now = { inUse: false, saved: [bot], unsaved: false }
   const told = vi.fn()
   const store = {
@@ -198,19 +221,22 @@ async function botWithDeletedChat() {
   return { first, copyIsThere, runtime, now, told, restart }
 }
 
-it("deletes a deleted bot's copies at the next start when Orca closed before it got to them", async () => {
-  const { first, copyIsThere, runtime, now, restart } = await botWithDeletedChat()
-  // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
-  const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
-  writeFileSync(sameName, '{}\n')
-  now.saved = [makeTestBot({ id: 'new', name: 'Scout' })]
-  await restart()
+it.each(['claude', 'codex'] as const)(
+  "deletes a deleted bot's %s copies at the next start when Orca closed before it got to them",
+  async (agent) => {
+    const { first, copyIsThere, runtime, now, restart } = await botWithDeletedChat(agent)
+    // A new bot of the same name runs in the same folder, so Claude Code keeps its chats side by side.
+    const sameName = join(dirname(first), 'the-new-bots-chat.jsonl')
+    writeFileSync(sameName, '{}\n')
+    now.saved = [makeTestBot({ id: 'new', name: 'Scout' })]
+    await restart()
 
-  await deleteOwedCopies(runtime)
-  expect([copyIsThere(), existsSync(sameName)]).toEqual([false, true])
-  await restart()
-  expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
-})
+    await deleteOwedCopies(runtime)
+    expect([copyIsThere(), existsSync(sameName)]).toEqual([false, true])
+    await restart()
+    expect(rig!.store.deletedChats.takeOwing(() => true)).toEqual([])
+  }
+)
 
 it('touches no copy of a bot that is still there, also not at a later start once it was kept', async () => {
   const { copyIsThere, runtime, now, told, restart } = await botWithDeletedChat()
@@ -254,4 +280,45 @@ it('tries a copy in use once per start, whatever else is deleted meanwhile, and 
   now.inUse = false
   await deleteOwedCopies(runtime)
   expect(copyIsThere()).toBe(false)
+})
+
+it.each([
+  ['claude', 'the chat'],
+  ['claude', 'a helper of it'],
+  ['codex', 'the chat']
+] as const)(
+  "leaves a deleted bot's %s copy for good once somebody went on in %s",
+  async (agent, where) => {
+    const { first, copyIsThere, runtime, now, restart } = await botWithDeletedChat(agent)
+    Object.assign(now, { inUse: true, saved: [] })
+    await deleteOwedCopies(runtime)
+
+    const helper = join(first.replace(/\.jsonl$/, ''), 'subagents', 'agent-1.jsonl')
+    const written = where === 'the chat' ? first : helper
+    mkdirSync(dirname(written), { recursive: true })
+    writeFileSync(written, 'a newer turn\n', { flag: 'a' })
+    const later = new Date(Date.now() + 1000)
+    utimesSync(written, later, later)
+    now.inUse = false
+    for (let start = 0; start < 3; start++) {
+      await restart()
+      await deleteOwedCopies(runtime)
+    }
+    expect([copyIsThere(), existsSync(written)]).toEqual([true, true])
+  }
+)
+
+it.each([
+  ['before its chat was written to', () => Date.now() - 60_000],
+  ['by an Orca that saved no time', () => undefined]
+])('leaves the copy when the delete is finished late, and was confirmed %s', async (_when, at) => {
+  const { copyIsThere, runtime, now } = await botWithDeletedChat('claude', {
+    phase: 'finishing',
+    chats: [SESSION],
+    paused: false,
+    at: at()
+  })
+  now.saved = []
+  await deleteOwedCopies(runtime)
+  expect(copyIsThere()).toBe(true)
 })

@@ -138,7 +138,12 @@ function commitChatDeletion(
         chatId,
         sessionIds,
         conversations: () => conversationsHeldOnlyBy(host.deps.store, sessionIds),
-        copiesOwed: deletedBot && { botId: deletedBot.id, tries: 0 }
+        copiesOwed: deletedBot && {
+          botId: deletedBot.id,
+          tries: 0,
+          // A cut delete goes on later, and somebody may have gone on in the chat in between.
+          deletedAt: deletedBot.deleting ? deletedBot.deleting.at : Date.now()
+        }
       })
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
@@ -412,16 +417,16 @@ export async function deleteOwedCopies(runtime: OrcaRuntimeService, only?: strin
     (id) => (!only || id === only) && !saved.some((bot) => bot.id === id)
   )
   for (const [botId, chats] of Map.groupBy(owing, ({ copiesOwed }) => copiesOwed.botId)) {
-    const copies = chats.flatMap(({ conversations }) =>
+    const copies = chats.flatMap(({ conversations, copiesOwed: { deletedAt } }) =>
       conversations.flatMap(({ provider, providerSessionId: id }) =>
-        isCopyAgent(provider) ? { agent: provider, id } : []
+        isCopyAgent(provider) ? { agent: provider, id, deletedAt } : []
       )
     )
     const leaving = new Set(chats.flatMap((chat) => chat.sessionIds))
     const agents = await deleteAgentCopies(runtime, store, leaving, copies)
     const tries = chats[0].copiesOwed.tries + 1
     const again = agents.length > 0 && tries < COPY_TRIES
-    await store.noteCopies(chats, again ? { botId, tries } : undefined)
+    await store.noteCopies(chats, again ? tries : undefined)
     runtime.parts.bots.notifyCopiesLeft(botId, agents)
   }
 }

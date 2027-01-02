@@ -9,8 +9,9 @@ export type DeletedChat = {
   chatId: string
   sessionIds: string[]
   conversations: DeletedChatConversation[]
-  /** A deleted bot's chat whose copies in the agents' own folders still have to go. */
-  copiesOwed?: { botId: string; tries: number }
+  /** A deleted bot's chat whose copies in the agents' own folders still have to go, unless written to
+   *  after `deletedAt`. Unknown, they all stay. */
+  copiesOwed?: { botId: string; tries: number; deletedAt?: number }
 }
 
 type OwingChat = DeletedChat & Required<Pick<DeletedChat, 'copiesOwed'>>

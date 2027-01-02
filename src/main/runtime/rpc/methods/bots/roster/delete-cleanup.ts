@@ -288,13 +288,19 @@ async function deleteWholeBot(
   return finishBotDeletion(runtime, bot, confirmed.chats, tools)
 }
 
+/** A cut delete keeps its time, or its having none, however late it is finished. */
 const markDeleting = (
   runtime: OrcaRuntimeService,
-  { id, paused }: Bot,
+  { id, paused, deleting }: Bot,
   phase: 'preparing' | 'finishing',
   chats: string[]
-) =>
-  runtime.parts.bots.records.setDeleting(id, { paused: true, deleting: { phase, chats, paused } })
+) => {
+  const at = deleting ? deleting.at : Date.now()
+  return runtime.parts.bots.records.setDeleting(id, {
+    paused: true,
+    deleting: { phase, chats, paused, at }
+  })
+}
 
 async function keepBot(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   await runtime.parts.bots.records.setDeleting(bot.id, { paused: bot.paused, deleting: undefined })

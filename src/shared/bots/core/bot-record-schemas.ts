@@ -222,12 +222,13 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
      *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
-     *  Older hosts drop it. */
+     *  `at`: when, so what is written to its chats later stays. Older hosts drop it. */
     deleting: z
       .object({
         phase: z.enum(['preparing', 'finishing']),
         chats: z.array(z.string()),
-        paused: z.boolean()
+        paused: z.boolean(),
+        at: z.number().optional()
       })
       .optional()
       .catch(undefined),
