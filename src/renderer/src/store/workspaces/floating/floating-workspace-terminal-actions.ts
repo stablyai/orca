@@ -153,14 +153,27 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
-/** A menu is portaled out of the panel, so while one is open only its trigger tells where the user is. */
+let floatingWorkspaceInUse = false
+
 export function isFloatingWorkspaceInUse(): boolean {
-  return (
-    isFloatingWorkspacePanelFocused() ||
-    document.querySelector(
-      `${FLOATING_WORKSPACE_PANEL_SELECTOR} :is([data-slot="context-menu-trigger"], [aria-haspopup])[data-state="open"]`
-    ) !== null
-  )
+  return floatingWorkspaceInUse
+}
+
+export function recordFloatingWorkspaceUse(target: EventTarget | null): void {
+  if (!(target instanceof Element)) {
+    return
+  }
+  if (target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR)) {
+    floatingWorkspaceInUse = true
+  } else if (
+    target.closest('[data-workspace-shell-content], #titlebar-tabs, [data-right-sidebar-open]')
+  ) {
+    floatingWorkspaceInUse = false
+  }
+}
+
+export function resetFloatingWorkspaceUse(): void {
+  floatingWorkspaceInUse = false
 }
 
 // Use event-target membership when blur/IME churn leaves activeElement transiently body/null.

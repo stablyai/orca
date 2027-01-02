@@ -6,7 +6,9 @@ import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-pre
 import { clearFloatingPanelReclaimIntent } from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
 import {
   isEventTargetInsideFloatingWorkspacePanel,
-  isFloatingWorkspaceTerminalInputTarget
+  isFloatingWorkspaceTerminalInputTarget,
+  recordFloatingWorkspaceUse,
+  resetFloatingWorkspaceUse
 } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
@@ -36,6 +38,21 @@ export function useFloatingTerminalFocusLifecycle({
     return () => {
       reportFloatingFocus(null, true)
       clearFloatingPanelReclaimIntent()
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') {
+      return
+    }
+    const recordUse = (event: Event): void => recordFloatingWorkspaceUse(event.target)
+    recordFloatingWorkspaceUse(document.activeElement)
+    document.addEventListener('focusin', recordUse)
+    document.addEventListener('pointerdown', recordUse, true)
+    return () => {
+      document.removeEventListener('focusin', recordUse)
+      document.removeEventListener('pointerdown', recordUse, true)
+      resetFloatingWorkspaceUse()
     }
   }, [open])
 
