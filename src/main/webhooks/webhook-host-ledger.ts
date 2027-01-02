@@ -40,7 +40,7 @@ export class WebhookHostLedger {
     private readonly userDataPath: string,
     private readonly account: () => string | null,
     newerAgentBotIds: () => ReadonlySet<string>,
-    /** Bots on their way here: what came along for them is kept, and nothing acts on it yet. */
+    /** Bots on their way here, or gone from here: what is kept of them, nothing acts on. */
     private readonly comingBotIds: () => ReadonlySet<string> = () => new Set()
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)

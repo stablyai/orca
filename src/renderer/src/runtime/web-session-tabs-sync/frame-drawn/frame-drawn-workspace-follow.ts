@@ -87,18 +87,21 @@ export function followFrameDrawnTargetWhenDrawn(
   state: Parameters<typeof workspaceFollowSelectionKey>[0],
   environmentId: string,
   worktreeId: string,
-  target: FrameDrawnFollowTarget
-): void {
+  target: FrameDrawnFollowTarget,
+  options?: { expiresAt?: number }
+): () => void {
   if (
     isOwnedFrameDrawnServerWorkspace(environmentId, worktreeId) &&
     isFollowTargetOwnedByThisWindow(environmentId, worktreeId, target)
   ) {
-    recordPendingFrameDrawnFollow({
+    return recordPendingFrameDrawnFollow({
       environmentId,
       worktreeId,
       target,
       selection: workspaceFollowSelectionKey(state, worktreeId),
-      recordedAt: Date.now()
+      recordedAt: Date.now(),
+      ...(options?.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {})
     })
   }
+  return () => {}
 }

@@ -233,6 +233,7 @@ it('sweeps deleted-bot native chats and transcripts while keeping live bots, kep
     getFolderWorkspaces: () => [{ id: 'fw-live', folderPath: liveBotHome }],
     getBots: () => [liveBot],
     getBotsIncludingPending: () => [liveBot, pendingBot],
+    getBotsWithHome: () => [liveBot, pendingBot],
     getAllWorktreeMeta: () => ({}),
     getAllWorktreeMetaForHost: () => ({})
   } as unknown as RuntimeStore

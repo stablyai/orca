@@ -4,6 +4,7 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk
 } from '#shared/bots/groups/bot-group'
+import type { BotGroupRemoteHandOffIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import { botGroupRoomMailAddress, isBotAnswer } from '#shared/bots/groups/bot-group-room-mail'
 import { continuedRequest } from './bot-group-late-answer'
@@ -107,18 +108,40 @@ export function placeRemoteAnswers(
   let outdated = false
   for (const answer of waiting.sort((a, b) => a.row.sequence - b.row.sequence)) {
     try {
-      let placed: Placed = { changed: false }
+      const result: {
+        placed: Placed
+        news: boolean
+        handOff?: BotGroupRemoteHandOffIntent
+      } = { placed: { changed: false }, news: false }
       groups.store.transaction(() => {
-        placed = placeAnswer(groups, answer)
+        const placed = placeAnswer(groups, answer)
+        result.placed = placed
         if (answer.row.read === 0) {
+          result.news = placed.news !== undefined && isRecent(answer.row)
+          if (
+            result.news &&
+            placed.news?.ask.reply?.kind === 'answer' &&
+            quietBotResultText(answer.row.body).includes('@')
+          ) {
+            const handOff: BotGroupRemoteHandOffIntent = {
+              mailId: answer.row.id,
+              groupId: placed.news.line.groupId,
+              messageId: placed.news.line.id,
+              requestId: placed.news.ask.requestId
+            }
+            groups.store.reserveRemoteHandOff(handOff)
+            result.handOff = handOff
+          }
           db.inbox.markAsRead([answer.row.id], { kind: 'orca' })
         }
       })
-      outdated ||= placed.changed
+      outdated ||= result.placed.changed
       // The read mark saved with it keeps an answer from being news twice.
-      if (placed.news && answer.row.read === 0 && isRecent(answer.row)) {
+      if (result.news) {
+        if (result.handOff) {
+          groups.remoteAnswerPlaced(result.handOff)
+        }
         noteAnswerNews(groups, answer)
-        groups.remoteAnswerPlaced(placed.news.line, placed.news.ask, answer.row.body)
       }
     } catch (error) {
       console.warn('[bot-groups] could not place a remote member answer', error)
