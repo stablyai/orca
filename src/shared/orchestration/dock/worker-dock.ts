@@ -54,6 +54,8 @@ export const WorkerDockEntry = lazyZodSchema(() =>
     resultId: z.string().nullable(),
     stoppable: z.boolean(),
     ownerActionsAvailable: z.boolean().default(true),
+    /** The host told the coordinator this worker's turn ended with no report. Absent from older hosts. */
+    unreported: z.boolean().optional(),
     /** Where a live worker reports its status, so a client can follow it there. Absent from older hosts. */
     paneKey: z.string().optional()
   })

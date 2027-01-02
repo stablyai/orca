@@ -25570,7 +25570,9 @@
         "workflowsRegion": "Workflows",
         "tasksRegion": "Tâches en arrière-plan",
         "doneCount": "Terminés : {{count}}",
-        "workflowAgentCount": "{{done}}/{{total}} agents"
+        "workflowAgentCount": "{{done}}/{{total}} agents",
+        "unreportedHint": "Le tour s’est terminé sans rapport. Ouvrez-le pour le demander, ou arrêtez-le.",
+        "unreported": "Aucun rapport"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",

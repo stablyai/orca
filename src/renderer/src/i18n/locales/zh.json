@@ -23990,7 +23990,9 @@
         "workflowsRegion": "工作流",
         "tasksRegion": "后台任务",
         "doneCount": "{{count}} 个已完成",
-        "workflowAgentCount": "{{done}}/{{total}} 个智能体"
+        "workflowAgentCount": "{{done}}/{{total}} 个智能体",
+        "unreportedHint": "回合结束但未汇报。打开它要求汇报，或将其停止。",
+        "unreported": "未汇报"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",

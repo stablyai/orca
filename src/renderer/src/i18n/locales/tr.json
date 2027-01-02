@@ -25809,7 +25809,9 @@
         "workflowsRegion": "İş akışları",
         "tasksRegion": "Arka plan görevleri",
         "doneCount": "{{count}} tamamlandı",
-        "workflowAgentCount": "{{done}}/{{total}} ajan"
+        "workflowAgentCount": "{{done}}/{{total}} ajan",
+        "unreportedHint": "Tur rapor verilmeden bitti. Raporu istemek için açın veya durdurun.",
+        "unreported": "Rapor yok"
       },
       "webhookSetup": {
         "heading": "Webhook kur",

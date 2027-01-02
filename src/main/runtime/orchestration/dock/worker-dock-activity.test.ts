@@ -5,6 +5,7 @@ import { retainProviderFailures } from './worker-dock-provider-failures'
 import { readWorkerDock } from './worker-dock-read'
 import { workerDockActivitySource } from './worker-dock-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
+import { observeWorker } from '../workers/turn-stops/worker-presence-report'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { FleetSessionObservation } from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import { mintFleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
@@ -130,6 +131,82 @@ describe('worker dock activity verdict', () => {
 
     expect(states).toEqual(['coordinator', 'waiting', 'coordinator'])
   })
+})
+
+it('marks an idle worker unreported only while the host report of its finished turn stands', async () => {
+  const run = db.runs.createRun({
+    objective: 'Review the release',
+    coordinatorHandle: 'term_coordinator',
+    coordinatorPaneKey: 'tab-0:33333333-3333-4333-8333-333333333333'
+  })
+  const dispatchId = readyStructuredWorker('structworker_done', 'session-done', run.id)
+  const status: AgentStatusIpcPayload = {
+    paneKey: 'pane_session-done',
+    state: 'done',
+    prompt: '',
+    agentType: 'claude',
+    connectionId: null,
+    structuredHost: 'owned',
+    receivedAt: NOW,
+    stateStartedAt: NOW
+  }
+  sessions.set('structworker_done', {
+    status: 'live',
+    activity: mintFleetAgentStatusEvidence(status, { kind: 'unresolved', reason: 'pane_not_bound' })
+  })
+  const seen: [string, boolean][] = []
+  const stop = subscribeWorkerDock(
+    db,
+    party,
+    ({ rows }) => seen.push([rows[0].state, rows[0].unreported === true]),
+    workerDockActivitySource(db, party, {
+      parts: {
+        ...runtime.parts,
+        host: { ...runtime.parts.host, subscribeAgentStatusRowChanges: () => () => {} },
+        agents: { ...runtime.parts.agents, readAgentStatusOfPanes: () => [status] }
+      }
+    }),
+    true,
+    true
+  )
+  const target = {
+    kind: 'local' as const,
+    dispatch: db.dispatches.getDispatchContextById(dispatchId)!
+  }
+  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  const rests = (fence: string) =>
+    observeWorker(
+      db,
+      target,
+      {
+        presence: 'at-rest',
+        fence,
+        rest: { reason: 'finished', from: 'structworker_done', lastOutput: undefined },
+        legacyStopKey: fence
+      },
+      deps
+    )
+
+  rests('turn-1')
+  await new Promise((resolve) => setImmediate(resolve))
+  observeWorker(db, target, { presence: 'working' }, deps)
+  expect(readWorkerDock(db, { party, direction: 'around' }).rows[0].unreported).toBeUndefined()
+
+  // A turn resting on its own open question is a wait, not a missing report.
+  db.questions.createQuestion({
+    runId: run.id,
+    dispatchId,
+    askerHandle: 'structworker_done',
+    question: 'Ship it?'
+  })
+  expect(rests('turn-2')).toBe(false)
+  expect(
+    readWorkerDock(db, { party, direction: 'around', currentOnly: true }).rows[0].unreported
+  ).toBeUndefined()
+  stop()
+
+  expect(seen[0]).toEqual(['idle', false])
+  expect(seen).toContainEqual(['idle', true])
 })
 
 it('keeps both failure reasons when a provider settles two agents in one update', () => {

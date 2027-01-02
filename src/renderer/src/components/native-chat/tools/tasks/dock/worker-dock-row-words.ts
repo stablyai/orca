@@ -60,7 +60,14 @@ export function workerDockRowWords(
   const note = currentNote(row)
   const datedNote = note ? `${note} ${shown.noteAge}` : ''
   const failure = workflow || shown.expanded ? '' : failureReason(row)
-  const reason = workflow ? (row.reason ?? '') : failure
+  const reason = workflow
+    ? (row.reason ?? '')
+    : row.unreported
+      ? t(
+          'components.native-chat.workerDock.unreportedHint',
+          'The turn ended without a report. Open it to ask for one, or stop it.'
+        )
+      : failure
   const { doing } = shown
   const facts =
     row.facts ??
@@ -106,6 +113,9 @@ function failed(row: WorkerDockRowView): boolean {
 }
 
 function stateWords(t: Translate, row: WorkerDockRowView): string {
+  if (row.unreported) {
+    return t('components.native-chat.workerDock.unreported', 'No report')
+  }
   const activity = workerDockActivityBadge(row)
   if (activity) {
     return workerActivityBadgeLabel(activity, t)
@@ -124,9 +134,10 @@ function lineLead(row: WorkerDockRowView, state: string, note: string): string {
     // Starting and saving last a moment, so their text would only make the row jump.
     case 'starting':
     case 'saving':
-    case 'idle':
     case 'failed':
       return ''
+    case 'idle':
+      return row.unreported ? state : ''
     case 'needs-you':
       return row.question?.trim() ? '' : state
     // Their mark alone does not say what is going on.
