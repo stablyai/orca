@@ -58,14 +58,16 @@ export function resolveSmartGitHubCreateNames({
   return { workspaceName: smartWorkspaceName, displayName: smartDisplayName }
 }
 
-function getLinkedWorkItemSeedName(
+function getLinkedWorkItemGeneratedNames(
   item: LinkedWorkItemSummary | null | undefined,
   jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
-): string {
+): string[] {
   if (!item) {
-    return ''
+    return []
   }
-  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
+  const resolved = getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing })
+  // Jira prefills show the display name, other sources show the seed.
+  return [resolved.seedName, resolved.displayName]
 }
 
 export function getInitialAutoManagedWorkspaceName({
@@ -77,9 +79,9 @@ export function getInitialAutoManagedWorkspaceName({
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
   jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): string {
-  // Why: a prefilled name counts as user input unless it exactly matches the linked-item seed Orca generated.
-  const seedName = getLinkedWorkItemSeedName(initialLinkedWorkItem, jiraIssueKeyCasing)
-  return initialName && seedName && initialName === seedName ? initialName : ''
+  // Why: a prefilled name counts as user input unless it exactly matches a linked-item name Orca generated.
+  const generatedNames = getLinkedWorkItemGeneratedNames(initialLinkedWorkItem, jiraIssueKeyCasing)
+  return initialName && generatedNames.includes(initialName) ? initialName : ''
 }
 
 type InitialWorkspaceRunSeedInput = {
