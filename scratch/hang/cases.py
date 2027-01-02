@@ -37,6 +37,7 @@ FILES = {
     'main-late': 'host-account-launch-env.json',
     'loop-early': 'cli/bin/orca',
     'loop-mid': 'profiles/local-default/orca-worktree-removals.json',
+    'loop-rpc': 'host-installation.json',
 }
 
 def hang(case, kind, checks=2, after=None):
@@ -319,8 +320,69 @@ def trace(round_):
         guarded(case, lambda: body(case, pipe))
     together([lambda: one('publish', True), lambda: one('healthy', False)])
 
+# ---- 5. a server that gives up by itself --------------------------------------
+def give_up(case):
+    """The desktop's own start, twice and more, on an account whose `nohup` sends the Bun server's output into a full pipe."""
+    def body():
+        case.install()
+        full_pipe(f'/run/probe-{case.user}', case.own)
+        sh(f'install -d -o {case.user} {case.home}/fake')
+        with open(f'{case.home}/fake/nohup', 'w') as f:
+            f.write(f'#!/bin/sh\n[ -e ~/block ] && case "$1" in *{BUN}*) exec /usr/bin/nohup "$@" > /run/probe-{case.user};; esac\nexec /usr/bin/nohup "$@"\n')
+        with open(f'{case.home}/.bashrc', 'w') as f:
+            f.write(f'{QUIET}export PATH={case.home}/fake:$PATH\n')
+        sh(f'chmod 755 {case.home}/fake/nohup; chown {case.user}: {case.home}/.bashrc')
+        case.note('pair', **case.drive('pair'))
+        case.note('first', **case.drive('wake', '1'))
+        pid_file = f'{case.slot}/.orcad-pid'
+        case.pid = int(read(pid_file))
+        sh(f'cp {HERE}/terminal.py /tmp/terminal.py; chmod 755 /tmp/terminal.py')
+        tick = "while :; do date +%s >> ~/ticks; sleep 1; done"
+        case.note('terminal', answer=sh(f"runuser -u {case.user} -- python3 /tmp/terminal.py {case.data} '{tick}' 2>&1", check=False)[-400:])
+        wait(lambda: os.path.exists(f'{case.home}/ticks'), 20)
+        daemons = lambda: [int(l.split()[0]) for l in sh(f'ps -u {case.user} -o pid=,args=').splitlines() if 'daemon-entry' in l]
+        before = daemons()
+        os.kill(case.pid, signal.SIGTERM)
+        wait(lambda: not case.alive(), 40)
+        case.note('stopped', alive=case.alive(), lock=os.path.exists(f'{case.data}/orcad.lock'), daemons=daemons())
+        open(f'{case.home}/block', 'w').close()
+        seen, stop = [], threading.Event()
+        def watch():
+            last = None
+            while not stop.is_set():
+                try: pid = int(read(pid_file))
+                except (OSError, ValueError): pid = None
+                up = pid and os.path.exists(f'/proc/{pid}') and read(f'/proc/{pid}/stat').rpartition(') ')[2][0] != 'Z'
+                now = (pid, bool(up), os.path.exists(f'{case.data}/orcad.lock'), tuple(daemons()))
+                if now != last:
+                    seen.append([round(time.time(), 1), *now]); last = now
+                time.sleep(0.5)
+        watcher = threading.Thread(target=watch); watcher.start()
+        case.note('wakes', **case.drive('wake', '5'))
+        stop.set(); watcher.join()
+        ticks = [int(x) for x in read(f'{case.home}/ticks').split()]
+        case.note('gave-up', seen=seen, daemons_before=before, daemons_after=daemons(), ticks=len(ticks), last_tick_ago=round(time.time() - ticks[-1], 1),
+                  longest_gap=max(b - a for a, b in zip(ticks, ticks[1:])), log=[l for l in case.log_tail(400) if 'publish' in l or 'shutdown' in l or 'without stopping' in l][-12:])
+    guarded(case, body)
+
+def hardened(case):
+    """Not judged: does the check still answer when the host hides kernel addresses and other people's processes?"""
+    def body():
+        case.install()
+        silent_fifo(case, FILES['loop-mid'])
+        case.launch()
+        wait(lambda: case.age() > MIN_AGE + 1, 200)
+        sh('sysctl -qw kernel.kptr_restrict=2')
+        case.check()
+        sh('mount -o remount,hidepid=2 /proc')
+        case.check()
+        sh('mount -o remount,hidepid=0 /proc; sysctl -qw kernel.kptr_restrict=1')
+    guarded(case, body)
+
 Case.on_launch = None
 group, rounds = sys.argv[1], int(sys.argv[2])
+if group == 'hard':
+    hardened(Case('hardened-1', kind='hardened', expect='INFO'))
 if group.startswith('slow'):
     make_big_profile()
 elif group == 'healthy':
@@ -328,6 +390,8 @@ elif group == 'healthy':
 for round_ in range(1, rounds + 1):
     if group == 'hang':
         group_hang(round_)
+    elif group == 'exit':
+        together([lambda i=i: give_up(Case(f'giveup-{round_}{i}', kind='giveup', expect='MOVED')) for i in 'ab'])
     elif group == 'fs':
         group_fs(round_)
     elif group == 'slow':

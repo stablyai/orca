@@ -1,8 +1,58 @@
 [
-  {"group": "slow", "arch": "x64", "part": "counted-sshfs", "rounds": 5, "names": "sshfs-read+sshfs-outage+sshfs-small+sshfs-upgrade+sshfs-small4"},
-  {"group": "slow", "arch": "x64", "part": "counted-nfs-disk", "rounds": 5, "names": "nfs-read+disk-read+lock-lease,nfs-outage+disk-upgrade+tmpfs-starved"},
-  {"group": "slow", "arch": "x64", "part": "counted-nfs2", "rounds": 5, "names": "nfs-small,nfs-upgrade"},
-  {"group": "slow", "arch": "arm64", "part": "counted-sshfs", "rounds": 5, "names": "sshfs-read+sshfs-outage+sshfs-small+sshfs-upgrade+sshfs-small4"},
-  {"group": "slow", "arch": "arm64", "part": "counted-nfs-disk", "rounds": 5, "names": "nfs-read+disk-read+lock-lease,nfs-outage+disk-upgrade+tmpfs-starved"},
-  {"group": "slow", "arch": "arm64", "part": "counted-nfs2", "rounds": 5, "names": "nfs-small,nfs-upgrade"}
+  {
+    "group": "exit",
+    "arch": "x64",
+    "server": "patched",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "exit",
+    "arch": "arm64",
+    "server": "patched",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "hang",
+    "arch": "x64",
+    "server": "published",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "hang",
+    "arch": "arm64",
+    "server": "published",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "hard",
+    "arch": "x64",
+    "server": "published",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "hard",
+    "arch": "arm64",
+    "server": "published",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": ""
+  },
+  {
+    "group": "slow",
+    "arch": "x64",
+    "server": "patched",
+    "part": "pilot3",
+    "rounds": 1,
+    "names": "sshfs-small+disk-read+lock-lease+tmpfs-starved"
+  }
 ]

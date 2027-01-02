@@ -1,8 +1,10 @@
 """Applies RULE.md to the raw files. Usage: judge.py <dir> [--json]"""
-import glob, json, os, sys
+import glob, json, os, re, sys
 
 LATE = {'main-late', 'publish', 'publish-main'}
-CPU, WCHAR, LOOKS = 100, 512, 3
+CPU, WCHAR, LOOKS, STORED = 100, 1024, 8, 32768
+# Written out again here on purpose, not read from the product: where an idle thread sleeps.
+IDLE = re.compile(r'^_*(do_epoll_wait|ep_poll|epoll_wait|futex_\w+|do_nanosleep|hrtimer_nanosleep|common_nsleep|do_sys_poll|do_poll|do_select|poll_schedule_timeout|(anon_)?pipe_\w+|wait_for_partner|unix_stream_\w+|sk_wait_data|wait_woken|inet_csk_\w+|do_wait|kernel_wait4|(do_)?sys_pause|do_sigtimedwait|sigsuspend|eventfd_read)(\..*)?$')
 
 def rows(path):
     try:
@@ -13,7 +15,7 @@ def rows(path):
 
 def window(raw, begin, end, server):
     """Increases per process between the last sample before `begin` and the last one before `end`."""
-    last, out, looks, states, samples = {}, {}, set(), {}, 0
+    last, out, looks, states, samples, odd, hit = {}, {}, set(), {}, 0, {}, set()
     for r in raw:
         if r['t'] > end:
             break
@@ -34,6 +36,12 @@ def window(raw, begin, end, server):
             if inside:
                 for _, state, _ in p['busy']:
                     states[state] = states.get(state, 0) + 1
+                    hit.add(int((r['t'] - begin) // 5))
+                for name in p.get('waits', {}):
+                    # A running thread has no wait, so "0" counts only if nothing in the process ran.
+                    if p['state'] != 'Z' and not IDLE.match(name) and not (name == '0' and p['busy']):
+                        odd[name] = odd.get(name, 0) + 1
+                        hit.add(int((r['t'] - begin) // 5))
                 old = last.get(key, {k: 0 for k in now})
                 sums = out.setdefault(who, {})
                 for k, v in now.items():
@@ -43,12 +51,12 @@ def window(raw, begin, end, server):
                         looks.add(int((r['t'] - begin) // 5))
             last[key] = now
     total = {k: sum(s.get(k, 0) for s in out.values()) for k in ('cpu', 'wchar', 'write_bytes', 'rchar', 'read_bytes')}
-    return {'total': total, 'by': out, 'looks': len(looks), 'states': states, 'samples': samples}
+    return {'total': total, 'by': out, 'looks': len(looks), 'states': states, 'samples': samples, 'odd': odd, 'hit': len(hit)}
 
 def reasons(w):
     t = w['total']
-    return [name for name, hit in (('cpu', t['cpu'] >= CPU), ('write_bytes', t['write_bytes'] > 0), ('wchar', t['wchar'] >= WCHAR),
-                                   ('looks', w['looks'] > LOOKS), ('D', w['states'].get('D', 0) > 0), ('R', w['states'].get('R', 0) > 0)) if hit]
+    return [name for name, hit in (('cpu', t['cpu'] >= CPU), ('write_bytes', t['write_bytes'] >= STORED), ('wchar', t['wchar'] >= WCHAR),
+                                   ('looks', w['looks'] > LOOKS), ('D', w['states'].get('D', 0) > 0), ('R', w['states'].get('R', 0) > 0), ('wait', bool(w['odd']))) if hit]
 
 def judge(directory):
     name = os.path.basename(directory)
@@ -66,8 +74,7 @@ def judge(directory):
         # Thread states a moment before and after count too: a check that ends at its first look has no window.
         took = answer.get('tookMs', 0) / 1000
         near = window(raw, begin - 1, begin + took + 1, pid)
-        said, why, bad = answer.get('answer'), reasons({**w, 'states': near['states']}), []
-        if before.get('zombies_unreadable'): why.append('zombie')
+        said, why, bad = answer.get('answer'), reasons({**w, 'states': near['states'], 'odd': near['odd']}), []
         if said not in ('HUNG', 'OTHER'): bad.append('no answer: ' + str(answer.get('error'))[:120])
         if not answer.get('ssh2'): bad.append('not over ssh2')
         if not before['io_ok'] or (end['alive'] and not end['io_ok']): bad.append('counters unreadable')
@@ -91,10 +98,10 @@ def judge(directory):
         else:
             verdict = 'INFO'
         t = w['total']
-        result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'took': round(answer.get('tookMs', 0) / 1000),
+        result.append({'case': kind, 'run': name, 'check': number, 'said': said, 'old': answer.get('old', {}).get('answer'), 'took': round(answer.get('tookMs', 0) / 1000),
                        'verdict': 'INVALID' if bad and verdict != 'INFO' else verdict, 'bad': bad, 'why': why, **t, 'looks': w['looks'], 'states': w['states'],
-                       'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
-    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template')]
+                       'by': w['by'], 'long': {**long['total'], 'looks': long['looks'], 'by': long['by'], 'samples': long['samples'], 'hit': long['hit'], 'odd': long['odd']}, 'links': before['daemon']['links'], 'main': before['main'].get('wchan'), 'age': before['age'], 'samples': w['samples']})
+    return name, result, faults, [e for e in events if e['kind'] in ('outcome', 'bounded', 'leave', 'place', 'template', 'stopped', 'wakes', 'gave-up')]
 
 if __name__ == '__main__':
     everything = [judge(d) for d in sorted(glob.glob(sys.argv[1] + '/*')) if os.path.isdir(d)]
@@ -104,9 +111,9 @@ if __name__ == '__main__':
     for name, result, faults, notes in everything:
         for r in result:
             by = ' '.join(f"{w}:{s.get('cpu')}/{s.get('wchar')}/{s.get('write_bytes')}" for w, s in r['by'].items())
-            print(f"{r['verdict']:8} {r['run']:26} #{r['check']} said={r['said']} {r['took']}s cpu={r['cpu']} wchar={r['wchar']} wbytes={r['write_bytes']} looks={r['looks']} "
-                  f"rchar={r['rchar']} rbytes={r['read_bytes']} links={r['links']} main={r['main']} states={r['states']} why={r['why']} bad={r['bad']} [{by}] 120s={r['long']['cpu']}/{r['long']['wchar']}/{r['long']['write_bytes']} looks={r['long']['looks']} n={r['long']['samples']}")
+            print(f"{r['verdict']:8} {r['run']:26} #{r['check']} said={r['said']} old={r['old']} {r['took']}s cpu={r['cpu']} wchar={r['wchar']} wbytes={r['write_bytes']} looks={r['looks']} "
+                  f"rchar={r['rchar']} rbytes={r['read_bytes']} links={r['links']} main={r['main']} states={r['states']} why={r['why']} bad={r['bad']} [{by}] 120s={r['long']['cpu']}/{r['long']['wchar']}/{r['long']['write_bytes']} looks={r['long']['looks']} n={r['long']['samples']} hit={r['long']['hit']} odd={r['long']['odd']}")
         for note in notes:
-            print('   ', name, json.dumps({k: v for k, v in note.items() if k != 't'})[:330])
+            print('   ', name, json.dumps({k: v for k, v in note.items() if k != 't'})[:2600 if note['kind'] in ('wakes', 'gave-up') else 330])
         for fault in faults:
             print('    FAULT', name, fault[:400])

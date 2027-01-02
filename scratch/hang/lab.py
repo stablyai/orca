@@ -13,7 +13,8 @@ def one(pattern):
     assert len(found) == 1, (pattern, found)
     return found[0]
 
-BUN_SLOT, NODE_SLOT = one(f'{REL}/bun/*/orcad'), one(f'{REL}/node/*/orcad')
+SERVER = 'patched' if os.environ.get('PROBE_SERVER') == 'patched' else 'bun'
+BUN_SLOT, NODE_SLOT = one(f'{REL}/{SERVER}/*/orcad'), one(f'{REL}/node/*/orcad')
 NODE_BIN = one(f'{REL}/node/*/runtimes/node-*/bin/node')
 BUN, NODE = (open(f'{d}/.version').read().strip() for d in (BUN_SLOT, NODE_SLOT))
 

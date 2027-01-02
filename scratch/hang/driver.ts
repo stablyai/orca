@@ -3,6 +3,8 @@ import { SshConnection } from '../../src/main/ssh/connection/ssh-connection'
 import { execCommand } from '../../src/main/ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../src/main/ssh/remote-host/ssh-remote-platform'
 import { findHungUnpublishedServer } from '../../src/main/managed-server/lifecycle/orcad-never-published-server'
+import { findHungUnpublishedServer as findHungBefore } from './check-before'
+import { wakeManagedOrcadUnlessCrashLooping } from '../../src/main/managed-server/lifecycle/orcad-managed-crash-loop'
 import { leaveFailedBunServer } from '../../src/main/managed-server/lifecycle/orcad-bun-departure'
 import { orcadLaunchCommand } from '../../src/main/managed-server/install/launch/orcad-remote-launch'
 import { recordOrcadRuntimePair } from '../../src/main/managed-server/activation/orcad-runtime-fallback-store'
@@ -74,22 +76,51 @@ async function run(): Promise<void> {
     const prefix = process.env.PROBE_LAUNCH_PREFIX ?? ''
     say({ launched: await execCommand(conn, prefix + line, { timeoutMs: 120_000 }) })
   } else if (command === 'check') {
-    const started = Date.now()
-    try {
-      const found = await findHungUnpublishedServer(
-        options,
-        bunDir,
-        nodeDir,
-        Number(process.env.PROBE_MIN_AGE ?? 180)
-      )
-      say({ answer: found ? 'HUNG' : 'OTHER', found, started, tookMs: Date.now() - started })
-    } catch (error) {
-      say({ answer: 'ERROR', error: String(error).slice(0, 600), started, tookMs: Date.now() - started })
+    // Both at once, so they judge the same server over the same two minutes.
+    const ask = async (find: typeof findHungUnpublishedServer): Promise<object> => {
+      const started = Date.now()
+      try {
+        const found = await find(options, bunDir, nodeDir, Number(process.env.PROBE_MIN_AGE ?? 180))
+        return { answer: found ? 'HUNG' : 'OTHER', found, started, tookMs: Date.now() - started }
+      } catch (error) {
+        return {
+          answer: 'ERROR',
+          error: String(error).slice(0, 600),
+          started,
+          tookMs: Date.now() - started
+        }
+      }
     }
+    const [now, before] = await Promise.all([ask(findHungUnpublishedServer), ask(findHungBefore)])
+    say({ ...now, old: before })
   } else if (command === 'leave') {
     const started = Date.now()
     const left = await leaveFailedBunServer(options, { reason: 'probe: no answer', silent: true })
-    say({ left, active: (await readOrcadActivationRecord(options)).active, tookMs: Date.now() - started })
+    say({
+      left,
+      active: (await readOrcadActivationRecord(options)).active,
+      tookMs: Date.now() - started
+    })
+  } else if (command === 'wake') {
+    // What the desktop does each time the host does not answer; its failure count lives in this process.
+    const wakes: object[] = []
+    for (let n = 0; n < Number(rest[0] ?? 1); n += 1) {
+      const started = Date.now()
+      const wake = await wakeManagedOrcadUnlessCrashLooping('probe', user, options).then(
+        (w) => ({ outcome: w.outcome, health: 'readiness' in w ? w.readiness.health : undefined }),
+        (error: unknown) => ({ outcome: 'threw', error: String(error).slice(0, 900) })
+      )
+      wakes.push({
+        ...wake,
+        started,
+        tookMs: Date.now() - started,
+        active: (await readOrcadActivationRecord(options)).active
+      })
+      if (wake.outcome === 'started') {
+        break
+      }
+    }
+    say({ wakes })
   } else if (command === 'exec') {
     say({ out: await execCommand(conn, rest.join(' ')) })
   } else {

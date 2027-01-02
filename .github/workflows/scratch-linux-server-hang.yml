@@ -29,14 +29,83 @@ jobs:
           name: driver
           path: driver.cjs
           retention-days: 14
+  # The published release's own source plus self-exit.patch, built as publish-bun-linux-server.yml builds it.
+  patched:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      TARGET: linux-${{ matrix.arch }}-glibc
+      ARCHIVE: orca-server-linux-${{ matrix.arch }}.tar.gz
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: refs/tags/v1.4.329
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: probe-branch
+          sparse-checkout: scratch/hang
+          persist-credentials: false
+      - run: git apply --verbose probe-branch/scratch/hang/self-exit.patch && rm -rf probe-branch && git status --short
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: 'false'
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: '1'
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-template --targets "$TARGET"
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+          sha256sum "out/orca-server/$ARCHIVE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: patched-${{ matrix.arch }}
+          path: out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          retention-days: 14
+  waits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: timeout 120 bash scratch/hang/waits.sh; true
   cases:
-    needs: driver
+    needs: [driver, patched, waits]
     strategy:
       fail-fast: false
       max-parallel: 8
       matrix:
         include: ${{ fromJSON(needs.driver.outputs.matrix) }}
-    name: ${{ matrix.group }} ${{ matrix.arch }} ${{ matrix.part }}
+    name: ${{ matrix.group }} ${{ matrix.arch }} ${{ matrix.server }} ${{ matrix.part }}
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 150
     env:
@@ -52,9 +121,14 @@ jobs:
           name: driver
           path: driver
       - run: bash scratch/hang/setup.sh v1.4.329 ${{ matrix.arch }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: patched-${{ matrix.arch }}
+          path: patched
+      - run: sudo mkdir -p /rel/patched && sudo tar -xzf patched/*.tar.gz -C /rel/patched && cat /rel/patched/*/orcad/.version /rel/patched/*/orcad/.aot
       - name: Cases
         run: >-
-          sudo env PROBE_DRIVER="$PWD/driver/driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
+          sudo env PROBE_SERVER=${{ matrix.server }} PROBE_DRIVER="$PWD/driver/driver.cjs" PROBE_KEY=/k/id PROBE_SSH_PORT=2222
           PYTHONDONTWRITEBYTECODE=1 python3 scratch/hang/cases.py ${{ matrix.group }} ${{ matrix.rounds }} ${{ matrix.names }}
       - if: always()
         run: sudo chmod -R a+rX /probe-out && sudo dmesg | tail -n 30
@@ -63,6 +137,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: raw-${{ matrix.group }}-${{ matrix.arch }}-${{ matrix.part }}
+          name: raw-${{ matrix.group }}-${{ matrix.arch }}-${{ matrix.server }}-${{ matrix.part }}
           path: /probe-out
           retention-days: 14

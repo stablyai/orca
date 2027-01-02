@@ -18,14 +18,14 @@ A check counts only if it ran over ssh2, gave HUNG or OTHER, and the account its
 
 ## Pass
 
-| Cases | Must be | At least |
-|---|---|---|
-| Hangs: main-early, main-late, loop-early, loop-mid, publish, publish-main | HUNG with the right PID, every time | 5 servers per kind and chip, 2 checks each |
-| loop-mid on ext4, ext4 without journal, xfs, btrfs, tmpfs, overlay, NFS | HUNG, every time | 3 servers per file system and chip, 2 checks each |
-| Slow: disk-read, disk-upgrade, nfs-read, nfs-upgrade, nfs-outage, nfs-small, sshfs-read, sshfs-upgrade, sshfs-outage, sshfs-small, tmpfs-starved, lock-lease | OTHER, every time | 5 servers per kind and chip |
-| Healthy, published | OTHER; the full move leaves it alone | 3 servers per chip |
-| Full move with a hung server | server stopped, record names the Node server | 3 per chip |
-| Counters hidden | OTHER, reported as CANNOT-ANSWER, never as a pass | 3 per chip |
+| Cases                                                                                                                                                        | Must be                                           | At least                                          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------- |
+| Hangs: main-early, main-late, loop-early, loop-mid, publish, publish-main                                                                                    | HUNG with the right PID, every time               | 5 servers per kind and chip, 2 checks each        |
+| loop-mid on ext4, ext4 without journal, xfs, btrfs, tmpfs, overlay, NFS                                                                                      | HUNG, every time                                  | 3 servers per file system and chip, 2 checks each |
+| Slow: disk-read, disk-upgrade, nfs-read, nfs-upgrade, nfs-outage, nfs-small, sshfs-read, sshfs-upgrade, sshfs-outage, sshfs-small, tmpfs-starved, lock-lease | OTHER, every time                                 | 5 servers per kind and chip                       |
+| Healthy, published                                                                                                                                           | OTHER; the full move leaves it alone              | 3 servers per chip                                |
+| Full move with a hung server                                                                                                                                 | server stopped, record names the Node server      | 3 per chip                                        |
+| Counters hidden                                                                                                                                              | OTHER, reported as CANNOT-ANSWER, never as a pass | 3 per chip                                        |
 
 One counted FAIL fails its row. A row with too few counted checks is "not shown". Checks on one server are not independent, so n is given in servers.
 
@@ -47,17 +47,17 @@ The switches may be raised on this evidence only if every row passes. A missed h
 
 ## How each state is made, always outside the product
 
-| Kind | Stand-in |
-|---|---|
+| Kind                  | Stand-in                                                                                             |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
 | main-early, main-late | a file that the main thread reads is a pipe nobody writes to, before / after the daemon is connected |
-| loop-early, loop-mid | the same for a file read in the background |
-| publish | standard output is a full pipe nobody reads, so the port is never published; all late timers run |
-| publish-main | as publish, then a debugger parks the main thread in `pause()` and detaches |
-| disk-* | ext4 on dm-delay; 200 MB profile, or its upgrade from the old single file |
-| nfs-*, sshfs-* | real NFSv4 or sshfs through a relay with delay, byte rate or a full stop (outage) |
-| *-small | new profile over a 1.5 s delay, kept in memory on the far side |
-| tmpfs-starved | data in tmpfs, 0.1% of one core once the server holds its lock |
-| lock-lease | another process holds a file lease on the profile index |
+| loop-early, loop-mid  | the same for a file read in the background                                                           |
+| publish               | standard output is a full pipe nobody reads, so the port is never published; all late timers run     |
+| publish-main          | as publish, then a debugger parks the main thread in `pause()` and detaches                          |
+| disk-*                | ext4 on dm-delay; 200 MB profile, or its upgrade from the old single file                            |
+| nfs-_, sshfs-_        | real NFSv4 or sshfs through a relay with delay, byte rate or a full stop (outage)                    |
+| *-small               | new profile over a 1.5 s delay, kept in memory on the far side                                       |
+| tmpfs-starved         | data in tmpfs, 0.1% of one core once the server holds its lock                                       |
+| lock-lease            | another process holds a file lease on the profile index                                              |
 
 ## Changes after results were seen
 
@@ -66,3 +66,38 @@ Added after run 53234208473 (hang, fs and healthy counted there; its slow parts 
 1. **sshfs: only the `profiles` folder is on sshfs, the rest of the data folder is local.** With the whole data folder on sshfs the server quits with EPERM when it makes its socket, so it can never prove it was working. Those pilot checks are INVALID. In the local try-out the new arrangement published for read, outage and upgrade; small was not finished.
 2. **New kind `sshfs-small4`: as sshfs-small, with a 4 s delay instead of 1.5 s.** Chosen after seeing that 1.5 s was kept in the pilot and that 4 s was taken as hung locally. Judged by the same rule, but reported separately as a case picked for being hard. `sshfs-small` stays at 1.5 s.
 3. lock-lease was taken as HUNG in both pilots. It stays in the table unchanged and its row is expected to fail.
+
+# Second rule: the changed check and the server that gives up
+
+Written before any CI run of the changed code. Two local try-outs came first: they showed that one kernel names a futex wait `__futex_wait`, now on the list, and that `loop-rpc` is missed by both checks. Runs 53232824037, 53234208473 and 53239693094 are the data the change was designed on; nothing from them counts here. Everything in the first rule stays, except what this part replaces.
+
+## Subject
+
+- **Changed check**: the product file on this branch. **Old check**: `check-before.ts`, its text before the change. Both run at the same moment on the same server. The old answer is reported, never judged.
+- **published**: the v1.4.329 files, as an installed server. **patched**: the source of v1.4.329 plus `self-exit.patch`, built in this run the way the release is built. Its Node partner is the published one.
+- New limits: CPU 100 ticks, `wchar` 1024 bytes, `write_bytes` 32768, server `wchar` in at most 8 looks, and every thread of every live process must sleep at a place on the list of idle waits. An unknown name, "0" or an unreadable counter means OTHER. Only processes in state Z are skipped.
+- The server gives up when publishing takes 60 turns of a 1 s timer.
+
+## Pass
+
+| Cases                                                                   | Server    | Must be                                                                                                                                                                                                                                   | At least                                   |
+| ----------------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| main-early, main-late, loop-early, loop-mid, **loop-rpc**, publish-main | published | HUNG with the right PID, every time                                                                                                                                                                                                       | 5 servers per kind and chip, 2 checks each |
+| loop-mid on the 7 file systems                                          | published | HUNG, every time                                                                                                                                                                                                                          | 3 servers each per chip                    |
+| healthy, healthy-nofile                                                 | both      | OTHER, every time; the full move leaves healthy alone                                                                                                                                                                                     | 3 servers per chip and server              |
+| leave-hung                                                              | both      | server stopped, record names the Node server                                                                                                                                                                                              | 3 per chip and server                      |
+| unreadable                                                              | both      | CANNOT-ANSWER                                                                                                                                                                                                                             | 3 per chip and server                      |
+| the 12 slow kinds and sshfs-small4                                      | patched   | OTHER, every time, and the same process publishes after the slowness is lifted                                                                                                                                                            | 5 servers per kind and chip                |
+| giveup                                                                  | patched   | the server ends by itself 55 to 95 s after its start and logs why; the terminal daemon keeps its PID and the terminal never pauses for more than 3 s; within 5 wakes the record names the Node server and it starts with that same daemon | 5 servers per chip                         |
+
+`loop-rpc` is new: a background read that never ends while the server opens its port, after the daemon is connected and before the late timers. Its row is expected to fail on this code: a 4 s poll for `orca-environments.json` already runs there, so the server writes in all 24 looks.
+`publish` on the published server is expected to stay missed by the check; it is reported. On a patched server `giveup` takes its place.
+
+## Margin on fresh data
+
+- Largest hang at most half of each limit: CPU 50, `wchar` 512, `write_bytes` 16384, looks 4; and no hang with a wait outside the list in any sample.
+- Each server that must be kept shows, in the 120 s after its check began, at least twice what it needs: a busy thread or a wait outside the list in at least 2 looks, or a number at twice its limit (16 looks for `looks`).
+
+## Reported, not judged
+
+`hardened` and the `waits` job: what an ordinary account can read with `kptr_restrict=2`, `ptrace_scope=3` and `hidepid=2`. `bounded-*`, `trace-*` and every part named pilot*.

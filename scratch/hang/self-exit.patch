@@ -1,0 +1,113 @@
+diff --git i/src/main/backend/core-runtime-activation.ts w/src/main/backend/core-runtime-activation.ts
+index 21a937e23ee4..1f30208199ce 100644
+--- i/src/main/backend/core-runtime-activation.ts
++++ w/src/main/backend/core-runtime-activation.ts
+@@ -16,6 +16,7 @@ import {
+ } from '../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+ import {
+   startOrcadAgentSessionRecordStoreOpen,
++  stopFailedOrcadStart,
+   stopOrcadStructuredAgentSessions
+ } from '../orcad/host-lifecycle/orcad-lifecycle'
+ import type { BackendServiceCleanup } from './service-composition'
+@@ -53,6 +54,7 @@ import {
+   sweepOrcadWorktreeTrash
+ } from '../orcad/host-runtime/orcad-runtime-attachments'
+ import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
++import { publishWithinDeadline } from '../orcad/serve-startup/orcad-publish-deadline'
+ 
+ export async function activateBackendRuntime(
+   host: BackendCoreHost,
+@@ -495,14 +497,12 @@ export async function activateBackendRuntime(
+     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+   }
+ 
+-  const readiness = await buildOrcadServeReadiness({
+-    options: host.options,
+-    host: runtime.parts.host,
+-    rpc,
+-    collectHealth
+-  })
+-
+-  await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
++  const { options } = host
++  const readiness = await publishWithinDeadline(
++    () => buildOrcadServeReadiness({ options, host: runtime.parts.host, rpc, collectHealth }),
++    (built) => new ServeReadinessPublisher().publish(built, servePublishMode(options)),
++    stopFailedOrcadStart
++  )
+   if (host.startedByOrcaServe) {
+     await markProfileServedByOrcaServe(runtimeUserDataPath)
+   }
+diff --git i/src/main/orcad/host-lifecycle/orcad-lifecycle.ts w/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+index 5a742283cfb6..0d40390c4cbc 100644
+--- i/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
++++ w/src/main/orcad/host-lifecycle/orcad-lifecycle.ts
+@@ -22,7 +22,7 @@ import {
+ import { ORCAD_BUNDLED_LAUNCHER_ENV } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+ import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
+ import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
+-import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
++import { ORCAD_EXIT_FAILED, resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
+ import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '#shared/app-lifecycle/launch/single-instance-exit-code'
+ import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/records/agent-session-runtime-end-record'
+ import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+@@ -62,6 +62,11 @@ export type OrcadShutdownTrigger = (
+ 
+ let installedShutdown: OrcadShutdownTrigger | null = null
+ 
++/** A failed start cleans up by itself; this bounds that, so a stuck cleanup cannot keep the process. */
++export function stopFailedOrcadStart(): void {
++  installedShutdown?.('a start that could not publish', undefined, ORCAD_EXIT_FAILED)
++}
++
+ /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
+ export function installOrcadShutdownSignals(
+   stop: () => Promise<void>,
+diff --git 1/src/main/orcad/serve-startup/orcad-publish-deadline.ts 2/src/main/orcad/serve-startup/orcad-publish-deadline.ts
+new file mode 100644
+index 000000000000..0686ece87d13
+--- /dev/null
++++ 2/src/main/orcad/serve-startup/orcad-publish-deadline.ts
+@@ -0,0 +1,41 @@
++import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
++
++const TICK_MS = 1_000
++/** The only wait in this step that is not a plain file write is the terminal self-test, which gives up after 3 s. */
++const PUBLISH_TICKS = 60
++
++/**
++ * Nobody can reach a managed server that never publishes its port, so it must not stay. Counts turns of a live
++ * event loop, not time: a slow disk, a paused process or a sleeping host blocks the loop and uses up nothing.
++ */
++export async function publishWithinDeadline<T>(
++  build: () => Promise<T>,
++  publish: (built: T) => Promise<void>,
++  onExpired: () => void,
++  env: NodeJS.ProcessEnv = process.env
++): Promise<T> {
++  const buildAndPublish = async (): Promise<T> => {
++    const built = await build()
++    await publish(built)
++    return built
++  }
++  // Elsewhere standard output may be a pipe that its reader rightly leaves full.
++  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]) {
++    return buildAndPublish()
++  }
++  const expired = Promise.withResolvers<never>()
++  let ticks = 0
++  const timer = setInterval(() => {
++    ticks += 1
++    if (ticks === PUBLISH_TICKS) {
++      clearInterval(timer)
++      expired.reject(new Error(`The server did not publish its port within ${PUBLISH_TICKS} s`))
++      onExpired()
++    }
++  }, TICK_MS)
++  try {
++    return await Promise.race([buildAndPublish(), expired.promise])
++  } finally {
++    clearInterval(timer)
++  }
++}
