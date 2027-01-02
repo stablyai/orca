@@ -100,12 +100,12 @@ export function useMobileMarkdownTree(
       } else if (slackPeople) {
         showSlackMentionTokens(tree, slackPeople, mentionNode)
       }
-      if (invocations) {
-        showNativeChatInvocations(tree, invocations, invocationNode)
-      }
-      // Same order as desktop: file links first, so a path's `#` never becomes an issue link.
+      // Same order as desktop: file links first, so a path never becomes a command or issue link.
       if (exists) {
         linkNativeChatFilePaths(tree, exists, false, fileLinkRootName)
+      }
+      if (invocations) {
+        showNativeChatInvocations(tree, invocations, invocationNode)
       }
       if (githubRepo) {
         linkGitHubReferences(tree, githubRepo === 'qualified-only' ? null : githubRepo)

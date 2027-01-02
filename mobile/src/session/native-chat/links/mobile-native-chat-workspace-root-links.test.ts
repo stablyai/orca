@@ -1,7 +1,15 @@
+import type { Root } from 'mdast'
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
 import { describe, expect, it, vi } from 'vitest'
 import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
-import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import {
+  linkNativeChatFilePaths,
+  type FileLinkExists
+} from '#shared/native-chat/file-access/native-chat-file-link-tree'
+import { LEADING_COMMANDS_ONLY } from '#shared/native-chat/input/commands/native-chat-invocation-tokens'
 import { parseMobileMarkdownTree } from '../../../components/markdown/parsing/mobile-markdown-tree'
+import { useMobileMarkdownTree } from '../../../components/markdown/parsing/use-mobile-markdown-tree'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { collectKnownWorkspaceRoots } from './known-workspace-roots'
 import { createMobileNativeChatFileLinkExistence } from './use-mobile-native-chat-markdown-links'
@@ -22,6 +30,17 @@ function collectLinkUrls(node: unknown): string[] {
     }
   }
   return urls
+}
+
+let sentTree: Root | null = null
+
+function SentMessage({ text, exists }: { text: string; exists: FileLinkExists }): null {
+  sentTree = useMobileMarkdownTree(text, false, false, true, {
+    fileLinkExists: exists,
+    githubRepo: undefined,
+    invocations: LEADING_COMMANDS_ONLY
+  }).root
+  return null
 }
 
 describe('createMobileNativeChatFileLinkExistence workspace root links', () => {
@@ -78,5 +97,32 @@ describe('createMobileNativeChatFileLinkExistence workspace root links', () => {
       createNativeChatFileHref('/home/alice/repos/ssh-only')
     ])
     unsubSsh()
+  })
+
+  it('links a workspace root that opens a sent message, and still reads a command as one', () => {
+    const existence = createMobileNativeChatFileLinkExistence(
+      { sendRequest: vi.fn<SendRequest>() },
+      'wt-a',
+      '/home/alice/repos/wt-a',
+      null,
+      'local',
+      collectKnownWorkspaceRoots([{ path: '/workspace', hostId: 'local' }], 'local')
+    )
+    const exists = existence.watch().getSnapshot().check
+
+    act(() => {
+      create(createElement(SentMessage, { text: '/workspace is the root', exists }))
+    })
+    expect(collectLinkUrls(sentTree)).toEqual([createNativeChatFileHref('/workspace')])
+
+    act(() => {
+      create(createElement(SentMessage, { text: '/compact the chat', exists }))
+    })
+    expect(sentTree?.children[0]).toMatchObject({
+      children: [
+        { type: 'mention', value: '/compact', invocation: true },
+        { type: 'text', value: ' the chat' }
+      ]
+    })
   })
 })
