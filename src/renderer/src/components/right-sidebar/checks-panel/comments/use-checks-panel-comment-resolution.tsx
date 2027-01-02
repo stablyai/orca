@@ -51,7 +51,7 @@ export function useChecksPanelCommentResolution({
   } = agentLaunch
   const { resolveReviewThread } = appStoreActions
   const { activeGitLabReview, activeReview, pr, prCacheKey, prNumber } = review
-  const { sourceControlAiActionsVisible } = eligibility
+  const { commentsCacheKey, sourceControlAiActionsVisible } = eligibility
   const handleResolve = useCallback(
     async (
       threadId: string,
@@ -139,7 +139,12 @@ export function useChecksPanelCommentResolution({
           checksPanelReviewStableKey(asyncResultKeyRef.current) ===
             checksPanelReviewStableKey(requestKey)
         ) {
-          rollbackThread(previousThreadComments)
+          const stored = useAppStore.getState().commentsCache[commentsCacheKey]?.data
+          if (stored) {
+            setComments(stored)
+          } else {
+            rollbackThread(previousThreadComments)
+          }
         }
         if (notifyOnFailure) {
           toast.error(
@@ -156,6 +161,7 @@ export function useChecksPanelCommentResolution({
       activeGitLabReview,
       asyncResultKeyRef,
       branch,
+      commentsCacheKey,
       pr?.headSha,
       pr?.prRepo,
       prCacheKey,

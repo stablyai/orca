@@ -20,6 +20,7 @@ import {
   readBotSettingsPlace,
   setBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
+import { othersBotText } from '@/lib/bots/others-bot'
 import { BotsSettingsPane } from './BotsSettingsPane'
 import { BOTS_SETTINGS_SECTION_ID, botIdFromSettingsSectionId } from './bot-settings-section-ids'
 
@@ -61,7 +62,7 @@ function BotSettingsSectionBody({ botKey }: { botKey: string }): React.JSX.Eleme
 /** The open page of a bot this person may no longer change. */
 function BotNotToChange({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
-  const reason = botMemberReason(bot)
+  const reason = othersBotText(t, bot) ?? botMemberReason(bot)
   return (
     <div className="space-y-3 text-sm">
       <p>

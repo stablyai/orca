@@ -2508,7 +2508,19 @@
         "targetHost": "ホスト上のバインディング",
         "checkShort": "確認",
         "emptyState": "シークレットはまだありません",
-        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。"
+        "hostUnsupported": "{{host}} でシークレットを管理するには、そのホストの Orca を更新してください。",
+        "saveAgain": "応答がありませんでした。念のため、シークレットをもう一度保存してください。",
+        "clearAgain": "応答がありませんでした。念のため、値をもう一度クリアしてください。",
+        "reconnectToRetry": "コンピューターを再接続してから、もう一度お試しください。",
+        "saveFailedHere": "このデバイスに {{name}} を保存できませんでした。",
+        "saveFailedOnHost": "{{host}} に {{name}} を保存できませんでした。",
+        "clearFailedHere": "このデバイスの {{name}} をクリアできませんでした。",
+        "clearFailedOnHost": "{{host}} の {{name}} をクリアできませんでした。",
+        "saveUnsureHere": "{{name}} はこのデバイスに保存されていない可能性があります。",
+        "saveUnsureOnHost": "{{name}} は {{host}} に保存されていない可能性があります。",
+        "clearUnsureHere": "{{name}} はこのデバイスにまだ保存されている可能性があります。",
+        "clearUnsureOnHost": "{{name}} は {{host}} にまだ保存されている可能性があります。",
+        "updateToRetry": "そのコンピューターの Orca を更新してから、もう一度お試しください。"
       },
       "hub": {
         "general": "一般",
@@ -31073,11 +31085,10 @@
     "effortDefault": "既定",
     "chatChoicesNote": "CLI フラグがない {{agent}} のモデルまたは推論レベルの選択はチャットに適用されます。",
     "composedChoicesNote": "{{agent}} の推論レベルと速度の選択はモデルの引数に含まれます。",
-    "catalogLoadFailed": "{{agent}} のモデルを読み込めませんでした。",
+    "catalogLoadFailed": "モデルを読み込めませんでした",
     "catalogLoading": "モデルを読み込み中…",
     "catalogSignInToLoad": "モデルを読み込むには {{agent}} にサインインしてください。",
     "catalogInstallToLoad": "モデルを読み込むには、このホストに {{agent}} をインストールしてください。",
-    "catalogNotLoaded": "{{agent}} のモデルが読み込まれていません。",
     "retryModels": "再試行",
     "agentNotInstalled": "{{agent}} はこのマシンにインストールされていません。",
     "agentNotInstalledOnHost": "{{agent}} はこのホストにインストールされていません。",
@@ -33740,7 +33751,6 @@
     },
     "row": {
       "deleteTitle": "{{name}} を削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともに {{path}} に残ります。",
       "deleteConfirm": "ボットを削除",
       "rename": "名前を変更",
       "resume": "ボットを再開",
@@ -33751,6 +33761,8 @@
       "delete": "ボットを削除",
       "runsOn": "{{host}} で実行",
       "noLongerShared": "共有は解除されました",
+      "belongsTo": "{{name}} さんのボット",
+      "notReady": "まだ準備ができていません",
       "disconnected": "切断済み",
       "hostFull": "接続数の上限に達しました",
       "idle": "アイドル",
@@ -33765,8 +33777,7 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要",
-      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
+      "permissionNeeded": "承認が必要"
     },
     "items": {
       "view": {
@@ -36814,7 +36825,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "botOnly": "{{name}} が完全に削除されます。チャットとファイルは残ります。"
     },
     "move": {
       "cancel": "移動をキャンセル",
@@ -36847,6 +36859,7 @@
         "account": "{{name}} を移動できませんでした: {{from}} と {{to}} は異なる Orca アカウントにサインインしています。",
         "signedOut": "{{name}} を移動できませんでした: {{computer}} は Orca にサインインしていません。そのコンピュータでサインインしてから、もう一度お試しください。",
         "absent": "{{name}} を移動できませんでした: {{file}} が見つかりません。",
+        "unreadable": "{{name}} を移動できませんでした。Orca がファイル {{file}} を読み取れません。",
         "size": "{{name}} を移動できませんでした: フォルダーが 200 MB を超えています。",
         "update": "{{name}} を移動できませんでした: 先に {{computer}} の Orca を更新してください。",
         "offline": "{{name}} を移動できませんでした: {{computer}} から応答がありませんでした。",
@@ -38307,9 +38320,11 @@
     "checksPassed": "{{count}} 件成功",
     "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "couldNotLoadDescription": "説明を読み込めませんでした",
     "hiddenLines_other": "非表示の行 {{lines}} 行",
     "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
+    "loadingDescription": "説明を読み込み中",
     "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
     "noTextChanges": "テキストの変更なし",

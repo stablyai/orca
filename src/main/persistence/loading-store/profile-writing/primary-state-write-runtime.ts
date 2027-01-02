@@ -1,6 +1,7 @@
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
+import { reportProfileSaveStuck } from './profile-save-stuck-report'
 
 const [LOCAL_SESSION_DOMAIN, HOST_SESSION_DOMAIN] = WORKSPACE_SESSION_DOMAINS
 
@@ -56,7 +57,11 @@ export async function stopAfterFailedPrimaryStateMutation(
   error: unknown
 ): Promise<void> {
   // Throwing callbacks supply no rollback; freeze persistence rather than commit partial edits.
+  const alreadyFrozen = runtime.admission.fatalError !== null
   runtime.admission.failMutation(error)
+  if (!alreadyFrozen) {
+    reportProfileSaveStuck(() => 'change_failed')
+  }
   runtime.saveTimer.stop()
   runtime.githubCache.suspend()
   await runtime.githubCache.freezeAndDrain()

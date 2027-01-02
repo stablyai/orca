@@ -1,3 +1,4 @@
+import { normalizeProxyUrl } from '#shared/network/network-proxy'
 import { getSecretStore } from '#shared/secure-storage/secret-store'
 import {
   ProtectedSecretAsyncCache,
@@ -12,6 +13,28 @@ export const PROTECTED_SECRET_SLOT = {
   httpProxyUrl: 'settings.httpProxyUrl',
   browserKagiSessionLink: 'ui.browserKagiSessionLink'
 } as const
+
+/** Shared unseal rule for persisted `httpProxyUrl`: unavailable/corrupt ciphertext stays inert. */
+export function decryptPersistedHttpProxyUrl(
+  protectedSecrets: Pick<ProtectedSecretPersistence, 'decryptWithStatus'>,
+  rawHttpProxyUrl: string
+): { httpProxyUrl: string; invalidStoredValue: boolean } {
+  const decryptedProxy = protectedSecrets.decryptWithStatus(
+    PROTECTED_SECRET_SLOT.httpProxyUrl,
+    rawHttpProxyUrl,
+    (value) => normalizeProxyUrl(value).ok
+  )
+  if (
+    decryptedProxy.status === 'unavailable' ||
+    (decryptedProxy.status === 'failed' && !decryptedProxy.plaintext)
+  ) {
+    return { httpProxyUrl: '', invalidStoredValue: false }
+  }
+  if (normalizeProxyUrl(decryptedProxy.plaintext).ok) {
+    return { httpProxyUrl: decryptedProxy.plaintext, invalidStoredValue: false }
+  }
+  return { httpProxyUrl: '', invalidStoredValue: true }
+}
 
 export function sshPtyOwnerLeaseSecretSlot(targetId: string): string {
   return `sshPtyConsumerRecoveries.ownerLease:${targetId}`

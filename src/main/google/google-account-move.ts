@@ -10,11 +10,10 @@ import {
   googleEmailKey
 } from '#shared/google/google-bot-accounts'
 import {
+  addGoogleAccount,
   GoogleAccountRecordSchema,
-  hasGoogleAccount,
   listGoogleAccounts,
-  readGoogleDefaultAccount,
-  saveGoogleAccount
+  readGoogleDefaultAccount
 } from './google-credential-store'
 
 type Access = Pick<Bot, 'google' | 'googleAccounts'>
@@ -53,9 +52,7 @@ export async function keepGoogleAccounts(
     return
   }
   for (const account of accounts) {
-    if (!(await hasGoogleAccount(account.email))) {
-      await saveGoogleAccount(account)
-    }
+    await addGoogleAccount(account)
   }
   await updateBot(({ google }) =>
     google === undefined ? { google: true, googleAccounts: names } : {}

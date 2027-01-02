@@ -1,4 +1,5 @@
 import { recordProfileStateWriteRefusal } from '../../profile-state/writer/profile-state-writer-diagnostics'
+import { noteProfileSaveFailure } from './profile-save-stuck-report'
 import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import { writeSnapshotSync } from './primary-state-write-sync'
@@ -289,6 +290,7 @@ export async function writePrimaryStateToDiskAsync(
   } catch (error) {
     recordProfileStateWriteRefusal(error)
     runtime.changes.lastSaveFailed = true
+    noteProfileSaveFailure(runtime, error)
     throw error
   }
 }

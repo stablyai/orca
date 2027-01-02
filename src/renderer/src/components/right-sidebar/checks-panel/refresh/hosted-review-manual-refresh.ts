@@ -17,6 +17,7 @@ import {
   hasActivePullRequestSidebarDetailsSubscriber,
   refreshPullRequestSidebarDetails
 } from '../review-data/use-pull-request-sidebar-details'
+import { refreshVisibleHostedReviewAccess } from '../review-data/use-hosted-review-access'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Reviews and links name the provider first; an unlinked branch falls back to the remote's provider, not GitHub. */
@@ -185,6 +186,7 @@ export async function refreshChecksPanelHostedReview(
       ? refreshedReview
       : activeGitLabReview
   if (refreshedGitLabReview) {
+    refreshVisibleHostedReviewAccess(repo, refreshedGitLabReview)
     await fetchGitLabDetails({
       mrNumberOverride: refreshedGitLabReview.number,
       headShaOverride: refreshedGitLabReview.headSha,
@@ -200,6 +202,7 @@ export async function refreshChecksPanelHostedReview(
 }
 
 export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
+  refreshVisibleHostedReviewAccess(repo, { ...refreshedPR, provider: 'github' })
   if (
     !hasActivePullRequestSidebarDetailsSubscriber(
       getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)

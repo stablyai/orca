@@ -11,6 +11,7 @@ import {
 } from '../tab-projection/terminal-surfaces'
 import { hostSnapshotAffirmsAgentSessions } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import type { prepareWebSessionTabsSnapshotBase } from './apply-preparation-base'
+import { hasLocalDraft } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   advanceWebSessionOpenFilesIndex,
   webSessionOpenFilesForWorktree
@@ -117,7 +118,7 @@ export function prepareWebSessionTabsSnapshotBrowser(
     targetGroupId,
     mirroredTerminalTabEntries.length + mirroredBrowserTabs.length,
     now,
-    (fileId) => state.editorDrafts?.[fileId] !== undefined,
+    (fileId) => hasLocalDraft(state, fileId),
     navigationIntentTab?.id ?? resolveWebSessionVisibleTabId(state, worktreeId)
   )
   const mirroredAgentTabs = buildMirroredAgentTabs(
