@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform } from 'react-native'
-import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItem } from '#shared/bots/items/bot-items'
 import { foldHoldMs } from '../../components/list/section-fold'
 import {
   isAtTail,

@@ -136,6 +136,39 @@ export function BotItemDeletedNotice(): React.JSX.Element {
   )
 }
 
+function useBotItemReadMark(
+  item: BotItem,
+  view: Pick<BotItemViewRead, 'refreshed' | 'failed'>,
+  activityShown: boolean,
+  hasOpenQuestion: boolean,
+  showJump: boolean,
+  readerAtEnd: () => boolean,
+  onRead?: (item: BotItem) => void
+): void {
+  const initialOpenSettledRef = useRef(false)
+  useEffect(() => {
+    if (!onRead || !activityShown) {
+      return
+    }
+    const initialOpen = (view.refreshed || view.failed) && !initialOpenSettledRef.current
+    if (initialOpen) {
+      initialOpenSettledRef.current = true
+    }
+    if ((!showJump && readerAtEnd()) || (initialOpen && hasOpenQuestion)) {
+      onRead(item)
+    }
+  }, [
+    item,
+    activityShown,
+    view.refreshed,
+    view.failed,
+    hasOpenQuestion,
+    showJump,
+    readerAtEnd,
+    onRead
+  ])
+}
+
 /** The open item, from a read the caller owns. */
 export function BotItemBody(
   p: BotItemViewChrome & {
@@ -262,29 +295,15 @@ export function BotItemBody(
     activityMounted,
     follow.scrollMessageToTop
   )
-  const hasOpenQuestion = questionId !== undefined
-  const initialOpenSettledRef = useRef(false)
-  useEffect(() => {
-    if (!onRead || !activityShown) {
-      return
-    }
-    const initialOpen = (view.refreshed || view.failed) && !initialOpenSettledRef.current
-    if (initialOpen) {
-      initialOpenSettledRef.current = true
-    }
-    if ((!showJump && readerAtEnd()) || (initialOpen && hasOpenQuestion)) {
-      onRead(item)
-    }
-  }, [
+  useBotItemReadMark(
     item,
+    view,
     activityShown,
-    view.refreshed,
-    view.failed,
-    hasOpenQuestion,
+    questionId !== undefined,
     showJump,
     readerAtEnd,
     onRead
-  ])
+  )
   const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)

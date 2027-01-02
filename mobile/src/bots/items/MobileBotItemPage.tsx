@@ -284,7 +284,8 @@ export function MobileBotItemPage({
     onOpenFile: openLinkFile
   })
   // Your answer is on its way: the page moves on with it, before the host's read says so.
-  const shownItem = item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
+  const shownItem: BotItem | null =
+    item?.status === 'needs_you' && replying ? { ...item, status: 'working' } : item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
