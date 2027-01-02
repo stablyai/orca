@@ -137,9 +137,17 @@ export async function failWithoutBot(
     run.chatSessionId ?? ''
   )
   const staysInChat = resultsTo === 'none' || (resultsTo === 'chat' && runsIn === 'chat')
+  // An answer that can't be read counts as one to post, and the output collected so far stays.
+  const unread = (error: unknown): null => {
+    if (signal.aborted) {
+      throw error
+    }
+    console.warn('[automations] could not read the answer of a run without its bot:', error)
+    return null
+  }
   if (
     (staysInChat && !missedItsThread(automation, run, resultsTo)) ||
-    isQuietBotResult((await readBotRunAnswer(runtime, run, signal)) ?? '')
+    isQuietBotResult((await readBotRunAnswer(runtime, run, signal).catch(unread)) ?? '')
   ) {
     return observation
   }

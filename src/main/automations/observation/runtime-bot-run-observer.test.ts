@@ -77,6 +77,9 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       const posted: { botId: string; body: unknown }[] = []
       const released: string[] = []
       const bots = [BOT, OTHER_BOT]
+      let settled = false
+      let unreadableOnceSettled = false
+      let cancelled: AbortController | undefined
       const words = (text: string) => ({
         kind: 'message',
         role: 'assistant',
@@ -121,7 +124,13 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
 
       const journal = {
         reads: {
-          submission: async () => snapshot().submissions[0],
+          submission: async () => {
+            if (unreadableOnceSettled && settled) {
+              cancelled?.abort()
+              throw new Error('journal unavailable')
+            }
+            return snapshot().submissions[0]
+          },
           input: async () => ({ submissions: [] }),
           queue: async () => ({ kind: 'get' as const, card: null }),
           operationWindow: async () => ({ snapshot: snapshot() })
@@ -156,7 +165,13 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
           queueMicrotask(() => listener.next({ kind: 'snapshot', cursor: { epoch: 'e' } }))
           return () => {}
         },
-        reads: { automationRun: async () => snapshot(), queuedSendAnswer: async () => null },
+        reads: {
+          automationRun: async () => {
+            settled = true
+            return snapshot()
+          },
+          queuedSendAnswer: async () => null
+        },
         subscribeTurnCompletions: (listener: { emit: (event: unknown) => void }) => {
           emitCompletion = () =>
             listener.emit({ type: 'completion', completion: { sessionId: 'chat-restart-1' } })
@@ -253,6 +268,24 @@ describe('observeRuntimeAutomationChatRun mid-turn restart delivery', () => {
       )
       expect(quiet.status).toBe('completed')
       expect(quiet.outputSnapshot?.content).toContain('Checking the build first.')
+
+      // Its journal fails after its output was collected: the output stays.
+      settled = false
+      unreadableOnceSettled = true
+      const unread = await observeRuntimeAutomationChatRun(
+        runtime,
+        run,
+        automation,
+        new AbortController().signal
+      )
+      expect(unread).toMatchObject({ status: 'dispatch_failed', errorCode: 'botMissing' })
+      expect(unread.outputSnapshot?.content).toContain('Checking the build first.')
+      // A cancel during that read still ends the observation.
+      settled = false
+      cancelled = new AbortController()
+      await expect(
+        observeRuntimeAutomationChatRun(runtime, run, automation, cancelled.signal)
+      ).rejects.toThrow()
       expect(posted).toHaveLength(1)
     }
   )
