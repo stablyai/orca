@@ -42,6 +42,9 @@ export function createUpdaterCollaborators() {
   })
   const schedule = new UpdateCheckSchedule({
     settings,
+    feed,
+    available,
+    status,
     runBackgroundCheck: () => checks.runInBackground()
   })
   const teamRules = new TeamUpdateRules({

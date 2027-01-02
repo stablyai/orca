@@ -16,6 +16,7 @@ import { chatWork } from './chat-move-check'
 import { BotFolderRefused } from '../../../bots/move/bot-move-folder'
 import {
   canKeepSignIns,
+  chatAppsOff,
   forgetSignIns,
   keepSignIns,
   sealSignIns,
@@ -36,14 +37,17 @@ const refusedWith = (error: unknown): BotMoveStepReply => {
   if (code === 'bot_move_busy') {
     return { reason: 'busy' }
   }
+  if (error instanceof BotFolderRefused) {
+    // What is wrong with its files is told by the next copy of them.
+    return { reason: 'changed' }
+  }
+  if (botMoveFault(error) === 'disk') {
+    // It can be why this move's own code says no.
+    return { reason: 'disk' }
+  }
   // Only what this move's own code says no with: anything else is a fault, and is told as one.
   if (/^bot_\w+$/.test(code)) {
     return { refused: code }
-  }
-  // What is wrong with its files is told by the next copy of them.
-  const fault = error instanceof BotFolderRefused ? 'changed' : botMoveFault(error)
-  if (fault) {
-    return { reason: fault }
   }
   throw error
 }
@@ -94,7 +98,8 @@ async function runBotStep(
     const env = await resolveHostStructuredAgentLaunchEnvironment(step.agent, settings)
     return {
       programs: [...(await findCommandsOnLocalPath(step.programs, { env }))],
-      keeps: canKeepSignIns()
+      keeps: canKeepSignIns(),
+      off: await chatAppsOff(ctx.runtime.parts.bots)
     }
   }
   const botId = 'botId' in step ? step.botId : step.move.botId
@@ -107,7 +112,10 @@ async function runBotStep(
   }
   switch (step.action) {
     case 'tools':
-      return botMoveTools(botHomeFolder(findBot()), signal)
+      return {
+        ...(await botMoveTools(botHomeFolder(findBot()), signal)),
+        off: await chatAppsOff(ctx.runtime.parts.bots)
+      }
     case 'look':
       return look(ctx, findBot(), signal)
     case 'lock': {
@@ -116,7 +124,9 @@ async function runBotStep(
       let isLocked = false
       try {
         // Nothing starts any more, so what it says now holds.
-        isLocked = !(await look(ctx, bot, signal)).works && !signal.aborted
+        const { works } = await look(ctx, bot, signal)
+        // A message that came meanwhile ended the lock.
+        isLocked = !works && !signal.aborted && departures.holds(step.move)
         return isLocked ? { state: 'locked' } : { reason: 'busy' }
       } finally {
         // Nobody else would end a lock that the desktop never heard of.

@@ -264,7 +264,7 @@ describe('ended group turn persistence and bounded room reads', () => {
         undefined,
         [{ ...makeBot(), id: TURN.botId, name: TURN.botName }],
         [TURN.botId],
-        () => 'next'
+        { operationIdOf: () => 'next' }
       )
       return JSON.parse(contexts.get('next')!).map(({ text }: { text: string }) => text)
     }

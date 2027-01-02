@@ -103,6 +103,8 @@ export type BotControllerDependencies = {
   connectorCloud?: () => TakeOverCloud | null
   /** Closes what Orca holds for the old owner of a bot that got a new one. Safe to repeat. */
   closeOldOwner?: (botId: string, old: BotOldOwner) => Promise<void>
+  /** Has this computer act for the team, if it acts for another one. */
+  selectTeam?: (orgId: string) => Promise<void>
   /** Whether bots are shared with teams at all now; absent is no. */
   sharingOn?: () => boolean
   /** Ends the locks of a bot's chats as its move ended. Safe to repeat. */
@@ -273,7 +275,7 @@ export class BotController {
 
   /** Bots that go to another computer. */
   readonly departures = botDepartures(
-    () => this.deps,
+    () => ({ ...this.deps, shareRoles: this.shareRoles }),
     (work) => this.serialize(() => work(requireBotStore(this.deps.getStore())))
   )
 

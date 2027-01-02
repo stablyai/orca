@@ -89,8 +89,11 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   }
 
   isPureClientEnvironment = (envId: string): boolean => this.pureClientEnvs.has(envId)
-  isPureClientHost = (hostId: ExecutionHostId): boolean =>
-    this.isPureClientEnvironment(environmentIdOfHost(hostId) ?? '')
+  listPureClientEnvironments = (): Iterable<string> => this.pureClientEnvs.keys()
+  isPureClientHost = (hostId: ExecutionHostId): boolean => {
+    const envId = environmentIdOfHost(hostId) ?? ''
+    return this.isPureClientEnvironment(envId) || this.partitions.activePureEnvs.has(envId)
+  }
   isOutdatedHost = (hostId: ExecutionHostId): boolean =>
     lacksRemoteClientCapability(this.transport?.getStatus(environmentIdOfHost(hostId) ?? ''))
   isRuntimePartitionFrozen = (hostId: string | null | undefined): boolean =>
@@ -245,7 +248,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     }
     if (decision.kind === 'forget') {
       this.forgetEnvironment(environmentId)
-      if (decision.retired) {
+      if (decision.retired && this.transport?.isManuallyDisconnected?.(environmentId)) {
         this.partitions.onConnectionRetired(environmentId)
       }
       return

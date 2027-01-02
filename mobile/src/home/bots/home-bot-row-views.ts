@@ -238,7 +238,10 @@ export function botRow(
   const lineAt = line?.kind === 'activity' ? line.at : null
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
-  const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
+  const asking =
+    line?.kind !== 'paused' &&
+    line?.kind !== 'moving' &&
+    (needsYou > 1 || line?.kind === 'needYouElsewhere')
   const lineText = line ? mobileBotRowLineText(line, now, t, intlLocale, false) : ''
   return {
     kind: 'bot',

@@ -1,11 +1,16 @@
 // A Telegram bot's sign-in and what is known of its chats, on the way to the computer its bot moved to.
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { botTelegramBots, type Bot } from '#shared/bot-types'
-import { TelegramBotCredentialSchema, TelegramCredentialStore } from './telegram-credential-store'
+import { BOT_MAX_CONNECTOR_WORKSPACES, botTelegramBots, type Bot } from '#shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
+import {
+  TelegramBotCredentialSchema,
+  TelegramCredentialStore,
+  type TelegramBotCredential
+} from './telegram-credential-store'
 import type { InstalledTelegramHost } from './telegram-host-install'
 import type { TelegramHostService } from './telegram-host-service'
-import { commitTelegramLink } from './telegram-link-record'
+import { inTelegramLinkTurns, telegramLinkOf } from './telegram-link-record'
 import type { UpdateBotFn } from './telegram-setup-service'
 
 /** `state`: where it is in Telegram's messages, and its conversations there. */
@@ -29,6 +34,25 @@ export async function telegramBotsToMove(
   )
 }
 
+/** Stops listening, and returns what brings back everything as it was: sign-in, place, chats, and listening. */
+async function asItWas(
+  host: TelegramHostService,
+  telegramBotId: string,
+  before: TelegramBotCredential | null
+): Promise<() => Promise<void>> {
+  const { credentialStore, poller, stateStore } = host
+  const listened = poller.getState(telegramBotId) !== 'disconnected'
+  await poller.stopBot(telegramBotId)
+  const putStateBack = await stateStore.holdBot(telegramBotId)
+  return async () => {
+    await (before ? credentialStore.saveBot(before) : credentialStore.deleteBot(telegramBotId))
+    await putStateBack()
+    if (listened) {
+      host.retryPoller(telegramBotId)
+    }
+  }
+}
+
 /** One that the bot, or another one, is connected to here already stays as it is. Any other copy here is an
  *  older one of this bot. Returns those that the bot has here now. */
 export async function keepTelegramBots(
@@ -37,24 +61,58 @@ export async function keepTelegramBots(
   bot: Bot,
   sent: readonly TelegramBotOnMove[]
 ): Promise<string[]> {
-  const kept: string[] = []
-  for (const { credential, state } of sent) {
-    const { telegramBotId, botId } = credential
-    const here = await host.credentialStore.getBot(telegramBotId)
-    const isLinked =
-      here !== null && botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
-    if (here && here.botId !== botId) {
-      continue
+  const ids = sent.map(({ credential }) => credential.telegramBotId)
+  // All at once: another bot may connect to one of them while this waits for the one before.
+  return inTelegramLinkTurns(ids, async () => {
+    const kept: string[] = []
+    const added: { credential: TelegramBotCredential; undo: () => Promise<void> }[] = []
+    let named: TelegramBotCredential[] = []
+    try {
+      for (const { credential, state } of sent) {
+        const { telegramBotId, botId } = credential
+        const before = await host.credentialStore.getBot(telegramBotId)
+        if (before && before.botId !== botId) {
+          continue
+        }
+        if (before && botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)) {
+          kept.push(telegramBotId)
+          continue
+        }
+        if (!host.isLive()) {
+          throw new Error(BOT_TELEGRAM_OFF)
+        }
+        const one = { credential, undo: await asItWas(host, telegramBotId, before) }
+        added.push(one)
+        await (state && host.stateStore.restoreBot(telegramBotId, state))
+        one.credential = await host.credentialStore.saveBot(credential)
+      }
+      if (added.length > 0) {
+        // In one write: with only some of them, the people of the others would lose the bot.
+        let fit: TelegramBotCredential[] = []
+        await updateBot(bot.id, (saved) => {
+          const others = botTelegramBots(saved).filter(
+            (each) =>
+              !added.some(({ credential }) => credential.telegramBotId === each.telegramBotId)
+          )
+          const room = Math.max(0, BOT_MAX_CONNECTOR_WORKSPACES - others.length)
+          fit = added.slice(0, room).map(({ credential }) => credential)
+          return fit.length > 0 ? { telegramBots: [...others, ...fit.map(telegramLinkOf)] } : {}
+        })
+        named = fit
+      }
+    } finally {
+      for (const { credential, undo } of added) {
+        if (!named.includes(credential)) {
+          await undo().catch((error: unknown) =>
+            console.warn('[telegram] could not undo a connection that came with a bot', error)
+          )
+        }
+      }
     }
-    if (!isLinked && state) {
-      await host.stateStore.restoreBot(telegramBotId, state)
-    }
-    // Null: the bot has no room for it.
-    if (isLinked || (await commitTelegramLink(host, updateBot, credential, undefined))) {
-      kept.push(telegramBotId)
-    }
-  }
-  return kept
+    // Only now, and without a write: a Telegram that is switched off right then would delete the sign-in.
+    named.forEach((credential) => host.listenWith(credential))
+    return [...kept, ...named.map(({ telegramBotId }) => telegramBotId)]
+  })
 }
 
 /** Also while Telegram is off: what the new computer has must not come back here. */
