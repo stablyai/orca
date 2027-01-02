@@ -100,7 +100,15 @@ export function spawnProviderProcess(
   admissionOptions?: ProviderSpawnStorageAdmissionOptions
 ): ProviderChild {
   assertProviderSpawnAllowed()
-  const child = spawnProviderProcessInner(spec, spawnImpl, allowHost, relayScope, admissionOptions)
+  const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
+  const child = spawnProviderProcessInner(
+    spec,
+    spawnImpl,
+    allowHost,
+    bootId,
+    relayScope,
+    admissionOptions
+  )
   bindClaudeRefreshWait(child, spec)
   return child
 }
@@ -109,6 +117,7 @@ function spawnProviderProcessInner(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner,
   allowHost: boolean,
+  bootId: string | null,
   relayScope: boolean | undefined,
   admissionOptions: ProviderSpawnStorageAdmissionOptions | undefined
 ): ProviderChild {
@@ -119,8 +128,6 @@ function spawnProviderProcessInner(
     admittedDecision,
     plan: admittedPlan
   } = resolvePreAdmittedProviderSpec(spec, initialRoute, admissionOptions)
-  const bootId =
-    effectiveSpec.supervised && !effectiveSpec.scriptOwner ? providerOwnershipBootId() : null
   if (bootId !== null && policyActive) {
     const signal = admissionOptions?.signal ?? getHostDaemonLaunchSignal()
     const plan = buildProviderStorageAdmissionPlan(effectiveSpec, initialRoute, admissionOptions)

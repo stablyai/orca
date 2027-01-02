@@ -47,7 +47,12 @@ export function remainingStorageAdmissionBudgetMs(
 }
 
 export function buildProviderStorageAdmissionPlan(
-  spec: { command: string; cwd: string; env?: Record<string, string | undefined> },
+  spec: {
+    command: string
+    cwd: string
+    env?: Record<string, string | undefined>
+    explicitEnvKeys?: readonly string[]
+  },
   route: StorageAdmissionRoute,
   admissionOptions?: ProviderSpawnStorageAdmissionOptions
 ): StorageAdmissionPlan {
@@ -66,12 +71,17 @@ export function buildProviderStorageAdmissionPlan(
     route: admissionOptions?.route ?? route,
     agent: resolvePlanAgentId(admissionOptions?.agent, 'provider'),
     cwd,
-    outputDestinations: collectKnownOutputDestinations(cwd, spec.env)
+    outputDestinations: collectKnownOutputDestinations(cwd, spec.env, spec.explicitEnvKeys)
   }
 }
 
 export function resolvePreAdmittedProviderSpec<
-  T extends { command: string; cwd: string; env: Record<string, string | undefined> }
+  T extends {
+    command: string
+    cwd: string
+    env: Record<string, string | undefined>
+    explicitEnvKeys?: readonly string[]
+  }
 >(
   spec: T,
   route: StorageAdmissionRoute,
@@ -131,6 +141,7 @@ export type PtyLaunchAdmissionInput = {
   trustedRecoveryShell?: boolean
   cwd: string
   env: Record<string, string | undefined>
+  explicitEnvKeys?: readonly string[]
   signal?: AbortSignal
   deadlineMs?: number
   evaluateOptions?: EvaluateStorageAdmissionOptions
@@ -172,7 +183,7 @@ export async function admitPtyLaunchOptions(
     route: input.route,
     agent: resolvePlanAgentId(input.launchAgent, 'shell'),
     cwd: input.cwd,
-    outputDestinations: collectKnownOutputDestinations(input.cwd, input.env)
+    outputDestinations: collectKnownOutputDestinations(input.cwd, input.env, input.explicitEnvKeys)
   }
   const decision = await evaluateStorageAdmission(plan, {
     deadlineMs: budgetMs,
@@ -195,7 +206,12 @@ export async function admitPtyLaunchOptions(
 }
 
 export async function admitProviderRelaySpec<
-  T extends { command: string; cwd: string; env: Record<string, string | undefined> }
+  T extends {
+    command: string
+    cwd: string
+    env: Record<string, string | undefined>
+    explicitEnvKeys?: readonly string[]
+  }
 >(
   spec: T,
   chatKey: string,
@@ -223,7 +239,7 @@ export async function admitProviderRelaySpec<
     route: 'provider-relay',
     agent: resolvedAgent,
     cwd: spec.cwd,
-    outputDestinations: collectKnownOutputDestinations(spec.cwd, spec.env)
+    outputDestinations: collectKnownOutputDestinations(spec.cwd, spec.env, spec.explicitEnvKeys)
   }
   const decision = await evaluateStorageAdmission(plan, {
     deadlineMs: budgetMs,

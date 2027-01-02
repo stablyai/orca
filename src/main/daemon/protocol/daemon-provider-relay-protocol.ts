@@ -75,6 +75,8 @@ export type ProviderRelaySpawnSpec = {
   args: string[]
   cwd: string
   env: Record<string, string>
+  /** Keys explicitly supplied by caller/spec (excludes inherited ambient host env). */
+  explicitEnvKeys?: string[]
   /** The app's native provider owner; the daemon cannot resolve app resources itself. */
   ownerExecutable: string
   /** Limits a durable launch attempt to one daemon start and its admission deadline. */

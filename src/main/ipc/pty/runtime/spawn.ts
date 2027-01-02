@@ -23,7 +23,11 @@ import {
   releaseRuntimeSpawnPreSpawnHiddenMark
 } from './spawn-hidden-delivery'
 import { isRestoreSpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { admitPtyLaunchOptions, hasExecutionShellArgs } from '../../../storage-admission'
+import {
+  admitPtyLaunchOptions,
+  collectExplicitEnvKeys,
+  hasExecutionShellArgs
+} from '../../../storage-admission'
 
 /** Runtime projection stays inside the admitted start, so a rejected start withdraws its new pane. */
 export async function spawnPtyFromRuntimeController(
@@ -83,6 +87,7 @@ export async function spawnPtyFromRuntimeController(
           trustedRecoveryShell,
           cwd: ctx.spawnOptions.cwd ?? ctx.cwd ?? '',
           env: ctx.spawnOptions.env ?? {},
+          explicitEnvKeys: collectExplicitEnvKeys(ctx.args.env, ctx.args.envToDelete),
           ...(ctx.args.signal ? { signal: ctx.args.signal } : {})
         })
         if (admitted.decision?.status === 'admitted') {

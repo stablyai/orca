@@ -44,7 +44,9 @@ function validLaunch(spec: HostedProviderSpawn | undefined): spec is HostedProvi
     launchString(spec.cwd) &&
     !!spec.env &&
     typeof spec.env === 'object' &&
-    Object.entries(spec.env).every(([key, value]) => launchString(key) && launchString(value))
+    Object.entries(spec.env).every(([key, value]) => launchString(key) && launchString(value)) &&
+    (spec.explicitEnvKeys === undefined ||
+      (Array.isArray(spec.explicitEnvKeys) && spec.explicitEnvKeys.every(launchString)))
   )
 }
 
@@ -105,7 +107,7 @@ export async function spawnHostedProvider(
       route: 'provider-hosted',
       agent: 'provider',
       cwd: spec.cwd,
-      outputDestinations: collectKnownOutputDestinations(spec.cwd, spec.env)
+      outputDestinations: collectKnownOutputDestinations(spec.cwd, spec.env, spec.explicitEnvKeys)
     }
     const decision = await evaluateStorageAdmission(plan, {
       deadlineMs: Math.min(CONNECT_TIMEOUT_MS, DEFAULT_STORAGE_ADMISSION_DEADLINE_MS),

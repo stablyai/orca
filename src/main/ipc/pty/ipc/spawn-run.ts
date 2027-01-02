@@ -26,7 +26,11 @@ import {
 import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
 import { isRestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
-import { admitPtyLaunchOptions, hasExecutionShellArgs } from '../../../storage-admission'
+import {
+  admitPtyLaunchOptions,
+  collectExplicitEnvKeys,
+  hasExecutionShellArgs
+} from '../../../storage-admission'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
@@ -154,7 +158,8 @@ export async function runPtyIpcSpawn(
           isManagedWorkspace,
           trustedRecoveryShell,
           cwd: ctx.spawnOptions.cwd ?? ctx.cwd ?? '',
-          env: ctx.spawnOptions.env ?? {}
+          env: ctx.spawnOptions.env ?? {},
+          explicitEnvKeys: collectExplicitEnvKeys(ctx.args.env, ctx.combinedEnvToDelete)
         })
         if (admitted.decision?.status === 'admitted') {
           ctx.cwd = admitted.cwd

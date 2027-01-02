@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import {
   classifyStorageAdmissionLaunch,
+  collectExplicitEnvKeys,
   collectKnownOutputDestinations,
   currentExecutionIdentity,
   isHostStorageAdmissionConfiguredSync,
@@ -118,7 +119,11 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
               'shell'
             ),
             cwd: launch.spawnCwd,
-            outputDestinations: collectKnownOutputDestinations(launch.spawnCwd, env)
+            outputDestinations: collectKnownOutputDestinations(
+              launch.spawnCwd,
+              env,
+              collectExplicitEnvKeys(opts.env, opts.envToDelete)
+            )
           }
         : undefined
 

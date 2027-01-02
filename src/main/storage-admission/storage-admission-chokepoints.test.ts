@@ -9,7 +9,11 @@ import {
   StorageAdmissionAttemptCache,
   StorageAdmissionError,
   admitProviderRelaySpec,
+  admitPtyLaunchOptions,
+  applyStorageAdmissionToSpec,
   buildProviderStorageAdmissionPlan,
+  collectExplicitEnvKeys,
+  collectKnownOutputDestinations,
   computeOutputPlanDigest,
   createDeniedDecision,
   currentExecutionIdentity,
@@ -17,10 +21,14 @@ import {
   resolvePreAdmittedProviderSpec,
   type StorageAdmissionAdmittedDecision,
   type StorageAdmissionCanonicalRoots,
-  type StorageAdmissionHostPolicy
+  type StorageAdmissionHostPolicy,
+  type StorageAdmissionPlan
 } from './index'
 import { spawnProviderProcess } from '../provider-process/provider-process-spawn'
-import type { ProviderSpawnSpec } from '../provider-process/provider-process-supervisor'
+import {
+  createProviderSpawnSpec,
+  type ProviderSpawnSpec
+} from '../provider-process/provider-process-supervisor'
 import { spawnSettlingUnanswered } from '../provider-relay/provider-relay-unanswered-spawn'
 import { spawnHostedProvider } from '../daemon/server/daemon-provider-spawn'
 
@@ -302,5 +310,172 @@ describe('storage admission choke points preserve terminal denial and orca-provi
         throw new StorageAdmissionError(DENIED_DECISION)
       })
     ).rejects.toBeInstanceOf(StorageAdmissionError)
+  })
+})
+
+describe('env-source tracking for inherited internal defaults', () => {
+  const INHERITED_ENV = {
+    TMPDIR: '/var/folders/qq/inherited/T',
+    XDG_CACHE_HOME: '/Users/example/.cache',
+    CARGO_TARGET_DIR: '/Users/example/target'
+  }
+
+  it('omits inherited TMPDIR, XDG_CACHE_HOME, and CARGO_TARGET_DIR, admits, and overwrites them at spawn', async () => {
+    const seenPlans: StorageAdmissionPlan[] = []
+    const result = await admitPtyLaunchOptions({
+      route: 'pty-ipc',
+      sessionId: 'env-inherited-1',
+      launchAgent: 'claude',
+      isResumeOrRestore: false,
+      isManagedWorkspace: true,
+      cwd: '/mnt/ext/workspace',
+      env: { ...INHERITED_ENV },
+      explicitEnvKeys: collectExplicitEnvKeys(undefined),
+      evaluateOptions: {
+        policy: VALID_POLICY,
+        cache: new StorageAdmissionAttemptCache(),
+        logger: () => {},
+        adapter: {
+          async evaluate(plan) {
+            seenPlans.push(plan)
+            if (
+              plan.outputDestinations.scratch ||
+              plan.outputDestinations.cache ||
+              plan.outputDestinations.build
+            ) {
+              return { status: 'denied', code: 'refused', safeReason: 'internal', terminal: true }
+            }
+            return { status: 'admitted', canonicalRoots: VALID_ROOTS }
+          }
+        }
+      }
+    })
+    expect(seenPlans[0]?.outputDestinations).toEqual({ workspace: '/mnt/ext/workspace' })
+    expect(result.decision?.status).toBe('admitted')
+    expect(result.env.TMPDIR).toBe(VALID_ROOTS.scratch)
+    expect(result.env.TMP).toBe(VALID_ROOTS.scratch)
+    expect(result.env.TEMP).toBe(VALID_ROOTS.scratch)
+    expect(result.env.XDG_CACHE_HOME).toBe(VALID_ROOTS.cache)
+    expect(result.env.CARGO_TARGET_DIR).toBe(VALID_ROOTS.build)
+  })
+
+  it('forwards explicit internal TMPDIR, XDG_CACHE_HOME, and CARGO_TARGET_DIR so helper refuses them', async () => {
+    const explicitCases: {
+      env: Record<string, string>
+      key: 'scratch' | 'cache' | 'build'
+      expected: string
+    }[] = [
+      { env: { TMPDIR: '/tmp/internal-out' }, key: 'scratch', expected: '/tmp/internal-out' },
+      {
+        env: { XDG_CACHE_HOME: '/Users/example/.cache' },
+        key: 'cache',
+        expected: '/Users/example/.cache'
+      },
+      { env: { CARGO_TARGET_DIR: '/tmp/cargo-out' }, key: 'build', expected: '/tmp/cargo-out' }
+    ]
+    for (const [index, testCase] of explicitCases.entries()) {
+      const seenPlans: StorageAdmissionPlan[] = []
+      await expect(
+        admitPtyLaunchOptions({
+          route: 'pty-ipc',
+          sessionId: `env-explicit-${index}`,
+          launchAgent: 'claude',
+          isResumeOrRestore: false,
+          isManagedWorkspace: true,
+          cwd: '/mnt/ext/workspace',
+          env: { ...INHERITED_ENV, ...testCase.env },
+          explicitEnvKeys: collectExplicitEnvKeys(testCase.env),
+          evaluateOptions: {
+            policy: VALID_POLICY,
+            cache: new StorageAdmissionAttemptCache(),
+            logger: () => {},
+            adapter: {
+              async evaluate(plan) {
+                seenPlans.push(plan)
+                return {
+                  status: 'denied',
+                  code: 'refused',
+                  safeReason: 'internal_explicit',
+                  terminal: true
+                }
+              }
+            }
+          }
+        })
+      ).rejects.toBeInstanceOf(StorageAdmissionError)
+      expect(seenPlans[0]?.outputDestinations).toEqual({
+        workspace: '/mnt/ext/workspace',
+        [testCase.key]: testCase.expected
+      })
+    }
+  })
+
+  it('handles mixed inherited + explicit and explicit external paths accurately', () => {
+    expect(
+      collectKnownOutputDestinations(
+        '/mnt/ext/workspace',
+        { ...INHERITED_ENV, XDG_CACHE_HOME: '/tmp/explicit-cache' },
+        ['XDG_CACHE_HOME']
+      )
+    ).toEqual({
+      workspace: '/mnt/ext/workspace',
+      cache: '/tmp/explicit-cache'
+    })
+    expect(
+      collectKnownOutputDestinations(
+        '/mnt/ext/workspace',
+        { ...INHERITED_ENV, TMPDIR: '/Volumes/Ext/tmp' },
+        ['TMPDIR']
+      )
+    ).toEqual({
+      workspace: '/mnt/ext/workspace',
+      scratch: '/Volumes/Ext/tmp'
+    })
+  })
+
+  it('tracks explicit env keys through createProviderSpawnSpec and overwrites omitted defaults on admit', () => {
+    const spec = createProviderSpawnSpec(
+      {
+        command: 'claude',
+        args: [],
+        cwd: '/mnt/ext/workspace',
+        env: { XDG_CACHE_HOME: '/Volumes/Ext/cache' }
+      },
+      INHERITED_ENV,
+      'darwin',
+      { ownerExecutable: '/app/orca-provider-exec' }
+    )
+    expect(spec.explicitEnvKeys).toEqual(['XDG_CACHE_HOME'])
+    const plan = buildProviderStorageAdmissionPlan(spec, 'provider-direct', {
+      attemptId: 'provider-env-source-1',
+      agent: 'claude'
+    })
+    expect(plan.outputDestinations).toEqual({
+      workspace: '/mnt/ext/workspace',
+      cache: '/Volumes/Ext/cache'
+    })
+    const applied = applyStorageAdmissionToSpec(spec, {
+      status: 'admitted',
+      attemptId: plan.attemptId,
+      executionIdentity: plan.executionIdentity,
+      launchClass: plan.launchClass,
+      route: plan.route,
+      agent: plan.agent,
+      outputPlanDigest: computeOutputPlanDigest(plan),
+      canonicalCwd: '/mnt/ext/workspace',
+      canonicalRoots: VALID_ROOTS,
+      envPatch: {
+        TMPDIR: VALID_ROOTS.scratch,
+        TMP: VALID_ROOTS.scratch,
+        TEMP: VALID_ROOTS.scratch,
+        XDG_CACHE_HOME: VALID_ROOTS.cache,
+        CARGO_TARGET_DIR: VALID_ROOTS.build
+      },
+      decidedAtMs: 0,
+      monotonicExpiresAtMs: performance.now() + 5_000
+    })
+    expect(applied.env.TMPDIR).toBe(VALID_ROOTS.scratch)
+    expect(applied.env.XDG_CACHE_HOME).toBe(VALID_ROOTS.cache)
+    expect(applied.env.CARGO_TARGET_DIR).toBe(VALID_ROOTS.build)
   })
 })

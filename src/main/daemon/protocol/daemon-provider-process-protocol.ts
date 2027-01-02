@@ -7,6 +7,8 @@ export type HostedProviderSpawn = {
   args: string[]
   cwd: string
   env: Record<string, string>
+  /** Keys explicitly supplied by caller/spec (excludes inherited ambient host env). */
+  explicitEnvKeys?: string[]
 }
 
 /** A spawn the host could not start reports its error as data, so the app classifies it as here. */

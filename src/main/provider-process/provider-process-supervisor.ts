@@ -1,3 +1,4 @@
+import { collectExplicitEnvKeys } from '../storage-admission'
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
 import { isBunAotExecutable, isBunStandaloneRuntime } from '#shared/runtime/bun-compiled-executable'
@@ -336,6 +337,7 @@ export function createProviderSpawnSpec(
       : launch.args,
     command: launch.command,
     env,
+    explicitEnvKeys: collectExplicitEnvKeys(launch.env, launch.envToDelete) as readonly string[],
     cwd: launch.cwd ?? process.cwd(),
     detached: supervised,
     supervised,
@@ -347,4 +349,10 @@ export function createProviderSpawnSpec(
   }
 }
 
-export type ProviderSpawnSpec = ReturnType<typeof createProviderSpawnSpec>
+export type ProviderSpawnSpec = Omit<
+  ReturnType<typeof createProviderSpawnSpec>,
+  'explicitEnvKeys'
+> & {
+  /** Keys explicitly supplied on `launch.env` (excludes ambient inherited host env). */
+  explicitEnvKeys?: readonly string[]
+}

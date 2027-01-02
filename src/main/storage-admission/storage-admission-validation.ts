@@ -170,9 +170,27 @@ export function buildCanonicalEnvPatch(
   return patch
 }
 
+export function collectExplicitEnvKeys(
+  env: Record<string, string | undefined> | undefined,
+  deletedKeys?: readonly string[]
+): string[] {
+  if (!env) {
+    return []
+  }
+  const deleted = deletedKeys && deletedKeys.length > 0 ? new Set(deletedKeys) : null
+  const keys: string[] = []
+  for (const key of Object.keys(env)) {
+    if (env[key] !== undefined && (deleted === null || !deleted.has(key))) {
+      keys.push(key)
+    }
+  }
+  return keys
+}
+
 export function collectKnownOutputDestinations(
   cwd: string,
-  env?: Record<string, string | undefined>
+  env?: Record<string, string | undefined>,
+  explicitEnvKeys?: readonly string[]
 ): Partial<Record<StorageAdmissionOutputKind, string>> {
   const destinations: Partial<Record<StorageAdmissionOutputKind, string>> = {}
   if (isValidCanonicalAbsolutePath(cwd)) {
@@ -181,12 +199,27 @@ export function collectKnownOutputDestinations(
   if (!env) {
     return destinations
   }
+  // When env-source tracking supplies explicit keys, omit inherited ambient defaults.
+  const explicitSet =
+    explicitEnvKeys === undefined
+      ? null
+      : new Set(
+          process.platform === 'win32'
+            ? explicitEnvKeys.map((key) => key.toUpperCase())
+            : explicitEnvKeys
+        )
   for (const kind of STORAGE_ADMISSION_OUTPUT_KINDS) {
     if (kind === 'workspace') {
       continue
     }
     const keys = DEFAULT_STORAGE_ADMISSION_ENV_MAPPINGS[kind]
     for (const key of keys) {
+      if (explicitSet !== null) {
+        const lookup = process.platform === 'win32' ? key.toUpperCase() : key
+        if (!explicitSet.has(lookup)) {
+          continue
+        }
+      }
       const value = env[key]
       if (isValidCanonicalAbsolutePath(value)) {
         destinations[kind] = value

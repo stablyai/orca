@@ -161,7 +161,15 @@ function hostedLaunch(spec: ProviderSpawnSpec, path: string, nonce: string): Hos
   const env = Object.fromEntries(
     Object.entries(spec.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
   )
-  return { nonce, path, program: spec.program, args: spec.args, cwd: spec.cwd, env }
+  return {
+    nonce,
+    path,
+    program: spec.program,
+    args: spec.args,
+    cwd: spec.cwd,
+    env,
+    ...(spec.explicitEnvKeys !== undefined ? { explicitEnvKeys: [...spec.explicitEnvKeys] } : {})
+  }
 }
 
 function launchHere(owner: DeferredProviderOwner, spawn: () => ChildProcess): void {
