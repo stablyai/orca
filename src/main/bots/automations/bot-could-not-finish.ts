@@ -29,7 +29,10 @@ export const BOT_COULD_NOT_FINISH_COPY = {
 }
 
 /** The runtime's owner notice, for every bot alert. */
-export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoticeDeps {
+export function runtimeBotOwnerNotice(
+  runtime: OrcaRuntimeService,
+  onNotified?: () => void
+): BotOwnerNoticeDeps {
   return {
     notify: (notice) => {
       if (
@@ -38,10 +41,13 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
       ) {
         return
       }
-      runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
+      const sent = runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
         notice,
         runtime.parts.host.requireStore().getSettings().notifications
       )
+      if (sent) {
+        onNotified?.()
+      }
     },
     withdrawReplacedQuestion: (uid) => runtime.parts.bots.botItems.withdrawReplacedQuestion(uid),
     isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))

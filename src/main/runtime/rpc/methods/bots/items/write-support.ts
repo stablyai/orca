@@ -1,5 +1,6 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { join } from 'node:path'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
@@ -55,9 +56,11 @@ export type BotItemWriteResult = {
   intro?: string
 }
 
+type ItemWriter = BotItemWriter & { questionNotified?: () => void }
+
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
  *  the host verified; a different `callerSessionId` is refused. */
-export function writerOf(params: { callerSessionId?: string }, context: RpcContext): BotItemWriter {
+export function writerOf(params: { callerSessionId?: string }, context: RpcContext): ItemWriter {
   context.runtime.parts.bots.records.assertEnabled()
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   if (
@@ -69,7 +72,9 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
       "Only a bot writes items, from one of its own chats. Run this from the bot's chat."
     )
   }
-  return itemsWriter(sessionId, context)
+  const writer: ItemWriter = itemsWriter(sessionId, context)
+  writer.questionNotified = getStructuredAgentSessionHost()?.captureQuestionNotice(sessionId)
+  return writer
 }
 
 /** By how that bot asks its owner; the default's for a caller that is none. */
@@ -129,7 +134,7 @@ export async function resolveItem(
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter,
+  writer: ItemWriter,
   linkCommand = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
@@ -159,7 +164,7 @@ export async function writeResult(
     if (!later.some((event) => event.kind === 'status')) {
       const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
       notifyBotItemQuestion(
-        runtimeBotOwnerNotice(runtime),
+        runtimeBotOwnerNotice(runtime, writer.questionNotified),
         owner,
         item!,
         write,
