@@ -6,6 +6,10 @@ import type {
   ComputerWindowListWindow
 } from '#shared/computer/computer-use-runtime-types'
 import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
 import { parseComputerTreeText } from '#shared/computer/computer-use-tree-text'
 import {
   computerTreeElementsMatching,
@@ -154,8 +158,14 @@ function matchingWindows(
   windows: ComputerWindowListWindow[],
   title: string
 ): ComputerWindowListWindow[] {
-  const needle = foldSearchText(title)
-  return windows.filter((window) => foldSearchText(window.title).includes(needle))
+  const searchWords = toSearchWords(title)
+  if (searchWords.length === 0) {
+    return windows
+  }
+  return windows.filter((window) => {
+    const folded = foldSearchText(window.title)
+    return searchWords.every((word) => includesComposedSearchText(folded, word))
+  })
 }
 
 async function assertDisabledStateSupported(
