@@ -155,7 +155,7 @@ export function useAutomationEditorDraft(
     },
     /** The saved text is no longer the one this edit started from, so a save would replace it unseen. */
     savedTextChanged: (field: AutomationTextField) =>
-      replacesOtherText(field, draft, original.current, original.current, starts),
+      replacesOtherText(field, draft, original.current, starts),
     useSavedText: (field: AutomationTextField) => {
       chosen.current.delete(field)
       setDraft((form) => ({ ...form, [field]: original.current[field] }))
