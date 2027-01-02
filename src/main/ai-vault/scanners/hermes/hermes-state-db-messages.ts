@@ -171,12 +171,9 @@ export function displayedMessages(
       ...(slot !== null ? [slot] : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
-    // Stores from before display identities: a carried copy keeps its role and timestamp.
+    // Stores from before display identities: a carried copy keeps its role, timestamp and call id.
     if (keys.length === 0) {
-      // Parallel results can share both timestamp and output. A rewind or
-      // carried copy belongs only to the invocation with the same call ID.
-      const callId = row.role === 'tool' ? row.tool_call_id : null
-      keys.push(`copy:${row.role}:${row.timestamp}:${callId ?? ''}`)
+      keys.push(`copy:${row.role}:${row.timestamp}:${row.tool_call_id ?? ''}`)
     }
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)
     if (index === undefined) {
