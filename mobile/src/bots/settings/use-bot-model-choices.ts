@@ -20,7 +20,10 @@ import {
   ULTRACODE_EFFORT_LEVEL
 } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  modelMenuUnknown,
+  usesModelSpecificAcpEfforts
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -173,7 +176,8 @@ export function useHostTargetModelChoices(
     activeModel &&
     host &&
     host.catalog.origin !== 'unknown' &&
-    host.catalog.models.some((row) => row.id === activeModel && row.effortsKnown === false)
+    agent &&
+    host.catalog.models.some((row) => row.id === activeModel && modelMenuUnknown(agent, row))
       ? activeModel
       : undefined
   useEffect(() => {

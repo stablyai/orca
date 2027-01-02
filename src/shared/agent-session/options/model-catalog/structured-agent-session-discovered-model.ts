@@ -6,7 +6,10 @@ import type {
 import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
-import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
+import {
+  learnsContextWindowsByModel,
+  usesModelSpecificAcpEfforts
+} from './agent-model-catalog-ownership'
 import { unlistedModelLabel } from './model-id-label'
 import { ULTRACODE_EFFORT } from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
@@ -96,18 +99,43 @@ export function serviceTierOption(
   }
 }
 
+function contextWindowOption(
+  model: AgentSessionOptionsResult['models'][number]
+): CatalogOption | null {
+  const sizes = [...new Map(model.contextWindows?.map((size) => [size.value, size])).values()]
+  const own = sizes.find(({ value }) => value === model.defaultContextWindow)?.value
+  return sizes.length > 1
+    ? {
+        id: 'contextWindow',
+        label: 'Context window',
+        category: 'model_config',
+        kind: {
+          type: 'select',
+          choices: sizes,
+          defaultValue: own ?? '',
+          ...(own ? { defaultIsCliDefault: true as const } : {})
+        },
+        apply: {}
+      }
+    : null
+}
+
 export function discoveredModel(
   model: AgentSessionOptionsResult['models'][number],
   sessionSupportsFastMode: boolean,
   agent: AgentType
 ): CatalogModel {
   const effort = effortOption(model, agent)
+  const contextWindow = contextWindowOption(model)
   const serviceTier = model.serviceTiers?.length
     ? serviceTierOption(model.serviceTiers, model.defaultFastMode)
     : null
   return {
     ...(usesModelSpecificAcpEfforts(agent) && model.effortsKnown === false
       ? { effortsKnown: false as const }
+      : {}),
+    ...(learnsContextWindowsByModel(agent) && model.contextWindows === undefined
+      ? { contextWindowsKnown: false as const }
       : {}),
     ...(model.declaredDefaultEffort !== undefined
       ? { declaredDefaultEffort: model.declaredDefaultEffort }
@@ -120,6 +148,7 @@ export function discoveredModel(
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [
       ...(effort ? [effort] : []),
+      ...(contextWindow ? [contextWindow] : []),
       ...(model.ultracodeAtAnyLevel ? [ULTRACODE_OPTION] : []),
       ...(serviceTier
         ? [serviceTier]

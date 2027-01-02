@@ -82,9 +82,11 @@ export function reconcileAgentChoiceArgsDetailed(input: AgentChoiceArgsInput) {
         const independent = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions ?? []
         target.options = Object.fromEntries(
           Object.entries(target.options).filter(([id]) => {
+            // A size outlives the model it was picked on: it runs, and shows, only where listed.
             const retain =
-              (value === null || previousModel === undefined) &&
-              independent.some((option) => option.id === id && option.apply.launchArgs)
+              id === 'contextWindow' ||
+              ((value === null || previousModel === undefined) &&
+                independent.some((option) => option.id === id && option.apply.launchArgs))
             if (!retain && publish) {
               effects.options = { ...effects.options, [id]: null }
             }

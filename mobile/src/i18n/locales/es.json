@@ -871,6 +871,7 @@
       "none": "Ninguno",
       "availableAfterSessionStarts": "Disponible después de iniciar la sesión.",
       "chooseInAgentPicker": "Elegir en el selector del agente…",
+      "contextWindow": "Ventana de contexto",
       "effort": "Esfuerzo",
       "fast": "Rápido",
       "fastMode": "Modo rápido",

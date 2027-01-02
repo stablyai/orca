@@ -22846,6 +22846,7 @@
         "worktreeNotReady": "El worktree no está listo; inténtalo de nuevo en un momento.",
         "pasteUnavailable": "No se puede pegar — este chat no acepta entradas en este momento.",
         "model": "Modelo",
+        "contextWindow": "Ventana de contexto",
         "effort": "Esfuerzo",
         "fastMode": "Modo rápido",
         "speed": "Velocidad",

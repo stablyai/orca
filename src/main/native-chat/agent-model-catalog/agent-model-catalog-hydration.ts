@@ -1,4 +1,7 @@
-import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  independentAgentModelCatalog,
+  listsModelContextWindows
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
   type AgentModelCatalogFailures
@@ -21,6 +24,12 @@ export function isPersistedAgentModelCatalogEntryFresh(
     independentAgentModelCatalog(entry.agent)
       ? discovered.complete !== true
       : discovered.complete === false
+  ) {
+    return false
+  }
+  if (
+    listsModelContextWindows(entry.agent) &&
+    discovered.models.every((model) => model.contextWindows === undefined)
   ) {
     return false
   }

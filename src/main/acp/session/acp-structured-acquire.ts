@@ -87,6 +87,12 @@ export async function acquireAcpStructuredSession(input: {
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
   const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
+  options.onRunningModel = () => {
+    const { lane } = slot
+    if (lane && !slot.reattaching && !lane.translator.context.loading) {
+      lane.apply(lane.translator.contextModels(options.runningModels(), now()))
+    }
+  }
   const {
     connection,
     launch: spawnedLaunch,
@@ -208,10 +214,9 @@ export async function acquireAcpStructuredSession(input: {
       providerSessionId,
       dialect: spec.dialect,
       probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
-      workingContextWindow: spec.dialect.workingContextWindow?.(
-        spawnedLaunch,
-        options.currentModel
-      ),
+      workingContextWindow:
+        spec.dialect.workingContextWindow?.(spawnedLaunch, options.currentModel) ??
+        ((reported) => spec.dialect.contextWindow?.(options.runningModels()) ?? reported),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),

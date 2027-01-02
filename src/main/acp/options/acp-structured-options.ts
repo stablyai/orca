@@ -4,6 +4,7 @@ import {
   acpSelectByCategory,
   acpWithCurrentMode
 } from './acp-select-choices'
+import { acpOwesContextWindow, acpRunningContextWindow } from './acp-context-window'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
@@ -11,6 +12,7 @@ import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
 import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import {
@@ -27,6 +29,11 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+
+const SIZE_NOTICE_WAIT_MS = 2_000
+
+// Each model has its own, so all are written again after a model change.
+const MODEL_OWNED_KEYS = ['contextWindow', 'effort', 'fastMode', 'thinking']
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {
@@ -86,7 +93,8 @@ export class AcpStructuredOptions {
   invalidateInput(key: string): void {
     const keys = [
       key,
-      ...(key === 'model' ? ['effort', 'fastMode', 'thinking'] : []),
+      // A new size can come with the agent's own effort for it.
+      ...(key === 'model' || key === 'contextWindow' ? MODEL_OWNED_KEYS : []),
       ...(key === 'effort' && this.dialect.effortChangesModel ? ['model'] : [])
     ]
     for (const k of keys) {
@@ -113,6 +121,11 @@ export class AcpStructuredOptions {
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
+    const early = this.earlyNotices.splice(0)
+    // A loaded session's reply already names its size.
+    if (origin === 'new') {
+      early.forEach((notice) => this.observeModels(...notice))
+    }
   }
 
   /** The session runs a model the launch line applied, so sends need not write it again. */
@@ -195,7 +208,7 @@ export class AcpStructuredOptions {
       return false
     }
     if (key === 'model') {
-      ;['effort', 'fastMode', 'thinking'].forEach((k) => this.appliedInput.delete(k))
+      MODEL_OWNED_KEYS.forEach((k) => this.appliedInput.delete(k))
     }
     this.notePick(key)
     this.adoptOwnWrite(key, value)
@@ -249,6 +262,7 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
+    this.onRunningModel?.()
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -275,6 +289,7 @@ export class AcpStructuredOptions {
     }
     obs('fastMode', this.idSelect(this.dialect.fastConfigId))
     obs('thinking', this.idSelect(this.dialect.thinkingConfigId))
+    obs('contextWindow', this.idSelect(this.dialect.contextWindowConfigId))
     const proof = this.selectorProof
     if (!proof || this.writing > 0) {
       return
@@ -307,8 +322,73 @@ export class AcpStructuredOptions {
   adoptModel(modelId: string): void {
     if (this.models) {
       this.models = { ...this.models, currentModelId: modelId }
+      this.onRunningModel?.()
     }
   }
+
+  /** Told when the running model or its window may have changed. */
+  onRunningModel?: () => void
+  // A notice can arrive ahead of the reply that lists the session's models.
+  private readonly earlyNotices: Parameters<AcpStructuredOptions['observeModels']>[] = []
+
+  /** Takes the agent's own notice about its models' sizes; true when it changed what they offer or run. */
+  observeModels(sessionId: string, method: string, params: unknown): boolean {
+    if (!this.models) {
+      if (this.dialect.contextWindows) {
+        this.earlyNotices.push([sessionId, method, params])
+      }
+      return false
+    }
+    const next = this.dialect.contextWindows?.update(this.models, sessionId, method, params)
+    if (!next) {
+      return false
+    }
+    const changed = JSON.stringify(next) !== JSON.stringify(this.models)
+    this.models = next
+    this.onRunningModel?.()
+    this.sizeNotices.forEach((check) => check())
+    return changed
+  }
+
+  private readonly sizeNotices = new Set<() => void>()
+  /** A size went out with a model write, whose reply does not say which one runs. */
+  askedContextWindow = false
+
+  /** Waits for the notice that confirms a size: Grok 1 sends it just before its reply, Grok 2 just
+   *  after. Without one the size stays owed, which stops the message. */
+  async contextWindowNoticed(value: string): Promise<void> {
+    let check = (): void => {}
+    const noticed = new Promise<void>((resolve) => {
+      check = () => {
+        if (!this.owesContextWindow(value)) {
+          resolve()
+        }
+      }
+    })
+    this.sizeNotices.add(check)
+    check()
+    await withTimeout(noticed, SIZE_NOTICE_WAIT_MS, undefined)
+    this.sizeNotices.delete(check)
+  }
+
+  owesContextWindow = (value: string): boolean =>
+    acpOwesContextWindow(
+      this.dialect,
+      this.configOptions,
+      this.models,
+      value,
+      this.askedContextWindow
+    )
+
+  private runningContextWindow = (): string | undefined =>
+    acpRunningContextWindow(this.dialect, this.configOptions, this.models)
+
+  /** The session's models with the one it runs, which a config write changes alone. */
+  runningModels = (): SessionModelState | null =>
+    this.models && {
+      ...this.models,
+      currentModelId: this.currentModel() ?? this.models.currentModelId
+    }
 
   /** Each process proves its own built-ins; session rows alone cannot. */
   adoptInitialize(initialized: InitializeResponse): void {
@@ -348,7 +428,14 @@ export class AcpStructuredOptions {
 
   /** Native choices never establish an unobserved model's capability or configured default. */
   read = () =>
-    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport, {
+      // A new session, or a model just written, runs the model's own size until a pick is applied.
+      ownSize:
+        (this.resolvesConfig || this.appliedInput.has('model')) &&
+        this.appliedInput.get('contextWindow') !== this.runningContextWindow(),
+      // Copilot withholds the select until the model is written.
+      sizesKnown: !this.needsModelWrite() || this.appliedInput.has('model')
+    })
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {

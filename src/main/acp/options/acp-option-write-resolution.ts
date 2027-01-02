@@ -5,6 +5,7 @@ import {
   acpSelectByCategory,
   acpSelectChoices
 } from './acp-select-choices'
+import { acpContextWindowWrite } from './acp-context-window'
 import type { AcpDialect, AcpModelVariantFamilies } from '../acp-dialects/acp-dialect'
 import type {
   ModelInfo,
@@ -40,7 +41,7 @@ export function acpChatModel(
 
 export type AcpOptionWrite =
   | { method: 'config'; configId: string; value: string }
-  | { method: 'model'; modelId: string }
+  | { method: 'model'; modelId: string; contextWindow?: string }
 
 export function resolveAcpOptionWrite(
   dialect: AcpDialect,
@@ -53,6 +54,9 @@ export function resolveAcpOptionWrite(
     const id = key === 'fastMode' ? dialect.fastConfigId : dialect.thinkingConfigId
     const option = id ? configOptions.find((entry) => entry.id === id) : undefined
     return option?.type === 'select' ? { method: 'config', configId: option.id, value } : null
+  }
+  if (key === 'contextWindow') {
+    return acpContextWindowWrite(dialect, configOptions, models, value)
   }
   if (key === 'model') {
     const option = acpSelectByCategory(configOptions, 'model')

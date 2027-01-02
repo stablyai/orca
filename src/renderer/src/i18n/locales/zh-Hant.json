@@ -24073,6 +24073,7 @@
         "sessionAttachmentsFailed": "{{agent}} 聊天無法開啟。請使用聊天中的「重試」，再重新傳送。",
         "pasteUnavailable": "無法貼上 — 此聊天目前不接受輸入。",
         "model": "模型",
+        "contextWindow": "上下文視窗",
         "effort": "推理強度",
         "fastMode": "快速模式",
         "speed": "速度",

@@ -15,13 +15,10 @@ import {
 } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { AgentChatPermissionMode } from '../../agent-launch/permissions/agent-chat-permission-mode'
-import {
-  usesInstalledAgentModelCatalog,
-  usesModelSpecificAcpEfforts
-} from './model-catalog/agent-model-catalog-ownership'
+import { usesInstalledAgentModelCatalog } from './model-catalog/agent-model-catalog-ownership'
 import { dropStaleReportedFast, unpickedFastPolicy } from './selection/unpicked-fast-mode'
 import {
-  fillUnknownCatalogEfforts,
+  fillUnknownCatalogMenus,
   enrichStructuredAgentEfforts
 } from './model-catalog/agent-session-model-efforts'
 import { structuredAgentSessionRememberedPickModel } from './selection/structured-agent-session-remembered-pick-model'
@@ -186,12 +183,10 @@ export function applyStructuredAgentSessionOptions(
   }
   const installed = usesInstalledAgentModelCatalog(state.record.agent, launch.coherentCatalog)
   const keepCatalog = installed || result.modelsKnown === false
-  let answeredCatalog = structuredAgentSessionOptionCatalog(seed, result, state.record.agent)
-  if (usesModelSpecificAcpEfforts(state.record.agent)) {
-    answeredCatalog = {
-      ...answeredCatalog,
-      models: fillUnknownCatalogEfforts(answeredCatalog.models, state.catalog?.models ?? [])
-    }
+  const answered = structuredAgentSessionOptionCatalog(seed, result, state.record.agent)
+  const answeredCatalog = {
+    ...answered,
+    models: fillUnknownCatalogMenus(answered.models, state.catalog?.models ?? [])
   }
   // Catalog defaults supply picker context without claiming the chat chose them.
   replaceStructuredAgentSessionAnsweredValues(
@@ -199,6 +194,7 @@ export function applyStructuredAgentSessionOptions(
     {
       ...(current.model ? { model: current.model } : {}),
       ...(!policyEffort && current.effort ? { effort: current.effort } : {}),
+      ...(current.contextWindow ? { contextWindow: current.contextWindow } : {}),
       ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),

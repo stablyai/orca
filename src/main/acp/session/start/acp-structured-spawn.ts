@@ -27,6 +27,7 @@ import { acpSharedToolLaunch } from '../acp-shared-tool-launch'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { acpRunRequests } from '../acp-tool-free-run'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
+import { reportAcpModelSizes } from '../../timeline/acp-session-event-routing'
 import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
 
 type SpawnSlot = Pick<AcpSessionLaneSlot, 'lane' | 'reattaching' | 'history'> &
@@ -143,6 +144,14 @@ export async function spawnAcpStructuredConnection(input: {
               relayed?.turns.observeSessionUpdate(params)
               if (slot.reattaching) {
                 slot.history?.keep(method, params)
+              }
+              const { lane } = slot
+              if (
+                lane &&
+                input.options.observeModels(lane.translator.providerSessionId, method, params) &&
+                !slot.reattaching
+              ) {
+                reportAcpModelSizes(input.getSession(), deps.onEvent)
               }
               const sent = slot.reattaching ? asReattachHistory(params) : params
               slot.lane?.apply(slot.lane.translator.notification(method, sent, now()))

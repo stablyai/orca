@@ -18,6 +18,28 @@ export function keepsRicherAgentModelListing(agent: string): boolean {
   return agent === 'antigravity'
 }
 
+/** Every finished listing says which context sizes at least its opened model offers, none included,
+ *  so a saved list without any comes from an older build. */
+export function listsModelContextWindows(agent: string): boolean {
+  return agent === 'grok' || agent === 'cursor' || learnsContextWindowsByModel(agent)
+}
+
+/** A session names context sizes only for the model it runs. */
+export function learnsContextWindowsByModel(agent: string): boolean {
+  return agent === 'copilot' || agent === 'codebuddy'
+}
+
+/** Whether looking this one model up would add to what its row says. */
+export function modelMenuUnknown(
+  agent: string,
+  row: { effortsKnown?: false; contextWindows?: readonly unknown[] }
+): boolean {
+  return (
+    row.effortsKnown === false ||
+    (learnsContextWindowsByModel(agent) && row.contextWindows === undefined)
+  )
+}
+
 export const EXPIRING_AGENT_MODEL_LISTING_TTL_MS = 15 * 60_000
 
 /** OpenCode providers, Claude's, Codex's and Grok's account model lists, and Pi (shimmed installs or

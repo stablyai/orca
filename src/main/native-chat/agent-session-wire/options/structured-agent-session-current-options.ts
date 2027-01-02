@@ -70,6 +70,10 @@ export function structuredAgentSessionCurrentOptions({
         ? reported.current.effort
         : savedEffectiveEffort({ model, effort: reported.current.effort }, agent, restingOptions)
             .effort),
+    // The saved size stands across models; clients show it only where the model lists it.
+    contextWindow:
+      saved.contextWindow ??
+      (model === reported.current.model ? reported.current.contextWindow : undefined),
     // Unsaved, what the agent runs wins over the answer at rest, which can only say off.
     ultracode:
       saved.ultracode === undefined && saved.effort !== ULTRACODE_EFFORT
@@ -100,6 +104,7 @@ export function structuredAgentSessionCurrentOptions({
   for (const key of [
     'model',
     'effort',
+    'contextWindow',
     'ultracode',
     'fastMode',
     'serviceTier',

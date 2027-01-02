@@ -9,6 +9,7 @@ import {
   type HostModelCatalogSnapshot
 } from '#shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
+import { usesModelSpecificAcpEfforts } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
@@ -132,9 +133,12 @@ function demandHostModelCatalog(args: {
   client: RpcClient
   exec: ExecutionHostId
   agent: string
+  /** The one model whose own menu the host should look up. */
+  selectedModel?: string
   onSettled?: () => void
 }): () => void {
-  const { queryClient, hostId, client, exec, agent, onSettled } = args
+  const { queryClient, hostId, client, exec, agent, selectedModel, onSettled } = args
+  const params = { agent, ...(selectedModel ? { selectedModel } : {}) }
   let stale = false
   let leave: (() => void) | undefined
   const settle = () => {
@@ -144,12 +148,12 @@ function demandHostModelCatalog(args: {
   }
   const wait = () => {
     leave = joinHostModelListingWait(
-      `launcher\u0000${hostId}\u0000${exec}\u0000${agent}`,
+      `launcher\u0000${hostId}\u0000${exec}\u0000${agent}\u0000${selectedModel ?? ''}`,
       () =>
         callAgentSession(
           client,
           'agentSession.modelCatalog',
-          { agent, waitForListing: true },
+          { ...params, waitForListing: true },
           LISTING_WAIT_TIMEOUT_MS
         ),
       (listed) => {
@@ -166,7 +170,7 @@ function demandHostModelCatalog(args: {
       client
     )
   }
-  void callAgentSession(client, 'agentSession.modelCatalog', { agent }).then((catalog) => {
+  void callAgentSession(client, 'agentSession.modelCatalog', params).then((catalog) => {
     if (stale) {
       return
     }
@@ -196,8 +200,9 @@ function useDemandHostModelCatalog(args: {
   client: RpcClient | null
   exec: ExecutionHostId
   agent: string | undefined
+  model: string | undefined
 }): boolean {
-  const { hostId, client, exec, agent } = args
+  const { hostId, client, exec, agent, model } = args
   const queryClient = useQueryClient()
   const connected = useClientConnected(client)
   const demandKey =
@@ -220,6 +225,21 @@ function useDemandHostModelCatalog(args: {
       setSettledKey((current) => (current === demandKey ? null : current))
     }
   }, [agent, client, demandKey, exec, hostId, queryClient])
+  // Some agents tell a model's levels and sizes only once asked for that model.
+  const askedModel = usesModelSpecificAcpEfforts(agent ?? '') ? model : undefined
+  useEffect(() => {
+    if (demandKey && hostId && client && agent && askedModel) {
+      return demandHostModelCatalog({
+        queryClient,
+        hostId,
+        client,
+        exec,
+        agent,
+        selectedModel: askedModel
+      })
+    }
+    return undefined
+  }, [agent, askedModel, client, demandKey, exec, hostId, queryClient])
   return demandKey !== null && settledKey !== demandKey
 }
 
@@ -265,6 +285,8 @@ export function useHostModelCatalogs(args: {
   savedOnly: boolean | undefined
   /** Active agent whose live listing is demanded even when saved-only has nothing or is stale. */
   demandAgent?: string
+  /** The model picked for it. */
+  demandModel?: string
   /** A search shows every agent's models, so those with no saved list are listed too. */
   searching: boolean
 }): readonly HostModelList[] {
@@ -276,7 +298,8 @@ export function useHostModelCatalogs(args: {
     hostId: args.hostId,
     client: args.client,
     exec: args.exec,
-    agent: demanded
+    agent: demanded,
+    model: args.demandModel
   })
   const lists = useHostQueries(
     hostModelCatalogQuery,

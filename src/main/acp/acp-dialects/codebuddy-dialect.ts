@@ -101,6 +101,7 @@ function planApproval({ _meta }: ToolCallUpdate): AgentJournalPlanApprovalSubjec
 }
 
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  contextWindowConfigId: 'context_window',
   // `session/steer` arrived in 2.134.0, and initialize reports neither it nor a version.
   sessionSteering: {
     live: true,

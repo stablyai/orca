@@ -23,6 +23,7 @@ import {
   type NativeChatSessionOptionSay
 } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
+import { knownContextWindows } from '#shared/agent-session/options/model-catalog/agent-session-model-context-windows'
 import type { Translate } from '@/i18n/use-translate'
 import { pickerConfirmsOption, withPiSessionEfforts } from './native-chat-harness-switcher-effort'
 
@@ -31,6 +32,7 @@ export type NativeChatComposerPickedSwitch = {
   agent: StructuredAgentId
   model?: string
   effort?: string
+  contextWindow?: string
   ultracode?: string
   fastMode?: string
   serviceTier?: string
@@ -59,7 +61,14 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set([
+  'model',
+  'effort',
+  'contextWindow',
+  'ultracode',
+  'fastMode',
+  'serviceTier'
+])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -185,6 +194,14 @@ export function mergeLiveActiveCatalog<
           .filter((choice) => choice.value !== 'default')
           .map(toChoice)
       : []
+  const liveSizes = liveOptions?.find((row) => row.id === 'contextWindow')
+  // A size only the listing knows has no live row to apply it, so the running model hides it.
+  const contextWindows =
+    liveSizes?.kind.type === 'select' ? liveSizes.kind.choices.map(toChoice) : liveOptions && []
+  const defaultContextWindow =
+    liveSizes?.kind.type === 'select' && liveSizes.valueSource === 'default'
+      ? liveSizes.kind.currentValue
+      : undefined
   const buildLiveOption = (
     choice: (typeof liveModel.kind.choices)[number]
   ): AgentSessionModelOption => {
@@ -205,17 +222,25 @@ export function mergeLiveActiveCatalog<
         : {}),
       ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
       ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
+      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {}),
+      ...(isCurrent && contextWindows ? { contextWindows } : {}),
+      ...(isCurrent && defaultContextWindow ? { defaultContextWindow } : {})
     }
   }
   if (entry.catalog.origin !== 'unknown') {
     const existingIds = new Set(entry.catalog.models.map((row) => row.id))
+    const models = entry.catalog.models.map((row) =>
+      row.id === currentValue
+        ? { ...row, ...knownContextWindows({ contextWindows, defaultContextWindow }, row) }
+        : row
+    )
     const extras = live
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
       .map(buildLiveOption)
-    return extras.length === 0
+    const listed = entry.catalog.models.find((row) => row.id === currentValue)?.contextWindows
+    return extras.length === 0 && !contextWindows?.length && !listed?.length
       ? entry
-      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+      : { ...entry, catalog: { ...entry.catalog, models: [...models, ...extras] } }
   }
   return {
     ...entry,

@@ -1,6 +1,7 @@
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { knownContextWindows } from '#shared/agent-session/options/model-catalog/agent-session-model-context-windows'
 import type {
   AgentModelCatalogListing,
   AgentModelCatalogRelisting,
@@ -141,6 +142,8 @@ export function mergedAgentModelCatalogModels(
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
       ultracodeAtAnyLevel: _newerUltracode,
+      contextWindows: _sizes,
+      defaultContextWindow: _ownSize,
       ...rest
     } = model
     return {
@@ -167,6 +170,8 @@ export function mergedAgentModelCatalogModels(
       ...(model.defaultFastMode === undefined && olderModel?.defaultFastMode !== undefined
         ? { defaultFastMode: olderModel.defaultFastMode }
         : {}),
+      // A live menu may list sizes for its current model only.
+      ...knownContextWindows(model, olderModel),
       ...(observation !== undefined
         ? {
             declaredDefaultEffort:

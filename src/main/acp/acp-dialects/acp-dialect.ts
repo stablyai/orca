@@ -7,6 +7,7 @@ import type {
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { ResetContinueNoResetReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentJournalPlanApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
@@ -39,6 +40,7 @@ import type {
   CompactionUpdate,
   InitializeResponse,
   ModelInfo,
+  SessionModelState,
   SessionConfigOption,
   SessionNotification,
   SessionUpdate,
@@ -494,10 +496,31 @@ export type AcpDialect = AcpDialectBase & {
   fastConfigId?: string
   /** This agent's on/off thinking parameter, written only for a CLI model id that names it. */
   thinkingConfigId?: string
+  /** This agent's context window select, listed only for a model with more than one size. */
+  contextWindowConfigId?: string
+  /** Context sizes the agent lists in each model's `_meta` and takes back with the model write. */
+  contextWindows?: {
+    /** Undefined for a model with no choice; `picked` is absent while the model runs its own size. */
+    read(model: ModelInfo): AcpModelContextWindows | undefined
+    meta(size: string): NonNullable<ModelInfo['_meta']>
+    /** The session's models after the agent's own notice about their sizes; undefined for any other. */
+    update(
+      state: SessionModelState,
+      sessionId: string,
+      method: string,
+      params: unknown
+    ): SessionModelState | undefined
+  }
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string> & { useSetMode?: true }>
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
+}
+
+export type AcpModelContextWindows = {
+  sizes: AgentSessionOptionChoice[]
+  defaultSize?: string
+  picked?: string
 }
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }

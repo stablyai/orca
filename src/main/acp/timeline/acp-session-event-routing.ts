@@ -4,6 +4,10 @@ import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
+import {
+  isAcpReadySession,
+  type AcpStructuredChild
+} from '../session/children/acp-structured-child'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { asReattachHistory } from '../history/acp-reattach-history'
 
@@ -128,7 +132,18 @@ export function reportAcpModelOptionSwitch(
       reportedOptions: { fallbackModel: undefined }
     })
   }
-  if (session.options.dialect.effortChangesModel || session.options.dialect.probesModelEfforts) {
+  const { effortChangesModel, probesModelEfforts, contextWindowConfigId } = session.options.dialect
+  if (effortChangesModel || probesModelEfforts || contextWindowConfigId) {
+    emitOptionsReported(session, onEvent)
+  }
+}
+
+/** Tells the chat its agent now offers or runs other context sizes. */
+export function reportAcpModelSizes(
+  session: AcpStructuredChild | null,
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  if (isAcpReadySession(session)) {
     emitOptionsReported(session, onEvent)
   }
 }

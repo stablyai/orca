@@ -824,6 +824,7 @@
       "none": "Yok",
       "availableAfterSessionStarts": "Oturum başladıktan sonra kullanılabilir.",
       "chooseInAgentPicker": "Ajan seçicisinden seç…",
+      "contextWindow": "Bağlam penceresi",
       "effort": "Çaba",
       "fast": "Hızlı",
       "fastMode": "Hızlı mod",

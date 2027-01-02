@@ -54,7 +54,8 @@ export function mailModelCommand(
 }
 
 // Validate model and effort before arming a mode that the next prompt will consume.
-const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+// Grok 5 runs its max effort only in the larger context window, so the window goes first.
+const controls = ['model', 'contextWindow', 'thinking', 'effort', 'fastMode'] as const
 const modeFirst = ['interactionMode', ...controls] as const
 const modeLast = [...controls, 'interactionMode'] as const
 type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
@@ -95,7 +96,7 @@ export async function prepareAcpMessageOptions(
   staleModel?: AcpStaleModelRecycle,
   /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
   leavesOutRefusedEffort = false
-): Promise<{ applied: boolean; confirmedModel?: string }> {
+): Promise<{ applied: boolean; confirmedModel?: string; contextWindow?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
   }
@@ -129,8 +130,9 @@ export async function prepareAcpMessageOptions(
       value === undefined ||
       (key === 'interactionMode'
         ? !needsAcpInteractionMode(session.options, value)
-        : session.options.appliedInput.get(key) === value ||
-          (key === 'fastMode' || key === 'thinking'
+        : (session.options.appliedInput.get(key) === value &&
+            !(key === 'contextWindow' && session.options.owesContextWindow(value))) ||
+          (key === 'fastMode' || key === 'thinking' || key === 'contextWindow'
             ? !session.options.write(key, value)
             : session.options.matchesNativeRestoredOption(key, value) ||
               (key === 'effort' && !variant && !session.options.offersEffort(value))))
@@ -236,8 +238,12 @@ export async function prepareAcpMessageOptions(
       session.options.adoptOwnWrite('model', variant.selected, variant.base)
     }
   }
-  assertAcpConfirmedModel(session, options.model)
-  return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+  assertAcpConfirmedModel(session, options.model, options.contextWindow)
+  return {
+    applied: true,
+    ...(options.model ? { confirmedModel: options.model } : {}),
+    ...(options.contextWindow ? { contextWindow: options.contextWindow } : {})
+  }
 }
 
 function currentVariant(session: AcpStructuredSession, selected: string | undefined) {

@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import { acpModelContextWindows } from '../options/acp-context-window'
+import { GROK_CONTEXT_WINDOWS } from './grok-context-window'
 import {
   SessionModelStateSchema,
   type InitializeResponse,
@@ -115,7 +117,8 @@ function grokModelCatalogFromState(state: SessionModelState): AgentSessionModelO
     label: model.name,
     ...(model.description ? { description: model.description } : {}),
     isDefault: model.modelId === state.currentModelId,
-    ...grokModelEfforts(model)
+    ...grokModelEfforts(model),
+    ...acpModelContextWindows({ contextWindows: GROK_CONTEXT_WINDOWS }, model)
   }))
 }
 

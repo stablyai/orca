@@ -5,7 +5,8 @@ const agentChoiceSchema = z.object({
   agent: z.string().refine((id) => id === '__blank__' || isTuiAgent(id)),
   model: z.string().optional(),
   modelLabel: z.string().optional(),
-  effort: z.string().optional()
+  effort: z.string().optional(),
+  contextWindow: z.string().optional()
 })
 const botChoiceSchema = z.object({
   key: z.string(),

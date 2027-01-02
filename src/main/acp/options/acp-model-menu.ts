@@ -11,6 +11,12 @@ export {
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
+import {
+  acpContextWindowSelect,
+  acpListedContextWindows,
+  acpModelContextWindows,
+  acpRunningContextWindow
+} from './acp-context-window'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -27,7 +33,7 @@ type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 export function acpModelMenuModels(input: {
   dialect: Pick<
     AcpDialect,
-    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue'
+    'modelEfforts' | 'familyEfforts' | 'modelVariantFamilies' | 'wireEffortValue' | 'contextWindows'
   >
   modelOption: SelectOption | null
   effortOption: SelectOption | null
@@ -84,7 +90,8 @@ export function acpModelMenuModels(input: {
         : sessionMenu),
       ...(advertised?.declaredDefaultEffort !== undefined
         ? { declaredDefaultEffort: advertised.declaredDefaultEffort }
-        : {})
+        : {}),
+      ...acpModelContextWindows(dialect, info)
     }
   })
 }
@@ -193,24 +200,45 @@ export function buildAcpOptionsMenu(
     | 'invalidOptionValue'
     | 'fastConfigId'
     | 'wireEffortValue'
+    | 'contextWindows'
+    | 'contextWindowConfigId'
   >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null,
-  forkSupport: AgentSessionOptionsResult['forkSupport']
+  forkSupport: AgentSessionOptionsResult['forkSupport'],
+  { ownSize, sizesKnown }: { ownSize: boolean; sizesKnown: boolean }
 ): Pick<AgentSessionOptionsResult, 'models' | 'current' | 'forkSupport' | 'fastModeSupport'> {
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
-  const models = acpModelMenuModels({
+  const select = acpContextWindowSelect(dialect, configOptions)
+  const listed = acpModelMenuModels({
     dialect,
     modelOption,
     effortOption,
     state,
     currentModel: current.model
   })
+  // The select describes only the running model, so the others' sizes stay unknown here.
+  const models =
+    dialect.contextWindowConfigId && (sizesKnown || select)
+      ? listed.map((row) =>
+          row.id === current.model
+            ? {
+                ...row,
+                ...acpListedContextWindows(
+                  select && { ...select, defaultSize: ownSize ? select.defaultSize : undefined }
+                )
+              }
+            : row
+        )
+      : listed
+  const contextWindow =
+    select && ownSize ? undefined : acpRunningContextWindow(dialect, configOptions, state)
   const confirmed = [
     ...(current.model ? ['model'] : []),
-    ...(current.effort !== undefined ? ['effort'] : [])
+    ...(current.effort !== undefined ? ['effort'] : []),
+    ...(contextWindow ? ['contextWindow'] : [])
   ]
   return withFastModeOption(
     {
@@ -219,6 +247,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
         confirmed
       }
     },

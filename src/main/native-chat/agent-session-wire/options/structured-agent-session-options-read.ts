@@ -28,6 +28,7 @@ import {
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
+import { knownContextWindows } from '#shared/agent-session/options/model-catalog/agent-session-model-context-windows'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 
@@ -122,6 +123,16 @@ export async function readStructuredAgentSessionOptions(
       ...(!options.fastModeSupport && listed?.fastModeSupport
         ? { fastModeSupport: listed.fastModeSupport }
         : {})
+    }
+  }
+  if (live && restingOptions.inventory.origin !== 'unknown') {
+    const listed = new Map(restingOptions.inventory.models.map((row) => [row.id, row]))
+    options = {
+      ...options,
+      models: options.models.map((row) => ({
+        ...row,
+        ...knownContextWindows(row, listed.get(row.id))
+      }))
     }
   }
   const resting = live ? restingOptions : null

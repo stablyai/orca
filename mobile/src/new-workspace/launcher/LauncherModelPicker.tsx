@@ -28,7 +28,7 @@ import type { LauncherPickerBack } from './launcher-navigation'
 import type { LauncherBot } from './use-launcher-bots'
 import type { LauncherModels } from './use-launcher-models'
 
-type Page = 'home' | 'agent' | 'model' | 'effort'
+type Page = 'home' | 'agent' | 'model' | 'effort' | 'contextWindow'
 
 /** Who does it: the chat's options sheet with bots among the agents, and one search over all of them. */
 export function LauncherModelPicker(props: {
@@ -99,7 +99,8 @@ export function LauncherModelPicker(props: {
   const selectedAgent = agentById.get(selectedAgentId)
   const model = models.options.find(({ id }) => id === 'model')
   const effort = models.options.find(({ id }) => id === 'effort')
-  const open = page === 'model' ? model : page === 'effort' ? effort : undefined
+  const contextWindow = models.options.find(({ id }) => id === 'contextWindow')
+  const open = models.options.find(({ id }) => id === page)
   const moreModels = useMoreModelsShown(model)
   const searchesModels = page === 'model' && modelListNeedsSearch(model)
   const defaultLabel = t('chat.sessionOptionRows.defaultMarker', 'Default')
@@ -107,7 +108,11 @@ export function LauncherModelPicker(props: {
     homeAfter(() => {
       if (option !== model) {
         props.onConfirmAgent()
-        models.pickEffort(value)
+        if (option === contextWindow) {
+          models.pickContextWindow(value)
+        } else {
+          models.pickEffort(value)
+        }
       } else if (selectedAgent) {
         props.onPickAgent(selectedAgent, value)
       }
@@ -129,7 +134,8 @@ export function LauncherModelPicker(props: {
     home: t('chat.sessionOptionPickers.title', 'Chat options'),
     agent: t('chat.sessionOptionPickers.agent', 'Agent'),
     model: t('chat.sessionOptionCopy.model', 'Model'),
-    effort: t('chat.sessionOptionCopy.effort', 'Effort')
+    effort: t('chat.sessionOptionCopy.effort', 'Effort'),
+    contextWindow: t('chat.sessionOptionCopy.contextWindow', 'Context window')
   }
   const searchLabel =
     bots.length > 0
@@ -172,6 +178,7 @@ export function LauncherModelPicker(props: {
             >
               {model ? summaryRow(model, 'model') : null}
               {effort ? summaryRow(effort, 'effort') : null}
+              {contextWindow ? summaryRow(contextWindow, 'contextWindow') : null}
             </LauncherPickerHome>
           ) : page === 'agent' ? (
             <ListGroup separatorInset={LIST_LEADING_INSET}>

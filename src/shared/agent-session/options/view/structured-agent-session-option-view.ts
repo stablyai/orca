@@ -273,6 +273,7 @@ export function structuredAgentSessionSendSelection(
 const MESSAGE_SELECTION_OPTION_IDS = [
   'model',
   'effort',
+  'contextWindow',
   'ultracode',
   'fastMode',
   'serviceTier',
@@ -299,6 +300,7 @@ export function structuredAgentSessionMessageSelection(
       continue
     }
     const raw =
+      id === 'contextWindow' ||
       (id === 'effort' && view.acceptedInputSources !== undefined) ||
       (view.record.agent === 'pi' && (id === 'model' || id === 'effort'))
         ? view.record.values[id]?.value

@@ -30,9 +30,13 @@ export function queuedSendOptions(
     row.state === 'returned' &&
     (Boolean(session?.model) ||
       readAgentSessionFailureFact(row.returnedRejection)?.kind === 'modelUnavailable')
-  if (!followsSession) {
+  if (!followsSession && !(row.state === 'returned' && base?.contextWindow)) {
     return base
   }
-  const next = withChatModel(base, session)
+  // A refused size is corrected in the chat, even in one that never names its model.
+  const { contextWindow: _refused, ...own } = base ?? {}
+  const next = followsSession
+    ? withChatModel(base, session)
+    : { ...own, ...(session?.contextWindow ? { contextWindow: session.contextWindow } : {}) }
   return Object.keys(next).length > 0 ? next : undefined
 }

@@ -159,6 +159,10 @@ function builtInOptionRefusal(
   if (agent === 'claude' && key === 'ultracode' && (value === 'true' || value === 'false')) {
     return undefined
   }
+  // Only a live listing names sizes, and a send skips one its model lacks.
+  if (key === 'contextWindow') {
+    return undefined
+  }
   const opt = offered.find((entry) => entry.id === key)
   if (!opt) {
     return `Model "${label}" on ${agent} does not support option "${key}".`

@@ -9,6 +9,7 @@ import {
 export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   model: 'Model',
   effort: 'Effort',
+  contextWindow: 'Context window',
   fastMode: 'Fast mode',
   speed: 'Speed',
   thinking: 'Thinking',
@@ -102,6 +103,8 @@ export function nativeChatSessionOptionLabel(
       return say('model')
     case 'effort':
       return say('effort')
+    case 'contextWindow':
+      return say('contextWindow')
     case 'fastMode':
       return say('fastMode')
     case 'serviceTier':
@@ -212,7 +215,12 @@ export function nativeChatOptionValuesLabel(
 ): string {
   const labels: string[] = []
   for (const descriptor of descriptors) {
-    if (descriptor.valueSource === 'unknown' || isDefaultServiceTier(descriptor)) {
+    if (
+      descriptor.valueSource === 'unknown' ||
+      isDefaultServiceTier(descriptor) ||
+      // Only a picked size is worth naming.
+      (descriptor.id === 'contextWindow' && descriptor.valueSource === 'default')
+    ) {
       continue
     }
     const choice = selectedNativeChatChoice(descriptor)

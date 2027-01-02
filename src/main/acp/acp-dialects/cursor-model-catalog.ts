@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { SessionConfigOptionSchema } from '../generated/acp-protocol.generated'
+import { acpContextWindowSelect, acpListedContextWindows } from '../options/acp-context-window'
 import { acpEffortOption, acpSelectChoices } from '../options/acp-select-choices'
+
+export const CURSOR_CONTEXT_WINDOW_CONFIG_ID = 'context'
 
 const listReplySchema = lazyZodSchema(() =>
   z.object({
@@ -18,7 +21,7 @@ const listReplySchema = lazyZodSchema(() =>
   })
 )
 
-/** Lists every model with its own effort levels and Fast support, before any session exists. */
+/** Lists every model with its own effort levels, Fast support and sizes, before any session exists. */
 export async function readCursorModelCatalog(connection: {
   requestSessionFreeExtension(method: string, params: unknown): Promise<unknown>
 }): Promise<AgentSessionModelOption[]> {
@@ -44,7 +47,10 @@ export async function readCursorModelCatalog(connection: {
         : [],
       ...(effort ? { defaultEffort: effort.currentValue } : {}),
       supportsFastMode: fast !== undefined,
-      ...(fast?.type === 'select' ? { defaultFastMode: fast.currentValue === 'true' } : {})
+      ...(fast?.type === 'select' ? { defaultFastMode: fast.currentValue === 'true' } : {}),
+      ...acpListedContextWindows(
+        acpContextWindowSelect({ contextWindowConfigId: CURSOR_CONTEXT_WINDOW_CONFIG_ID }, options)
+      )
     }
   })
 }

@@ -6,7 +6,7 @@ import type { StructuredSessionSelectionController } from '#shared/agent-session
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 // Matches structuredAgentSessionOptionStamp order; effective defaults may be omitted from status.
-const STAMP_DEFAULTS = ['', '', '', '', '', 'false', 'false', 'default', 'default']
+const STAMP_DEFAULTS = ['', '', '', '', '', 'false', 'false', 'default', 'default', '']
 const sameStamp = (host: string, answered: string, last: string): boolean => {
   if (host === answered) {
     return true
@@ -14,10 +14,12 @@ const sameStamp = (host: string, answered: string, last: string): boolean => {
   const [h, a, l] = [host.split('|'), answered.split('|'), last.split('|')]
   const n = (v: string, i: number) => (v === STAMP_DEFAULTS[i] ? '' : v)
   return (
-    h.length === 9 &&
-    a.length === 9 &&
+    h.length === STAMP_DEFAULTS.length &&
+    a.length === STAMP_DEFAULTS.length &&
     h.every(
-      (v, i) => n(v, i) === n(a[i]!, i) || (i === 2 && !v) || (i === 4 && !a[i] && v === l[i])
+      // Steering and a context window may be reported without being saved.
+      (v, i) =>
+        n(v, i) === n(a[i]!, i) || ((i === 2 || i === 9) && !v) || (i === 4 && !a[i] && v === l[i])
     )
   )
 }

@@ -4374,6 +4374,7 @@
       "permissions": "Permissions",
       "notSet": "Not set",
       "model": "Model",
+      "contextWindow": "Context window",
       "effort": "Effort",
       "fastMode": "Fast mode",
       "speed": "Speed",

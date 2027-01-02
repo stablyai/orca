@@ -86,6 +86,12 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
         .map(parseChoice)
         .filter((tier): tier is AgentSessionOptionChoice => tier !== null)
     : undefined
+  const contextWindows = Array.isArray(row.contextWindows)
+    ? row.contextWindows
+        .map(parseChoice)
+        .filter((size): size is AgentSessionOptionChoice => size !== null)
+    : undefined
+  const defaultContextWindow = text(row.defaultContextWindow)
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
@@ -104,6 +110,8 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsFastMode: row.supportsFastMode }
       : {}),
     ...(typeof row.defaultFastMode === 'boolean' ? { defaultFastMode: row.defaultFastMode } : {}),
+    ...(contextWindows ? { contextWindows } : {}),
+    ...(defaultContextWindow ? { defaultContextWindow } : {}),
     ...(typeof row.supportsAutoMode === 'boolean'
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),

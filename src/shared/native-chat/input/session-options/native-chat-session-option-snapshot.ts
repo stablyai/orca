@@ -89,8 +89,11 @@ function optionDescriptor(args: {
   const action = actionForApply(option.apply, tracked, mode, liveTransport)
   const settable = settableState({ mode, liveTransport, apply: option.apply, composedModelApply })
   // Draft options emit flags only with a chosen model; CLI-default values are nameable only when its listing proves them.
+  // A listed context size is what its model runs until a pick, whichever model is chosen.
   const cliStatesDefault =
-    modelIsCliDefault && option.kind.type === 'select' && option.kind.defaultIsCliDefault === true
+    (modelIsCliDefault || option.id === 'contextWindow') &&
+    option.kind.type === 'select' &&
+    option.kind.defaultIsCliDefault === true
   const showDefault = !tracked && (cliStatesDefault || (mode === 'draft' && !modelIsCliDefault))
   const valueSource = tracked?.source ?? (showDefault ? 'default' : 'unknown')
   if (option.kind.type === 'select') {

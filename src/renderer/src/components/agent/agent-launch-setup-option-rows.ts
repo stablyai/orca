@@ -135,8 +135,14 @@ export function agentLaunchSetupOptionRows(
         entry.textGeneration?.effortInArguments &&
         (!draft.textChanges?.includes('effort') || entry.textGeneration.effortArgumentsUnrecognized)
       const liveModel = models.find((model) => model.id === currentModel)
+      const picked = argumentsView.choices.options?.[option.id]
       const current =
-        argumentsView.choices.options?.[option.id] ??
+        // A size picked on another model shows only where this one lists it.
+        (option.id === 'contextWindow' &&
+        option.kind.type === 'select' &&
+        !option.kind.choices.some((choice) => choice.value === picked)
+          ? undefined
+          : picked) ??
         // Settings saved before Ultracode was a choice of its own hold it as the level.
         (option.id === 'ultracode' && argumentsView.choices.options?.effort === ULTRACODE_EFFORT
           ? 'true'

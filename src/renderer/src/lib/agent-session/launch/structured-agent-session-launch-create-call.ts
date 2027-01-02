@@ -3,6 +3,7 @@ import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permi
 import {
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CONTEXT_WINDOW_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -181,6 +182,12 @@ export async function launchStructuredAgentSession(
           )
         : undefined
     const takesExplicitOptions = optionsSupport === 'supported'
+    const refusesContextWindow =
+      explicitLaunchOptions?.contextWindow !== undefined &&
+      (await structuredAgentSessionHostCapabilityState(
+        target,
+        AGENT_SESSION_CONTEXT_WINDOW_RUNTIME_CAPABILITY
+      )) === 'unsupported'
     // A failed read must not drop the requested access and still send the prompt.
     if (
       target.kind !== 'local' &&
@@ -203,7 +210,7 @@ export async function launchStructuredAgentSession(
     }
     if (!intent.createPrepared) {
       intent.createMessageSupport = supported
-      intent.prepareCreate?.(takesExplicitOptions)
+      intent.prepareCreate?.(takesExplicitOptions, refusesContextWindow)
       intent.createPrepared = true
     }
   }
