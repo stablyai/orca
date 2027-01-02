@@ -184,6 +184,7 @@ export function buildAgentStatusLiveEntry(
     stateHistory: history,
     toolName: payload.toolName,
     toolInput: payload.toolInput,
+    ...(payload.runningToolCategory ? { runningToolCategory: payload.runningToolCategory } : {}),
     interactivePrompt: payload.interactivePrompt,
     lastAssistantMessage: payload.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,

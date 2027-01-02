@@ -2,6 +2,7 @@ import type { StructuredAgentSessionBotRequest } from './requests/structured-age
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionNamingError } from './conversation-naming/agent-session-naming-error'
 import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
+import type { NativeChatToolCategory } from '../native-chat/tools/native-chat-tool-icon'
 import type { AgentSessionFrameFields } from './view/live-read/agent-session-frame-fields'
 import type { AgentSessionUsageLimitContinue } from './lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionCurrentWorkFields } from './requests/agent-session-current-work-wire'
@@ -272,6 +273,8 @@ export type AgentSessionStatusSummary = {
    *  is 'working'. */
   toolName?: string
   toolInput?: string
+  /** Only for the main agent's running call. Older hosts and retained previews omit it. */
+  runningToolCategory?: NativeChatToolCategory
   /** Preview of the newest assistant prose, so a settled row says what the agent said. */
   lastAssistantMessage?: string
   /** A bot's chat only: who sent its newest request, skipping Orca's own messages; null if none did. Older hosts omit it. */

@@ -34,6 +34,7 @@ const PLAIN_FIELDS = [
   'interactionMode',
   'toolName',
   'toolInput',
+  'runningToolCategory',
   'lastAssistantMessage',
   'launchDirectory',
   'hostProgram',

@@ -2,12 +2,14 @@ import type { projectStructuredAgentSessionStatusState } from '#shared/agent-ses
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import type { ConnectorTurnCommand } from '#shared/connectors/connector-turn-activity-line'
+import type { NativeChatToolCategory } from '#shared/native-chat/tools/native-chat-tool-icon'
 
 export type JournalStatusState = ReturnType<typeof projectStructuredAgentSessionStatusState> & {
   /** Why the settled latest request failed, typed; absent unless its verdict is a failure. */
   turnFailure?: AgentSessionFailureFact
   /** The command `summary.toolName` runs; host-only, so rows and clients keep the preview alone. */
   toolCommand?: ConnectorTurnCommand
+  runningToolCategory?: NativeChatToolCategory
   planWrite?: JournalWriterCommit['planWrite']
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true

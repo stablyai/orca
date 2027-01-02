@@ -1,4 +1,6 @@
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { NATIVE_CHAT_TOOL_ICON_NAMES } from '#shared/native-chat/tools/native-chat-tool-icon'
+import { NativeChatToolRunIcon } from '@/components/native-chat/tools/lines/NativeChatToolIcon'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
 import {
@@ -179,6 +181,22 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const hideIcon = hideIdentityIcon || agent.rowSource === 'subagent'
   const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
   const dotState = dotStateOverride ?? getAgentDotState(agent)
+  const { runningToolCategory, toolName } = agent.entry
+  const workingTool =
+    runningToolCategory &&
+    toolName &&
+    Object.hasOwn(NATIVE_CHAT_TOOL_ICON_NAMES, runningToolCategory)
+      ? {
+          name: toolName,
+          icon: (
+            <NativeChatToolRunIcon
+              key={runningToolCategory}
+              iconName={NATIVE_CHAT_TOOL_ICON_NAMES[runningToolCategory]}
+              className="size-2.5 text-agent-working-text motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-150 reduce-effects:animate-none [&_svg]:size-full"
+            />
+          )
+        }
+      : undefined
   const { name: conversationName, forked } = useAgentRowConversationNaming(agent)
   const primary = getCompactAgentPrimary(agent, conversationName)
   const forkNamed = forked && conversationName !== null
@@ -335,6 +353,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             title={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             progress={presentation.progress}
+            workingTool={workingTool}
             unread={isUnvisited}
           />
           {!hideIcon && (

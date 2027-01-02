@@ -3,6 +3,7 @@ import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-s
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
+import type { NativeChatToolCategory } from '../../native-chat/tools/native-chat-tool-icon'
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 import type { AgentMainAgentStatus, AgentTurnFailure } from '../lifecycle/main-agent-status'
 import { MAX_PROVIDER_DIAGNOSTIC_CHARS } from '../../agent-session/failures/agent-session-failure'
@@ -141,8 +142,10 @@ export type AgentStatusEntry = {
   stateHistory: AgentStateHistoryEntry[]
   /** Observed session origin for row ordering; recent history can evict its first state. */
   firstStateStartedAt?: number
-  /** Name of the tool the agent is currently using (e.g. "Edit", "Bash"). */
+  /** Tool preview, which can outlive the call. */
   toolName?: string
+  /** Live Native Chat evidence only. */
+  runningToolCategory?: NativeChatToolCategory
   /** Short preview of the tool input (e.g. file path, command). */
   toolInput?: string
   /** Keep full AskUserQuestion JSON for cards, not toolInput previews; clear when the agent moves on. */

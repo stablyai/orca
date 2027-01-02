@@ -185,6 +185,12 @@ export function projectStructuredSessionSummaryFields(
     ...(summary.model ? { model: summary.model } : {}),
     ...(summary.toolName ? { toolName: summary.toolName } : {}),
     ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
+    ...(observation === 'live' &&
+    summary.hostExecutionOwned &&
+    mainAgent.state === 'working' &&
+    summary.runningToolCategory
+      ? { runningToolCategory: summary.runningToolCategory }
+      : {}),
     ...(summary.lastAssistantMessage ? { lastAssistantMessage: summary.lastAssistantMessage } : {}),
     ...(agentStatus.state === 'done' && summary.attentionTurnAt !== undefined
       ? { attentionTurnAt: summary.attentionTurnAt }
@@ -237,6 +243,7 @@ export function projectStatus(
     current.model === desired.model &&
     current.toolName === summary.toolName &&
     current.toolInput === summary.toolInput &&
+    current.runningToolCategory === desired.runningToolCategory &&
     current.lastAssistantMessage === summary.lastAssistantMessage &&
     current.attentionTurnAt === desired.attentionTurnAt &&
     agentSubagentsEqual(current.subagents, subagents) &&
