@@ -355,11 +355,10 @@ it('holds nothing for a lock that it did not get, and waits for the old computer
     chat: async () => ({ reason: 'invalid' as const })
   }
   const back = { ...params, from: 'macbook', to: null }
-  const said: BotMoveProgress[] = []
-  const moved = await startBotMove(ctx, back, (each) => said.push(each), local)
-  expect(moved).toEqual({ result: 'moved', leftOut: [] })
+  expect(await startBotMove(ctx, back, () => {}, local)).toEqual({ result: 'moved', leftOut: [] })
   expect([locks.length, new Set(held), mocks.holds.size]).toEqual([2, new Set([0]), 0])
-  expect(said.slice(0, -1)).not.toContainEqual(expect.objectContaining({ phase: 'unknown' }))
+  // Only the second try had something to call off.
+  expect(asked.filter((each) => each === 'call-off')).toHaveLength(1)
 })
 
 // Else a bot and all it knows goes to a computer that nobody was asked about.
