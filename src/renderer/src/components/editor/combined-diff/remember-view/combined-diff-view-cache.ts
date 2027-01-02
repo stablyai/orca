@@ -1,7 +1,11 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { EditorPathMutationTarget } from '@/lib/editor/autosave/editor-autosave'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
+import {
+  hasUnsavedEdit,
+  withTextSavedElsewhere
+} from '../load-sections/combined-diff-section-load-state'
 import {
   inheritClosedDiffView,
   type CombinedDiffViewSuccession,
@@ -258,16 +262,17 @@ function trimInactiveDiffBodies(): void {
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
   isStale: (section: DiffSection) => boolean,
-  keepStaged = false
+  savedContent?: string
 ): CachedCombinedDiffViewState {
   let changed = false
-  const sections = view.sections.map<DiffSection>((section) => {
+  const sections = view.sections.map((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
-    changed = true
-    if (keepStaged && section.area === 'staged' && section.diffResult) {
-      return { ...section, unreadSinceReopen: true }
+    const saved = savedContent === undefined ? null : withTextSavedElsewhere(section, savedContent)
+    changed ||= saved !== section
+    if (saved) {
+      return saved
     }
     return {
       ...section,
@@ -286,32 +291,35 @@ function invalidateCleanSections(
   return {
     ...view,
     sections,
-    loadedIndices: view.loadedIndices.filter((index) => sections[index] === view.sections[index])
+    loadedIndices: view.loadedIndices.filter((index) => !sections[index]?.loading)
   }
 }
 
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
   isStale: (section: DiffSection) => boolean,
-  keepStaged?: boolean
+  savedContent?: string
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale, keepStaged)
+    const view = invalidateCleanSections(memory.view, isStale, savedContent)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
   }
 }
 
-/** A write to the file leaves its staged diff as it was, so a review committed since is kept. */
-export function forgetCombinedDiffViewsShowingPath(worktreeId: string, relativePath: string): void {
+export function forgetCombinedDiffViewsShowingPath({
+  relativePath,
+  savedContent,
+  worktreeId
+}: EditorPathMutationTarget): void {
   invalidateCachedViews(
-    (memory) => memory.worktreeId === worktreeId,
+    (memory) => savedContent === undefined || memory.worktreeId === worktreeId,
     (section) => section.path === relativePath,
-    true
+    savedContent
   )
 }
 

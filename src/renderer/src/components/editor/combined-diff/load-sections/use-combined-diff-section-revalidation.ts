@@ -16,6 +16,7 @@ import {
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
+import { withTextSavedElsewhere } from './combined-diff-section-load-state'
 
 function loadedOrLoadingIndices(
   loadedIndicesRef: CombinedDiffSectionLoadRegistry['loadedIndicesRef'],
@@ -158,11 +159,31 @@ export function useCombinedDiffSectionRevalidation({
         })
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
-          // New file text outranks an old review, but cannot change a staged diff: once committed, that one stays.
-          const unreadSinceReopen = area === 'staged' ? true : undefined
-          if (sectionsRef.current[index]?.unreadSinceReopen !== unreadSinceReopen) {
+          const section = sectionsRef.current[index]
+          const { savedContent } = detail
+          if (section && savedContent !== undefined) {
+            const saved = withTextSavedElsewhere(section, savedContent)
+            // A read under way may predate the save.
+            if (saved && (area === 'staged' || !loadingIndicesRef.current.has(index))) {
+              if (saved !== section) {
+                setSections((prev) =>
+                  prev.map((item, i) =>
+                    i === index
+                      ? ((item === section ? saved : withTextSavedElsewhere(item, savedContent)) ??
+                        item)
+                      : item
+                  )
+                )
+              }
+              continue
+            }
+          }
+          // The file itself changed, so its new text outranks the review taken over from a closed tab.
+          if (section?.unreadSinceReopen) {
             setSections((prev) =>
-              prev.map((section, i) => (i === index ? { ...section, unreadSinceReopen } : section))
+              prev.map((section, i) =>
+                i === index ? { ...section, unreadSinceReopen: undefined } : section
+              )
             )
           }
           requestSectionReload(index)
@@ -175,6 +196,7 @@ export function useCombinedDiffSectionRevalidation({
   }, [
     file.runtimeEnvironmentId,
     file.worktreeId,
+    loadingIndicesRef,
     requestSectionReload,
     sectionIndexByKeyRef,
     sectionsRef,

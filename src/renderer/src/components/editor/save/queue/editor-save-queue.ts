@@ -400,7 +400,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
       contentToSave,
       discarded()
     )
-    reloadOtherViewsAfterSave(liveFile, settledViewIds)
+    reloadOtherViewsAfterSave(liveFile, settledViewIds, contentToSave)
     if (settledViewIds.length === 0) {
       return 'written'
     }

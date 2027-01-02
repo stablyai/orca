@@ -1,7 +1,14 @@
-import type {
-  DiffLineCounts,
-  LargeDiffRenderLimit
+import type { GitDiffTextResult } from '#shared/git/diff/git-diff-compare-types'
+import {
+  getLargeDiffRenderLimit,
+  type DiffLineCounts,
+  type LargeDiffRenderLimit
 } from '#shared/source-control/diff/large-diff-render-limit'
+import {
+  getStoredTextDiffContent,
+  getStoredTextDiffResult,
+  isPrunedTextDiffResult
+} from '../../diff/large-files/large-diff-section-content'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
@@ -20,6 +27,53 @@ export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
 /** A loaded diff or typed text, which goes away with its row. A failed read only holds an empty diff. */
 export function holdsDiffReview(section: DiffSection | undefined): boolean {
   return Boolean(section?.diffResult && !section.error) || hasUnsavedEdit(section)
+}
+
+export function withWrittenDiffText(section: DiffSection, written: GitDiffTextResult): DiffSection {
+  const largeDiffRenderLimit = getLargeDiffRenderLimit(written)
+  return {
+    ...section,
+    ...getStoredTextDiffContent(written, largeDiffRenderLimit),
+    diffResult: getStoredTextDiffResult(written, largeDiffRenderLimit),
+    largeDiffRenderLimit
+  }
+}
+
+/** The section after its file was saved in another view, or null when it has to be read again.
+ *  A read would empty the review of a file committed since. */
+export function withTextSavedElsewhere(
+  section: DiffSection,
+  modifiedContent: string
+): DiffSection | null {
+  if (section.area !== 'unstaged' && section.area !== 'untracked') {
+    return section
+  }
+  const { diffResult } = section
+  if (
+    hasUnsavedEdit(section) ||
+    section.error ||
+    diffResult?.kind !== 'text' ||
+    // A link's diff text is its target path, not the saved file.
+    diffResult.modifiedIsSymlink ||
+    isPrunedTextDiffResult(diffResult)
+  ) {
+    return null
+  }
+  if (
+    diffResult.modifiedContent === modifiedContent &&
+    diffResult.modifiedUtf8DiskSignature === undefined
+  ) {
+    return section
+  }
+  return {
+    ...withWrittenDiffText(section, {
+      ...diffResult,
+      modifiedContent,
+      modifiedUtf8DiskSignature: undefined
+    }),
+    bom: undefined,
+    contentGeneration: (section.contentGeneration ?? 0) + 1
+  }
 }
 
 type ReloadedDiffSectionContent = Pick<

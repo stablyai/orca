@@ -79,7 +79,7 @@ function publishStatus(entries: GitStatusEntry[]): void {
     .setGitStatus(reviewFile.worktreeId, { entries, conflictOperation: 'unknown' }, 'local')
 }
 
-async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
+async function openReview(file = reviewFile, renderedIndices = [0, 1], otherText = 'on disk\n') {
   const succession: CombinedDiffViewSuccession = {
     contentKey: 'uncommitted',
     scopeId: file.id,
@@ -174,7 +174,7 @@ async function openReview(file = reviewFile, renderedIndices = [0, 1]) {
   await waitFor(() =>
     expect(view.result.current.sections.slice(0, 2)).toMatchObject([
       { path: edited.path, loading: false },
-      { path: other.path, modifiedContent: 'on disk\n' }
+      { path: other.path, modifiedContent: otherText }
     ])
   )
   return view
@@ -498,45 +498,59 @@ it('keeps the review of a collapsed file whose status changed before it was comm
   })
 })
 
-// Data loss: a save writes only the working file, and a committed file has no staged diff left to read.
-it.each(['shown', 'hidden'])('keeps a committed staged review %s during a save', async (view) => {
-  const stagedFiles: GitStatusEntry[] = [
-    { ...edited, area: 'staged' },
-    { ...other, area: 'staged' }
-  ]
-  const stagedFile = {
-    ...changesFile,
-    combinedAreaFilter: 'staged',
-    uncommittedEntriesSnapshot: stagedFiles
-  }
-  publishStatus(stagedFiles)
-  let review = await openReview(stagedFile)
-  const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'on disk\n' }))
-  vi.stubGlobal('api', { git: { diff: gitDiff } })
-  await act(async () => publishStatus([{ ...other, area: 'staged' }]))
-  if (view === 'hidden') {
-    review.unmount()
-  } else {
+// Data loss: a committed file has no diff left to read, so reading it again after a save would empty its review.
+it.each([
+  { area: 'unstaged', view: 'collapsed', shownText: 'saved\n' },
+  { area: 'unstaged', view: 'hidden', shownText: 'saved\n' },
+  { area: 'staged', view: 'collapsed', shownText: 'on disk\n' },
+  { area: 'staged', view: 'hidden', shownText: 'on disk\n' }
+] as const)(
+  'keeps the review of $area files saved in their tab while $view, then committed',
+  async ({ area, view, shownText }) => {
+    const files: GitStatusEntry[] = [
+      { ...edited, area },
+      { ...other, area }
+    ]
+    const file = { ...changesFile, combinedAreaFilter: area, uncommittedEntriesSnapshot: files }
+    publishStatus(files)
+    let review = await openReview(file)
+    const gitDiff = vi.fn(async () => ({ ...savedDiff, originalContent: 'saved\n' }))
+    vi.stubGlobal('api', { git: { diff: gitDiff } })
+    const setCollapsed = (collapsed: boolean): void =>
+      act(() =>
+        review.result.current.setSections((sections) =>
+          sections.map((section) => ({ ...section, collapsed }))
+        )
+      )
+    if (view === 'hidden') {
+      review.unmount()
+    } else {
+      setCollapsed(true)
+    }
+    for (const { path } of files) {
+      const tab = makeOpenFile({
+        id: path,
+        filePath: `/repo/${path}`,
+        relativePath: path,
+        worktreeId: reviewFile.worktreeId
+      })
+      act(() => reloadOtherViewsAfterSave(tab, [tab.id], 'saved\n'))
+    }
+    await act(async () => publishStatus([{ ...other, area }]))
+    if (view === 'hidden') {
+      review = await openReview(file, [0, 1], shownText)
+    } else {
+      setCollapsed(false)
+    }
     vi.useFakeTimers()
-  }
-  for (const { path } of stagedFiles) {
-    const tab = makeOpenFile({
-      id: path,
-      filePath: `/repo/${path}`,
-      relativePath: path,
-      worktreeId: reviewFile.worktreeId
-    })
-    act(() => reloadOtherViewsAfterSave(tab, [tab.id]))
-  }
-  if (view === 'hidden') {
-    review = await openReview(stagedFile)
-    vi.useFakeTimers()
-  }
-  await act(() => vi.advanceTimersByTimeAsync(1000))
+    act(() => files.forEach((_, index) => review.result.current.loadSection(index)))
+    await act(() => vi.advanceTimersByTimeAsync(1000))
 
-  expect(review.result.current.sections).toMatchObject([
-    { path: edited.path, originalContent: 'base\n' },
-    { path: other.path, originalContent: 'on disk\n' }
-  ])
-  expect(gitDiff).toHaveBeenCalledTimes(1)
-})
+    const kept = { originalContent: 'base\n', modifiedContent: shownText }
+    expect(review.result.current.sections).toMatchObject([
+      { path: edited.path, ...kept },
+      { path: other.path, ...kept }
+    ])
+    expect(gitDiff).not.toHaveBeenCalled()
+  }
+)

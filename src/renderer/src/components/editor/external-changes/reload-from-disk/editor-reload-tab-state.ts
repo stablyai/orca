@@ -119,7 +119,8 @@ function viewsOfFile(file: OpenFile): (openFiles: OpenFile[]) => OpenFile[] {
 /** Reload every same-owner view of this path exactly as a watcher event would. */
 export function reloadEditorFileThroughWatcherPath(
   file: OpenFile,
-  matches = viewsOfFile(file)
+  matches = viewsOfFile(file),
+  savedContent?: string
 ): void {
   const state = useAppStore.getState()
   const worktreePath =
@@ -129,13 +130,18 @@ export function reloadEditorFileThroughWatcherPath(
     worktreePath,
     relativePath: file.relativePath,
     runtimeEnvironmentId: file.runtimeEnvironmentId?.trim() || null,
+    savedContent,
     indexedOpenFiles: { matches }
   })
 }
 
 /** A file's own tab and its diff hold separate copies, and the watcher skips our own writes: after a
  *  save in one, the other has to read the file again. */
-export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly string[]): void {
+export function reloadOtherViewsAfterSave(
+  file: OpenFile,
+  savedViewIds: readonly string[],
+  savedContent: string
+): void {
   const views = viewsOfFile(file)
   const others = (openFiles: OpenFile[]): OpenFile[] =>
     views(openFiles).filter(
@@ -143,7 +149,7 @@ export function reloadOtherViewsAfterSave(file: OpenFile, savedViewIds: readonly
       (tab) => !savedViewIds.includes(tab.id) && !isEditorModelDirty(useAppStore.getState(), tab)
     )
   // Also without another tab of this file: View all shows its text and is no tab of it.
-  reloadEditorFileThroughWatcherPath(file, others)
+  reloadEditorFileThroughWatcherPath(file, others, savedContent)
 }
 
 export async function readDisk(

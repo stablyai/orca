@@ -40,6 +40,8 @@ export type EditorPathMutationTarget = {
   allowLocalWindowsWslAliases?: true
   /** Set for a single-file watch: only tabs on this path match, never diffs keyed by `relativePath`. */
   documentPath?: string
+  /** What the file holds after a save in Orca; unset when only a read can tell. */
+  savedContent?: string
   indexedOpenFiles?: {
     matches: (openFiles: OpenFile[]) => OpenFile[]
   }
