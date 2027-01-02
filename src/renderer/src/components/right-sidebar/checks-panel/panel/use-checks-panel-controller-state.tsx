@@ -1,10 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { useStateByKey } from '@/hooks/use-state-by-key'
-import {
-  getRepoExecutionHostId,
-  parseRoutableExecutionHostId,
-  toRuntimeExecutionHostId
-} from '#shared/execution-host/execution-host'
 import { useWorktreeGitOwnerTarget } from '../../source-control/sync/worktree-git-owner-target'
 import { useWorktreeGitCopyHostId } from '@/lib/workspace/ownership/worktree-git-copy'
 import { useAppStore } from '@/store/index'
@@ -16,6 +11,7 @@ import type { AppState } from '@/store/types'
 import type { ChecksPanelHostTarget } from '@/lib/source-control/review/pull-request-tab'
 import { selectReviewRepositoryForWorkspace } from '@/store/slices/hosted-review/workspace-review-repository'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { readDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
@@ -44,33 +40,25 @@ import { appStoreActions } from '@/store/actions'
 const EMPTY_CHECKS: PRCheckDetail[] = []
 const EMPTY_COMMENTS: PRComment[] = []
 
-function resolveChecksPanelTargetHostId(
-  repo: Parameters<typeof getRepoExecutionHostId>[0] | null,
-  activeWorktree: ChecksPanelHostTarget['activeWorktree']
-) {
-  const runtimeOwner = activeWorktree?.runtimeOwnerEnvironmentId?.trim()
-  const rawHostId = repo
-    ? getRepoExecutionHostId(repo)
-    : runtimeOwner
-      ? toRuntimeExecutionHostId(runtimeOwner)
-      : activeWorktree?.hostId
-  return parseRoutableExecutionHostId(rawHostId)?.id ?? undefined
-}
-
-function resolveChecksPanelOperationHostId(
-  activeWorktree: ChecksPanelHostTarget['activeWorktree'],
-  ownerCopyHostId: ReturnType<typeof useWorktreeGitCopyHostId>
-) {
-  return parseRoutableExecutionHostId(activeWorktree?.hostId)?.id ?? ownerCopyHostId
-}
-
 export type { ChecksPanelHostTarget }
 
 export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const { isPanelVisible, activeWorktree, activeWorktreeId } = target
-  const repo = useAppStore((s) => selectReviewRepositoryForWorkspace(s, activeWorktree))
+  // One copy for every Git call: the sidebar may have a same-id twin on another host selected.
+  const ownerCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId, activeWorktree)
+  const repo = useAppStore(
+    (s) =>
+      // A local row may name no host, which alone matches any host's repository.
+      (activeWorktree && !activeWorktree.hostId && ownerCopyHostId
+        ? selectReviewRepositoryForWorkspace(s, { ...activeWorktree, hostId: ownerCopyHostId })
+        : null) ?? selectReviewRepositoryForWorkspace(s, activeWorktree)
+  )
   const activeConnectionId = activeWorktreeId
-    ? (getConnectionId(activeWorktreeId) ?? repo?.connectionId ?? null)
+    ? ((ownerCopyHostId
+        ? getConnectionIdForWorktreeCopy(useAppStore.getState(), activeWorktreeId, ownerCopyHostId)
+        : getConnectionId(activeWorktreeId)) ??
+      repo?.connectionId ??
+      null)
     : null
   const settings = useAppStoreKey('settings')
   const statusWorktreeId = activeWorktreeId || null
@@ -219,7 +207,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
         )
       : undefined
   const runtimeEnvironmentId = useAppStore((s) =>
-    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
+    runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId, ownerCopyHostId)
   )
   const ownerSettings = useMemo<AppState['settings']>(
     () =>
@@ -230,17 +218,12 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
           : { ...settings, activeRuntimeEnvironmentId: null },
     [runtimeEnvironmentId, settings]
   )
-  // Route Git by the panel target's own host rather than focused server or sidebar selection.
-  const targetHostId = resolveChecksPanelTargetHostId(repo, activeWorktree)
-  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, targetHostId)
-  const selectedCopyHostId = useWorktreeGitCopyHostId(activeWorktreeId)
-  const ownerCopyHostId = targetHostId ? (ownerTarget ? targetHostId : null) : selectedCopyHostId
-  // Match sidebar selection and Source Control's literal host::id key for paired-server SSH rows.
-  const operationHostId = resolveChecksPanelOperationHostId(activeWorktree, ownerCopyHostId)
+  // Route Git by workspace ownership rather than focused server.
+  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, ownerCopyHostId ?? undefined)
   // Read-only view of Source Control's record for this copy; Source Control owns marker retirement.
   const operationStore = getWorktreeOperationStore(
     activeWorktreeId,
-    operationHostId,
+    ownerCopyHostId,
     activeWorktree?.instanceId
   )
   const orcaRebase = useStore(operationStore, (s) => s.orcaRebase)
@@ -274,7 +257,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
   // Not panelContextKey: a background link or push-target write would drop an action still in flight.
-  const worktreeActionKey = `${operationHostId ?? ''}::${activeWorktreeId ?? ''}`
+  const worktreeActionKey = `${ownerCopyHostId ?? ''}::${activeWorktreeId ?? ''}`
   const [emptyRefreshing, setEmptyRefreshing] = useStateByKey<boolean>(panelContextKey, false)
   const [isPublishingBranch, setIsPublishingBranch] = useStateByKey<boolean>(
     worktreeActionKey,
