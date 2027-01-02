@@ -42,9 +42,13 @@ export function pruneAutomationRuns(
       protectedIds.add(run.id)
     }
     // Keep up to MAX_START_ATTEMPTS unrecovered non-manual pre-start failures so heavy manual
-    // refusals cannot evict the evidence that keeps a failed one-time wait retained and exhausted.
+    // refusals (or a delivered manual recovery before wait removal) cannot evict the evidence
+    // that keeps a failed one-time wait retained and exhausted.
     let latestDeliveredAt = -Infinity
     for (const run of automationRuns) {
+      if (run.trigger === 'manual') {
+        continue
+      }
       if (
         run.status === 'completed' ||
         (run.status === 'dispatch_failed' && !runFailedBeforeDelivery(run))

@@ -8,6 +8,7 @@ import {
   getAutomationListedTargetFromHostId
 } from '../hosts/automation-host-client'
 import { ALL_AUTOMATION_HOSTS_FILTER } from '#shared/automations/ownership/automation-host-filter'
+import { findPendingNavigationAutomation } from '../listing/automation-list-view'
 import { useAutomationRunLinkTarget } from './automation-run-link-context'
 import { canRerunAutomationRun } from './automation-run-view-state'
 import { getAutomationRunDetailsWorkspaceName } from './automation-run-workspace-display'
@@ -148,8 +149,17 @@ export function useAutomationRunPageState({
     if (automationHostTargetKey !== pendingTargetKey) {
       return
     }
-    const pendingAutomation = automations.find(
-      (automation) => automation.id === pending.automationId
+    const pendingRow = visibleRows.find(
+      (row) =>
+        row.automation.id === pending.automationId &&
+        (!row.catalogRef ||
+          getAutomationHostTargetKey(getAutomationAuthorityTarget(row.catalogRef.authority)) ===
+            pendingTargetKey)
+    )
+    const pendingAutomation = findPendingNavigationAutomation(
+      pending.automationId,
+      automations,
+      pendingRow
     )
     if (selectedExternalKey !== null) {
       selectExternalKey(null)
@@ -168,13 +178,6 @@ export function useAutomationRunPageState({
       setPageView('run')
       return
     }
-    const pendingRow = visibleRows.find(
-      (row) =>
-        row.automation.id === pending.automationId &&
-        (!row.catalogRef ||
-          getAutomationHostTargetKey(getAutomationAuthorityTarget(row.catalogRef.authority)) ===
-            pendingTargetKey)
-    )
     if (!pendingRow) {
       if (hostCatalog.resolution.effective.kind !== 'all') {
         hostCatalog.selectHost(ALL_AUTOMATION_HOSTS_FILTER)

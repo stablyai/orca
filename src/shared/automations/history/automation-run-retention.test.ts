@@ -79,4 +79,37 @@ describe('pruneAutomationRuns', () => {
     expect(pruned).toHaveLength(100)
     expect(pruned[0]).toEqual(flaglessFailure)
   })
+
+  it('keeps exhausted non-manual start failures protected after a delivered manual recovery run', () => {
+    const failedStarts = makeRuns('dispatch_failed', 5, 100).map((run) => ({
+      ...run,
+      notStarted: true as const,
+      retryableStartFailure: true as const
+    }))
+    const manualRefusals = makeRuns('skipped_unavailable', 95, 1000).map((run) => ({
+      ...run,
+      trigger: 'manual' as const
+    }))
+    const [manualDelivered] = makeRuns('dispatch_failed', 1, 2000).map((run) => ({
+      ...run,
+      id: 'manual-delivered',
+      trigger: 'manual' as const,
+      launchedAt: 2001,
+      chatSessionId: 'chat-recovery'
+    }))
+    const [extraManualRefusal] = makeRuns('skipped_unavailable', 1, 3000).map((run) => ({
+      ...run,
+      id: 'extra-manual-refusal',
+      trigger: 'manual' as const
+    }))
+
+    const pruned = pruneAutomationRuns([
+      ...failedStarts,
+      ...manualRefusals,
+      manualDelivered!,
+      extraManualRefusal!
+    ])
+    expect(pruned).toHaveLength(100)
+    expect(pruned.slice(0, 5)).toEqual(failedStarts)
+  })
 })
