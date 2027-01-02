@@ -93,6 +93,17 @@ __orca_exec_guard() {
       [[ "\${__orca_word##*/}" == zsh && -f "$__orca_zsh_dir/.zshenv" ]] || return 0
       # zsh -f reads no .zshenv, so the wrapper could not take these variables back.
       case "\${__orca_words[1]:-}" in -f*|-[!-]*f*|--no-rcs) return 0 ;; esac
+      __orca_flags=""
+      for __orca_word in "\${__orca_words[@]:1}"; do
+        case "$__orca_word" in -i|-l|-il|-li|--interactive|--login) continue ;; esac
+        if [ "$__orca_word" = -f ] || [ "$__orca_word" = --no-rcs ]; then
+          __orca_flags=f
+        else
+          __orca_flags=""
+          break
+        fi
+      done
+      [[ -n "$__orca_flags" ]] && return 0
       # A system zshenv runs before the wrapper; with ZDOTDIR already set it would skip its own default.
       for __orca_word in /etc/zshenv /etc/zsh/zshenv; do
         [[ -f "$__orca_word" && -r "$__orca_word" ]] || continue

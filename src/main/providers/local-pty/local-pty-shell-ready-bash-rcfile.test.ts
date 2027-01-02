@@ -132,6 +132,14 @@ describe.skipIf(BASHES.length === 0).each(BASH_CASES)('bash wrapper ready marker
     ).toContain(`BACK:${home}|||${join(home, 'hist')}|`)
   })
 
+  it('preserves the profile environment when zsh starts with -l -f', () => {
+    const output = run(`exec "${stubShell()}" -l -f\n`, 'claude\n', {
+      ZDOTDIR: join(home, 'zd'),
+      ORCA_HISTFILE: join(home, 'hist')
+    })
+    expect(output).toContain(`STARTED:${join(home, 'zd')}|||${join(home, 'hist')}|`)
+  })
+
   it('makes codex read auth.json only from an Orca account home, never from the home of the user', () => {
     const codex = join(home, 'codex')
     writeFileSync(codex, '#!/bin/sh\n[ "$1" = --help ] || echo "ARGS:$*:"\n')
