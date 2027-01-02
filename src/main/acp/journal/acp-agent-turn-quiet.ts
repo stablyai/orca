@@ -39,7 +39,7 @@ export class AcpAgentTurnQuiet {
       return
     }
     const at = this.now()
-    const armedAt = awakeNow()
+    const sleptBefore = Date.now() - awakeNow()
     const quietMs =
       calls.running || this.lane.translator.dialect.sendsWholeMessages
         ? SILENT_WORK_QUIET_MS
@@ -47,7 +47,7 @@ export class AcpAgentTurnQuiet {
     this.timer = setTimeout(() => {
       this.timer = null
       // The computer slept, and the agent with it, so its silence says nothing.
-      if (this.now() - at - (awakeNow() - armedAt) > SLEPT_MS) {
+      if (Date.now() - awakeNow() - sleptBefore > SLEPT_MS) {
         this.restart()
         return
       }
