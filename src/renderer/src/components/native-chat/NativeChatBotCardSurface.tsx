@@ -42,13 +42,8 @@ const DESKTOP_BOT_CARDS: {
     <NativeChatImportPlanCard plan={plan} messageId={messageId} />
   ),
   importDone: (done) => <NativeChatImportDoneCard done={done} />,
-  botRequest: (card, { messageId, timestamp, fallback }) => (
-    <NativeChatBotRequestCard
-      card={card}
-      cardId={messageId}
-      timestamp={timestamp}
-      fallback={fallback}
-    />
+  botRequest: (card, { messageId, timestamp }) => (
+    <NativeChatBotRequestCard card={card} cardId={messageId} timestamp={timestamp} />
   ),
   sentFiles: (sent) => <NativeChatSentFilesCard sent={sent} />,
   sentSessionRequest: (card, { timestamp }) => (

@@ -14,6 +14,7 @@ import {
 } from './checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
+import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ack'
 import { loadRefreshedPullRequestDetails } from './manual-refresh-pull-request-details'
 import { recordManualRefreshBreadcrumb } from './manual-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
@@ -23,8 +24,13 @@ import {
   isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
   refreshFallbackCard,
+  refreshGitHubSidebarCaches,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber
+} from '../review-data/use-pull-request-sidebar-details'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -249,12 +255,25 @@ export function useChecksPanelManualRefresh(
             }
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
+            // Comments survive head pushes, so a push mid-refresh must still clear commentsLoading.
+            const isCurrentComments = (): boolean =>
+              isCurrentRequest() &&
+              checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+                checksPanelReviewStableKey(prRequestKey)
+            if (
+              hasActivePullRequestSidebarDetailsSubscriber(
+                getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+              )
+            ) {
+              void refreshGitHubSidebarCaches(repo, refreshedPR).catch(() => {})
+            }
             await loadRefreshedPullRequestDetails(
               groups,
               repo,
               branch,
               refreshedPR,
-              () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey)
+              () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey),
+              isCurrentComments
             )
           } else if (isCurrentRequest()) {
             // A superseded or inconclusive lookup must not clear results no read will settle. A PR

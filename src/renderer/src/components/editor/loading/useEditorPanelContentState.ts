@@ -16,6 +16,7 @@ import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
 import { useRefusedContentReload } from './useRefusedContentReload'
 import { useRefusedReadRepoll } from './useRefusedReadRepoll'
 import { useReadOfChosenFile } from './useReadOfChosenFile'
+import { updateStaleEditorText } from '../model-lifetime/buffer-text/editor-buffer-adapter'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -73,13 +74,6 @@ export function useEditorPanelContentState({
       content: reloads ? fileContents[activeFile.id] : undefined
     })
   }
-  const activeFileId = activeFile?.id
-  const shownFileContents = useMemo(() => {
-    const shown = activeFileId ? fileContents[activeFileId] : undefined
-    return activeFileId && shown && shown === superseded.content && !shown.isStale
-      ? { ...fileContents, [activeFileId]: { ...shown, isStale: true } }
-      : fileContents
-  }, [activeFileId, fileContents, superseded.content])
   const diffContentsRef = useRef(diffContents)
   const fileContentsRef = useRef(fileContents)
   const fileLoadRetryAttemptsRef = useRef<Record<string, number>>({})
@@ -240,14 +234,21 @@ export function useEditorPanelContentState({
     setDiffContents
   })
 
+  const tab = selectedConflictReviewFile ?? activeFile
+  const liveTail = tab?.readOnly === true && tab.liveTail === true
+  const usableContents =
+    tab && !liveTail && fileContents[tab.id]?.contentByteLength !== undefined
+      ? updateStaleEditorText(fileContents, tab.id)
+      : fileContents
   useEditorPanelActiveTabContentLoad({
+    liveTail,
     refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
     isChangesMode,
     gitStatusEntries,
-    fileContents,
+    fileContents: usableContents,
     diffContents,
     fileReadGenerationRef,
     outstandingFileReadsRef,
@@ -321,6 +322,14 @@ export function useEditorPanelContentState({
     setFileContents,
     setDiffContents
   )
+
+  const activeFileId = activeFile?.id
+  const shownFileContents = useMemo(() => {
+    const shown = activeFileId ? usableContents[activeFileId] : undefined
+    return activeFileId && shown && shown === superseded.content && !shown.isStale
+      ? { ...usableContents, [activeFileId]: { ...shown, isStale: true } }
+      : usableContents
+  }, [activeFileId, usableContents, superseded.content])
 
   return { fileContents: shownFileContents, diffContents, reloadContent }
 }

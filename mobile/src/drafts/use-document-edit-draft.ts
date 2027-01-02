@@ -6,6 +6,7 @@ import {
   getDocumentEditDraftSnapshot,
   holdDocumentEditDraftOffer,
   loadDocumentEditDraft,
+  onDocumentEditDraftAdopted,
   releaseDocumentEditDraft,
   saveDocumentEditDraft,
   type DocumentEditDraft,
@@ -63,9 +64,9 @@ export function useDocumentEditDraft({
   }
   const hasNewEdits = base !== null && live !== base
   const baseHash = useMemo(() => (base === null ? null : hashMarkdownContent(base)), [base])
-  const latest = useRef({ base, live, markdown })
+  const latest = useRef({ base, live, markdown, onRestore })
   useEffect(() => {
-    latest.current = { base, live, markdown }
+    latest.current = { base, live, markdown, onRestore }
   })
 
   // Typing reruns the decision below; the slow comparison is shared between those runs.
@@ -118,6 +119,25 @@ export function useDocumentEditDraft({
       active = false
     }
   }, [canDecide, draftKey, live])
+
+  useEffect(
+    () =>
+      draftKey
+        ? onDocumentEditDraftAdopted(draftKey, (before, now) => {
+            const { base: hostContent, live: shown, onRestore: show } = latest.current
+            // The very edits that were replaced are on screen, so what replaced them goes there.
+            if (before?.content === shown && hostContent !== null) {
+              if (now === null) {
+                show(hostContent)
+              } else if (now.baseHash === hashMarkdownContent(hostContent)) {
+                show(now.content)
+              }
+            }
+            setState({ key: draftKey, phase: 'pending', offer: null })
+          })
+        : undefined,
+    [draftKey]
+  )
 
   // A document left clean lets its row go once nothing is pending.
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])

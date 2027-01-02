@@ -1,11 +1,11 @@
-import { useEffect, useState, type KeyboardEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type Ref } from 'react'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
-import { agentPickBlocked } from './AgentLaunchOpenIn'
-import { AgentPickerCatalogStatus } from './AgentPickerCatalogStatus'
+import { agentPickBlocked } from './launch-setup/AgentLaunchOpenIn'
+import { AgentPickerCatalogStatus } from './picker-catalog/AgentPickerCatalogStatus'
 import { terminalIgnoresModel } from './agent-model-start-detail'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { optionEdit } from './AgentLaunchSetupFooter'
@@ -15,6 +15,7 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
+  type StepEffort,
   displayedEffortLevel,
   effortLevelUnderUltracode,
   effortSliderLevels,
@@ -60,12 +61,14 @@ export function handleModelPickerSetupEnter(event: KeyboardEvent, onDone: () => 
 const previousEffort = new WeakMap<AgentPickerDraftOwner, { scope: string; value?: string }>()
 
 function Reasoning({
+  stepEffortRef,
   draftScope,
   scope,
   descriptor,
   modelDefault,
   onSet
 }: {
+  stepEffortRef: Ref<StepEffort>
   draftScope: AgentPickerDraftOwner
   scope: string
   descriptor: SessionOptionDescriptor
@@ -103,7 +106,8 @@ function Reasoning({
       )}
       {levels.length > 1 ? (
         <NativeChatEffortSlider
-          className="mb-1 flex-none last:mb-0"
+          stepEffortRef={stepEffortRef}
+          className="mb-2.5 flex-none last:mb-0"
           heading={label}
           ariaLabel={label}
           stops={levels.map((level) => ({ value: level.value, label: levelName(level) }))}
@@ -223,7 +227,7 @@ function OpenIn({
   const t = useTranslate()
   const label = t('agentPicker.openIn', 'Open in')
   return (
-    <div className="mt-1 flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs first:mt-0">
+    <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs">
       {label}
       <ToggleGroup
         type="single"
@@ -284,6 +288,7 @@ function useDwelt(key: string, immediate: boolean): boolean {
 
 /** What can be changed about how a model starts; empty when nothing can. */
 export function AgentModelPickerSetup({
+  stepEffortRef,
   draftScope,
   selected,
   entry,
@@ -293,6 +298,7 @@ export function AgentModelPickerSetup({
   onSurface,
   onDone
 }: {
+  stepEffortRef: Ref<StepEffort>
   draftScope: AgentPickerDraftOwner
   selected: boolean
   entry: AgentPickerEntry
@@ -338,11 +344,12 @@ export function AgentModelPickerSetup({
   return (
     <div
       data-agent-model-setup=""
-      className="flex shrink-0 flex-col px-3 py-2.5 empty:hidden"
+      className="flex shrink-0 flex-col gap-1.5 p-3 empty:hidden"
       onKeyDownCapture={(event) => handleModelPickerSetupEnter(event, onDone)}
     >
       {effort ? (
         <Reasoning
+          stepEffortRef={stepEffortRef}
           draftScope={draftScope}
           scope={JSON.stringify([entry.agent, currentModel, draft.surface])}
           descriptor={effort}
@@ -380,7 +387,7 @@ export function AgentModelPickerSetup({
         />
       ) : null}
       {modelIgnored ? (
-        <p className="pt-1 text-xs leading-4 text-muted-foreground">
+        <p className="text-xs leading-4 text-muted-foreground">
           {t(
             'agentPicker.terminalIgnoresModel',
             '{{agent}} uses its own model in the terminal. Your pick applies to chats.',

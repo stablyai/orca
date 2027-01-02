@@ -60,9 +60,9 @@ const EX_UNSUPPORTED = 10
 const EX_EXISTS = 11
 const EX_INDEX_UNSUPPORTED = 12
 
-export type CowSupportKind = 'apfs' | 'reflink' | null
-export type CowCloneTreeOutcome = 'cloned' | 'exists' | 'unsupported'
-export type CowCloneWorktreeOutcome = 'cloned' | 'exists' | 'unsupported' | 'index-unsupported'
+type CowSupportKind = 'apfs' | 'reflink' | null
+type CowCloneTreeOutcome = 'cloned' | 'exists' | 'unsupported'
+type CowCloneWorktreeOutcome = 'cloned' | 'exists' | 'unsupported' | 'index-unsupported'
 
 let helperPathOverride: string | null = null
 let resolvedHelperPathPromise: Promise<string | null> | null = null

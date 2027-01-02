@@ -1,5 +1,6 @@
-// The questions this Orca's agents asked agents on paired computers, kept until an answer or notice
-// for each comes back, so an unpair or re-pair tells the askers still waiting that none will come.
+// The questions this Orca's agents asked agents on paired computers, and the handoffs they sent to
+// them, which await nothing. A question is open until an answer or notice for it comes back, so an
+// unpair or re-pair tells the askers still waiting that none will come.
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
@@ -19,13 +20,14 @@ export function recordPeerQuestionOut(
     peerFingerprint: string
     asker: string
     threadId?: string
+    handoff?: boolean
   }
 ): void {
   db.db
     .prepare(
       `INSERT OR IGNORE INTO peer_questions_out (
          message_id, conversation_id, environment_id, peer_fingerprint, asker, thread_id, awaiting
-       ) VALUES (?, ?, ?, ?, ?, ?, 1)`
+       ) VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       question.messageId,
@@ -33,7 +35,8 @@ export function recordPeerQuestionOut(
       question.environmentId,
       question.peerFingerprint,
       question.asker,
-      question.threadId ?? null
+      question.threadId ?? null,
+      question.handoff ? HANDOFF : 1
     )
 }
 
@@ -44,12 +47,13 @@ export function forgetPeerQuestionOut(db: OrchestrationDb, messageId: string): v
 
 /** A reply came back on this conversation: the question it names, by its answer, notice or reply,
  *  is settled, and no other. An older paired Orca names none, so its reply settles the oldest
- *  question still open in its thread. Call it once per stored reply, so a replay settles nothing. */
+ *  question still open in its thread. Call it once per stored reply, so a replay settles nothing.
+ *  Returns whether it answers one: a question or handoff it names, or one that was still open. */
 export function settlePeerQuestionsOut(
   db: OrchestrationDb,
   conversationId: string,
   reply: Pick<z.infer<typeof PeerMailRelayPayload>, 'botAnswer' | 'notice' | 'replyTo' | 'threadId'>
-): void {
+): boolean {
   const named = reply.botAnswer?.requestId ?? reply.notice?.requestId ?? reply.replyTo
   if (named) {
     if (botRequestRecord(db, named)?.peerConversation === conversationId) {
@@ -59,18 +63,23 @@ export function settlePeerQuestionsOut(
         db.botRequestOutcomes.recordBotAnswer(named)
       }
     }
-    db.db
+    const kept = db.db
       .prepare(
-        `UPDATE peer_questions_out SET awaiting = NULL
-         WHERE conversation_id = ? AND message_id = ? AND awaiting = 1`
+        `UPDATE peer_questions_out SET awaiting = NULLIF(awaiting, 1)
+         WHERE conversation_id = ? AND message_id = ?`
       )
       .run(conversationId, named)
-  } else if (reply.threadId) {
-    db.db.prepare(SETTLE_OLDEST_IN_THREAD_SQL).run(conversationId, reply.threadId)
+    return kept.changes > 0
   }
+  if (!reply.threadId) {
+    return false
+  }
+  const kept = db.db.prepare(SETTLE_OLDEST_IN_THREAD_SQL).run(conversationId, reply.threadId)
+  return kept.changes > 0
 }
 
 // awaiting: 1 while open, NULL once settled, 0 once a reply that named no question settled it.
+export const HANDOFF = 2
 // idx_peer_questions_out_thread keys (conversation_id, thread key, awaiting), so both read one seek.
 const SETTLE_OLDEST_IN_THREAD_SQL = `UPDATE peer_questions_out SET awaiting = 0
   WHERE rowid = (

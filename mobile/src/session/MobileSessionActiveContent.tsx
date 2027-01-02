@@ -40,9 +40,11 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
+import { MobileTerminalAccountRefusal } from './MobileTerminalAccountRefusal'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
+import { terminalAgentAsk } from '../terminal/session/accessory-keys/send-agent-smart-key'
 import type { MobileSessionActiveContentController } from './mobile-session-active-content-controller'
 
 export function MobileSessionActiveContent(props: {
@@ -119,7 +121,9 @@ export function MobileSessionActiveContent(props: {
     activeFileTab,
     activeBrowserTab,
     activePendingTerminalTab,
-    isPendingTerminalRecoveryParked
+    isPendingTerminalRecoveryParked,
+    pendingTerminalAccountRefusal,
+    retryRefusedTerminal
   } = controller.bulkClose
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
   const { showLoadingState, showEmptyState } = controller.presentation
@@ -233,6 +237,7 @@ export function MobileSessionActiveContent(props: {
                 }
               : undefined
           }
+          keyboardLift={keyboardLift}
         />
         {toast}
       </View>
@@ -257,7 +262,12 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activePendingTerminalTab ? (
-      isPendingTerminalRecoveryParked ? (
+      pendingTerminalAccountRefusal ? (
+        <MobileTerminalAccountRefusal
+          refusal={pendingTerminalAccountRefusal}
+          onRetry={retryRefusedTerminal}
+        />
+      ) : isPendingTerminalRecoveryParked ? (
         <MobileStateView
           icon={CircleAlert}
           title={t(
@@ -318,6 +328,11 @@ export function MobileSessionActiveContent(props: {
             <TerminalPaneView
               key={terminal.handle}
               handle={terminal.handle}
+              asks={
+                terminal.handle === activeHandle
+                  ? terminalAgentAsk(controller.selection.activeSessionTab)
+                  : null
+              }
               active={terminal.handle === activeHandle}
               visible={visibleTerminalHandles.includes(terminal.handle)}
               splitIndex={
@@ -415,6 +430,7 @@ export function MobileSessionActiveContent(props: {
                         inputLockReason={nativeChatOverlayInputLockReason}
                         sendErrorMessage={nativeChatSendError.message}
                         onClearSendError={nativeChatSendError.clear}
+                        failedSend={nativeChatSendError}
                         sendSurfaceId={controller.nativeChat.nativeChatScopeKey ?? ''}
                         sessionId={resolveMobileNativeChatSessionId(
                           controller.selection.activeSessionTab

@@ -1,4 +1,8 @@
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createAntigravityChildSessionObserver } from '../../../../antigravity/subagents/antigravity-child-session-observer'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
@@ -108,7 +112,9 @@ describe('the model-wait notice', () => {
         },
         isWaitingForMail: () => false
       },
-      journal
+      journal,
+      undefined,
+      Date.now
     )
     watch.observe(SESSION, 'working')
     feed.onItems?.([{ itemId: 'retry-1', body, revision: 1, sequence: 1, observedAt: Date.now() }])
@@ -184,7 +190,9 @@ describe('the model-wait notice', () => {
           onItems = listener
           return () => {}
         }
-      }
+      },
+      undefined,
+      Date.now
     )
     const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
     const startedAt = Date.now()
@@ -222,5 +230,111 @@ describe('the model-wait notice', () => {
 
     watch.dispose()
     db.close()
+  })
+
+  it('holds while an Antigravity helper runs a background command and alerts 10 minutes after it ends', async () => {
+    const brain = mkdtempSync(join(tmpdir(), 'orca-agy-wait-'))
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'ship',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const taskId = db.tasks.createTask({ spec: 'work', runId: run.id }).id
+    createRootDispatch(db, taskId, formatOrcaSessionAddress(SESSION))
+    const log = (id: string) => {
+      const dir = join(brain, id, '.system_generated', 'logs')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, 'transcript.jsonl')
+      writeFileSync(file, '')
+      return file
+    }
+    const write = (file: string, entries: object[]) =>
+      appendFileSync(file, `${entries.map((e) => JSON.stringify(e)).join('\n')}\n`)
+    const parentLog = log('parent')
+    const childLog = log('child')
+    let parentTurnOpen = true
+    const observer = createAntigravityChildSessionObserver(
+      {
+        launch: { args: ['acp'], env: {} },
+        providerSessionId: 'parent',
+        isParentTurnOpen: () => parentTurnOpen,
+        emit: () => {},
+        now: () => Date.now()
+      },
+      { brainDir: brain }
+    )!
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        chatRunsInTurnBackgroundCommand: () =>
+          observer.helperBackgroundCommand?.().running === true,
+        chatSleepingUntil: () => observer.helperBackgroundCommand?.().endedAt
+      },
+      { observe: () => () => {} },
+      undefined,
+      Date.now
+    )
+    try {
+      await observer.readyForTest
+      write(parentLog, [
+        { type: 'GENERIC', content: 'Created the following subagent:\n{"conversationId":"child"}' }
+      ])
+      write(childLog, [
+        {
+          type: 'PLANNER_RESPONSE',
+          step_index: 1,
+          status: 'DONE',
+          tool_calls: [{ name: 'run_command', args: {} }]
+        },
+        {
+          type: 'GENERIC',
+          step_index: 2,
+          status: 'RUNNING',
+          content: 'Tool is running as a background task with task id: child/task-2'
+        }
+      ])
+      await observer.flushForTest!()
+      const mail = () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation'])
+      const startedAt = Date.now()
+      const minute = (at: number) =>
+        vi.advanceTimersByTimeAsync(startedAt + at * MINUTE - Date.now())
+
+      watch.observe(SESSION, 'working')
+      await minute(19.5)
+      expect(mail()).toHaveLength(0)
+
+      write(childLog, [
+        {
+          type: 'SYSTEM_MESSAGE',
+          content: '[Message] sender=child/task-2 content=finished with result: ok'
+        }
+      ])
+      await observer.flushForTest!()
+      await minute(20.1)
+      expect(mail()).toHaveLength(0)
+      await minute(29.6)
+      expect(mail()).toHaveLength(1)
+
+      write(childLog, [
+        {
+          type: 'GENERIC',
+          step_index: 4,
+          status: 'RUNNING',
+          content: 'Tool is running as a background task with task id: child/task-4'
+        }
+      ])
+      await observer.flushForTest!()
+      expect(observer.helperBackgroundCommand?.().running).toBe(true)
+      parentTurnOpen = false
+      expect(observer.helperBackgroundCommand?.().running).toBe(false)
+    } finally {
+      observer.dispose()
+      watch.dispose()
+      db.close()
+      rmSync(brain, { recursive: true, force: true })
+    }
   })
 })

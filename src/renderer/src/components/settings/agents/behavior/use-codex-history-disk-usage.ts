@@ -5,7 +5,7 @@ import {
   runtimeTargetForOwnerEnvironment
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { onWorkspaceCleanupRunFinished } from '@/runtime/workspace-cleanup/workspace-cleanup-run-finished-window-event'
-import { onCodexHistorySizeChanged } from '@/lib/codex-history-size-changed-window-event'
+import { onCodexHistorySizeChanged } from '@/lib/provider-accounts/codex-history-size-changed-window-event'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId

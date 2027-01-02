@@ -1,5 +1,5 @@
 import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
-import { setTimeout as delay } from 'node:timers/promises'
+import { setImmediate as nextTurn, setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
@@ -109,6 +109,8 @@ export async function runWithActionEffects<T>(
       if (!start.pendingNavigation) {
         // A pending confirm refuses snapshots; the first reading is then the whole page.
         await host.snapshotDelta().catch(() => undefined)
+        // A closing page ends that read inside its teardown: not yet `isDestroyed()`, but navigating it kills the app.
+        await nextTurn()
       }
       host.admit(guest.id)
     }
@@ -158,29 +160,7 @@ async function settle(
     return guest && !guest.isDestroyed() ? guest : null
   }
 
-  // A matched tab keeps its id even if it redirects away from the requested url.
-  const matchedTabIds = new Map<BrowserPageEvent, string>()
-  const matchRequestedTabs = (): { browserPageId?: string; url: string }[] => {
-    const requests = events.filter((event) => event.kind === 'tab')
-    const claimed = new Set(matchedTabIds.values())
-    const opened = [...host.tabUrls()].filter(([id]) => !startTabs.has(id) && !claimed.has(id))
-    const unmatched = requests.filter((request) => !matchedTabIds.has(request))
-    for (const request of unmatched) {
-      const index = opened.findIndex(([, url]) => url === request.url)
-      if (index !== -1) {
-        matchedTabIds.set(request, opened.splice(index, 1)[0][0])
-      }
-    }
-    // Tabs that redirected before they were seen still pair up when only they are left.
-    const leftover = unmatched.filter((request) => !matchedTabIds.has(request))
-    if (leftover.length > 0 && leftover.length === opened.length) {
-      leftover.forEach((request, index) => matchedTabIds.set(request, opened[index][0]))
-    }
-    return requests.map((request) => {
-      const browserPageId = matchedTabIds.get(request)
-      return browserPageId ? { browserPageId, url: request.url } : { url: request.url }
-    })
-  }
+  const matchRequestedTabs = requestedTabMatcher(host, events, startTabs)
   const waitForRequestedTabs = async (): Promise<void> => {
     while (matchRequestedTabs().some((tab) => !tab.browserPageId) && Date.now() < quietDeadline) {
       await delay(POLL_MS)
@@ -234,10 +214,11 @@ async function settle(
     const title = current.getTitle()
     // A route change on the same document still belongs to the current action.
     const lateCommit = previousLoad() && watch.committedNavigations() > 0
-    if (!lateCommit && url !== start.url) {
+    const urlChanged = url !== start.url
+    if (!lateCommit && urlChanged) {
       effects.url = clip(redactKagiSessionToken(url), URL_CHARS)
     }
-    if (!lateCommit && (url !== start.url || title !== start.title)) {
+    if (!lateCommit && (urlChanged || title !== start.title)) {
       effects.title = clip(redactKagiSessionToken(title))
     }
     const replaced = current.id !== start.guestId
@@ -260,7 +241,6 @@ async function settle(
     }
     effects.passkeyRequest = getBrowserPasskeyRequest(current.id)
     const crossDocumentNavigated = watch.committedNavigations() > 0 || replaced
-    const urlChanged = url !== start.url
     if (!lateCommit && !stillLoading && (crossDocumentNavigated || urlChanged)) {
       await applyActionAuthEffects({
         effects,
@@ -287,12 +267,50 @@ async function settle(
   effects.newTabs = firstItems(
     matchRequestedTabs().map((tab) => ({ ...tab, url: clip(redactKagiSessionToken(tab.url)) }))
   )
-  const popups = events.flatMap((event) =>
-    event.kind === 'popup'
-      ? [{ action: event.action, origin: clip(redactKagiSessionToken(event.origin)) }]
-      : []
+  addPageEvents(effects, events)
+  effects.consoleErrors = firstItems(watch.consoleErrors.map((error) => clip(error)))
+  return effects
+}
+
+/** Pairs the tabs the page asked for with those that opened; each call knows what the last one found. */
+function requestedTabMatcher(
+  host: Pick<ActionEffectsHost, 'tabUrls'>,
+  events: readonly BrowserPageEvent[],
+  startTabs: ReadonlySet<string>
+): () => { browserPageId?: string; url: string }[] {
+  // A matched tab keeps its id even if it redirects away from the requested url.
+  const matchedTabIds = new Map<BrowserPageEvent, string>()
+  return () => {
+    const requests = events.filter((event) => event.kind === 'tab')
+    const claimed = new Set(matchedTabIds.values())
+    const opened = [...host.tabUrls()].filter(([id]) => !startTabs.has(id) && !claimed.has(id))
+    const unmatched = requests.filter((request) => !matchedTabIds.has(request))
+    for (const request of unmatched) {
+      const index = opened.findIndex(([, url]) => url === request.url)
+      if (index !== -1) {
+        matchedTabIds.set(request, opened.splice(index, 1)[0][0])
+      }
+    }
+    // Tabs that redirected before they were seen still pair up when only they are left.
+    const leftover = unmatched.filter((request) => !matchedTabIds.has(request))
+    if (leftover.length > 0 && leftover.length === opened.length) {
+      leftover.forEach((request, index) => matchedTabIds.set(request, opened[index][0]))
+    }
+    return requests.map((request) => {
+      const browserPageId = matchedTabIds.get(request)
+      return browserPageId ? { browserPageId, url: request.url } : { url: request.url }
+    })
+  }
+}
+
+function addPageEvents(effects: BrowserActionEffects, events: readonly BrowserPageEvent[]): void {
+  effects.popups = firstItems(
+    events.flatMap((event) =>
+      event.kind === 'popup'
+        ? [{ action: event.action, origin: clip(redactKagiSessionToken(event.origin)) }]
+        : []
+    )
   )
-  effects.popups = firstItems(popups)
   effects.downloads = firstItems(
     events.flatMap((event) =>
       event.kind === 'download'
@@ -304,8 +322,6 @@ async function settle(
   if (print) {
     effects.blockedPrint = { origin: clip(redactKagiSessionToken(print.origin)) }
   }
-  effects.consoleErrors = firstItems(watch.consoleErrors.map((error) => clip(error)))
-  return effects
 }
 
 function readActionPage(

@@ -13,6 +13,7 @@ import {
   automationSetupKey,
   workspaceMatchesSetup
 } from './automation-target-inventory'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import { acceptsAutomationDraftSchedule } from '#shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
@@ -77,6 +78,35 @@ export function automationDraftEdits(
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
   return automationDraftEdits(original, draft) !== null
+}
+
+/** Normalizes a draft field to its wire-equivalent representation for reconciliation comparisons. */
+export function normalizedDraftField(key: string, value: unknown, draft: AutomationDraft): unknown {
+  if (key === 'name' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'reuseSession') {
+    return draft.workspaceMode === 'existing' && Boolean(value)
+  }
+  if (key === 'baseBranch') {
+    return draft.workspaceMode === 'new_per_run' ? value : ''
+  }
+  if (key === 'setupDecision') {
+    return draft.workspaceMode === 'new_per_run' ? value : 'inherit'
+  }
+  if (key === 'precheckCommand' && typeof value === 'string') {
+    return value.trim()
+  }
+  if (key === 'precheckTimeout') {
+    return draft.precheckCommand.trim() ? value : '60'
+  }
+  if (key === 'rrule' && typeof value === 'string') {
+    return canonicalAutomationSchedule(value)
+  }
+  if (key === 'extraAgentArgs' && typeof value === 'string') {
+    return value.trim() ? value : ''
+  }
+  return value
 }
 
 // The host checks arguments for an agent or surface this build doesn't know.

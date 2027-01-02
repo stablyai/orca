@@ -23,7 +23,7 @@ const grokCliUsageSchema = lazyZodSchema(() =>
 )
 
 export type GrokMoneyVal = { val?: string | number }
-export type GrokUsagePeriod = { type?: string; start?: string; end?: string }
+type GrokUsagePeriod = { type?: string; start?: string; end?: string }
 export type GrokBillingConfig = {
   creditUsagePercent?: number
   currentPeriod?: GrokUsagePeriod
@@ -76,6 +76,15 @@ export function grokUsageResult(
   }
 }
 
+/** Orca never renews a Grok login, so an expired one waits for the person to use Grok (#8497). */
+export function grokSignInExpiredResult(metadata: UsageRateLimitMetadata): ProviderRateLimits {
+  return grokUsageResult(
+    'error',
+    'Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.',
+    { failureKind: 'delegated-refresh-required', ...metadata }
+  )
+}
+
 export function parseGrokResetDescription(isoString: string | null | undefined): string | null {
   const resetsAt = isoString ? Date.parse(isoString) : Number.NaN
   return Number.isNaN(resetsAt)
@@ -114,10 +123,7 @@ export function billingUsageResult(
   }
 }
 
-export function grokHelpListsSubcommand(
-  help: string,
-  command: 'usage' | 'sessions' | 'models'
-): boolean {
+export function grokHelpListsUsage(help: string): boolean {
   const lines = stripAnsiEscapeSequences(help).split(/\r?\n/)
   let inCommands = false
   let sawCommandsHeader = false
@@ -132,7 +138,7 @@ export function grokHelpListsSubcommand(
         inCommands = false
         continue
       }
-      if (line.trim().split(/[ \t]+/, 1)[0] === command) {
+      if (line.trim().split(/[ \t]+/, 1)[0] === 'usage') {
         return true
       }
     }
@@ -141,7 +147,7 @@ export function grokHelpListsSubcommand(
     return false
   }
   for (const line of lines) {
-    if (/^[ \t]+/.test(line) && line.trim().split(/[ \t]+/, 1)[0] === command) {
+    if (/^[ \t]+/.test(line) && line.trim().split(/[ \t]+/, 1)[0] === 'usage') {
       return true
     }
   }

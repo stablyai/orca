@@ -6,7 +6,7 @@ import type {
   DistroWorktreeMoveResult,
   LeftDistroWorktree
 } from '#shared/wsl-move/distro-worktree-move-types'
-import { wslMoveBlockerTitle } from '../wsl-move/wsl-move-blocker-copy'
+import { wslMoveBlockerTitle } from '../wsl-move/move-dialog/wsl-move-blocker-copy'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
 
 export function worktreeMoveBlockerMessage(

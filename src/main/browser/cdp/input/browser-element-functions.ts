@@ -59,8 +59,23 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 export const FOCUS_ELEMENT_FUNCTION = `function () {
   // Focus would stay where it was and send the next typed text to that field.
   if (this.matches(':disabled')) return 'it is disabled';
-  this.focus();
-  return null;
+  const root = this.getRootNode();
+  const before = root.activeElement;
+  let moved = false;
+  const onFocus = () => { moved = true; };
+  root.addEventListener('focus', onFocus, true);
+  try { this.focus(); } finally { root.removeEventListener('focus', onFocus, true); }
+  const active = root.activeElement;
+  // The page may hand focus on to another field, and an element's own focus() may do so later.
+  if (moved || active !== before) return null;
+  if (this instanceof HTMLElement && this.focus !== HTMLElement.prototype.focus) return null;
+  // Nothing moves if focus is already in the element, in a label's field or in the editor around it.
+  if (this.contains(active) || (this.localName === 'label' && active && active === this.control)) return null;
+  if ((active?.isContentEditable || active?.editContext) && active.contains(this)) return null;
+  // Drawn editors take text through a hidden field beside the lines, and some draw on a canvas.
+  if (this.closest('.monaco-editor, .CodeMirror, .ace_editor, .xterm')?.contains(active)) return null;
+  if (this.localName === 'canvas') return null;
+  return 'it did not take focus';
 }`
 
 // Returns whether an editable element holds focus, so a select-all shortcut would stay inside it.
@@ -68,7 +83,9 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   this.focus();
   const active = this.getRootNode().activeElement;
   const selectable = typeof this.select === 'function';
-  const focused = (selectable || this.isContentEditable) && (active === this || this.contains(active));
+  // Monaco takes its text through an EditContext, which leaves the element itself not editable.
+  const editable = selectable || this.isContentEditable || Boolean(this.editContext);
+  const focused = editable && (active === this || this.contains(active));
   if (selectable) { this.select(); return focused; }
   const selection = this.ownerDocument.defaultView?.getSelection?.();
   if (!selection) return 'its text selection is unavailable';
@@ -76,12 +93,14 @@ export const SELECT_ALL_ELEMENT_FUNCTION = `function () {
   return focused;
 }`
 
-export const SELECT_OPTION_TARGET_FUNCTION = `function () {
+export const SELECT_OPTION_TARGET_FUNCTION = `function (wanted) {
   if (this.localName !== 'select') {
     const role = this.getAttribute?.('role');
     return 'it is ' + (role ? 'a ' + role : '<' + this.localName + '>') + ', not a <select>; click it and choose the option instead';
   }
-  return this.matches(':disabled') ? 'it is disabled' : null;
+  if (this.matches(':disabled')) return 'it is disabled';
+  const matches = Array.from(this.options).filter((option) => option.value === wanted || option.label.trim() === wanted);
+  return matches.length > 0 && matches.every((option) => option.matches(':disabled')) ? 'that option is disabled' : null;
 }`
 
 // Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
@@ -140,4 +159,44 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
     return { value: value.length > 0 ? ${JSON.stringify(PASSWORD_VALUE_MASK)} : '' };
   }
   return { value };
+}`
+
+// Returns the element's middle, counted from the page, after scrolling there if allowed and needed.
+// A frame of another origin hides its place from script: reachesPage is then false.
+export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
+  // A hollow element is hit only through its parent. Its other ancestors are hit even when a panel clips it.
+  const isInView = (node, x, y) => {
+    const parent = node.ownerSVGElement ?? node.parentElement;
+    const hit = node.getRootNode().elementFromPoint(x, y);
+    if (hit === null || node.contains(hit)) return hit !== null;
+    return hit === parent && node.ownerDocument.defaultView.getComputedStyle(node).visibility === 'visible';
+  };
+  const locate = () => {
+    // The box around a wrapped link can have its middle beside every line.
+    const box = [...this.getClientRects()].reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
+    let x = box.x + box.width / 2;
+    let y = box.y + box.height / 2;
+    let inView = isInView(this, x, y);
+    let view = this.ownerDocument.defaultView;
+    for (let frame = view.frameElement; frame; frame = view.frameElement) {
+      view = frame.ownerDocument.defaultView;
+      const outer = frame.getBoundingClientRect();
+      const { paddingLeft, paddingTop } = view.getComputedStyle(frame);
+      const left = frame.clientLeft + parseFloat(paddingLeft);
+      const top = frame.clientTop + parseFloat(paddingTop);
+      x = outer.x + (left + x) * (outer.width / frame.offsetWidth || 1);
+      y = outer.y + (top + y) * (outer.height / frame.offsetHeight || 1);
+      inView &&= isInView(frame, x, y);
+    }
+    return { x, y, inView, reachesPage: view === view.top };
+  };
+  if (this.getClientRects().length === 0) return 'it is not visible';
+  const place = locate();
+  if (place.inView || !mayScroll) return place;
+  // The least scrolling first: centering can push the other element of a drag under a sticky header.
+  this.scrollIntoViewIfNeeded(true);
+  const nearest = locate();
+  if (nearest.inView) return nearest;
+  this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  return locate();
 }`

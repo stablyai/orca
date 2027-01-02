@@ -109,13 +109,13 @@ async function showPrompt(ctx, body) {
       }
     }
   })
-  // The card eases open, and takes no tap until it has, which a slow machine reaches late.
   await ctx.page.waitForTimeout(450)
+  // The card eases open late on a slow machine, and a press on a button it moves meanwhile is lost.
   await ctx.page.waitForFunction(() => {
-    const control = document.querySelector(
-      '[data-testid="group-approval-dock"] :is(button, [role="button"], [role="radio"])'
+    const rows = [...document.querySelector('[data-testid="group-approval-dock"]').children]
+    return (
+      rows.length > 0 && rows.every((row) => row.offsetHeight >= row.firstElementChild.offsetHeight)
     )
-    return control === null || getComputedStyle(control).pointerEvents !== 'none'
   })
 }
 
@@ -223,6 +223,9 @@ async function pressOnce(ctx, name, method) {
   const sent = []
   const note = (params) => sent.push(params)
   ctx.calls.on(method, note)
+  // An answer counts once it has lain in sight for 400 ms, which a slow machine reaches late.
+  await button(ctx.page, name).click({ trial: true })
+  await ctx.page.waitForTimeout(800)
   await button(ctx.page, name).dblclick()
   await ctx.settle(100)
   ctx.calls.off(method, note)

@@ -29,6 +29,11 @@ type MobileTerminalClient = {
   type: 'mobile'
 }
 
+/** What a card was showing as it was answered: the host drops the keys once its terminal asks something else. */
+export type MobileNativeChatAnsweredPrompt =
+  | { requireStartupDialog: string }
+  | { requireInteractivePrompt: string }
+
 type MobileNativeChatSendArgs = {
   client: RpcClient
   terminal: string
@@ -41,8 +46,7 @@ type MobileNativeChatSendArgs = {
   requireWriteSettlement?: true
   /** An empty text's Enter submits what earlier writes left in the prompt. */
   submitsPrompt?: true
-  /** A startup-dialog card's choice: the host refuses it unless its screen still reads as this card. */
-  requireStartupDialog?: string
+  answers?: MobileNativeChatAnsweredPrompt
   /** Host-run, both: gated on TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY. */
   clearInput?: true
   precedingWrites?: MobileNativeChatPrecedingWrite[]
@@ -171,9 +175,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
         ...(precedingWrites.length > 0 ? { precedingWrites } : {}),
         ...(args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
         ...(args.submitsPrompt ? { submitsPrompt: true as const } : {}),
-        ...(args.requireStartupDialog !== undefined
-          ? { requireStartupDialog: args.requireStartupDialog }
-          : {}),
+        ...args.answers,
         ...(args.resolvedLaunchDraft ? { resolvedLaunchDraft: args.resolvedLaunchDraft } : {}),
         ...(args.mobileClient ? { client: args.mobileClient } : {})
       },

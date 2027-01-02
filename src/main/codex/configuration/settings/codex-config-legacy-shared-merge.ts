@@ -15,9 +15,10 @@ type LegacySharedHomeOwnership = {
   mcpServers: ReadonlySet<string>
   mcpServerRoot: boolean
   refusals: ReadonlySet<string>
+  toolApprovals?: ReadonlySet<string> | null
 }
 
-// The last baseline identifies system-owned MCP servers; the one-way refresh advances only its refusals.
+// The last baseline identifies system-owned MCP servers; the one-way refresh advances only its permissions.
 export function getLegacySharedHomeOwnership(
   observation: CodexSettingsBaselineObservation
 ): LegacySharedHomeOwnership {
@@ -27,8 +28,15 @@ export function getLegacySharedHomeOwnership(
   if (observation.kind === 'absent') {
     return { recorded: false, mcpServers: new Set(), mcpServerRoot: true, refusals: new Set() }
   }
-  const { mcpServers, mcpServerRoot, mirroredRefusals } = observation.baseline
-  return { recorded: true, mcpServers, mcpServerRoot, refusals: mirroredRefusals }
+  const { mcpServers, mcpServerRoot, mirroredRefusals, mirroredToolApprovals } =
+    observation.baseline
+  return {
+    recorded: true,
+    mcpServers,
+    mcpServerRoot,
+    refusals: mirroredRefusals,
+    toolApprovals: mirroredToolApprovals
+  }
 }
 
 export function mergeSystemConfigIntoLegacySharedConfig(
@@ -51,6 +59,7 @@ export function mergeSystemConfigIntoLegacySharedConfig(
     homes,
     ownership.mcpServers,
     ownership.mcpServerRoot,
-    ownership.refusals
+    ownership.refusals,
+    ownership.toolApprovals
   )
 }

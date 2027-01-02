@@ -49,7 +49,11 @@ export function applyEditorFileLoadFailure(args: {
   }
   args.setFileContents((prev) => {
     const existing = prev[args.fileId]
-    if (!existing || existing.loadError !== undefined) {
+    if (
+      !existing ||
+      existing.loadError !== undefined ||
+      (existing.contentByteLength !== undefined && !(tab.readOnly && tab.liveTail))
+    ) {
       // Why stale: the tab shows its draft, and the disk is read again once the file may be back.
       const draftOnly: FileContent = { content: '', isBinary: false, isStale: true }
       return { ...prev, [args.fileId]: hasDraft ? draftOnly : args.failure }

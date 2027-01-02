@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { AGENT_OWN_FOLDER_ENV } from '../../ai-vault/scan-service/session-scanner-service-env'
+import { isProjectEnvIgnored } from '#shared/project/ignored-project-env'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -36,6 +36,7 @@ export type ResolveProjectRuntimeContextArgs = {
   stage?: 'build' | 'runtime'
   /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
   timeoutMs?: number
+  loadHooks?: (path: string) => Promise<ReturnType<typeof parseOrcaYaml>>
   resolveSecrets?: (args: {
     projectId: string
     declarations: readonly ProjectSecretDeclaration[]
@@ -57,21 +58,8 @@ type ResolvedProjectRuntimeContext = {
   primaryMemberRepoIds: string[]
 }
 
-// Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
-const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
-  ...AGENT_OWN_FOLDER_ENV,
-  'CODEX_SQLITE_HOME',
-  'MIMOCODE_HOME',
-  'OPENCODE_CONFIG_DIR',
-  'SSL_CERT_FILE',
-  'SSL_CERT_DIR'
-])
-
-// Only `C:\x`, `C:/x` and `\\server\x`: a value starting with slashes is an ordinary POSIX path.
 const isWindowsPathOnPosix = (name: string, value: string): boolean =>
-  process.platform !== 'win32' &&
-  UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
-  /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
+  isProjectEnvIgnored(name, value, process.platform)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
@@ -129,7 +117,8 @@ function resolvePrimaryMemberRepoIds(
 
 async function readLocalOrcaYamlSecrets(
   store: ProjectRuntimeContextStore,
-  repoId: string | undefined
+  repoId: string | undefined,
+  loadHooks?: ResolveProjectRuntimeContextArgs['loadHooks']
 ): Promise<ProjectSecretDeclaration[] | undefined> {
   if (!repoId) {
     return undefined
@@ -139,6 +128,9 @@ async function readLocalOrcaYamlSecrets(
     return undefined
   }
   try {
+    if (loadHooks) {
+      return (await loadHooks(repo.path))?.secrets
+    }
     const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
     return parseOrcaYaml(raw)?.secrets
   } catch {
@@ -236,7 +228,7 @@ export async function resolveProjectRuntimeContext(
   const yamlSecrets =
     args.principal.kind === 'chat'
       ? undefined
-      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId, args.loadHooks)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets

@@ -200,6 +200,8 @@ export function createWorkParts(
     bots,
     layout,
     tabs,
+    queries,
+    chatHost,
     restoredPanes,
     resume,
     stops,

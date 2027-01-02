@@ -143,6 +143,8 @@ export function EditorEditFileSurface({
         file={fileContent.csvPreview}
         preferenceKey={pdfPreferenceKey}
         filePath={activeFile.filePath}
+        viewStateKey={`${editorViewStateKey}:csv`}
+        viewStateOwner={viewStateOwner}
         onReload={() => reloadContent(activeFile)}
       />
     )

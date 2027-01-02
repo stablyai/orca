@@ -16,6 +16,7 @@ import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-i
 // oxfmt-ignore
 import { readLiveRuntimePaneTitle, readLiveTerminalTabTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { recentStamp } from '#shared/sidebar-list/sorting/stamp-order'
+import { compareNumericLocaleText } from '#shared/i18n/locale-text-collators'
 import {
   selectActivityStampsFor,
   selectWorkspaceLastActivityAt,
@@ -23,6 +24,7 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import {
   buildResourceSessionBindingIndex,
+  type ResourceSessionBindingIndex,
   type ResourceSessionBindingInputs
 } from '../workspace-attribution/resource-session-bindings'
 import {
@@ -101,114 +103,139 @@ export function buildResourcePtyRows(args: {
       .filter((repo) => getRepoExecutionHostId(repo) === 'local')
       .map((repo) => [repo.id, repo])
   )
+  const isLocal = (workspace: Worktree): boolean =>
+    getWorktreeExecutionHostId(
+      workspace,
+      workspace.repoId ? repoById.get(workspace.repoId) : undefined
+    ) === 'local'
   const worktrees = new Map(
-    args.worktrees
-      .filter(
-        (workspace) =>
-          getWorktreeExecutionHostId(
-            workspace,
-            workspace.repoId ? repoById.get(workspace.repoId) : undefined
-          ) === 'local'
-      )
-      .map((workspace) => [workspace.id, workspace])
+    args.worktrees.filter(isLocal).map((workspace) => [workspace.id, workspace])
   )
   const remoteIds = new Set(
-    args.worktrees
-      .filter(
-        (workspace) =>
-          getWorktreeExecutionHostId(
-            workspace,
-            workspace.repoId ? repoById.get(workspace.repoId) : undefined
-          ) !== 'local'
-      )
-      .map((workspace) => workspace.id)
+    args.worktrees.filter((workspace) => !isLocal(workspace)).map((workspace) => workspace.id)
   )
+  const bindings = indexLocalBindings(args.bindings, worktrees, remoteIds)
+  const projectGroups = localProjectGroupNames(args.projectGroups)
+  const sessions = new Map(args.sessions.map((session) => [ptySessionIdentity(session), session]))
+  const countsById = new Map<string, number>()
+  for (const session of sessions.values()) {
+    countsById.set(session.id, (countsById.get(session.id) ?? 0) + 1)
+  }
+  const lookups: ResourcePtyLookups = {
+    countsById,
+    bindings,
+    workspaceSessionReady: args.bindings.workspaceSessionReady,
+    worktrees,
+    localRepos,
+    projectGroups,
+    activityStamps: args.activityStamps
+  }
+  return [...sessions.values()].map((session) => resourcePtyRow(session, lookups))
+}
+
+/** Which tab and workspace on this computer each terminal belongs to. */
+function indexLocalBindings(
+  inputs: ResourceSessionBindingInputs,
+  worktrees: ReadonlyMap<string, Worktree>,
+  remoteIds: ReadonlySet<string>
+): ResourceSessionBindingIndex {
+  // Why: another host can hold the same workspace id; this computer's tabs must stay bound.
   const tabsByWorktree = Object.fromEntries(
-    Object.entries(args.bindings.tabsByWorktree).filter(([id]) => !remoteIds.has(id))
+    Object.entries(inputs.tabsByWorktree).filter(([id]) => worktrees.has(id) || !remoteIds.has(id))
   )
   const localTabIds = new Set(
     Object.values(tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))
   )
   const ptyIdsByTabId = Object.fromEntries(
-    Object.entries(args.bindings.ptyIdsByTabId).filter(([id]) => localTabIds.has(id))
+    Object.entries(inputs.ptyIdsByTabId).filter(([id]) => localTabIds.has(id))
   )
   const terminalLayoutsByTabId = Object.fromEntries(
-    Object.entries(args.bindings.terminalLayoutsByTabId ?? {}).filter(([id]) => localTabIds.has(id))
+    Object.entries(inputs.terminalLayoutsByTabId ?? {}).filter(([id]) => localTabIds.has(id))
   )
-  const bindings = buildResourceSessionBindingIndex({
-    ...args.bindings,
+  return buildResourceSessionBindingIndex({
+    ...inputs,
     tabsByWorktree,
     deferredSshSessionIdsByTabId: {},
     ptyIdsByTabId,
     terminalLayoutsByTabId
   })
-  const projectGroups = new Map(
-    args.projectGroups
+}
+
+function localProjectGroupNames(groups: readonly ProjectGroup[]): Map<string, string> {
+  return new Map(
+    groups
       .filter(
         (group) =>
           !group.connectionId && (!group.executionHostId || group.executionHostId === 'local')
       )
       .map((group) => [group.id, group.name])
   )
-  const sessions = new Map(args.sessions.map((session) => [ptySessionIdentity(session), session]))
-  const countsById = new Map<string, number>()
-  for (const session of sessions.values()) {
-    countsById.set(session.id, (countsById.get(session.id) ?? 0) + 1)
+}
+
+function projectNameOf(
+  workspace: Worktree | undefined,
+  projectGroups: ReadonlyMap<string, string>,
+  localRepos: ReadonlyMap<string, Repo>
+): string | undefined {
+  const groupId = projectGroupIdFromRepoId(workspace?.repoId)
+  if (!workspace?.repoId) {
+    return undefined
   }
-  return [...sessions.values()].map((session): ResourcePtyRow => {
-    const routeUnknown = session.routed === undefined && (countsById.get(session.id) ?? 0) > 1
-    const tabId =
-      session.routed === false || routeUnknown
-        ? null
-        : (bindings.ptyIdToTabId.get(session.id) ?? null)
-    const workspaceId =
-      (tabId && bindings.tabIdToWorktreeId.get(tabId)) || session.worktreeId || null
-    const workspace = workspaceId ? worktrees.get(workspaceId) : undefined
-    const workspaceName = workspace
-      ? workspace.displayName?.trim() || deriveWorktreeNameFromWorktreeId(workspace.id)
-      : null
-    const tab =
-      workspaceId && tabId
-        ? bindings.tabsByIdByWorktree.get(workspaceId)?.get(tabId)?.tab
-        : undefined
-    const groupId = projectGroupIdFromRepoId(workspace?.repoId)
-    const project = workspace?.repoId
-      ? groupId
-        ? projectGroups.get(groupId)
-        : localRepos.get(workspace.repoId)?.displayName
-      : undefined
-    const label =
-      !tabId && session.title.trim()
-        ? session.title.trim()
-        : resolveDaemonSessionLabel(session, workspaceId, tabId, NO_RUNTIME_TITLES, bindings)
-    return {
-      session,
-      identity: ptySessionIdentity(session),
-      label,
-      usesRuntimeTitle: !!tab && !tab.customTitle?.trim(),
-      sortName: tab?.customTitle?.trim() || tab?.defaultTitle?.trim() || session.id,
-      lastActivityAt: workspace
-        ? recentStamp({
-            lastActivityAt: selectWorkspaceLastActivityAt(
-              selectActivityStampsFor(args.activityStamps, workspace.id),
-              workspace
-            )
-          })
-        : 0,
-      workspace: workspaceName,
-      workspaceId: workspace?.id ?? null,
-      workspacePath: workspace?.path ?? null,
-      project: project ?? null,
-      tabId,
-      paneKey: tabId ? (bindings.paneKeyByPtyId.get(session.id) ?? null) : null,
-      binding:
-        !args.bindings.workspaceSessionReady || routeUnknown
-          ? 'pending'
-          : tabId
-            ? 'bound'
-            : 'unbound'
-    }
-  })
+  return groupId ? projectGroups.get(groupId) : localRepos.get(workspace.repoId)?.displayName
+}
+
+type ResourcePtyLookups = {
+  countsById: ReadonlyMap<string, number>
+  bindings: ResourceSessionBindingIndex
+  workspaceSessionReady: boolean
+  worktrees: ReadonlyMap<string, Worktree>
+  localRepos: ReadonlyMap<string, Repo>
+  projectGroups: ReadonlyMap<string, string>
+  activityStamps: WorkspaceActivityStampSlots
+}
+
+function resourcePtyRow(session: PtyListedSession, lookups: ResourcePtyLookups): ResourcePtyRow {
+  const { bindings } = lookups
+  const routeUnknown = session.routed === undefined && (lookups.countsById.get(session.id) ?? 0) > 1
+  const tabId =
+    session.routed === false || routeUnknown
+      ? null
+      : (bindings.ptyIdToTabId.get(session.id) ?? null)
+  const workspaceId = (tabId && bindings.tabIdToWorktreeId.get(tabId)) || session.worktreeId || null
+  const workspace = workspaceId ? lookups.worktrees.get(workspaceId) : undefined
+  const workspaceName = workspace
+    ? workspace.displayName?.trim() || deriveWorktreeNameFromWorktreeId(workspace.id)
+    : null
+  const tab =
+    workspaceId && tabId ? bindings.tabsByIdByWorktree.get(workspaceId)?.get(tabId)?.tab : undefined
+  const project = projectNameOf(workspace, lookups.projectGroups, lookups.localRepos)
+  const label =
+    !tabId && session.title.trim()
+      ? session.title.trim()
+      : resolveDaemonSessionLabel(session, workspaceId, tabId, NO_RUNTIME_TITLES, bindings)
+  return {
+    session,
+    identity: ptySessionIdentity(session),
+    label,
+    usesRuntimeTitle: !!tab && !tab.customTitle?.trim(),
+    sortName: tab?.customTitle?.trim() || tab?.defaultTitle?.trim() || session.id,
+    lastActivityAt: workspace
+      ? recentStamp({
+          lastActivityAt: selectWorkspaceLastActivityAt(
+            selectActivityStampsFor(lookups.activityStamps, workspace.id),
+            workspace
+          )
+        })
+      : 0,
+    workspace: workspaceName,
+    workspaceId: workspace?.id ?? null,
+    workspacePath: workspace?.path ?? null,
+    project: project ?? null,
+    tabId,
+    paneKey: tabId ? (bindings.paneKeyByPtyId.get(session.id) ?? null) : null,
+    binding:
+      !lookups.workspaceSessionReady || routeUnknown ? 'pending' : tabId ? 'bound' : 'unbound'
+  }
 }
 
 const NO_RUNTIME_TITLES = { runtimePaneTitlesByTabId: {} }
@@ -255,11 +282,11 @@ export function groupResourcePtyRows(rows: readonly ResourcePtyRow[]): ResourceP
     workspace.lastActivityAt = Math.max(workspace.lastActivityAt, row.lastActivityAt)
   }
   const byName = (a: ResourcePtyRow, b: ResourcePtyRow): number =>
-    a.sortName.localeCompare(b.sortName) || a.session.id.localeCompare(b.session.id)
+    compareNumericLocaleText(a.sortName, b.sortName) || a.session.id.localeCompare(b.session.id)
   const groups: ResourcePtyGroup[] = [...workspaces.values()].sort(
     (a, b) =>
       b.lastActivityAt - a.lastActivityAt ||
-      a.sortName.localeCompare(b.sortName) ||
+      compareNumericLocaleText(a.sortName, b.sortName) ||
       a.id.localeCompare(b.id)
   )
   for (const group of groups) {

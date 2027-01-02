@@ -76,11 +76,12 @@
 4 src/main/runtime/orchestration/crew/presentation-dispatch-index.ts
 10 src/main/runtime/orchestration/db/attempt-observation-store.ts
 38 src/main/runtime/orchestration/db/bot-groups/bot-group-messages-db.ts
-16 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts
+24 src/main/runtime/orchestration/db/bot-groups/bot-group-peer-mail-db.ts # 4 indexed point queries on bot_group_remote_handoffs outbox inside existing placement/handoff transactions
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-posted-replies-db.ts
 2 src/main/runtime/orchestration/db/bot-groups/bot-group-records-db.ts
 25 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 29 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
+10 src/main/runtime/orchestration/db/bot-requests/bot-chat-share-store.ts # one small table, read by primary key, or whole when teammates change; written only when somebody shares a chat
 8 src/main/runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store.ts
 7 src/main/runtime/orchestration/db/bot-requests/bot-request-open-index.ts # one-shot schema and trigger installation after migrations when orchestration.sqlite opens; later updates run inside existing synchronous request/message writes
 22 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
@@ -95,7 +96,7 @@
 20 src/main/runtime/orchestration/db/dispatch-context/batch-worker-lineage.ts
 6 src/main/runtime/orchestration/db/dispatch-context/dispatch-brief.ts
 14 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
-22 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
+24 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts # +2 one lookup each time a bot delete is planned, up to three per delete
 2 src/main/runtime/orchestration/db/dispatch-context/dispatch-links-by-id.ts
 12 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
@@ -256,7 +257,7 @@
 4 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-pane-resources.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-prior-owner-index.ts
 10 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-attempt.ts
-16 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
+15 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release-request.ts
 8 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-release.ts
 24 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-resource-store.ts
 6 src/main/runtime/orchestration/db/worker-terminal/worker-terminal-retain.ts

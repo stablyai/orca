@@ -77,6 +77,7 @@ export function NativeChatQuestionAnswerField({
     }
     onChange(next)
   }
+  const holdsWords = chosen && value.trim() !== ''
   const pinnedCap = inline ? 'max-h-36 overflow-y-auto scrollbar-sleek' : 'overflow-y-hidden'
   const compactField = compact && !inline
   const placeholderTone = compactField
@@ -127,6 +128,7 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-answer-field
             data-native-chat-dock-content
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
+            data-native-chat-prompt-card-words={holdsWords || undefined}
             disabled={disabled}
             value={value}
             onChange={(e) => take(e.target)}
@@ -156,6 +158,7 @@ export function NativeChatQuestionAnswerField({
             data-native-chat-answer-field
             data-native-chat-dock-content
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
+            data-native-chat-prompt-card-words={holdsWords || undefined}
             disabled={disabled}
             value={value}
             onChange={(e) => take(e.target)}
