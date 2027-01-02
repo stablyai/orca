@@ -144,6 +144,92 @@ function freshIdentitiesFor(
   return fresh
 }
 
+type HeadIdentityPass = {
+  complete: boolean
+  headlessEntryKeys: ReadonlySet<string>
+  evictedEntryKeys: ReadonlySet<string>
+  primaryHeadless: boolean
+  changed: readonly WorktreeHeadIdentity[]
+  identities: readonly WorktreeHeadIdentity[]
+}
+
+function headBaselineAfter(
+  baseline: ReadonlyMap<string, string> | null,
+  identities: readonly WorktreeHeadIdentity[],
+  complete: boolean
+): Map<string, string> {
+  // Preserve unseen rows so recovered listings do not falsely report every head as changed.
+  const nextBaseline = complete ? new Map<string, string>() : new Map(baseline ?? [])
+  for (const identity of identities) {
+    nextBaseline.set(identity.worktreePath, headIdentitySignature(identity))
+  }
+  return nextBaseline
+}
+
+function publishHeadMoves(host: HeadIdentityWatchHost, changed: WorktreeHeadIdentity[]): void {
+  for (const repoId of changed.length > 0 ? host.repos.keys() : []) {
+    // A commit moves no HEAD file, so nothing else tells the cached rows that the CLI and phones read.
+    patchWorktreeCatalogHeads(repoId, changed)
+    notifyWorktreeHeadIdentitiesChanged(host.mainWindow, repoId, changed)
+  }
+}
+
+// Carry moves committed to `state.baseline` by this pass into callbacks queued mid-pass so
+// their follow-up pass does not observe `changed = []` and drop the catalog patch.
+function carryMovesInto(
+  queuedUnverified: readonly UnverifiedHeadFallback[],
+  changed: readonly WorktreeHeadIdentity[]
+): void {
+  for (const queued of queuedUnverified) {
+    queued.absorbedChanged ??= new Map()
+    for (const identity of changed) {
+      queued.absorbedChanged.set(identity.worktreePath, identity)
+    }
+  }
+}
+
+function withAbsorbedMoves(
+  fallback: UnverifiedHeadFallback,
+  changed: readonly WorktreeHeadIdentity[]
+): readonly WorktreeHeadIdentity[] {
+  if (!fallback.absorbedChanged || fallback.absorbedChanged.size === 0) {
+    return changed
+  }
+  const merged = new Map(fallback.absorbedChanged)
+  for (const identity of changed) {
+    merged.set(identity.worktreePath, identity)
+  }
+  return [...merged.values()]
+}
+
+/** Tells each waiting caller whether its heads were published; `read` is null when nothing was proven. */
+function settleUnverified(
+  state: WorktreeHeadIdentityRefreshState,
+  callbacks: readonly UnverifiedHeadFallback[],
+  read: HeadIdentityPass | null,
+  fullPass: boolean
+): void {
+  let relisted = false
+  for (const fallback of callbacks) {
+    // A headless entry or unborn primary checkout has no identity to publish.
+    if (
+      !read?.complete ||
+      (fallback.primary && read.primaryHeadless) ||
+      (fallback.anyEntry && state.evictedSinceRelist) ||
+      [...fallback.entryKeys].some((key) => read.headlessEntryKeys.has(key))
+    ) {
+      fallback.run()
+      relisted = true
+    } else {
+      const changed = withAbsorbedMoves(fallback, read.changed)
+      fallback.onVerified?.(changed, freshIdentitiesFor(state, fallback, read.identities, fullPass))
+    }
+  }
+  if (relisted) {
+    state.evictedSinceRelist = false
+  }
+}
+
 function resolveScope(
   state: WorktreeHeadIdentityRefreshState,
   scope: WorktreeHeadIdentityScope
@@ -195,14 +281,7 @@ export async function refreshWorktreeHeadIdentities(
   state.queuedScope = null
   state.queuedEmit = false
   state.queuedUnverified = []
-  let read: {
-    complete: boolean
-    headlessEntryKeys: ReadonlySet<string>
-    evictedEntryKeys: ReadonlySet<string>
-    primaryHeadless: boolean
-    changed: readonly WorktreeHeadIdentity[]
-    identities: readonly WorktreeHeadIdentity[]
-  } | null = null
+  let read: HeadIdentityPass | null = null
   let evictedNow = false
   // Promote before skipping empty scope so structural-only churn cannot starve full rereads.
   const effectiveScope = resolveScope(state, requestedScope)
@@ -228,11 +307,7 @@ export async function refreshWorktreeHeadIdentities(
       state.lastFullReadAtMs = Date.now()
     }
     const baseline = state.baseline
-    // Preserve unseen rows so recovered listings do not falsely report every head as changed.
-    const nextBaseline = complete ? new Map<string, string>() : new Map(baseline ?? [])
-    for (const identity of identities) {
-      nextBaseline.set(identity.worktreePath, headIdentitySignature(identity))
-    }
+    const nextBaseline = headBaselineAfter(baseline, identities, complete)
     // Silent head-moving passes accompany structural catalog notification, which publishes the authoritative heads;
     // an emitting request queued mid-pass would diff against this baseline, so publish its moves now.
     const changed =
@@ -241,23 +316,12 @@ export async function refreshWorktreeHeadIdentities(
             (identity) => baseline.get(identity.worktreePath) !== headIdentitySignature(identity)
           )
         : []
-    for (const repoId of changed.length > 0 ? host.repos.keys() : []) {
-      // A commit moves no HEAD file, so nothing else tells the cached rows that the CLI and phones read.
-      patchWorktreeCatalogHeads(repoId, changed)
-      notifyWorktreeHeadIdentitiesChanged(host.mainWindow, repoId, changed)
-    }
+    publishHeadMoves(host, changed)
     if (baseline === null) {
       // This first baseline absorbs moves queued mid-read, so their next pass cannot publish them either.
       unverifiedCallbacks.push(...state.queuedUnverified.splice(0))
     } else if (changed.length > 0 && state.queuedUnverified.length > 0) {
-      // Carry moves committed to `state.baseline` by this pass into callbacks queued mid-pass so
-      // their follow-up pass does not observe `changed = []` and drop the catalog patch.
-      for (const queued of state.queuedUnverified) {
-        queued.absorbedChanged ??= new Map()
-        for (const identity of changed) {
-          queued.absorbedChanged.set(identity.worktreePath, identity)
-        }
-      }
+      carryMovesInto(state.queuedUnverified, changed)
     }
     // Commit baseline after notification so a partial send failure retries instead of burying the move.
     state.baseline = nextBaseline
@@ -280,35 +344,7 @@ export async function refreshWorktreeHeadIdentities(
     // A silent pass's structural re-list settles earlier debt, but may predate what this pass itself dropped.
     state.evictedSinceRelist = (requestedEmit && state.evictedSinceRelist) || evictedNow
     if (!host.disposed && hasLiveFullWindowOrFallback(host.mainWindow)) {
-      let relisted = false
-      for (const fallback of unverifiedCallbacks) {
-        // A headless entry or unborn primary checkout has no identity to publish.
-        if (
-          !read?.complete ||
-          (fallback.primary && read.primaryHeadless) ||
-          (fallback.anyEntry && state.evictedSinceRelist) ||
-          [...fallback.entryKeys].some((key) => read?.headlessEntryKeys.has(key))
-        ) {
-          fallback.run()
-          relisted = true
-        } else {
-          let verifiedChanged = read.changed
-          if (fallback.absorbedChanged && fallback.absorbedChanged.size > 0) {
-            const merged = new Map(fallback.absorbedChanged)
-            for (const identity of read.changed) {
-              merged.set(identity.worktreePath, identity)
-            }
-            verifiedChanged = [...merged.values()]
-          }
-          fallback.onVerified?.(
-            verifiedChanged,
-            freshIdentitiesFor(state, fallback, read.identities, effectiveScope.all)
-          )
-        }
-      }
-      if (relisted) {
-        state.evictedSinceRelist = false
-      }
+      settleUnverified(state, unverifiedCallbacks, read, effectiveScope.all)
     }
     if (state.queuedScope && !host.disposed) {
       // Keep queued scope for a later live-window call if this rerun cannot proceed.

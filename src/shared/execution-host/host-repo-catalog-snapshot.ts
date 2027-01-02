@@ -15,6 +15,7 @@ export type HostRepoCatalogSnapshotRepo = Pick<
   | 'connectionId'
   | 'projectGroupId'
   | 'projectGroupOrder'
+  | 'hiddenAt'
 >
 
 /** A folder workspace the host listed, by its id and its folder on the host. */
@@ -30,6 +31,8 @@ export type HostCatalogAnswerStamp = { runtimeId: string; distroId: string | nul
 /** A runtime host's last answered `repo.list`, kept on the desktop for a restart that can't reach the host. */
 export type HostRepoCatalogSnapshot = {
   repos: HostRepoCatalogSnapshotRepo[]
+  /** True once `repos` was recorded with `hiddenAt` intact; older snapshots stripped it. */
+  reposIncludeHiddenAt?: true
   reposAnswered?: HostCatalogAnswerStamp
   /** A runtime host's last answered `projectGroup.list`, kept beside `repos` for offline starts. */
   projectGroups?: ProjectGroup[]
@@ -69,6 +72,9 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
       : {}),
     ...(typeof value.projectGroupOrder === 'number' && Number.isFinite(value.projectGroupOrder)
       ? { projectGroupOrder: value.projectGroupOrder }
+      : {}),
+    ...(typeof value.hiddenAt === 'number' && Number.isFinite(value.hiddenAt)
+      ? { hiddenAt: value.hiddenAt }
       : {})
   }
 }
@@ -203,6 +209,7 @@ export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSna
   if (!snapshot || !isPlainRecord(value)) {
     return snapshot
   }
+  const reposIncludeHiddenAt = value.reposIncludeHiddenAt === true
   const reposAnswered = answerStamp(value.reposAnswered)
   const projectGroups = hostProjectGroupsFromList(value)
   const projectGroupsAnswered = projectGroups ? answerStamp(value.projectGroupsAnswered) : undefined
@@ -212,6 +219,7 @@ export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSna
     : undefined
   return {
     ...snapshot,
+    ...(reposIncludeHiddenAt ? { reposIncludeHiddenAt: true as const } : {}),
     ...(reposAnswered ? { reposAnswered } : {}),
     ...(projectGroups ? { projectGroups } : {}),
     ...(projectGroupsAnswered ? { projectGroupsAnswered } : {}),

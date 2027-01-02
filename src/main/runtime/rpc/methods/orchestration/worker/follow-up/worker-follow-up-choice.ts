@@ -2,6 +2,12 @@
  *  conversation once closed, or a fresh agent of the same kind. Effect-free except closing a pane Orca owns
  *  whose agent is proven gone, so the replacement never sits beside it. */
 
+import {
+  cannotKeepGitHubApart,
+  dispatchWithoutGitHub,
+  keepsGitHubApart,
+  refuseChatOnComputersGitHub
+} from '../../../../../orchestration/workers/launch/worker-without-github-mark'
 import { customAcpLaunchSpecFor } from '../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -22,6 +28,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { WorkerTerminalReplacement } from '../../../../../orchestration/db/worker-dispatch/worker-terminal-claim'
 import { refuseUnsettledWorkerTerminalRelease } from '../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { earlierWork, parseStartOptions } from './worker-earlier-work'
 import {
@@ -36,9 +43,12 @@ import {
   observeChatAssignee
 } from '../../../../../orchestration/workers/lifecycle/chat-assignee'
 import { workerStartOptionsAgent } from '../../../../../orchestration/workers/launch/worker-launch-observation'
+import { confirmTerminalAgent } from '../start/placement/explicit-worker-terminal-validation'
 import { completeWorkerTerminalRelease } from '../release/worker-release-completion'
 
 const RELEASE_SETTLE_WAIT_MS = 15_000
+const TURN_END_WAIT_MS = 15_000
+const TURN_END_POLL_MS = 1_000
 
 export type WorkerFollowUpDelivery = 'follow_up' | 'reopened' | 'started_fresh'
 
@@ -58,6 +68,7 @@ export type WorkerFollowUpPlacement = {
   earlierWork?: string
   reopen?: WorkerFollowUp['reopen']
   retainedChat?: WorkerFollowUp['retainedChat']
+  assertReusable?: WorkerFollowUp['assertReusable']
 }
 
 export async function chooseWorkerFollowUpPlacement(
@@ -105,19 +116,28 @@ export async function chooseWorkerFollowUpPlacement(
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
+    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options) ?? undefined
+    const assertReusable = (isAway: boolean) => {
+      if (isAway && !keepsGitHubApart('structured', chatAgent)) {
+        throw cannotKeepGitHubApart(chatAgent)
+      }
+      refusePersonsRunningChat(db, handle, latest.id, isAway)
+    }
+    assertReusable(false)
     if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        assertReusable,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
     // A follow-up into an open chat launches nothing, so only its effective launch names the agent.
-    const chatAgent = options.agent ?? workerStartOptionsAgent(worker.start_options)
     return {
       delivery: 'reopened',
       worktreeId,
+      assertReusable,
       ...(chatAgent && (isTuiAgent(chatAgent) || customAcpLaunchSpecFor(chatAgent))
         ? { agent: chatAgent }
         : {}),
@@ -128,7 +148,7 @@ export async function chooseWorkerFollowUpPlacement(
   }
   const open =
     resource && !released(resource)
-      ? await openWorkerTerminal(runtime, db, resource, release)
+      ? await openWorkerTerminal(runtime, db, latest.id, resource, release)
       : null
   if (open) {
     return { delivery: 'follow_up', worktreeId, terminal: open }
@@ -152,7 +172,10 @@ export async function chooseWorkerFollowUpPlacement(
             reopenWorkerTerminal(
               runtime.parts.mobileTerminals,
               worktreeId,
-              session,
+              // Only this follow-up carries work. A manual reopen or restart must not replay it.
+              session.agent === 'codebuddy'
+                ? { ...session, workerDispatchId: dispatchId }
+                : session,
               dispatchId,
               launchPreferences
             )
@@ -188,6 +211,7 @@ function inheritedLaunchPreferencesFor(
 async function openWorkerTerminal(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
+  followUpOf: string,
   resource: WorkerTerminalResourceRow,
   release: LeftoverShellRelease
 ): Promise<string | null> {
@@ -210,13 +234,45 @@ async function openWorkerTerminal(
     return null
   }
   const live = inspected.status === 'live' ? inspected.terminalHandle : null
-  if (live && (await runtime.parts.agents.isTerminalRunningAgent(live))) {
+  if (live && (await agentStillInTerminal(runtime, resource, live))) {
     return live
   }
   if ((live || inspected.status === 'exited') && resource.ownership_state === 'owned') {
-    await releaseLeftoverShell(runtime, db, resource.owner_dispatch_id, release)
+    await releaseLeftoverShell(
+      runtime,
+      db,
+      resource.owner_dispatch_id,
+      { followUpOf, handle: live ?? undefined, runtime },
+      release
+    )
   }
   return null
+}
+
+/** A missed read is no exit: while the agent's turn is under way, only proof that it is gone ends the wait. */
+async function agentStillInTerminal(
+  runtime: OrcaRuntimeService,
+  resource: WorkerTerminalResourceRow,
+  handle: string
+): Promise<boolean> {
+  const { agents, workers } = runtime.parts
+  const deadline = Date.now() + TURN_END_WAIT_MS
+  for (;;) {
+    // Read before presence, so a turn that ends in between is read once more.
+    const inTurn = workers.isWorkerAgentInTurn(resource)
+    const { running, inspected } = await confirmTerminalAgent(runtime, handle)
+    if (running || !inTurn) {
+      return running
+    }
+    const process = await agents.checkTerminalAgentPresence(handle, 0).catch(() => null)
+    if (inspected?.idleShellProven || process === 'exited') {
+      return false
+    }
+    if (Date.now() >= deadline) {
+      throw unverifiable(resource.owner_dispatch_id, `its process is ${process ?? 'unverifiable'}`)
+    }
+    await new Promise((resolve) => setTimeout(resolve, TURN_END_POLL_MS))
+  }
 }
 
 /** The agent exited and left Orca's shell behind: close it the way worker-release does before replacing it. */
@@ -224,10 +280,11 @@ async function releaseLeftoverShell(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
+  replacedFor: WorkerTerminalReplacement,
   release: LeftoverShellRelease
 ): Promise<void> {
   release.admit()
-  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId)
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, { replacedFor })
   if (requested.disposition === 'requested') {
     release.requested(dispatchId)
     await completeWorkerTerminalRelease({
@@ -260,6 +317,20 @@ function releaseInProgress(resource: WorkerTerminalResourceRow): boolean {
 
 function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
+}
+
+function refusePersonsRunningChat(
+  db: OrchestrationDb,
+  handle: string,
+  dispatchId: string,
+  isAway: boolean
+): void {
+  const identity =
+    (isAway || dispatchWithoutGitHub(db, dispatchId)) && resolveStructuredWorkerIdentity(handle, db)
+  const running = identity && structuredWorkerSession(identity)
+  if (running && running.kind === 'here') {
+    refuseChatOnComputersGitHub(running.sessionId, dispatchId)
+  }
 }
 
 function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {

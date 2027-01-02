@@ -87,7 +87,7 @@ function catalogTypeLabel(type: PluginCatalogType, t: Translate = translate): st
         'Agent instructions'
       )
     case 'panel':
-      return t('auto.components.settings.PluginDetailSections.typePanel', 'Sidebar panel')
+      return t('auto.components.settings.PluginDetailSections.typePanel', 'Panel')
     case 'editor':
       return t('auto.components.settings.PluginDetailSections.customEditor', 'Editor')
     case 'worker':

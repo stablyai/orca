@@ -20,10 +20,37 @@ import {
 
 /** Which part of the editor a detail row opens; none opens all of it. */
 export type AutomationEditorSection = 'prompt' | 'where' | 'when'
+/** The project and workspace are one choice. */
+export const TARGET_FIELDS: readonly string[] = ['setupId', 'workspaceMode', 'workspaceId']
+// Fields that Save trims before diffing, so surrounding whitespace alone isn't a local edit.
+const TRIMMED_FIELDS: ReadonlySet<string> = new Set(['name', 'precheckCommand'])
 export const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> = {
   prompt: ['prompt'],
-  where: ['setupId', 'workspaceMode', 'workspaceId', 'agentId', 'reuseSession'],
+  where: [...TARGET_FIELDS, 'agentId', 'reuseSession'],
   when: ['rrule', 'timezone']
+}
+
+function sameTrimmedValue(field: string, left: unknown, right: unknown): boolean {
+  return TRIMMED_FIELDS.has(field) && typeof left === 'string' && typeof right === 'string'
+    ? left.trim() === right.trim()
+    : left === right
+}
+
+function persistedDraftEdits(
+  original: AutomationDraft,
+  draft: AutomationDraft
+): Partial<AutomationDraft> | null {
+  const edits = automationDraftEdits(original, draft)
+  if (!edits) {
+    return null
+  }
+  const before = new Map(Object.entries(original))
+  const kept = Object.entries(edits).filter(
+    ([field, value]) => !sameTrimmedValue(field, value, before.get(field))
+  )
+  return kept.some(([key]) => key !== 'targetEdited' && key !== 'setupDecisionEdited')
+    ? Object.fromEntries(kept)
+    : null
 }
 
 /** The untouched form: a new automation's, or `current`'s, on its project once those are read. */
@@ -52,7 +79,8 @@ export function untouchedAutomationForm(
 export function useAutomationEditorDraft(
   draftKey: string,
   untouched: () => AutomationDraft,
-  initialDraft: AutomationDraft | undefined
+  initialDraft: AutomationDraft | undefined,
+  initialTextStarts?: TextStarts
 ) {
   const [opened] = useState(untouched)
   const original = useRef(opened)
@@ -63,7 +91,20 @@ export function useAutomationEditorDraft(
   const [starts, setStarts] = useTextStarts(
     draft,
     confirmed.current ? original.current : null,
-    () => ({ ...textStarts(opened, opened, {}), ...keptTextStarts(draftKey, saved ?? {}) })
+    () => {
+      const base = textStarts(opened, opened, {})
+      if (!initialDraft) {
+        return { ...base, ...keptTextStarts(draftKey, saved ?? {}) }
+      }
+      const kept = keptTextStarts(draftKey, automationDraftEdits(opened, initialDraft) ?? {})
+      return {
+        ...base,
+        ...(kept.name !== undefined ? { name: kept.name } : {}),
+        ...(kept.prompt !== undefined ? { prompt: kept.prompt } : {}),
+        ...(initialTextStarts?.name !== undefined ? { name: initialTextStarts.name } : {}),
+        ...(initialTextStarts?.prompt !== undefined ? { prompt: initialTextStarts.prompt } : {})
+      }
+    }
   )
   // The user's choices, even where one equals the form it was opened on.
   const chosen = useRef(new Set(Object.keys(saved ?? {})))
@@ -112,7 +153,7 @@ export function useAutomationEditorDraft(
   }, [draftKey])
 
   useEffect(() => {
-    const edits = automationDraftEdits(original.current, withLaid(draft, drawn))
+    const edits = persistedDraftEdits(original.current, withLaid(draft, drawn))
     const known = laid.current.slice(drawn).map((next) => next.starts)
     saveAutomationEditorDraft(draftKey, edits, Object.assign({}, starts, ...known))
   }, [draft, draftKey])
@@ -124,24 +165,38 @@ export function useAutomationEditorDraft(
     /** The form rebuilt from what the computer holds, with everything edited so far on top. */
     rebase: (form: AutomationDraft) => {
       const before = new Map(Object.entries(original.current))
-      const kept = new Set(chosen.current)
+      const next = new Map(Object.entries(form))
+      // Later ones drop a field put back to its saved value, or a save would undo the computer's change.
+      const kept = new Set(confirmed.current ? [] : chosen.current)
       original.current = { ...form }
       confirmed.current = true
       lay((now) => {
-        const edits = Object.entries(now).filter(
-          ([field, value]) => kept.has(field) || value !== before.get(field)
+        const isEdited = ([field, value]: [string, unknown]) => {
+          const prev = before.get(field)
+          if (kept.has(field) || !sameTrimmedValue(field, value, prev)) {
+            return true
+          }
+          // Keep raw whitespace while the saved value itself didn't change, so a mid-word space survives a poll.
+          return value !== prev && sameTrimmedValue(field, next.get(field), prev)
+        }
+        const fields = Object.entries(now)
+        const keepsTarget = fields.some(
+          (entry) => TARGET_FIELDS.includes(entry[0]) && isEdited(entry)
+        )
+        const edits = fields.filter(
+          (entry) => isEdited(entry) || (keepsTarget && TARGET_FIELDS.includes(entry[0]))
         )
         return { ...form, ...Object.fromEntries(edits) }
       })
     },
     /** The saved text is no longer the one this edit started from, so a save would replace it unseen. */
     savedTextChanged: (field: AutomationTextField) =>
-      replacesOtherText(field, draft, original.current, original.current, starts),
+      replacesOtherText(field, draft, original.current, starts),
     useSavedText: (field: AutomationTextField) => {
       chosen.current.delete(field)
       setDraft((form) => ({ ...form, [field]: original.current[field] }))
     },
-    /** Marks fields the user set, so `rebase` keeps them whatever they hold. */
+    /** Marks fields the user set, so the first `rebase` keeps them whatever they hold. */
     choose: (fields: readonly string[]) => fields.forEach((field) => chosen.current.add(field)),
     discard: () => discardAutomationEditorDraft(draftKey)
   }

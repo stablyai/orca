@@ -26,10 +26,12 @@ import {
   type SettingsFeature,
   type SettingsRootPage
 } from './MobileBotSettingsRoot'
+import { useMobileRegisteredAgent } from '../../session/native-chat/agent-session/use-mobile-registered-agent'
 import { MobileBotPermissionsPage } from './MobileBotPermissionsPage'
 import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
 import { MobileBotComputerPage } from './MobileBotComputerPage'
+import { useMobileBotPeopleSettings } from '../access/MobileBotPeople'
 import { MobileBotWhoCanAskPage } from '../access/MobileBotWhoCanAskPage'
 import { ensureBotHomeChat } from '../core/host-bots-read'
 import { useMobileBotConnectorSettings } from '../connectors/MobileBotConnectors'
@@ -60,6 +62,7 @@ export function MobileBotSettingsTab(props: {
   /** The host answers, a short drop aside: off, every setting is read-only. */
   online: boolean
   hostName: string
+  hostNameKnown: boolean
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
   home: { folderPath: string | null; onDeleted: () => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
@@ -86,6 +89,7 @@ export function MobileBotSettingsTab(props: {
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const locked = saving || !props.online
+  const declaredModes = useMobileRegisteredAgent(props.client, true, bot.agent)?.permissionModes
   const connected = useContext(BotHostConnectedContext)
   const offlineBanner = (
     <RouteOfflineBanner host={{ name: props.hostName, client: props.client, online: connected }} />
@@ -165,9 +169,15 @@ export function MobileBotSettingsTab(props: {
         />
       ) : null
   }
-  // In the desktop's order within each group: Access is Connectors, Who can ask, Tools, then Skills.
+  const people = useMobileBotPeopleSettings(bot, {
+    banner: offlineBanner,
+    page,
+    setPage,
+    back: backToSettings
+  })
+  // In the desktop's order within each group: Access is People, Connectors, Who can ask, Tools, then Skills.
   const sharedFrom = useBotSharedFromSettings(drawn, { banner: offlineBanner, page, setPage })
-  const features = [sharedFrom, schedule, connectors, whoCanAsk, knows, sharing]
+  const features = [sharedFrom, schedule, people, connectors, whoCanAsk, knows, sharing]
 
   const upload = async (png: string): Promise<boolean> => {
     if (!props.client) {
@@ -266,6 +276,7 @@ export function MobileBotSettingsTab(props: {
       return (
         <MobileBotPermissionsPage
           bot={bot}
+          declaredModes={declaredModes}
           disabled={!props.online}
           banner={offlineBanner}
           onBack={backToSettings}
@@ -279,6 +290,7 @@ export function MobileBotSettingsTab(props: {
     return (
       <MobileBotSettingsRoot
         bot={bot}
+        declaredModes={declaredModes}
         avatar={props.routeBot.avatar}
         hostName={props.hostName}
         online={props.online}

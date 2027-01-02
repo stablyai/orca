@@ -7,6 +7,8 @@ export function useTypeAheadCombobox(
   options?: {
     openState?: [boolean, React.Dispatch<React.SetStateAction<boolean>>]
     nonDefaultKeys?: ReadonlySet<string>
+    /** Armed first while nothing is typed, so Enter keeps the current choice. */
+    currentKey?: string | null
   }
 ): {
   query: string
@@ -41,11 +43,14 @@ export function useTypeAheadCombobox(
   // A stale arm (aimed at an earlier query) falls back to the first default-armable row.
   const armedKey = armed !== null && armed.query === query ? armed.key : null
   const explicitIndex = armedKey === null ? -1 : rowKeys.indexOf(armedKey)
-  const defaultIndex = nonDefaultKeys
+  const currentIndex =
+    query === '' && options?.currentKey ? rowKeys.indexOf(options.currentKey) : -1
+  const firstIndex = nonDefaultKeys
     ? rowKeys.findIndex((key) => !nonDefaultKeys.has(key))
     : rowKeys.length > 0
       ? 0
       : -1
+  const defaultIndex = currentIndex >= 0 ? currentIndex : firstIndex
   const armedIndex = explicitIndex >= 0 ? explicitIndex : defaultIndex
   const resolvedKey = armedIndex >= 0 ? (rowKeys[armedIndex] ?? null) : null
 

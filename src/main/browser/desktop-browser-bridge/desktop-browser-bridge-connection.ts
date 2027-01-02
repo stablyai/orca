@@ -67,7 +67,7 @@ export class DesktopBrowserBridgeConnection {
   }
 
   async start(): Promise<void> {
-    let subscription: RemoteRuntimeTransportSubscription
+    let subscription: RemoteRuntimeTransportSubscription & { activate?: () => void }
     try {
       subscription = await this.options.subscribe({
         onResponse: (response) => this.handleResponse(response),
@@ -83,6 +83,7 @@ export class DesktopBrowserBridgeConnection {
       return
     }
     this.subscription = subscription
+    subscription.activate?.()
   }
 
   close(): void {

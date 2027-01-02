@@ -1,3 +1,4 @@
+import { awakeNow } from '../../../power/awake-clock'
 import type { CodexAppServerConnection } from '../codex-app-server-connection-types'
 
 /** Frames all paused chats on one server may hold in Orca before the server itself waits. */
@@ -72,9 +73,7 @@ export class CodexSharedServerBacklog {
   }
 
   pausedMs(): number {
-    return (
-      this.pausedTotalMs + (this.pausedSince === null ? 0 : performance.now() - this.pausedSince)
-    )
+    return this.pausedTotalMs + (this.pausedSince === null ? 0 : awakeNow() - this.pausedSince)
   }
 
   dispose(): void {
@@ -154,7 +153,7 @@ export class CodexSharedServerBacklog {
 
   private setPaused(paused: boolean, notifyReader = true): void {
     if (paused && this.pausedSince === null) {
-      this.pausedSince = performance.now()
+      this.pausedSince = awakeNow()
       this.reader()?.pauseReading?.()
     } else if (!paused && this.pausedSince !== null) {
       this.pausedTotalMs = this.pausedMs()
