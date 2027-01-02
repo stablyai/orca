@@ -35347,6 +35347,8 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
+      "workspaces": "Workspaces",
+      "noWorkspaces": "No workspaces to show.",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },
     "items": {
