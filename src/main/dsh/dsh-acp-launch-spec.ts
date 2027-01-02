@@ -13,6 +13,7 @@ import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { observeDshSessionLog } from './background-work/dsh-session-log-observer'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
@@ -298,6 +299,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,
+  observeChildSessions: observeDshSessionLog,
   // DSH ACP implements session/resume without transcript replay and has no session/delete.
   resumePreference: 'resume',
   keepsEverySession: true,
