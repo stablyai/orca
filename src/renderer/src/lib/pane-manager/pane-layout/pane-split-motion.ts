@@ -1,8 +1,6 @@
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { findPaneChildren, getSplitDirection } from './pane-tree-equalization'
-
-const motion = { duration: 180, easing: 'cubic-bezier(0.22, 0.7, 0.25, 1)' }
-const active = new WeakMap<HTMLElement, () => void>()
+import { queuePaneMotion, type PaneFrame } from './pane-motion'
 
 /** Animate the boxes after the whole frame has applied its ratios. Inline flex stays authoritative. */
 export function preparePaneMotion(
@@ -29,27 +27,36 @@ export function preparePaneMotion(
   const sibling =
     change === 'close' && parent ? findPaneChildren(parent).find((el) => el !== source) : null
   const leading = parent?.firstElementChild === source
-  active.get(root)?.()
-  const animations: Animation[] = []
-  const cancel = (): void => {
-    root.removeEventListener('pointerdown', cancel, true)
-    if (active.get(root) === cancel) {
-      active.delete(root)
+  queuePaneMotion(root, () => {
+    if (change === 'split' && !root.contains(source)) {
+      return []
     }
-    for (const animation of animations) {
-      animation.cancel()
+    // Keep a simple split on the compositor while the shell and WebGL renderer start up.
+    const split = source.parentElement
+    if (
+      change === 'split' &&
+      split?.classList.contains('pane-split') &&
+      Math.abs(split.getBoundingClientRect()[axis] - size) < 1
+    ) {
+      const incoming = findPaneChildren(split).find(
+        (child) => child !== source && !before.has(child)
+      )
+      const divider = split.querySelector<HTMLElement>(':scope > .pane-divider')
+      // Translucent panes must paint the shared surface only once.
+      if (incoming && divider && getComputedStyle(incoming).backgroundColor.startsWith('rgb(')) {
+        const distance =
+          incoming.getBoundingClientRect()[axis] * (split.firstElementChild === incoming ? -1 : 1)
+        const start = { translate: vertical ? `${distance}px 0` : `0 ${distance}px` }
+        const end = { translate: '0px 0px' }
+        const backdrop = { overflow: 'hidden', backgroundColor: 'var(--orca-pane-surface)' }
+        return [
+          [split, backdrop, backdrop],
+          [divider, start, end],
+          [incoming, start, end]
+        ]
+      }
     }
-  }
-  active.set(root, cancel)
-  queueMicrotask(() => {
-    if (active.get(root) !== cancel) {
-      return
-    }
-    if (!root.isConnected || (change === 'split' && !root.contains(source))) {
-      cancel()
-      return
-    }
-    const frames: [HTMLElement, Keyframe, Keyframe][] = []
+    const frames: PaneFrame[] = []
     const splits = new Set<HTMLElement>()
     for (const el of boxes()) {
       const from = before.get(el) ?? 0
@@ -92,14 +99,6 @@ export function preparePaneMotion(
         ])
       }
     }
-    for (const [el, start, end] of frames) {
-      animations.push(el.animate([start, end], motion))
-    }
-    if (!animations.length) {
-      cancel()
-      return
-    }
-    root.addEventListener('pointerdown', cancel, true)
-    animations[0]!.onfinish = cancel
+    return frames
   })
 }
