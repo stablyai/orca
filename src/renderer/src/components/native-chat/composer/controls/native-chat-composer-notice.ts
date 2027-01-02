@@ -22,7 +22,6 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
     title?: string
     onClick: () => void
     disabled?: boolean
-    primary?: boolean
     wraps?: boolean
     /** Shown before the button, e.g. a failed run's chip. */
     status?: React.ReactNode
