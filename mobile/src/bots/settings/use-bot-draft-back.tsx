@@ -4,6 +4,7 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteShown } from '../../navigation/route-shown'
 import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
+import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 
 export const BotDraftBackContext = createContext<RefObject<BackClaim> | null>(null)
 
@@ -33,6 +34,8 @@ export function useBotDraftBack(
     return true
   }
   useBackClaim(dirty || closeCleanFact ? back : null)
+  // The list beside the page (an iPad, an opened foldable) replaces it without going through Back.
+  useSessionLeaveGuard(dirty && shown ? (destination) => destination !== 'over' && back() : null)
   useLayoutEffect(() => {
     if (!slot || !shown || !dirty) {
       return
