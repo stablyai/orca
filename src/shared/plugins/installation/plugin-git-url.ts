@@ -77,82 +77,25 @@ function isSafeAsciiHostname(host: string): boolean {
   return host.length > 0 && !host.startsWith('-') && !host.startsWith('.') && !host.includes('..')
 }
 
-function parseExplicitSchemeUrl(
-  trimmed: string,
-  protocol: 'https' | 'ssh'
-): ParsedPluginGitUrl | null {
-  const rest = trimmed.slice(protocol.length + 3)
-  const slashIndex = rest.indexOf('/')
-  if (protocol === 'ssh' && slashIndex <= 0) {
+/** The decoded `ssh://` user, or null when Git, SSH or a shell could read it as something else. */
+function decodeSshUser(rawUser: string): string | null {
+  if (!rawUser || rawUser.includes(':') || /\s/.test(rawUser)) {
     return null
   }
-  if (protocol === 'https' && slashIndex === 0) {
+  const decoded = decodePercentStrict(rawUser)
+  if (
+    !decoded ||
+    decoded.startsWith('-') ||
+    hasAsciiControlChar(decoded) ||
+    UNSAFE_SSH_DECODED_USER_PATTERN.test(decoded)
+  ) {
     return null
   }
+  return decoded
+}
 
-  const rawAuthority = slashIndex === -1 ? rest : rest.slice(0, slashIndex)
-  const rawPath = slashIndex === -1 ? '/' : rest.slice(slashIndex)
-  if (!rawAuthority) {
-    return null
-  }
-
-  let rawUser = ''
-  let decodedUser = ''
-  let rawHostPort = rawAuthority
-
-  if (protocol === 'https') {
-    if (rawAuthority.includes('@')) {
-      return null
-    }
-  } else {
-    const firstAt = rawAuthority.indexOf('@')
-    if (firstAt !== -1) {
-      if (rawAuthority.includes('@', firstAt + 1)) {
-        return null
-      }
-      rawUser = rawAuthority.slice(0, firstAt)
-      rawHostPort = rawAuthority.slice(firstAt + 1)
-      if (!rawUser || rawUser.includes(':') || /\s/.test(rawUser)) {
-        return null
-      }
-      const decoded = decodePercentStrict(rawUser)
-      if (
-        !decoded ||
-        decoded.startsWith('-') ||
-        hasAsciiControlChar(decoded) ||
-        UNSAFE_SSH_DECODED_USER_PATTERN.test(decoded)
-      ) {
-        return null
-      }
-      decodedUser = decoded
-    }
-  }
-
-  if (!rawHostPort || rawHostPort.includes('%')) {
-    return null
-  }
-  const ipv6Match = IPV6_HOST_PORT_PATTERN.exec(rawHostPort)
-  const asciiMatch = ipv6Match ? null : ASCII_HOST_PORT_PATTERN.exec(rawHostPort)
-  const hostMatch = ipv6Match ?? asciiMatch
-  if (!hostMatch) {
-    return null
-  }
-  const rawHost = hostMatch[1]!
-  const rawPort = hostMatch[2] ?? ''
-  if (!isValidPort(rawPort)) {
-    return null
-  }
-  if (!ipv6Match && !isSafeAsciiHostname(rawHost)) {
-    return null
-  }
-
-  if (protocol === 'https' ? /\s/.test(rawPath) : NON_SPACE_WHITESPACE_PATTERN.test(rawPath)) {
-    return null
-  }
-  const decodedRawPath = decodePercentStrict(rawPath)
-  if (decodedRawPath === null) {
-    return null
-  }
+/** The decoded path parts, or null when one would leave its place in the path. */
+function decodePathSegments(rawPath: string): string[] | null {
   const segments: string[] = []
   for (const part of rawPath.split('/')) {
     if (!part) {
@@ -172,38 +115,95 @@ function parseExplicitSchemeUrl(
     }
     segments.push(decoded)
   }
+  return segments
+}
 
+/** The URL as WHATWG reads it, or null when that differs from what was read from its text. */
+function parseWhatwgUrlIfSame(
+  url: string,
+  read: {
+    protocol: 'https' | 'ssh'
+    rawUser: string
+    rawHost: string
+    rawPort: string
+    decodedPath: string
+  }
+): URL | null {
   let parsed: URL
   try {
-    parsed = new URL(trimmed)
+    parsed = new URL(url)
   } catch {
     return null
   }
-  if (
-    parsed.protocol !== `${protocol}:` ||
-    parsed.password ||
-    parsed.search ||
-    parsed.hash ||
-    (protocol === 'https' ? parsed.username !== '' : parsed.username !== rawUser)
-  ) {
-    return null
-  }
-  const expectedPort = protocol === 'https' && rawPort === '443' ? '' : rawPort
-  if (parsed.port !== expectedPort) {
-    return null
-  }
-  if (ipv6Match) {
-    if (!parsed.hostname.startsWith('[') || !parsed.hostname.endsWith(']')) {
-      return null
-    }
-  } else if (parsed.hostname.toLowerCase() !== rawHost.toLowerCase()) {
-    return null
-  }
-  const decodedParsedPathname = decodePercentStrict(parsed.pathname)
-  if (decodedParsedPathname === null || decodedParsedPathname !== decodedRawPath) {
+  const expectedPort = read.protocol === 'https' && read.rawPort === '443' ? '' : read.rawPort
+  const sameHost = read.rawHost.startsWith('[')
+    ? parsed.hostname.startsWith('[') && parsed.hostname.endsWith(']')
+    : parsed.hostname.toLowerCase() === read.rawHost.toLowerCase()
+  const same =
+    parsed.protocol === `${read.protocol}:` &&
+    parsed.username === read.rawUser &&
+    !parsed.password &&
+    sameHost &&
+    parsed.port === expectedPort &&
+    decodePercentStrict(parsed.pathname) === read.decodedPath &&
+    !parsed.search &&
+    !parsed.hash
+  return same ? parsed : null
+}
+
+function parseExplicitSchemeUrl(
+  trimmed: string,
+  protocol: 'https' | 'ssh'
+): ParsedPluginGitUrl | null {
+  const rest = trimmed.slice(protocol.length + 3)
+  const slashIndex = rest.indexOf('/')
+  const rawAuthority = slashIndex === -1 ? rest : rest.slice(0, slashIndex)
+  const rawPath = slashIndex === -1 ? '/' : rest.slice(slashIndex)
+  if (!rawAuthority || (protocol === 'ssh' && slashIndex === -1)) {
     return null
   }
 
+  const at = rawAuthority.indexOf('@')
+  if (at !== -1 && (protocol === 'https' || rawAuthority.includes('@', at + 1))) {
+    return null
+  }
+  const rawUser = at === -1 ? '' : rawAuthority.slice(0, at)
+  const decodedUser = at === -1 ? '' : decodeSshUser(rawUser)
+  if (decodedUser === null) {
+    return null
+  }
+
+  const rawHostPort = rawAuthority.slice(at + 1)
+  const ipv6Match = IPV6_HOST_PORT_PATTERN.exec(rawHostPort)
+  const hostMatch = ipv6Match ?? ASCII_HOST_PORT_PATTERN.exec(rawHostPort)
+  if (!hostMatch) {
+    return null
+  }
+  const rawHost = hostMatch[1]!
+  const rawPort = hostMatch[2] ?? ''
+  if (!isValidPort(rawPort) || (!ipv6Match && !isSafeAsciiHostname(rawHost))) {
+    return null
+  }
+
+  if (protocol === 'https' ? /\s/.test(rawPath) : NON_SPACE_WHITESPACE_PATTERN.test(rawPath)) {
+    return null
+  }
+  const decodedPath = decodePercentStrict(rawPath)
+  const segments = decodePathSegments(rawPath)
+  if (decodedPath === null || segments === null) {
+    return null
+  }
+
+  const parsed = parseWhatwgUrlIfSame(trimmed, {
+    protocol,
+    rawUser,
+    rawHost,
+    rawPort,
+    decodedPath
+  })
+  if (!parsed) {
+    return null
+  }
   return {
     protocol,
     syntax: 'url',
