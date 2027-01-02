@@ -50,7 +50,7 @@ import { useAutomationCatalog, useStartOnAutomation } from './use-automation-cat
 import { useAutomationSwitches } from './use-automation-switches'
 import { useAutomationTargets } from './use-automation-targets'
 import { useStartOnRun } from './use-start-on-run'
-import { dropAutomationEditorDraft } from './automation-editor-draft-row'
+import { automationEditorDraftKey, dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -154,7 +154,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
+    automationEditorDraftKey(props.hostId, props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(

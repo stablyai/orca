@@ -43,6 +43,8 @@ const editsSchema = z
 
 type Slot = {
   edits: AutomationDraftEdits | null
+  // The key a new automation went out under, its answer still missing: saved with the form it belongs to.
+  creationKey?: string
   // A drop before the row was read: the stored copy is what was dropped, so it never comes back.
   dropped: boolean
   // Dropped since the editor opened: that editor's later typing is not saved (its automation may exist now).
@@ -54,6 +56,10 @@ type Slot = {
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
+const creationKeySchema = z.object({ creationKey: z.string().optional() })
+
+const savedSlot = ({ edits, creationKey }: Slot) =>
+  edits && creationKey ? { ...edits, creationKey } : edits
 
 /** One row per authority (the paired host, or a server) and automation, `new` for a create. */
 export function automationEditorDraftKey(
@@ -96,7 +102,7 @@ function slotFor(key: string): Slot {
           void readTextStarts(key)
           return pageDraftRowBackend(key)
         },
-        snapshot: () => created.edits,
+        snapshot: () => savedSlot(created),
         saved: (unchanged) => {
           markTextStarts(key, created.edits ?? {}, {})
           saveTextStarts(key, unchanged)
@@ -108,13 +114,15 @@ function slotFor(key: string): Slot {
           }
           // Fields typed before the read landed win over the saved copy.
           created.edits = { ...parsed.data, ...created.edits }
+          created.creationKey ??= creationKeySchema.safeParse(saved).data?.creationKey
           created.onRestore?.(created.edits)
         },
         // As a whole: a setup from one page and a workspace from the other wouldn't fit together.
         adopt: (saved, before) => {
-          if (canonicalJson(created.edits) === canonicalJson(before)) {
+          if (canonicalJson(savedSlot(created)) === canonicalJson(before)) {
             const replaced = created.edits ?? {}
             created.edits = editsSchema.safeParse(saved).data ?? null
+            created.creationKey = creationKeySchema.safeParse(saved).data?.creationKey
             created.onReplace?.(created.edits ?? {}, replaced)
           }
         }
@@ -161,7 +169,27 @@ export function saveAutomationEditorDraft(
   }
   markTextStarts(key, edits ?? {}, starts, slot.row.state() === 'pending')
   slot.edits = edits
+  if (!edits) {
+    slot.creationKey = undefined
+  }
   slot.row.save(edits ? 'deferred' : 'immediate')
+}
+
+/** Saves the key before the new automation goes out, so the same form can't make a second one after a restart. */
+export async function keepAutomationCreationKey(key: string, creationKey: string): Promise<void> {
+  const slot = slotFor(key)
+  slot.creationKey = creationKey
+  slot.row.save('immediate')
+  await slot.row.load()
+}
+
+/** The key the form last went out under, also before the app was closed; known once the row is loaded. */
+export function readAutomationCreationKey(key: string): string | undefined {
+  return slotFor(key).creationKey
+}
+
+export function loadAutomationEditorDraft(key: string): Promise<void> {
+  return slotFor(key).row.load()
 }
 
 // Discarded edits, and edits the host now holds, must not come back.
