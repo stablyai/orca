@@ -36660,6 +36660,52 @@
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
       "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     },
+    "move": {
+      "row": {
+        "stopped": "Verschieben fehlgeschlagen",
+        "moving": "Wird nach {{computer}} verschoben…",
+        "works": "Wird verschoben, sobald er fertig ist",
+        "asks": "Wird nach deiner Antwort verschoben",
+        "message": "Wird in einer Minute verschoben",
+        "paused": "Zum Verschieben fortsetzen",
+        "offline": "{{computer}} ist offline",
+        "cloud": "Wartet auf eine Verbindung",
+        "unknown": "Standort wird geprüft…"
+      },
+      "line": {
+        "moving": "Wird nach {{computer}} verschoben…",
+        "works": "{{name}} arbeitet noch. Der Bot wird verschoben, sobald er fertig ist.",
+        "asks": "{{name}} wartet auf deine Antwort. Danach wird der Bot verschoben.",
+        "message": "{{name}} hat eine Nachricht erhalten und beantwortet sie zuerst. Der Bot wird in etwa einer Minute verschoben.",
+        "paused": "{{name}} ist pausiert und hat ungelesene Nachrichten. Den Bot fortsetzen. Er wird verschoben, sobald er die Nachrichten gelesen hat.",
+        "offline": "{{computer}} ist nicht erreichbar. {{name}} wird verschoben, sobald die Verbindung wieder steht.",
+        "cloud": "Orca Cloud ist nicht erreichbar. {{name}} wird verschoben, sobald die Verbindung wieder steht.",
+        "unknown": "Noch ist unklar, ob {{name}} verschoben wurde. Orca prüft weiter, und {{name}} wartet bis dahin."
+      },
+      "stopped": {
+        "disk": "{{name}} konnte nicht verschoben werden: Die Festplatte von {{computer}} ist voll. Dort Speicherplatz freigeben, dann erneut versuchen.",
+        "account": "{{name}} konnte nicht verschoben werden: {{from}} und {{to}} sind bei verschiedenen Orca-Konten angemeldet.",
+        "signedOut": "{{name}} konnte nicht verschoben werden: {{computer}} ist nicht bei Orca angemeldet. Dort anmelden, dann erneut versuchen.",
+        "absent": "{{name}} konnte nicht verschoben werden: Die Datei {{file}} des Bots fehlt.",
+        "size": "{{name}} konnte nicht verschoben werden: Der Ordner des Bots ist größer als 200 MB.",
+        "update": "{{name}} konnte nicht verschoben werden: Zuerst Orca auf {{computer}} aktualisieren.",
+        "offline": "{{name}} konnte nicht verschoben werden: {{computer}} hat nicht geantwortet.",
+        "other": "{{name}} konnte nicht verschoben werden: Etwas ist schiefgelaufen.",
+        "notInstalled": "{{name}} konnte nicht verschoben werden: {{agent}} kann auf {{computer}} nicht ausgeführt werden. Dort installieren oder aktualisieren, dann erneut versuchen."
+      },
+      "done": {
+        "leftOut": "Nicht übertragbar: {{list}}.",
+        "left": "Im letzten Moment geändert, daher nur auf {{computer}}: {{list}}.",
+        "title": "{{name}} ist jetzt auf {{computer}}.",
+        "unchecked": "Orca konnte nicht prüfen, was sich im letzten Moment geändert hat.",
+        "ok": "OK"
+      },
+      "stop": "Abbrechen",
+      "resume": "Fortsetzen",
+      "keepHere": "Hier behalten",
+      "details": "Details",
+      "tryAgain": "Erneut versuchen"
+    },
     "wish": {
       "you": "dir",
       "about": "{{what}}, angefragt von {{name}}",

@@ -37475,6 +37475,52 @@
       "agentCopies_other": "{{agents}} guardan sus propias copias de los chats.",
       "agentCopies_many": "{{agents}} guardan sus propias copias de los chats."
     },
+    "move": {
+      "row": {
+        "stopped": "No se pudo mover",
+        "moving": "Moviendo a {{computer}}…",
+        "works": "Se moverá cuando termine",
+        "asks": "Se moverá después de tu respuesta",
+        "message": "Se moverá en un minuto",
+        "paused": "Reanúdalo para moverlo",
+        "offline": "{{computer}} está sin conexión",
+        "cloud": "Esperando una conexión",
+        "unknown": "Comprobando dónde está…"
+      },
+      "line": {
+        "moving": "Moviendo a {{computer}}…",
+        "works": "{{name}} sigue trabajando. Se moverá cuando termine.",
+        "asks": "{{name}} está esperando tu respuesta. Se moverá después de eso.",
+        "message": "{{name}} recibió un mensaje y lo responde primero. Se moverá en aproximadamente un minuto.",
+        "paused": "{{name}} está en pausa y tiene mensajes sin leer. Reanúdalo y se moverá cuando los haya leído.",
+        "offline": "No se puede conectar con {{computer}}. {{name}} se moverá cuando vuelva a estar disponible.",
+        "cloud": "No se puede conectar con Orca Cloud. {{name}} se moverá cuando vuelva a estar disponible.",
+        "unknown": "Aún no se puede saber si {{name}} se movió. Orca sigue comprobándolo y, mientras tanto, {{name}} espera."
+      },
+      "stopped": {
+        "disk": "{{name}} no se pudo mover: el disco de {{computer}} está lleno. Libera espacio allí y vuelve a intentarlo.",
+        "account": "{{name}} no se pudo mover: {{from}} y {{to}} tienen la sesión iniciada en cuentas de Orca diferentes.",
+        "signedOut": "{{name}} no se pudo mover: {{computer}} no tiene la sesión iniciada en Orca. Inicia sesión allí y vuelve a intentarlo.",
+        "absent": "{{name}} no se pudo mover: falta su {{file}}.",
+        "size": "{{name}} no se pudo mover: su carpeta ocupa más de 200 MB.",
+        "update": "{{name}} no se pudo mover: primero actualiza Orca en {{computer}}.",
+        "offline": "{{name}} no se pudo mover: {{computer}} no respondió.",
+        "other": "{{name}} no se pudo mover: algo salió mal.",
+        "notInstalled": "{{name}} no se pudo mover: {{agent}} no se puede ejecutar en {{computer}}. Instálalo o actualízalo allí y vuelve a intentarlo."
+      },
+      "done": {
+        "leftOut": "No se pudo mover lo siguiente: {{list}}.",
+        "left": "Lo siguiente cambió en el último momento y por eso solo está en {{computer}}: {{list}}.",
+        "title": "{{name}} ahora está en {{computer}}.",
+        "unchecked": "Orca no pudo comprobar qué cambió en el último momento.",
+        "ok": "Aceptar"
+      },
+      "stop": "Cancelar",
+      "resume": "Reanudar",
+      "keepHere": "Mantener aquí",
+      "details": "Detalles",
+      "tryAgain": "Reintentar"
+    },
     "wish": {
       "you": "ti",
       "about": "{{what}}, a petición de {{name}}",

@@ -36700,6 +36700,52 @@
       "agentCopies_one": "{{agents}} 会保留自己的聊天副本",
       "agentCopies_other": "{{agents}} 会保留自己的聊天副本"
     },
+    "move": {
+      "row": {
+        "stopped": "无法移动",
+        "moving": "正在移动到 {{computer}}…",
+        "works": "完成后移动",
+        "asks": "等你回答后移动",
+        "message": "一分钟后移动",
+        "paused": "点击“继续”即可移动",
+        "offline": "{{computer}} 已离线",
+        "cloud": "正在等待连接",
+        "unknown": "正在确认所在位置…"
+      },
+      "line": {
+        "moving": "正在移动到 {{computer}}…",
+        "works": "{{name}} 仍在工作。完成后就会移动。",
+        "asks": "{{name}} 正在等待你的回答。之后就会移动。",
+        "message": "{{name}} 收到了一条消息，会先回复。大约一分钟后移动。",
+        "paused": "{{name}} 已暂停，还有未读消息。点击“继续”后，它读完消息就会移动。",
+        "offline": "无法连接 {{computer}}。恢复连接后，{{name}} 就会移动。",
+        "cloud": "无法连接 Orca Cloud。恢复连接后，{{name}} 就会移动。",
+        "unknown": "暂时无法确定 {{name}} 是否已移动。Orca 会继续检查，{{name}} 会一直等到有结果为止。"
+      },
+      "stopped": {
+        "disk": "{{name}} 无法移动：{{computer}} 的磁盘已满。请在那台电脑上释放一些空间，然后重试。",
+        "account": "{{name}} 无法移动：{{from}} 和 {{to}} 登录了不同的 Orca 账户",
+        "signedOut": "{{name}} 无法移动：{{computer}} 未登录 Orca。请在那台电脑上登录，然后重试。",
+        "absent": "{{name}} 无法移动：{{file}} 缺失",
+        "size": "{{name}} 无法移动：其文件夹超过 200 MB",
+        "update": "{{name}} 无法移动：请先更新 {{computer}} 上的 Orca",
+        "offline": "{{name}} 无法移动：{{computer}} 没有响应",
+        "other": "{{name}} 无法移动：出了点问题",
+        "notInstalled": "{{name}} 无法移动：{{agent}} 无法在 {{computer}} 上运行。请在那台电脑上安装或更新它，然后重试。"
+      },
+      "done": {
+        "leftOut": "未能一同移动：{{list}}",
+        "left": "在最后一刻发生了更改，因此仅保留在 {{computer}} 上：{{list}}",
+        "title": "{{name}} 已移至 {{computer}}",
+        "unchecked": "Orca 无法检查最后一刻有哪些更改",
+        "ok": "确定"
+      },
+      "stop": "取消",
+      "resume": "继续",
+      "keepHere": "留在这里",
+      "details": "详情",
+      "tryAgain": "重试"
+    },
     "wish": {
       "you": "你",
       "about": "{{what}}，由 {{name}} 提出",
