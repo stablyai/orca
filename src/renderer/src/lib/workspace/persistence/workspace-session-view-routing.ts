@@ -78,18 +78,29 @@ function savedHomeHostId(
     : agentHomeOwnerHostId(home, { rows })
 }
 
-/** The focus to save in place of a teammate's: where Back leads from a view, and a tab that is this window's.
- *  Null when nothing of a teammate's is focused. */
+/** The workspace that is saved while a view is open: the one Back returns to, else the viewed agent's Home. */
+function workspaceBackLeadsTo(view: PersonWorkspaceKey | undefined, state: TeammateViewFocusState) {
+  const returnTarget = state.teammateViewReturnTarget
+  const target =
+    returnTarget && !isTeammateViewHostId(returnTarget.executionHostId) ? returnTarget : null
+  const home = view ? homeOfPersonWorkspace(view) : null
+  const homeHostId = savedHomeHostId(home, target, state)
+  return {
+    activeWorktreeId: target?.worktreeId ?? home,
+    activeWorkspaceKey: target ? target.workspaceKey : home,
+    activeWorkspaceExecutionHostId:
+      target && target.worktreeId !== home ? target.executionHostId : homeHostId,
+    activeRepoId: target?.activeRepoId ?? null
+  }
+}
+
+/** The focus to save in place of a teammate's workspace or tab, or null when neither is focused. */
 function focusSavedForTeammateView(
   payload: Partial<WorkspaceSessionState>,
   state: TeammateViewFocusState,
   worktreeIdByTabId: ReadonlyMap<string, string>,
   leakedTabIds: ReadonlySet<string>
 ): SavedFocus | null {
-  const ownTabOf = (worktreeId: string | null | undefined): string | null => {
-    const tabId = worktreeId ? state.activeTabIdByWorktree?.[worktreeId] : null
-    return tabId && !leakedTabIds.has(tabId) ? tabId : null
-  }
   const view = [state.activeWorktreeId, payload.activeWorktreeId, payload.activeWorkspaceKey].find(
     isPersonWorkspaceKey
   )
@@ -97,28 +108,18 @@ function focusSavedForTeammateView(
     view !== undefined ||
     isTeammateViewHostId(payload.activeWorkspaceExecutionHostId) ||
     isTeammateViewHostId(state.activeWorkspaceExecutionHostId)
-  if (!isViewFocused) {
-    // A tab picked in a view (or backed by a teammate-view PTY) is no tab of this window's either.
-    const isViewTab =
-      payload.activeTabId &&
-      (isPersonWorkspaceKey(worktreeIdByTabId.get(payload.activeTabId)) ||
-        leakedTabIds.has(payload.activeTabId))
-    return isViewTab ? { activeTabId: ownTabOf(state.activeWorktreeId) } : null
+  // A tab picked in a view (or backed by a teammate-view PTY) is no tab of this window's either.
+  const isViewTab =
+    payload.activeTabId &&
+    (isPersonWorkspaceKey(worktreeIdByTabId.get(payload.activeTabId)) ||
+      leakedTabIds.has(payload.activeTabId))
+  if (!isViewFocused && !isViewTab) {
+    return null
   }
-  const returnTarget = state.teammateViewReturnTarget
-  const target =
-    returnTarget && !isTeammateViewHostId(returnTarget.executionHostId) ? returnTarget : null
-  const home = view ? homeOfPersonWorkspace(view) : null
-  const worktreeId = target?.worktreeId ?? home
-  const homeHostId = savedHomeHostId(home, target, state)
-  return {
-    activeWorktreeId: worktreeId,
-    activeWorkspaceKey: target ? target.workspaceKey : home,
-    activeWorkspaceExecutionHostId:
-      target && target.worktreeId !== home ? target.executionHostId : homeHostId,
-    activeRepoId: target?.activeRepoId ?? null,
-    activeTabId: ownTabOf(worktreeId)
-  }
+  const workspace = isViewFocused ? workspaceBackLeadsTo(view, state) : null
+  const worktreeId = workspace ? workspace.activeWorktreeId : state.activeWorktreeId
+  const tabId = worktreeId ? state.activeTabIdByWorktree?.[worktreeId] : null
+  return { ...workspace, activeTabId: tabId && !leakedTabIds.has(tabId) ? tabId : null }
 }
 
 /** The globals a view can reach, which stay in this window's partition: focus saves the workspace
