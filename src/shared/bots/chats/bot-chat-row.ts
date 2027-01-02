@@ -13,6 +13,10 @@ export type BotChatRow = {
   lastSaid: string | null
   /** Last persisted turn edge, not live activity; absent before any saved turn or on older hosts. */
   lastTurn?: Pick<AgentSessionLastTurn, 'state' | 'outcome' | 'at'>
+  /** The chat's agent, model and effort when set; absent on older hosts. */
+  agent?: string
+  model?: string
+  effort?: string
   /** A Home Chat: its owner's, which `--to bot:<name>` without --chat reaches, or a teammate's. */
   home: boolean
   /** Whose Home Chat it is; absent for any other chat, and from older hosts. */

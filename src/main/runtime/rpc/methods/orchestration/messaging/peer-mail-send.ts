@@ -85,7 +85,15 @@ export async function sendPeerMail(args: {
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
-  const server = await requirePeerMailServer(runtime, params.on, toBot, type)
+  const hasNewChatLaunchOverride =
+    params.agent !== undefined || params.model !== undefined || params.effort !== undefined
+  const server = await requirePeerMailServer(
+    runtime,
+    params.on,
+    toBot,
+    type,
+    hasNewChatLaunchOverride
+  )
   const { sendingFor, recordAsk, onCard } = await peerMailSendingAskers(
     runtime,
     args.orchestrationCaller,
@@ -135,8 +143,9 @@ export async function sendPeerMail(args: {
       handoff: type === 'handoff'
     })
   }
+  let newChat: Awaited<ReturnType<typeof deliverPeerMail>>['newChat']
   try {
-    const held = await deliverPeerMail(runtime, server, conversation, {
+    const delivered = await deliverPeerMail(runtime, server, conversation, {
       id,
       to,
       senderLabel: peerMailSenderLabel(runtime, caller.address),
@@ -146,13 +155,17 @@ export async function sendPeerMail(args: {
       priority: params.priority,
       threadId: params.threadId,
       chat: params.chat,
+      agent: params.agent,
+      model: params.model,
+      effort: params.effort,
       item: params.item,
       attachments,
       sender: peerMailSender(runtime, caller.address),
       ...sendingFor,
       ...(onCard ? { card: true as const } : {})
     })
-    warnings.push(...held)
+    warnings.push(...delivered.warnings)
+    newChat = delivered.newChat
   } catch (error) {
     // A send that may have arrived keeps its records: its answer can still come.
     if (appliedNothing(error)) {
@@ -181,6 +194,7 @@ export async function sendPeerMail(args: {
     {
       message: { id, to },
       server: server.name,
+      ...(newChat ? { newChat } : {}),
       ...(toBot && sentRequestAwaitsWord(type) ? { next: BOT_REQUEST_UNREAD_NOTE_PAIRED } : {}),
       ...(warnings.length > 0 ? { warnings } : {})
     },

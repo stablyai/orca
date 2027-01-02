@@ -44,7 +44,9 @@ export const journals: Record<string, AgentJournalRenderItem[]> = {}
 export const withChat: Mock<
   (botId: string, of: BotHomeOf, work: (sessionId: string) => unknown) => unknown
 > = vi.fn()
-export const startBotSession: Mock<() => Promise<string>> = vi.fn(async () => DOCS_REQUEST)
+export const startBotSession: Mock<
+  (runtime?: unknown, bot?: Bot, input?: { actsFor?: BotConversationActsFor }) => Promise<string>
+> = vi.fn(async () => DOCS_REQUEST)
 export const closeBotSession: Mock<(sessionId: string) => Promise<unknown>> = vi.fn(async () => ({
   stopped: true
 }))
@@ -84,10 +86,10 @@ export const botChatSessionMock = {
   // Records whom the conversation acts for, as the real start does.
   startBotSession: async (
     runtime: OrcaRuntimeService,
-    _bot: unknown,
+    bot: Bot,
     input?: { actsFor?: BotConversationActsFor }
   ) => {
-    const sessionId = await startBotSession()
+    const sessionId = await startBotSession(runtime, bot, input)
     if (input?.actsFor) {
       runtime.parts.orchestration
         .getOrchestrationDb()

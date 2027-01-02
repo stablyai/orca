@@ -11,7 +11,10 @@ import {
   receiveBotHomeMail
 } from './sending-bot-turn.test-fixture'
 import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
-import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
@@ -575,5 +578,145 @@ describe('agent mail between paired Orca servers', () => {
     await vi.waitFor(() =>
       expect(mailFor(a, 'term_a').map((message) => message.body)).toEqual(['Kept.'])
     )
+  })
+
+  it('refuses --chat new launch overrides when the paired server lacks the capability', async () => {
+    bCapabilities = (capabilities) =>
+      capabilities.filter((cap) => cap !== 'orchestration.send-new-chat-launch.v1')
+    receivingBotHome(false, { opener: DANA_OPENER })
+
+    const sent = await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'bot:Docs',
+      chat: 'new',
+      type: 'handoff',
+      subject: 'Remote override',
+      agent: 'codex',
+      model: 'gpt-5.4'
+    })
+
+    expect(sent).toMatchObject({
+      ok: false,
+      error: {
+        code: 'server_mail_unsupported',
+        message: expect.stringContaining('cannot apply --agent, --model, or --effort to --chat new')
+      }
+    })
+  })
+
+  it('preserves newChat receipt when a --chat new paired delivery is retried (linked replay and inbox-only recovery)', async () => {
+    receivingBotHome(false, { opener: DANA_OPENER })
+    const newChatId = '33333333-3333-4333-8333-333333333333'
+    const newChatAddress = `orca_session_id:${newChatId}`
+    const convId = 'peerconv_111111111111'
+    const msgId = 'msg_111111111111'
+    b.db.peerMail.assertPeerMailConversation(convId, aCredential)
+    b.db.messages.insertMessage({
+      id: msgId,
+      from: 'Build Box',
+      to: newChatAddress,
+      type: 'handoff',
+      subject: 'Remote override',
+      body: 'Body',
+      priority: 'normal'
+    })
+    const host = getStructuredAgentSessionHost()
+    const recordStore = host!.deps.store
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double providing only the fields read by readNewChatReceiptForMessage
+    recordStore.getRecord = ((id: string) =>
+      id === newChatId
+        ? {
+            sessionId: newChatId,
+            provider: 'codex',
+            options: { model: 'gpt-5.4', effort: 'high' }
+          }
+        : null) as unknown as typeof recordStore.getRecord
+
+    const deliverParams = {
+      conversationId: convId,
+      messageId: msgId,
+      senderLabel: "Jinwoo's Mac",
+      to: 'bot:Docs',
+      chat: 'new',
+      type: 'handoff',
+      subject: 'Remote override',
+      body: 'Body',
+      agent: 'codex',
+      model: 'gpt-5.4',
+      effort: 'high'
+    }
+    const deliverCtx = {
+      authenticatedCallerFingerprint: aCredential,
+      pairedDeviceId: 'device_a',
+      clientKind: 'runtime' as const
+    }
+
+    // 1) Inbox-only recovery (stored in inbox before peer_mail_messages link existed)
+    const recovered = await b.dispatcher.dispatch(
+      {
+        id: 'retry-inbox-only',
+        authToken: 'a-device-token',
+        method: 'orchestration.peerMailDeliver',
+        params: deliverParams,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      },
+      deliverCtx
+    )
+    expect(recovered).toMatchObject({
+      ok: true,
+      result: {
+        message: { id: msgId, to: 'bot:Docs' },
+        newChat: { chatId: newChatId, agent: 'codex', model: 'gpt-5.4', effort: 'high' }
+      }
+    })
+
+    // 2) Linked replay (peer_mail_messages now links msgId)
+    const replayed = await b.dispatcher.dispatch(
+      {
+        id: 'retry-linked-replay',
+        authToken: 'a-device-token',
+        method: 'orchestration.peerMailDeliver',
+        params: deliverParams,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      },
+      deliverCtx
+    )
+    expect(replayed).toMatchObject({
+      ok: true,
+      result: {
+        message: { id: msgId, to: 'bot:Docs' },
+        newChat: { chatId: newChatId, agent: 'codex', model: 'gpt-5.4', effort: 'high' }
+      }
+    })
+  })
+
+  it('marks a rejected paired --chat new launch override as not delivered so the sender forgets the ask', async () => {
+    askingTurn(true)
+    receivingBotHome(false, { opener: DANA_OPENER })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
+
+    await expect(
+      send.handler(
+        {
+          from: CHAT_ON_A,
+          on: 'devB',
+          to: 'bot:Docs',
+          chat: 'new',
+          type: 'question',
+          subject: 'Invalid override',
+          agent: 'Not A Real Agent!'
+        },
+        chatContext(a, CHAT_ON_A)
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: expect.stringContaining('Not A Real Agent!'),
+      data: { effectsApplied: false }
+    })
+
+    expect(a.db.db.prepare('SELECT message_id FROM bot_requests').all()).toEqual([])
+    expect(a.db.db.prepare('SELECT message_id FROM peer_questions_out').all()).toEqual([])
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
   })
 })

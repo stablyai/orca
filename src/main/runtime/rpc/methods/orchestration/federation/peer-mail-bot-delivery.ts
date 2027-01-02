@@ -11,12 +11,47 @@ import { readPeerMailAskers } from './peer-mail-askers'
 import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
+import type { BotNewChatReceipt } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { sendNewChatLaunchArgumentError } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { agentMessageSenderName } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 
 // Deliveries being admitted on this Orca, by message id.
 const admitting = new Set<string>()
 
 type MailingTeammate = Pick<BotShareCallerScope, 'botId' | 'accountId' | 'member'>
+
+/** Reconstructs the `newChat` receipt for a stored `--chat new` bot mail on retry or replay. */
+export async function readNewChatReceiptForMessage(
+  runtime: OrcaRuntimeService,
+  stored: { to_handle: string } | null | undefined,
+  chat: string | undefined
+): Promise<BotNewChatReceipt | undefined> {
+  if (chat !== 'new' || !stored) {
+    return undefined
+  }
+  const sessionId = parseOrcaSessionAddress(stored.to_handle)
+  if (!sessionId) {
+    return undefined
+  }
+  const record =
+    getStructuredAgentSessionHost()?.deps?.store?.getRecord?.(sessionId) ??
+    readAgentSessionRecordStore()?.getRecord?.(sessionId) ??
+    (await runtime.parts.host?.openAgentSessionRecordStore?.().catch(() => null))?.getRecord?.(
+      sessionId
+    )
+  if (!record) {
+    return undefined
+  }
+  return {
+    chatId: sessionId,
+    agent: record.provider,
+    ...(record.options?.model ? { model: record.options.model } : {}),
+    ...(record.options?.effort ? { effort: record.options.effort } : {})
+  }
+}
 
 /** Whom a teammate's mail is for: them, though an agent of theirs wrote it. */
 export function teammateMailAsker(
@@ -46,8 +81,12 @@ export async function deliverPeerMailToBot(
     sharedBy?: BotRequestPerson
     alsoOnAdmitted: () => void
   }
-): Promise<'delivered' | { to: string; body?: string }> {
+): Promise<{ delivered: true; newChat?: BotNewChatReceipt } | { to: string; body?: string }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
+  const newChatLaunchError = sendNewChatLaunchArgumentError(sent)
+  if (newChatLaunchError) {
+    throw new OrchestrationError('invalid_argument', newChatLaunchError, { effectsApplied: false })
+  }
   const named = sent.chat !== undefined || sent.item !== undefined
   // A teammate's mail that answers nothing sent to them is new mail, admitted as theirs.
   const unasked =
@@ -95,9 +134,11 @@ export async function deliverPeerMailToBot(
     )
   }
   // Stored by an attempt that ended before linking it: a duplicate, never a second request.
-  if (db.inbox.getMessageById(params.messageId)) {
+  const existing = db.inbox.getMessageById(params.messageId)
+  if (existing) {
     link()
-    return 'delivered'
+    const newChat = await readNewChatReceiptForMessage(runtime, existing, params.chat)
+    return { delivered: true, ...(newChat ? { newChat } : {}) }
   }
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.botRequests.releaseBotRequest(params.messageId)
@@ -113,6 +154,9 @@ export async function deliverPeerMailToBot(
           priority: params.priority,
           threadId: params.threadId,
           chat: params.chat,
+          agent: params.agent,
+          model: params.model,
+          effort: params.effort,
           item: params.item
         },
         homeOnceClosed: params.homeOnceClosed,
@@ -152,7 +196,9 @@ export async function deliverPeerMailToBot(
       return routed
     }
     link()
-    return 'delivered'
+    const newChat =
+      'newChat' in routed.receipt && routed.receipt.newChat ? routed.receipt.newChat : undefined
+    return { delivered: true, ...(newChat ? { newChat } : {}) }
   } finally {
     admitting.delete(params.messageId)
   }

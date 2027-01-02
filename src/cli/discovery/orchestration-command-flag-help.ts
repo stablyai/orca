@@ -5,6 +5,12 @@ export const ORCHESTRATION_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<strin
   'orchestration send': {
     to: '--to <address>         Recipient: run:<id>, dispatch:<id>, bot:<name>, @group, term_..., or orca_session_id:... (workers default to coordinator)',
     chat: '--chat <id|new>        With --to bot:<name>, choose a chat (default: Home Chat) or use new with --type handoff or question. For local sends from a group member chat, omit --chat. Orca refuses new there',
+    agent:
+      '--agent <agent>        With --to bot:<name> --chat new, start that chat on this agent without changing the bot default',
+    model:
+      '--model <id|default>   With --to bot:<name> --chat new, start that chat on this model without changing the bot default',
+    effort:
+      '--effort <level|default> With --to bot:<name> --chat new, start that chat with this reasoning effort without changing the bot default',
     item: '--item <n>             With --to bot:<name>, target the chat owning item <n> (local group requests stay in the group). With a finished dispatch, start a follow-up for it',
     for: '--for <message_id>     With --to dispatch:<id>, link the worker to a question you are directing it to answer',
     file: '--file <path>          With --to bot:<name> --item <n>, send this file too (repeatable; not with --type status)',

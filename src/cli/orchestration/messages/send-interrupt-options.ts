@@ -4,7 +4,8 @@ import type { SendInterruptStatus } from '#shared/rpc-contract/orchestration/orc
 import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import {
   ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY
+  ORCHESTRATION_SEND_DELIVERY_MODE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import type { RuntimeClient } from '../../runtime/client'
@@ -17,6 +18,15 @@ function assertImmediateDeliveryCapability(capabilities: readonly unknown[]): vo
     throw new RuntimeClientError(
       'unsupported_capability',
       "This Orca doesn't support orchestration send --delivery immediate yet."
+    )
+  }
+}
+
+function assertNewChatLaunchCapability(capabilities: readonly unknown[]): void {
+  if (!capabilities.includes(ORCHESTRATION_SEND_NEW_CHAT_LAUNCH_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'unsupported_capability',
+      "This Orca doesn't support --agent, --model, or --effort on orchestration send --chat new yet. Update Orca and try again."
     )
   }
 }
@@ -58,15 +68,16 @@ export function buildSendCallOptions(
   interrupt: true | undefined,
   delivery: SendDeliveryMode | undefined,
   interruptRuntimeId: string | undefined,
-  sendParams: Record<string, unknown>
+  sendParams: Record<string, unknown>,
+  newChatLaunchOverride = false
 ): RuntimeCallOptions | undefined {
   const immediate = delivery === 'immediate'
-  if (!dispatchCapability && !interrupt && !immediate) {
+  if (!dispatchCapability && !interrupt && !immediate && !newChatLaunchOverride) {
     return undefined
   }
   return {
     ...(dispatchCapability ? { orchestrationCapability: dispatchCapability } : {}),
-    ...(interrupt || immediate
+    ...(interrupt || immediate || newChatLaunchOverride
       ? {
           ...(interruptRuntimeId ? { preflightRuntimeId: interruptRuntimeId } : {}),
           requestSelection: {
@@ -78,11 +89,17 @@ export function buildSendCallOptions(
                 Array.isArray(status.capabilities)
                   ? status.capabilities
                   : []
+              if (newChatLaunchOverride) {
+                assertNewChatLaunchCapability(caps)
+              }
               if (immediate) {
                 assertImmediateDeliveryCapability(caps)
                 return sendParams
               }
-              if (caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)) {
+              if (
+                !interrupt ||
+                caps.includes(ORCHESTRATION_BEST_EFFORT_SEND_INTERRUPT_RUNTIME_CAPABILITY)
+              ) {
                 return sendParams
               }
               const { interrupt: _interrupt, ...plainSend } = sendParams

@@ -139,6 +139,8 @@ export function botChatRecordRow(
   const id = rootOf(record.sessionId)
   const turn = record.lastTurn
   const homeOf = homeRoots.get(id)
+  const model = record.options?.model
+  const effort = record.options?.effort
   return {
     id,
     title: record.conversationName ?? null,
@@ -154,6 +156,9 @@ export function botChatRecordRow(
           }
         }
       : {}),
+    ...(record.provider ? { agent: record.provider } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
     home: homeOf !== undefined,
     ...(homeOf ? { homeOf } : {})
   }

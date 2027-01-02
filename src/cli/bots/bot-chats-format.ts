@@ -21,12 +21,16 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       : title
         ? JSON.stringify(title)
         : '(untitled)'
+  const launch = [chat.agent, chat.model, chat.effort ? `effort ${chat.effort}` : undefined]
+    .filter(Boolean)
+    .join(' · ')
   const asked = oneLine(chat.lastAsked)
   const said = oneLine(chat.lastSaid)
   return [
     [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
       name,
+      ...(launch ? [`[${launch}]`] : []),
       ...(active ? [`active ${active}`] : []),
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])

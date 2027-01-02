@@ -1,4 +1,5 @@
-import type { Bot, BotAgent } from '#shared/bot-types'
+import { isBotAgent, type Bot, type BotAgent } from '#shared/bot-types'
+import { unknownBotAgentRefusal } from '#shared/bots/core/bot-agents'
 import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import * as bo from '../../telemetry/bot-outcomes'
@@ -237,6 +238,65 @@ function computeNextSetup(
     }
   }
   return finalizeSetup(agent, launch, launch !== undefined)
+}
+
+/** Validates per-chat `--agent`/`--model`/`--effort` overrides for `--chat new` without mutating the bot. */
+export async function resolveBotNewChatSetupOverride(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  override: { agent?: string; model?: string; effort?: string }
+): Promise<BotAgentSetup> {
+  const { agent: rawAgent, model: rawModel, effort: rawEffort } = override
+  if (rawAgent !== undefined && !isBotAgent(rawAgent)) {
+    const custom = runtime.parts.host.peekStore()?.getSettings().customAcpAgents ?? []
+    invalid(unknownBotAgentRefusal(rawAgent, custom) ?? `Unknown bot agent "${String(rawAgent)}".`)
+  }
+  const setupEdit: BotUpdateParams['updates']['setupEdit'] = {
+    ...(rawAgent !== undefined ? { agent: rawAgent } : {}),
+    ...(rawModel !== undefined
+      ? { model: rawModel.toLowerCase() === 'default' ? null : rawModel }
+      : {}),
+    ...(rawEffort !== undefined
+      ? { effort: rawEffort.toLowerCase() === 'default' ? null : rawEffort }
+      : {})
+  }
+  const isCli = true
+  const boundHome = botHomeFolder(bot)
+  const tentative = computeNextSetup(bot, { setupEdit }, null)
+  const agentSwitch = tentative.agent !== bot.agent
+  if (agentSwitch || rawAgent !== undefined) {
+    assertAgentRunnable(tentative.agent, await hostBotAgentChoices(runtime), !isCli)
+  }
+  let ctx: CatalogContext | null = null
+  if (tentative.validateLaunch) {
+    const defaultModel = isTuiAgent(tentative.agent)
+      ? runtime.parts.host
+          .requireStore()
+          .getSettings()
+          .agentLaunchChoices?.[tentative.agent]?.model?.trim() || undefined
+      : undefined
+    ctx = await loadCatalogContext(runtime, tentative.agent, boundHome, {
+      cliHints: isCli,
+      selectedModel: tentative.launch?.model ?? defaultModel,
+      preservedModel: !agentSwitch ? bot.launch?.model : undefined
+    })
+    const checked = computeNextSetup(bot, { setupEdit }, ctx)
+    if (checked.launch) {
+      validateBotLaunch(
+        checked.agent,
+        checked.launch,
+        ctx,
+        runtime.parts.host.requireStore().getSettings(),
+        isCli
+      )
+    }
+    return checked.launch
+      ? { agent: checked.agent, launch: checked.launch }
+      : { agent: checked.agent }
+  }
+  return tentative.launch
+    ? { agent: tentative.agent, launch: tentative.launch }
+    : { agent: tentative.agent }
 }
 
 /** Runs host-side eligibility/catalog checks outside BotController's lock, then resolves inside the lock. */

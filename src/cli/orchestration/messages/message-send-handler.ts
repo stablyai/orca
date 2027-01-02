@@ -9,9 +9,13 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankRepeatedStringFlag,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../../arguments/flags'
+import { BOT_AGENTS } from '#shared/bot-types'
+import { BOT_CHAT_ID_PREFIX } from '#shared/bots/chats/bot-chat-row'
+import { resolveBotAgentId } from '../../bots/bot-agent-id'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -20,6 +24,7 @@ import {
   INTERRUPT_UNAVAILABLE,
   SEND_FOR_QUESTION_EMPTY_ERROR,
   sendInterruptArgumentError,
+  sendNewChatLaunchArgumentError,
   WORKER_DONE_BLANK_BODY_ERROR,
   type SendInterruptStatus
 } from '../../../shared/rpc-contract/orchestration/orchestration-params'
@@ -63,6 +68,51 @@ function rejectLifecycleGroupRecipient(type: string | undefined, to: string): vo
   }
 }
 
+function readNewChatLaunchFlags(
+  flags: Map<string, string | boolean>,
+  context: { chat?: string; to?: string; item?: string; onClient?: string; type?: string }
+): { rawAgent?: string; model?: string; effort?: string; hasOverride: boolean } {
+  const rawAgent = getPresentNonBlankStringFlag(flags, 'agent')
+  const model = getPresentNonBlankStringFlag(flags, 'model')
+  const effort = getPresentNonBlankStringFlag(flags, 'effort')
+  const hasOverride = rawAgent !== undefined || model !== undefined || effort !== undefined
+  if (!hasOverride) {
+    return { hasOverride: false }
+  }
+  if (rawAgent === 'bot') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `--agent bot is only for bot automations; pass one of: ${BOT_AGENTS.join(', ')}.`
+    )
+  }
+  const launchError = sendNewChatLaunchArgumentError({
+    agent: rawAgent,
+    model,
+    effort,
+    ...context
+  })
+  if (launchError) {
+    throw new RuntimeClientError('invalid_argument', launchError)
+  }
+  return { rawAgent, model, effort, hasOverride: true }
+}
+
+function formatNewChatReceiptLine(newChat: {
+  chatId: string
+  agent: string
+  model?: string
+  effort?: string
+}): string {
+  const launch = [
+    newChat.agent,
+    newChat.model,
+    newChat.effort ? `effort ${newChat.effort}` : undefined
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  return `New chat ${BOT_CHAT_ID_PREFIX}${newChat.chatId} (${launch})`
+}
+
 export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
   'orchestration send': async (ctx) => {
     const { flags, client, cwd, json } = ctx
@@ -76,6 +126,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const on = getPresentStringFlag(flags, 'on')
     const onClient = getPresentStringFlag(flags, 'on-client')
     const files = attachedFiles(flags, cwd)
+    const {
+      rawAgent,
+      model,
+      effort,
+      hasOverride: hasNewChatLaunchOverride
+    } = readNewChatLaunchFlags(flags, { chat, to: toFlag, item, onClient, type })
     // A whitespace-only subject passes the server's presence check and becomes a blank task title.
     const subject = getRequiredStringFlag(flags, 'subject')
     if (!subject.trim()) {
@@ -133,10 +189,15 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
     const from = isBackgroundWakeSender(declared)
       ? declared
       : await resolveOrchestrationTerminalHandle(flags, client, 'from')
+    const agent =
+      rawAgent !== undefined ? await resolveBotAgentId(on ? null : client, rawAgent) : undefined
     const sendParams = {
       from,
       to,
       chat,
+      ...(agent !== undefined ? { agent } : {}),
+      ...(model !== undefined ? { model } : {}),
+      ...(effort !== undefined ? { effort } : {}),
       item,
       ...(forQuestion !== undefined ? { forQuestion } : {}),
       ...files,
@@ -171,7 +232,8 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
       interrupt,
       delivery,
       deliveryRuntimeId,
-      sendParams
+      sendParams,
+      hasNewChatLaunchOverride
     )
     const response = await callOrchestrationMutation<
       Exclude<RpcResultByMethod['orchestration.send'], OrchestrationUnsentResult>
@@ -246,7 +308,12 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
           lifecycle && 'autoReleaseAt' in lifecycle && lifecycle.autoReleaseAt
             ? ` (terminal auto-release at ${lifecycle.autoReleaseAt})`
             : ''
-        return withWarnings(`Sent ${value.message.id}${autoRelease}`)
+        return withWarnings(
+          [
+            `Sent ${value.message.id}${autoRelease}`,
+            ...(value.newChat ? [formatNewChatReceiptLine(value.newChat)] : [])
+          ].join('\n')
+        )
       }
       if ('delivery' in value) {
         return withWarnings(
@@ -282,6 +349,10 @@ export const ORCHESTRATION_SEND_HANDLER: Record<string, CommandHandler> = {
 
 type SendFields = {
   messageId?: string
+  chatId?: string
+  agent?: string
+  model?: string
+  effort?: string
   duplicate?: true
   recordedOnItem?: number
   recordedOnTask?: string
@@ -318,7 +389,18 @@ function sendFields(value: Exclude<OrchestrationSendResult, { delivery: string }
     next: value.next
   }
   if ('message' in value) {
-    return { messageId: value.message.id, ...common }
+    return {
+      messageId: value.message.id,
+      ...(value.newChat
+        ? {
+            chatId: `${BOT_CHAT_ID_PREFIX}${value.newChat.chatId}`,
+            agent: value.newChat.agent,
+            ...(value.newChat.model ? { model: value.newChat.model } : {}),
+            ...(value.newChat.effort ? { effort: value.newChat.effort } : {})
+          }
+        : {}),
+      ...common
+    }
   }
   if ('recorded' in value) {
     return 'item' in value.recorded

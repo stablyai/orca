@@ -45,16 +45,28 @@ export function botRequestSendKey(
   bot: Pick<Bot, 'id' | 'chatSessionId'>,
   chat: string | null,
   purpose: string,
-  text: { subject: string; body?: string | null; payload?: string },
+  text: {
+    subject: string
+    body?: string | null
+    payload?: string
+    agent?: string
+    model?: string
+    effort?: string
+  },
   itemUid?: string
 ): string {
+  const launchOverride =
+    text.agent !== undefined || text.model !== undefined || text.effort !== undefined
+      ? [{ agent: text.agent ?? null, model: text.model ?? null, effort: text.effort ?? null }]
+      : []
   const digest = createHash('sha256')
     .update(
       JSON.stringify([
         text.subject,
         text.body ?? '',
         ...(text.payload === undefined ? [] : [text.payload]),
-        ...(itemUid === undefined ? [] : [{ itemUid }])
+        ...(itemUid === undefined ? [] : [{ itemUid }]),
+        ...launchOverride
       ])
     )
     .digest('hex')

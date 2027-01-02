@@ -41,6 +41,10 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     replyTo: OptionalString,
     /** With a `bot:` address: one of that bot's chats, or `new`; resolved by the receiving Orca. */
     chat: OptionalString,
+    /** With `chat: 'new'` on a `bot:` address: per-chat agent/model/effort overrides. */
+    agent: OptionalString,
+    model: OptionalString,
+    effort: OptionalString,
     /** With `chat`: the bot's Home Chat takes it once that chat takes no mail, as a room asks a member
      *  in the chat it joined with; an older Orca ignores it. */
     homeOnceClosed: z.literal(true).optional(),
