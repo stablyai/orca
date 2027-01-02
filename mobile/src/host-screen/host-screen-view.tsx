@@ -9,6 +9,7 @@ import { hostScreenStylesSheet as stylesSheet } from './host-screen-styles'
 import { HostBottomBar } from './host-bottom-bar'
 import { HostScreenHeader } from './host-screen-header'
 import { HostScreenOverlays } from './host-screen-overlays'
+import { sheetHidesActionNotice } from './catalog/held-action-error'
 import { HostWorkspaceList } from './workspace-list/host-workspace-list'
 import { useHostScreenController, type HostScreenController } from './use-host-screen-controller'
 import type { OnRowPatched } from './workspace-actions/use-host-worktree-row-writes'
@@ -33,8 +34,7 @@ function HostNoticeToast({
   // The update notice takes this spot while it shows.
   const hidden = controller.hidden || controller.actions.hostUpdateFailure !== null
   const { actionError, serverNotice, setActionError, setServerNotice } = state
-  const sheetOpen =
-    state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
+  const sheetOpen = sheetHidesActionNotice(state)
   const notice = hidden || sheetOpen ? null : actionError || serverNotice || routeNotice || null
   // Keyed to the notice alone, so other updates to the page don't restart its three seconds.
   useEffect(() => {

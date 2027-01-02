@@ -1370,7 +1370,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'repo.list': CALLERS_5,
   'repo.removeSparsePreset': CALLERS_11,
   'repo.reorder': CALLERS_0,
-  'repo.rm': CALLERS_11,
+  'repo.rm': CALLERS_9,
   'repo.saveSparsePreset': CALLERS_9,
   'repo.searchRefs': CALLERS_9,
   'repo.setBaseRef': CALLERS_11,

@@ -7,7 +7,6 @@ import { useFocusEffect } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { startHostWorktreeRefresh } from '../../worktree/execution-hosts/host-worktree-refresh'
 import type { HostSidebarFeedTriggers } from '../sidebar-feed/host-sidebar-feed-connection'
 import { areWorktreeListsEqual } from '../../worktree/catalog/worktree-list-snapshot'
@@ -23,11 +22,9 @@ import {
   NO_SERVER_WORKSPACES
 } from '../../worktree/execution-hosts/server-workspaces'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { useHostQuery } from '../../query/host-query'
 import { hostReadClient } from '../../query/host-read-client'
 import { hostScopeKey } from '../../query/host-query-key'
-import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import { useHostCatalogPollIntervals } from './host-list-poll-interval'
 import { useConfirmedChatRows, useHostCatalogDiscovery } from './use-host-catalog-discovery'
@@ -38,20 +35,11 @@ import {
   hostServerWorkspacesQuery,
   hostWorktreeCatalogKey,
   hostWorktreeCatalogQuery,
-  NO_HOST_LIST_INPUT
+  NO_HOST_LIST_INPUT,
+  refetchServerRowsAfterInFlight
 } from './host-list-queries'
-
-// Shown verbatim so broken remote hosts stay diagnosable instead of looking empty (STA-3123).
-function catalogErrorCode(error: unknown): string | null {
-  if (isHostNotConnectedError(error)) {
-    return null
-  }
-  return error instanceof WorktreeCatalogReadError
-    ? error.code
-    : error instanceof RpcIncompatibleReplyError
-      ? 'invalid_response'
-      : 'network_error'
-}
+import { catalogErrorCode } from './catalog-error-code'
+import type { FetchWorktreesOptions } from './held-action-error'
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
@@ -243,9 +231,12 @@ export function useHostWorktreeCatalog(args: {
   }, [client, relayHostsSnapshot, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
-    async (options: { allowDuringModal?: boolean } = {}) => {
+    async (options: FetchWorktreesOptions = {}) => {
       if (!hostId) {
         return
+      }
+      if (options.serverRows) {
+        refetchServerRowsAfterInFlight(queryClient, hostId)
       }
       const query = queryClient
         .getQueryCache()

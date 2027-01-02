@@ -30,6 +30,7 @@ import { useNativeLauncher } from '../../new-workspace/use-native-launcher'
 import type { HostScreenState } from '../use-host-screen-state'
 import { removeHostErrorMessage, useHostWorktreeDelete } from './use-host-worktree-delete'
 import { useHostWorktreeRowWrites, type OnRowPatched } from './use-host-worktree-row-writes'
+import { useHostProjectRemoval } from './use-host-project-removal'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { workspaceRename } from './workspace-rename-mutation'
 
@@ -43,9 +44,11 @@ export function useHostWorktreeActions(args: {
   client: RpcClient | null
   connState: ConnectionState
   embedded: boolean
-  fetchWorktrees: (options?: { allowDuringModal?: boolean }) => Promise<void>
+  fetchWorktrees: (options?: { allowDuringModal?: boolean; serverRows?: boolean }) => Promise<void>
   forgetHostClient: ReturnType<typeof useForgetHostClient>
   hostCapabilities: readonly string[]
+  /** The desktop's status has been read; before that its capabilities are unknown, not missing. */
+  hostStatusKnown: boolean
   hostId: string | undefined
   leaveHostList: () => void
   listElsewhere: boolean
@@ -61,6 +64,7 @@ export function useHostWorktreeActions(args: {
     fetchWorktrees,
     forgetHostClient,
     hostCapabilities,
+    hostStatusKnown,
     hostId,
     leaveHostList,
     listElsewhere,
@@ -337,6 +341,14 @@ export function useHostWorktreeActions(args: {
 
   return {
     ...worktreeDelete,
+    ...useHostProjectRemoval({
+      clientForRow,
+      fetchWorktrees,
+      hostCapabilities,
+      hostStatusKnown,
+      hostId,
+      state
+    }),
     ...rowWrites,
     handleRemoveHost,
     leaveHost,

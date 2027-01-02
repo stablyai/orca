@@ -19,6 +19,9 @@ export const MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY = 'mobile.project-admis
 
 export const MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY = 'mobile.clone-cancel.v1' as const
 
+// Hosts without this capability refuse a phone's repo.rm (Remove project).
+export const MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY = 'mobile.project-removal.v1' as const
+
 // Hosts without this capability refuse a phone's thread without a project.
 export const MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY =
   'mobile.projectless-threads.v1' as const
@@ -28,6 +31,7 @@ export const MOBILE_RUNTIME_CAPABILITIES = [
   'mobile.task-folders.v1',
   MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY,
   MOBILE_CLONE_CANCEL_RUNTIME_CAPABILITY,
+  MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY,
   MOBILE_PROJECTLESS_THREADS_RUNTIME_CAPABILITY,
   NOTIFICATIONS_REMOTE_PUSH_RUNTIME_CAPABILITY,
   THREAD_SNOOZE_RUNTIME_CAPABILITY,

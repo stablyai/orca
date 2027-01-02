@@ -20,6 +20,7 @@ import { WorkspaceRenameSheet } from './workspace-actions/workspace-rename-sheet
 import { WorkspaceStatusSheet } from './workspace-actions/workspace-status-sheet'
 import { WorkspaceDeleteFailureSheet } from './workspace-actions/workspace-delete-failure-sheet'
 import { WorkspaceDeleteConfirmSheet } from './workspace-actions/workspace-delete-confirm-sheet'
+import { ProjectRemoveConfirmSheet } from './workspace-actions/project-remove-confirm-sheet'
 import { useWorkspaceRowMenuActions } from './workspace-actions/use-workspace-row-menu-actions'
 import { useWorkspaceHandToBot } from './workspace-actions/use-workspace-hand-to-bot'
 import { useSheetTurn } from '../components/bottom-drawer/use-sheet-turn'
@@ -80,6 +81,7 @@ export function HostScreenOverlays({
   const [renameTarget, setRenameTarget] = useState<Worktree | null>(null)
   const [renameUnsaved, setRenameUnsaved] = useState(false)
   const [statusTarget, setStatusTarget] = useState<Worktree | null>(null)
+  const [removeProjectTarget, setRemoveProjectTarget] = useState<Worktree | null>(null)
   // Hand off's two choices, swapped into the drawer when both are offered.
   const [handOffChoices, setHandOffChoices] = useState<ActionSheetAction[] | null>(null)
   if (actionTarget === null) {
@@ -88,6 +90,9 @@ export function HostScreenOverlays({
     }
     if (statusTarget !== null) {
       setStatusTarget(null)
+    }
+    if (removeProjectTarget !== null) {
+      setRemoveProjectTarget(null)
     }
     if (handOffChoices !== null) {
       setHandOffChoices(null)
@@ -100,6 +105,7 @@ export function HostScreenOverlays({
   const closeActionSheet = () => {
     setRenameTarget(null)
     setStatusTarget(null)
+    setRemoveProjectTarget(null)
     setHandOffChoices(null)
     handToBot.reset()
     state.setConfirmDelete(null)
@@ -119,6 +125,7 @@ export function HostScreenOverlays({
     server: actionServer,
     onRename: setRenameTarget,
     onMoveToStatus: setStatusTarget,
+    onRemoveProject: setRemoveProjectTarget,
     onHandToBot: handToBot.open,
     onChooseHandOff: setHandOffChoices
   })
@@ -170,6 +177,14 @@ export function HostScreenOverlays({
               blockedOffline={actions.workspaceRenameWrite.blockedOffline}
               onClose={closeActionSheet}
               onUnsavedChange={setRenameUnsaved}
+            />
+          ) : actionTarget && removeProjectTarget === actionTarget ? (
+            <ProjectRemoveConfirm
+              controller={controller}
+              row={actionTarget}
+              server={actionServer}
+              onCancel={() => setRemoveProjectTarget(null)}
+              onDone={closeActionSheet}
             />
           ) : actionTarget && statusTarget === actionTarget ? (
             <WorkspaceStatusSheet
@@ -298,5 +313,40 @@ export function HostScreenOverlays({
         onClose={actions.closeNewWorktreeModal}
       />
     </>
+  )
+}
+
+function ProjectRemoveConfirm({
+  controller,
+  row,
+  server,
+  onCancel,
+  onDone
+}: {
+  controller: HostScreenController
+  row: Worktree
+  server: ReturnType<typeof useWorkspaceServer>
+  onCancel: () => void
+  onDone: () => void
+}) {
+  const t = useMobileTranslation()
+  const desktopName = controller.hostDisplay.title
+  // A server row's project lives on that server, so the confirm names it rather than the computer.
+  const hostName = server.server?.name ?? desktopName
+  return (
+    <ProjectRemoveConfirmSheet
+      projectName={row.repo}
+      hostName={hostName}
+      waiting={controller.hostStatusPending || server.server?.gates.statusPending === true}
+      onCancel={onCancel}
+      onRemove={() => {
+        void controller.actions.removeProject(
+          row,
+          { hostName, desktopName, serverGates: server.server?.gates ?? null },
+          t
+        )
+        onDone()
+      }}
+    />
   )
 }
