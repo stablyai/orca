@@ -1,4 +1,7 @@
-import { getLinkedWorkItemWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
+import {
+  getLinkedWorkItemWorkspaceName,
+  type WorkspaceSeedNameOptions
+} from '../../../../shared/workspace/naming/workspace-name'
 import {
   normalizeExecutionHostId,
   type ExecutionHostId
@@ -13,7 +16,6 @@ import {
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 
-import type { JiraIssueKeyCasing } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
@@ -60,25 +62,24 @@ export function resolveSmartGitHubCreateNames({
 
 function getLinkedWorkItemSeedName(
   item: LinkedWorkItemSummary | null | undefined,
-  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+  options: WorkspaceSeedNameOptions
 ): string {
   if (!item) {
     return ''
   }
-  return getLinkedWorkItemWorkspaceName(item, { jiraIssueKeyCasing }).seedName
+  return getLinkedWorkItemWorkspaceName(item, options).seedName
 }
 
 export function getInitialAutoManagedWorkspaceName({
   initialName,
   initialLinkedWorkItem,
-  jiraIssueKeyCasing
+  ...options
 }: {
   initialName: string
   initialLinkedWorkItem?: LinkedWorkItemSummary | null
-  jiraIssueKeyCasing?: JiraIssueKeyCasing
-}): string {
+} & WorkspaceSeedNameOptions): string {
   // Why: a prefilled name counts as user input unless it exactly matches the linked-item seed Orca generated.
-  const seedName = getLinkedWorkItemSeedName(initialLinkedWorkItem, jiraIssueKeyCasing)
+  const seedName = getLinkedWorkItemSeedName(initialLinkedWorkItem, options)
   return initialName && seedName && initialName === seedName ? initialName : ''
 }
 

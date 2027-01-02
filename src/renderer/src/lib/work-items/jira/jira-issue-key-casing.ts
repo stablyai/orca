@@ -1,6 +1,13 @@
 import { useAppStore } from '@/store/index'
-import type { WorkspaceSeedNameOptions } from '../../../../../shared/workspace/naming/workspace-name'
+import {
+  resolveJiraTitleMaxLength,
+  type WorkspaceSeedNameOptions
+} from '../../../../../shared/workspace/naming/workspace-name'
 
 export function getJiraIssueKeyCasingSeedOptions(): WorkspaceSeedNameOptions {
-  return { jiraIssueKeyCasing: useAppStore.getState().settings?.jiraIssueKeyCasing }
+  const { settings } = useAppStore.getState()
+  return {
+    jiraIssueKeyCasing: settings?.jiraIssueKeyCasing,
+    jiraIssueTitleMaxLength: resolveJiraTitleMaxLength(settings?.jiraIssueTitleMaxLength)
+  }
 }

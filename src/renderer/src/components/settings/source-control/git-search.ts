@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
@@ -31,6 +32,21 @@ export const getJiraIssueKeyCasingSearchEntry = createLocalizedCatalog((): Setti
     ['auto.components.settings.git.search.lowercase', 'lowercase']
   ])
 }))
+
+export function getJiraTitleLengthSearchEntry(t: Translate = translate): SettingsSearchEntry {
+  return {
+    title: t('auto.components.settings.GitPane.jiraTitleLength', 'Jira title length limit'),
+    description: t(
+      'auto.components.settings.GitPane.jiraTitleLengthDescription',
+      'Characters of the Jira title to keep in suggested workspace and branch names. Leave blank to use the default.'
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.git.search.jira', 'jira'],
+      ['auto.components.settings.git.search.f83c8937c4', 'branch naming'],
+      ['auto.components.settings.git.search.jiraTitleSlug', 'title slug']
+    ])
+  }
+}
 
 export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
@@ -105,6 +121,7 @@ export const getDefaultCompareBaseSearchEntry = createLocalizedCatalog((): Setti
 export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   getBranchPrefixSearchEntry(),
   getJiraIssueKeyCasingSearchEntry(),
+  getJiraTitleLengthSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
