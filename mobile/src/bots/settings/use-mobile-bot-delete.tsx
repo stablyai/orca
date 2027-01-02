@@ -18,6 +18,9 @@ import { botFailureMessage } from '../core/bot-failure-message'
 import { botDelete, readBotDeletePlan, type SheetBot } from '../core/bot-sheet-operations'
 import { botAgentLabel, botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
 
+/** By bot, so that asking again after a refused or lost delete never tells twice. */
+const stopTelling = new Map<string, () => void>()
+
 /** Delete bot… in Settings: reads what a delete does now, asks, and asks again when that changed. */
 export function useMobileBotDelete(props: {
   bot: SheetBot
@@ -51,7 +54,8 @@ export function useMobileBotDelete(props: {
   }
   /** The host names the agents that may keep some chats once it is through, after its answer. */
   const tellCopiesLeft = (client: RpcClient): (() => void) => {
-    const stop = subscribeRuntimeClientEvents(client, {
+    stopTelling.get(bot.id)?.()
+    const unsubscribe = subscribeRuntimeClientEvents(client, {
       onReady: () => {},
       onEvent: (event) => {
         const { botIds, copiesLeft } =
@@ -62,6 +66,11 @@ export function useMobileBotDelete(props: {
         }
       }
     })
+    const stop = () => {
+      unsubscribe()
+      stopTelling.delete(bot.id)
+    }
+    stopTelling.set(bot.id, stop)
     return stop
   }
   const deleteErrorMessage = (error: unknown) =>
