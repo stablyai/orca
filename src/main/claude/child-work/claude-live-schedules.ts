@@ -25,7 +25,7 @@ export class ClaudeLiveSchedules {
   private wakeupDueAt: number | null = null
 
   /** `unlisted`: a resumed or kept agent may bring schedules only its own list settles. */
-  constructor(private unlisted = false) {}
+  constructor(public unlisted = false) {}
 
   get any(): boolean {
     return this.wakeup || this.crons.size > 0
@@ -77,6 +77,25 @@ export class ClaudeLiveSchedules {
         this.succeeded(call, results.length === 1 ? claudeRecord(message.tool_use_result) : null)
       }
     }
+  }
+
+  /** Merges Claude's own list; `complete` when no other schedule can be missing from it. */
+  adopt(list: readonly unknown[], complete: boolean): void {
+    if (!this.unlisted) {
+      return
+    }
+    for (const entry of list) {
+      const job = claudeRecord(entry)
+      // Anything but a plain one-shot has no known end.
+      const dueAt = job?.recurring === false ? reportedTime(job.next_fire_at) : null
+      if (job?.loop === true && job.recurring === false) {
+        this.wakeup = true
+        this.wakeupDueAt ??= dueAt
+      } else {
+        this.crons.set(claudeText(job?.id) ?? UNIDENTIFIED_CRON, dueAt)
+      }
+    }
+    this.unlisted = !complete
   }
 
   clear(): void {

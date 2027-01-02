@@ -275,19 +275,19 @@ function readSavedSingleCount(
     : 0
 }
 
-function singleDeliverySampleRate(
+function singleDeliveryCapped(
   name: EventName,
   maxPerDay: number,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
-): 0 | 1 {
+): boolean {
   const today = utcDayNumber(now)
   let entry = singleDeliveryRunCache.get(name)
   if (!entry || entry.day !== today) {
     entry = { day: today, count: readSavedSingleCount(savedTelemetry(), name, today) }
     singleDeliveryRunCache.set(name, entry)
   }
-  return entry.count < maxPerDay ? 1 : 0
+  return entry.count >= maxPerDay
 }
 
 function noteSingleDeliveryQueued(name: EventName, now: number, store: Store): void {
@@ -342,9 +342,9 @@ export function telemetryEventSampleRate(
   if (isRoutineLegacyRetirementFiltered(name, props)) {
     return 0
   }
-  const deliveryRule = resolveEventDeliveryRule(name)
-  if (deliveryRule?.mode === 'single') {
-    return singleDeliverySampleRate(name, deliveryRule.maxPerDay, now, savedTelemetry)
+  const rule = resolveEventDeliveryRule(name)
+  if (rule?.mode === 'single' && singleDeliveryCapped(name, rule.maxPerDay, now, savedTelemetry)) {
+    return 0
   }
   if (name === 'agent_started') {
     return agentStartedSampleRate(props, now, savedTelemetry)
@@ -361,7 +361,8 @@ export function telemetryEventSampleRate(
   if (
     name === 'agent_prompt_sent' ||
     name === 'native_chat_prompt_submitted' ||
-    name === 'codex_server_started'
+    name === 'codex_server_started' ||
+    name === 'claude_schedules_read'
   ) {
     return 0.01
   }

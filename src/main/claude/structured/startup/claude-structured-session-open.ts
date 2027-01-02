@@ -15,6 +15,7 @@ import {
 import { catchUpClaudeTranscript } from '../../transcripts/claude-transcript-catch-up'
 import { adoptClaudeImportedResumePoint } from '../turns/claude-structured-resume-point'
 import { readyClaudePromptSuggestionPause } from '../claude-prompt-suggestion-pause'
+import { adoptClaudeStartupSchedules } from '../../child-work/claude-startup-schedules'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { applyKeptClaudeModeOwed, noteKeptClaudeReattach } from '../../relay/claude-kept-permission'
 import { restateKeptClaudeBackgroundTasks } from '../../relay/claude-kept-background-tasks'
@@ -183,6 +184,8 @@ async function openStartingClaudeSession(
     }
     input.publishChildWork?.(request.sessionId, session)
   }
+  // Never waited for: until it settles the agent counts as having schedules.
+  void adoptClaudeStartupSchedules(session)
   // With no turn end saved (the first turn never finished here), what came after its prompt.
   const fromFirstPrompt = !leafUuid && origin?.kind !== 'native_copy'
   if (!kept && resumesTranscript && events) {

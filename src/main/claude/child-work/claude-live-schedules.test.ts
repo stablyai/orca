@@ -1,7 +1,11 @@
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
 import { claudeBackgroundTaskStops } from '../structured/turns/claude-structured-control-actions'
 import { ClaudeLiveSchedules } from './claude-live-schedules'
+import { adoptClaudeStartupSchedules } from './claude-startup-schedules'
 
 // Frame shapes captured from Claude Code 2.1.358.
 const SESSION_ID = '69b0a05f-6fb2-403c-b6f9-d53567bbe16a'
@@ -192,5 +196,101 @@ describe('a schedule due soon, which holds off the idle stop', () => {
     result('toolu_list', 'No scheduled jobs.', { tool_use_result: { jobs: [] } })
     expect(schedules.mayStillFire(NOW)).toBe(true)
     expect(schedules.mayStillFire(NOW + 5 * MINUTE)).toBe(false)
+  })
+})
+
+// Losing any of these would stop a Claude whose timer then never fires.
+describe('the schedules a resumed or kept agent starts with', () => {
+  const NOW = 1_798_100_000_000
+  const MINUTE = 60_000
+
+  async function start(
+    list: unknown,
+    savedFile?: string,
+    reinitialize?: () => Promise<unknown>,
+    work = {}
+  ) {
+    const cwd = await mkdtemp(join(tmpdir(), 'claude-startup-schedules-'))
+    try {
+      if (savedFile !== undefined) {
+        await mkdir(join(cwd, '.claude'))
+        await writeFile(join(cwd, '.claude', 'scheduled_tasks.json'), savedFile)
+      }
+      schedules = new ClaudeLiveSchedules(true)
+      const connection = {
+        initializationResult: async () => ({ work_in_flight: { session_cron_list: list } }),
+        ...(reinitialize
+          ? { kept: { reinitialize, workCarried: true, taskIds: [], endedTaskIds: [], ...work } }
+          : {})
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption reads only these session fields.
+      const session = { connection, schedules, initialization: { cwd } } as unknown as ClaudeSession
+      await adoptClaudeStartupSchedules(session)
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  }
+
+  it('releases the agent only when Claude lists no timer and the folder saved none', async () => {
+    await start([])
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+    await start([], '{"tasks":[]}')
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+    // Claude lists no saved job, and runs one made before /clear or by another chat in the folder.
+    await start([], '{"tasks":[{"id":"2ac0d4c9","createdBySessionId":"another-chat"}]}')
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    await start([], '{not json')
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    // An older Claude reports no list.
+    await start(undefined)
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+  })
+
+  it('holds a listed one-shot or loop until it is over, and any other entry for good', async () => {
+    const next_fire_at = NOW + 30 * MINUTE
+    for (const entry of [
+      { id: 'c294487b', recurring: false, next_fire_at },
+      { id: 'c0f2f16e', recurring: false, loop: true, next_fire_at }
+    ]) {
+      await start([entry])
+      expect(schedules.dueSoon(NOW)).toBe(true)
+      expect(stopSparesTasks()).toBe(false)
+      expect(schedules.mayStillFire(NOW + 35 * MINUTE)).toBe(false)
+    }
+    for (const entry of [
+      { id: 'bafb000c', recurring: true, next_fire_at },
+      { id: 'b0b6066e', recurring: true, loop: true, next_fire_at },
+      { id: 'later-shape', next_fire_at },
+      'later-shape'
+    ]) {
+      await start([entry])
+      expect(schedules.mayStillFire(NOW + 35 * MINUTE)).toBe(true)
+    }
+  })
+
+  it("asks a kept agent again, never trusting its first app's answer", async () => {
+    await start([], undefined, async () => ({
+      work_in_flight: { session_cron_list: [{ id: 'bafb000c', recurring: true }] }
+    }))
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    await start([], undefined, async () => {
+      throw new Error('request timed out')
+    })
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    await start([{ id: 'bafb000c', recurring: true }], undefined, async () => ({
+      work_in_flight: { session_cron_list: [] }
+    }))
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+  })
+
+  it('keeps a kept agent whose subagent may still be making a timer', async () => {
+    const none = async () => ({ work_in_flight: { session_cron_list: [] } })
+    await start([], undefined, none, { taskIds: ['a1'] })
+    expect(schedules.mayStillFire(NOW)).toBe(true)
+    await start([], undefined, none, { taskIds: ['a1'], endedTaskIds: ['a1'] })
+    expect(schedules.mayStillFire(NOW)).toBe(false)
+    // After a crash nothing says what is open.
+    await start([], undefined, none, { workCarried: false })
+    expect(schedules.mayStillFire(NOW)).toBe(true)
   })
 })
