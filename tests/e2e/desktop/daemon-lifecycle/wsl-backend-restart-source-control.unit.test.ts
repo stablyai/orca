@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Store } from '../../../../src/main/persistence/loading-store/store'
 import { connectBackendFilesystemPorts } from '../../../../src/main/backend/backend-filesystem-port-test-harness'
 import { createBackendCoreIpcForwarder } from '../../../../src/main/ipc/runtime-client/backend-core-ipc-forwarding'
+import {
+  registerAppWindow,
+  resetAppWindowRegistryForTests
+} from '../../../../src/main/window/app-window-registry'
 import { useSourceControlBaseRefDefault } from '@/components/right-sidebar/source-control/sync/use-base-ref-default'
 import { useWorktreeGitStatusObservation } from '@/components/right-sidebar/source-control/sync/use-worktree-git-status-observation'
 import { wslStatusRefusals } from '@/components/right-sidebar/source-control/sync/wsl-status-refusals'
@@ -165,11 +170,25 @@ async function setup() {
     id: 10,
     mainFrame: frame,
     isDestroyed: () => false,
+    getType: () => 'window',
+    getURL: () => 'file:///app/index.html',
     on: s.noop,
     once: s.noop,
     off: s.noop,
     removeListener: s.noop
   }
+  const win = {
+    id: 10,
+    isDestroyed: () => false,
+    once: s.noop,
+    webContents: sender
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Registry reads only id, isDestroyed, once, and webContents.
+  registerAppWindow(win as unknown as BrowserWindow, {
+    kind: 'workspace',
+    restore: 'none',
+    windowKey: 'win-10'
+  })
   const invoke = (ch: string, ...a: unknown[]) =>
     Promise.resolve(s.ipc.get(ch)!({ sender, senderFrame: frame }, ...a)).catch((e: unknown) => {
       throw new Error(`Error invoking remote method '${ch}': ${String(e)}`)
@@ -228,12 +247,14 @@ beforeEach(() => {
   s.ipc.clear()
   s.onRun.clear()
   s.onReady.clear()
+  resetAppWindowRegistryForTests()
 })
 
 afterEach(async () => {
   cleanup()
   await activeDispose?.()
   activeDispose = null
+  resetAppWindowRegistryForTests()
   Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
   vi.restoreAllMocks()
   vi.unstubAllGlobals()

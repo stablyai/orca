@@ -46,6 +46,8 @@ export type ProfileStateWriterErrorData = {
   outcome: ProfileStateWriterFailureOutcome
   expectedRevision?: number
   actualRevision?: number
+  rowRevision?: number
+  sqliteCode?: number | null
   domain?: string | null
   /** Preserve SQLite causes that the outer open-error class cannot identify. */
   cause?: { code?: string; errcode?: number; message: string }
@@ -130,6 +132,10 @@ function isErrorData(value: unknown): value is ProfileStateWriterErrorData {
     (value.outcome === 'known-failure' || value.outcome === 'indeterminate') &&
     (value.expectedRevision === undefined || isProfileStateRevision(value.expectedRevision)) &&
     (value.actualRevision === undefined || isProfileStateRevision(value.actualRevision)) &&
+    (value.rowRevision === undefined || isProfileStateRevision(value.rowRevision)) &&
+    (value.sqliteCode === undefined ||
+      value.sqliteCode === null ||
+      Number.isInteger(value.sqliteCode)) &&
     (value.domain === undefined || value.domain === null || typeof value.domain === 'string') &&
     (value.cause === undefined || isErrorCauseData(value.cause))
   )

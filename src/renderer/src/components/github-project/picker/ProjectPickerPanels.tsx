@@ -1,5 +1,5 @@
 import React from 'react'
-import { AlertTriangle, Loader, Pin } from 'lucide-react'
+import { AlertTriangle, Loader, Pin, PinOff } from 'lucide-react'
 import { GhAuthErrorHelp } from '../auth-errors/GhAuthErrorHelp'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { cn } from '@/lib/class-names'
@@ -32,7 +32,6 @@ export function ProjectPickerRow({
   title,
   subtitle,
   onClick,
-  zombie,
   canPin,
   onPin,
   onRemovePin
@@ -40,7 +39,6 @@ export function ProjectPickerRow({
   title: string
   subtitle: string
   onClick: () => void
-  zombie?: boolean
   canPin?: boolean
   onPin?: () => void
   onRemovePin?: () => void
@@ -52,17 +50,15 @@ export function ProjectPickerRow({
         <span className="truncate text-sm">{title}</span>
         <span className="truncate text-[10px] text-muted-foreground">{subtitle}</span>
       </button>
-      {zombie ? (
-        <div className="flex items-center gap-1">
-          <AlertTriangle className="size-3.5 text-amber-500" />
-          <button
-            type="button"
-            className="text-[10px] text-muted-foreground hover:text-foreground"
-            onClick={onRemovePin}
-          >
-            {t('auto.components.github.project.ProjectPicker.5009ffc2f3', 'Remove pin')}
-          </button>
-        </div>
+      {onRemovePin ? (
+        <button
+          type="button"
+          title={t('auto.components.github.project.ProjectPicker.5009ffc2f3', 'Remove pin')}
+          className="can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={onRemovePin}
+        >
+          <PinOff className="size-3.5" />
+        </button>
       ) : null}
       {canPin ? (
         <button

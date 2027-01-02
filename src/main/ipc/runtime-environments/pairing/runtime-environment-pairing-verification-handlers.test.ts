@@ -98,7 +98,8 @@ beforeEach(() => {
   registerRuntimeEnvironmentPairingVerificationHandlers(
     {
       getUserDataPath: () => '/tmp/user-data',
-      invalidateTransport: vi.fn()
+      invalidateTransport: vi.fn(),
+      isFullTrustDocument: () => true
     },
     {
       handle: (

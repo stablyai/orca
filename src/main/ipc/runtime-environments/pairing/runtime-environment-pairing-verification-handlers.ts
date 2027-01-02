@@ -1,6 +1,6 @@
 // IPC entry points for proven pairing links: staged progress reaches the requesting window, and only
 // that window may cancel its attempt token until the handoff commits or the window is destroyed.
-import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-group'
 import {
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL,
@@ -17,10 +17,12 @@ import { publishVerifiedPairing } from '../../../runtime/environments/pairing/ru
 export function registerRuntimeEnvironmentPairingVerificationHandlers(
   {
     getUserDataPath,
-    invalidateTransport
+    invalidateTransport,
+    isFullTrustDocument
   }: {
     getUserDataPath: () => string
     invalidateTransport: (environmentId: string) => Promise<void> | void
+    isFullTrustDocument: (event: Parameters<IpcHandleListener>[0]) => boolean
   },
   ipc: IpcHandleRegistrar
 ): void {
@@ -36,6 +38,9 @@ export function registerRuntimeEnvironmentPairingVerificationHandlers(
         cancelToken?: string
       }
     ) => {
+      if (!isFullTrustDocument(event)) {
+        throw new Error('Adding a paired server requires a full Orca window.')
+      }
       const requestId = typeof args.requestId === 'string' ? args.requestId : undefined
       const cancelToken =
         typeof args.cancelToken === 'string' && args.cancelToken.length > 0

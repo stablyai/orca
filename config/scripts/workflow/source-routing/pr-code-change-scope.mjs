@@ -304,11 +304,11 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-android-release.yml'
 ]
 
-// Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
-const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
-
-// Content moved into these trees is still built and audited by their own CI.
-const DESKTOP_SCOPE_LOST_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, MIRRORED_SLACK_CARD_PREFIX]
+// Desktop unit tests compare src/shared's copies with these (*-contract-mirror.test.ts).
+const MIRRORED_CONTRACT_PREFIXES = [
+  'cloud/packages/connector-contract/src/',
+  'cloud/packages/relay-contract/src/'
+]
 
 // The main and preload builds read these from inside otherwise skipped trees.
 const MAIN_BUNDLE_PREFIXES = [
@@ -400,10 +400,6 @@ export function needsMobileDependencies(changedFiles) {
   return changedFiles.length === 0 || changedFiles.some((file) => file.startsWith('mobile/'))
 }
 
-export function isDesktopScopeLostPath(file) {
-  return matchesPrefix(file, DESKTOP_SCOPE_LOST_PREFIXES)
-}
-
 export const DAEMON_INIT_TEST_SUPPORT =
   'src/main/daemon/providers/lifecycle/testing/daemon-init-dependency-mocks.ts'
 
@@ -428,7 +424,7 @@ export function classifyPrJobs(
   const bundleFiles = isDaemonInitTestSupportChange(changedFiles, allowDaemonInitTestSupport)
     ? changedFiles.filter((file) => file !== DAEMON_INIT_TEST_SUPPORT)
     : changedFiles
-  const rawJobs = Object.fromEntries(
+  const jobs = Object.fromEntries(
     PR_CHECK_JOBS.map((job) => [
       job,
       shouldRun &&
@@ -440,7 +436,6 @@ export function classifyPrJobs(
           ))
     ])
   )
-  const jobs = preserveDesktopScopeJobs(rawJobs, changedFiles)
   // Keep repo-wide audits outside desktop should_run: mobile-only diffs still need lint; formatted/docs paths also require whole-tree formatting.
   jobs.static_analysis =
     jobs.static_analysis ||
@@ -462,18 +457,6 @@ export function classifyPrJobs(
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
   }
-}
-
-function preserveDesktopScopeJobs(jobs, changedFiles) {
-  if (!changedFiles.some(isDesktopScopeLostPath)) {
-    return jobs
-  }
-  return Object.fromEntries(
-    Object.entries(jobs).map(([job, enabled]) => [
-      job,
-      enabled || (ALWAYS_ON_CODE_JOBS.has(job) && job !== 'static_analysis')
-    ])
-  )
 }
 
 function jobDetector(job) {
@@ -542,7 +525,8 @@ export function isTestFile(file) {
 
 function isDesktopIrrelevantPath(file) {
   return (
-    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) && !file.startsWith(MIRRORED_SLACK_CARD_PREFIX)
+    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) &&
+    !matchesPrefix(file, MIRRORED_CONTRACT_PREFIXES)
   )
 }
 

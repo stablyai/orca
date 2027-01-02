@@ -34,8 +34,9 @@ const BotRequestCardSchema = lazyZodSchema(() =>
     messageId: z.string().min(1).optional(),
     /** Why it wasn't sent: a bot-request refusal code. */
     refusal: z.string().min(1).max(80).optional(),
-    /** Sent to an agent on a computer paired to this host (`send --on-client`): that computer, by its
-     *  installation id and name. An older client drops it and shows the plain line. */
+    /** Sent to an agent on a computer paired to this host: that computer, by its installation id
+     *  (`send --on-client`) or environment id (`send --on`) and its name. An older client drops it
+     *  and shows the plain line. */
     client: z
       .object({ installationId: z.string().min(1), computer: z.string().max(200) })
       .optional()

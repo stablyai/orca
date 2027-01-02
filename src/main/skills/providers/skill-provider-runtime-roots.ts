@@ -160,8 +160,8 @@ export function resolveHomeSkillFolderRoot(
   if (owner === 'omp') {
     return resolveOmpSkillsRoot(homeDir, env)
   }
-  if (owner === 'qoder') {
-    return resolveQoderSkillsRoot(homeDir, env)
+  if (owner === 'qoder' || owner === 'qoder-cn') {
+    return resolveQoderSkillsRoot(homeDir, env, owner === 'qoder-cn' ? '.qoder-cn' : '.qoder')
   }
   const override = HOME_SKILL_ENV_OVERRIDES[owner]
   const value = override ? env[override.variable]?.trim() : undefined
@@ -179,13 +179,14 @@ export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): s
 
 export function resolveQoderSkillsRoot(
   homeDir: string = homedir(),
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  configDirName: '.qoder' | '.qoder-cn' = '.qoder'
 ): string {
-  const candidate = normalizedRoot(qoderUserConfigDir(env, homeDir, '.qoder'))
+  const candidate = normalizedRoot(qoderUserConfigDir(env, homeDir, configDirName))
   const configDir =
     candidate && isUsableProviderHome(candidate, resolve(homeDir), path)
       ? candidate
-      : join(homeDir, '.qoder')
+      : join(homeDir, configDirName)
   return join(configDir, 'skills')
 }
 

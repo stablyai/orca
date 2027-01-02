@@ -103,95 +103,112 @@ export function takePendingInvokeLabel(
   return pending.shift()?.label
 }
 
+type TranscriptToolCall = NonNullable<TranscriptLine['tool_calls']>[number]
+
+/** What a planner's tool call announces; its result is due at `expectedStepIndex`. */
+function toolCallDirective(
+  call: TranscriptToolCall,
+  expectedStepIndex: number | undefined,
+  lineEndOffset: number | undefined
+): ParentTranscriptDirective | null {
+  const { name, args } = call
+  if (!args) {
+    return null
+  }
+  if (name === 'invoke_subagent') {
+    const label =
+      unquoteTranscriptArg(args.Role) || unquoteTranscriptArg(args.TypeName) || 'Subagent'
+    return {
+      kind: 'pending-label',
+      label,
+      ...(expectedStepIndex !== undefined ? { expectedStepIndex } : {})
+    }
+  }
+  if (name === 'send_message') {
+    const id = unquoteTranscriptArg(args.Recipient).trim()
+    return id && expectedStepIndex !== undefined
+      ? { kind: 'pending-wake', id, expectedStepIndex }
+      : null
+  }
+  if (name === 'manage_subagents') {
+    const action = unquoteTranscriptArg(args.Action)
+    if (action === 'kill_all') {
+      return stopAllDirective(lineEndOffset)
+    }
+    if (action === 'kill') {
+      const ids = unquoteTranscriptArg(args.ConversationIds).match(/[0-9a-f-]{36}/gi)
+      return ids ? { kind: 'stop-ids', ids: new Set(ids) } : null
+    }
+  }
+  return null
+}
+
+function toolResultDirectives(entry: TranscriptLine, content: string): ParentTranscriptDirective[] {
+  const { step_index: stepIndex, created_at: createdAt } = entry
+  const marker = SPAWN_RESULT_LINE.exec(content)
+  const id = marker
+    ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
+    : undefined
+  if (id) {
+    return [{ kind: 'spawned', createdAt, id, ...(stepIndex !== undefined ? { stepIndex } : {}) }]
+  }
+  return stepIndex !== undefined ? [{ kind: 'tool-result-settled', stepIndex, createdAt }] : []
+}
+
+function systemMessageDirectives(
+  entry: TranscriptLine,
+  content: string,
+  lineEndOffset: number | undefined,
+  caughtUpAt: number | undefined
+): ParentTranscriptDirective[] {
+  const message = parseSystemMessageEnvelope(content)
+  const notices = parseParentMessage(message, lineEndOffset)
+  // Only an explicit system notice covers commands. manage_subagents kill_all stops the roster.
+  if (
+    (notices[0]?.kind === 'server-restart' || notices[0]?.kind === 'stop-all') &&
+    /^(?:\[Notice\]\s*)?All your subagents and background tasks have been stopped\b/.test(
+      message.body.trimStart()
+    )
+  ) {
+    const stamp = Date.parse(message.timestamp ?? '')
+    const at = Number.isFinite(stamp) ? stamp : Date.parse(entry.created_at ?? '')
+    const stoppedAt = Number.isFinite(at) ? at : caughtUpAt
+    if (stoppedAt !== undefined) {
+      notices.push({ kind: 'stop-commands', stoppedAt })
+    }
+  }
+  return notices
+}
+
 export function parseParentTranscriptEntry(
   entry: TranscriptLine,
   lineEndOffset?: number,
   caughtUpAt?: number
 ): ParentTranscriptDirective[] {
-  const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
   if (entry.type === 'USER_INPUT') {
-    directives.push({ kind: 'clear-pending-labels' })
-    return directives
+    return [{ kind: 'clear-pending-labels' }]
   }
   if (entry.type === 'PLANNER_RESPONSE') {
-    directives.push({ kind: 'clear-pending-labels' })
-    if (entry.tool_calls) {
-      for (let idx = 0; idx < entry.tool_calls.length; idx += 1) {
-        const call = entry.tool_calls[idx]
-        const expectedStepIndex =
-          entry.step_index !== undefined ? entry.step_index + 1 + idx : undefined
-        if (call.name === 'invoke_subagent' && call.args) {
-          const label =
-            unquoteTranscriptArg(call.args.Role) ||
-            unquoteTranscriptArg(call.args.TypeName) ||
-            'Subagent'
-          directives.push({
-            kind: 'pending-label',
-            label,
-            ...(expectedStepIndex !== undefined ? { expectedStepIndex } : {})
-          })
-        } else if (call.name === 'send_message' && call.args) {
-          const recipient = unquoteTranscriptArg(call.args.Recipient).trim()
-          if (recipient && expectedStepIndex !== undefined) {
-            directives.push({ kind: 'pending-wake', id: recipient, expectedStepIndex })
-          }
-        } else if (call.name === 'manage_subagents' && call.args) {
-          const action = unquoteTranscriptArg(call.args.Action)
-          if (action === 'kill_all') {
-            directives.push(stopAllDirective(lineEndOffset))
-          } else if (action === 'kill') {
-            const ids = new Set(
-              [...unquoteTranscriptArg(call.args.ConversationIds).matchAll(/[0-9a-f-]{36}/gi)].map(
-                (match) => match[0]
-              )
-            )
-            if (ids.size > 0) {
-              directives.push({ kind: 'stop-ids', ids })
-            }
-          }
-        }
+    const directives: ParentTranscriptDirective[] = [{ kind: 'clear-pending-labels' }]
+    const calls = entry.tool_calls ?? []
+    for (let index = 0; index < calls.length; index += 1) {
+      const expectedStepIndex =
+        entry.step_index !== undefined ? entry.step_index + 1 + index : undefined
+      const directive = toolCallDirective(calls[index], expectedStepIndex, lineEndOffset)
+      if (directive) {
+        directives.push(directive)
       }
     }
-  } else if (entry.type === 'GENERIC') {
-    const marker = SPAWN_RESULT_LINE.exec(content)
-    const id = marker
-      ? /"conversationId"\s*:\s*"([^"]+)"/.exec(content.slice(marker.index + marker[0].length))?.[1]
-      : undefined
-    if (id) {
-      directives.push({
-        kind: 'spawned',
-        createdAt: entry.created_at,
-        id,
-        ...(entry.step_index !== undefined ? { stepIndex: entry.step_index } : {})
-      })
-    } else if (entry.step_index !== undefined) {
-      directives.push({
-        kind: 'tool-result-settled',
-        stepIndex: entry.step_index,
-        createdAt: entry.created_at
-      })
-    }
-  } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    const message = parseSystemMessageEnvelope(content)
-    const notices = parseParentMessage(message, lineEndOffset)
-    // Only an explicit system notice covers commands. manage_subagents kill_all stops the roster.
-    if (
-      (notices[0]?.kind === 'server-restart' || notices[0]?.kind === 'stop-all') &&
-      /^(?:\[Notice\]\s*)?All your subagents and background tasks have been stopped\b/.test(
-        message.body.trimStart()
-      )
-    ) {
-      const stamp = Date.parse(message.timestamp ?? '')
-      const at = Number.isFinite(stamp) ? stamp : Date.parse(entry.created_at ?? '')
-      const stoppedAt = Number.isFinite(at) ? at : caughtUpAt
-      if (stoppedAt !== undefined) {
-        notices.push({ kind: 'stop-commands', stoppedAt })
-      }
-    }
-    return notices
+    return directives
   }
-  return directives
+  if (entry.type === 'GENERIC') {
+    return toolResultDirectives(entry, content)
+  }
+  if (entry.type === 'SYSTEM_MESSAGE' && content) {
+    return systemMessageDirectives(entry, content, lineEndOffset, caughtUpAt)
+  }
+  return []
 }
 
 export function parseParentMessage(

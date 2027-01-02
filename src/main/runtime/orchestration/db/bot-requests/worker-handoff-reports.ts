@@ -1,6 +1,5 @@
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { REMOTE_DISPATCH_SETTLED_SQL } from '../questions/question-states-read'
-import { ABANDONED_HERE } from '../remote-owned/remote-dispatch-records'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 
@@ -45,8 +44,8 @@ function readChatHandoffs(
 }
 
 // A remote start holds the chat before the server returns a Dispatch. A closed link
-// keeps its history, but no longer holds work here, nor does a start that never left
-// this Orca. Include inherited Runs as well.
+// keeps its history, but no longer holds work here, nor does an attempt settled here (its later
+// stop proof wakes no one) or a start that never left this Orca. Include inherited Runs as well.
 function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boolean {
   return (
     db.db
@@ -60,7 +59,7 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
        SELECT 1 FROM remote_dispatches rd
        JOIN remote_run_links l ON l.conversation_id = rd.conversation_id AND l.state = 'open'
        WHERE (rd.creator_orca_session_id IN chat OR rd.run_id IN owned)
-         AND rd.task_settled_here <> ${ABANDONED_HERE} AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
+         AND rd.task_settled_here = 0 AND ${REMOTE_DISPATCH_SETTLED_SQL} IS NOT TRUE
        UNION ALL
        SELECT 1 FROM remote_run_links l INDEXED BY idx_remote_run_links_open
        CROSS JOIN remote_placements p ON p.conversation_id = l.conversation_id
@@ -72,32 +71,26 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
   )
 }
 
-/** Another request or a person's turn can displace the handoff a worker was started on.
- *  With worker mail, an accepted report of the current attempt recovers its linked handoff even while
- *  other linked work runs; once the chat itself is idle, any other read handoffs recover too. */
-export function readWorkerHandoffs(
+const sessionsOf = (handles: readonly string[]) =>
+  JSON.stringify(handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)))
+
+export function readRemoteWorkPending(
   db: OrchestrationDbConnection,
-  {
-    botId,
-    handles,
-    reports,
-    idle,
-    own = []
-  }: { botId: string; handles: string[]; reports: string[]; idle: boolean; own?: readonly string[] }
-): { ids: string[]; answered?: string[]; old?: string[]; otherReports: string[] } | null {
-  if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
-    return null
-  }
-  const chat = JSON.stringify(handles)
-  const sessions = JSON.stringify(
-    handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
-  )
-  const reported =
-    reports.length === 0
-      ? []
-      : db.db
-          .prepare(
-            `WITH chat AS (SELECT value FROM json_each(?))
+  { handles }: { handles: string[] }
+): boolean {
+  return remoteWorkPending(db, sessionsOf(handles))
+}
+
+type ChatScope = { botId: string; chat: string; sessions: string }
+
+/** The handoffs whose current attempt one of these reports ended with success. */
+function readReportedHandoffs(
+  db: OrchestrationDbConnection,
+  { botId, chat, sessions, reports }: ChatScope & { reports: string[] }
+) {
+  return db.db
+    .prepare(
+      `WITH chat AS (SELECT value FROM json_each(?))
        SELECT DISTINCT h.id, h.sequence FROM json_each(?) taken
        CROSS JOIN messages m ON m.id = taken.value
        CROSS JOIN attempt_observation_facts f ON f.id = 'worker_report:' || m.id
@@ -123,23 +116,18 @@ export function readWorkerHandoffs(
            SELECT 1 FROM runs origin WHERE origin.id = h.run_id
              AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
              AND origin.coordinator_orca_session_id IN chat)))`
-          )
-          .all(sessions, JSON.stringify(reports), botId, chat)
-  let chatRows: ReturnType<typeof readChatHandoffs> | undefined
-  if (reported.length === 0) {
-    if (!idle) {
-      return null
-    }
-    chatRows = readChatHandoffs(db, chat, botId, sessions)
-    if (chatRows.length === 0 || remoteWorkPending(db, sessions)) {
-      return null
-    }
-  }
+    )
+    .all(sessions, JSON.stringify(reports), botId, chat)
+}
 
-  // Look for sibling workers, including inherited Runs, and any replies still on the way.
-  // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
-  // Exclude the ended turn's own mail while its send row is unretired. Without one, an unread message was only pointed at.
-  const pending = db.db
+// Look for sibling workers, including inherited Runs, and any replies still on the way.
+// Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
+// Exclude the ended turn's own mail while its send row is unretired. Without one, an unread message was only pointed at.
+function readPendingWork(
+  db: OrchestrationDbConnection,
+  { botId, chat, sessions, own }: ChatScope & { own: readonly string[] }
+) {
+  return db.db
     .prepare(
       `${CHAT_MAILBOXES}
        SELECT CASE WHEN m.type <> 'status' OR (m.reply_to IS NULL AND m.thread_id IS NULL AND (
@@ -182,14 +170,10 @@ export function readWorkerHandoffs(
        LIMIT ?5`
     )
     .all(chat, botId, sessions, JSON.stringify(own), ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
-  if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-    return null
-  }
-  const hasActive = pending.some((row) => row.type === 'active')
-  // With no report tying the turn to one worker, wait for the whole chat to be idle.
-  if (reported.length === 0 && hasActive) {
-    return null
-  }
+}
+
+/** What the chat's open work holds back; null when some of it can't be tied to a handoff. */
+function pendingHandoffWork(pending: ReturnType<typeof readPendingWork>) {
   const waiting = new Set<string>()
   const otherReports: string[] = []
   let hasInFlightOther = false
@@ -220,6 +204,58 @@ export function readWorkerHandoffs(
       }
     }
   }
+  return { waiting, otherReports, hasInFlightOther, latestChild }
+}
+
+/** Another request or a person's turn can displace the handoff a worker was started on.
+ *  With worker mail, an accepted report of the current attempt recovers its linked handoff even while
+ *  other linked work runs here; once the chat itself is idle, any other read handoffs recover too.
+ *  Pending paired-server work holds both: it names no handoff. */
+export function readWorkerHandoffs(
+  db: OrchestrationDbConnection,
+  {
+    botId,
+    handles,
+    reports,
+    idle,
+    own = []
+  }: { botId: string; handles: string[]; reports: string[]; idle: boolean; own?: readonly string[] }
+): { ids: string[]; answered?: string[]; old?: string[]; otherReports: string[] } | null {
+  if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
+    return null
+  }
+  const chat = JSON.stringify(handles)
+  const sessions = sessionsOf(handles)
+  const reported =
+    reports.length === 0 ? [] : readReportedHandoffs(db, { botId, chat, sessions, reports })
+  let chatRows: ReturnType<typeof readChatHandoffs> | undefined
+  if (reported.length === 0) {
+    if (!idle) {
+      return null
+    }
+    chatRows = readChatHandoffs(db, chat, botId, sessions)
+    if (chatRows.length === 0) {
+      return null
+    }
+  }
+  if (remoteWorkPending(db, sessions)) {
+    return null
+  }
+
+  const pending = readPendingWork(db, { botId, chat, sessions, own })
+  if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
+    return null
+  }
+  const hasActive = pending.some((row) => row.type === 'active')
+  // With no report tying the turn to one worker, wait for the whole chat to be idle.
+  if (reported.length === 0 && hasActive) {
+    return null
+  }
+  const work = pendingHandoffWork(pending)
+  if (!work) {
+    return null
+  }
+  const { waiting, otherReports, hasInFlightOther, latestChild } = work
   const ownSet = new Set(own)
   // Any child sent since this handoff could have inherited an unrelated acting request.
   const eligible = (rows: readonly Record<string, unknown>[]) =>
@@ -233,11 +269,7 @@ export function readWorkerHandoffs(
         : []
     )
   const reportedIds = eligible(reported)
-  const canRecoverIdle =
-    idle &&
-    !hasActive &&
-    !(reportedIds.length > 0 && hasInFlightOther) &&
-    (chatRows !== undefined || !remoteWorkPending(db, sessions))
+  const canRecoverIdle = idle && !hasActive && !(reportedIds.length > 0 && hasInFlightOther)
   if (!canRecoverIdle) {
     return reportedIds.length > 0 ? { ids: reportedIds, otherReports } : null
   }

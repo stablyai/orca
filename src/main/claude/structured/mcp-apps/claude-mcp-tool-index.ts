@@ -15,7 +15,7 @@ const MAX_MISSING_NAMES = 256
 
 type ClaudeMcpTool = NonNullable<McpServerStatus['tools']>[number]
 
-export type ClaudeMcpToolEntry = {
+type ClaudeMcpToolEntry = {
   server: string
   tool: string
   callableByApp: boolean

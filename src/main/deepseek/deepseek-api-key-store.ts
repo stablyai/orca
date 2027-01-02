@@ -25,7 +25,7 @@ export function hasDeepSeekEnvApiKey(): boolean {
   return Boolean(readDeepSeekEnvApiKey())
 }
 
-export function readDeepSeekEnvApiKey(): string | null {
+function readDeepSeekEnvApiKey(): string | null {
   const value = process.env.DEEPSEEK_API_KEY?.trim()
   return value && !/[\r\n]/.test(value) ? value : null
 }

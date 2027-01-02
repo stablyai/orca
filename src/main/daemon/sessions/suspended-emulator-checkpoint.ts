@@ -222,18 +222,22 @@ export function disposeEmulatorSafely(emulator: HeadlessEmulator): void {
 
 export function rehydrateOrFallbackEmulator(
   checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
+  recreateOptions: EmulatorRecreateOptions,
+  onTextRestored: (emulator: HeadlessEmulator) => void
 ): { emulator: HeadlessEmulator; recoveredFromFailure: boolean } {
   try {
     return {
-      emulator: rehydrateHeadlessEmulatorFromCheckpoint(checkpoint, recreateOptions),
+      emulator: rehydrateHeadlessEmulatorFromCheckpoint(
+        checkpoint,
+        recreateOptions,
+        onTextRestored
+      ),
       recoveredFromFailure: false
     }
   } catch {
-    return {
-      emulator: createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions),
-      recoveredFromFailure: true
-    }
+    const emulator = createFallbackEmulatorFromCheckpoint(checkpoint, recreateOptions)
+    onTextRestored(emulator)
+    return { emulator, recoveredFromFailure: true }
   }
 }
 
@@ -258,7 +262,8 @@ export function createFallbackEmulatorFromCheckpoint(
 
 export function rehydrateHeadlessEmulatorFromCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint,
-  recreateOptions: EmulatorRecreateOptions
+  recreateOptions: EmulatorRecreateOptions,
+  onTextRestored?: (emulator: HeadlessEmulator) => void
 ): HeadlessEmulator {
   const { snapshot, extraState } = decompressCheckpointPayload(checkpoint)
   const emulator = new HeadlessEmulator({
@@ -288,6 +293,8 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     }
     // Replaying scrollbackAnsi + snapshotAnsi already re-registers live OSC 8 links in xterm;
     // avoid setRestoredOscLinks() so links shift and clear naturally on subsequent scroll/clear/alt-screen.
+    // Before the split sequence, whose handlers the parser picks at its start.
+    onTextRestored?.(emulator)
     // Live handover can split a sequence. A malformed tail might already have printed as text.
     if (extraState?.parserPending && snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
       writeRequired(resumeParserTail(snapshot.pendingEscapeTailAnsi))

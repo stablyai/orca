@@ -5,7 +5,20 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-ide
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { UnsentLeftTexts } from './pure-client-desktop-overlay-sync'
 import type { TrackedDraft } from './pure-client-desktop-overlay-diff'
+
+const handovers = new Map<string, UnsentLeftTexts>()
+
+export function pendingHandovers(environmentId: string): UnsentLeftTexts {
+  const pending = handovers.get(environmentId) ?? new Map()
+  handovers.set(environmentId, pending)
+  return pending
+}
+
+export function forgetPendingHandovers(environmentId: string): void {
+  handovers.get(environmentId)?.clear()
+}
 
 /** Per server, from its last connection of this page: the texts this window had sent, by file. */
 const hadWhenConnectionEnded = new Map<string, ReadonlyMap<string, ReadonlySet<string>>>()
@@ -28,6 +41,7 @@ export function noteTextsHadAtDisconnect(
 
 /** Left as "had none", not deleted: a WSL host added again has the same id, and main can still store its texts. */
 export function forgetTextsHadOf(environmentId: string): void {
+  handovers.delete(environmentId)
   if (hadWhenConnectionEnded.get(environmentId)?.size) {
     hadWhenConnectionEnded.set(environmentId, new Map())
   }

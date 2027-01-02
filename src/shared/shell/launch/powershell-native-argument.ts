@@ -42,20 +42,11 @@ export function escapePowerShellNativeArgQuotesExpression(variable: string): str
  * For cmd/naive quote counting, double quotes; backslash-quote changes cmd parity
  * and could expose a later & as an operator. Quote cmd metacharacters/separators on .bat/.cmd shims so cmd.exe cannot split or redirect unspaced args. */
 export function getPowerShellEscapeNativeArgsFunction(): string {
-  return `function Global:__OrcaEscapeNativeArgs([string]$p, [object[]]$a) {
-    Set-StrictMode -Off
-    $m = $PSNativeCommandArgumentPassing
-    $c = $p -match '\\.(bat|cmd)$'
-    if ($m -eq 'Standard' -or ($m -eq 'Windows' -and -not $c)) { return $a }
-    $q = $c -or $PSVersionTable.PSVersion.Major -lt 6
-    $r = if ($c) { '["\\\\&|<>^(),;=]' } else { '["\\\\]' }
-    foreach ($x in $a) {
-        if ($x -isnot [string]) { $x }
-        elseif ($x -eq '') { '""' }
-        elseif ($x -notmatch $r) { $x }
-        elseif ($q) { ${selfQuotePowerShellNativeArgExpression('$x')} }
-        else { ${escapePowerShellNativeArgQuotesExpression('$x')} }
-    }
+  return `function Global:__OrcaEscapeNativeArgs($p,$a){
+Set-StrictMode -Off;$m=$PSNativeCommandArgumentPassing;$c=$p -match '\\.(bat|cmd)$';$k=$IsCoreCLR
+if($m -eq 'Standard' -or ($m -eq 'Windows' -and !$c)){return $a}
+$r=if($c){'["\\\\&|<>^(),;=%\\r\\n]'}else{'["\\\\]'}
+foreach($x in $a){if($x -isnot [string] -or ($x -and $x -notmatch $r)){$x}elseif(!$x){'""'}elseif($c -or !$k){$t=if($c){$x -replace '[\\r\\n]+',' '}else{$x};$w=$c -and $k -and $t -match '\\\\["%]' -and $t -match '\\s';if($w){$t=" $t "};$o=$t -replace '(\\\\*)"','$1$1""' -replace $(if($c){'(\\\\+)(?=%|\\z)'}else{'(\\\\+)\\z'}),'$1$1';$o=if($c){$o -replace '[^%]+','"$&"' -replace '%','^%'}else{'"'+$o+'"'};if($w){$o -replace '^"|"$'}else{$o}}else{$x -replace '(\\\\*)"','$1$1\\"'}}
 }`
 }
 

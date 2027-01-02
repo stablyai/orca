@@ -1,3 +1,5 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { getProjectGroupExecutionHostIdForRows } from '#shared/sidebar-list/hosts/host-filtering'
 import { sortActivityAt } from '../workspace-list/workspace-list-ordering'
 import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
@@ -44,12 +46,16 @@ export function bindGroupFolderRows(
   projectGroups: readonly ProjectGroup[],
   displayRootOf: (row: Worktree) => Worktree,
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>,
-  isInHiddenProject: (row: Worktree) => boolean
+  isInHiddenProject: (row: Worktree) => boolean,
+  repoMap: ReadonlyMap<string, SectionRepo>
 ): GroupFolderRows {
   const listedGroupIds = new Set(projectGroups.map((group) => group.id))
   const groupIdOf = (row: Worktree) => {
-    const groupId =
-      row.workspaceKind === 'folder-workspace' ? projectGroupIdFromRepoId(row.repoId) : null
+    if (row.workspaceKind !== 'folder-workspace') {
+      return null
+    }
+    // Home scopes ids to their computer, so only the catalog can identify the folder's group there.
+    const groupId = projectGroupIdFromRepoId(row.repoId) ?? repoMap.get(row.repoId)?.projectGroupId
     return groupId && listedGroupIds.has(groupId) ? groupId : null
   }
   const folderRowsByGroupId = new Map<string, Worktree[]>()
@@ -86,10 +92,41 @@ export function bindGroupFolderRows(
   }
 }
 
+function groupsHiddenWhenEmpty({
+  projectGroups,
+  repos,
+  unlistedHostIds
+}: Pick<
+  ProjectSectionCatalog,
+  'projectGroups' | 'repos' | 'unlistedHostIds'
+>): ReadonlySet<string> {
+  const hidden = fullyHiddenProjectGroupIds(projectGroups, repos)
+  if (!unlistedHostIds?.length) {
+    return hidden
+  }
+  const unlisted = new Set(unlistedHostIds)
+  const candidates = new Map(projectGroups.map((group) => [group.id, group]))
+  for (const group of projectGroups) {
+    if (unlisted.has(getProjectGroupExecutionHostIdForRows(group, LOCAL_EXECUTION_HOST_ID))) {
+      continue
+    }
+    // The tree shares ids across hosts. Keep a listed copy and the ancestors that lead to it.
+    let current = candidates.get(group.id)
+    while (current) {
+      candidates.delete(current.id)
+      current = current.parentGroupId ? candidates.get(current.parentGroupId) : undefined
+    }
+  }
+  return new Set([...hidden, ...candidates.keys()])
+}
+
 // The desktop sidebar's group tree, as sections in list order; without groups, its plain project list.
 export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
-  catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
+  catalog: Pick<
+    ProjectSectionCatalog,
+    'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos' | 'unlistedHostIds'
+  >
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
   /** Unlisted rows; one whose project has no section ranks its registration's group. */
   activityOnlyItems: readonly Worktree[]
@@ -146,7 +183,7 @@ export function planProjectGroupTree<S extends object>(args: {
         ])
       ),
       hideEmptyGroups: args.narrowed,
-      hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
+      hiddenGroupIds: groupsHiddenWhenEmpty(args.catalog),
       // Same Recent ranking as the desktop: a group's own sessions count as its activity.
       folderActivityByGroupId: activityByGroupId,
       projectOrderBy: args.catalog.projectOrderBy,

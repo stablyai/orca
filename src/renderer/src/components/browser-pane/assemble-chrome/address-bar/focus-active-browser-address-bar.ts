@@ -2,7 +2,10 @@ import { isFloatingWorkspacePanelFocused } from '@/store/workspaces/floating/flo
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { selectOpenPluginPage } from '@/store/open-plugin-page'
+import { websiteBrowserPage } from '@/store/pinned-website-browsers'
 import type { AppState } from '@/store/types'
+import { isWebsitePageKey, websiteIdOfPageKey } from '#shared/browser/pinned-websites'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
@@ -20,6 +23,8 @@ type ActiveBrowserAddressBarFocusState = Pick<
   | 'unifiedTabsByWorktree'
   | 'browserTabsByWorktree'
   | 'browserPagesByWorkspace'
+  | 'worktreeNavHistory'
+  | 'worktreeNavHistoryIndex'
 >
 
 function resolveActiveBrowserWorkspaceId(
@@ -70,6 +75,13 @@ function resolveAddressBarPageId(
   return activePage.id
 }
 
+function resolveOpenWebsitePageId(state: ActiveBrowserAddressBarFocusState): string | null {
+  const key = selectOpenPluginPage(state)?.tabKey
+  return key && isWebsitePageKey(key)
+    ? (websiteBrowserPage(websiteIdOfPageKey(key))?.id ?? null)
+    : null
+}
+
 const BROWSER_SURFACE_SELECTOR =
   '[data-browser-overlay-tab-id], [data-browser-page-pane-id], [data-browser-chrome-address-slot], [data-browser-keyboard-proxy], [data-browser-find-bar]'
 
@@ -98,6 +110,11 @@ export function tryFocusActiveBrowserAddressBar(state: ActiveBrowserAddressBarFo
     return false
   }
   const floatingFocused = isFloatingWorkspacePanelFocused()
+  const websitePageId = floatingFocused ? null : resolveOpenWebsitePageId(state)
+  if (websitePageId) {
+    requestBrowserFocus({ pageId: websitePageId, target: 'address-bar' })
+    return true
+  }
   const worktreeId = floatingFocused
     ? FLOATING_TERMINAL_WORKTREE_ID
     : state.activeView === 'terminal'

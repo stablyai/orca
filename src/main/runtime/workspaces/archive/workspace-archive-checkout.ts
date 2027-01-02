@@ -22,7 +22,8 @@ import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktr
 import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
   gitExecOptions,
-  normalizeLocalBranchRef
+  normalizeLocalBranchRef,
+  type AddWorktreeResult
 } from '../../../git/worktrees/worktree-operation-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
@@ -268,7 +269,7 @@ export async function recreateArchivedCheckout(
   worktreeId: string,
   path: string,
   branch: string
-): Promise<{ includeCopyWarning?: string }> {
+): Promise<{ includeCopyWarning?: string; checkoutHookWarning?: string }> {
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   const hostId = getRepoExecutionHostId(repo)
   const meta = readWorktreeMetaForHost(store, worktreeId, hostId)
@@ -361,8 +362,14 @@ export async function recreateArchivedCheckout(
     throw new Error(`Branch "${branch}" no longer exists, so this workspace cannot be restored.`)
   }
   const sparse = meta?.sparseDirectories
+  const pathProvenAbsent = (await readCheckoutRootState(path, gitOptions)).kind === 'absent'
   const add = (verifyCheckoutRoot?: () => Promise<void>) => {
-    const addOptions = { ...gitOptions, checkoutExistingBranch: true, verifyCheckoutRoot }
+    const addOptions = {
+      ...gitOptions,
+      checkoutExistingBranch: true,
+      verifyCheckoutRoot,
+      pathProvenAbsent
+    }
     return sparse?.length
       ? addSparseWorktree(repo.path, path, branch, sparse, undefined, false, {
           ...addOptions,
@@ -370,8 +377,9 @@ export async function recreateArchivedCheckout(
         })
       : addWorktree(repo.path, path, branch, undefined, false, false, addOptions)
   }
+  let added: AddWorktreeResult
   if (archive && (guard || sparse?.length)) {
-    if ((await readCheckoutRootState(path, gitOptions)).kind !== 'absent') {
+    if (!pathProvenAbsent) {
       throw unverifiedCheckout(path)
     }
     const save = async (restoreGuard: ArchivedCheckout['restoreGuard']) => {
@@ -395,7 +403,7 @@ export async function recreateArchivedCheckout(
       }
     )
     try {
-      await add(() => verify(root))
+      added = await add(() => verify(root))
     } catch (error) {
       // An early refusal can strand our reservation. Never remove a replacement or a populated checkout.
       await releaseEmptyRestoreRoot(path, root, gitOptions.wslDistro).catch(() => {})
@@ -409,10 +417,10 @@ export async function recreateArchivedCheckout(
     await save({ root, gitdir })
     await verify(root, gitdir)
   } else {
-    await add()
+    added = await add()
   }
   runWorktreeChangeInvalidators(repo.id)
-  return materializeWorktreeContentPaths(repo, path, gitOptions, untimed)
+  return { ...added, ...(await materializeWorktreeContentPaths(repo, path, gitOptions, untimed)) }
 }
 
 const untimed = { time: <T>(_phase: string, operation: () => Promise<T>) => operation() }

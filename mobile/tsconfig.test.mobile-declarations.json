@@ -18,6 +18,7 @@
   "files": [
     "src/transport/connection/stable-logical-rpc-client.ts",
     "src/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness.ts",
+    "src/transport/relay/mobile-relay-rpc-session.ts",
     "src/transport/rpc/rpc-client-contract.ts",
     "src/transport/rpc/direct-rpc-connect.ts",
     "src/worktree/catalog/worktree-catalog-snapshot-client.ts",

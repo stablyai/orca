@@ -13,8 +13,9 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubIssueType, GitHubProjectRow } from '#shared/github/projects/project-types'
-import { chipStyle, colorHex, singleSelectChipColors } from './project-cell-chip-colors'
+import { chipStyle, colorHex, singleSelectChipColors } from '../../github/github-chip-colors'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
+import { projectItemTypeLabel } from './project-item-type-label'
 
 export function ProjectIssueTypeCell({
   row,
@@ -90,9 +91,7 @@ export function ProjectIssueTypeCell({
           {issueType.name}
         </span>
       ) : (
-        <span className="text-muted-foreground">
-          {t('auto.components.github.project.ProjectCell.c5f949e489', 'Issue')}
-        </span>
+        <span className="text-muted-foreground">{projectItemTypeLabel(t, 'ISSUE')}</span>
       )}
     </span>
   )

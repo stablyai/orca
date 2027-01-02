@@ -30,7 +30,7 @@ import {
 } from '../new-workspace/composer/composer-lazy-dialogs'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import NewWorkspaceComposerCard from '@/components/new-workspace/composer/NewWorkspaceComposerCard'
-import { restoreAgentSettingsInvoker } from '@/components/agent/restore-agent-settings-invoker'
+import { restoreAgentSettingsInvoker } from '@/components/agent/settings-dialog/restore-agent-settings-invoker'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useComposerHostedAddProject } from '../new-workspace/project-selection/use-composer-hosted-add-project'
 import { useComposerState } from '@/hooks/useComposerState'
@@ -179,9 +179,9 @@ function useComposerLaunch(
   const { startsThread, terminalCommand, readCreateOptions, readResume } = page
   const addProject = useComposerHostedAddProject({
     nameInputRef,
-    selectAddedProjectRepo: useLatestHandler((repoId) => {
+    selectAddedProjectRepo: useLatestHandler((repoId, hostId) => {
       noProject.choose(false)
-      selectAddedProjectRepo(repoId)
+      selectAddedProjectRepo(repoId, hostId)
     }),
     selectAddedProjectGroup: useLatestHandler((groupId) => {
       noProject.choose(false)

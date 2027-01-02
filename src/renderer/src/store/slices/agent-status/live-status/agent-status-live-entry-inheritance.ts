@@ -84,14 +84,42 @@ export function resolveLiveEntryOrcaSessionId(
   return sameConversation ? existing?.orcaSessionId : undefined
 }
 
+function shouldClearLiveEntryModel(
+  existing: AgentStatusEntry | undefined,
+  agentType: AgentType,
+  payload: AgentStatusPayload,
+  metadata: AgentStatusMetadata | undefined
+): boolean {
+  const hasBothProviderSessions = Boolean(existing?.providerSession && metadata?.providerSession)
+  const sameConfirmedProviderSession =
+    hasBothProviderSessions &&
+    agentProviderSessionsEqual(agentType, existing?.providerSession, metadata?.providerSession)
+  if (hasBothProviderSessions && !sameConfirmedProviderSession) {
+    return true
+  }
+  if (metadata?.terminalResumeEligible === false) {
+    return true
+  }
+  return (
+    payload.sessionBoundary === true &&
+    payload.hasEarlierTurns !== true &&
+    (payload.observation === undefined || payload.observation.origin === 'hook') &&
+    !sameConfirmedProviderSession
+  )
+}
+
 /** The switch command belongs to the model it came with; keep it while that model is kept (#26191). */
 export function resolveLiveEntryModel(
   existing: AgentStatusEntry | undefined,
   agentType: AgentType,
-  payload: AgentStatusPayload
+  payload: AgentStatusPayload,
+  metadata?: AgentStatusMetadata
 ): Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand'> {
+  const clearModel = shouldClearLiveEntryModel(existing, agentType, payload, metadata)
   const kept =
-    payload.model === undefined && existing?.agentType === agentType ? existing : undefined
+    !clearModel && payload.model === undefined && existing?.agentType === agentType
+      ? existing
+      : undefined
   const modelSwitchCommand = payload.modelSwitchCommand ?? kept?.modelSwitchCommand
   return {
     model: payload.model ?? kept?.model,

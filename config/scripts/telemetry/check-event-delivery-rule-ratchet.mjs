@@ -438,9 +438,6 @@ export function checkEventDeliveryRules(root, base) {
 
   const addedKeys = [...currentKeys].filter((key) => !baseKeys.has(key)).sort()
   for (const key of addedKeys) {
-    if (key === 'usage_daily') {
-      continue
-    }
     if (!rulesMap.has(key)) {
       violations.push(`${key}: new event key is missing a delivery rule in ${DELIVERY_RULES_PATH}`)
     }

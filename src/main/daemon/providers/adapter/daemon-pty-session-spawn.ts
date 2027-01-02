@@ -35,7 +35,7 @@ import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
 import { resolveWslSessionContext } from '../../pty-subprocess/wsl-session-context'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { resolveColdRestoreStartupCwd } from './cold-restore-startup-cwd'
-import { resolveUnixShellPath } from '../../../providers/local-pty/local-pty-executable-spawn'
+import { resolveUnixShell } from '../../../providers/local-pty/local-pty-executable-spawn'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { holdPassiveRestoreOfStoppedWslDistro } from '../wsl/daemon-wsl-passive-restore-hold'
@@ -266,11 +266,17 @@ export class DaemonPtySessionSpawn {
       const effectiveCols = sleptScreen?.cols ?? restoreInfo?.cols ?? opts.cols
       const effectiveRows = sleptScreen?.rows ?? restoreInfo?.rows ?? opts.rows
 
-      // A running shell keeps the history file it started with; only a new one needs the file checks.
-      const launchOpts = running ? opts : withHistoryIsolation(opts, wslDistro)
-      const barrier = resolveDaemonPtyStartupBarrier(launchOpts, wslDistro, resolveUnixShellPath)
+      const prepareShell = (cwd: string | undefined) => {
+        // A running shell keeps the history file it started with; only a new one needs the file checks.
+        const launchOpts = running ? opts : withHistoryIsolation(opts, wslDistro, cwd)
+        return resolveDaemonPtyStartupBarrier(
+          launchOpts,
+          wslDistro,
+          (shell) => resolveUnixShell(shell, cwd, launchOpts.env?.PATH).path
+        )
+      }
       return {
-        opts: barrier.opts,
+        opts,
         minted,
         operation,
         historyRecovery,
@@ -285,7 +291,7 @@ export class DaemonPtySessionSpawn {
         effectiveCwd,
         effectiveCols,
         effectiveRows,
-        shellReadySupported: barrier.shellReadySupported,
+        prepareShell,
         shellReadyTimeoutMs: undefined,
         historySeedSegments: sleptScreen
           ? sleptScreenSeedSegments(sleptScreen.scrollback, effectiveRows)

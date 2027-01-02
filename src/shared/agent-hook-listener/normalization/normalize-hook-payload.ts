@@ -3,6 +3,7 @@ import { readHostVisibleProcess } from '../../agent-status/process/linux-pid-nam
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
+import type { AgentStatusHarness } from '../../agent-status/contracts/agent-status-types'
 import type { AgentHookSource } from '../transport/agent-hook-relay'
 import {
   admitLocalClaudeCompactCompletion,
@@ -28,6 +29,7 @@ import {
   trackOpenCodePaneLaunchToken
 } from '../opencode-session-registry'
 import { claudeRowHasUnlistedLiveWork } from '../providers/claude/lifecycle/claude-pane-hold-evidence'
+import { readUnboundCodexStop } from '../providers/codex/codex-ephemeral-threads'
 import { readString } from '../tool-input-preview'
 import { readClaudeBatchSettledRequests } from '../claude-settled-permission-requests'
 import { hasSeparateHookSessionAdmission, readPaneSessionContext } from '../pane-provider-session'
@@ -69,6 +71,8 @@ export function normalizeHookPayload(
     isReplay?: boolean
     /** Custom CLI agent ID when a hook arrived via `/hook/custom/<preset>/<agentId>`. */
     agentTypeOverride?: string
+    /** Underlying harness dialect for a custom CLI agent using a built-in hook preset. */
+    harness?: AgentStatusHarness
     admitOpenCodeTui?: (
       identity: Pick<
         AgentHookEventPayload,
@@ -320,6 +324,7 @@ export function normalizeHookPayload(
         ? turnOrder.firstLatePromptId
         : dispatched.promptInteractionKey,
     hookEventName: typeof dispatched.eventName === 'string' ? dispatched.eventName : undefined,
+    unboundCodexStop: readUnboundCodexStop(source, eventName, hookPayloadRecord, previousStatus),
     providerPromptId:
       source === 'grok' ? (grokActiveTurn?.promptId ?? providerPromptId) : providerPromptId,
     grokPromptBoundary: grokActiveTurn ? true : undefined,
@@ -352,7 +357,11 @@ export function normalizeHookPayload(
     ...turnOrder.hostTurnSignals,
     ...(dispatched.replyCandidate ? { replyCandidate: dispatched.replyCandidate } : {}),
     payload: options.agentTypeOverride
-      ? { ...transportPayload, agentType: options.agentTypeOverride }
+      ? {
+          ...transportPayload,
+          agentType: options.agentTypeOverride,
+          ...(options.harness ? { harness: options.harness } : {})
+        }
       : transportPayload
   }
 }

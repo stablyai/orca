@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type { IncomingHttpHeaders } from 'node:http'
 import { createServer, request, type Server } from 'node:https'
+import { connect as tlsConnect } from 'node:tls'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -127,14 +128,21 @@ describe('ingress proxy', () => {
   it('forwards plain requests with a signed header and strips anything a client could forge', async () => {
     const forged = {
       [INGRESS_HEADER]: 'v1 cn https://evil.example 1.2.3.4 0 x',
+      'x-orca-client-ip': '1.2.3.4',
+      'x-orca-client-country': 'ZZ',
       'cf-connecting-ip': '1.2.3.4',
       'x-forwarded-for': '1.2.3.4',
       'x-edge-origin': 'https://evil.example'
     }
-    const response = await call('GET', '/health', forged)
+    // The edge can refuse phones that added this address themselves only if their marker arrives.
+    const marker = { 'x-orca-relay-fallback': '1' }
+    const response = await call('GET', '/health', { ...forged, ...marker })
     expect(response).toEqual({ status: 200, body: 'edge says hi' })
     const headers = seen.headers.at(-1)!
     expect(headers.host).toMatch(/^127\.0\.0\.1:\d+$/)
+    expect(headers).toMatchObject(marker)
+    expect(headers['x-orca-client-ip']).toBeUndefined()
+    expect(headers['x-orca-client-country']).toBeUndefined()
     expect(headers['cf-connecting-ip']).toBeUndefined()
     expect(headers['x-forwarded-for']).toBeUndefined()
     expect(headers['x-edge-origin']).toBeUndefined()
@@ -155,5 +163,86 @@ describe('ingress proxy', () => {
     expect(refused).toBe(404)
     expect(status).toBe(404)
     expect(seen.headers.length).toBe(before)
+  })
+
+  it('rejects dot-segment and encoded-separator traversal attempts before forwarding', async () => {
+    const before = seen.headers.length
+    const { port } = new URL(base)
+    for (const badPath of [
+      '/v1/../__admin/assign',
+      '/v1/%2e%2e/__admin/assign',
+      '/v1/./__admin/assign',
+      '/v1/a%2f..%2f__admin/assign'
+    ]) {
+      const status = await new Promise<number>((resolve, reject) => {
+        request(
+          {
+            hostname: 'localhost',
+            port: Number(port),
+            path: badPath,
+            method: 'POST',
+            ca: tls.cert
+          },
+          (res) => {
+            res.resume()
+            resolve(res.statusCode ?? 0)
+          }
+        )
+          .on('error', reject)
+          .end()
+      })
+      expect(status, badPath).toBe(404)
+    }
+    expect(seen.headers.length).toBe(before)
+  })
+
+  it('refuses non-websocket upgrades and never leaves a raw upstream pipe open after a non-101 response', async () => {
+    const before = seen.headers.length
+    const { port } = new URL(base)
+    const rawReply = await new Promise<string>((resolve, reject) => {
+      const sock = tlsConnect({ host: 'localhost', port: Number(port), ca: tls.cert }, () => {
+        sock.write(
+          'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive, Upgrade\r\nUpgrade: h2c\r\n\r\n' +
+            'POST /__admin/assign HTTP/1.1\r\nHost: evil\r\nContent-Length: 0\r\n\r\n'
+        )
+      })
+      let data = ''
+      sock.on('data', (chunk) => {
+        data += chunk.toString('latin1')
+      })
+      sock.on('end', () => resolve(data))
+      sock.on('error', reject)
+    })
+    expect(rawReply).toMatch(/^HTTP\/1\.1 404 /)
+    expect(seen.headers.length).toBe(before)
+
+    // Even on a /v1/ WebSocket upgrade that upstream rejects (401), pipelined client bytes never reach upstream.
+    const beforeReject = seen.headers.length
+    const rejectReply = await new Promise<string>((resolve, reject) => {
+      const sock = tlsConnect({ host: 'localhost', port: Number(port), ca: tls.cert }, () => {
+        sock.write(
+          'GET /v1/host/control HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n' +
+            'POST /__admin/assign HTTP/1.1\r\nHost: evil\r\nContent-Length: 0\r\n\r\n'
+        )
+      })
+      let data = ''
+      sock.on('data', (chunk) => {
+        data += chunk.toString('latin1')
+      })
+      sock.on('end', () => resolve(data))
+      sock.on('error', reject)
+    })
+    expect(rejectReply).toMatch(/^HTTP\/1\.1 401 /)
+    expect(seen.headers.length).toBe(beforeReject + 1)
+
+    // Legitimate 101 WebSocket upgrades still tunnel frames both ways after the 101 status check.
+    const ws = open('/v1/host/control', { authorization: 'Bearer ok' })
+    const echoed = await new Promise<string>((resolve, reject) => {
+      ws.once('open', () => ws.send('hello'))
+      ws.once('message', (data) => resolve(data.toString()))
+      ws.once('error', reject)
+    })
+    expect(echoed).toBe('hello')
+    ws.close()
   })
 })

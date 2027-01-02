@@ -1,4 +1,7 @@
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import { KittyPlaceholderImages } from '../emulation/kitty-placeholder-images'
+import type { SavedKittyImage } from '../emulation/kitty-image-screens'
+import { noteEmulatorReleased } from '../emulation/quiet-output-memory-release'
 import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import {
@@ -32,6 +35,7 @@ type EmulatorSlotState =
 type SessionEmulatorSlotOptions = {
   emulator?: HeadlessEmulator
   initialCheckpoint?: SuspendedEmulatorCheckpoint
+  initialImages?: readonly SavedKittyImage[] | undefined
   recreateOptions: EmulatorRecreateOptions
   canSuspend: () => boolean
   idleSuspendMs?: number | null | undefined
@@ -39,6 +43,7 @@ type SessionEmulatorSlotOptions = {
 
 export class SessionEmulatorSlot {
   private state: EmulatorSlotState
+  private readonly images: KittyPlaceholderImages
   private readonly recreateOptions: EmulatorRecreateOptions
   private readonly canSuspend: () => boolean
   private currentDelayMs: number | null
@@ -53,6 +58,10 @@ export class SessionEmulatorSlot {
     this.state = opts.initialCheckpoint
       ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
       : { kind: 'resident', emulator: opts.emulator! }
+    this.images =
+      this.state.kind === 'suspended'
+        ? KittyPlaceholderImages.suspended(opts.initialImages ?? [], this.state.checkpoint.rows)
+        : KittyPlaceholderImages.of(opts.emulator!)
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
     this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
@@ -66,6 +75,10 @@ export class SessionEmulatorSlot {
         ? tryCaptureSuspendedCheckpoint(this.state.emulator)
         : null
   }
+
+  saveImages = (paintedSeq?: number): SavedKittyImage[] => this.images.save(paintedSeq)
+  exportImages = (): SavedKittyImage[] => [...this.images.save(), ...this.images.saveUpload()]
+  markImages = (seq: number): void => this.images.markSnapshot(seq)
 
   get diagnostics(): EmulatorSuspendDiagnostics {
     const suspendedBytes =
@@ -141,9 +154,11 @@ export class SessionEmulatorSlot {
       this.currentDelayMs = null
       return false
     }
+    this.images.suspend()
     this.state = { kind: 'suspended', checkpoint }
     this.deferredRetries = 0
     disposeEmulatorSafely(emulator)
+    noteEmulatorReleased()
     return true
   }
 
@@ -214,7 +229,7 @@ export class SessionEmulatorSlot {
   /** Undefined when that is not known. */
   isAlternateScreen(): boolean | undefined {
     if (this.state.kind === 'suspended') {
-      return tryDecompressSuspendedVisibleProjection(this.state.checkpoint)?.modes.alternateScreen
+      return this.state.checkpoint.visibleProjection.modes.alternateScreen
     }
     return this.state.kind === 'resident' && !this.state.emulator.hasWriteGap
       ? this.state.emulator.isAlternateScreen
@@ -281,9 +296,11 @@ export class SessionEmulatorSlot {
     if (this.state.kind === 'resident') {
       this.lastDisposedCwd = this.state.emulator.getCwd()
       this.state.emulator.dispose()
+      noteEmulatorReleased()
     } else if (this.state.kind === 'suspended') {
       this.lastDisposedCwd = this.state.checkpoint.cwd
     }
+    this.images.dispose()
     this.state = { kind: 'disposed' }
   }
 
@@ -296,7 +313,8 @@ export class SessionEmulatorSlot {
     }
     const { emulator, recoveredFromFailure } = rehydrateOrFallbackEmulator(
       this.state.checkpoint,
-      this.recreateOptions
+      this.recreateOptions,
+      (restored) => this.images.resume(restored)
     )
     if (recoveredFromFailure) {
       this.currentDelayMs = null

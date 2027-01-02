@@ -3,6 +3,7 @@
 // They stay with the draft for the app session, so a step or Back loses none, and an upload in flight lands.
 import { useSyncExternalStore } from 'react'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '#shared/agent-session/agent-session-attachments'
+import { decodeBase64Bytes } from '#shared/text/base64-bytes'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '#shared/clipboard/clipboard-image'
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { imageReferenceInsertion } from '#shared/native-chat/attachments/native-chat-image-reference'
@@ -27,7 +28,6 @@ import {
   updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
-import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { failToast } from '../../components/feedback/fail-toast'
 

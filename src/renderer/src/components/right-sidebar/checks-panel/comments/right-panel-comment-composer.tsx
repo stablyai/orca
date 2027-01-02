@@ -200,7 +200,19 @@ export function RightPanelCommentComposer({
       if (!textarea) {
         return
       }
-      const { selectionStart, selectionEnd, value } = textarea
+      const { value } = textarea
+      let { selectionStart, selectionEnd } = textarea
+      if ((action === 'bold' || action === 'italic') && selectionStart !== selectionEnd) {
+        // Markdown emphasis markers must touch the selected words, not the surrounding spaces.
+        const selected = value.slice(selectionStart, selectionEnd)
+        const words = selected.trim()
+        if (!words) {
+          textarea.focus()
+          return
+        }
+        selectionStart += selected.length - selected.trimStart().length
+        selectionEnd = selectionStart + words.length
+      }
       const next = applyMarkdownAction(value, selectionStart, selectionEnd, action)
       if (!replaceTextareaText(textarea, next.value, selectionStart, selectionEnd)) {
         changeImageBody(next.value)
