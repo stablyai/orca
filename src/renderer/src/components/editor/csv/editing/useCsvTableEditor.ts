@@ -11,7 +11,9 @@ import { useCsvClipboard } from './clipboard/useCsvClipboard'
 import {
   csvRowChange,
   csvSourceRow,
+  csvViewRow,
   remapCsvInspectionSelection,
+  rowOfSameCsvRecord,
   type CsvInspectionView,
   type CsvRowChange
 } from './csv-inspection'
@@ -36,6 +38,7 @@ import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useTranslate } from '../../../../i18n/use-translate'
+import { useAppStore } from '@/store'
 
 function createCsvCellEditSession(
   document: CsvTextDocument,
@@ -54,6 +57,22 @@ function createCsvCellEditSession(
     wasDirty: Boolean(isDirty),
     value: initialValue
   }
+}
+
+/** The open cell in its record's new place after another program changed the file; null when that is not certain. */
+function movedCsvCellEdit(
+  draft: CsvCellEditSession,
+  document: CsvTextDocument,
+  inspectionRows: readonly number[] | null,
+  isDirty: boolean | undefined
+): CsvCellEditSession | null {
+  const before = parseCsvTextDocument(draft.source, document.delimiter, document.filePath)
+  const sourceRow = rowOfSameCsvRecord(before, document, draft.sourceRow)
+  const row = sourceRow < 0 ? -1 : csvViewRow(sourceRow, inspectionRows)
+  const { column } = draft.position
+  return row < 0
+    ? null
+    : { ...createCsvCellEditSession(document, row, column, sourceRow, isDirty), value: draft.value }
 }
 
 function selectedCsvSourceRows(
@@ -128,7 +147,17 @@ export function useCsvTableEditor({
   const current = useRef(document)
   useLayoutEffect(() => {
     current.current = document
-  }, [document])
+    const draft = editingRef.current
+    if (!document || !draft || isCsvSessionAlignedToDocument(draft, document.source)) {
+      return
+    }
+    // The selection follows its record through a change by another program; the text being typed must too.
+    const moved = movedCsvCellEdit(draft, document, inspectionRows, isDirty)
+    if (moved) {
+      editingRef.current = moved
+      setEditing(moved)
+    }
+  }, [document, inspectionRows, isDirty])
   useEffect(() => {
     mounted.current = true
     return () => {
@@ -339,7 +368,9 @@ export function useCsvTableEditor({
             onContentChange,
             onRowsRestore,
             onSelectionSource: setSelectionSource,
-            onDirtyStateHint
+            onDirtyStateHint,
+            hasDraft: () =>
+              fileId !== undefined && useAppStore.getState().editorDrafts[fileId] !== undefined
           })
           setError(null)
         },

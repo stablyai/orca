@@ -55,7 +55,8 @@ export function cancelCsvCellEdit({
   onContentChange,
   onRowsRestore,
   onSelectionSource,
-  onDirtyStateHint
+  onDirtyStateHint,
+  hasDraft
 }: {
   previous: CsvCellEditSession | null
   documentSource: string | undefined
@@ -63,8 +64,14 @@ export function cancelCsvCellEdit({
   onRowsRestore: (change: CsvRowChange, restoredSource: string) => void
   onSelectionSource: (source: string) => void
   onDirtyStateHint?: (dirty: boolean) => void
+  hasDraft?: () => boolean
 }): void {
-  if (!previous || !isCsvSessionAlignedToDocument(previous, documentSource)) {
+  if (!previous) {
+    return
+  }
+  if (!isCsvSessionAlignedToDocument(previous, documentSource)) {
+    // The file was replaced under the cell, so `wasDirty` is out of date: only a draft is left to save.
+    onDirtyStateHint?.(hasDraft?.() ?? previous.wasDirty)
     return
   }
   if (previous.originSource !== previous.source) {

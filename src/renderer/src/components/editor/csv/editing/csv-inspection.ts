@@ -379,7 +379,7 @@ function sameCells(a: readonly string[] | undefined, b: readonly string[] | unde
 }
 
 /** The row of a record after another program changed the file; -1 when that is not certain. */
-function rowOfSameCsvRecord(
+export function rowOfSameCsvRecord(
   before: CsvTextDocument,
   after: CsvTextDocument,
   index: number
@@ -466,14 +466,19 @@ export function remapCsvInspectionSelection(
   return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
 }
 
+/** The view row that shows a source row; -1 when it is not in view. */
+export function csvViewRow(source: number, inspectionRows: readonly number[] | null): number {
+  // The header is the first row of every view.
+  return source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+}
+
 /** The same cells in the view row that shows a source row; null when it is not in view. */
 function selectCsvSourceRow(
   selection: CsvCellSelection,
   source: number,
   inspectionRows: readonly number[] | null
 ): CsvCellSelection | null {
-  // The header is the first row of every view.
-  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+  const row = csvViewRow(source, inspectionRows)
   return row < 0
     ? null
     : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }
