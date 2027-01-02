@@ -26,6 +26,7 @@ import { LauncherMachineMenu } from './LauncherMachineMenu'
 import { LauncherMentionedBots } from './LauncherMentionedBots'
 import { LauncherSetupAsk } from './LauncherSetupAsk'
 import { LauncherTags } from './LauncherTags'
+import type { MobilePastedImages } from '../../session/native-chat/composer/attachments/mobile-native-chat-composer-paste'
 import { LauncherTextField } from './LauncherTextField'
 import { LauncherMachineLabel, LauncherWhereRow } from './LauncherWhereRow'
 import { MIN_ROOMY_HEIGHT, useLauncherTextLines, WHERE_ROW_HEIGHT } from './use-launcher-text-lines'
@@ -47,6 +48,7 @@ export type LauncherTag = {
 export type LauncherBoxModel = {
   text: string
   onTextChange: (text: string) => void
+  onPasteImages?: (paste: MobilePastedImages) => void
   placeholder: string
   /** The bots an `@` being typed could mean; null while there are none. */
   mentioned: {
@@ -211,6 +213,7 @@ export function LauncherBox({
           inputRef={inputRef}
           text={text}
           onTextChange={model.onTextChange}
+          onPasteImages={active ? model.onPasteImages : undefined}
           placeholder={model.placeholder}
           takesText={model.takesText}
           lines={lines}

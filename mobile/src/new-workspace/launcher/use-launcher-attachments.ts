@@ -1,3 +1,4 @@
+import { ClipboardPaste } from 'lucide-react-native'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -7,6 +8,7 @@ import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../../../../src/shared/ag
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { saveMobileClipboardImageAsTempFile } from '../../files/attachments/mobile-clipboard-image'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import {
   MobileFileTooLargeError,
@@ -15,6 +17,10 @@ import {
   type MobileImageSource
 } from '../../platform/media-picking/media-picker-contract'
 import { mobileNativeChatAttachActions } from '../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
+import {
+  readMobilePastedImages,
+  type MobilePastedImages
+} from '../../session/native-chat/composer/attachments/mobile-native-chat-composer-paste'
 import {
   NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
   saveMobileChatImage
@@ -62,6 +68,7 @@ export function useLauncherAttachments(args: {
 }) {
   const t = useMobileTranslation()
   const picker = useMediaPicker()
+  const clipboard = useClipboardReader()
   const { awaitingTarget, bot, desktopClient, draft, setError } = args
   const { attachments, setAttachments } = draft
   const files = useMemo(() => readLauncherFiles(attachments), [attachments])
@@ -88,7 +95,24 @@ export function useLauncherAttachments(args: {
     []
   )
 
-  async function attach(source: MobileImageSource) {
+  async function pickAttachments(source: MobileImageSource | MobilePastedImages) {
+    if (source === 'files') {
+      return picker.pickFiles()
+    }
+    if (source === 'library') {
+      return picker.pickImages('library')
+    }
+    if (source.file && source.file.size > MOBILE_PICKED_FILE_MAX_BYTES) {
+      throw new MobileFileTooLargeError(source.file.name)
+    }
+    const images = await readMobilePastedImages(source, clipboard)
+    if (!images.length && picking.current) {
+      setError(t('newWorkspace.launcher.noClipboardImage', 'No image on the clipboard'))
+    }
+    return images
+  }
+
+  async function attach(source: MobileImageSource | MobilePastedImages) {
     if (picking.current || awaitingTarget || wrongHost || otherBotPhotos) {
       return
     }
@@ -102,10 +126,10 @@ export function useLauncherAttachments(args: {
     setPending(t('common.loading', 'Loading…'))
     let imageNumber = files.length + 1
     const held = [...files]
-    const home = source === 'library' ? bot?.bot.chatSessionId : null
+    const home = source === 'files' ? null : bot?.bot.chatSessionId
     let stores: Promise<boolean> | undefined
     try {
-      const picked = source === 'files' ? picker.pickFiles() : picker.pickImages('library')
+      const picked = await pickAttachments(source)
       for await (const file of picked) {
         if (!picking.current) {
           return
@@ -174,6 +198,21 @@ export function useLauncherAttachments(args: {
       })
   }))
   const canPick = !awaitingTarget && !wrongHost && !otherBotPhotos
+  const actions = mobileNativeChatAttachActions({
+    t,
+    onPhotos: canPick ? () => void attach('library') : undefined,
+    onFiles: canPick ? () => void attach('files') : undefined
+  })
+  // iOS can omit Paste entirely when the clipboard holds only a screenshot.
+  if (canPick) {
+    actions.push({
+      id: 'paste-image',
+      label: t('newWorkspace.launcher.pasteImage', 'Paste image'),
+      icon: ClipboardPaste,
+      closeBeforePress: true,
+      onPress: () => void attach({ file: null })
+    })
+  }
   return {
     ...message,
     pending,
@@ -191,10 +230,8 @@ export function useLauncherAttachments(args: {
           ? t('chat.useImageUpload.imageTooLarge', 'Image too large to attach')
           : '',
     tags: pending ? [...tags, { key: 'upload', kind: 'upload' as const, label: pending }] : tags,
-    actions: mobileNativeChatAttachActions({
-      t,
-      onPhotos: canPick ? () => void attach('library') : undefined,
-      onFiles: canPick ? () => void attach('files') : undefined
-    })
+    actions,
+    onPasteImages:
+      canPick && !pending ? (paste: MobilePastedImages) => void attach(paste) : undefined
   }
 }
