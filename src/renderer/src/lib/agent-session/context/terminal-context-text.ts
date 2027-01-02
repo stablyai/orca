@@ -5,10 +5,18 @@ const CONTEXT_SCROLLBACK_ROWS = 800
 const KITTY_PLACEHOLDER = '\u{10EEEE}'
 
 // Why: SerializeAddon output is a replay stream whose cursor moves encode visible gaps (#38888).
-export function readTerminalContextText(terminal: Pick<Terminal, 'buffer' | 'cols'>): string {
+// Copy Context passes the pane scrollback (#10395). Fork and continuation keep the 800-row default.
+export function readTerminalContextText(
+  terminal: Pick<Terminal, 'buffer' | 'cols'>,
+  scrollbackRows = CONTEXT_SCROLLBACK_ROWS
+): string {
+  const rows =
+    Number.isFinite(scrollbackRows) && scrollbackRows >= 0
+      ? Math.floor(scrollbackRows)
+      : CONTEXT_SCROLLBACK_ROWS
   const { active, alternate, normal } = terminal.buffer
   const { cols } = terminal
-  const text = readBufferText(normal, Math.max(0, normal.baseY - CONTEXT_SCROLLBACK_ROWS), cols)
+  const text = readBufferText(normal, Math.max(0, normal.baseY - rows), cols)
   return active.type === 'alternate' ? `${text}\n${readBufferText(alternate, 0, cols)}` : text
 }
 
