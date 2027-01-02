@@ -73,18 +73,16 @@ export function useIpynbDocumentEditing({
     // Why: text from outside can still hold a deleted cell that has no id to recognize it by.
     if (content !== contentRef.current) {
       deletedCellsRef.current = deletedCellsRef.current.filter(({ id }) => id !== null)
-      if (!notebook) {
-        // Why: once the text is readable again, its cells can no longer be compared.
-        onEditCell(null)
-      } else if (notebookRef.current) {
+      if (notebookRef.current && notebook) {
         onReplacedOutside(notebookRef.current, notebook)
       }
     }
     contentRef.current = content
-    notebookRef.current = notebook
+    // Why: text that can't be read for a moment must not lose the cells to compare with.
+    notebookRef.current = notebook ?? notebookRef.current
     onContentChangeRef.current = onContentChange
     onDirtyStateHintRef.current = onDirtyStateHint
-  }, [content, notebook, onContentChange, onDirtyStateHint, onEditCell, onReplacedOutside])
+  }, [content, notebook, onContentChange, onDirtyStateHint, onReplacedOutside])
 
   const latestNotebook = useCallback((): ParsedIpynb | null => {
     if (notebookRef.current?.sourceText === contentRef.current) {
