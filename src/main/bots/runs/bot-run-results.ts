@@ -94,12 +94,12 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     turnForOf(sessionId: string): Promise<ConnectorTurnFor>
     /** Posts directly to the bot's paired desktop owner DM through the shared reply outbox. */
     postToOwner?(input: PostToOwnerInput): Promise<PostToOwnerResult>
-    /** Posts to a group in a chat app on this computer; null when the place is not in one. */
+    /** Posts to a group in a chat app on this computer, or returns Orca Cloud's refusal; null means the normal cloud post goes ahead. */
     postToLocalPlace?(
       bot: Bot,
       place: Extract<AutomationBotTarget['resultsTo'], { channel: string }>,
       post: { postId: string; text: string; sessionId: string }
-    ): Promise<{ error?: string } | null>
+    ): ReturnType<typeof postToLocalResultPlace>
     /** Live provider of the run's session; absent falls back to `bot.agent`. */
     sessionProvider?: (sessionId: string) => string | undefined
   }
@@ -286,7 +286,7 @@ export async function deliverBotRunResult(
         })
       : null
   if (local) {
-    return local.error ? failNotDelivered(local.error, 'botLocalPostFailed') : completed
+    return local.error ? failNotDelivered(local.error, local.errorCode) : completed
   }
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)

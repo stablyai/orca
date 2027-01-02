@@ -29,6 +29,7 @@ import {
   ConnectorRefNotFoundError,
   type ConnectorRefResolver
 } from '../../connector-cloud/connector-ref-resolution'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 import type { ChannelLookup } from '../../automations/bot-automation-place-refs'
 import {
@@ -344,18 +345,21 @@ export async function postToLocalResultPlace(
   post: { postId: string; text: string; sessionId: string },
   /** What Orca Cloud takes, once it has said so: null when it doesn't, undefined when signed out. */
   cloudTakes: () => Promise<ReadonlySet<string> | null | undefined>
-): Promise<{ error?: string } | null> {
+): Promise<ReturnType<typeof automationRunCodedError> | { error?: never } | null> {
   const app = resultPlaceApp(place)
   if (!isLocalChatAppSource(app)) {
     // An older cloud would take the words and not know the app.
     const features = CHAT_APPS[app].resultsFeature ? await cloudTakes() : undefined
-    const error = features === null ? COPY.cloudOff : features && notTakenByCloud(app, features)
-    return error ? { error } : null
+    if (features === null) {
+      return automationRunCodedError('botCloudDisconnected', COPY.cloudOff)
+    }
+    const notTaken = features && notTakenByCloud(app, features)
+    return notTaken ? automationRunCodedError('botCloudPostFailed', notTaken) : null
   }
   const conversation = localGroupConversation(bot, place.ref ?? place.channel)
   const account = conversation && localReplyAccount(conversation)
   if (!account) {
-    return { error: notAPlaceOf(bot, app) }
+    return automationRunCodedError('botLocalPostFailed', notAPlaceOf(bot, app))
   }
   const deliveryId = localPostDeliveryId(post.postId, account, conversation.externalId)
   const refusal = localPostRefusal(deliveryId)
@@ -364,5 +368,5 @@ export async function postToLocalResultPlace(
     localPostsSettled([deliveryId], null)
   }
   const error = saved ? await refusal : 'Nothing was posted: the result could not be saved.'
-  return error ? { error } : {}
+  return error ? automationRunCodedError('botLocalPostFailed', error) : {}
 }

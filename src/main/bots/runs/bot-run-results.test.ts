@@ -20,6 +20,7 @@ import {
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
+import { postToLocalResultPlace } from './bot-result-place'
 
 const BOT = makeTestBot({ name: 'Ada', chatSessionId: 'owner-home' })
 
@@ -402,6 +403,85 @@ describe('deliverBotRunResult status table', () => {
     expect(await codeOf({ target: inChat }, { noteToChat: throws })).toBe('botNoteDeliveryFailed')
     expect(await codeOf({ target: { ...inChat, letBotReact: true } }, { sendToChat: throws })).toBe(
       'botChatDeliveryFailed'
+    )
+
+    // Real postToLocalResultPlace: cloud refusals carry Orca Cloud codes; unlinked local apps stay local.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: none of these refusal paths enqueue via runtime.
+    const unusedRuntime = {} as Parameters<typeof postToLocalResultPlace>[0]
+    const discordRef = 'discord:7:9'
+    const teamsRef = 'teams:11111111-2222-3333-4444-555555555555:chan-1'
+    const larkRef = 'lark:cli_1:oc_group'
+    const telegramRef = 'telegram:12345:-1001'
+    const placeFailureCases = [
+      {
+        ref: discordRef,
+        features: null,
+        status: 'dispatch_failed',
+        errorCode: 'botCloudDisconnected',
+        error: "Orca Cloud isn't connected, so the result wasn't posted."
+      },
+      {
+        ref: teamsRef,
+        features: null,
+        status: 'dispatch_failed',
+        errorCode: 'botCloudDisconnected',
+        error: "Orca Cloud isn't connected, so the result wasn't posted."
+      },
+      {
+        ref: discordRef,
+        features: new Set<string>(),
+        status: 'dispatch_failed',
+        errorCode: 'botCloudPostFailed',
+        error:
+          "Results can't go to a channel in Discord yet: this computer's Orca Cloud doesn't support it."
+      },
+      {
+        ref: teamsRef,
+        features: new Set<string>(),
+        status: 'dispatch_failed',
+        errorCode: 'botCloudPostFailed',
+        error:
+          "Results can't go to a channel in Microsoft Teams yet: this computer's Orca Cloud doesn't support it."
+      },
+      {
+        ref: larkRef,
+        features: null,
+        status: 'dispatch_failed',
+        errorCode: 'botLocalPostFailed',
+        error: "Ada isn't connected to Feishu / Lark, so its results can't go there."
+      },
+      {
+        ref: telegramRef,
+        features: null,
+        status: 'dispatch_failed',
+        errorCode: 'botLocalPostFailed',
+        error: "Ada isn't connected to Telegram, so its results can't go there."
+      }
+    ] as const
+    const placeResults = await Promise.all(
+      placeFailureCases.map(async ({ ref, features }) => {
+        const completion = await deliverBotRunResult(
+          harness({
+            postToLocalPlace: (bot, place, post) =>
+              postToLocalResultPlace(unusedRuntime, bot, place, post, async () => features)
+          }).deps,
+          makeResult({ target: { resultsTo: { channel: ref, ref } } })
+        )
+        return {
+          ref,
+          status: completion.status,
+          errorCode: completion.errorCode,
+          error: completion.error
+        }
+      })
+    )
+    expect(placeResults).toEqual(
+      placeFailureCases.map(({ ref, status, errorCode, error }) => ({
+        ref,
+        status,
+        errorCode,
+        error
+      }))
     )
 
     // A lost answer is not a refusal, and a busy host is retryable.
