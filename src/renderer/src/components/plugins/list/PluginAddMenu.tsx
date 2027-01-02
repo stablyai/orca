@@ -1,4 +1,6 @@
-import { ChevronDown, Folder, GitBranch, Plus } from 'lucide-react'
+import { ChevronDown, Folder, GitBranch, Globe, Plus } from 'lucide-react'
+import { openWebsiteDialog } from '@/lib/websites/pinned-websites'
+import { canPinWebsites } from '@/lib/websites/website-page-access'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { RAIL_PAGE_HIDE_NARROW } from '@/components/rail-page/RailPageHeader'
@@ -37,6 +39,12 @@ export function PluginAddMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
+        {canPinWebsites() ? (
+          <DropdownMenuItem onSelect={() => openWebsiteDialog({ kind: 'pin' })}>
+            <Globe />
+            {t('websites.addWebsite', 'Website…')}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem onSelect={() => onChoose('local-path')}>
           <Folder />
           {t('auto.components.settings.PluginAddMenu.folder', 'From a folder…')}

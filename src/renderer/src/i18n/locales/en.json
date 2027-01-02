@@ -38441,6 +38441,16 @@
     "rename": "Rename",
     "iconUpload": "Upload image…",
     "iconCustom": "Your image",
-    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB."
+    "iconFailed": "Couldn’t use that image. Try a PNG, JPEG, WebP, SVG or ICO file up to 10 MB.",
+    "unpinFromRail": "Unpin from app rail",
+    "pinToRail": "Pin to app rail",
+    "pinHost": "Pin {{host}} to app rail",
+    "pinHostDescription": "Open it from any workspace",
+    "searchDescription": "Pinned website · {{address}}",
+    "addWebsite": "Website…",
+    "groupTitle": "Websites",
+    "pinned": "Pinned {{name}}",
+    "open": "Open",
+    "editShort": "Edit"
   }
 }

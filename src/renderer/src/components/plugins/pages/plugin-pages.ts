@@ -9,7 +9,7 @@ import { pluginPageArrangementId } from '#shared/plugins/frames/plugin-tab-key'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { mergeActivityOrder } from '@/components/right-sidebar/activity-bar/activity-bar-arrangement'
 import { pluginPanelAccessibleTitle } from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { canPinWebsites, registerWebsitePageOpener } from '@/lib/websites/website-page-access'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identity'
@@ -47,9 +47,6 @@ const websitePages = (sites: readonly PinnedWebsite[] | undefined): WebsitePage[
     pluginName: pinnedWebsiteHost(website.url),
     website
   }))
-
-/** A paired browser has no browser of its own to show a website in. */
-export const canPinWebsites = (): boolean => !isWebClientLocation() && isMainWindow()
 
 function readSidebarPages(): SidebarPage[] {
   return [
@@ -178,6 +175,8 @@ export async function openPluginPage(tabKey: string): Promise<boolean> {
   })
   return opened
 }
+
+registerWebsitePageOpener(openPluginPage)
 
 /** Saves a move once; false when it changes nothing. */
 export function savePluginPageMove(
