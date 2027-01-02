@@ -54,7 +54,8 @@ export function untouchedAutomationForm(
 export function useAutomationEditorDraft(
   draftKey: string,
   untouched: () => AutomationDraft,
-  initialDraft: AutomationDraft | undefined
+  initialDraft: AutomationDraft | undefined,
+  initialTextStarts?: TextStarts
 ) {
   const [opened] = useState(untouched)
   const original = useRef(opened)
@@ -74,7 +75,9 @@ export function useAutomationEditorDraft(
       return {
         ...base,
         ...(kept.name !== undefined ? { name: kept.name } : {}),
-        ...(kept.prompt !== undefined ? { prompt: kept.prompt } : {})
+        ...(kept.prompt !== undefined ? { prompt: kept.prompt } : {}),
+        ...(initialTextStarts?.name !== undefined ? { name: initialTextStarts.name } : {}),
+        ...(initialTextStarts?.prompt !== undefined ? { prompt: initialTextStarts.prompt } : {})
       }
     }
   )
