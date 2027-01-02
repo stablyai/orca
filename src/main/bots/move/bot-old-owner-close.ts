@@ -8,6 +8,7 @@ import { signBotOutOfComposio } from '../../runtime/rpc/methods/bots/composio/bo
 import { removeAllBotTools } from '../../runtime/rpc/methods/bots/tools/bots-tools'
 import type { BotOldOwner } from '#shared/bots/move/bot-move'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'
+import { refreshSharedHosts } from '../shared-with-me/runtime-environment-shared-hosts'
 import { ghLoginNow } from '../connectors/bot-local-sign-ins'
 
 export async function closeForOldOwner(
@@ -50,8 +51,9 @@ export async function closeForOldOwner(
       : {})
   }))
   await shareWithTeam(runtime, botId, { orgId, ownerId: to }, orgName)
-  // What a window read of its apps was the old owner's.
+  // What was read of its apps, and of an invite to it, was from before.
   bots.notifyBotsChanged({ botIds: [botId] })
+  refreshSharedHosts()
 }
 
 /** It stays the team's. */
