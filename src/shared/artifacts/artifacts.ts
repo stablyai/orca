@@ -9,6 +9,7 @@ export const ARTIFACT_MAX_REQUEST_BYTES = 11 * 1024 * 1024
 
 /** RPC error code for an artifact API 429; `data` carries the reset time and limit. */
 export const ARTIFACT_RATE_LIMITED_CODE = 'artifact_rate_limited'
+export const ARTIFACT_PUBLICATION_CONFLICT_CODE = 'artifact_publication_conflict'
 
 /** Per-request budget for one call to the artifact cloud API. */
 export const ARTIFACT_CLOUD_REQUEST_TIMEOUT_MS = 20_000
@@ -66,6 +67,8 @@ export type ArtifactListPage = {
 }
 
 export type ArtifactWriteRequest = {
+  expectedScopeKey?: string
+  expectedShareUrl?: string | null
   sourceKey: string
   content: string
   contentType: 'text/html' | 'text/markdown'
@@ -78,6 +81,11 @@ export type ArtifactWriteRequest = {
 export type ArtifactPublishResult = {
   change: 'created' | 'updated'
   item: ArtifactListItem
+}
+
+export type ArtifactDocumentPublicationState = {
+  scopeKey: string
+  shareUrl: string | null
 }
 
 export type ArtifactPublishedLink = {

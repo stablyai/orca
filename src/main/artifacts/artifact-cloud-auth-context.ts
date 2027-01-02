@@ -47,6 +47,26 @@ export type ArtifactAuthContext = {
   rateLimitReplay: ArtifactRateLimitReplay
 }
 
+export function artifactWriteAuthContext(
+  auth: ArtifactAuthContext,
+  assertAllowed: () => void
+): ArtifactAuthContext {
+  return {
+    ...auth,
+    assertCanSend: () => {
+      assertAllowed()
+      auth.assertCanSend()
+    },
+    rateLimitReplay: {
+      claim: () => auth.rateLimitReplay.claim(),
+      assertCanReplay: () => {
+        assertAllowed()
+        auth.rateLimitReplay.assertCanReplay()
+      }
+    }
+  }
+}
+
 function tokenFingerprint(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }

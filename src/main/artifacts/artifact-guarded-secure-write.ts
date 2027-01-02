@@ -1,3 +1,4 @@
+import { ArtifactOperationQueue } from './artifact-operation-queue'
 import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
 
 const ACCOUNT_CHANGED = 'The signed-in Orca account changed while the artifact request was running.'
@@ -45,21 +46,8 @@ export async function writeArtifactFileWhileCurrent(
   }
 }
 
-const changesByPath = new Map<string, Promise<void>>()
+const fileChanges = new ArtifactOperationQueue()
 
-/** Run read-modify-write changes to one file or folder in order, so a change waiting on the disk
- *  never lets another read, sweep or replace what it is about to publish. */
 export function serializeArtifactFileChange<T>(path: string, run: () => Promise<T>): Promise<T> {
-  const next = (changesByPath.get(path) ?? Promise.resolve()).then(run)
-  const settled = next.then(
-    () => {},
-    () => {}
-  )
-  changesByPath.set(path, settled)
-  void settled.then(() => {
-    if (changesByPath.get(path) === settled) {
-      changesByPath.delete(path)
-    }
-  })
-  return next
+  return fileChanges.run(path, run)
 }

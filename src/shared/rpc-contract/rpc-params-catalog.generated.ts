@@ -178,6 +178,8 @@ import {
 } from './ai-vault/ai-vault-params'
 import {
   ArtifactsDeleteParams,
+  DocumentSourceRequest,
+  DocumentWriteRequest,
   ListOptions,
   MobileArtifactListParams,
   SourceRequest,
@@ -1567,11 +1569,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'aiVault.searchStatus': AiVaultSearchStatusRequestSchema,
   'aiVault.setSearchEnabled': AiVaultSetSearchEnabledParamsSchema,
   'artifacts.delete': ArtifactsDeleteParams,
+  'artifacts.getPublishedDocumentLink': DocumentSourceRequest,
   'artifacts.getPublishedLink': SourceRequest,
   'artifacts.list': ListOptions,
   'artifacts.mobileAvailability': null,
   'artifacts.mobileList': MobileArtifactListParams,
   'artifacts.publish': WriteRequest,
+  'artifacts.publishDocument': DocumentWriteRequest,
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
