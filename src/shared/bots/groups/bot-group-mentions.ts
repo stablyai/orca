@@ -113,7 +113,11 @@ export function botGroupMentions(
       longestSpelled = Math.max(longestSpelled, length)
       const after = rest.slice(1 + length)
       // A shorter separated name falls through but is shorter than `longestSpelled` too.
-      const ended = memberEnd.test(after) || (bracketed && BRACKET_END.test(after))
+      // A reply can close emphasis after a member name, but an internal underscore still joins it.
+      const ended =
+        memberEnd.test(after) ||
+        (memberEnd === REPLY_MENTION_END && after.startsWith('_') && NAME_END.test(after)) ||
+        (bracketed && BRACKET_END.test(after))
       if (ended && length >= strongLength) {
         strong = putCandidate(strong, bot.id, length > strongLength)
         strongLength = length
