@@ -27784,12 +27784,12 @@
       "linear": {
         "disconnectFailed": "Linear bağlantısı kesilemedi.",
         "updateHostToChange": "Linear erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-        "savedListUnread": "Kayıtlı Linear çalışma alanları okunamadı."
+        "savedListUnread": "Linear çalışma alanlarınız yüklenemedi."
       },
       "jira": {
         "disconnectFailed": "Jira bağlantısı kesilemedi.",
         "updateHostToChange": "Jira erişimini buradan değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
-        "savedListUnread": "Kayıtlı Jira siteleri okunamadı."
+        "savedListUnread": "Jira siteleriniz yüklenemedi."
       },
       "statusUnavailable": "Kullanılamıyor",
       "bitbucket": {

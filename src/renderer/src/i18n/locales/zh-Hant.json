@@ -27781,12 +27781,12 @@
       "linear": {
         "disconnectFailed": "無法中斷與 Linear 的連線。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能從這裡變更其 Linear 存取權限。",
-        "savedListUnread": "無法讀取已儲存的 Linear 工作區。"
+        "savedListUnread": "無法載入你的 Linear 工作區。"
       },
       "jira": {
         "disconnectFailed": "無法中斷與 Jira 的連線。",
         "updateHostToChange": "請更新 {{host}} 上的 Orca，才能從這裡變更其 Jira 存取權限。",
-        "savedListUnread": "無法讀取已儲存的 Jira 網站。"
+        "savedListUnread": "無法載入你的 Jira 網站。"
       },
       "statusUnavailable": "無法取得狀態",
       "bitbucket": {

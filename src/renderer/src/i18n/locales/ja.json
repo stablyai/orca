@@ -26445,12 +26445,12 @@
       "linear": {
         "disconnectFailed": "Linear の連携を解除できませんでした。",
         "updateHostToChange": "ここから Linear アクセスを変更するには、{{host}} の Orca を更新してください。",
-        "savedListUnread": "保存済みの Linear ワークスペースを読み取れませんでした。"
+        "savedListUnread": "Linear ワークスペースを読み込めませんでした。"
       },
       "jira": {
         "disconnectFailed": "Jira の連携を解除できませんでした。",
         "updateHostToChange": "ここから Jira アクセスを変更するには、{{host}} の Orca を更新してください。",
-        "savedListUnread": "保存済みの Jira サイトを読み取れませんでした。"
+        "savedListUnread": "Jira サイトを読み込めませんでした。"
       },
       "statusUnavailable": "利用不可",
       "bitbucket": {

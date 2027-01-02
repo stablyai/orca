@@ -12,7 +12,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const UNREAD = "Couldn't read saved Jira sites."
+const UNREAD = "Couldn't load your Jira sites."
 const CREDENTIALS = { siteUrl: 'https://made-up.atlassian.net', email: 'a@b.test', apiToken: 'x' }
 
 // Taken for a readable list, a failed read would let a new login replace the saved ones.

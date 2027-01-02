@@ -26447,12 +26447,12 @@
       "linear": {
         "disconnectFailed": "Linear 연결을 해제하지 못했습니다.",
         "updateHostToChange": "여기에서 Linear 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "savedListUnread": "저장된 Linear 워크스페이스를 읽지 못했습니다."
+        "savedListUnread": "Linear 워크스페이스를 불러오지 못했습니다."
       },
       "jira": {
         "disconnectFailed": "Jira 연결을 해제하지 못했습니다.",
         "updateHostToChange": "여기에서 Jira 액세스를 변경하려면 {{host}}의 Orca를 업데이트하세요.",
-        "savedListUnread": "저장된 Jira 사이트를 읽지 못했습니다."
+        "savedListUnread": "Jira 사이트를 불러오지 못했습니다."
       },
       "statusUnavailable": "사용할 수 없음",
       "bitbucket": {

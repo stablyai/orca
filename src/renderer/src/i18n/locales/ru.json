@@ -28806,12 +28806,12 @@
       "linear": {
         "disconnectFailed": "Не удалось отключить Linear.",
         "updateHostToChange": "Обновите Orca на сервере {{host}}, чтобы менять его доступ к Linear отсюда.",
-        "savedListUnread": "Не удалось прочитать сохранённые рабочие пространства Linear."
+        "savedListUnread": "Не удалось загрузить ваши рабочие пространства Linear."
       },
       "jira": {
         "disconnectFailed": "Не удалось отключить Jira.",
         "updateHostToChange": "Обновите Orca на сервере {{host}}, чтобы менять его доступ к Jira отсюда.",
-        "savedListUnread": "Не удалось прочитать сохранённые сайты Jira."
+        "savedListUnread": "Не удалось загрузить ваши сайты Jira."
       },
       "statusUnavailable": "Недоступно",
       "bitbucket": {
