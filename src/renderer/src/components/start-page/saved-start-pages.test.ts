@@ -11,6 +11,7 @@ import {
 import NewWorkspaceComposerCard from '../new-workspace/composer/NewWorkspaceComposerCard'
 import { NewWorkspaceComposerBody } from './NewWorkspaceComposerBody'
 import { keepStartPages } from './saved-start-pages'
+import { claimStartPage, ownStartPage, releaseStartPage } from './start-page-claims'
 import { settleStartPage } from './start-page-drafts'
 
 type Card = ComponentProps<typeof NewWorkspaceComposerCard>
@@ -170,6 +171,7 @@ it('brings every choice of a draft back after a restart', async () => {
     parentWorktreeId: PARENT,
     note: 'a note',
     sparseSelectedPresetId: 'api',
+    sparseSelectedPresetName: 'api only',
     quickAgent: 'codex',
     startPage: { startsThread: false }
   })
@@ -203,6 +205,34 @@ it('leaves the drafts another window has open alone', async () => {
   expect(entries()).toEqual([theirs])
   expect(readNativeChatComposerDraft('start-page:theirs').text).toBe('Theirs')
   quitAgain()
+})
+
+it('yields a pending claim to an earlier window that missed the initial request', async () => {
+  Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })
+  const key = 'contested'
+  const control = 'control'
+  const from = '0-0.1'
+  const pending = claimStartPage(key)
+  const peer = new BroadcastChannel('orca-start-pages')
+  try {
+    ownStartPage(control)
+    const reply = Promise.withResolvers<void>()
+    peer.onmessage = ({ data }) => {
+      if (data.to === from && data.taken === control) {
+        reply.resolve()
+      }
+    }
+    peer.postMessage({ wanted: key, from })
+    // The control reply confirms the preceding request was delivered on the same channel.
+    peer.postMessage({ wanted: control, from })
+    await reply.promise
+    vi.advanceTimersByTime(500)
+    expect(await pending).toBe(false)
+  } finally {
+    releaseStartPage(key)
+    releaseStartPage(control)
+    peer.close()
+  }
 })
 
 it('brings a draft back from New once its create fails and drops it once the workspace exists', async () => {
@@ -249,7 +279,16 @@ it('brings a draft back from New once its create fails and drops it once the wor
   act(() => store().updatePendingWorktreeCreation('creation', { status: 'error' }))
   expect(pressNew()).toBe('Fix the login')
   act(() => store().leaveStartPage())
-  act(() => store().finishStartPageDraft(startPageDraft))
+  const failed = Promise.withResolvers<boolean>()
+  act(() => store().finishStartPageDraft(startPageDraft, failed.promise))
+  expect(pressNew()).toBe('')
+  await act(async () => failed.resolve(false))
+  expect(pressNew()).toBe('Fix the login')
+  act(() => store().leaveStartPage())
+  const sent = Promise.withResolvers<boolean>()
+  act(() => store().finishStartPageDraft(startPageDraft, sent.promise))
+  expect(pressNew()).toBe('')
+  await act(async () => sent.resolve(true))
   expect(pressNew()).toBe('')
   expect(entries()).toEqual([])
   expect(readNativeChatComposerDraft(scope).text).toBe('')

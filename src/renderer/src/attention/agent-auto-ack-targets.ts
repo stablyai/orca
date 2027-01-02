@@ -1,15 +1,16 @@
 import type { AppState } from '@/store/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
-import { isStructuredTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { collectTabGroupLayoutGroupIds } from '../../../shared/workspace-layout/tab-groups/tab-group-moves'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { isPresenceConfirmed } from './agent-auto-ack-presence'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
+import { readExpandedTabGroup } from '@/lib/workspace/tabs/pane-expansion'
 import { shownStartPage } from '@/store/slices/ui/start-page-state'
 import {
   selectFloatingWorkspacePanelVisible,
@@ -35,15 +36,19 @@ export type AutoAckTargetState = FloatingWorkspacePanelVisibilityState & {
   unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>
 }
 
-/** Collect visible split groups, focused first; unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
+/** Collect visible split groups, focused first, or only the expanded one; unified selection wins because chat can replace a terminal whose legacy active ID still names hidden content. */
 function resolveWorkspaceAutoAckTargets(
   state: AutoAckTargetState,
   worktreeId: string
 ): AutoAckTabTarget[] {
   const groups = state.groupsByWorktree[worktreeId] ?? []
   const focusedGroupId = state.activeGroupIdByWorktree[worktreeId] ?? groups[0]?.id
-  const groupIds = new Set(focusedGroupId ? [focusedGroupId] : [])
-  collectTabGroupLayoutGroupIds(state.layoutByWorktree?.[worktreeId], groupIds)
+  const expandedGroupId = readExpandedTabGroup(worktreeId)
+  const firstGroupId = expandedGroupId ?? focusedGroupId
+  const groupIds = new Set(firstGroupId ? [firstGroupId] : [])
+  if (!expandedGroupId) {
+    collectTabGroupLayoutGroupIds(state.layoutByWorktree?.[worktreeId], groupIds)
+  }
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   const targets: AutoAckTabTarget[] = []
   for (const groupId of groupIds) {
@@ -111,11 +116,16 @@ export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
   return workspaceIds
 }
 
-/** Selected and not covered by a full page; main checks the window's own focus. */
+/** Selected and not covered by a full page, or the open floating panel; main checks the window's own focus. */
 export function isActiveWorkspaceInView(
-  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'startPages'>,
+  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'startPages'> &
+    FloatingWorkspacePanelVisibilityState,
   workspaceId: string
 ): boolean {
+  // Why: the floating panel overlays every view and never becomes the selected workspace.
+  if (workspaceId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return selectFloatingWorkspacePanelVisible(state)
+  }
   return activeWorkspaceIdInView(state) === workspaceId
 }
 
@@ -128,7 +138,8 @@ export function isActiveWorkspaceUncovered(
     | 'startPages'
     | 'agentDashboardDrawerOpen'
     | 'agentDashboardDialogWorktreeId'
-  >,
+  > &
+    FloatingWorkspacePanelVisibilityState,
   workspaceId: string
 ): boolean {
   return (

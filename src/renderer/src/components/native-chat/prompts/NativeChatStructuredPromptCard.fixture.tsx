@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { targetBotLinkItem, useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
-import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+import type { StructuredPromptItem } from '#shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from './NativeChatStructuredPromptCard'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 

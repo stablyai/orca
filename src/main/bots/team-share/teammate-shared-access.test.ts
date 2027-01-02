@@ -61,9 +61,10 @@ import {
   sessionCreator,
   stampedDispatch,
   startTerminalWorker,
-  startWorker
+  placeWorker
 } from './home-worker-start.test-support'
 import { showBotSessionTab } from '../chats/bot-session-tab-show'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 describe('teammate offer answer', () => {
   // A teammate's offer-card decline goes through the real dispatcher, admission and bot store:
@@ -80,6 +81,20 @@ describe('teammate offer answer', () => {
 
   it('records a teammate’s decline and refuses accept/create offer calls at the server', async () => {
     const r = await rig()
+
+    // Their switches show how the agent really works: its own answer, and the host's default for the rest.
+    await r.call('mate-desk', 'bots.update', {
+      botId: SCOPE.botId,
+      updates: { codeWork: 'self' }
+    })
+    expect(await r.call('mate-desk', 'bots.list', undefined)).toMatchObject({
+      bots: [
+        {
+          codeWork: 'self',
+          workChoiceDefaults: { codeWork: 'workers', questions: 'needs-you' }
+        }
+      ]
+    })
 
     // Recording a decline via bots.update succeeds and survives in the teammate's own bots.list view.
     const updated = z.object({ bot: ListedBot }).parse(
@@ -252,7 +267,7 @@ describe('teammate share removal', () => {
       kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
     })
     // The share is gone with no teardown, as when it was removed from another of the owner's computers.
-    await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares: [] }))
     const saved = () =>
       r.runtime.parts.host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
     expect(saved()?.unifiedTabs?.[K]).toHaveLength(1)
@@ -272,15 +287,15 @@ describe('teammate share removal', () => {
     const K = homeKey(r)
     const terminal = await openTerminal(r, 'mate-desk')
     await chatTabCommandsSettled()
-    const shares = r.runtime.bots.list().find((bot) => bot.id === TEAMMATE.botId)!.shares
-    await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares: [] }))
+    const { shares } = r.runtime.parts.bots.records.list().find((b) => b.id === TEAMMATE.botId)!
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares: [] }))
     const controller = r.runtime.parts.ptyHost.ptyController!
     const killed: string[] = []
     r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       // The owner shares the agent with them again while the hosts' inventory is in flight.
       listProcesses: async () => {
-        await r.runtime.bots.update(TEAMMATE.botId, () => ({ shares }))
+        await r.runtime.parts.bots.records.update(TEAMMATE.botId, () => ({ shares }))
         return []
       },
       kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
@@ -322,7 +337,7 @@ describe('teammate peer view', () => {
     { workspaceTier = true }: { workspaceTier?: boolean } = {}
   ) {
     // The rig's devices stand for Mate's and the owner's; the server only signs in Other's.
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-peer-view-'))
@@ -373,7 +388,7 @@ describe('teammate peer view', () => {
     }
     // The agent's Home: the rig's workspace, or another when the rig's is a worker's.
     const K = personWorkspaceKey({
-      folderWorkspaceId: r.runtime.bots.list()[0]!.folderWorkspaceId,
+      folderWorkspaceId: r.runtime.parts.bots.records.list()[0]!.folderWorkspaceId,
       botId: TEAMMATE.botId,
       accountId: viewed
     })
@@ -394,11 +409,11 @@ describe('teammate peer view', () => {
 
     const view = await otherViews(r)
     expect(await list(view)).toMatchObject({ ok: true })
-    expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
+    expect(peerViewEnded(view.device, r.runtime.parts.bots.records.list())).toBe(false)
 
     // Mate's share is removed: the view's socket is closed, and any next call is refused.
     const closeSockets = vi.spyOn(view.server['parts'].sockets, 'close')
-    await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, (bot) => ({
       shares: bot.shares!.filter(
         (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
       )
@@ -427,21 +442,21 @@ describe('teammate peer view', () => {
   it('names the viewer as who types in the viewed list, and ends the view once the viewer is removed', async () => {
     const r = await rig()
     const view = await otherViews(r)
-    const device = peerViewDeviceOfSocket(view.device, r.runtime.bots.list())!
+    const device = peerViewDeviceOfSocket(view.device, r.runtime.parts.bots.records.list())!
     expect(view.server.pairedDeviceTypist(device)).toEqual({ id: OTHER.accountId, name: 'Other' })
     expect(view.server.pairedDeviceName(device)).toBe('Other')
-    expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(false)
-    await r.runtime.bots.update(TEAMMATE.botId, (bot) => ({
+    expect(peerViewEnded(view.device, r.runtime.parts.bots.records.list())).toBe(false)
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, (bot) => ({
       shares: bot.shares!.filter(
         (share) => share.kind !== 'account' || share.accountId !== OTHER.accountId
       )
     }))
-    expect(peerViewEnded(view.device, r.runtime.bots.list())).toBe(true)
+    expect(peerViewEnded(view.device, r.runtime.parts.bots.records.list())).toBe(true)
   })
 
   it('refuses a teammate’s forced invite or remove, on their own connection or a view, the list as it was', async () => {
     const r = await rig()
-    const sharesBefore = JSON.stringify(r.runtime.bots.list()[0]!.shares)
+    const sharesBefore = JSON.stringify(r.runtime.parts.bots.records.list()[0]!.shares)
     const view = await otherViews(r)
     const remove = { botId: TEAMMATE.botId, shareId: `share-${OTHER.accountId}` }
     const add = { botId: TEAMMATE.botId, emails: ['new@example.com'] }
@@ -449,12 +464,13 @@ describe('teammate peer view', () => {
     for (const [method, params] of [
       ['bots.teamShares.remove', remove],
       ['bots.teamShares.add', add],
-      ['bots.teamShares.resend', remove]
+      ['bots.teamShares.resend', remove],
+      ['bots.teamShares.everyone', { botId: remove.botId, on: true }]
     ] as const) {
       expect(await r.send('mate-desk', method, params), method).toMatchObject({ ok: false })
       expect(await view.call(method, params), method).toMatchObject({ ok: false })
     }
-    expect(JSON.stringify(r.runtime.bots.list()[0]!.shares)).toBe(sharesBefore)
+    expect(JSON.stringify(r.runtime.parts.bots.records.list()[0]!.shares)).toBe(sharesBefore)
   })
 })
 
@@ -476,7 +492,7 @@ describe('teammate owner device view', () => {
 
   /** The owner's laptop, paired to the host, signed in on its socket handler naming `viewed`. */
   function ownersLaptopViews(r: Rig, viewed: string = TEAMMATE.accountId) {
-    const devices = r.runtime.botShareDevices
+    const devices = r.runtime.parts.host.botShareDevices
     const server = new OrcaRuntimeRpcServer({
       runtime: r.runtime,
       userDataPath: mkdtempSync(join(tmpdir(), 'teammate-owner-device-view-'))
@@ -517,7 +533,7 @@ describe('teammate owner device view', () => {
       return answer.result
     }
     const K = personWorkspaceKey({
-      folderWorkspaceId: r.runtime.bots.list()[0]!.folderWorkspaceId,
+      folderWorkspaceId: r.runtime.parts.bots.records.list()[0]!.folderWorkspaceId,
       botId: TEAMMATE.botId,
       accountId: viewed
     })
@@ -544,7 +560,7 @@ describe('teammate owner device view', () => {
       }
     )
 
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     const ended = bot.shares?.filter(
       (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
     )
@@ -715,7 +731,7 @@ describe('teammate emulator stream', () => {
       call(deviceId, 'emulator.shutdown', { worktree, managedOnly: true, activeDevice: 'SIM-1' })
     /** The device's socket to the host closes (its app quit or lost the network). */
     const disconnect = (deviceId: string) =>
-      r.runtime.cleanupSubscriptionsForConnection(context(deviceId).connectionId)
+      r.runtime.parts.events.subscriptions.cleanupForConnection(context(deviceId).connectionId)
     return { call, open, forward, closePane, disconnect }
   }
 
@@ -797,17 +813,41 @@ describe('teammate plugins', () => {
   })
 })
 
-describe('worker starter refusal', () => {
+describe('workers in a shared Home', () => {
+  afterEach(settleTeammateRig)
+  afterEach(() => structuredWorkerIdentities.clear())
+
+  it('keeps a starting worker’s model and effort before dispatch binding', async () => {
+    const r = await rig({ home: 'other' })
+    const chat = await r.create('mate-desk', `id:${r.home}`)
+    const { worker } = await placeWorker(r, sessionCreator(chat), r.home, {
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+
+    await r.call('owner-desk', 'bots.update', {
+      botId: TEAMMATE.botId,
+      updates: { launch: { model: 'gpt-5.5', options: { effort: 'medium' } } }
+    })
+
+    expect(r.host.deps.store.getRecord(chat)?.options).toMatchObject({
+      model: 'gpt-5.5',
+      effort: 'medium'
+    })
+    expect(r.host.deps.store.getRecord(worker.sessionId)?.options).toMatchObject({
+      model: 'gpt-5.2-codex',
+      effort: 'high'
+    })
+  })
+
   // A terminal worker opens as its starter's tab, so one whose starter shares no agent here has nowhere
   // to open and is refused; its chat worker runs with no tab. The owner's work always names him, so his
   // never reaches the refusal, whatever the window is doing or wherever his call came from.
-  afterEach(settleTeammateRig)
-
   it('starts no one’s work from a removed teammate’s chat in a Home still shared with another', async () => {
     const r = await rig({ home: 'other' })
     startTerminalsOnTheHost(r)
     const theirs = await r.create('mate-desk', `id:${r.home}`)
-    await r.runtime.bots.update(TEAMMATE.botId, (saved) => ({
+    await r.runtime.parts.bots.records.update(TEAMMATE.botId, (saved) => ({
       shares: saved.shares?.filter(
         (share) => share.kind !== 'account' || share.accountId !== TEAMMATE.accountId
       )
@@ -815,7 +855,8 @@ describe('worker starter refusal', () => {
     const creator = sessionCreator(theirs)
 
     expect(stampedDispatch(r, creator).starter_person).toBe(`account:${TEAMMATE.accountId}`)
-    const worker = await startWorker(r, creator, r.home)
+    const { worker, bind } = await placeWorker(r, creator, r.home)
+    bind()
     expect(await hostChatsOf(r, r.home)).not.toContain(worker.sessionId)
     expect(r.host.tabs.isSessionTabVisible(worker.sessionId)).toBe(false)
     await expect(startTerminalWorker(r, creator, r.home)).rejects.toMatchObject({
@@ -823,7 +864,7 @@ describe('worker starter refusal', () => {
     })
     // Their chat itself is no one's tab in the Home: the agent showing it opens none of the owner's.
     expect(r.runtime.parts.chats.chatTabPersonOf(theirs)).toBe('no-one')
-    await showBotSessionTab(r.runtime.parts.chats, r.runtime.bots.list()[0]!, theirs)
+    await showBotSessionTab(r.runtime.parts.chats, r.runtime.parts.bots.records.list()[0]!, theirs)
     expect(await hostChatsOf(r, r.home)).not.toContain(theirs)
   })
 })

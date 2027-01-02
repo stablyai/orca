@@ -12,6 +12,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
+import { ignoreRepeatedClick } from '@/components/ui/held-key-guard'
+import { returnFocusAfterCancel } from '@/components/dismiss/use-cancelled-dialog-focus'
 import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -19,13 +21,14 @@ import { cn } from '@/lib/class-names'
 export type ConfirmationDialogRequest = {
   id: number
   opener?: Element | null
+  fromFloatingWorkspace?: boolean
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
 }
 
 /** The aria-labelledby fallback covers DropdownMenu only, excluding ContextMenu and submenus. */
 function restoreTarget(opener: Element | null | undefined): HTMLElement | null {
-  if (!(opener instanceof HTMLElement)) {
+  if (!(opener instanceof HTMLElement) || opener === document.body) {
     return null
   }
   if (opener.isConnected) {
@@ -104,6 +107,7 @@ export function ConfirmationDialogSurface({
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
   const [lastDisplayedRequest, setLastDisplayedRequest] =
@@ -133,7 +137,9 @@ export function ConfirmationDialogSurface({
         ? confirmButtonRef.current
         : initialFocus === 'cancel'
           ? (cancelButtonRef.current ?? confirmButtonRef.current)
-          : firstInputRef.current
+          : initialFocus === 'dialog'
+            ? contentRef.current
+            : firstInputRef.current
     target?.focus()
     // Why: queued confirms reuse the scrolled dialog; re-focusing a focused button doesn't scroll.
     target?.scrollIntoView({ block: 'nearest' })
@@ -141,13 +147,12 @@ export function ConfirmationDialogSurface({
 
   const openingGesture = displayedRequest?.options.ignoresOpeningGesture
   const guarded = openingGesture === true || openingGesture === 'buttons'
-  // Why: the gesture that opened the prompt may still be repeating or clicking, and either answer can stick.
+  // Why: the key that opened the prompt may still be repeating, and either answer can stick.
   const ignoreRepeatedKey = (event: React.KeyboardEvent): void => {
     if (guarded && event.repeat) {
       event.preventDefault()
     }
   }
-  const isFreshClick = (event: React.MouseEvent): boolean => !guarded || event.detail <= 1
 
   const settle = (confirmed: boolean): void => {
     if (!activeRequest) {
@@ -161,12 +166,14 @@ export function ConfirmationDialogSurface({
   return (
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && settle(false)}>
       <DialogContent
+        ref={contentRef}
         size="confirm"
         scrollable
         surface={options?.surface}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
-        initialFocus={initialFocus === 'cancel' ? 'cancel' : undefined}
+        initialFocus={initialFocus === 'confirm' ? undefined : initialFocus}
+        onClickCapture={ignoreRepeatedClick}
         onInteractOutside={(event) => {
           if (openingGesture === true) {
             event.preventDefault()
@@ -178,12 +185,13 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
+        // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
         onCloseAutoFocus={() => {
-          // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
-          const active = document.activeElement
-          if (!active || active === document.body) {
-            restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
+          const opener = restoreTarget(displayedRequest?.opener)
+          if (!opener && document.activeElement === document.body) {
+            options?.returnFocus?.()
           }
+          returnFocusAfterCancel(opener, displayedRequest?.fromFloatingWorkspace)
         }}
       >
         {options?.media ? (
@@ -246,9 +254,6 @@ export function ConfirmationDialogSurface({
               onKeyDown={ignoreRepeatedKey}
               onClick={(event) => {
                 event.preventDefault()
-                if (!isFreshClick(event)) {
-                  return
-                }
                 activeRequest?.options.onCancelClicked?.()
                 settle(false)
               }}
@@ -263,11 +268,7 @@ export function ConfirmationDialogSurface({
             size="sm"
             variant={options?.confirmVariant ?? 'default'}
             onKeyDown={ignoreRepeatedKey}
-            onClick={(event) => {
-              if (isFreshClick(event)) {
-                settle(true)
-              }
-            }}
+            onClick={() => settle(true)}
           >
             {options?.confirmLabel}
           </Button>

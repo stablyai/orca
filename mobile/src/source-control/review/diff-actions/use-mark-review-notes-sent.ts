@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { markMobileDiffCommentsSent } from '../review-notes/mobile-diff-comment-edit'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 
-type SaveNotes = (comments: DiffComment[]) => Promise<void>
+type SaveNotes = (comments: DiffComment[]) => Promise<unknown>
 
 export function useMarkReviewNotesSent(screenState: ReviewScreenState, saveNotes: SaveNotes) {
   // Read notes at settlement: long launches must preserve newer notes through whole-list saves and rollback.

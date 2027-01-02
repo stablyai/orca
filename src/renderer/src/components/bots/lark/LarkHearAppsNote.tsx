@@ -6,7 +6,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
-import { larkMembersOf, type Bot, type BotLarkApp } from '../../../../../shared/bot-types'
+import { larkMembersOf, type Bot, type BotLarkApp } from '#shared/bot-types'
 import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { larkAppPermissionsUrl } from './lark-setup-step'
 
@@ -97,7 +97,10 @@ export function LarkHearAppsNote({
 }
 
 // Trans fills `children` with the translated words.
-function PermissionsLink(p: { open: () => void; children?: React.ReactNode }): React.JSX.Element {
+export function PermissionsLink(p: {
+  open: () => void
+  children?: React.ReactNode
+}): React.JSX.Element {
   return (
     <Button type="button" variant="link" size="inlineText" onClick={p.open}>
       {p.children}

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionHistoryResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { NativeChatFindHit } from '#shared/native-chat/find/native-chat-session-find'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
@@ -13,7 +11,12 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
-type HistoryWindow = { generation: number; state: StructuredAgentSessionState }
+type HistoryWindow = {
+  generation: number
+  state: StructuredAgentSessionState
+  /** One page can't hold the window's last match and the messages after it. */
+  endIsFixed?: boolean
+}
 
 /** A read-only page of older history shown in place of the live tail, which keeps reading behind it.
  *  Each window is a generation: an older page or a loading flag from a replaced window never lands. */
@@ -37,13 +40,13 @@ export function useStructuredAgentSessionHistoryWindow(
   useEffect(() => returnToLive, [returnToLive, sessionId, epoch])
 
   const read = useCallback(
-    (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
-      callStructuredAgentSession<AgentSessionHistoryResult>(
+    (cursor: { epoch: string; sequence: number } | undefined, signal?: AbortSignal) =>
+      callStructuredAgentSession(
         target,
         'agentSession.history',
         {
           sessionId,
-          direction: 'before',
+          direction: cursor ? 'before' : 'tail',
           cursor,
           limit: AGENT_SESSION_HISTORY_MAX_LIMIT
         },
@@ -52,20 +55,45 @@ export function useStructuredAgentSessionHistoryWindow(
     [sessionId, target]
   )
 
-  /** One page ending at this row, however far back it is; nothing between it and the tail loads. */
+  /** Show the match and the messages that follow it without loading the gap to the live tail. */
   const open = useCallback(
-    async (sequence: number, signal?: AbortSignal): Promise<boolean> => {
+    async (hit: NativeChatFindHit, signal?: AbortSignal): Promise<boolean> => {
       if (!epoch || signal?.aborted) {
         return false
       }
       const at = ++latestJump.current
-      const result = await read({ epoch, sequence: sequence + 1 }, signal).catch(() => null)
-      if (signal?.aborted || at !== latestJump.current || !result?.ok) {
+      const end = hit.sequence + 1
+      const { contextBefore = end } = hit
+      const current = () => !signal?.aborted && at === latestJump.current
+      const load = (sequence: number | null) =>
+        read(sequence === null ? undefined : { epoch, sequence }, signal).catch(() => null)
+      const matches = (item: { itemId: string }) => item.itemId === hit.itemId
+      let result = await load(contextBefore)
+      let endIsFixed = false
+      // Tool rows or the byte limit can push the match out of the page. Give the hit priority.
+      if (current() && contextBefore !== end && result?.ok && !result.page.items.some(matches)) {
+        if (shown?.state.items.some(matches)) {
+          setShown((latest) =>
+            latest?.generation === shown.generation ? { ...latest, endIsFixed: true } : latest
+          )
+          return false
+        }
+        endIsFixed = true
+        result = await load(end)
+      }
+      // A tail read carries no cursor, so the host can't refuse it after a /clear.
+      if (
+        !current() ||
+        !result?.ok ||
+        result.page.epoch !== epoch ||
+        !result.page.items.some(matches)
+      ) {
         return false
       }
       shownGeneration.current = at
       setShown({
         generation: at,
+        endIsFixed,
         state: reduceStructuredAgentSession(EMPTY_STRUCTURED_AGENT_SESSION, {
           type: 'history-page',
           page: result.page
@@ -73,7 +101,7 @@ export function useStructuredAgentSessionHistoryWindow(
       })
       return true
     },
-    [epoch, read]
+    [epoch, read, shown]
   )
 
   const loadOlder = useCallback(async (): Promise<NativeChatOlderPageResult> => {
@@ -109,6 +137,7 @@ export function useStructuredAgentSessionHistoryWindow(
 
   return {
     state: shown?.state ?? null,
+    endIsFixed: shown?.endIsFixed ?? false,
     // Derived from the window it was read for, so replacing the window can never leave it latched.
     loadingOlder: shown !== null && pending === shown.generation,
     generation: shown?.generation ?? 0,

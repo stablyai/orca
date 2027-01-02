@@ -41,7 +41,7 @@ export type ThreadListContent = {
   pending?: readonly PendingCreationRef[]
 }
 
-export type ThreadListCatalog = {
+type ThreadListCatalog = {
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
@@ -64,9 +64,9 @@ export type ThreadListHeading = {
   /** Every row sits on the project's own host, so New stays there. */
   pinHost?: boolean
   projectGroup?: ProjectGroup
-  /** A status or pull request lane's icon. */
   agentStatus?: AgentListStatus
-  visual?: SidebarHeaderVisual
+  /** A pull request lane's icon; null draws none. */
+  visual?: SidebarHeaderVisual | null
 }
 
 /** Lists a heading and says whether it is open; `under` is every thread it hides when it is not. */

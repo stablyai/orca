@@ -1,7 +1,7 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { stagedRenameSource } from '../../../../../../shared/git/status/git-status-staged-rename-source'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
 import type { AppState } from '@/store/types'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
 
 export function openUncommittedEntry(
@@ -12,7 +12,8 @@ export function openUncommittedEntry(
   options: Parameters<AppState['openDiff']>[5] = {}
 ): void {
   const language = detectLanguage(entry.path)
-  if (entry.conflictKind && entry.conflictStatus) {
+  // Parent conflict tracking cannot resolve files inside a submodule.
+  if (entry.conflictKind && entry.conflictStatus && !entry.submoduleRoot) {
     if (entry.conflictStatus === 'unresolved') {
       state.trackConflictPath(worktreeId, entry.path, entry.conflictKind)
     }
@@ -38,9 +39,11 @@ export function openUncommittedEntry(
     )
     return
   }
-  // An expanded submodule can show a committed rename under an unstaged gitlink.
+  // An expanded submodule can show a committed rename, conflicted or not, under an unstaged gitlink.
   const oldPath =
-    entry.submoduleRoot && entry.status === 'renamed' ? entry.oldPath : stagedRenameSource(entry)
+    entry.submoduleRoot && (entry.status === 'renamed' || entry.conflictStatus)
+      ? entry.oldPath
+      : stagedRenameSource(entry)
   state.openDiff(worktreeId, filePath, entry.path, language, entry.area === 'staged', {
     ...options,
     stagedInSubmodule: entry.stagedInSubmodule,

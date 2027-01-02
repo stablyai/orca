@@ -1,17 +1,21 @@
 import { DndContext } from '@dnd-kit/core'
+import { useAppStore } from '@/store'
+import type { HideablePaneHeaderButton } from '#shared/workspace-layout/pane-header-buttons'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots, stubServerBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { BOTS_HOME_PIN_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import TabBar from '../../../tab-bar/TabBar'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatPaneHeader } from './NativeChatPaneHeader'
+
+const noop = (): void => {}
 
 function splitScene(width: number, height: number) {
   return defineFixture({
@@ -27,7 +31,8 @@ function splitScene(width: number, height: number) {
             tabId="fixture-chat"
             worktreeId="fixture-workspace"
             groupId="fixture-group"
-            nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            sessionId="fixture-session"
+            agent={undefined}
             focused
             colorScheme={undefined}
           />
@@ -43,14 +48,98 @@ function splitScene(width: number, height: number) {
 export const splitShortcut = splitScene(420, 240)
 export const splitShortcutTall = splitScene(320, 440)
 
+export const overflow = defineFixture({
+  ...splitShortcut,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[aria-label="More actions"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  }
+})
+
 export const settings = defineFixture({
   ...splitShortcut,
+  setup: () => {
+    const { settings } = useAppStore.getState()
+    if (settings) {
+      useAppStore.setState({
+        settings: { ...settings, paneHeaderPinnedButtons: ['chat_settings', 'split'] }
+      })
+    }
+  },
   interact: (frame) => {
     frame
       .querySelector<HTMLButtonElement>('button[aria-label="Chat settings"]')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   }
 })
+
+function headerButtons(hidden?: HideablePaneHeaderButton[]) {
+  return defineFixture({
+    width: 468,
+    setup: () => {
+      const { settings } = useAppStore.getState()
+      if (settings) {
+        useAppStore.setState({ settings: { ...settings, paneHeaderHiddenButtons: hidden } })
+      }
+    },
+    render: () => (
+      <div className="bg-background p-6">
+        <div
+          data-native-chat-root="true"
+          className="relative bg-chat-pane ring-1 ring-border"
+          style={{ width: 420, height: 240 }}
+        >
+          <NativeChatPaneHeader
+            tabId="fixture-chat"
+            worktreeId="fixture-workspace"
+            groupId="fixture-group"
+            sessionId="fixture-session"
+            agent="claude"
+            focused
+            colorScheme={undefined}
+            onHandOff={noop}
+          />
+        </div>
+      </div>
+    ),
+    interact: (frame) => {
+      const buttons = frame.querySelector<HTMLElement>('[data-pane-header-buttons]')!
+      const { left, bottom } = buttons.getBoundingClientRect()
+      buttons.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, clientX: left, clientY: bottom })
+      )
+    }
+  })
+}
+
+export const settingsSubmenu = defineFixture({
+  ...headerButtons(),
+  interact: async (frame) => {
+    await overflow.interact?.(frame)
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    const trigger = document.querySelector<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')!
+    const { left, top } = trigger.getBoundingClientRect()
+    trigger.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerType: 'mouse',
+        clientX: left + 12,
+        clientY: top + 12
+      })
+    )
+    const deadline = performance.now() + 2000
+    while (!document.querySelector('[data-slot="dropdown-menu-sub-content"]')) {
+      if (performance.now() > deadline) {
+        throw new Error('Chat settings did not open on hover')
+      }
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+  }
+})
+
+export const buttonsMenu = headerButtons([])
+export const buttonsMenuHandOffHidden = headerButtons(['hand_off'])
 
 const PAIRED_HOST: ExecutionHostId = 'runtime:fixture-server'
 const HOME = 'folder:fixture-atlas'
@@ -72,8 +161,6 @@ const bot: Bot = {
   createdAt: 1,
   updatedAt: 1
 }
-const noop = (): void => {}
-
 /** The paired server's verified status; an older one lacks the Home rule. */
 function serverStatus(older: boolean): RuntimeEnvironmentStatus {
   const status: RuntimeStatus = {
@@ -213,7 +300,8 @@ function botChatScene(
             tabId={tab.id}
             worktreeId={HOME}
             groupId={tab.groupId}
-            nativeChat={{ sessionId: tab.entityId, agent: 'claude' }}
+            sessionId={tab.entityId}
+            agent="claude"
             focused
             colorScheme={undefined}
           />

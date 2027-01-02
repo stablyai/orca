@@ -1,23 +1,21 @@
 import { thisAppPlainOrcaCliLauncher } from '../../../../cli/launchers/this-app-orca-cli-launcher'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
-import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../../shared/app-lifecycle/app-environment'
-import { skipsLinuxOrcaCliRename } from '../../../../../shared/cli/orca-cli-command-name'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { skipsLinuxOrcaCliRename } from '#shared/cli/orca-cli-command-name'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../terminal-authority/structured-sessions/structured-worker-authority'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 export type OrcaCliName = 'orca' | 'orca-dev' | 'orca-ide'
 /** What an agent is told to run: a name, or this app's launcher by absolute path. */
@@ -134,8 +132,10 @@ export function resolveDispatchCliTarget(
 /** Resolve delivery target; re-checks live foreground on reused explicit terminals that may switch provider during readiness wait. */
 export async function resolveDeliveryDispatchCliTarget(
   runtime: {
-    getTerminalOrchestrationCliTarget(handle: string): OrchestrationCliTarget
-    parts: { agents: Pick<PaneAgentsPart, 'identifyLiveTerminalAgent'> }
+    parts: {
+      agents: Pick<PaneAgentsPart, 'identifyLiveTerminalAgent'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'getTerminalOrchestrationCliTarget'>
+    }
   },
   handle: string,
   options: { recheckLiveForeground: boolean; fallbackAgent?: string | null }
@@ -144,7 +144,7 @@ export async function resolveDeliveryDispatchCliTarget(
     ? await runtime.parts.agents.identifyLiveTerminalAgent(handle)
     : null
   return resolveDispatchCliTarget(
-    runtime.getTerminalOrchestrationCliTarget(handle),
+    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(handle),
     observedAgent,
     options.fallbackAgent
   )
@@ -157,7 +157,7 @@ function unresolvedTerminalCliTarget(): OrchestrationCliTarget {
   }
 }
 
-export function resolveStructuredSessionAgent(
+function resolveStructuredSessionAgent(
   handle: string,
   db: OrchestrationDb | null | undefined
 ): string | null {

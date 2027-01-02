@@ -1,4 +1,4 @@
-export type SmartWorkspaceCommandRowKind =
+type SmartWorkspaceCommandRowKind =
   | 'use-name'
   | 'create-branch'
   | 'github'
@@ -8,9 +8,10 @@ export type SmartWorkspaceCommandRowKind =
   | 'jira'
   | 'jira-account'
 
-export type SmartWorkspaceCommandRow = {
+type SmartWorkspaceCommandRow = {
   kind: SmartWorkspaceCommandRowKind
   value: string
+  item?: { number: number }
 }
 
 export type SmartWorkspaceSourceIntent = 'github' | 'gitlab' | 'linear' | 'jira' | null
@@ -19,11 +20,13 @@ export function resolveSmartWorkspaceCommandValue({
   currentValue,
   rows,
   isQueryStale,
+  githubNumber = null,
   sourceIntent
 }: {
   currentValue: string
   rows: readonly SmartWorkspaceCommandRow[]
   isQueryStale: boolean
+  githubNumber?: number | null
   sourceIntent: SmartWorkspaceSourceIntent
 }): string {
   if (rows.length === 0) {
@@ -40,9 +43,21 @@ export function resolveSmartWorkspaceCommandValue({
   }
 
   if (sourceIntent === 'github') {
-    const githubRow = rows.find((row) => row.kind === 'github')
-    if (githubRow) {
-      return githubRow.value
+    let firstGitHubValue: string | undefined
+    for (const row of rows) {
+      if (row.kind !== 'github') {
+        continue
+      }
+      firstGitHubValue ??= row.value
+      if (
+        githubNumber === null ||
+        (row.value === currentValue && row.item?.number === githubNumber)
+      ) {
+        return row.value
+      }
+    }
+    if (firstGitHubValue !== undefined) {
+      return firstGitHubValue
     }
   } else if (sourceIntent === 'gitlab') {
     const gitlabRow = rows.find((row) => row.kind === 'gitlab')

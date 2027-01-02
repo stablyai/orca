@@ -3,6 +3,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store/index'
+import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import type { AppState } from '@/store/types'
@@ -25,17 +26,17 @@ import {
 import { useNamedFolders } from '@/components/sidebar/worktree-list/listing/use-no-project-rows'
 import { selectWorktreePaletteCacheInputs } from '@/components/cmd-j/worktree-palette-cache-inputs'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
 import {
   selectDetectedWorktreesByRepo,
-  selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   NO_ACTIVITY_STAMPS,
   withWorkspaceActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { appStoreActions } from '@/store/actions'
 
 const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}
@@ -85,7 +86,7 @@ export function useWorktreeJumpPaletteStoreState({
         : NO_WORKTREES_BY_REPO,
     [storedWorktreesByRepo, hiddenVmCheckouts, resultsReady]
   )
-  const folderWorkspaces = useNamedFolders(useAppStore((state) => selectFolderWorkspaces(state)))
+  const folderWorkspaces = useNamedFolders(useFoldersOnOffer())
   const repos = useAppStoreKey('repos')
   const projectGroups = useAppStoreKey('projectGroups')
   const recordWorkspaces = useMemo(
@@ -127,8 +128,7 @@ export function useWorktreeJumpPaletteStoreState({
       }),
     [recordWorkspaces, worktreeActivityStamps, folderActivityStamps]
   )
-  const projects = useAppStoreKey('projects')
-  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const { projects, setups: projectHostSetups } = useProjectHostSetupProjection()
   const detectedWorktreesByRepo = useAppStore((state) => selectDetectedWorktreesByRepo(state))
   const pendingWorktreeCreations = useAppStoreKey('pendingWorktreeCreations')
   const pluginCommands = useRunnablePluginCommands()

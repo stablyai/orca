@@ -1,4 +1,4 @@
-import type { CursorAccountStatus } from '../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { CursorAccountStatus } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { CursorAuthReadResult } from '../rate-limits/providers/cursor/cursor-auth'
 import { isCursorSessionTokenExpired } from '../rate-limits/providers/cursor/cursor-session-token'
 
@@ -16,7 +16,12 @@ function signedOut(error: string | null): CursorAccountStatus {
 
 export function cursorAccountStatus(readResult: CursorAuthReadResult): CursorAccountStatus {
   if (readResult.status !== 'ok') {
-    return signedOut(readResult.status === 'error' ? readResult.error : null)
+    return {
+      ...signedOut(readResult.status === 'error' ? readResult.error : null),
+      ...(readResult.status === 'error' && readResult.failureKind === 'keychain-permission-needed'
+        ? { keychainPermissionNeeded: true }
+        : {})
+    }
   }
   const session = readResult.session
   return {

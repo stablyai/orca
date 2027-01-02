@@ -1,8 +1,12 @@
 import type { MentionOption, MentionQuery } from '../page-types'
 
+// GitHub links a login that follows CJK text without a space; after other letters it is an email.
+const MENTION_TRIGGER =
+  /(^|[\s\p{Ps},،\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—])@([\p{L}\p{M}\p{N}_-]*)$/u
+
 export function findMentionQuery(value: string, caret: number): MentionQuery | null {
   const beforeCaret = value.slice(0, caret)
-  const match = /(^|[\s\p{Ps},、，،])@([\p{L}\p{M}\p{N}_-]*)$/u.exec(beforeCaret)
+  const match = MENTION_TRIGGER.exec(beforeCaret)
   if (!match) {
     return null
   }

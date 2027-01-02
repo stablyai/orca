@@ -187,7 +187,7 @@ export async function retireWorkerAuthorityToSync(args: {
 }
 
 /** Opens an in-process SQLite authority fenced to the last acknowledged worker revision. */
-export function openSyncFallbackProfileStateAuthority(
+function openSyncFallbackProfileStateAuthority(
   initialization: ProfileStateWriterInitialization
 ): ProfileStateSqliteAuthority {
   // Backups rely on the worker bundle and must not run synchronously on main after bundle replacement.

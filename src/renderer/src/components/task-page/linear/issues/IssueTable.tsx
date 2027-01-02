@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useMemo, useState } from 'react'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { Worktree } from '#shared/worktree/types'
 import { ChevronDown, FolderOpen, ArrowRight, ExternalLink } from 'lucide-react'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -20,7 +20,7 @@ import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 
 export function TaskPageLinearIssueTable({
   groups
@@ -365,7 +365,7 @@ const LinearIssueRow = memo(function LinearIssueRow({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
               {attachedWorkspace
-                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.606a85c774', 'Open'))
+                ? (attachedWorkspaceLabel ?? t('auto.components.TaskPage.openAction', 'Open'))
                 : t('auto.components.TaskPage.7d08e8be0f', 'Start')}
             </TooltipContent>
           </Tooltip>

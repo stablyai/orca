@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { listenForAppShortcuts } from '@/hooks/app-commands/keyboard-double-tap-reader'
+import type { KeybindingInput } from '#shared/keybindings/types'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
@@ -89,8 +90,8 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
   }, [threads])
   useLayoutEffect(() => () => setVisibleWorktreeShortcutTargets(null), [])
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent): void => {
-      const shortcut = readWorktreeListShortcut(event)
+    const onKeyDown = (event: KeyboardEvent, input: KeybindingInput): void => {
+      const shortcut = readWorktreeListShortcut(event, input)
       if (!shortcut) {
         return
       }
@@ -120,16 +121,20 @@ export function useThreadListShortcuts(args: ShortcutArgs): void {
       }
     }
     const unregister = registerWorktreeViewportKeyboardHandler()
-    addAppKeyListener('keydown', onKeyDown)
+    const stopListening = listenForAppShortcuts(onKeyDown)
     return () => {
       unregister()
-      removeAppKeyListener('keydown', onKeyDown)
+      stopListening()
     }
   }, [])
 }
 
 const TARGET = '[data-thread-target]'
-const SECTIONS = ['[data-thread-list-done]', '[data-unified-thread-list]']
+const SECTIONS = [
+  '[data-thread-list-snoozed]',
+  '[data-thread-list-done]',
+  '[data-unified-thread-list]'
+]
 
 /** The row that is leaving, and where focus goes then: the rows after it, then the ones before it. */
 type Move = { row: Element; targets: readonly HTMLElement[] }
@@ -147,7 +152,7 @@ function planMove(paneKey: string): Move | null {
   return { row, targets: [...targets.slice(at + 1), ...targets.slice(0, at).toReversed()] }
 }
 
-/** Keeps keyboard focus in the list when marking a thread done, or not done, takes its row away. */
+/** Keeps keyboard focus in the list when marking a thread done or not done, or snoozing or waking it, takes its row away. */
 export function useThreadFocus(
   rows: readonly ThreadListRow[],
   actions: UnifiedThreadActions
@@ -178,6 +183,15 @@ export function useThreadFocus(
       restore: (paneKey) => {
         move.current = planMove(paneKey)
         actions.restore(paneKey)
+      },
+      snooze: (thread, until) => {
+        const { paneKey } = thread
+        move.current = planMove(paneKey)
+        return actions.snooze(thread, until)
+      },
+      wake: (paneKey) => {
+        move.current = planMove(paneKey)
+        actions.wake(paneKey)
       }
     }),
     [actions]

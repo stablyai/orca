@@ -28,7 +28,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   agentPickerListsCliModels,
   readAgentPickerCliModelCatalog
-} from '../agent-launch-picker-cli-model-catalog'
+} from '../picker-catalog/agent-launch-picker-cli-model-catalog'
 import { resolveWorktreeModelDiscoveryRuntime } from '../../native-chat/session/options/catalog/native-chat-session-option-discovery'
 
 const SETTINGS_LAUNCH = { newLaunch: true, seedsModel: true }
@@ -123,15 +123,11 @@ export function useAgentSettingsModelCatalog(
     const fetchCatalog = (wait: boolean): Promise<AgentSessionModelCatalogResult> =>
       cliRuntime
         ? readAgentPickerCliModelCatalog(agent, cliRuntime)
-        : callStructuredAgentSession<AgentSessionModelCatalogResult>(
-            readTarget,
-            'agentSession.modelCatalog',
-            {
-              agent,
-              ...(initialModel ? { selectedModel: initialModel } : {}),
-              ...(wait ? { waitForListing: true } : {})
-            }
-          )
+        : callStructuredAgentSession(readTarget, 'agentSession.modelCatalog', {
+            agent,
+            ...(initialModel ? { selectedModel: initialModel } : {}),
+            ...(wait ? { waitForListing: true } : {})
+          })
     const read = (wait: boolean): void => {
       void fetchCatalog(wait)
         .then((catalog) => {
@@ -202,15 +198,11 @@ export function useAgentSettingsModelCatalog(
     }
     let stale = false
     const read = (wait: boolean): void => {
-      void callStructuredAgentSession<AgentSessionModelCatalogResult>(
-        readTarget,
-        'agentSession.modelCatalog',
-        {
-          agent,
-          selectedModel: demandedModel,
-          ...(wait ? { waitForListing: true } : {})
-        }
-      )
+      void callStructuredAgentSession(readTarget, 'agentSession.modelCatalog', {
+        agent,
+        selectedModel: demandedModel,
+        ...(wait ? { waitForListing: true } : {})
+      })
         .then((nextCatalog) => {
           if (stale) {
             return

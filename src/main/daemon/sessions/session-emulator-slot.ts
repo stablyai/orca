@@ -1,4 +1,6 @@
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
+import { noteEmulatorReleased } from '../emulation/quiet-output-memory-release'
+import { fitsReply, replyRoom, type ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import {
   computeSuspendTimerDelayMs,
@@ -28,7 +30,7 @@ type EmulatorSlotState =
   | { kind: 'suspended'; checkpoint: SuspendedEmulatorCheckpoint }
   | { kind: 'disposed' }
 
-export type SessionEmulatorSlotOptions = {
+type SessionEmulatorSlotOptions = {
   emulator?: HeadlessEmulator
   initialCheckpoint?: SuspendedEmulatorCheckpoint
   recreateOptions: EmulatorRecreateOptions
@@ -143,6 +145,7 @@ export class SessionEmulatorSlot {
     this.state = { kind: 'suspended', checkpoint }
     this.deferredRetries = 0
     disposeEmulatorSafely(emulator)
+    noteEmulatorReleased()
     return true
   }
 
@@ -210,6 +213,16 @@ export class SessionEmulatorSlot {
         ? this.state.emulator.partialEscapeTailAnsi
         : ''
 
+  /** Undefined when that is not known. */
+  isAlternateScreen(): boolean | undefined {
+    if (this.state.kind === 'suspended') {
+      return this.state.checkpoint.visibleProjection.modes.alternateScreen
+    }
+    return this.state.kind === 'resident' && !this.state.emulator.hasWriteGap
+      ? this.state.emulator.isAlternateScreen
+      : undefined
+  }
+
   getAppliedSize = (): { cols: number; rows: number } | null =>
     this.state.kind === 'suspended'
       ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }
@@ -220,7 +233,7 @@ export class SessionEmulatorSlot {
   flushParsedWrites = (): Promise<void> =>
     this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
     }
@@ -228,12 +241,12 @@ export class SessionEmulatorSlot {
       this.state.kind === 'suspended'
         ? readSuspendedSnapshot(this.state.checkpoint, opts.scrollbackRows)
         : null
-    if (cached) {
+    if (cached && fitsReply(cached, replyRoom(opts))) {
       return cached
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.hasWriteGap ? null : emulator.getSnapshot(opts)
+    return emulator.hasWriteGap ? null : emulator.getReplySnapshot(opts)
   }
 
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
@@ -270,6 +283,7 @@ export class SessionEmulatorSlot {
     if (this.state.kind === 'resident') {
       this.lastDisposedCwd = this.state.emulator.getCwd()
       this.state.emulator.dispose()
+      noteEmulatorReleased()
     } else if (this.state.kind === 'suspended') {
       this.lastDisposedCwd = this.state.checkpoint.cwd
     }

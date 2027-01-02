@@ -61,6 +61,32 @@ export type BotOrchestrationRawRows = {
 
 const UNREAD_REPORT_TYPES_SQL = `('worker_done', 'escalation', 'merge_ready', 'handoff', 'decision_gate', 'question')`
 
+// A paired worker's closed ask in its peer Run cannot be answered once the worker ended without
+// succeeding, and no local reader can mark that mirror row read after the client acknowledged it.
+// CROSS JOIN + unlikely() pin PK/unique lookups across fresh, uniform-stale and uneven-stale stats.
+function closedUnanswerablePeerQuestionSql(dispatchMatch = ''): string {
+  return `m.type = 'question'
+    AND EXISTS (
+      SELECT 1
+        FROM question_threads AS q
+        CROSS JOIN peer_runs AS pr ON unlikely(pr.run_id = q.run_id)
+        CROSS JOIN dispatch_contexts AS d ON unlikely(d.id = q.dispatch_id)
+        LEFT JOIN worker_dispatches AS w ON unlikely(w.dispatch_id = q.dispatch_id)
+        CROSS JOIN federation_relay_items AS r
+          ON r.dispatch_id = pr.conversation_id
+         AND r.direction = 'to_home'
+         AND unlikely(r.message_id = m.id)
+         AND r.kind = 'worker_mail'
+         AND r.acked_at IS NOT NULL
+       WHERE unlikely(q.message_id = m.id)
+         ${dispatchMatch}
+         AND +q.status = 'closed'
+         AND m.to_handle = 'run:' || pr.run_id
+         AND +d.status IN ('failed', 'circuit_broken')
+         AND (w.state IS NULL OR +w.state IN ('failed', 'stopped', 'abandoned'))
+    )`
+}
+
 /** Queries ONLY rows touching `worktreeIds` using pinned/scoped indexes — never scans unrelated history. */
 export function queryBotOrchestrationRows(
   db: OrchestrationDbConnection,
@@ -205,7 +231,10 @@ export function queryBotOrchestrationRows(
         `SELECT DISTINCT u.dispatch_id
            FROM json_each(?) AS target
            CROSS JOIN unread_worker_report_dispatches AS u
-             ON u.dispatch_id = target.value`
+             ON u.dispatch_id = target.value
+           LEFT JOIN messages AS m ON unlikely(m.id = u.message_id)
+          WHERE m.id IS NULL
+             OR NOT (${closedUnanswerablePeerQuestionSql('AND +q.dispatch_id = u.dispatch_id')})`
       )
       .all(dispatchJson)) {
       unreadReportDispatches.add(String(row.dispatch_id))
@@ -226,7 +255,8 @@ export function queryBotOrchestrationRows(
                ON m.from_handle = target.value
             WHERE m.read = 0
               AND m.delivery_contract <> 'audit_only'
-              AND m.type IN ${UNREAD_REPORT_TYPES_SQL}`
+              AND m.type IN ${UNREAD_REPORT_TYPES_SQL}
+              AND NOT (${closedUnanswerablePeerQuestionSql()})`
         )
         .all(JSON.stringify([...senderHandles]))) {
         unreadReportHandles.add(String(row.from_handle))

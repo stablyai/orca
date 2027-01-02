@@ -39,6 +39,8 @@ export type NativeChatTranscriptRowContext = {
   turnBot?: BotChatIdentity | null
   /** Stands in the live turn's bar until the turn's first output. */
   barLine?: NativeChatLiveLine | null
+  /** A follow-up takes the pause below it without ending streamed prose. */
+  settleTrailingRun?: boolean
   agentName?: string
   /** The agent's English name as its host writes it, for matching host words. */
   hostAgentName?: string
@@ -261,7 +263,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           }
           expandSignal={context.expandSignal}
           activeTurnIsWorking={slot.activeTurnIsWorking}
-          trailingRun={slot.trailingRun}
+          trailingRun={slot.trailingRun && !context.settleTrailingRun}
+          trailingProse={slot.trailingRun}
           continuesTurn={slot.continuesTurn}
           inAutomationTurn={slot.inAutomationTurn === true}
           inActingTurn={slot.inActingTurn === true}

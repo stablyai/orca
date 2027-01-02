@@ -14,7 +14,7 @@ import {
   workspaceLayoutFrameBuildPatch
 } from '@/runtime/workspace-layout/frames/workspace-layout-frame-builds'
 import { createTestStore } from '../../testing/app-store-test-fixture'
-import { browserPageNote } from './testing/browser-page-note.test-fixture'
+import { browserPageNote } from '#shared/browser/annotations/browser-page-note.test-fixture'
 import { NO_HELD_TABS } from './workspace-layout-frame-held-tabs'
 
 const WORKSPACE = 'repo-a::/ws/alpha'

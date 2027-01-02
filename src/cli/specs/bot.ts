@@ -83,7 +83,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
-      '`orca orchestration send --to bot:<name> --chat <id> --type question|handoff` mails that chat instead of the Home Chat, and its answer comes back to you the same way. Your own other chats take mail too, --chat new starts a new one titled from --subject, and with no --chat it lands in the Home Chat; only the chat you send from is refused.',
+      "From a group member chat (`bot-group-member-...`), `orca orchestration send --to bot:<name> --type question|handoff` to a bot on this computer goes to the other member's chat in that group. Omit --chat or give that chat's id. Orca refuses --chat new and other chats.",
+      'Outside group member chats, the same command defaults to the Home Chat. Use --chat <id> for another chat or --chat new to start one titled from --subject. You can also mail your own other chats. You cannot send to the chat you are in. Answers come back to the chat you send from.',
       "A group room's chat (`bot-group-member-...`) is your seat in that room: mail to it from your own chats with your owner, not from another room's seat, shows in the room as your own request and you answer there, and from outside the room no other bot, worker or process can reach it. An automation with `--runs-in chat:<that id>` posts there on a schedule."
     ]
   },
@@ -128,6 +129,23 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Pass the fact’s words, or its whole line. Every line stating it goes.',
       'Use it to remove or replace a line: one taken out of MEMORY.md any other way is put back when the turn ends.'
+    ]
+  },
+  {
+    path: ['bot', 'change'],
+    hidden: true,
+    summary: 'Ask an Admin for a change to your soul or memory that somebody else wants',
+    usage:
+      'orca bot change <soul|memory> [--old <lines>] [--new <lines>] --title <text> --why <text> [--request <id>] [--json]',
+    positionalArgs: ['file'],
+    allowedFlags: [...GLOBAL_FLAGS, 'file', 'old', 'new', 'title', 'why', 'request'],
+    notes: [
+      'Run it from the bot’s chat it was asked in. With --new alone it adds, with --old alone it removes.',
+      '--old is whole lines, exactly as they stand in SOUL.md or MEMORY.md. For memory, ask line by line.',
+      '--request sends a new version of a request somebody answered.'
+    ],
+    examples: [
+      "orca bot change soul --old 'Never deploy on Fridays.' --new 'Never deploy on weekends.' --title 'no weekend deploys' --why 'Lea wants quiet weekends.'"
     ]
   },
   {

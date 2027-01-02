@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { Collapse } from './collapse'
+import { CollapsePresence } from './collapse'
 
 const FIELD_ERROR_CLOSE_MS = 200
 
@@ -28,11 +28,7 @@ export function useFieldError(
   const open = Boolean(message)
   const [present, setPresent] = useState(open)
   const [expanded, setExpanded] = useState(open)
-  const [renderedMessage, setRenderedMessage] = useState(message)
 
-  if (message && message !== renderedMessage) {
-    setRenderedMessage(message)
-  }
   if (open && !present) {
     setPresent(true)
   }
@@ -66,11 +62,13 @@ export function useFieldError(
   return {
     props: open ? ({ 'aria-invalid': true, 'aria-describedby': id } as const) : {},
     hint: present ? (
-      <Collapse open={expanded}>
-        <p id={open ? id : undefined} role={open ? 'alert' : undefined} className={className}>
-          {renderedMessage}
-        </p>
-      </Collapse>
+      <CollapsePresence value={expanded ? message : null}>
+        {(shown) => (
+          <p id={id} role="alert" className={className}>
+            {shown}
+          </p>
+        )}
+      </CollapsePresence>
     ) : null
   }
 }

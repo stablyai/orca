@@ -1,5 +1,6 @@
 // Migration, per-window patch application, and read merging for RemoteServerDesktopOverlayStore.
 
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   pureClientDraftTabKey,
@@ -21,6 +22,7 @@ import {
   isStagedDraftsKey,
   MIGRATED_WINDOW_KEY,
   orderedWindowKeys,
+  sameOverlayAnnotations,
   sameOverlayDraft,
   sameOverlayMeta,
   sameOverlayPages,
@@ -46,6 +48,7 @@ export function migrateStoredSessionIntoOverlay(
   const migrated = entry.byWindow[MIGRATED_WINDOW_KEY] ?? emptyOverlayBucket()
   const ownedDrafts = new Set<string>()
   const ownedPages = new Set<string>()
+  const ownedAnnotations = new Set<string>()
   const staged = Object.entries(entry.byWindow).flatMap(([key, { drafts }]) =>
     isStagedDraftsKey(key) ? [drafts] : []
   )
@@ -57,6 +60,9 @@ export function migrateStoredSessionIntoOverlay(
     }
     for (const key of Object.keys(bucket.browserPages)) {
       ownedPages.add(key)
+    }
+    for (const key of Object.keys(bucket.browserAnnotations)) {
+      ownedAnnotations.add(key)
     }
   }
   for (const [wsKey, files] of Object.entries(storedSession?.openFilesByWorktree ?? {})) {
@@ -98,6 +104,21 @@ export function migrateStoredSessionIntoOverlay(
       const meta = storedMetaById.get(wsId)
       if (meta) {
         migrated.browserTabMeta[wsId] = meta
+      }
+      continue
+    }
+    for (const page of pages) {
+      if (
+        !ownedAnnotations.has(page.id) &&
+        page.browserRuntimeEnvironmentId !== null &&
+        page.worktreeId &&
+        page.annotations &&
+        page.annotations.length > 0
+      ) {
+        migrated.browserAnnotations[page.id] = {
+          worktreeId: page.worktreeId,
+          annotations: page.annotations
+        }
       }
     }
   }
@@ -241,10 +262,67 @@ export function applyOverlayPatchToEntry(
     }
     clearStale('browserTabMeta', wsId)
   }
+  // One window owns a browser page at a time; sets and owned clears supersede any live sibling copy.
+  const clearOtherAnnotationCopies = (pageId: string): void => {
+    for (const [otherKey, otherBucket] of Object.entries(entry.byWindow)) {
+      if (otherKey === windowKey || isStagedDraftsKey(otherKey)) {
+        continue
+      }
+      if (pageId in otherBucket.browserAnnotations) {
+        delete otherBucket.browserAnnotations[pageId]
+        changed = true
+        if (isOverlayBucketEmpty(otherBucket)) {
+          delete entry.byWindow[otherKey]
+        }
+      }
+    }
+  }
+  if (
+    applyBrowserAnnotationOverlayPatch(
+      bucket,
+      patch,
+      notClosed.browserAnnotation,
+      handOffToMigrated,
+      clearOtherAnnotationCopies
+    )
+  ) {
+    changed = true
+  }
   if (isOverlayBucketEmpty(bucket)) {
     delete entry.byWindow[windowKey]
   } else {
     entry.byWindow[windowKey] = bucket
+  }
+  return changed
+}
+
+function applyBrowserAnnotationOverlayPatch(
+  bucket: WindowOverlayBucket,
+  patch: PureClientDesktopOverlayPatch,
+  isHeldElsewhere: (pageId: string) => boolean,
+  handOffToMigrated: (kind: 'browserAnnotations', key: string) => void,
+  clearOtherCopies: (pageId: string) => void
+): boolean {
+  let changed = false
+  for (const [pageId, notes] of Object.entries(patch.browserAnnotationsSet ?? {})) {
+    if (notes.worktreeId && notes.annotations.length > 0) {
+      if (!sameOverlayAnnotations(bucket.browserAnnotations[pageId], notes)) {
+        bucket.browserAnnotations[pageId] = notes
+        changed = true
+      }
+      clearOtherCopies(pageId)
+    }
+  }
+  for (const pageId of patch.browserAnnotationsRemove ?? []) {
+    if (isHeldElsewhere(pageId)) {
+      handOffToMigrated('browserAnnotations', pageId)
+      continue
+    }
+    if (pageId in bucket.browserAnnotations) {
+      delete bucket.browserAnnotations[pageId]
+      changed = true
+    }
+    clearOtherCopies(pageId)
   }
   return changed
 }
@@ -256,12 +334,16 @@ export function mergeOverlayEntry(
 ): PureClientDesktopOverlay | null {
   const browserPagesByWorkspace: Record<string, readonly BrowserPage[]> = {}
   const browserTabMetaByWorkspace: Record<string, PureClientDesktopBrowserTabMeta> = {}
+  const browserAnnotationsByPageId: Record<string, readonly BrowserPageAnnotation[]> = {}
   const draftsByKey = new Map<string, PersistedOpenFile>()
   const byWindow = entry?.byWindow ?? {}
   for (const winKey of orderedWindowKeys(byWindow)) {
     const bucket = byWindow[winKey]!
     Object.assign(browserPagesByWorkspace, bucket.browserPages)
     Object.assign(browserTabMetaByWorkspace, bucket.browserTabMeta)
+    for (const [pageId, notes] of Object.entries(bucket.browserAnnotations)) {
+      browserAnnotationsByPageId[pageId] = notes.annotations
+    }
     for (const [tabKey, file] of Object.entries(bucket.drafts)) {
       draftsByKey.set(tabKey, readableDraft(file, byWindow[MIGRATED_WINDOW_KEY]?.drafts[tabKey]))
     }
@@ -275,14 +357,16 @@ export function mergeOverlayEntry(
   }
   const hasPages = Object.keys(browserPagesByWorkspace).length > 0
   const hasMeta = Object.keys(browserTabMetaByWorkspace).length > 0
+  const hasAnnotations = Object.keys(browserAnnotationsByPageId).length > 0
   const hasDrafts = Object.keys(openFilesWithDrafts).length > 0
   const hasSelection = Object.keys(tabSelection).length > 0
-  if (!hasPages && !hasMeta && !hasDrafts && !hasSelection) {
+  if (!hasPages && !hasMeta && !hasAnnotations && !hasDrafts && !hasSelection) {
     return null
   }
   return {
     ...(hasPages ? { browserPagesByWorkspace } : {}),
     ...(hasMeta ? { browserTabMetaByWorkspace } : {}),
+    ...(hasAnnotations ? { browserAnnotationsByPageId } : {}),
     ...(hasDrafts ? { openFilesWithDrafts } : {}),
     ...(hasSelection ? { tabSelectionByWorktree: { ...tabSelection } } : {})
   }

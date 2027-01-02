@@ -1,4 +1,4 @@
-import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { pullRequestKey } from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { evaluatePRCheckOccurrence } from './pr-check-occurrence'
 import {
   deleteInactiveCurrentPRHeads,
@@ -16,10 +16,10 @@ import { markPRPendingObligationsDone, type PRPendingActionRow } from './pr-pend
 import type Database from '../../sqlite/sync-database'
 
 /** How long a head the PR moved off keeps being read for its result. */
-export const MOVED_HEAD_TTL_MS = 2 * 60 * 60_000
+const MOVED_HEAD_TTL_MS = 2 * 60 * 60_000
 
 /** Each PR's newest action, for the PRs a recent action keeps watched. */
-export function recentPRChatActions(
+function recentPRChatActions(
   db: Database.Database,
   now: number,
   windowMs: number

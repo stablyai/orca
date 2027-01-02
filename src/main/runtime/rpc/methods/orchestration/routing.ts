@@ -13,6 +13,7 @@ import { LEGACY_CONTRACT_VERSION } from '../../../orchestration/db/contract-cons
 import { isDispatchMutationMessageType } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { parseMessageTaskId } from './messaging/message-payload'
 import { federatedMessageNamesOnlyHome } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
+import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
 
 export function parseMessageTypes(rawTypes: string | undefined): MessageType[] | undefined {
   const types = rawTypes
@@ -28,8 +29,6 @@ export function parseMessageTypes(rawTypes: string | undefined): MessageType[] |
   }
   return types && types.length > 0 ? types : undefined
 }
-
-type OrchestrationDb = ReturnType<OrcaRuntimeService['getOrchestrationDb']>
 
 export type MessageRouting = {
   run: RunRow | undefined
@@ -50,7 +49,7 @@ export function resolveMessageRun(
   runtime: OrcaRuntimeService,
   params: MessageRunRequest
 ): MessageRouting {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const payloadDispatchId = payloadNamedDispatch(params.payload)
   const addressedDispatchId = addressedDispatch(params.to)
   const dispatchId =
@@ -198,13 +197,13 @@ export function legacyWorkerDeliveryContract(
     return undefined
   }
   if (!recipient.startsWith('dispatch:')) {
-    return runtime
+    return runtime.parts.orchestration
       .getOrchestrationDb()
       .legacyCandidates.resolveLegacyWorkerCandidate({ runId, terminalHandle: recipient })
       ? 'legacy_direct'
       : undefined
   }
-  const dispatch = runtime
+  const dispatch = runtime.parts.orchestration
     .getOrchestrationDb()
     .dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
   return dispatch?.run_id === runId &&
@@ -233,7 +232,7 @@ export function interruptedAcknowledgedCheck(
 }
 
 /** Remote Run rows are local mirrors; mail stored there reaches nobody (#32292). */
-export function rejectRemotelyHomedRun(db: OrchestrationDb, runId: string): void {
+function rejectRemotelyHomedRun(db: OrchestrationDb, runId: string): void {
   if (db.runs.getRun(runId)?.home_database === 'remote') {
     throw remoteRunHomeUnreachable(db, runId)
   }

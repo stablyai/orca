@@ -1,9 +1,11 @@
 import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
-import React, { Suspense, useCallback, useRef } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DirectWorkItemSetupDialog } from '@/components/new-workspace/composer/composer-lazy-dialogs'
 import { NewWorkspaceComposerDialog } from '@/components/new-workspace/composer/NewWorkspaceComposerDialog'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { NewWorkspaceComposerBody } from '@/components/start-page/NewWorkspaceComposerBody'
 
 export default function NewWorkspaceComposerModal({
@@ -44,22 +46,32 @@ function ComposerModalBody({
   onClose: () => void
 }): React.JSX.Element {
   const submitCancelledRef = useRef(false)
+  const [hasUnsavedDraft, setHasUnsavedDraft] = useState(false)
   const handleDismiss = useCallback(() => {
     submitCancelledRef.current = true
     onClose()
   }, [onClose])
   const isSubmissionCancelled = useCallback(() => submitCancelledRef.current, [])
+  const mountedRef = useMountedRef()
+  // A late create closes its own dialog, even one a crash or sign-in screen hides, but never a newer one.
+  const handleSubmitted = useCallback(() => {
+    if (mountedRef.current || useAppStore.getState().modalData === modalData) {
+      onClose()
+    }
+  }, [mountedRef, modalData, onClose])
 
   return (
     <NewWorkspaceComposerDialog
       opener={opener}
+      hasUnsavedDraft={hasUnsavedDraft}
       onDismiss={handleDismiss}
       wasDismissed={isSubmissionCancelled}
     >
       <NewWorkspaceComposerBody
         modalData={modalData}
-        onClose={onClose}
+        onClose={handleSubmitted}
         isSubmissionCancelled={isSubmissionCancelled}
+        onUnsavedDraftChange={setHasUnsavedDraft}
       />
     </NewWorkspaceComposerDialog>
   )

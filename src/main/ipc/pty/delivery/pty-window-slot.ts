@@ -9,6 +9,7 @@ export type PtyWindowDeliverySlot = {
   readonly window: PtyRendererDelivery
   readonly webContents: PtyWebContents
   deliveryAccountingByPty: Map<string, RendererPtyDeliveryAccounting>
+  recordedInputByPty?: Map<string, { stream: string; seq: number }>
   inFlightTotalChars: number
   dispatcherReady: boolean
   dispatcherReadyWatchdogTimer: ReturnType<typeof setTimeout> | null

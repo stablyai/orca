@@ -33,14 +33,17 @@ export function useRichMarkdownSelectionSnapshot(
 }
 
 export function restoreRichMarkdownSelection(editor: Editor, viewStateKey: string): void {
+  // The empty line below the last block only comes with the first transaction.
+  editor.view.dispatch(editor.state.tr)
   const saved = richMarkdownSelectionCache.get(viewStateKey)
   if (saved) {
     setClampedRichMarkdownSelection(editor, saved)
     return
   }
-  // A document that loads without a text block starts fully selected, so the first key would replace it.
   const { doc, tr } = editor.state
-  editor.view.dispatch(tr.setSelection(Selection.atStart(doc)))
+  // The first key would replace a selected document, or a selected first block such as a logo.
+  const firstText = Selection.findFrom(doc.resolve(0), 1, true)
+  editor.view.dispatch(tr.setSelection(firstText ?? Selection.atStart(doc)))
 }
 
 export function readRichMarkdownSelection(editor: Editor): RichMarkdownSelection {

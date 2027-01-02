@@ -1,10 +1,7 @@
 // The Connects this host is waiting on, per bot and app: each polls its sign-in at Composio until it
 // ends or the wait runs out, and a newer Connect or a Cancel replaces it.
 import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
-import type {
-  ComposioConnection,
-  ComposioPendingConnect
-} from '../../shared/composio/composio-apps'
+import type { ComposioConnection, ComposioPendingConnect } from '#shared/composio/composio-apps'
 
 const CONNECT_WAIT_MS = 10 * 60_000
 const CONNECT_POLL_MS = 2_000
@@ -21,7 +18,7 @@ type Wait = ComposioPendingConnect & {
   timer: ReturnType<typeof setTimeout>
 }
 
-export type ComposioConnectWaitsDeps = {
+type ComposioConnectWaitsDeps = {
   /** The sign-in as Composio has it now; null when it couldn't be read. */
   read: (accountId: string) => Promise<ComposioConnection | null>
   onChange: () => void

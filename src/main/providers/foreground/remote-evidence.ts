@@ -1,6 +1,5 @@
 import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import { recognizeForegroundCandidates } from '#shared/agent-status/process/foreground-process-selection'
-import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { getFirstCommandToken } from '#shared/shell/command-resolution/command-token-scanner'
 import type {
   PosixFence,
@@ -125,6 +124,23 @@ export function resolveRemoteForegroundEvidenceFromRows(
   }
 }
 
+/** Pure POSIX foreground-group argv selector shared by daemon host inspection and local provider inspection. */
+export function selectForegroundGroupCommandLines(
+  rows: readonly ProcessTableRow[],
+  rootPid: number,
+  fallbackProcess: string | null | undefined
+): readonly string[] | undefined {
+  const index = getProcessTableIndex(rows)
+  const root = index.byPid.get(rootPid)
+  if (!root || root.tpgid === undefined || root.tpgid <= 0) {
+    return undefined
+  }
+  const foreground = rows.filter(
+    (row) => row.pgid === root.tpgid && (!hasControllingTty(root.tty) || row.tty === root.tty)
+  )
+  return selectLiveForegroundCommandLines(foreground, [], fallbackProcess)
+}
+
 const MAX_FOREGROUND_COMMAND_LINES = 8
 const MAX_FOREGROUND_COMMAND_LINE_CHARS = 1024
 const NON_LIVE_STAT_RE = /^[ZTt]/
@@ -159,8 +175,8 @@ function normalizeBasename(raw: string | null | undefined): string {
   return (trimmed.split(/[\\/]/).pop() ?? trimmed).toLowerCase()
 }
 
-/** Emits only live (non-zombie/stopped) foreground rows belonging to the recognized agent, or to a matching custom fallback binary. */
-function selectLiveForegroundCommandLines(
+/** Emits live foreground argv strings for recognized agents or the exact foreground fallback executable (shell argv included so callers can tell script wrappers from prompts). */
+export function selectLiveForegroundCommandLines(
   foreground: readonly ProcessTableRow[],
   recognizedRows: readonly ProcessTableRow[],
   fallbackProcess: string | null | undefined
@@ -170,7 +186,7 @@ function selectLiveForegroundCommandLines(
       ? recognizedRows
       : (() => {
           const expectedFallback = normalizeBasename(fallbackProcess)
-          if (!expectedFallback || isShellProcess(expectedFallback)) {
+          if (!expectedFallback) {
             return []
           }
           return foreground.filter(

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
 import { removeWorktree } from './worktree-removal'
 
@@ -162,6 +162,15 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
       'Local branch "feature" is checked out in another worktree.'
     )
     expect((await git(['rev-parse', '--verify', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
+  })
+
+  it('keeps a branch when Git operation reservations contain undecodable bytes', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'candidate'], repoPath)
+    await writeFile(join(repoPath, '.git', 'BISECT_START'), Buffer.from([0xff, 0x0a]))
+
+    await expect(forceDeleteLocalBranch(repoPath, 'candidate', head)).rejects.toThrow()
+    expect((await git(['rev-parse', 'refs/heads/candidate'], repoPath)).trim()).toBe(head)
   })
 
   it('refuses to force-delete a branch that moved past its preserved commit', async () => {

@@ -7,10 +7,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AutomationCreateInput } from '../../../../shared/automations/automation-definition'
+import type { Automation, AutomationCreateInput } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { AutomationService } from '../../../automations/automation-service'
+import type { AutomationBotRunTarget } from '../../../automations/bot-run-target'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
+import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
+import { cancelAutomationRun } from '../../../automations/run-history/automation-run-cancel'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
 import { botAutomationSessions } from '../../../bots/runs/bot-automation-sessions'
 import { botChatSessions } from '../../../bots/chats/bot-chat-session'
@@ -19,8 +23,8 @@ import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RuntimeAutomationController } from './runtime-automation-controller'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
@@ -135,6 +139,7 @@ async function queuedRun(
     }),
     release: async () => {}
   }
+  const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   const dispatcher = createBotAutomationDispatcher(
     sessions,
     {
@@ -144,10 +149,10 @@ async function queuedRun(
       couldNotStart: vi.fn()
     },
     undefined,
-    () => BOT_WORK_CHOICE_DEFAULTS
+    () => BOT_WORK_CHOICE_DEFAULTS,
+    (...admitted) => controller.withdrawFailedStarts(...admitted)
   )
   const service = new AutomationService(store, { botDispatcher: dispatcher })
-  const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   controller.setService(service)
 
   const run = wait.on
@@ -164,7 +169,12 @@ async function queuedRun(
     expect(await current.drafts()).toEqual([expect.objectContaining({ state: 'waiting' })])
   })
 
-  await service.markDispatchResult({ runId: run.id, status: 'dispatch_failed', error: 'timed out' })
+  await service.markDispatchResult({
+    runId: run.id,
+    status: 'dispatch_failed',
+    error: 'timed out',
+    retryableStartFailure: true
+  })
   service.stop()
   const endTurn = async () => {
     current
@@ -176,8 +186,26 @@ async function queuedRun(
       )
     await current.host.flushStreamedEvents(chatId)
   }
-  return { current, controller, automation, endTurn }
+  const launchRetry = (owner: Automation, retry: AutomationRun, stillWaiting = () => true) => {
+    setStructuredAgentSessionHost(current.host)
+    const target: AutomationBotRunTarget = {
+      ok: true,
+      cwd: '/agent-home',
+      bot,
+      workspaceId: 'f1',
+      runsIn: 'chat'
+    }
+    return dispatcher({
+      automation: owner,
+      run: retry,
+      target,
+      gate: createAutomationLaunchGate(stillWaiting)
+    })
+  }
+  return { current, controller, automation, endTurn, launchRetry, run }
 }
+
+const messageOf = (run: AutomationRun) => automationRunOperationId(run, 'run-message')
 
 it('withdraws the queued prompt of a chat not opened since a restart, and frees its lane', async () => {
   const { current, controller, automation } = await queuedRun()
@@ -196,6 +224,50 @@ it('withdraws the queued prompt of a chat not opened since a restart, and frees 
   await expect(host.serialize(bot.chatSessionId!, async () => 'ran')).resolves.toBe('ran')
 })
 
+it('runs the prompt once when a retry follows a failed start, though the turn ends as it is sent', async () => {
+  const { current, controller, automation, endTurn, launchRetry, run } = await queuedRun()
+  const withdraw = controller.withdrawFailedStarts.bind(controller)
+  // The queue is checked right behind the retry's send, with the failed start's copy first in it.
+  vi.spyOn(controller, 'withdrawFailedStarts').mockImplementation(async (...admitted) => {
+    await endTurn()
+    await withdraw(...admitted)
+  })
+  const retry = { ...run, id: 'retry', createdAt: run.createdAt + 1 }
+
+  await launchRetry(automation, retry)
+
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+  const page = await current.host.history({ sessionId: bot.chatSessionId!, direction: 'tail' })
+  const sent = page.ok ? page.page.items.map(({ body }) => body) : []
+  expect(
+    sent.flatMap((body) => (body.kind === 'message' ? body.automationRun?.runId : []) ?? [])
+  ).toEqual(['retry'])
+})
+
+it("keeps a failed start's queued prompt when its retry ends before a chat took it", async () => {
+  const { current, automation, launchRetry, run } = await queuedRun()
+
+  await expect(launchRetry(automation, { ...run, id: 'retry' }, () => false)).rejects.toThrow(
+    'already failed to start'
+  )
+
+  expect(await current.drafts()).toEqual([{ messageId: messageOf(run), state: 'waiting' }])
+})
+
+it('keeps the queued prompt of another event from the same second', async () => {
+  const { current, automation, launchRetry, run } = await queuedRun({
+    on: [{ id: 'ci', source: 'github', event: 'ci_finished', subject: 'stablyai/orca#1' }]
+  })
+  const second = { ...run, id: 'second', event: { ...CI_FINISHED, key: 'ci-2' } }
+
+  await launchRetry(automation, second)
+
+  expect(await current.drafts()).toEqual([
+    { messageId: messageOf(run), state: 'waiting' },
+    { messageId: messageOf(second), state: 'waiting' }
+  ])
+})
+
 it("withdraws a reused chat's queued prompt, but not one a person has since edited", async () => {
   const { current } = await busyChat()
   const chatId = bot.chatSessionId!
@@ -203,9 +275,11 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const { store, automation } = await storeWith({ agentId: 'codex', reuseSession: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
   const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
-    ensureStructuredAgentSessionHost: async () => {},
     parts: {
+      host: {
+        openAgentSessionRecordStore: async () => current.store
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: {
         chatTabPersonOf: () => undefined,
         publishStructuredAgentSessionTab: async () => {}
@@ -223,18 +297,25 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
     return run
   }
   launched(1)
-  for (const at of [2, 3]) {
+  const queue = async (at: number) => {
+    const run = launched(at)
     await reuseAutomationChat(runtime, {
       automation,
-      run: launched(at),
+      run,
       target: { ok: true, cwd: '/repo', repo: store.getRepos()[0]! },
       runs: store.listAutomationRuns(automation.id),
       gate: createAutomationLaunchGate(() => true)
     })
+    return run.id
   }
+  await queue(2)
+  await queue(3)
+  const cancelled = await queue(4)
+  await cancelAutomationRun(new AutomationService(store), automation.id, cancelled)
   const page = await current.host.history({ sessionId: chatId, direction: 'tail' })
-  const [edited, untouched] = page.ok ? (page.page.queuedMessages ?? []) : []
-  expect(untouched).toBeDefined()
+  const queued = page.ok ? (page.page.queuedMessages ?? []) : []
+  expect(queued).toHaveLength(3)
+  const [edited] = queued
   const fields = {
     messageId: edited!.messageId,
     expectedBodyFingerprint: agentSessionSendBodyFingerprint(chatId, edited!.body),

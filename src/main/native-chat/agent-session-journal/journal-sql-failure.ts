@@ -1,5 +1,5 @@
 import { isSqliteCorruption, sqliteErrcode } from '../../sqlite/sqlite-read-failure'
-import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { AgentSessionJournalError, JournalOutcomeDecodeError } from './writing/journal-write-guards'
 import { JournalDamageError, JournalUnreleasedSchemaError } from './replay/journal-open-failure'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
@@ -15,8 +15,8 @@ import {
 import {
   AgentSessionRefusalError,
   type AgentSessionWireRefusal
-} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type JournalSqlFailure = {
   name: string
@@ -151,6 +151,12 @@ function restoreFailure(error: JournalSqlFailure): Error {
     }
   }
   return Object.assign(new Error(error.message), error)
+}
+
+export const JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE = 'chat needs conversion before reading'
+
+export function isJournalNeedsConversionError(error: unknown): boolean {
+  return error instanceof Error && error.message === JOURNAL_CHAT_NEEDS_CONVERSION_MESSAGE
 }
 
 export const JOURNAL_READER_START_TIMEOUT_CODE = 'journal_reader_start_timeout'

@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -85,13 +85,13 @@ export class CreateReplay {
         break
       }
       while (reconcileExisting && !idempotencySupported && isWanted() && !this.cutoffReached()) {
-        let status: RuntimeStatus
+        let status: RpcResultByMethod['status.get']
         try {
           const remainingMs = deadlineAt - Date.now()
           if (remainingMs <= 0) {
             break
           }
-          status = await this.hostCalls.callForCreate<RuntimeStatus>(
+          status = await this.hostCalls.callForCreate(
             'status.get',
             undefined,
             Math.min(5_000, remainingMs)

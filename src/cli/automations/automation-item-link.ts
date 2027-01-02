@@ -2,15 +2,14 @@
 // isn't taken for stalled.
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
 import { isOpenBotItemStatus, type BotItem } from '../../shared/bots/items/bot-items'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { errorMessage } from '../../shared/errors/error-message'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentStringFlag } from '../arguments/flags'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from './automation-caller-chat'
 
 /** Why the automation can't be linked to this item, or null: it must be the bot's own open item. */
-export function automationItemRefusal(
+function automationItemRefusal(
   item: Pick<BotItem, 'number' | 'status' | 'owner'>,
   botId: string
 ): string | null {
@@ -29,12 +28,12 @@ export async function automationItemFlag(
   flags: HandlerContext['flags'],
   botId: string
 ): Promise<string | undefined> {
-  const item = getOptionalStringFlag(flags, 'item')
+  const item = getPresentStringFlag(flags, 'item')
   if (item === undefined) {
     return undefined
   }
   const caller = callerChat()
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   if (!status.result.capabilities?.includes(BOTS_ITEM_WAITING_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

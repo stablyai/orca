@@ -5,16 +5,19 @@ import { isAbsolute } from 'node:path'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
-} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
-import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
-import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { parseCodexCliVersion } from '#shared/agent-launch/startup/codex-cli-installation'
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
 import { readCodexAuthIdentity } from '../../../codex-accounts/credentials/codex-auth-identity'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexLaunchHome } from '../codex-launch-login'
 import { readCodexHomeFile } from '../../structured/launch/codex-configured-launch-defaults'
 import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
@@ -23,6 +26,7 @@ import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
 
 const THREAD_UNLOAD_DELAY = 'thread_unload_delay_secs'
 const DISABLE_PLUGINS = CODEX_DISABLE_PLUGINS_ARGS[1]
+const FILE_AUTH_STORE = CODEX_FILE_AUTH_STORE_ARGS[1]
 
 /** Per-chat keys: each thread gets them through shell_environment_policy.set, never the shared env. */
 const PER_CHAT_ENV_KEYS = [
@@ -151,10 +155,7 @@ async function launchGeneration(
 /** Codex keeps its login in memory, so a home signed in to another account needs a new server.
  *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
 async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
-  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
-  const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json').catch(
-    () => ''
-  )
+  const contents = await readCodexHomeFile(codexLaunchHome(launch), 'auth.json').catch(() => '')
   const login = readCodexAuthIdentity(contents)
   return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }
@@ -183,7 +184,9 @@ export async function codexSharedServerSpec(
     ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
     : launch.args
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
-  const cwd = configs.some((value) => value !== DISABLE_PLUGINS && !isOrcaHooksState(value))
+  const cwd = configs.some(
+    (value) => value !== DISABLE_PLUGINS && value !== FILE_AUTH_STORE && !isOrcaHooksState(value)
+  )
     ? launch.cwd
     : sharedServerFolder(launch)
   const env = { ...launch.env }
