@@ -91,9 +91,6 @@ function hasValidWrapping(lines: readonly string[], hasScheme: boolean): boolean
       if (i < lines.length - 1 && /'[,;.]?$/.test(inner)) {
         return false
       }
-      if (i > 0 && line.startsWith("'")) {
-        return false
-      }
     } else if (inner.includes(closer)) {
       return false
     }
