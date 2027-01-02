@@ -248,9 +248,11 @@ export class BotShareRoles {
 
   /** Turns "Everyone on the team" on for bots, updates it, or with null turns it off. A switch counts
    *  once it is on the disk; a newer list of the same team counts whatever the disk does. What builds
-   *  on the saved teams comes as a function, called in its turn. `deleted`: a bot that is off the list. */
+   *  on the saved teams comes as a function, called in its turn. `arriving`: a bot that is saved right
+   *  after this. `deleted`: one that is off the list. */
   async saveTeams(
     asked: TeamChanges | (() => TeamChanges),
+    arriving?: string,
     deleted?: Pick<Bot, 'id' | 'name'>
   ): Promise<void> {
     // Decided in its turn: what it changes is known only once the saves before it have ended.
@@ -261,7 +263,7 @@ export class BotShareRoles {
       }
       const changes = typeof asked === 'function' ? asked() : asked
       // A bot deleted meanwhile stays without a team, and one that has none needs no write.
-      const bots = new Set(this.deps.bots().map((bot) => bot.id))
+      const bots = new Set([...this.deps.bots().map((bot) => bot.id), arriving])
       const real = [...changes].filter(([id, team]) => (team ? bots.has(id) : teams.has(id)))
       if (real.length === 0) {
         return
@@ -278,7 +280,10 @@ export class BotShareRoles {
         onPublished: () => {
           const before = this.teams()
           this.count(switched)
-          this.reportSwitched(before, switched, deleted)
+          // One that only moved here is shared as it was.
+          if (arriving === undefined) {
+            this.reportSwitched(before, switched, deleted)
+          }
         }
       })
     })

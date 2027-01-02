@@ -40,12 +40,20 @@ export function createBotRecords(
         console.warn("[bots] could not move the bot's automations to its new agent", error)
       }),
     writeMovedRecords: async (...args) => {
-      const { writeMovedRecords } = await import('../../../bots/move/bot-move-records')
+      const { movedRecordStores, writeMovedRecords } =
+        await import('../../../bots/move/bot-move-records')
       const { requireInstalledStructuredHost } =
         await import('../../rpc/methods/structured-sessions/creation/structured-agent-session-gate')
       const { deps } = await requireInstalledStructuredHost({ runtime: host.service })
       const root = agentSessionAttachmentStoreRoot(deps.journalDatabase.stateDirectory)
-      await writeMovedRecords(host.service.parts.bots.botItems, ...args, root)
+      const written = await writeMovedRecords(movedRecordStores(host.service), ...args, root)
+      return {
+        ...written,
+        live: () => {
+          written.live()
+          host.service.parts.events.notifyAutomationsChanged({ reason: 'definition' })
+        }
+      }
     },
     openMovedCards: async (botId) => {
       const { openMovedCards } = await import('../../../bots/move/bot-move-records')

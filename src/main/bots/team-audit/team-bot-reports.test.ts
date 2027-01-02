@@ -147,7 +147,9 @@ describe('what a team’s audit log is told of its bots', () => {
     host.shared([joined, { ...cleo, shareId: 'other', accountId: 'usr_ben', declinedAt: 1 }])
     await as(undefined, () => host.roles.saveTeams(on()))
     host.gone()
-    await as(undefined, () => host.roles.saveTeams(off(), { id: 'bot-1', name: 'Scout' }))
+    await as(undefined, () =>
+      host.roles.saveTeams(off(), undefined, { id: 'bot-1', name: 'Scout' })
+    )
     as(undefined, () => host.save([cleo], []))
     await host.reports.send()
     expect(host.sent.map(({ orgId, bot }) => [orgId, bot])).toEqual(
@@ -194,6 +196,12 @@ describe('what a team’s audit log is told of its bots', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000)
     expect(await host.lines()).toEqual([{ action: 'entries_lost', count: 2 }])
     vi.restoreAllMocks()
+  })
+
+  it('says nothing of a bot that only moved to this computer', async () => {
+    const host = serve()
+    await as(undefined, () => host.roles.saveTeams(on(), 'bot-1'))
+    expect(await host.lines()).toEqual([])
   })
 
   it('makes nothing while team bots are off', async () => {

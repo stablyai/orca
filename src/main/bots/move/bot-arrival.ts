@@ -38,6 +38,7 @@ const ArrivingBot = lazyZodSchema(() =>
   }).strict()
 )
 
+type MovedRecords = Awaited<ReturnType<NonNullable<BotControllerDependencies['writeMovedRecords']>>>
 type Home = NonNullable<BotArrivalState['home']>
 type ArrivedChat = NonNullable<BotArrivalState['chats']>[number]
 
@@ -100,21 +101,30 @@ async function assertCanGoLive(path: string, botsRoot: string): Promise<void> {
 }
 
 /** On disk, or as it was. The queue lets nobody read what is in between. */
-async function save(store: BotStore, next: BotArrivalState, bot?: Bot): Promise<void> {
+async function save(
+  store: BotStore,
+  next: BotArrivalState,
+  bot?: Bot,
+  /** Writes what may only be here with the bot; a later try writes it again. */
+  keep?: () => () => void
+): Promise<void> {
   const { bots } = store.parts
   const { moveId } = next.move
   const before = bots.getBotOfferRow('botArrival', moveId)
+  let undo: (() => void) | undefined
   try {
     bots.saveBotOfferRow('botArrival', moveId, next)
     if (bot) {
       store.saveBot(bot)
     }
+    undo = keep?.()
     await persistBotStore(store)
   } catch (error) {
     bots.saveBotOfferRow('botArrival', moveId, before)
     if (bot) {
       store.removeBot(bot)
     }
+    undo?.()
     await persistBotStore(store).catch(() => undefined)
     throw error
   }
@@ -241,6 +251,7 @@ export function botArrivals(
       let left: ArrivedChat[] = []
       let made: Bot | undefined
       let here: Bot | undefined
+      let its: MovedRecords | undefined
       if (state === 'arrived') {
         const live = await queue(async (store) =>
           store.getBots().find(({ id }) => id === move.botId)
@@ -250,7 +261,10 @@ export function botArrivals(
         if (made && home?.copy) {
           const moved = Object.fromEntries(chats.map((c) => [c.sessionId, c.targetSessionId]))
           const records = join(copyIn(path, home.copy), 'records')
-          await deps().writeMovedRecords?.(move, records, moved)
+          // The home is made, so its chats find a bot; its settings are saved with it below.
+          const { folderWorkspaceId } = made
+          its = await deps().writeMovedRecords?.(move, records, moved, folderWorkspaceId)
+          made = { ...made, ...its?.settings }
         }
         // Outside the bots queue: a chat's own start may ask for bots. No bot: it was deleted here.
         left = here ? await installChats(deps(), path, chats, here.folderWorkspaceId) : []
@@ -258,9 +272,19 @@ export function botArrivals(
       // The bot before its files go: a later try then needs only the chats that are left.
       await queue(async (store) => {
         const bot = made && { ...made, name: nameHere(store, made.name) }
-        await save(store, { move, state, path, ...(left.length ? { chats: left } : {}) }, bot)
+        if (bot) {
+          // Again, with its settings and the name it gets.
+          await writeBotHome(deps().filesystem, botHomeFolder(bot, deps().botsRoot()), bot)
+        }
+        await save(
+          store,
+          { move, state, path, ...(left.length ? { chats: left } : {}) },
+          bot,
+          its?.keep
+        )
         if (bot) {
           deps().notifyBotsWritten(true)
+          its?.live()
         }
       })
       if (!left.length) {
@@ -309,6 +333,10 @@ export function botArrivals(
           return answerOf(row)
         }
         if (!row?.path) {
+          if (deps().accountUserId?.() === null) {
+            // Only Orca Cloud moves the bot's connections, so nothing is sent first.
+            throw new Error('bot_move_signed_out')
+          }
           const { firstRun: _, ...made } = newBotRecord(ArrivingBot.parse(settings), Date.now())
           const bot = { ...made, id: move.botId, name: BotNameSchema.parse(made.name) }
           // The next start drops a bot it can't read.

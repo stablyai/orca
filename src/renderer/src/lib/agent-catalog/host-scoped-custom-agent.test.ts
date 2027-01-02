@@ -151,15 +151,13 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     ).toBe(PAIRED_HOST_ID)
     expect(automationRowExecutionHostId({ catalogRef: null })).toBe(LOCAL_EXECUTION_HOST_ID)
 
-    // Stale local catalog after a local rename stays searchable by displayed label, new config name, and id.
+    // Stale local catalog after a local rename resolves to the updated local settings name immediately.
     await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
       makeRegisteredAgent({ agent: CUSTOM_AGENT_ID, displayName: 'Old Local Name' })
     ])
-    expect(filterAutomationAgentOptions([localCustom], 'Old Local Name')).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Old Local Name' }
-    ])
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
     expect(filterAutomationAgentOptions([localCustom], 'Local Bot')).toEqual([
-      { id: CUSTOM_AGENT_ID, label: 'Old Local Name' }
+      { id: CUSTOM_AGENT_ID, label: 'Local Bot' }
     ])
   })
 
@@ -302,5 +300,69 @@ describe('host-scoped custom agent labels, icons, filter search, and queued comm
     }
     expect(resourceChatName(unnamedChat, PAIRED_HOST_ID)).toBe('Remote Prod')
     expect(resourceChatName(unnamedChat, LOCAL_EXECUTION_HOST_ID)).toBe('Local Dev')
+  })
+
+  it('prefers local custom agent settings on unscoped and local lookups while keeping remote and invalid hosts isolated (STA-44186)', async () => {
+    const localCustom: CustomAcpAgentConfig = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local Bot',
+      command: 'local-bot',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customAcpAgents: [localCustom] })
+    })
+    // Paired host finishes loading before the local host.
+    await seedHostAgents(PAIRED_HOST_ID, 'rt-1', [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Office Bot',
+        iconUrl: 'https://office.example/icon.png'
+      })
+    ])
+    await seedHostAgents(LOCAL_EXECUTION_HOST_ID, null, [
+      makeRegisteredAgent({
+        agent: CUSTOM_AGENT_ID,
+        displayName: 'Old Local Bot',
+        iconUrl: 'https://local.example/icon.png'
+      })
+    ])
+
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, LOCAL_EXECUTION_HOST_ID)).toBe('Local Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, ' local ')).toBe('Local Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, ' local ')?.url).toBe(
+      'https://local.example/icon.png'
+    )
+
+    // Remote, unparseable, blank, and restarted-runtime hosts stay strictly isolated.
+    expect(getAgentLabel(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBe('Office Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)?.url).toBe(
+      'https://office.example/icon.png'
+    )
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'ssh:box-1')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBe('ACP Shared Bot')
+    expect(getAgentLabel(CUSTOM_AGENT_ID, '')).toBe('ACP Shared Bot')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, '')).toBeNull()
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, 'not-a-valid-host')).toBeNull()
+    setPairedRuntimeId('rt-2')
+    expect(readRegisteredAgentIcon(CUSTOM_AGENT_ID, PAIRED_HOST_ID)).toBeNull()
+
+    // Local custom CLI agent sharing an ID with a paired ACP agent prefers the local name.
+    const localCli = {
+      id: CUSTOM_AGENT_ID,
+      name: 'Local CLI',
+      command: 'local-cli',
+      args: []
+    }
+    useAppStore.setState({
+      settings: createGlobalSettingsFixture({ customCliAgents: [localCli] })
+    })
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Local CLI')
+
+    // Unscoped paired-only agent (not in local settings) still resolves the paired name.
+    useAppStore.setState({ settings: createGlobalSettingsFixture({}) })
+    setPairedRuntimeId('rt-1')
+    expect(getAgentLabel(CUSTOM_AGENT_ID)).toBe('Office Bot')
   })
 })
