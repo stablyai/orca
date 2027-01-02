@@ -1,6 +1,6 @@
 import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
@@ -8,7 +8,10 @@ import type {
   TerminalTab
 } from '#shared/workspace-layout/terminal-tab-types'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import {
+  findIndexedWorktreeOwnerForHost,
+  findIndexedWorktrees
+} from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { findRepoOfWorktree } from '@/store/repos/repo-host-identity'
@@ -196,17 +199,40 @@ function once<T>(read: () => T): () => T {
   return () => (result ??= { value: read() }).value
 }
 
+export type WorktreeRepoResolution =
+  | { kind: 'resolved'; repo: Repo }
+  | { kind: 'none' }
+  | { kind: 'unresolved' }
+
 /** The repo row registered for `worktreeId` on `hostId`, never another host's same-id row. */
-export function findWorktreeRepoForHost(
+export function resolveWorktreeRepoForHost(
   state: Pick<AppState, 'repos' | 'worktreesByRepo'>,
   worktreeId: string,
   hostId: ExecutionHostId
-): Repo | undefined {
-  const worktree = findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId)
-  if (!worktree) {
-    return undefined
+): WorktreeRepoResolution {
+  const worktreesByRepo = selectWorktreesByRepo(state)
+  const hostWorktree = findIndexedWorktreeOwnerForHost(worktreesByRepo, worktreeId, hostId)
+  if (hostWorktree) {
+    const repoRows = getIndexedReposById(state.repos, hostWorktree.repoId)
+    const repo = findRepoOfWorktree(repoRows, hostWorktree)
+    if (repo) {
+      return { kind: 'resolved', repo }
+    }
+    return repoRows.length === 0 ? { kind: 'none' } : { kind: 'unresolved' }
   }
-  return findRepoOfWorktree(getIndexedReposById(state.repos, worktree.repoId), worktree)
+  const allWorktrees = findIndexedWorktrees(worktreesByRepo, worktreeId)
+  if (allWorktrees.length === 0) {
+    return { kind: 'none' }
+  }
+  const only = allWorktrees.length === 1 ? allWorktrees[0] : undefined
+  // Legacy hostless rows follow the single repo they point at; twins never guess.
+  if (only && !only.hostId && !only.runtimeOwnerEnvironmentId?.trim()) {
+    const repoRows = getIndexedReposById(state.repos, only.repoId)
+    if (repoRows.length === 1 && getRepoExecutionHostId(repoRows[0]) === hostId) {
+      return { kind: 'resolved', repo: repoRows[0] }
+    }
+  }
+  return { kind: 'unresolved' }
 }
 
 /** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
@@ -226,11 +252,18 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   const onlyPane = options.paneKey ? [options.paneKey] : null
 
   const hostId = once(() => getExecutionHostIdForWorktree(state, worktreeId))
-  const repo = once(() => findWorktreeRepoForHost(state, worktreeId, hostId()))
+  const repoMatch = once(() => resolveWorktreeRepoForHost(state, worktreeId, hostId()))
   // Without a repo, as in a folder workspace, any connection counts.
-  const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean =>
-    identity.executionHostId === hostId() &&
-    (!repo() || (repo()?.connectionId ?? null) === identity.connectionId)
+  const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean => {
+    if (identity.executionHostId !== hostId()) {
+      return false
+    }
+    const match = repoMatch()
+    if (match.kind === 'unresolved') {
+      return false
+    }
+    return match.kind === 'none' || (match.repo.connectionId ?? null) === identity.connectionId
+  }
 
   const fitsTabAndWorkspace = (candidate: ConversationCandidate<Agent>): boolean => {
     const pane = parsePaneKey(candidate.paneKey)
