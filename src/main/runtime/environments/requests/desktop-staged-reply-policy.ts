@@ -35,8 +35,15 @@ const METHODS = new Map<string, StagedReplyMethodPolicy>([
   ['aiVault.listSessions', { maxLength: MAX_SESSION_LIST_CHARS }]
 ])
 
-export const desktopDedicatedCapabilitiesForMethod = (m: string): readonly RuntimeCapability[] =>
-  METHODS.has(m) ? DEDICATED_CAPS : BASE_CAPS
+export const desktopDedicatedCapabilitiesForMethod = (
+  m: string,
+  baseCapabilities: readonly RuntimeCapability[] = BASE_CAPS
+): readonly RuntimeCapability[] =>
+  METHODS.has(m)
+    ? baseCapabilities === BASE_CAPS
+      ? DEDICATED_CAPS
+      : [...baseCapabilities, staged.RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY]
+    : baseCapabilities
 
 /** One per connection: it remembers a refusal to answer in parts. */
 export function createDesktopSharedControlRequestHandler(): SharedControlRequestHandler {
@@ -52,7 +59,8 @@ export function createDesktopSharedControlRequestHandler(): SharedControlRequest
 export async function sendDesktopOneShotRequest(
   conn: PairedRuntimeConnection,
   call: RuntimeEnvironmentCall,
-  validateStatus?: Parameters<typeof sendRemoteRuntimeRequestOnSocket>[5]
+  validateStatus?: Parameters<typeof sendRemoteRuntimeRequestOnSocket>[5],
+  baseCapabilities: readonly RuntimeCapability[] = BASE_CAPS
 ): Promise<RuntimeRpcResponse<unknown>> {
   const {
     method,
@@ -80,7 +88,7 @@ export async function sendDesktopOneShotRequest(
     envelope,
     validateStatus,
     signal,
-    desktopDedicatedCapabilitiesForMethod(method),
+    desktopDedicatedCapabilitiesForMethod(method, baseCapabilities),
     undefined,
     prepareRequest,
     undefined,
@@ -106,7 +114,7 @@ export async function sendDesktopOneShotRequest(
             undefined,
             undefined,
             signal,
-            BASE_CAPS
+            baseCapabilities
           ),
         policy
       )

@@ -4,7 +4,7 @@ import {
 } from './runtime-environment-usage-response'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { desktopRequestClientCapabilities } from '../connections/runtime-environment-shared-control-policy'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { runtimeEnvironmentCallFailure } from './runtime-environment-call-failure'
@@ -255,14 +255,19 @@ async function callPairedRuntimeEnvironmentInner({
             }
             const connection = getPreferredPairedRuntimeConnection(current)
             endpoint = connection.endpoint
-            return sendDesktopOneShotRequest(connection, {
-              method,
-              params: rawParams,
-              timeoutMs: timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
-              envelope,
-              signal: options.signal,
-              responseTimeoutMs: options.responseTimeoutMs
-            })
+            return sendDesktopOneShotRequest(
+              connection,
+              {
+                method,
+                params: rawParams,
+                timeoutMs: timeoutMs ?? DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS,
+                envelope,
+                signal: options.signal,
+                responseTimeoutMs: options.responseTimeoutMs
+              },
+              undefined,
+              desktopRequestClientCapabilities(current.id)
+            )
           }
           const prepared = await prepareFencedRuntimeRequest(
             userDataPath,
@@ -362,7 +367,7 @@ async function callPairedRuntimeEnvironmentInner({
             effectiveTimeoutMs,
             sharedControlEnvelope,
             options?.signal,
-            ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
+            desktopRequestClientCapabilities(currentEnvironment.id),
             options?.prepareRequest,
             options?.prepareGuard,
             options?.responseTimeoutMs

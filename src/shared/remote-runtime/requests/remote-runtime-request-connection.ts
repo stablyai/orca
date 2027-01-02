@@ -46,12 +46,17 @@ export class RemoteRuntimeRequestConnection {
   private readonly pendingRequests = new Map<string, RemoteRuntimePendingRequest<unknown>>()
   private readonly readyWaiters: RemoteRuntimeRequestReadyWaiter[] = []
   private idleCloseTimer: ReturnType<typeof setTimeout> | null = null
+  private closeAfterDrain = false
 
   constructor(
     private readonly connection: PairedRuntimeConnection,
     private readonly additionalClientCapabilities: readonly RuntimeCapability[] = [],
     private readonly onReady?: () => void
   ) {}
+
+  get clientCapabilities(): readonly RuntimeCapability[] {
+    return this.additionalClientCapabilities
+  }
 
   isReady(): boolean {
     return this.state === 'ready' && this.ws?.readyState === WebSocket.OPEN && !!this.handshake
@@ -130,7 +135,16 @@ export class RemoteRuntimeRequestConnection {
     })
   }
 
+  /** Let in-flight requests finish, then close immediately once the socket goes idle. */
+  closeWhenIdle(): void {
+    this.closeAfterDrain = true
+    if (this.pendingRequests.size === 0 && this.readyWaiters.length === 0) {
+      this.close()
+    }
+  }
+
   close(error?: Error): void {
+    this.closeAfterDrain = false
     const ws = this.ws
     const cleanup = this.socketCleanup
     this.ws = this.handshake = null
@@ -313,7 +327,14 @@ export class RemoteRuntimeRequestConnection {
   }
 
   private scheduleIdleCloseIfUnused(): void {
-    if (this.pendingRequests.size > 0 || this.readyWaiters.length > 0 || this.state !== 'ready') {
+    if (this.pendingRequests.size > 0 || this.readyWaiters.length > 0) {
+      return
+    }
+    if (this.closeAfterDrain) {
+      this.close()
+      return
+    }
+    if (this.state !== 'ready') {
       return
     }
     this.clearIdleCloseTimer()
