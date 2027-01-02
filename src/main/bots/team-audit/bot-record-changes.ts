@@ -65,6 +65,7 @@ const FIELDS: Record<keyof Bot, TeamBotSetting | 'app' | 'no'> = {
   folderWorkspaceId: 'no',
   deleting: 'no',
   homePermissionFollowed: 'no',
+  homeHandoffs: 'no',
   launchRevision: 'no',
   slackPending: 'no',
   slackRemoved: 'no',

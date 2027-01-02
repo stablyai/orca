@@ -54,6 +54,7 @@ const FIELDS: Record<keyof Bot, 'goes' | 'chat' | 'event' | 'here' | 'made'> = {
   chatAgent: 'goes',
   chatSessionId: 'chat',
   homePermissionFollowed: 'chat',
+  homeHandoffs: 'chat',
   shares: 'chat',
   itemsSeen: 'event',
   itemsCleared: 'event',
@@ -115,7 +116,7 @@ export function settingsHere(
       FIELDS[field as keyof Bot] === 'event' ? eventsIn(value) : value
     ])
   )
-  const { chatSessionId, homePermissionFollowed, shares } = sent
+  const { chatSessionId, homePermissionFollowed, homeHandoffs, shares } = sent
   return BotSchema.partial().parse({
     ...moved,
     chatSessionId: chatHere(chatSessionId) ?? null,
@@ -125,6 +126,26 @@ export function settingsHere(
         Object.entries(homePermissionFollowed).flatMap(([id, mode]) => {
           const here = chatHere(id)
           return here ? [[here, mode]] : []
+        })
+      ),
+    homeHandoffs:
+      homeHandoffs &&
+      Object.fromEntries(
+        Object.entries(homeHandoffs).flatMap(([person, receipt]) => {
+          const sessionId = chatHere(receipt.sessionId)
+          return sessionId
+            ? [
+                [
+                  person,
+                  {
+                    ...receipt,
+                    sessionId,
+                    replaced: receipt.replaced === null ? null : chatHere(receipt.replaced),
+                    context: receipt.context === null ? null : chatHere(receipt.context)
+                  }
+                ]
+              ]
+            : []
         })
       ),
     shares: shares?.map((share) => {
