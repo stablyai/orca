@@ -393,22 +393,23 @@ describe.skipIf(process.platform === 'win32')(
       const fresh = join(scratch, 'fresh')
       git(['worktree', 'add', '-q', fresh, '-b', 'fresh'], repo)
       const folder = join(fresh, 'third_party', 'lib')
-      await expect(assertWorktreeCleanForRemoval(fresh)).resolves.toBeUndefined()
-      const file = join(folder, 'notes.txt')
-      await writeFile(file, 'only copy\n')
-      expect(git(['status', '--porcelain', '--ignored'], fresh)).toBe('')
-
-      const refusal = 'third_party/lib/notes.txt'
-      await expect(assertWorktreeCleanForRemoval(fresh)).rejects.toThrow(refusal)
-      await expect(assertWorktreeCleanForRemoval(fresh, true)).rejects.toThrow(refusal)
-      // Git itself deletes the file, so a write after the first check needs the last one.
-      await expect(removeWorktree(repo, fresh, false)).rejects.toThrow(refusal)
-      expect(await readFile(file, 'utf8')).toBe('only copy\n')
-
-      await rm(file)
       await writeFile(join(folder, '.DS_Store'), '')
       await mkdir(join(folder, 'empty', 'deeper'), { recursive: true })
       await expect(assertWorktreeCleanForRemoval(fresh)).resolves.toBeUndefined()
+
+      // As a shell's exit hook does while Orca closes its terminal, after the first check.
+      const file = join(folder, 'notes.txt')
+      await writeFile(file, 'only copy\n')
+      expect(git(['status', '--porcelain', '--ignored'], fresh)).toBe('')
+      await expect(removeWorktree(repo, fresh, false)).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+
+      await expect(assertWorktreeCleanForRemoval(fresh)).rejects.toThrow(SUBMODULE_REMOVAL_REFUSAL)
+      await expect(assertWorktreeCleanForRemoval(fresh, true)).rejects.toThrow(
+        SUBMODULE_REMOVAL_REFUSAL
+      )
+      expect(await readFile(file, 'utf8')).toBe('only copy\n')
+
+      await rm(file)
       await removeWorktree(repo, fresh, false)
       expect(existsSync(fresh)).toBe(false)
     })

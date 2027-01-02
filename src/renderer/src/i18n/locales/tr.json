@@ -29628,7 +29628,6 @@
         "runningAgentSessionUnconfirmed": "Tüm ajan oturumlarının kapandığı doğrulanamadı.",
         "unstoppedPty": "Bir terminal işlemi hâlâ çalıştığı için silinemedi.",
         "submodules": "Alt modüller içeriyor. Zorla silme işlemi gönderilmemiş commit, yerel branch ve stash'lerini kalıcı olarak kaldırır.",
-        "uninitializedSubmoduleFile": "Git, başlatılmamış bir alt modülün klasöründeki dosyaları göstermez, örneğin {{path}}. Zorla Sil, bunları commit edilmemiş değişikliklerle birlikte kalıcı olarak kaldırır.",
         "orphanDirectory": "Çalışma alanı klasörü Git kaydı olmadan diskte kalıyor.",
         "missingRegistration": "Worktree artık Git’te kayıtlı değil."
       },

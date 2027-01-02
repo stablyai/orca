@@ -29695,7 +29695,6 @@
         "runningAgentSessionUnconfirmed": "Couldn't confirm all agent sessions have closed.",
         "unstoppedPty": "Couldn't delete because a terminal process is still running.",
         "submodules": "Contains submodules. Force delete permanently removes their unpushed commits, local branches, and stashes.",
-        "uninitializedSubmoduleFile": "Git doesn't show files in a submodule folder that isn't initialized, such as {{path}}. Force Delete permanently removes them, along with any uncommitted changes.",
         "orphanDirectory": "Workspace folder remains on disk without Git registration.",
         "missingRegistration": "Worktree is no longer registered with Git."
       },

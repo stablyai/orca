@@ -7,7 +7,6 @@ import {
   isProvenLivePtyRemovalError,
   isStructuredSessionForceDeleteReason,
   isUncheckedWorktreeRemovalRefusal,
-  readUninitializedSubmoduleFile,
   type WorktreeForceDeleteReason,
   type WorktreeOnHost
 } from '#shared/worktree/removal/removal'
@@ -49,15 +48,7 @@ export function dismissDeleteWorktreeFailureToast(target: WorktreeOnHost): void 
   }
 }
 
-export function getSubmoduleRemovalRefusalCopy(error: string, t: Translate = translate): string {
-  const file = readUninitializedSubmoduleFile(error)
-  if (file) {
-    return t(
-      'worktree.delete.forceReason.uninitializedSubmoduleFile',
-      "Git doesn't show files in a submodule folder that isn't initialized, such as {{path}}. Force Delete permanently removes them, along with any uncommitted changes.",
-      { path: file }
-    )
-  }
+export function getSubmoduleRemovalRefusalCopy(t: Translate = translate): string {
   return t(
     'auto.components.sidebar.delete.worktree.toast.submodules',
     'This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes.'
@@ -164,7 +155,7 @@ export function getDeleteWorktreeToastCopy(
         ),
         description: isUncheckedWorktreeRemovalRefusal(error)
           ? getUncheckedRemovalRefusalCopy()
-          : getSubmoduleRemovalRefusalCopy(error),
+          : getSubmoduleRemovalRefusalCopy(),
         isDestructive: false
       }
     }

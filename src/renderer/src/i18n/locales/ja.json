@@ -29557,7 +29557,6 @@
         "runningAgentSessionUnconfirmed": "すべての Agent セッションが終了したことを確認できませんでした。",
         "unstoppedPty": "ターミナルプロセスが実行中のため削除できませんでした。",
         "submodules": "サブモジュールが含まれています。強制削除すると未プッシュのコミット、ローカルブランチ、スタッシュが完全に削除されます。",
-        "uninitializedSubmoduleFile": "初期化されていないサブモジュールのフォルダーにあるファイル（{{path}} など）は、Git に表示されません。強制削除すると、未コミットの変更とともに完全に削除されます。",
         "orphanDirectory": "Git 登録のないフォルダーがディスク上に残っています。",
         "missingRegistration": "ワークツリーは Git に登録されていません。"
       },

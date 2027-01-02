@@ -3183,7 +3183,6 @@
     "worktree.delete.forceReason.runningAgentSession",
     "worktree.delete.forceReason.runningAgentSessionUnconfirmed",
     "worktree.delete.forceReason.submodules",
-    "worktree.delete.forceReason.uninitializedSubmoduleFile",
     "worktree.delete.forceReason.unstoppedPty",
     "worktree.delete.grandchildPreservedShort",
     "worktree.delete.keepChildren",

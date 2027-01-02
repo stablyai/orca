@@ -30253,7 +30253,6 @@
         "runningAgentSessionUnconfirmed": "Impossible de confirmer que toutes les sessions d’agent sont fermées.",
         "unstoppedPty": "Suppression impossible car un processus de terminal est encore actif.",
         "submodules": "Contient des sous-modules. La suppression forcée efface définitivement leurs commits non poussés, branches locales et stashes.",
-        "uninitializedSubmoduleFile": "Git n'affiche pas les fichiers du dossier d'un sous-module non initialisé, par exemple {{path}}. Forcer la suppression les supprime définitivement, ainsi que les modifications non validées.",
         "orphanDirectory": "Le dossier reste sur le disque sans enregistrement Git.",
         "missingRegistration": "Le worktree n’est plus enregistré dans Git."
       },

@@ -206,9 +206,8 @@ async function readSubmoduleRepository(
   })
   if (!entry) {
     // Status cannot see files under an uninitialized gitlink, but the forced remove deletes them.
-    const file = await findUninitializedSubmoduleFile(submodule)
-    if (file) {
-      throw new Error(`Uninitialized submodule directory is not empty: ${file}`)
+    if (await hasUninitializedSubmoduleFile(submodule)) {
+      throw new Error(`Uninitialized submodule directory is not empty: ${submodule}`)
     }
     return null
   }
@@ -224,10 +223,10 @@ async function readSubmoduleRepository(
 }
 
 /**
- * The first file in an uninitialized submodule folder, or the folder itself when the search is cut short.
+ * Whether an uninitialized submodule folder holds a file; true when the search is cut short.
  * As elsewhere in a checkout, links, system files and empty folders hold nothing a removal would lose.
  */
-export async function findUninitializedSubmoduleFile(submodule: string): Promise<string | null> {
+export async function hasUninitializedSubmoduleFile(submodule: string): Promise<boolean> {
   const root = await lstat(submodule).catch((error: unknown) => {
     if (getErrorCode(error) === 'ENOENT') {
       return null
@@ -235,7 +234,7 @@ export async function findUninitializedSubmoduleFile(submodule: string): Promise
     throw error
   })
   if (!root || root.isSymbolicLink()) {
-    return null
+    return false
   }
   const directories = [submodule]
   let visited = 0
@@ -243,16 +242,16 @@ export async function findUninitializedSubmoduleFile(submodule: string): Promise
   for (const directory of directories) {
     for (const entry of await readDirectoryEntries(directory)) {
       if (++visited > MAX_UNINITIALIZED_ENTRIES) {
-        return submodule
+        return true
       }
       if (entry.isDirectory()) {
         directories.push(join(directory, entry.name))
       } else if (!entry.isSymbolicLink() && !SYSTEM_FILE_NAMES.has(entry.name)) {
-        return join(directory, entry.name)
+        return true
       }
     }
   }
-  return null
+  return false
 }
 
 async function addRepository(repository: string, scan: RepositoryScan): Promise<boolean> {
