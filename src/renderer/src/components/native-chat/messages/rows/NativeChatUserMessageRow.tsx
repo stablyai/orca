@@ -19,6 +19,7 @@ import { NativeChatReplyQuoteChip } from '../../composer/reply/NativeChatReplyQu
 import { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { useFoldedIntoBotRequest } from '../../bot-request-folded-mail'
+import { NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS } from '../../appearance/native-chat-appearance-style'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatAgentMessageCard } from './NativeChatAgentMessageCard'
@@ -189,12 +190,12 @@ export function NativeChatUserMessageRow({
       className={cn(
         'group relative flex flex-col gap-0.5',
         NATIVE_CHAT_ROW_LANDING_RING,
-        from ? 'items-start' : 'items-end'
+        from ? 'items-start' : NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS
       )}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
       {!from && !message.asker && (message.itemOwner || typist || slackPost?.state === 'posted') ? (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 in-data-[native-chat-own-messages=left]:justify-start">
           {message.itemOwner ? (
             <NativeChatAgentMessageSenders
               itemOwner={message.itemOwner}

@@ -110,6 +110,22 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...getChatWidthOptions().map((option) => option.label)
         ]
       },
+      ownMessageSide: {
+        targetSectionId: 'chat-own-message-side',
+        title: translate('settings.appearance.chat.ownMessageSide', 'Your messages'),
+        description: translate(
+          'settings.appearance.chat.ownMessageSideDescription',
+          'Side of the chat your messages sit on.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          ...getChatOwnMessageSideOptions().map((option) => option.label),
+          ...searchKeywords([
+            ['settings.appearance.chat.ownMessageSideKeywordAlign', 'align'],
+            ['settings.appearance.chat.ownMessageSideKeywordBubble', 'bubble']
+          ])
+        ]
+      },
       reset: {
         targetSectionId: 'chat-reset',
         title: translate('settings.appearance.chat.resetAppearance', 'Reset chat appearance'),
@@ -149,6 +165,13 @@ export function getChatAppearanceSearchEntries(t: Translate = translate): Settin
     ...Object.values(getChatAppearanceEntriesByKey(undefined, t)),
     ...getChatContrastSearchEntries()
   ]
+}
+
+export function getChatOwnMessageSideOptions(t: Translate = translate) {
+  return [
+    { value: 'right', label: t('settings.appearance.chat.ownMessageSideRight', 'Right') },
+    { value: 'left', label: t('settings.appearance.chat.ownMessageSideLeft', 'Left') }
+  ] as const
 }
 
 export function getChatWidthOptions(t: Translate = translate) {

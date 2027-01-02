@@ -208,7 +208,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       providerAccountOrder: { claude: ['acc-1'] },
       agentCmdOverrides: { claude: '/usr/local/bin/claude' }
     }
-    const nca = { fontSize: 16, codeFontSize: 14, contrast: 110 }
+    const nca = { fontSize: 16, codeFontSize: 14, contrast: 110, ownMessageSide: 'left' }
     await sendRaw(store, {
       ...clears,
       ...expected,

@@ -1,4 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS } from '../appearance/native-chat-appearance-style'
+import { cn } from '@/lib/class-names'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatUserBubble } from '../messages/rows/NativeChatUserBubble'
@@ -16,7 +18,7 @@ export function NativeChatSubagentPrompt({
   return (
     <section
       aria-label={t('components.native-chat.subagents.prompt', 'Prompt')}
-      className="flex flex-col items-end"
+      className={cn('flex flex-col', NATIVE_CHAT_OWN_MESSAGE_SIDE_CLASS)}
     >
       <NativeChatUserBubble className="select-text">
         <NativeChatUserMessageFold
