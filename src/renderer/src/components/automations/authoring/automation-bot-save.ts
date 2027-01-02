@@ -165,7 +165,7 @@ export async function saveBotAutomation(
       local.setEditorNotice(saved.notice)
       return
     }
-    await completeAutomationSave(context, saved.value, null, false)
+    await completeAutomationSave(context, saved.value, null, false, null)
     return
   }
 
@@ -207,5 +207,5 @@ export async function saveBotAutomation(
     local.setEditorNoticeHost(botHost)
     return
   }
-  await completeAutomationSave(context, saved.value, null, false)
+  await completeAutomationSave(context, saved.value, null, false, here.entry)
 }
