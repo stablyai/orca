@@ -25256,7 +25256,8 @@
             "issue_closed": "Issue fermée",
             "deploy_finished": "Déploiement terminé",
             "security_alert": "Alerte de sécurité",
-            "workflow_finished": "Exécution de workflow terminée"
+            "workflow_finished": "Exécution de workflow terminée",
+            "release_published": "Version publiée"
           },
           "slack": {
             "mentioned": "Mention",
@@ -34274,6 +34275,7 @@
           "prReview": "revue de PR",
           "prUpdate": "mise à jour de PR",
           "securityAlert": "alerte de sécurité",
+          "release": "version",
           "slackReaction": "réaction Slack",
           "slackReply": "réponse Slack",
           "webhook": "webhook"
@@ -34641,6 +34643,7 @@
         "githubDeployFinished": "Quand un déploiement se termine",
         "githubSecurityAlert": "À chaque alerte de sécurité",
         "githubWorkflowFinished": "Quand une exécution de workflow se termine",
+        "githubReleasePublished": "Quand une version est publiée",
         "linearAssigned": "Quand une issue vous est assignée dans Linear",
         "linearMentioned": "Quand vous êtes mentionné dans Linear",
         "linearIssueCreated": "Quand une issue Linear est créée",
@@ -37468,8 +37471,7 @@
       "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
-      "copiesLeft": "Certaines discussions sont peut-être encore dans {{agents}}."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     },
     "wish": {
       "you": "vous",
