@@ -1,5 +1,6 @@
 import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import { agentChildWorkLiveness } from '../../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
@@ -103,7 +104,10 @@ export function chatWorkerTurnStopReporter(
     readStatus: (
       sessionId: string
     ) =>
-      | Pick<AgentSessionStatusSummary, 'status' | 'commandOnly' | 'lastAssistantMessage'>
+      | Pick<
+          AgentSessionStatusSummary,
+          'status' | 'commandOnly' | 'lastAssistantMessage' | 'children' | 'backgroundTasks'
+        >
       | undefined
   ): void | Promise<ApprovalCoordinator | null> => {
     try {
@@ -181,13 +185,15 @@ export function chatWorkerTurnStopReporter(
           }
           const current = deps.getDb()
           const status = readStatus(stop.sessionId)
-          // A command is no turn: the finish before it is still news once it ends.
-          const inCommand = stop.reason === 'finished' && status?.commandOnly === true
+          // A command is no turn, but one hides the wait of background tasks it runs beside.
+          const onlyCommand =
+            status?.commandOnly === true &&
+            agentChildWorkLiveness(status.children ?? status.backgroundTasks) === null
           // A newer edge supersedes this one, and a queued follow-up already started the next turn.
           if (
             latestEdges.get(stop.sessionId) !== edge ||
             !current ||
-            (status?.status === 'working' && !inCommand) ||
+            (status?.status === 'working' && !onlyCommand) ||
             // A turn its own background tasks hold open is a wait, which those waits record.
             (stop.reason === 'finished' && deps.chatWaitsOnBackground?.(stop.sessionId) === true)
           ) {
@@ -198,11 +204,9 @@ export function chatWorkerTurnStopReporter(
           )
           if (
             stop.reason === 'finished' &&
-            (inCommand ||
-              open.some(
-                (d) =>
-                  current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
-              ))
+            open.some(
+              (d) => current.workerDispatches.getWorkerDispatch(d.dispatch.id)?.state === 'starting'
+            )
           ) {
             schedule(deliver, AGENT_DONE_QUIET_MS)
             return

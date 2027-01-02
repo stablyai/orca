@@ -349,6 +349,43 @@ it('keeps a silent turn end inferred when the initial running-turn lookup finish
   }
 })
 
+// The notice would call a worker stopped while the task that wakes it still runs.
+it.each([false, true])(
+  'reports a finish a command follows at once, unless a background task runs: %s',
+  (taskRuns) => {
+    const { db, run, deps } = openDispatch()
+    const clock = createClock()
+    const reporter = chatWorkerTurnStopReporter(deps, clock.schedule)
+    disposals.push(() => reporter.stop())
+    void reporter.onTurnAttention(
+      {
+        type: 'completion',
+        completion: {
+          scope: {
+            executionHostId: 'local',
+            workspaceId: 'workspace',
+            workspaceKind: 'git-worktree',
+            wslDistro: null
+          },
+          sessionId: SESSION,
+          turnId: 'turn',
+          outcome: 'success',
+          completedAt: clock.now()
+        }
+      },
+      () => ({
+        status: 'working',
+        commandOnly: true,
+        backgroundTasks: taskRuns ? [{ id: 'task', kind: 'command', stoppable: true }] : []
+      })
+    )
+    clock.advanceTo(clock.now() + 2 * SECOND)?.()
+    expect(
+      db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation']).map((mail) => mail.subject)
+    ).toEqual(taskRuns ? [] : ['Worker stopped without reporting'])
+  }
+)
+
 // #93246: a prompt left out waits unseen, since nothing raises it again.
 it.each([false, true])('reports each approval of a burst once, mail wait %s', async (waiting) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

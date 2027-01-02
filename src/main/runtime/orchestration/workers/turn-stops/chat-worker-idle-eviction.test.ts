@@ -805,7 +805,7 @@ async function startCompactedWorker(starter: 'orca' | 'person', restFirst = true
     })
   )
   worker.flushStopTimers()
-  expect(worker.presence()?.presence).toBe(restFirst ? 'resting' : undefined)
+  expect(worker.presence()).toMatchObject({ presence: 'resting', report: null })
   return worker
 }
 
