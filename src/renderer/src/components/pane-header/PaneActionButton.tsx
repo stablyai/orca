@@ -79,6 +79,8 @@ export function PaneSplitIcon({ side }: { side: PaneSplitSide }) {
   return side === 'right' ? <Columns2 /> : <Rows2 />
 }
 
+export type PaneMenuFocus = 'preserve' | (() => void)
+
 export type PaneControl = {
   label: string
   icon: ReactElement
@@ -86,7 +88,7 @@ export type PaneControl = {
   run: () => void
   tourTarget?: string
   disabled?: boolean
-  focusAfterMenu?: () => void
+  focusAfterMenu?: PaneMenuFocus
 }
 
 function PaneMenuShortcut({ binding }: { binding: KeybindingActionId }) {
@@ -94,7 +96,7 @@ function PaneMenuShortcut({ binding }: { binding: KeybindingActionId }) {
   return shortcut ? <DropdownMenuShortcut>{shortcut}</DropdownMenuShortcut> : null
 }
 
-export const PaneMenuFocusContext = createContext<((focus: () => void) => void) | null>(null)
+export const PaneMenuFocusContext = createContext<((focus: PaneMenuFocus) => void) | null>(null)
 
 export function PaneControlItem({
   label,
@@ -136,10 +138,12 @@ export function paneSplitAction(
   side: PaneSplitSide,
   onSplitRight: () => void,
   onSplitDown: () => void,
-  tourTarget?: string
+  tourTarget?: string,
+  focusAfterMenu: PaneMenuFocus = 'preserve'
 ): PaneHeaderAction {
   const right = side === 'right'
   return paneControl('split', {
+    focusAfterMenu,
     tourTarget,
     binding: right ? 'terminal.splitRight' : 'terminal.splitDown',
     label: right

@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from 'react'
-import { PaneMenuFocusContext } from './PaneActionButton'
+import { PaneMenuFocusContext, type PaneMenuFocus } from './PaneActionButton'
 import { EllipsisVertical } from 'lucide-react'
 import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import { Button } from '@/components/ui/button'
@@ -117,8 +117,8 @@ export function PaneHeaderButtons({
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const focusAfterClose = useRef<(() => void) | null>(null)
-  const restoreOnClose = (focus: () => void) => {
+  const focusAfterClose = useRef<PaneMenuFocus | null>(null)
+  const restoreOnClose = (focus: PaneMenuFocus) => {
     focusAfterClose.current = focus
   }
   const [menuOpen, setMenuOpen] = useState(false)
@@ -188,7 +188,9 @@ export function PaneHeaderButtons({
                     if (focus) {
                       focusAfterClose.current = null
                       event.preventDefault()
-                      queueMicrotask(focus)
+                      if (focus !== 'preserve') {
+                        queueMicrotask(focus)
+                      }
                     }
                   }}
                   aria-label={more}

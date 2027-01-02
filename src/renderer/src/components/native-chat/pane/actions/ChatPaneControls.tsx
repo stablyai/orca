@@ -53,6 +53,7 @@ export function useChatPaneMoves({
   if (before) {
     moves.push(
       paneControl('move_earlier', {
+        focusAfterMenu: 'preserve',
         binding: 'chat.moveEarlier',
         label: moveLabel(before.direction),
         icon: arrows[before.direction],
@@ -63,6 +64,7 @@ export function useChatPaneMoves({
   if (after) {
     moves.push(
       paneControl('move_later', {
+        focusAfterMenu: 'preserve',
         binding: 'chat.moveLater',
         label: moveLabel(after.direction),
         icon: arrows[after.direction],

@@ -9,7 +9,10 @@ import {
   type PaneEndActions
 } from '@/components/pane-header/PaneExpandAndClose'
 import { Eraser, SquareTerminal, MessagesSquare } from 'lucide-react'
-import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
+import {
+  focusPaneIfFocusUnclaimed,
+  focusPanePreservingOverlays
+} from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { useTranslate } from '@/i18n/use-translate'
@@ -217,7 +220,8 @@ export default function TerminalPaneHeaderOverlay({
           overlayRect.splitSide,
           () => onSplitPane(pane, 'vertical'),
           () => onSplitPane(pane, 'horizontal'),
-          isActivePane ? 'terminal-pane-split-target' : undefined
+          isActivePane ? 'terminal-pane-split-target' : undefined,
+          () => focusPaneIfFocusUnclaimed(managerRef.current?.getActivePane() ?? null)
         )
       )
     }
