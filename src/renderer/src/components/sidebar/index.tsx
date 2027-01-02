@@ -45,6 +45,7 @@ import { SidebarSectionDragArea } from './SidebarSectionDragOverlay'
 import { useSidebarSectionLayout } from './use-sidebar-section-layout'
 import { useWorktreeRefreshOnRepoCountChange } from './use-worktree-refresh-on-repo-count-change'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
+import { SidebarHostSwitch } from './worktree-list/controls/SidebarHostSwitch'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
 import {
   selectRailPageHidesWorkspaceList,
@@ -219,6 +220,7 @@ function Sidebar({
         <>
           {sections.projects.collapsed ? null : (
             <>
+              {projectScoped ? null : <SidebarHostSwitch />}
               <LocalGitToolchainScanBanner />
               <WslSidebarAskSlot />
               {threadListOnly ? null : <WorktreeCardsIntroNotice />}
