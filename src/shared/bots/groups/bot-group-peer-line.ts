@@ -6,12 +6,16 @@ export type BotGroupPeerLine =
   | { kind: 'read'; reader: string; peer: string }
   | { kind: 'items'; bot: string }
   | { kind: 'paused'; count: number }
+  | { kind: 'external'; name: string; text: string }
 
 /** Null for a row with no stored requester or replier (older ones too): the answer right below names
  *  the bot already, and may be its first. */
 export function botGroupPeerLine(message: BotGroupMessage): BotGroupPeerLine | null {
   if (message.pausedAfter) {
     return { kind: 'paused', count: message.pausedAfter }
+  }
+  if (message.external) {
+    return { kind: 'external', name: message.external.name, text: message.text }
   }
   const name =
     (message.author.kind === 'bot' ? message.author.name : null) ?? message.turns[0]?.botName ?? ''

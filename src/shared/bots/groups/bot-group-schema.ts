@@ -182,6 +182,9 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     /** A member's line for its own bot's request from another of its chats (its Home Chat, a run):
      *  a request of its own, as `fromItems` is, authored by the bot, never the owner. */
     fromChat: z.literal(true).optional(),
+    /** Posted through the CLI by a program that is not a member: its words are quoted data and wake no
+     *  bot. `author` is a bot only so older builds can still read the line. */
+    external: z.object({ name: z.string() }).optional(),
     /** This mail wake can post its finished reply separately from the wake line. */
     mailFollowUp: z.literal(true).optional(),
     /** On a post an automation's run made, served as its owner's: the run, shown as its run row. */

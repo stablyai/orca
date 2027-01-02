@@ -123,6 +123,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    /** The owner lets programs outside Orca post here through the CLI. */
+    externalPosts: z.literal(true).optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

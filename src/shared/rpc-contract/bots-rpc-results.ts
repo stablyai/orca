@@ -216,6 +216,7 @@ export type BotRpcResults = {
   'bots.groups.delete': { deleted: boolean }
   'bots.groups.list': { groups: BotGroup[] }
   'bots.groups.newThread': { group: BotGroup; threadId: string }
+  'bots.groups.postExternal': { message: BotGroupMessage }
   'bots.groups.read': BotGroupTranscript
   'bots.groups.renameThread': { group: BotGroup }
   'bots.groups.reorder': { ok: boolean }

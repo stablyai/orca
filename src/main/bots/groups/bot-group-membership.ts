@@ -132,7 +132,10 @@ export async function updateBotGroup(
             members: roster(thread.members, joining[index + 1] ?? [])
           }))
         }),
-        replyMode
+        replyMode,
+        ...(input.externalPosts === undefined
+          ? {}
+          : { externalPosts: input.externalPosts || undefined })
       }
       return await retireMembers(groups, next, permissions)
     } catch (error) {

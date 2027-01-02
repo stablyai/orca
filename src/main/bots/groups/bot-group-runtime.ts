@@ -6,6 +6,7 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupPostExternal,
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupUpdate
@@ -44,6 +45,7 @@ import {
   sendBotGroupMessage,
   type SendBotGroupMessageOptions
 } from './bot-group-delivery'
+import { postExternalGroupMessage } from './bot-group-external-post'
 import { readBotGroupTurnRows } from './bot-group-turn-rows'
 import { stopBotGroup } from './bot-group-stop'
 import type { BotGroupTranscript } from '../../../shared/bots/groups/bot-group-transcript'
@@ -264,6 +266,8 @@ export class BotGroupRuntime {
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>
     sendBotGroupMessage(this, input, options)
+  postExternal = (input: z.infer<typeof BotGroupPostExternal>) =>
+    postExternalGroupMessage(this, input)
   newThread = async (groupId: string, options?: BotGroupRoomTabOptions) => {
     const made = await createBotGroupThread(this, groupId)
     const group = this.named(made.group)

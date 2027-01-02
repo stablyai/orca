@@ -3,6 +3,7 @@ import {
   BotGroupRead,
   BotGroupTurnRows,
   BotGroupSend,
+  BotGroupPostExternal,
   BotGroupUpdate,
   BotGroupStop,
   BotGroupDelete,
@@ -156,6 +157,21 @@ export const BOT_GROUP_METHODS = [
           local: context.caller?.kind === 'desktop'
         })
       }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.postExternal',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotGroupPostExternal,
+    handler: async (params, context) => {
+      if (context.caller?.kind !== 'local-cli') {
+        throw new Error('Only the orca CLI on this computer can post to a room from outside.')
+      }
+      context.runtime.parts.bots.records.assertEnabled()
+      const groups = await botGroups(context.runtime)
+      return { message: await groups.postExternal(params) }
     }
   }),
   defineMethod({

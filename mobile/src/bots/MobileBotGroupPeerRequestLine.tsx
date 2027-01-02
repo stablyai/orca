@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
 import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
 import { botGroupPeerLine, type BotGroupPeerLine } from '#shared/bots/groups/bot-group-peer-line'
@@ -9,7 +9,10 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
-import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
+import {
+  chatRowType,
+  stylesSheet
+} from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -31,6 +34,8 @@ function peerLineText(t: Translate, line: BotGroupPeerLine): string {
         'Paused after {{count}} hand-offs. Reply to continue.',
         line
       )
+    case 'external':
+      return t('bots.groups.externalAuthor', '{{name}} · from outside Orca', { name: line.name })
   }
 }
 
@@ -48,6 +53,8 @@ function marked(line: BotGroupPeerLine): BotGroupPeerLine {
       return { ...line, reader: mark(line.reader), peer: mark(line.peer) }
     case 'items':
       return { ...line, bot: mark(line.bot) }
+    case 'external':
+      return { ...line, name: mark(line.name) }
     case 'paused':
       return line
   }
@@ -86,6 +93,11 @@ export function MobileBotGroupPeerRequestLine({
         {second ? <MobileNativeChatEventName>{second}</MobileNativeChatEventName> : null}
         {after}
       </MobileNativeChatEventRow>
+      {line.kind === 'external' ? (
+        <Text selectable style={[chatRowType(fontScale), { color: colors.textPrimary }]}>
+          {line.text}
+        </Text>
+      ) : null}
     </View>
   )
 }
