@@ -18,6 +18,7 @@ import {
   LinearCustomViewTableContent,
   type LinearCustomViewTableContentProps
 } from '../views/linear-custom-view-table-content'
+import { LinearProjectIcon } from './linear-project-icon'
 import { LinearProjectOverviewContent } from './linear-project-overview-content'
 import {
   LinearProjectTableContent,
@@ -189,8 +190,8 @@ export function LinearProjectOverview({
   const t = useTranslate()
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 flex-none items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-3">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-h-14 flex-none flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border/50 bg-muted/35 px-4 py-2">
+        <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
           <Button
             variant="ghost"
             size="icon-xs"
@@ -202,8 +203,9 @@ export function LinearProjectOverview({
           >
             <ArrowLeft className="size-3.5" />
           </Button>
+          {project ? <LinearProjectIcon project={project} className="size-5" /> : null}
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium text-foreground">
+            <div className="truncate text-sm font-medium text-foreground">
               {project?.name ??
                 t('auto.components.linear.project.view.surfaces.85607ff793', 'Project')}
             </div>

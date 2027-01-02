@@ -9,6 +9,7 @@ import { translateUnassignedLabel } from '@/i18n/unassigned-label'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import type { LinearProjectSummary } from '../../../../../../shared/linear/project-types'
+import { LinearProjectIcon } from './linear-project-icon'
 import {
   linearProjectBacklogLabel,
   linearProjectDateLabel,
@@ -29,20 +30,6 @@ export type LinearProjectTableContentProps = {
   onSelectProject: (project: LinearProjectSummary) => void
   onOpenProject: (project: LinearProjectSummary) => void
   onUseProjectIssues?: (project: LinearProjectSummary) => void
-}
-
-export function LinearProjectColorMark({
-  project
-}: {
-  project: LinearProjectSummary
-}): React.JSX.Element {
-  return (
-    <span
-      className="size-2.5 shrink-0 rounded-sm border border-border/50 bg-muted"
-      style={project.color ? { backgroundColor: project.color } : undefined}
-      aria-hidden
-    />
-  )
 }
 
 function LinearProjectStatusBadge({
@@ -166,7 +153,7 @@ export function LinearProjectTableContent({
           >
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <LinearProjectColorMark project={project} />
+                <LinearProjectIcon project={project} />
                 <span className="min-w-0 truncate text-[13px] font-medium text-foreground">
                   {project.name}
                 </span>
