@@ -20,6 +20,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
+import { buildAgentStartupPlan } from '../../agent-launch/startup/tui-agent-startup'
 import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
 import {
   resolveStartupShell,
@@ -40,8 +41,7 @@ import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-referen
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
-> &
-  Partial<
+> & { fresh?: true } & Partial<
     Pick<
       AiVaultSession,
       | 'executionHostId'
@@ -248,19 +248,13 @@ export function buildAiVaultForkStartup(
   const { settings } = args
   const session = aiVaultSessionInNewFolder(args.session)
   const { platform, codexHome, liveShell } = args.host
-  const providerSession = getAiVaultAgentProviderSession({
-    ...session,
-    filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
-  })
-  if (!providerSession || !isResumableTuiAgent(session.agent)) {
+  if (!isResumableTuiAgent(session.agent)) {
     return null
   }
-  const plan = buildAgentResumeStartupPlan({
+  const launch = {
     agent: session.agent,
-    providerSession,
     cmdOverrides: resumeCommandOverrides(args),
     platform,
-    agentHostPlatform: args.host.agentHostPlatform,
     shell: liveShell,
     agentArgs: resolveTuiAgentLaunchRawArgs(
       session.agent,
@@ -268,7 +262,30 @@ export function buildAiVaultForkStartup(
       undefined,
       resolveStartupShell(platform, liveShell)
     ),
-    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform),
+    agentEnv: resolveTuiAgentLaunchEnv(session.agent, settings, platform)
+  }
+  if (session.fresh) {
+    const startup = buildAgentStartupPlan({ ...launch, prompt: '', allowEmptyPromptLaunch: true })
+    return (
+      startup && {
+        command: startup.launchCommand,
+        launchConfig: startup.launchConfig,
+        ...(startup.env ? { env: startup.env } : {}),
+        ...(session.cwd ? { cwd: session.cwd } : {})
+      }
+    )
+  }
+  const providerSession = getAiVaultAgentProviderSession({
+    ...session,
+    filePath: normalizeAiVaultResumeFilePath(session.filePath, platform)
+  })
+  if (!providerSession) {
+    return null
+  }
+  const plan = buildAgentResumeStartupPlan({
+    ...launch,
+    providerSession,
+    agentHostPlatform: args.host.agentHostPlatform,
     resumeInLaunchCwd: true,
     fork: true
   })
