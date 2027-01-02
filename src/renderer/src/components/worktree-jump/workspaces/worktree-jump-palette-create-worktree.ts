@@ -16,12 +16,66 @@ import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
 import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
-import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import {
+  buildTaskSourceContextFromRepo,
+  type TaskSourceContext
+} from '#shared/work-items/task-source-context'
 import { buildLinearIssueComposerData } from '@/lib/work-items/linear/linear-linked-work-item'
+import {
+  getComposerActionableHostIds,
+  resolveGitHubWorkItemComposerStartTarget
+} from '@/lib/work-items/github/github-issue-start-target'
 import {
   CREATE_WORKTREE_ITEM_ID,
   isWorktreePaletteCreateActivationAllowed
 } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
+
+function buildGitHubWorkItemComposerModalData(args: {
+  item: GitHubWorkItem
+  fallbackRepoId?: string | null
+  sourceContext?: TaskSourceContext | null
+}): { modalData: Record<string, unknown>; targetRepoId: string | undefined } {
+  const { item, fallbackRepoId, sourceContext } = args
+  const fallbackRepoIdStr = fallbackRepoId ?? undefined
+  const originRepoId = fallbackRepoIdStr ?? item.repoId ?? ''
+  const linkedWorkItem: LinkedWorkItemSummary = {
+    provider: 'github',
+    type: item.type,
+    number: item.number,
+    title: item.title,
+    url: item.url,
+    ...(item.repoId || fallbackRepoIdStr ? { repoId: item.repoId || fallbackRepoIdStr } : {})
+  }
+  const state = useAppStore.getState()
+  const startTarget = resolveGitHubWorkItemComposerStartTarget({
+    item: {
+      type: item.type,
+      number: item.number,
+      repoId: originRepoId,
+      repoHostId: sourceContext?.hostId,
+      url: item.url
+    },
+    repos: state.repos,
+    projectHostSetups: state.projectHostSetups,
+    settings: state.settings,
+    actionableHostIds: getComposerActionableHostIds(state)
+  })
+  const targetRepoId = startTarget.initialRepoId || fallbackRepoIdStr
+  return {
+    targetRepoId,
+    modalData: {
+      prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName,
+      linkedWorkItem,
+      initialGitHubWorkItem: item,
+      ...(targetRepoId ? { initialRepoId: targetRepoId } : {}),
+      ...(startTarget.initialWorkspaceTarget
+        ? { initialWorkspaceTarget: startTarget.initialWorkspaceTarget }
+        : {}),
+      ...(sourceContext ? { taskSourceContext: sourceContext } : {})
+    }
+  }
+}
 
 export function createWorktreeJumpPaletteWorktreeHandler({
   workspaces,
@@ -144,21 +198,12 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         }
         const item = preview.item
         if (item) {
-          const linkedWorkItem: LinkedWorkItemSummary = {
-            provider: 'github',
-            type: item.type,
-            number: item.number,
-            title: item.title,
-            url: item.url,
-            ...(item.repoId ? { repoId: item.repoId } : {})
-          }
-          openComposer({
-            prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName,
-            linkedWorkItem,
-            initialGitHubWorkItem: item,
-            ...(preview.initialRepoId ? { initialRepoId: preview.initialRepoId } : {}),
-            ...(preview.sourceContext ? { taskSourceContext: preview.sourceContext } : {})
+          const { modalData } = buildGitHubWorkItemComposerModalData({
+            item,
+            fallbackRepoId: preview.initialRepoId,
+            sourceContext: preview.sourceContext
           })
+          openComposer(modalData)
         } else {
           openComposer({
             prefilledName: trimmed,
@@ -244,25 +289,32 @@ export function createWorktreeJumpPaletteWorktreeHandler({
         .catch(() => null)
         .then((item) => {
           queueMicrotask(() => {
-            const { activeModal, modalData } = useAppStore.getState()
+            const latestState = useAppStore.getState()
             if (
-              activeModal !== 'none' ||
-              modalData !== closedModalData ||
+              latestState.activeModal !== 'none' ||
+              latestState.modalData !== closedModalData ||
               !createLookupGuard.isCurrent(token)
             ) {
               return
             }
-            const linkedWorkItem = item
-              ? { type: item.type, number: item.number, title: item.title, url: item.url }
-              : null
+            if (!item) {
+              openModal('new-workspace-composer', {
+                initialRepoId: repo.id,
+                prefilledName: trimmed,
+                telemetrySource: 'command_palette'
+              })
+              return
+            }
+            const { modalData, targetRepoId } = buildGitHubWorkItemComposerModalData({
+              item,
+              fallbackRepoId: repo.id,
+              sourceContext
+            })
+            if (targetRepoId && targetRepoId !== repo.id) {
+              prefetchCreateWorkspaceBaseForComposer(targetRepoId)
+            }
             openModal('new-workspace-composer', {
-              initialRepoId: repo.id,
-              ...(linkedWorkItem
-                ? {
-                    linkedWorkItem,
-                    prefilledName: getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
-                  }
-                : { prefilledName: trimmed }),
+              ...modalData,
               telemetrySource: 'command_palette'
             })
           })

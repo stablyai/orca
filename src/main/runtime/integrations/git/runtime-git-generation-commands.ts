@@ -10,7 +10,11 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
-import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
+import {
+  loadPullRequestLinkedIssue,
+  resolvePullRequestTemplateLinkedIssue,
+  resolveSourceControlAiSameRepoLinkedIssue
+} from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
 import { assertWslDistroRunningForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
@@ -40,7 +44,6 @@ import {
 } from './runtime-git-command-target'
 import {
   getRuntimeGitGenerationSettings,
-  linkedIssueForTarget,
   linkedIssueMetaForTarget,
   localAgentRuntimeTargetForTarget,
   localTextGenerationTargetForTarget,
@@ -108,7 +111,16 @@ export class RuntimeGitGenerationCommands {
         if (!context) {
           return { success: false, ...textGenerationFailure('noStagedChanges') }
         }
-        context = withLinkedIssueDraftContext(context, linkedIssueForTarget(this.host, target))
+        const issueMeta = linkedIssueMetaForTarget(this.host, target)
+        const sameRepoLinkedIssue = await resolveSourceControlAiSameRepoLinkedIssue({
+          meta: issueMeta,
+          repoPath: target.worktree.path,
+          repoId: target.repo?.id ?? target.worktree.repoId,
+          repo: target.repo ?? null,
+          localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' },
+          commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? ''
+        })
+        context = withLinkedIssueDraftContext(context, sameRepoLinkedIssue)
         const localEnv = await prepareLocalCommitMessageAgentEnv(
           resolvedSettings.params.agentId,
           this.host.getCommitMessageAgentEnvironment?.(),
@@ -222,8 +234,18 @@ export class RuntimeGitGenerationCommands {
       return { success: false, ...textGenerationFailure('noBranchChanges') }
     }
     const linkedIssueDetails = await linkedIssueDetailsPromise
+    const templateLinkedIssue = await resolvePullRequestTemplateLinkedIssue({
+      meta: issueMeta,
+      provider: input.provider,
+      linkedIssueDetails,
+      commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? '',
+      repoPath: target.worktree.path,
+      repoId: target.repo?.id ?? target.worktree.repoId,
+      repo: target.repo ?? null,
+      localGitOptions: { ...localGitOptionsForTarget(target), admissionTier: 'interactive' }
+    })
     context = {
-      ...withLinkedIssueDraftContext(context, issueMeta?.linkedIssue),
+      ...withLinkedIssueDraftContext(context, templateLinkedIssue),
       ...(input.provider ? { provider: input.provider } : {}),
       ...(linkedIssueDetails ? { linkedIssueDetails } : {})
     }

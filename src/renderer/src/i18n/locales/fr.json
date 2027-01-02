@@ -3530,6 +3530,27 @@
       "newChatsStartIn": "Les nouveaux chats démarrent dans",
       "newChatsStartInDescription": "Dernier espace de travail ouvre là où vous étiez. Nouvel espace de travail démarre toujours avec sa propre copie.",
       "lastWorkspace": "Dernier espace de travail"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Projet par défaut pour les tâches démarrées",
+        "description": "Présélectionne ce projet lors du démarrage d’un espace de travail depuis un ticket GitHub. Les pull requests utilisent toujours leur propre dépôt.",
+        "keywordDefaultProject": "projet par défaut",
+        "keywordHomeRepo": "dépôt principal",
+        "keywordStartedTasks": "tâches démarrées",
+        "keywordIssues": "tickets",
+        "keywordWorkspace": "espace de travail",
+        "keywordRepository": "dépôt",
+        "unavailableNamed": "{{name}} (indisponible)",
+        "unavailable": "Projet indisponible",
+        "fallsBackToIssueRepo": "Utilise le dépôt propre au ticket",
+        "issueOwnRepo": "Le dépôt propre au ticket",
+        "searchPlaceholder": "Rechercher des projets…"
+      },
+      "githubIssuesGroup": {
+        "title": "Tickets GitHub",
+        "description": "Choisissez où les espaces de travail démarrés depuis des tickets GitHub s’ouvrent par défaut."
+      }
     }
   },
   "menu": {
@@ -30296,6 +30317,11 @@
       "taskDescription": "Supprime du disque tous les worktrees de cet espace de travail, y compris les fichiers ignorés. Les dépôts d’origine et les dossiers liés sont conservés.",
       "taskChanges": "Commitez ou remisez les modifications dans chaque dépôt avant de supprimer.",
       "taskUnavailable": "Orca n’a pas pu vérifier chaque dépôt. Restaurez les checkouts manquants à leur emplacement d’origine et réessayez."
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Commande d'issue ignorée pour {{repo}}",
+      "skippedCrossRepoPlaceholderTitleFallback": "Commande d'issue du dépôt ignorée",
+      "skippedCrossRepoPlaceholderDescription": "La commande d'issue de ce dépôt utilise {{issue}}, qui ne correspond qu'aux issues du même dépôt. Remplacez-le par {{artifact_url}} pour l'exécuter entre projets."
     },
     "archiveTrust": {
       "changedKept": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script.",

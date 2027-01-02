@@ -9,7 +9,10 @@ import {
   getLinearLinkedWorkItemBranchName
 } from '@/lib/work-items/linear/linear-linked-work-item'
 import { translate } from '@/i18n/i18n'
-import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../shared/new-workspace/workspace-source'
+import {
+  getWorkspaceSourceRepoChangePlan,
+  shouldPreserveWorkspaceSourceOnRepoChange
+} from '#shared/new-workspace/workspace-source'
 import {
   buildProjectHostSetupOptions,
   getProjectHostSetupSelectionKey,
@@ -133,15 +136,21 @@ export function useTargetChangeActions(
         setForkPushWarning(null)
       }
       if (!options.preserveStartFrom) {
+        const sourceReset = getWorkspaceSourceRepoChangePlan(linkedWorkItem)
         smartSourceSelectionRef.current = null
-        setLinkedIssue('')
+        if (!sourceReset.preserveLinkedIssueNumber) {
+          setLinkedIssue('')
+        }
+        // Cross-repo `{{issue}}` expansion is blocked at submit/hook preparation so `linkedIssue` stays safe across switches.
         setLinkedPR(null)
         setLinkedGitLabIssue(null)
         setLinkedGitLabMR(null)
-        // Keep workspace-scoped Jira/Linear sources while changing their implementation repo; repo-scoped sources reset.
-        if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+        // Keep Jira, Linear, and GitHub issue sources while changing the target repo; PR/MR sources reset.
+        if (!sourceReset.preserveLinkedWorkItem) {
           setLinkedWorkItem(null)
           setLinkedTaskSourceContext(null)
+        }
+        if (sourceReset.clearAutoFilledText) {
           clearAutoFilledText()
         }
       }
@@ -222,15 +231,20 @@ export function useTargetChangeActions(
       }
       setCreateError(null)
       setRepoId(value)
+      const sourceReset = getWorkspaceSourceRepoChangePlan(linkedWorkItem)
       smartSourceSelectionRef.current = null
       setLinkedWorkItem((current) =>
         current && !shouldPreserveWorkspaceSourceOnRepoChange(current) ? null : current
       )
-      if (!shouldPreserveWorkspaceSourceOnRepoChange(linkedWorkItem)) {
+      if (!sourceReset.preserveLinkedWorkItem) {
         setLinkedTaskSourceContext(null)
+      }
+      if (sourceReset.clearAutoFilledText) {
         clearAutoFilledText()
       }
-      setLinkedIssue('')
+      if (!sourceReset.preserveLinkedIssueNumber) {
+        setLinkedIssue('')
+      }
       setLinkedPR(null)
       setLinkedGitLabIssue(null)
       setLinkedGitLabMR(null)

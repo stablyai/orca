@@ -21,6 +21,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agen
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
 import { HostChatNamingUpdateSchema } from '../../settings/host-chat-naming-settings'
+import { DEFAULT_GITHUB_ISSUE_REPO_ID_MAX_LENGTH } from '../../work-items/default-github-issue-project'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -157,6 +158,17 @@ export const SettingsUpdateObject = lazyZodSchema(() =>
       claudeSubagentNavigationEnabled: z.boolean().optional(),
       defaultRepoSelection: z.array(z.string()).nullable().optional(),
       defaultLinearTeamSelection: z.array(z.string()).nullable().optional(),
+      defaultGitHubIssueRepoId: z
+        .union([
+          z
+            .string()
+            .trim()
+            .min(1)
+            .max(DEFAULT_GITHUB_ISSUE_REPO_ID_MAX_LENGTH)
+            .refine((value) => !value.includes('\0'), 'Invalid project ID'),
+          z.null()
+        ])
+        .optional(),
       compactWorktreeCards: z.boolean().optional(),
       minimaxGroupId: z.string().optional(),
       minimaxUsageModels: z.string().optional(),

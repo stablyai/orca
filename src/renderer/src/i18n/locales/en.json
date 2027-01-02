@@ -4039,6 +4039,27 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Default project for started tasks",
+        "description": "Preselect this project when starting a workspace from a GitHub issue. Pull requests always use their own repository.",
+        "keywordDefaultProject": "default project",
+        "keywordHomeRepo": "home repo",
+        "keywordStartedTasks": "started tasks",
+        "keywordIssues": "issues",
+        "keywordWorkspace": "workspace",
+        "keywordRepository": "repository",
+        "unavailableNamed": "{{name}} (unavailable)",
+        "unavailable": "Unavailable project",
+        "fallsBackToIssueRepo": "Uses the issue's own repository",
+        "issueOwnRepo": "The issue's own repository",
+        "searchPlaceholder": "Search projects…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub issues",
+        "description": "Choose where workspaces started from GitHub issues open by default."
+      }
     }
   },
   "menu": {
@@ -29737,6 +29758,11 @@
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
       "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "Skipped issue command for {{repo}}",
+      "skippedCrossRepoPlaceholderTitleFallback": "Skipped repository issue command",
+      "skippedCrossRepoPlaceholderDescription": "This repository's issue command uses {{issue}}, which only matches issues from the same repository. Replace it with {{artifact_url}} to run it across projects."
     }
   },
   "projectBoard": {

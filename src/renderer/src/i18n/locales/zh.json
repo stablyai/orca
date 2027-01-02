@@ -2685,6 +2685,27 @@
       "newChatsStartIn": "新对话启动位置",
       "newChatsStartInDescription": "“上次工作区”会打开你上次所在的位置。“新工作区”始终使用独立副本启动。",
       "lastWorkspace": "上次工作区"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "启动任务的默认项目",
+        "description": "从 GitHub Issue 启动工作区时预选此项目。Pull Request 始终使用其所属仓库。",
+        "keywordDefaultProject": "默认项目",
+        "keywordHomeRepo": "主仓库",
+        "keywordStartedTasks": "启动的任务",
+        "keywordIssues": "问题",
+        "keywordWorkspace": "工作区",
+        "keywordRepository": "仓库",
+        "unavailableNamed": "{{name}}（不可用）",
+        "unavailable": "不可用的项目",
+        "fallsBackToIssueRepo": "使用 Issue 所属仓库",
+        "issueOwnRepo": "Issue 所属仓库",
+        "searchPlaceholder": "搜索项目…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub Issue",
+        "description": "选择从 GitHub Issue 启动的工作区默认在哪个项目中打开。"
+      }
     }
   },
   "menu": {
@@ -29618,6 +29639,11 @@
       "taskDescription": "从磁盘删除此工作区中的所有 worktree（包括被忽略的文件）。原始仓库和关联文件夹将保留。",
       "taskChanges": "删除前请先提交或储藏（stash）每个仓库中的更改。",
       "taskUnavailable": "Orca 无法检查每个仓库。请将缺失的检出恢复到原始路径后重试。"
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "已跳过 {{repo}} 的议题命令",
+      "skippedCrossRepoPlaceholderTitleFallback": "已跳过仓库议题命令",
+      "skippedCrossRepoPlaceholderDescription": "此仓库的议题命令使用了仅匹配同一仓库议题的 {{issue}}。请将其替换为 {{artifact_url}} 以跨项目运行。"
     },
     "archiveTrust": {
       "changedKept": "归档脚本未运行：orca.yaml 在你批准后发生了更改。工作区已保留。再次删除即可查看新脚本。",

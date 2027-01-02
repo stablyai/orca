@@ -2685,6 +2685,27 @@
       "newChatsStartIn": "新しいチャットの開始先",
       "newChatsStartInDescription": "「前回のワークスペース」は直前にいた場所を開きます。「新規ワークスペース」は常に独自のコピーで開始します。",
       "lastWorkspace": "前回のワークスペース"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "開始したタスクのデフォルトプロジェクト",
+        "description": "GitHub Issue からワークスペースを開始する際に、このプロジェクトを事前選択します。プルリクエストは常に自身のリポジトリを使用します。",
+        "keywordDefaultProject": "デフォルトプロジェクト",
+        "keywordHomeRepo": "ホームリポジトリ",
+        "keywordStartedTasks": "開始したタスク",
+        "keywordIssues": "Issue",
+        "keywordWorkspace": "ワークスペース",
+        "keywordRepository": "リポジトリ",
+        "unavailableNamed": "{{name}}（利用不可）",
+        "unavailable": "利用できないプロジェクト",
+        "fallsBackToIssueRepo": "Issue 自身のリポジトリを使用",
+        "issueOwnRepo": "Issue 自身のリポジトリ",
+        "searchPlaceholder": "プロジェクトを検索…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub Issue",
+        "description": "GitHub Issue から開始したワークスペースをデフォルトで開くプロジェクトを選択します。"
+      }
     }
   },
   "menu": {
@@ -29599,6 +29620,11 @@
       "taskDescription": "このワークスペース内のすべてのワークツリーを、無視されたファイルを含めてディスクから削除します。元のリポジトリとリンクされたフォルダーは保持されます。",
       "taskChanges": "削除する前に各リポジトリの変更をコミットまたはスタッシュしてください。",
       "taskUnavailable": "Orca はすべてのリポジトリを確認できませんでした。不足しているチェックアウトを元のパスに復元してから再試行してください。"
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "{{repo}} の Issue コマンドをスキップしました",
+      "skippedCrossRepoPlaceholderTitleFallback": "リポジトリの Issue コマンドをスキップしました",
+      "skippedCrossRepoPlaceholderDescription": "このリポジトリの Issue コマンドは {{issue}} を使用しており、同じリポジトリの Issue にのみ一致します。プロジェクトをまたいで実行するには {{artifact_url}} に置き換えてください。"
     },
     "archiveTrust": {
       "changedKept": "アーカイブスクリプトは実行されませんでした。承認後に orca.yaml が変更されました。ワークスペースは保持されています。新しいスクリプトを確認するには、もう一度削除してください。",

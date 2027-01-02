@@ -4020,6 +4020,27 @@
       "newChatsStartIn": "新聊天啟動位置",
       "newChatsStartInDescription": "「上次的工作區」會開啟你上次所在的位置。「新工作區」一律使用自己的複本啟動。",
       "lastWorkspace": "上次的工作區"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "啟動任務的預設專案",
+        "description": "從 GitHub Issue 啟動工作區時預選此專案。Pull Request 一律使用其所屬儲存庫。",
+        "keywordDefaultProject": "預設專案",
+        "keywordHomeRepo": "主儲存庫",
+        "keywordStartedTasks": "啟動的任務",
+        "keywordIssues": "議題",
+        "keywordWorkspace": "工作區",
+        "keywordRepository": "儲存庫",
+        "unavailableNamed": "{{name}}（無法使用）",
+        "unavailable": "無法使用的專案",
+        "fallsBackToIssueRepo": "使用 Issue 所屬儲存庫",
+        "issueOwnRepo": "Issue 所屬儲存庫",
+        "searchPlaceholder": "搜尋專案…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub Issue",
+        "description": "選擇從 GitHub Issue 啟動的工作區預設在哪個專案中開啟。"
+      }
     }
   },
   "menu": {
@@ -29667,6 +29688,11 @@
       "taskDescription": "從磁碟刪除此工作區中的所有工作樹（包含略過的檔案）。原始存放庫與連結的資料夾將保留。",
       "taskChanges": "刪除前請先提交或貯存每個存放庫中的變更。",
       "taskUnavailable": "Orca 無法檢查每個存放庫。請將缺少的簽出目錄還原到原始路徑後重試。"
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "已略過 {{repo}} 的議題命令",
+      "skippedCrossRepoPlaceholderTitleFallback": "已略過存放庫議題命令",
+      "skippedCrossRepoPlaceholderDescription": "此存放庫的議題命令使用了僅符合相同存放庫議題的 {{issue}}。請將其取代為 {{artifact_url}} 以跨專案執行。"
     },
     "archiveTrust": {
       "changedKept": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。",

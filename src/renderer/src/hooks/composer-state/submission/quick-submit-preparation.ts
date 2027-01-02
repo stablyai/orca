@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { getWorkspaceSourceProvider } from '../../../../../shared/new-workspace/workspace-source'
+import { doesGitHubLinkedIssueMatchTargetRepo } from '@/lib/workspace/creation/composer-issue-command'
 import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creation/new-workspace'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -22,6 +23,7 @@ export function useQuickSubmitPreparation(
     | 'sourceContextState'
     | 'workspaceIdentityState'
     | 'asyncComposerState'
+    | 'selectedRepoSlug'
     | 'setupScript'
     | 'quickSubmitSourcePreparation'
   >
@@ -30,7 +32,8 @@ export function useQuickSubmitPreparation(
     groups.composerTargetStore
   const { selectedRepo, selectedRepoExecutionHostId, selectedRepoIsGit } =
     groups.runtimeTargetSelection
-  const { name, note } = groups.sourceContextState
+  const { name, note, taskSourceContext } = groups.sourceContextState
+  const { selectedRepoSlug } = groups
   const {
     branchIntent,
     branchListNamesBranch,
@@ -103,6 +106,14 @@ export function useQuickSubmitPreparation(
       const submitLinkedWorkItemProvider = submitLinkedWorkItem
         ? getWorkspaceSourceProvider(submitLinkedWorkItem)
         : null
+      const issueNumberMatchesTargetRepo =
+        submitLinkedWorkItemProvider !== 'github' ||
+        doesGitHubLinkedIssueMatchTargetRepo({
+          linkedWorkItem: submitLinkedWorkItem,
+          taskSourceContext,
+          selectedRepo,
+          selectedRepoSlug
+        })
       // Setup trust applies to folder projects too; the issue command needs a Git repo.
       const hookPreparation: WorktreeCreationRequest['hookPreparation'] = {
         executionHostId: selectedRepoExecutionHostId ?? undefined,
@@ -116,7 +127,8 @@ export function useQuickSubmitPreparation(
             ? {
                 provider: submitLinkedWorkItemProvider,
                 issueNumber: submitLinkedIssueNumber,
-                artifactUrl: submitLinkedWorkItem?.url ?? null
+                artifactUrl: submitLinkedWorkItem?.url ?? null,
+                issueNumberMatchesTargetRepo
               }
             : undefined
       }
@@ -232,8 +244,10 @@ export function useQuickSubmitPreparation(
       selectedRepo,
       selectedRepoExecutionHostId,
       selectedRepoIsGit,
+      selectedRepoSlug,
       stopForSetupChoice,
       settings,
+      taskSourceContext,
       branchListNamesBranch,
       branchAutoNameRef
     ]

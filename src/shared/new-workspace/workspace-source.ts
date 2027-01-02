@@ -11,6 +11,7 @@ import {
   type WorkspaceSeedNameOptions,
   type WorkspaceIntentWorkItem
 } from '../workspace/naming/workspace-name'
+import { resolveGitHubWorkItemIdentity } from './github-work-item-identity'
 import { isWorkItemLookupText } from './work-item-lookup-text'
 
 export type WorkspaceSourceProvider = FolderWorkspaceLinkedTask['provider']
@@ -216,5 +217,35 @@ export function shouldPreserveWorkspaceSourceOnRepoChange(
     return false
   }
   const provider = getWorkspaceSourceProvider(item)
-  return provider === 'linear' || provider === 'jira'
+  if (provider === 'linear' || provider === 'jira') {
+    return true
+  }
+  if (provider === 'github' && item.type === 'issue') {
+    return (
+      resolveGitHubWorkItemIdentity({
+        type: 'issue',
+        number: item.number,
+        url: item.url
+      }).type === 'issue'
+    )
+  }
+  return false
+}
+
+type WorkspaceSourceRepoChangePlan = {
+  preserveLinkedWorkItem: boolean
+  preserveLinkedIssueNumber: boolean
+  clearAutoFilledText: boolean
+}
+
+export function getWorkspaceSourceRepoChangePlan(
+  item: WorkspaceSourceItemLike | null
+): WorkspaceSourceRepoChangePlan {
+  const preserveLinkedWorkItem = shouldPreserveWorkspaceSourceOnRepoChange(item)
+  return {
+    preserveLinkedWorkItem,
+    preserveLinkedIssueNumber:
+      preserveLinkedWorkItem && item !== null && getWorkspaceSourceProvider(item) === 'github',
+    clearAutoFilledText: !preserveLinkedWorkItem
+  }
 }

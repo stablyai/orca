@@ -27,8 +27,21 @@ import {
   getGitLabWorkItemWorkspaceSeed
 } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCatalog'>) {
-  const { repos } = groups.repoCatalog
+import {
+  getComposerActionableHostIds,
+  resolveGitHubWorkItemComposerStartTarget
+} from '@/lib/work-items/github/github-issue-start-target'
+export function useTaskPageWorkspaceActions(
+  groups: Pick<TaskPageGroups, 'repoCatalog' | 'taskPage'>
+) {
+  const {
+    repos,
+    sshTargetLabels,
+    sshConnectionStates,
+    runtimeEnvironments,
+    runtimeStatusByEnvironmentId
+  } = groups.repoCatalog
+  const { settings } = groups.taskPage
   const { openModal } = appStoreActions
   const openComposerForItem = useCallback(
     (item: GitHubWorkItem): void => {
@@ -44,17 +57,39 @@ export function useTaskPageWorkspaceActions(groups: Pick<TaskPageGroups, 'repoCa
             }
           : {})
       }
+      const actionableHostIds = getComposerActionableHostIds(
+        { repos, settings, sshTargetLabels, sshConnectionStates, runtimeEnvironments },
+        runtimeStatusByEnvironmentId
+      )
+      const startTarget = resolveGitHubWorkItemComposerStartTarget({
+        item,
+        repos,
+        projectHostSetups: useAppStore.getState().projectHostSetups,
+        settings,
+        actionableHostIds
+      })
       openModal('new-workspace-composer', {
         linkedWorkItem,
         initialGitHubWorkItem: item,
         taskSourceContext: getTaskPageRepoSourceContext(getWorkItemRepo(repos, item), 'github'),
         prefilledName: getGitHubWorkItemWorkspaceSeed(item),
-        initialRepoId: item.repoId,
+        initialRepoId: startTarget.initialRepoId,
+        ...(startTarget.initialWorkspaceTarget
+          ? { initialWorkspaceTarget: startTarget.initialWorkspaceTarget }
+          : {}),
         enableIssueAutomation: item.type === 'issue',
         telemetrySource: 'sidebar'
       })
     },
-    [openModal, repos]
+    [
+      openModal,
+      repos,
+      runtimeEnvironments,
+      runtimeStatusByEnvironmentId,
+      settings,
+      sshConnectionStates,
+      sshTargetLabels
+    ]
   )
   const handleUseWorkItem = useCallback(
     (item: GitHubWorkItem): void => {

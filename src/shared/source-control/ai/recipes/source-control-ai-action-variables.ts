@@ -90,6 +90,17 @@ export const SOURCE_CONTROL_ACTION_VARIABLE_INFO = {
 
 export type SourceControlActionVariable = keyof typeof SOURCE_CONTROL_ACTION_VARIABLE_INFO
 
+const LINKED_ISSUE_TEMPLATE_PLACEHOLDER_RE = /\{\{\s*linkedIssue\s*\}\}|\{\s*linkedIssue\s*\}/
+
+export function commandInputTemplateReferencesLinkedIssue(
+  commandInputTemplate: string | null | undefined
+): boolean {
+  return (
+    typeof commandInputTemplate === 'string' &&
+    LINKED_ISSUE_TEMPLATE_PLACEHOLDER_RE.test(commandInputTemplate)
+  )
+}
+
 /** Positive safe integers avoid corrupt issue references and String’s exponent notation at 1e+21. */
 export function isLinkedIssueNumber(linkedIssue: unknown): linkedIssue is number {
   return typeof linkedIssue === 'number' && Number.isSafeInteger(linkedIssue) && linkedIssue > 0

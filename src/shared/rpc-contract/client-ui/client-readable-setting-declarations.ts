@@ -6,6 +6,7 @@ import { normalizePRAutoRefreshCadence } from '../../source-control/hosted-revie
 import { normalizeSourceControlGroupOrder } from '../../source-control/listing/source-control-group-order'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../terminal/input/terminal-word-separator'
 import { normalizeDesktopTerminalScrollbackRows } from '../../terminal/replay/terminal-scrollback-policy'
+import { normalizeDefaultGitHubIssueRepoId } from '../../work-items/default-github-issue-project'
 import { TASK_PROVIDERS } from '../../work-items/task-providers'
 
 type UpdateReplyChoice<K> = K extends keyof z.output<typeof SettingsUpdate>
@@ -70,6 +71,7 @@ export const CLIENT_READABLE_SETTINGS = {
     read: (saved) =>
       Array.isArray(saved) ? saved.filter((id): id is string => typeof id === 'string') : null
   },
+  defaultGitHubIssueRepoId: { read: normalizeDefaultGitHubIssueRepoId },
   githubProjects: { read: (saved) => saved },
   experimentalNewWorktreeCardStyle: OFF_UNLESS_ON,
   experimentalWorktreeCardV2: OFF_UNLESS_ON,

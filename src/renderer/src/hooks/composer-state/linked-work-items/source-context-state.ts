@@ -1,6 +1,7 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo, useState } from 'react'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
@@ -111,7 +112,12 @@ export function useComposerSourceContextState(
     if (!selectedRepo || !selectedRepoIsGit) {
       return null
     }
-    if (taskSourceContext?.provider === 'github') {
+    // Cross-repo linked issues keep their origin context in taskSourceContext; only reuse it when it matches selectedRepo.
+    if (
+      taskSourceContext?.provider === 'github' &&
+      taskSourceContext.repoId === selectedRepo.id &&
+      sameExecutionHostId(taskSourceContext.hostId, getRepoExecutionHostId(selectedRepo))
+    ) {
       return taskSourceContext
     }
     if (selectedWorkspaceTarget.status === 'ready') {

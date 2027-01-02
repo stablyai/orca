@@ -32,6 +32,7 @@ import {
 import { resolveAiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-vault-search-settings'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../shared/source-control/gitea-settings'
 import { normalizeDefaultWorktreeHostId } from '../../../shared/execution-host/default-worktree-host'
+import { normalizeDefaultGitHubIssueRepoId } from '#shared/work-items/default-github-issue-project'
 import { trackAgentHookMasterSettingUpdate } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type SettingsSetHostEffects = {
@@ -137,6 +138,11 @@ export async function handleSettingsSet(
   if ('defaultWorktreeHostId' in sanitizedArgs) {
     sanitizedArgs.defaultWorktreeHostId = normalizeDefaultWorktreeHostId(
       sanitizedArgs.defaultWorktreeHostId
+    )
+  }
+  if ('defaultGitHubIssueRepoId' in sanitizedArgs) {
+    sanitizedArgs.defaultGitHubIssueRepoId = normalizeDefaultGitHubIssueRepoId(
+      sanitizedArgs.defaultGitHubIssueRepoId
     )
   }
   if ('mobilePairingCustomAddress' in sanitizedArgs) {

@@ -55,7 +55,8 @@ export function useGitHubSourceApplication(
         provider: 'github',
         number: identity.number,
         title: item.title,
-        url: item.url
+        url: item.url,
+        ...(item.repoId ? { repoId: item.repoId } : {})
       })
       setLinkedTaskSourceContext(sourceContext)
       const suggestedName = getLinkedWorkItemWorkspaceName(normalizedItem).seedName

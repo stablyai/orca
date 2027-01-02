@@ -4023,6 +4023,27 @@
       "newChatsStartIn": "Yeni sohbetler şurada başlasın",
       "newChatsStartInDescription": "Son çalışma alanı kaldığınız yerde açılır. Yeni çalışma alanı her zaman kendi kopyasıyla başlar.",
       "lastWorkspace": "Son çalışma alanı"
+    },
+    "tasks": {
+      "defaultGitHubIssueProject": {
+        "title": "Başlatılan görevler için varsayılan proje",
+        "description": "Bir GitHub sorunundan çalışma alanı başlatırken bu projeyi önceden seçer. Pull request'ler her zaman kendi deposunu kullanır.",
+        "keywordDefaultProject": "varsayılan proje",
+        "keywordHomeRepo": "ana depo",
+        "keywordStartedTasks": "başlatılan görevler",
+        "keywordIssues": "sorunlar",
+        "keywordWorkspace": "çalışma alanı",
+        "keywordRepository": "depo",
+        "unavailableNamed": "{{name}} (kullanılamıyor)",
+        "unavailable": "Kullanılamayan proje",
+        "fallsBackToIssueRepo": "Sorunun kendi deposunu kullanır",
+        "issueOwnRepo": "Sorunun kendi deposu",
+        "searchPlaceholder": "Proje ara…"
+      },
+      "githubIssuesGroup": {
+        "title": "GitHub sorunları",
+        "description": "GitHub sorunlarından başlatılan çalışma alanlarının varsayılan olarak nerede açılacağını seçin."
+      }
     }
   },
   "menu": {
@@ -29670,6 +29691,11 @@
       "taskDescription": "Yoksayılan dosyalar dâhil bu çalışma alanındaki tüm worktree’leri diskten siler. Özgün repository’ler ve bağlı klasörler korunur.",
       "taskChanges": "Silmeden önce her repository’deki değişiklikleri commit edin veya stash’leyin.",
       "taskUnavailable": "Orca her repository’yi kontrol edemedi. Eksik checkout’ları özgün yollarına geri yükleyip tekrar deneyin."
+    },
+    "issueCommand": {
+      "skippedCrossRepoPlaceholderTitle": "{{repo}} için sorun komutu atlandı",
+      "skippedCrossRepoPlaceholderTitleFallback": "Depo sorun komutu atlandı",
+      "skippedCrossRepoPlaceholderDescription": "Bu deponun sorun komutu yalnızca aynı depodaki sorunlarla eşleşen {{issue}} yer tutucusunu kullanıyor. Projeler arasında çalıştırmak için bunu {{artifact_url}} ile değiştirin."
     },
     "archiveTrust": {
       "changedKept": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin.",

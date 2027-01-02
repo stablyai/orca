@@ -22,7 +22,10 @@ import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { withLinkedIssueDraftContext } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 import { resolveSourceControlAiLinkedIssueMeta } from '../../source-control/source-control-ai-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
-import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
+import {
+  loadPullRequestLinkedIssue,
+  resolvePullRequestTemplateLinkedIssue
+} from '../../../source-control/pull-request-linked-issue'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import {
   getLocalAgentRuntimeTarget,
@@ -134,8 +137,18 @@ export function registerFilesystemGitPullRequestGenerationHandlers(
         return { success: false, ...textGenerationFailure('noBranchChanges') }
       }
       const linkedIssueDetails = await linkedIssueDetailsPromise
+      const templateLinkedIssue = await resolvePullRequestTemplateLinkedIssue({
+        meta: issueMeta,
+        provider: args.provider,
+        linkedIssueDetails,
+        commandInputTemplate: resolvedSettings.params.commandInputTemplate ?? '',
+        repoPath: worktreePath,
+        repoId: args.repoId,
+        repo: args.repoId ? store.getRepo(args.repoId) : null,
+        localGitOptions: { ...gitOptions, admissionTier: 'interactive' }
+      })
       context = {
-        ...withLinkedIssueDraftContext(context, issueMeta?.linkedIssue),
+        ...withLinkedIssueDraftContext(context, templateLinkedIssue),
         ...(args.provider ? { provider: args.provider } : {}),
         ...(linkedIssueDetails ? { linkedIssueDetails } : {})
       }
