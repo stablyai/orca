@@ -22,7 +22,8 @@ function antigravityRestart(
 ): AgentSessionFailureWordsContext['antigravityRestart'] {
   const saved = readAgyConversationBackend(cursor)
   if (!saved) {
-    return cursor ? 'unreadable' : 'unknown'
+    // Without a saved cursor, only an unlisted resumed model triggers backend-changed.
+    return cursor ? 'unreadable' : 'models'
   }
   const method = auth?.method
   const current = method === 'oauth-personal' || method === 'oauth-business' ? 'agy-login' : method
