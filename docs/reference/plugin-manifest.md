@@ -30,7 +30,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `engines.orca` | string | yes | 1.4.160 | Oldest Orca release this plugin runs on, as `>=x.y.z`. Raise it to the newest "Since" of any field you use; a format 2 manifest needs at least `>=1.4.245`, because older Orca cannot read format 2. Example: `">=1.4.245"` |
 | `main` | string | no | 1.4.160 | Node entry run in an out-of-process plugin worker: a `.js`/`.mjs` module, or a `.ts`/`.mts` module that Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`). Requires the `trusted-worker` execution profile, and is required by it, by `contributes.events`, by `contributes.hooks` and by any command without an `action`. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/main.mjs"` |
 | `contributes` | object | no | 1.4.160 | What the plugin adds to Orca. Every point defaults to empty. |
-| `contributes.panels` | [PanelContribution](#panelcontribution)[] | no | 1.4.160 | Sidebar panels. At most 64. |
+| `contributes.panels` | [PanelContribution](#panelcontribution)[] | no | 1.4.160 | Sidebar panels and full pages. At most 64. |
 | `contributes.commands` | [CommandContribution](#commandcontribution)[] | no | 1.4.160 | Command palette entries. At most 256. |
 | `contributes.events` | [EventContribution](#eventcontribution)[] | no | 1.4.160 | Events delivered to the plugin worker. At most 5. |
 | `contributes.hooks` | [HookContribution](#hookcontribution)[] | no | 1.4.248 | Hooks the worker runs before or after Orca acts; Orca waits only on plugins that list one. At most 8. |
@@ -61,7 +61,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 
 ## PanelContribution
 
-A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
+A sidebar panel or a full page. Requires the `sandboxed-ui` execution profile or higher.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
@@ -71,6 +71,7 @@ A sidebar panel. Requires the `sandboxed-ui` execution profile or higher.
 | `entry` | string | yes | 1.4.160 | What the panel runs: an HTML page for `ui: "html"`, a `.js`/`.mjs` module for `ui: "components"`. Either may instead be a `.ts`/`.tsx`/`.mts`/`.jsx` file, which Orca transpiles when it loads (needs `engines.orca` `>=1.4.246`; an `html` panel then gets a generated page around it). It is trusted code: install panels you trust. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"dist/panel.html"` |
 | `ui` | `"html"` \| `"components"` | no | 1.4.246 | How the panel draws its UI. `html` (default) shows `entry` as a web page in an isolated frame; `components` runs `entry` as a hidden module and Orca draws the component tree it returns with its own controls. Example: `"components"` |
 | `whenHidden` | `"close"` \| `"keep"` | no | 1.4.291 | What happens to the panel page while it is hidden (another sidebar tab is picked, or the sidebar is closed). `close` (default) closes the page; it loads again when the panel is shown. `keep` keeps the page running, so it comes back without reloading, with its scroll position and inputs. Only `html` panels keep a page: a `components` panel ignores `keep`, with a warning. `keep` is a hint, not a promise: Orca keeps only a few hidden pages and still closes one to make room for another, after it stays hidden for a long time, or when the plugin changes, is disabled or its page crashes. A closed page gets no notice, so save as you go. Do not rely on `document.visibilityState`, `visibilitychange` or slowed timers to learn that the panel is hidden: a kept page may see none of them and keep running at full speed, so keep its background work light. A kept page holds its memory the whole time, so use `keep` only when a reload loses something people care about. Example: `"keep"` |
+| `placement` | `"sidebar"` \| `"page"` | no | 1.4.330 | Where the panel opens. `sidebar` (default) is a tab in the right sidebar; `page` is a full-width page in the main window, with an icon Orca adds to its navigation and an entry in Back and Forward. A plugin can have one page. A page closes when the person leaves it, so `whenHidden` has no effect on it. Example: `"page"` |
 
 ## CommandContribution
 
@@ -226,10 +227,10 @@ An item in the status bar. Requires the `declarative` profile; a `trusted-worker
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | yes | 1.4.248 | Item id, unique among this plugin's status bar items; `statusBar.update` names it. Example: `"blocked-count"` |
-| `text` | string | no | 1.4.248 | Short label shown in the status bar. Example: `"3 blocked"` |
+| `text` | string | no | 1.4.248 | Short label shown in the status bar. At most 64 characters. Example: `"3 blocked"` |
 | `icon` | `"activity"` \| `"bar-chart-3"` \| `"bell"` \| `"blocks"` \| `"book"` \| `"bot"` \| `"bug"` \| `"calendar"` \| `"cloud"` \| `"code"` \| `"database"` \| `"file-text"` \| `"flag"` \| `"folder"` \| `"gauge"` \| `"globe"` \| `"hammer"` \| `"layers"` \| `"lightbulb"` \| `"package"` \| `"plug"` \| `"puzzle"` \| `"rocket"` \| `"star"` \| `"terminal"` \| `"wrench"` \| `"zap"` \| `"add"` \| `"remove"` \| `"delete"` \| `"edit"` \| `"refresh"` \| `"search"` \| `"settings"` \| `"check"` \| `"close"` \| `"info"` \| `"warning"` \| `"error"` \| `"open-external"` \| `"copy"` \| `"download"` \| `"upload"` \| `"play"` \| `"pause"` \| `"stop"` \| `"more"` \| `"expand"` \| `"collapse"` \| `"next"` \| `"filter"` \| `"branch"` \| `"file"` \| `"agent"` \| `"link"` | no | 1.4.248 | Icon shown before the text, from the panel icon set. Example: `"bell"` |
 | `tone` | `"neutral"` \| `"accent"` \| `"success"` \| `"warning"` \| `"danger"` | no | 1.4.248 | Colour of the item. Defaults to `neutral`. Example: `"warning"` |
-| `tooltip` | string | no | 1.4.248 | Shown on hover. Defaults to the plugin name. |
+| `tooltip` | string | no | 1.4.248 | Shown on hover. Defaults to the plugin name. At most 256 characters. |
 | `alignment` | `"left"` \| `"right"` | no | 1.4.300 | Side of the status bar the item appears on. Defaults to `right`. Example: `"left"` |
 | `command` | string | no | 1.4.248 | Id of a command this plugin contributes in `contributes.commands`, run when the item is pressed. Example: `"guard.showLog"` |
 

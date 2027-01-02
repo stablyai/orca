@@ -38,24 +38,38 @@ export async function classifyAssignmentLease(input: {
   relayHostId: string
   helloEpoch: number
 }): Promise<AssignmentLeaseClass> {
-  if (!input.lease) return 'absent'
-  if (input.lease.length > MAX_LEASE_LENGTH) return 'bad-signature'
+  if (!input.lease) {
+    return 'absent'
+  }
+  if (input.lease.length > MAX_LEASE_LENGTH) {
+    return 'bad-signature'
+  }
   try {
     // Leases from directors that predate the key id carry none; the one key verifies them.
     const kid = decodeProtectedHeader(input.lease).kid
-    if (kid !== undefined && kid !== assignmentLeaseKeyId(input.key)) return 'bad-signature'
+    if (kid !== undefined && kid !== assignmentLeaseKeyId(input.key)) {
+      return 'bad-signature'
+    }
     const { payload } = await jwtVerify(input.lease, input.key, {
       audience: ASSIGNMENT_LEASE_AUDIENCE,
       algorithms: ['HS256']
     })
     const claims = LeaseClaimsSchema.safeParse(payload)
-    if (!claims.success) return 'bad-signature'
+    if (!claims.success) {
+      return 'bad-signature'
+    }
     if (claims.data.sub !== input.userId || claims.data.relayHostId !== input.relayHostId) {
       return 'wrong-host'
     }
-    if (claims.data.cellId !== input.cellId) return 'wrong-cell'
-    if (claims.data.assignmentEpoch < input.helloEpoch) return 'epoch-behind'
-    if (claims.data.assignmentEpoch > input.helloEpoch) return 'epoch-ahead'
+    if (claims.data.cellId !== input.cellId) {
+      return 'wrong-cell'
+    }
+    if (claims.data.assignmentEpoch < input.helloEpoch) {
+      return 'epoch-behind'
+    }
+    if (claims.data.assignmentEpoch > input.helloEpoch) {
+      return 'epoch-ahead'
+    }
     return 'valid'
   } catch (error) {
     return error instanceof errors.JWTExpired ? 'expired' : 'bad-signature'

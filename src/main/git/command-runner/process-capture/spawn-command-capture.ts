@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { recordSubprocessSpawn } from '../../../diagnostics/main-thread-churn-probe'
-import { getSpawnArgsForWindows } from '../../../../shared/shell/launch/windows-batch-spawn'
+import { getSpawnArgsForWindows } from '#shared/shell/launch/windows-batch-spawn'
 import { createAbortError } from './abort-error'
 import { killSpawnedCommandTree } from './spawned-command-tree-kill'
 
@@ -14,6 +14,8 @@ export type CommandExecOptions = {
   signal?: AbortSignal
   wslDistro?: string
 }
+
+function ignoreRetiredChildError(): void {}
 
 export async function spawnCommandCapture(
   command: string,
@@ -55,6 +57,8 @@ export async function spawnCommandCapture(
       options.signal?.removeEventListener('abort', onAbort)
       child.stdout?.off('data', onStdoutData)
       child.stderr?.off('data', onStderrData)
+      // Cancellation can settle the capture before the queued spawn error arrives.
+      child.on('error', ignoreRetiredChildError)
       child.off('error', onError)
       child.off('close', onClose)
     }

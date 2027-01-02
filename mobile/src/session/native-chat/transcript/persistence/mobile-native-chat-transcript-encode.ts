@@ -2,8 +2,8 @@ import { Gzip, strToU8 } from 'fflate'
 import {
   trimRetainedItems,
   mergeSubmissions
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-item-retention'
-import { agentSessionHasOlderTranscript } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+} from '#shared/agent-session/view/structured-agent-session-item-retention'
+import { agentSessionHasOlderTranscript } from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import { DEVICE_STORE_MAX_VALUE_LENGTH } from '../../../../device-store/device-store-value-codec'
 import { encodeBase64Bytes } from '../../../../transport/encryption/base64-byte-codec'
 import {
@@ -28,7 +28,7 @@ const ROWS_SENTINEL = '\u0000rows\u0000'
 const ROWS_TOKEN = JSON.stringify(ROWS_SENTINEL)
 
 /** Gives the page its thread back between slices; null encodes in one go (hide, where the app may stop next). */
-export type EncodePause = (() => Promise<void>) | null
+type EncodePause = (() => Promise<void>) | null
 
 function rowsOf(stored: StoredChatTranscript): readonly unknown[] {
   return stored.kind === 'terminal' ? stored.messages : stored.journal.items
@@ -129,7 +129,7 @@ export async function encodeStoredChatTranscript(
 
 async function gzipInSlices(input: Uint8Array, breathe: () => Promise<void>): Promise<Uint8Array> {
   const parts: Uint8Array[] = []
-  const gzip = new Gzip((chunk) => parts.push(chunk))
+  const gzip = new Gzip({ level: 1 }, (chunk) => parts.push(chunk))
   for (let offset = 0; offset < input.length; offset += GZIP_CHUNK_BYTES) {
     const end = Math.min(offset + GZIP_CHUNK_BYTES, input.length)
     gzip.push(input.subarray(offset, end), end === input.length)

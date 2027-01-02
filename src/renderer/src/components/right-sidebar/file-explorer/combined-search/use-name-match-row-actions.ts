@@ -7,9 +7,12 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
@@ -24,7 +27,6 @@ export type NameMatchRowActions = {
     node: TreeNode,
     workspaceId: string | null
   ) => void
-  canOpenInOrcaBrowser: (path: string) => boolean
   deleteShortcutLabel: string
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
@@ -44,7 +46,6 @@ export function useNameMatchRowActions({
   connectionId,
   runtimeDownloadContext,
   deleteShortcutLabel,
-  canOpenInOrcaBrowser,
   openNode,
   pinNode,
   startNewInTree,
@@ -60,7 +61,6 @@ export function useNameMatchRowActions({
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
   deleteShortcutLabel: string
-  canOpenInOrcaBrowser: (path: string) => boolean
   openNode: (node: TreeNode) => void
   pinNode: (node: TreeNode) => void
   startNewInTree: (type: 'file' | 'folder', dir: string, depth: number) => void
@@ -68,7 +68,7 @@ export function useNameMatchRowActions({
   duplicate: (node: TreeNode) => void
   requestDelete: (node: TreeNode) => void
 }): NameMatchRowActions {
-  const revealInExplorer = useAppStore((s) => s.revealInExplorer)
+  const revealInExplorer = appStoreActions.revealInExplorer
   const actionOwner = useId()
   const cancelTreeAction = useCallback(() => {
     const state = useAppStore.getState()
@@ -106,9 +106,7 @@ export function useNameMatchRowActions({
   const copyPaths = useCallback(
     (node: TreeNode, pathKind: 'absolute' | 'relative') => {
       // Why: the hidden tree's selection must not widen a copy from one search row.
-      void window.api.ui.writeClipboardText(
-        formatFileExplorerPathsForClipboard([node], pathKind, pathOwner)
-      )
+      void copyPathText(formatFileExplorerPathsForClipboard([node], pathKind, pathOwner))
     },
     [pathOwner]
   )
@@ -142,6 +140,9 @@ export function useNameMatchRowActions({
         getFileExplorerOperationExecutionHostId(owner),
         owner?.kind === 'runtime' ? owner.environmentId : undefined
       )
+      if (canDragOutFile(node, 1)) {
+        writeFileExplorerDragOut(event.dataTransfer, node)
+      }
       event.dataTransfer.effectAllowed = 'copyMove'
     },
     []
@@ -156,13 +157,11 @@ export function useNameMatchRowActions({
       duplicate,
       requestDelete,
       dragStart,
-      canOpenInOrcaBrowser,
       deleteShortcutLabel,
       connectionId,
       runtimeDownloadContext
     }),
     [
-      canOpenInOrcaBrowser,
       connectionId,
       copyPaths,
       deleteShortcutLabel,

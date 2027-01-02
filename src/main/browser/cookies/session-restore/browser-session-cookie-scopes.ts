@@ -1,6 +1,6 @@
 /** Scope bookkeeping for saved session cookies: what changed, and what Electron's cookie list can settle. */
 import type { Cookie } from 'electron'
-import type { CdpCookie } from '../browser-cdp-cookie'
+import { hasUnnameablePartition, type CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey, cdpSameSite, cookieScopeKey } from '../browser-cookie-clear-store'
 import { readJsonCookiePartition } from '../sources/browser-cookie-source-partition'
 
@@ -35,9 +35,9 @@ export function liveCookieScopeKey(cookie: Cookie): string | null {
 
 export function groupByScope<T>(
   cookies: readonly T[],
-  scopeKey: (cookie: T) => string | null
+  scopeKey: (cookie: T) => string | null,
+  groups = new Map<string, T[]>()
 ): Map<string, T[]> {
-  const groups = new Map<string, T[]>()
   for (const cookie of cookies) {
     const key = scopeKey(cookie)
     if (!key) {
@@ -162,7 +162,7 @@ export function noteScopeChange(
   }
 }
 
-export type SavedCookiesAfterChangesOptions = {
+type SavedCookiesAfterChangesOptions = {
   /**
    * At quit (no CDP available): when a restored scope only saw session inserts/overwrites, keep
    * saved cookies whose exact value and protections were never overwritten and still appear
@@ -225,11 +225,11 @@ export function sameSavedCookies(
 
 /**
  * Exact identity (scope + normalized partition). Null for a cookie nothing here can write back:
- * an unusable domain, an opaque partition, or a partition site that isn't http(s).
+ * an unusable domain, an opaque or nonce partition, or a partition site that isn't http(s).
  */
 export function exactCookieIdentity(cookie: CdpCookie): string | null {
   const scope = cdpCookieScopeKey(cookie)
-  if (!scope || cookie.partitionKeyOpaque === true) {
+  if (!scope || hasUnnameablePartition(cookie)) {
     return null
   }
   const partition = readJsonCookiePartition(cookie.partitionKey, false)
@@ -257,7 +257,7 @@ export function exactCookieIdentitySet(cookies: readonly CdpCookie[]): ReadonlyS
   return identities
 }
 
-export type QuitUnrestoredContext = {
+type QuitUnrestoredContext = {
   liveAll: readonly Cookie[]
   saved: ReadonlyMap<string, CdpCookie[]>
 }

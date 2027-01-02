@@ -1,17 +1,17 @@
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronRight, X } from 'lucide-react-native'
 import type {
   AgentSessionMcpOperation,
   AgentSessionMcpServer
-} from '../../../../../src/shared/agent-session/options/protocol/agent-session-mcp'
-import type { AgentSessionMcpPanelState } from '../../../../../src/shared/agent-session/view/use-agent-session-mcp-panel'
+} from '#shared/agent-session/options/protocol/agent-session-mcp'
+import type { AgentSessionMcpPanelState } from '#shared/agent-session/view/use-agent-session-mcp-panel'
 import {
   agentSessionMcpRowFailure,
   agentSessionMcpShownStatus,
   agentSessionMcpServerDisplayName,
   groupAgentSessionMcpServers,
   ORCA_MCP_SOURCE
-} from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
+} from '#shared/agent-session/view/agent-session-mcp-server-presentation'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -27,14 +27,16 @@ import {
 import { mcpPanelStylesSheet as stylesSheet } from './mobile-native-chat-mcp-panel-styles'
 import { McpStatusMark as StatusMark } from './mobile-native-chat-mcp-status-mark'
 import { McpButton } from './mobile-native-chat-mcp-button'
+import { hostCopyMessageText } from '../host-copy-text'
 import { MobileNativeChatMcpPasteBox } from './MobileNativeChatMcpPasteBox'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useSignInLinkCopy } from '../../../bots/tools/use-sign-in-link-copy'
 import { useHostUpdateNoticeTarget } from '../../../host-update-notice/HostUpdateNotice'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 type McpAction = Exclude<AgentSessionMcpOperation, { action: 'status' }>
 
-export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
+type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   run: (operation: McpAction) => void
   retry: () => void
   dismissSignIn: () => void
@@ -75,7 +77,7 @@ export function MobileNativeChatMcpPanel(props: MobileNativeChatMcpPanelProps): 
             </Text>
           ))}
         </Text>
-        {props.result === null ? <ActivityIndicator size="small" color={colors.textMuted} /> : null}
+        {props.result === null ? <WaitSpinner color={colors.textMuted} /> : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}
@@ -196,6 +198,50 @@ function Notice({ text, action }: { text: string; action?: React.ReactNode }) {
   )
 }
 
+function mcpRowStatusText(
+  server: AgentSessionMcpServer,
+  signingIn: AgentSessionMcpPanelState['signIn'],
+  { copying, atRest }: { copying: boolean; atRest: boolean },
+  t: Translate
+): string {
+  if (copying) {
+    return '' // The phone can't open this link, so nothing here offers to; Copy link does.
+  }
+  if (signingIn) {
+    return signingIn.finish === 'external'
+      ? t('chat.mcp.status.finishOnPage', 'Finish on the page that opened')
+      : t('chat.mcp.status.waitingForSignIn', 'Waiting for sign-in…')
+  }
+  if (atRest && server.status === 'not-started') {
+    return '' // The notice above already says they connect on the next message.
+  }
+  return mobileMcpServerStatusLine(server, t)
+}
+
+function mcpRowFailureText(
+  refusal: NonNullable<ReturnType<typeof agentSessionMcpRowFailure>>,
+  copying: boolean,
+  t: Translate
+): string {
+  if (refusal.kind === 'signInUnfinished') {
+    return copying
+      ? t(
+          'chat.mcp.signInUnfinishedInBrowser',
+          "Sign-in isn't finished yet. Finish it in your browser, then tap Done."
+        )
+      : t(
+          'chat.mcp.signInUnfinished',
+          "Sign-in isn't finished yet. Finish it on the page that opened, then tap Done."
+        )
+  }
+  if (refusal.kind === 'stillFailing') {
+    return t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
+  }
+  return refusal.message === null
+    ? t('chat.mcp.actionFailed', "Couldn't do that. Try again.")
+    : hostCopyMessageText(refusal.message, t)
+}
+
 function McpServerRow({
   server,
   pending,
@@ -212,11 +258,12 @@ function McpServerRow({
   const mine = pending !== null && pending.server === server.name ? pending : null
   const signingIn = signIn?.server === server.name ? signIn : null
   const busy = pending !== null
+  const shownStatus = agentSessionMcpShownStatus(server)
   const withOrca = server.orca?.signsIn ? signInWithOrca : undefined
   const action =
     signingIn === null && (server.canSignIn || withOrca) && server.status === 'needs-auth'
       ? ({ action: 'signIn', server: server.name } as const)
-      : server.canReconnect && agentSessionMcpShownStatus(server) === 'failed'
+      : server.canReconnect && shownStatus === 'failed'
         ? ({ action: 'reconnect', server: server.name } as const)
         : null
   // A toggle in flight shows where it is going.
@@ -237,7 +284,7 @@ function McpServerRow({
     <View>
       <View style={styles.row}>
         <View style={styles.mark}>
-          <StatusMark status={signingIn ? 'pending' : agentSessionMcpShownStatus(server)} />
+          <StatusMark status={signingIn ? 'pending' : shownStatus} />
         </View>
         <Text style={styles.name} numberOfLines={1}>
           {agentSessionMcpServerDisplayName(server)}
@@ -245,19 +292,16 @@ function McpServerRow({
         <Text
           style={[
             styles.statusLine,
-            !signingIn && agentSessionMcpShownStatus(server) === 'failed' && styles.statusLineFailed
+            !signingIn && shownStatus === 'failed' && styles.statusLineFailed
           ]}
           numberOfLines={1}
         >
-          {copying
-            ? '' // The phone can't open this link, so nothing here offers to; Copy link does.
-            : signingIn
-              ? signingIn.finish === 'external'
-                ? t('chat.mcp.status.finishOnPage', 'Finish on the page that opened')
-                : t('chat.mcp.status.waitingForSignIn', 'Waiting for sign-in…')
-              : result?.status === 'not-running' && server.status === 'not-started'
-                ? '' // The notice above already says they connect on the next message.
-                : mobileMcpServerStatusLine(server, t)}
+          {mcpRowStatusText(
+            server,
+            signingIn,
+            { copying, atRest: result?.status === 'not-running' },
+            t
+          )}
         </Text>
         {signingIn ? (
           <>
@@ -326,19 +370,7 @@ function McpServerRow({
       ) : null}
       {refusal ? (
         <Text style={styles.rowFailure} accessibilityLiveRegion="polite">
-          {refusal.kind === 'signInUnfinished'
-            ? copying
-              ? t(
-                  'chat.mcp.signInUnfinishedInBrowser',
-                  "Sign-in isn't finished yet. Finish it in your browser, then tap Done."
-                )
-              : t(
-                  'chat.mcp.signInUnfinished',
-                  "Sign-in isn't finished yet. Finish it on the page that opened, then tap Done."
-                )
-            : refusal.kind === 'stillFailing'
-              ? t('chat.mcp.stillFailing', 'Still failing after reconnecting.')
-              : (refusal.message ?? t('chat.mcp.actionFailed', "Couldn't do that. Try again."))}
+          {mcpRowFailureText(refusal, copying, t)}
         </Text>
       ) : null}
       {signingIn?.finish === 'callback' ? (

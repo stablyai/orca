@@ -1,8 +1,10 @@
+import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 
 const STORAGE_KEY = 'orca.quick-open-history.v1'
@@ -10,7 +12,15 @@ const EMPTY_HISTORY: readonly string[] = []
 const MAX_HISTORY_SCOPES = 64
 const MAX_HISTORY_FILES = 100
 let histories: Map<string, readonly string[]> | undefined
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
+
+// Another window saved: read its files again, or this window's next save would drop them.
+function onStorage({ key }: StorageEvent): void {
+  if (key === STORAGE_KEY) {
+    histories = undefined
+    listeners.notify()
+  }
+}
 
 function historyMap(): Map<string, readonly string[]> {
   if (histories) {
@@ -18,6 +28,7 @@ function historyMap(): Map<string, readonly string[]> {
   }
   histories = new Map()
   try {
+    window.addEventListener('storage', onStorage)
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     if (Array.isArray(saved)) {
       for (const entry of saved.slice(-MAX_HISTORY_SCOPES)) {
@@ -37,11 +48,7 @@ function historyMap(): Map<string, readonly string[]> {
   return histories
 }
 
-export function quickOpenHistoryScope(
-  state: AppState,
-  worktreeId: string,
-  root: string
-): string | null {
+function quickOpenHistoryScope(state: AppState, worktreeId: string, root: string): string | null {
   const owner = resolveWorktreeOperationRoute(state, worktreeId)
   if (!owner) {
     return null
@@ -49,7 +56,7 @@ export function quickOpenHistoryScope(
   return JSON.stringify([owner, worktreeId, normalizeRuntimePathForComparison(root)])
 }
 
-export function readQuickOpenHistory(scope: string | null): readonly string[] {
+function readQuickOpenHistory(scope: string | null): readonly string[] {
   return scope ? (historyMap().get(scope) ?? EMPTY_HISTORY) : EMPTY_HISTORY
 }
 
@@ -59,19 +66,16 @@ export function useQuickOpenHistory(
 ): readonly string[] {
   const scope =
     worktreeId && root ? quickOpenHistoryScope(useAppStore.getState(), worktreeId, root) : null
-  return useSyncExternalStore(subscribeQuickOpenHistory, () => readQuickOpenHistory(scope))
+  return useSyncExternalStore(listeners.subscribe, () => readQuickOpenHistory(scope))
 }
 
-function subscribeQuickOpenHistory(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undefined): void {
+export function recordQuickOpenFileVisit(
+  state: AppState,
+  file: OpenFile | undefined,
+  isNewVisit = true
+): boolean {
   if (!file || file.mode !== 'edit' || file.isUntitled) {
-    return
+    return false
   }
   const route = file.operationProvenance?.generation.route
   const worktree = state.getKnownWorktreeById?.(
@@ -79,7 +83,7 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     route?.executionHostId ?? undefined
   )
   if (!worktree) {
-    return
+    return false
   }
   const currentRoute = resolveWorktreeOperationRoute(state, file.worktreeId)
   if (
@@ -87,26 +91,35 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     (route.executionHostId !== currentRoute?.executionHostId ||
       route.runtimeEnvironmentId !== currentRoute?.runtimeEnvironmentId)
   ) {
-    return
+    return false
   }
-  const scope = quickOpenHistoryScope(state, file.worktreeId, worktree.path)
+  const scope = quickOpenHistoryScope(
+    state,
+    file.worktreeId,
+    workspaceFileRoot(worktree) ?? worktree.path
+  )
   if (!scope) {
-    return
+    return false
   }
   const map = historyMap()
   const previous = map.get(scope) ?? EMPTY_HISTORY
-  if (previous[0] === file.relativePath) {
-    return
+  const isTopFile = previous[0] === file.relativePath
+  // Why: a reload of a file already recorded (e.g. in another split) is not a visit and must not reorder history.
+  if (!isNewVisit || (isTopFile && [...map.keys()].at(-1) === scope)) {
+    return true
   }
   map.delete(scope)
   map.set(
     scope,
-    [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
-      0,
-      MAX_HISTORY_FILES
-    )
+    isTopFile
+      ? previous
+      : [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
+          0,
+          MAX_HISTORY_FILES
+        )
   )
   saveHistories(map)
+  return true
 }
 
 /**
@@ -155,6 +168,6 @@ function saveHistories(map: Map<string, readonly string[]>): boolean {
   } catch {
     saved = false
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
   return saved
 }

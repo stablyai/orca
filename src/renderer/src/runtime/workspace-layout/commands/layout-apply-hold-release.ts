@@ -21,7 +21,7 @@ export function holdsPaneTree(commandType: string): boolean {
   return PANE_COMMANDS.has(commandType)
 }
 
-export type LayoutApplyHoldRelease = {
+type LayoutApplyHoldRelease = {
   /** Main replied: from now on only its frame is awaited, for at most 15s. */
   replied: () => void
   release: () => void
@@ -57,6 +57,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'openRoomTab':
     case 'openEditorTab':
     case 'promotePreviewTab':
+    case 'clearEditorFileUntitled':
     case 'moveTabToWorkspace':
     case 'renameEditorFiles':
     case 'splitPane':
@@ -64,6 +65,7 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'renamePane':
     case 'equalizePanes':
     case 'movePane':
+    case 'movePaneToTab':
     case 'setPaneRatios':
     case 'setChatPane':
     case 'movePaneToNewTab':

@@ -1,14 +1,11 @@
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  ChatAgentMemory,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ChatAgentMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AgentOwnershipEvidence } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { AgentOwnershipEvidence } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 /** Null means no process sample, commonly for SSH PTYs; render an em dash. */
 export type Metric = number | null
@@ -48,8 +45,6 @@ export type UnifiedWorktreeRow = {
   hasLocalSamples: boolean
   /** Execution-host metadata drives the remote chip; missing samples do not. */
   isRemote: boolean
-  /** Paired server that sampled this row; absent for this machine and SSH rows. */
-  hostLabel?: string
   sessions: UnifiedSessionRow[]
   /** The paired machine that sampled this row; its chats open there. */
   runtimeHostId?: string
@@ -99,7 +94,5 @@ export type MergeContext = {
 
 export type RuntimeHostResourceSample = {
   hostId: `runtime:${string}`
-  hostLabel: string
   worktrees: readonly WorktreeMemory[]
-  unattributedTerminalCount?: number
 }

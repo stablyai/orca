@@ -37,6 +37,11 @@ export function agentListStatusNeedsYou(status: AgentListStatus): boolean {
   return status === 'waiting' || status === 'blocked' || status === 'permission'
 }
 
+/** The status whose heading a row sits under; background tasks are still work. */
+export function agentListHeadingStatus(status: AgentListStatus): AgentListStatus {
+  return status === 'monitoring' ? 'working' : status
+}
+
 /** How the desktop Agents list shows one agent pane; unlisted panes are not in the list at all. */
 export type AgentListVerdict =
   /** `unread`: a closed chat's finished turn not yet read, for its chat row. */
@@ -76,7 +81,7 @@ export type AgentListVerdictUpdate =
 export type AgentPaneActivityChange = {
   kind: 'read' | 'unread' | 'clear'
   paneKeys: string[]
-  /** When set on a `read`, skip panes that already received a newer turn than this timestamp. */
+  /** When set, skip panes that already received a newer turn than this timestamp. */
   upToTimestamp?: number
 }
 

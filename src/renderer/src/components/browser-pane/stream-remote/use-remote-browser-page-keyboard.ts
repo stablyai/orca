@@ -14,11 +14,11 @@ import {
   getClipboardEventText,
   getNativeClipboardChordCommand
 } from '@/components/terminal-pane/clipboard/terminal-clipboard-event-paste'
-import { iterateBrowserTextInsertionChunks } from '../../../../../shared/browser/automation/browser-text-insertion-chunks'
-import { assertClipboardTextWithinLimitWithYield } from '../../../../../shared/clipboard/clipboard-text'
+import { iterateBrowserTextInsertionChunks } from '#shared/browser/automation/browser-text-insertion-chunks'
+import { assertClipboardTextWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
 import { useAppStore } from '@/store'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import {
   getRemoteBrowserKeyboardShortcut,
   getRemoteBrowserKeypressKey,
@@ -29,11 +29,14 @@ import {
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-errors'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import { buildRemoteExecCommandExpression } from './remote-browser-clipboard-command'
-import { runRemoteClipboardCommand } from './run-remote-browser-clipboard-command'
+import {
+  runRemoteClipboardCommand,
+  sendRemoteKeypressWithClipboard
+} from './run-remote-browser-clipboard-command'
 import { useRemoteBrowserProxyBeforeInput } from './use-remote-browser-proxy-before-input'
 import type {
   RemoteBrowserPaneNotice,
@@ -78,17 +81,12 @@ export function useRemoteBrowserPageKeyboard({
     operationToken: RemoteBrowserOperationToken
     key: string
   }) => Promise<void>
-}): {
-  attachKeyboardProxy: (node: HTMLTextAreaElement | null) => void
-  handleRemoteScreenshotKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void
-  handleRemoteScreenshotKeyUp: () => void
-  handleRemoteScreenshotBlur: () => void
-  handleRemoteScreenshotPaste: (event: React.ClipboardEvent<HTMLTextAreaElement>) => void
-  handleRemoteKeyboardProxyText: React.ReactEventHandler<HTMLTextAreaElement>
-  runRemoteEditCommand: (command: BrowserPageEditCommand) => void
-} {
+}) {
   const t = useTranslate()
   const lastCopyWriteRef = useRef<CopyWrite | null>(null)
+  const onCopied = (text: string): void => {
+    lastCopyWriteRef.current = { text }
+  }
   const typingBatchRef = useRemoteBrowserTypingBatch({
     inputQueue,
     runtimeWorktree,
@@ -154,13 +152,14 @@ export function useRemoteBrowserPageKeyboard({
           await callRuntimeRpc(target, 'browser.eval', { ...params, expression }, rpcOptions)
           return
         }
+        const isCurrent = () => isCurrentRemoteOperationToken(operationToken)
         const key =
           input.method === 'clipboardCommand'
             ? await runRemoteClipboardCommand({
                 ...input,
                 target,
                 params,
-                isCurrent: () => isCurrentRemoteOperationToken(operationToken),
+                isCurrent,
                 onTooLarge: () =>
                   setPaneNotice({
                     kind: 'consequence',
@@ -169,15 +168,13 @@ export function useRemoteBrowserPageKeyboard({
                       'The selection is too large to copy from a page streamed from the remote host.'
                     )
                   }),
-                onCopied: (text) => {
-                  lastCopyWriteRef.current = { text }
-                }
+                onCopied
               })
             : input.key
         if (!key) {
           return
         }
-        await callRuntimeRpc(target, 'browser.keypress', { ...params, key }, rpcOptions)
+        await sendRemoteKeypressWithClipboard(target, params, key, rpcOptions, isCurrent, onCopied)
         if (shouldRefreshRemoteTabInfoAfterKey(key)) {
           scheduleRemoteTabInfoRefresh(operationToken, 400)
         }
@@ -312,6 +309,7 @@ export function useRemoteBrowserPageKeyboard({
     handleRemoteScreenshotBlur: resetAllProxyInputState,
     handleRemoteScreenshotPaste,
     handleRemoteKeyboardProxyText,
-    runRemoteEditCommand
+    runRemoteEditCommand,
+    onCopied
   }
 }

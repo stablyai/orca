@@ -1,10 +1,11 @@
 import type { AppState } from '@/store/types'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import {
   isBrowserPageOfAnotherHost,
   type MirrorRowOwnershipState
 } from '../identity/mirror-row-ownership'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 /** Pages owned only by removed/unlisted runtimes; local, unstamped, incoming and live peer pages stay. */
 export function browserWorkspaceOwnedByRemovedEnvironment(
@@ -20,7 +21,7 @@ export function browserWorkspaceOwnedByRemovedEnvironment(
       if (owner === null || owner === environmentId) {
         return false
       }
-      if (state.removedRuntimeEnvironmentIds?.has(owner)) {
+      if (isRemovedRuntimeEnvironmentId(owner, state.removedRuntimeEnvironmentIds)) {
         return true
       }
       // Why hydrated check: a failed paired-server read marks the catalog settled with an empty list.

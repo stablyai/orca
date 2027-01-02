@@ -1,7 +1,34 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+
+// A concurrent typecheck under a previous tsrs version may still be reading its cache.
+const STALE_TSRS_CACHE_AFTER_MS = 30 * 60_000
+
+export function tsrsTypecheckCacheParent(root) {
+  return join(root, '.cache', 'typecheck', 'tsrs')
+}
+
+export function pruneStaleTsrsCaches(parent, keep, now = Date.now()) {
+  let names
+  try {
+    names = readdirSync(parent)
+  } catch {
+    return
+  }
+  for (const name of names) {
+    if (name === keep) {
+      continue
+    }
+    const path = join(parent, name)
+    try {
+      if (now - statSync(path).mtimeMs > STALE_TSRS_CACHE_AFTER_MS) {
+        rmSync(path, { recursive: true, force: true, maxRetries: 3 })
+      }
+    } catch {}
+  }
+}
 
 export function supportsTsrs(platform = process.platform, arch = process.arch) {
   return (
@@ -10,7 +37,7 @@ export function supportsTsrs(platform = process.platform, arch = process.arch) {
   )
 }
 
-export function resolveTsrsLauncher(root) {
+export function resolveTsrsLauncher(root, command = 'tsrs') {
   let manifestPath
   try {
     manifestPath = createRequire(join(root, 'package.json')).resolve('tsrs/package.json')
@@ -20,15 +47,21 @@ export function resolveTsrsLauncher(root) {
     })
   }
   const { bin, version } = JSON.parse(readFileSync(manifestPath, 'utf8'))
-  return { launcher: join(dirname(manifestPath), bin.tsrs), version }
+  return { launcher: join(dirname(manifestPath), bin[command]), version }
 }
 
 export function resolveTsrsTypecheckCommand(config, root) {
   const { launcher, version } = resolveTsrsLauncher(root)
   const project = relative(root, resolve(root, config))
   const identity = createHash('sha256').update(project).digest('hex').slice(0, 12)
-  const cacheDirectory = join(root, '.cache', 'typecheck', 'tsrs', version)
+  const cacheParent = tsrsTypecheckCacheParent(root)
+  pruneStaleTsrsCaches(cacheParent, version)
+  const cacheDirectory = join(cacheParent, version)
   mkdirSync(cacheDirectory, { recursive: true })
+  try {
+    const now = new Date()
+    utimesSync(cacheDirectory, now, now)
+  } catch {}
   return {
     program: process.execPath,
     args: [

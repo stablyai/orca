@@ -3,29 +3,30 @@ import { resolveTerminalCreatedShell } from './terminal-created-shell'
 import {
   isValidHostTerminalTabId,
   isValidMirroredHostTerminalTabId
-} from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import { getNextTerminalOrdinal } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-tab-ordinal'
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { getNextTerminalOrdinal } from '#shared/workspace-layout/terminal-topology/terminal-tab-ordinal'
+import { otherThreadOrdinals } from './other-thread-ordinals'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { getOrphanTerminalIds } from '../../retirement/terminal-orphan-cleanup'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { newGroupSplitIn } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
 import {
-  terminalCreationFields,
+  mainFirstTerminalCreationFields,
   withMainTerminalFacts
 } from './terminal-tab-create-through-layout-owner'
+import { focusedTabSelectionKey } from '../../../slices/tabs/moved-tab-selection'
 import {
   applyTabOrderSortValues,
   dedupeTabOrder,
   insertTabIdIntoOrder
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
+} from '#shared/workspace-layout/tab-groups/tab-order'
 import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-selection-history'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { CommandOf } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { CommandOf } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppState } from '../../../types'
 
@@ -66,8 +67,8 @@ export function buildTerminalTabDraft(
       : undefined
   // Why: name the first pane at creation so the saved layout is never empty; the pane mounts and spawns into this leaf.
   const initialLeafId = reserved?.initialLeafId ?? requestedInitialLeafId ?? createBrowserUuid()
-  const nextOrdinal = getNextTerminalOrdinal(existing)
-  const defaultTitle = `Terminal ${nextOrdinal}`
+  const usedOrdinals = otherThreadOrdinals(s, worktreeId)
+  const defaultTitle = `Terminal ${getNextTerminalOrdinal(existing, usedOrdinals)}`
   const quickCommandLabel = options?.quickCommandLabel?.trim()
   const startupCwd = options?.startupCwd
   const facts = options?.executionFacts
@@ -99,11 +100,11 @@ export function buildTerminalTabDraft(
     // Tag click-driven spawn so bind cannot reorder Recent/Smart via activity/sortEpoch.
     ...(options?.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
   }
-  // Switch point: a tab main already made is drawn with main's creation facts.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    tab = withMainTerminalFacts(tab)
-  }
-  return { tab, initialLeafId, orphanTerminalIds, existing, folder, facts }
+  // A tab main already made is drawn with main's creation facts.
+
+  tab = withMainTerminalFacts(tab)
+
+  return { tab, initialLeafId, orphanTerminalIds, existing, folder, facts, usedOrdinals }
 }
 
 /** Build the unified tab-bar entry matching a newly created terminal tab draft. */
@@ -148,13 +149,6 @@ export function resolveAnchoredTabOrder(
   const rawUnifiedTabs = existingTerminalTab
     ? existingUnifiedTabs
     : [...existingUnifiedTabs, unifiedTab]
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      nextGroupOrder: dedupeTabOrder([...cleanedGroupOrder, unifiedTab.id]),
-      nextUnifiedTabs: rawUnifiedTabs,
-      resolvedAnchorId: undefined
-    }
-  }
   const anchor = requestedAfterTabId
     ? existingUnifiedTabs.find(
         (entry) =>
@@ -213,23 +207,65 @@ export function pruneOrphanTerminalGroups(
   })
 }
 
-/** The active workspace, active group, and that group's active tab: unchanged when main only adds a new split group. */
-export function focusedSelectionKey(state: AppState, worktreeId: string): string {
-  const activeGroupId = state.activeGroupIdByWorktree[worktreeId] ?? ''
-  const activeTabId =
-    state.groupsByWorktree[worktreeId]?.find((group) => group.id === activeGroupId)?.activeTabId ??
-    ''
-  return `${state.activeWorktreeId ?? ''}|${activeGroupId}|${activeTabId}`
-}
+/** The active workspace, active group, and that group's active tab: unchanged when main only adds a tab or split group. */
+export const focusedSelectionKey = focusedTabSelectionKey
 
-/** True when a split-with-new-terminal create carries no window-only startup queues and can go main-first. */
-export function canCreateSplitTabMainFirst(options: CreateTabOptions): boolean {
+/** True when a tab create carries no window-only startup queues or immediate local mutations and can go main-first. */
+export function canCreateTabMainFirst(options: CreateTabOptions): boolean {
   return (
     !options?.initialPtyId &&
     !options?.pendingStartup &&
     !options?.initialCwd &&
-    !options?.automaticResumeClaim
+    !options?.automaticResumeClaim &&
+    !options?.agentLaunchPane &&
+    !options?.pendingActivationSpawn &&
+    !options?.mirroredHostTab &&
+    !options?.drawLocally
   )
+}
+
+/** Build main's `createTerminalTab` command for an in-group create without mutating the store. */
+export function buildMainFirstTerminalTabCreateCommand(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined,
+  draft: { tab: TerminalTab; initialLeafId: string; usedOrdinals?: number[] },
+  options: CreateTabOptions
+): CommandOf<'createTerminalTab'> & { tabId: string; leafId: string } {
+  const worktreeGroups = state.groupsByWorktree[worktreeId]
+  const validTargetGroupId =
+    targetGroupId && worktreeGroups?.some((group) => group.id === targetGroupId)
+      ? targetGroupId
+      : undefined
+  const groupId =
+    validTargetGroupId ?? state.activeGroupIdByWorktree[worktreeId] ?? worktreeGroups?.[0]?.id
+  const existingUnifiedTabs = state.unifiedTabsByWorktree[worktreeId] ?? []
+  const targetGroup = groupId ? worktreeGroups?.find((group) => group.id === groupId) : undefined
+  const anchor =
+    options?.afterTabId && targetGroup
+      ? existingUnifiedTabs.find(
+          (entry) =>
+            entry.groupId === targetGroup.id &&
+            entry.id !== draft.tab.id &&
+            (entry.id === options.afterTabId || entry.entityId === options.afterTabId) &&
+            targetGroup.tabOrder.includes(entry.id)
+        )
+      : undefined
+  return {
+    type: 'createTerminalTab',
+    workspace: worktreeId,
+    tabId: draft.tab.id,
+    leafId: draft.initialLeafId,
+    ...(groupId ? { groupId } : {}),
+    ...(anchor ? { afterTabId: anchor.id } : {}),
+    ...(options?.viewMode ? { viewMode: options.viewMode } : {}),
+    ...(draft.tab.quickCommandLabel?.trim()
+      ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
+      : {}),
+    createdAt: draft.tab.createdAt,
+    ...(draft.usedOrdinals?.length ? { usedOrdinals: draft.usedOrdinals } : {}),
+    creation: mainFirstTerminalCreationFields(draft.tab)
+  }
 }
 
 /** Build main's `createTerminalTab` split command without mutating the store; null if the split target is absent. */
@@ -238,7 +274,7 @@ export function buildSplitTerminalTabCreateCommand(
   worktreeId: string,
   split: TabSplitTarget,
   splitGroupId: string,
-  draft: { tab: TerminalTab; initialLeafId: string },
+  draft: { tab: TerminalTab; initialLeafId: string; usedOrdinals?: number[] },
   viewMode?: NonNullable<CreateTabOptions>['viewMode']
 ): (CommandOf<'createTerminalTab'> & { tabId: string; leafId: string }) | null {
   const splitEntries = splitGroupEntries(
@@ -270,6 +306,7 @@ export function buildSplitTerminalTabCreateCommand(
       ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
       : {}),
     createdAt: draft.tab.createdAt,
-    creation: terminalCreationFields(draft.tab)
+    ...(draft.usedOrdinals?.length ? { usedOrdinals: draft.usedOrdinals } : {}),
+    creation: mainFirstTerminalCreationFields(draft.tab)
   }
 }

@@ -1,6 +1,6 @@
 import type { BrowserWindow, Session, WebContents } from 'electron'
 
-export type BrowserExtensionRuntimeHooks = {
+type BrowserExtensionRuntimeHooks = {
   trackMainWindow: (window: BrowserWindow) => void
   recordActivePage: (browserPageId: string) => void
   announceRegisteredTab: (browserPageId: string, webContentsId: number) => void
@@ -12,6 +12,7 @@ export type BrowserExtensionRuntimeHooks = {
     profileId: string,
     params: Record<string, string>
   ) => void
+  observeGuestContents: (contents: WebContents) => void
   linkToRouteSession: (targetSession: Session) => string | null
   isSidePanelAttachMarker: (src: string) => boolean
   admitSidePanelAttach: (src: string, senderWebContentsId: number, partition: string) => boolean
@@ -87,6 +88,10 @@ export function holdWebviewFirstLoadForExtensionsIfLoaded(
   params: Record<string, string>
 ): void {
   registeredHooks?.holdWebviewFirstLoad(sender, profileId, params)
+}
+
+export function observeBrowserExtensionGuestIfLoaded(contents: WebContents): void {
+  registeredHooks?.observeGuestContents(contents)
 }
 
 export function linkBrowserExtensionsToRouteSessionIfLoaded(targetSession: Session): string | null {

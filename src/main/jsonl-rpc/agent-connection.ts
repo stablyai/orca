@@ -3,14 +3,17 @@ import { spawnProcess } from '@orca/process-host'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import {
   spawnManagedProviderProcess,
   type ManagedProviderProcess,
   type ProviderProcessExit
 } from '../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../provider-process/provider-process-launch'
-import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import {
+  providerExitStatusText,
+  withLostProviderOutcome
+} from '../provider-process/provider-process-exit-status'
 import { awaitProviderChildSpawn } from '../provider-process/provider-child'
 import {
   afterProviderOutputDrains,
@@ -131,7 +134,9 @@ export class JsonlRpcAgentConnection {
           new JsonlRpcAgentExitError(
             exit.processless
               ? 'Agent process could not start'
-              : `Agent process exited (code ${exit.code ?? 'none'}, signal ${exit.signal ?? 'none'})`
+              : exit.ownerLost
+                ? `Agent process exited ${providerExitStatusText(exit)}`
+                : `Agent process exited (code ${exit.code ?? 'none'}, signal ${exit.signal ?? 'none'})`
           ),
           providerDiagnostic(managed.stderrTail(), 'person')
         ),
@@ -171,7 +176,7 @@ export class JsonlRpcAgentConnection {
     return awaitProviderChildSpawn(this.managed.child)
   }
   get closed(): boolean {
-    return this.peer.closed
+    return this.peer.closed || this.peer.drainingRelay
   }
   get requestIdPrefix(): string {
     return this.peer.requestIdPrefix

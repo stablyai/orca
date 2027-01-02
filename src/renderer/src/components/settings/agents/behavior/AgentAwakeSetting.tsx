@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Label } from '../../../ui/label'
 import {
   getAgentAwakeDescription,
@@ -12,10 +12,10 @@ import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode,
   type ComputerAwakeMode
-} from '../../../../../../shared/app-lifecycle/computer-awake-mode'
+} from '#shared/app-lifecycle/computer-awake-mode'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 
 type AgentAwakeSettingProps = {
   settings: GlobalSettings
@@ -51,8 +51,8 @@ export function AgentAwakeSetting({
       description={description}
       keywords={getAgentAwakeSearchKeywords(undefined, t)}
     >
-      <div data-settings-row="" className="flex items-start justify-between gap-4 py-3">
-        <div className="min-w-0 flex-1 space-y-0.5">
+      <div data-settings-row="" className="flex flex-wrap items-start gap-x-4 gap-y-2 py-3">
+        <div className="min-w-0 grow basis-48 space-y-0.5">
           <Label>{title}</Label>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
@@ -61,6 +61,7 @@ export function AgentAwakeSetting({
           onChange={setMode}
           ariaLabel={title}
           size="sm"
+          wrap
           options={[
             {
               value: 'on',

@@ -9,8 +9,8 @@ import {
   ORCAD_INSTALL_COMPLETE_FILENAME,
   ORCAD_RUNTIMES_DIRNAME,
   ORCAD_VERSION_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { orcadStandaloneArtifactFilenames } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -27,7 +27,7 @@ export type RemoteInstallModel = {
   readonly versionFilename: string
   readonly installCompleteFilename: string
   /** Files whose absence means a torn install, so the probe forces a re-deploy. */
-  requiredArtifacts(host: RemoteHostPlatform): string[]
+  requiredArtifacts(host: RemoteHostPlatform, target?: string): string[]
 }
 
 export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
@@ -45,16 +45,18 @@ export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
   nativeDepsPackageName: 'orca-orcad',
   versionFilename: ORCAD_VERSION_FILENAME,
   installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
-  // libc does not change slot filenames; require the manifest for hashed page assets.
-  requiredArtifacts: (host) => orcadArtifactFilenames(`${host.os}-${host.arch}`, [])
+  // Pass the full target when known so non-compat Linux glibc slots require bin/orca-terminal-host.
+  requiredArtifacts: (host, target) =>
+    orcadArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
   ...ORCAD_INSTALL_MODEL,
-  requiredArtifacts: (host) => orcadStandaloneArtifactFilenames(`${host.os}-${host.arch}`, [])
+  requiredArtifacts: (host, target) =>
+    orcadStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
-export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [
+const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [
   RELAY_INSTALL_MODEL,
   ORCAD_INSTALL_MODEL
 ]
@@ -92,7 +94,7 @@ export function remoteInstallListingRegexSource(model: RemoteInstallModel): stri
   return `^${model.dirPrefix}-(${VERSION_PATTERN})(${TOMBSTONE_PATTERN})?$`
 }
 
-export function remoteInstallDirOwner(dirName: string): RemoteInstallDirOwner | null {
+function remoteInstallDirOwner(dirName: string): RemoteInstallDirOwner | null {
   if (dirName === ORCAD_RUNTIMES_DIRNAME) {
     return 'runtimes'
   }

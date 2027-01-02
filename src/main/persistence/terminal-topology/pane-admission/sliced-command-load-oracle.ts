@@ -3,21 +3,22 @@
 import { randomUUID } from 'node:crypto'
 import {
   diffJsonValues,
+  diffStringOrder,
   diffStringSets,
   MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
-} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
-import { workspaceKeys } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { isLayoutSessionField } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { TouchedSessionRecords } from '../../../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import type { LayoutEffects } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/layout-cache-oracle-diff'
+import { workspaceKeys } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { isLayoutSessionField } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { TouchedSessionRecords } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import type { SessionRefsIndex } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import type { LayoutEffects } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
-export type CommandClock = {
+type CommandClock = {
   mintId: () => string
   mintLeafId: () => string
   now: () => number
@@ -25,13 +26,14 @@ export type CommandClock = {
 
 type SlicedChangeResult<T> = {
   value: T
-  session: WorkspaceSessionState | null
+  session?: WorkspaceSessionState | null
+  sessions?: unknown
   views?: unknown
   effects?: LayoutEffects
   workspaces?: ReadonlySet<string>
 }
 
-export type RecordedCommandClock = CommandClock & {
+type RecordedCommandClock = CommandClock & {
   replay: () => CommandClock
 }
 
@@ -61,9 +63,15 @@ export function oracleNow(): number {
   return activeClock ? activeClock.now() : Date.now()
 }
 
-export function shouldStartSlicedOracle(session: WorkspaceSessionState): boolean {
+export function shouldStartSlicedOracle(
+  session: WorkspaceSessionState,
+  extra?: WorkspaceSessionState
+): boolean {
   return (
-    oraclePhase === 'idle' && isMainLayoutCacheOracleEnabled() && shouldCheckSlicedSession(session)
+    oraclePhase === 'idle' &&
+    isMainLayoutCacheOracleEnabled() &&
+    shouldCheckSlicedSession(session) &&
+    (!extra || shouldCheckSlicedSession(extra))
   )
 }
 
@@ -71,7 +79,7 @@ export function shouldCheckSlicedSession(session: WorkspaceSessionState): boolea
   return workspaceKeys(session).length <= MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
 }
 
-export function createRecordedCommandClock(): RecordedCommandClock {
+function createRecordedCommandClock(): RecordedCommandClock {
   const mintedIds: string[] = []
   const mintedLeafIds: string[] = []
   const timestamps: number[] = []
@@ -113,6 +121,7 @@ export function verifySlicedCommandChange<T>(
   const diffs: string[] = [
     ...diffJsonValues('value', actual.value, expected.value),
     ...diffJsonValues('session', actual.session, expected.session),
+    ...diffJsonValues('sessions', actual.sessions, expected.sessions),
     ...diffJsonValues('views', actual.views, expected.views),
     ...diffJsonValues('effects', actual.effects, expected.effects)
   ]
@@ -183,7 +192,8 @@ export function verifySlicedWindowViewMerge(
 export function verifyCachedSessionRefsIndex(
   session: WorkspaceSessionState,
   actual: SessionRefsIndex,
-  fresh: () => SessionRefsIndex | null
+  fresh: () => SessionRefsIndex | null,
+  orderedKeys?: readonly string[]
 ): void {
   if (!isMainLayoutCacheOracleEnabled() || !shouldCheckSlicedSession(session)) {
     return
@@ -199,6 +209,14 @@ export function verifyCachedSessionRefsIndex(
   const keyDiff = diffStringSets('keys', actual.keys(), expected.keys())
   if (keyDiff) {
     diffs.push(keyDiff)
+  }
+  if (orderedKeys && orderedKeys.length > 1) {
+    const wanted = new Set(orderedKeys)
+    const expectedOrder = workspaceKeys(session).filter((key) => wanted.has(key))
+    const orderDiff = diffStringOrder('orderedKeys', orderedKeys, expectedOrder)
+    if (orderDiff) {
+      diffs.push(orderDiff)
+    }
   }
   for (const key of new Set([...actual.keys(), ...expected.keys()])) {
     if (diffs.length >= 8) {

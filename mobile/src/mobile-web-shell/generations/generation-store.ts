@@ -3,9 +3,10 @@ import type {
   MobileWebBundleFetchResult,
   MobileWebBundleReusableAssets
 } from '../../transport/web-bundle/mobile-web-bundle-fetch'
+import { createHostPartialWindows } from '../../transport/web-bundle/mobile-web-bundle-partial-windows'
 import { joinUri } from './generation-cache-uri'
 import { createGenerationHostOrder, withHostLast } from './generation-host-order'
-import { createDeferredCommits } from './generation-deferred-commits'
+import { activateStagedGeneration, createDeferredCommits } from './generation-deferred-commits'
 import { adoptLegacyRoot } from './generation-legacy-root'
 import { MANIFEST_FILE_NAME } from './generation-asset-path'
 import {
@@ -15,6 +16,7 @@ import {
 } from './generation-manifest-read'
 import { dropKeptAssets, keepingAssets } from './generation-kept-assets'
 import { reusableAssetsOf, reusableAssetsOfHosts } from './generation-reuse'
+import { lazyGenerationSeed } from './generation-seed'
 import { stagingAssetsOf } from './generation-staging-assets'
 import type { GenerationFileSystem } from './generation-store-file-system'
 import {
@@ -22,56 +24,18 @@ import {
   listActivatedGenerationHosts
 } from './generation-host-directories'
 import { isHostCacheKey, requireHostKey } from './host-cache-key'
-import type { MobileWebShellUpdateFailure } from '../update-recovery/mobile-web-shell-update-failure'
 import { createUpdateFailureLogTracker } from './mobile-web-shell-update-failure-log'
+import type {
+  ActiveGeneration,
+  GenerationStore,
+  StagedGeneration
+} from './generation-store-contract'
+
+export type { ActiveGeneration, GenerationStore, StagedGeneration }
 
 const STAGING_DIRECTORY_NAME = 'tmp'
 
 export const MAX_CACHED_HOSTS = 6
-
-export type ActiveGeneration = {
-  readonly buildId: string
-  // The native view reads this tree; only the store may write it.
-  readonly directory: string
-  readonly manifest: MobileWebBundleManifestRead
-}
-
-export type StagedGeneration = {
-  readonly hostKey: string
-  readonly buildId: string
-  readonly directory: string
-  readonly manifest: MobileWebBundleManifestRead
-}
-
-export type GenerationStore = {
-  readActiveGeneration(hostKey: string): Promise<ActiveGeneration | null>
-  // Name the build about to be fetched to reuse, and keep, its own assets from an earlier cut-off fetch.
-  openReusableAssets(
-    hostKey: string,
-    fetching?: MobileWebBundleManifestRead
-  ): Promise<MobileWebBundleReusableAssets>
-  stageGeneration(
-    hostKey: string,
-    result: MobileWebBundleFetchResult,
-    signal?: AbortSignal,
-    reusable?: MobileWebBundleReusableAssets
-  ): Promise<StagedGeneration>
-  commitGeneration(staged: StagedGeneration): Promise<ActiveGeneration>
-  // Commit later: the next readActiveGeneration for this host with no readers commits it, because commit deletes the old build.
-  deferCommit(staged: StagedGeneration): void
-  // A mounted page reading this host's active build; release when it stops reading it.
-  holdGeneration: ReturnType<typeof createDeferredCommits>['hold']
-  // A release once this page may fetch the build for a deferred commit, after any page already fetching it; null when it already waits.
-  claimUpdate(hostKey: string, buildId: string): Promise<(() => void) | null>
-  abortStagedGeneration(staged: StagedGeneration): Promise<void>
-  deleteHostCache(hostKey: string): Promise<void>
-  // Best-effort Troubleshoot evidence; must never reject.
-  recordUpdateFailure(failure: MobileWebShellUpdateFailure): Promise<void>
-  // Oldest first; unreadable logs count as empty.
-  readUpdateFailures(): Promise<readonly MobileWebShellUpdateFailure[]>
-  // Key by host id so evidence outlives cached generations; never reject.
-  forgetHostUpdateFailures(hostId: string): Promise<void>
-}
 
 export function createGenerationStore(options: {
   fileSystem: GenerationFileSystem
@@ -79,6 +43,10 @@ export function createGenerationStore(options: {
   beforeHostFilesDeleted?: (hostKey: string) => Promise<void>
   // An older root whose contents move here before any other work, so changing roots costs no download.
   legacyRootUri?: string
+  // Bundle fonts and images the app ships, copied instead of fetched when a manifest lists the same hash.
+  seedUri?: string
+  // Trees that belong to the app rather than a computer; the cap on cached computers neither counts nor evicts them.
+  appKeys?: readonly string[]
 }): GenerationStore {
   const fs = options.fileSystem
   const hostOrder = createGenerationHostOrder(fs)
@@ -92,6 +60,8 @@ export function createGenerationStore(options: {
   const deferred = createDeferredCommits()
   // Only this store writes the tree, but the OS may evict cache files under it, so each read re-checks the memoized manifest is still on disk.
   const activeMemo = new Map<string, ActiveGeneration>()
+  const partialWindows = createHostPartialWindows()
+  const openSeed = lazyGenerationSeed(fs, options.seedUri)
   let swept = false
 
   const hostRoot = (hostKey: string): string => joinUri(fs.rootUri, requireHostKey(hostKey))
@@ -102,13 +72,16 @@ export function createGenerationStore(options: {
 
   async function dropHostTree(hostKey: string): Promise<void> {
     activeMemo.delete(hostKey)
+    partialWindows.drop(hostKey)
     deferred.drop(hostKey, true)
     await options.beforeHostFilesDeleted?.(hostKey)
     await fs.delete(hostRoot(hostKey))
   }
 
   async function enforceHostLimit(order: readonly string[]): Promise<void> {
-    const hosts = await listActivatedGenerationHosts(fs)
+    const hosts = (await listActivatedGenerationHosts(fs)).filter(
+      (key) => options.appKeys?.includes(key) !== true
+    )
     // Unlisted hosts sort first after index loss; keep the just-activated host last so it survives eviction.
     const evicted = new Set(
       [...hosts]
@@ -177,7 +150,7 @@ export function createGenerationStore(options: {
       const current = await readActive(hostKey, false).catch(() => null)
       // A faster same-build download may already have retired the offer's source.
       if (current?.buildId === manifest.buildId) {
-        reusable = reusableAssetsOf(fs, [current])
+        reusable = reusableAssetsOf(fs, [current], await openSeed())
       }
     }
     // Discard prior residue; fresh writes over a partial tree would not form a verified generation.
@@ -207,6 +180,7 @@ export function createGenerationStore(options: {
   async function commit(staged: StagedGeneration): Promise<ActiveGeneration> {
     requireIssuedHandle(staged)
     // The stage holds every asset; a kept copy left behind costs only space.
+    partialWindows.drop(staged.hostKey, staged.buildId)
     await dropKeptAssets(fs, hostRoot(staged.hostKey), staged.buildId).catch(() => undefined)
     // Any other stage waiting for this host is older than the build committed now.
     const waiting = deferred.drop(staged.hostKey, true)
@@ -273,9 +247,14 @@ export function createGenerationStore(options: {
 
   async function openReusable(hostKey: string, fetching?: MobileWebBundleManifestRead) {
     // Reuse discovery must not clean up another shell's active or staged files.
-    const reusable = await keepingAssets(fs, hostRoot(hostKey), fetching, serialize, (kept) =>
-      reusableAssetsOfHosts(fs, hostKey, (key) => readActive(key, false), kept)
+    const seed = await openSeed()
+    const offer = await keepingAssets(fs, hostRoot(hostKey), fetching, serialize, (kept) =>
+      reusableAssetsOfHosts(fs, hostKey, (key) => readActive(key, false), kept, seed)
     )
+    const reusable =
+      fetching === undefined
+        ? offer
+        : { ...offer, partial: partialWindows.of(hostKey, fetching.buildId) }
     reuseSources.set(reusable, reusable)
     return reusable
   }
@@ -326,12 +305,32 @@ export function createGenerationStore(options: {
   }
   const failureLog = createUpdateFailureLogTracker(fs, serialize)
 
+  const activateDeps = {
+    deferred,
+    serialize,
+    requireIssued: requireIssuedHandle,
+    canCommitSafely: async (hostKey: string, buildId: string) => {
+      const generations = generationsRoot(hostKey)
+      const entries = await fs.list(generations)
+      return (
+        entries.length === 0 ||
+        (entries.some((entry) => entry.isDirectory && entry.name === buildId) &&
+          (await fs.fileExists(joinUri(generations, buildId, MANIFEST_FILE_NAME))))
+      )
+    },
+    commit,
+    deleteDirectory: (uri: string) => fs.delete(uri)
+  }
+
   return {
     readActiveGeneration: (hostKey) => serialize(() => sweep().then(() => openActive(hostKey))),
     openReusableAssets: (hostKey, fetching) => serialize(() => openReusable(hostKey, fetching)),
     stageGeneration: (hostKey, result, signal, reusable) =>
       serialize(() => stage(hostKey, result, signal, reusable)),
     commitGeneration: (staged) => serialize(() => commit(staged)),
+    activateStaged: (staged) => activateStagedGeneration(staged, activateDeps),
+    isDeferredForReaders: (hostKey, buildId) =>
+      deferred.hasReaders(hostKey) && deferred.hasWaiting(hostKey, buildId),
     deferCommit: (staged) => {
       const replaced = deferred.defer(requireIssuedHandle(staged))
       if (replaced !== null) {

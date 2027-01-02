@@ -2,15 +2,17 @@
 import {
   BROWSER_CLIENT_AUTOMATION_RESULT_CHUNK_MAX_BYTES,
   BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES
-} from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeRequest,
   type DesktopBrowserBridgeResultParams
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   formatMegabytes,
   sendResultChunks
@@ -65,7 +67,7 @@ export class DesktopBrowserBridgeConnection {
   }
 
   async start(): Promise<void> {
-    let subscription: RemoteRuntimeTransportSubscription
+    let subscription: RemoteRuntimeTransportSubscription & { activate?: () => void }
     try {
       subscription = await this.options.subscribe({
         onResponse: (response) => this.handleResponse(response),
@@ -81,6 +83,7 @@ export class DesktopBrowserBridgeConnection {
       return
     }
     this.subscription = subscription
+    subscription.activate?.()
   }
 
   close(): void {
@@ -211,7 +214,7 @@ export class DesktopBrowserBridgeConnection {
     } catch (error) {
       console.warn(
         '[desktop-browser-bridge] Could not return a result to the host:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     return false
@@ -241,7 +244,7 @@ async function resultParams(
     ok: false,
     error: {
       code: error.code.slice(0, MAX_ERROR_CODE_LENGTH),
-      message: error.message.slice(0, MAX_ERROR_MESSAGE_LENGTH),
+      message: sliceAtCodeUnitLimit(error.message, MAX_ERROR_MESSAGE_LENGTH),
       ...(error.data === undefined ? {} : { data: error.data })
     }
   })
@@ -282,7 +285,7 @@ async function resultParams(
   } catch (error) {
     return failure({
       code: 'desktop_browser_bridge_result_undeliverable',
-      message: `The desktop ran the command but could not send its result back: ${error instanceof Error ? error.message : String(error)}`
+      message: `The desktop ran the command but could not send its result back: ${errorMessage(error)}`
     })
   }
   // Why null: the result key is required on the wire.

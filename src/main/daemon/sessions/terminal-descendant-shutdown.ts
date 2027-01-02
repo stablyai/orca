@@ -8,7 +8,7 @@ import {
 import { findLoginShellRow } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { readTerminalPs } from '../../pty/process-retirement/terminal-process-rows'
 import { executableName } from '../pty-subprocess/spawn-file-child-processes'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   SHUTDOWN_DESCENDANT_TABLE_TIMEOUT_MS,
   SHUTDOWN_DESCENDANT_VERIFY_MS
@@ -66,12 +66,18 @@ async function findLoginShellPid(snapshot: DescendantSnapshot): Promise<number |
 
 export async function terminateShutdownDescendants(
   snapshot: DescendantSnapshot,
-  shellIsRootChild: boolean
+  shellIsRootChild: boolean,
+  isCanceled?: () => boolean
 ): Promise<DescendantTreeVerdict> {
   if (snapshot.descendants.length === 0) {
     return 'exited'
   }
   return terminateDescendantSnapshotWithVerdict(snapshot, {
+    sendSignal: (pid, signal) => {
+      if (!isCanceled?.()) {
+        descendantTermination.sendDescendantSignal(pid, signal)
+      }
+    },
     verifyMs: SHUTDOWN_DESCENDANT_VERIFY_MS,
     timeoutMs: SHUTDOWN_DESCENDANT_TABLE_TIMEOUT_MS,
     keepAlive: true,

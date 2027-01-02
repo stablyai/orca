@@ -1,4 +1,5 @@
 import type { PaletteDocument, PaletteDocumentRank } from './palette-document'
+import { rankSelected } from './palette-assignment-inspection'
 import type { PaletteIndexedField } from './indexed-field'
 import type { PaletteMatchDiagnostics, TokenCandidate, TokenCandidates } from './match-document'
 
@@ -154,21 +155,11 @@ function assignmentPlacement(
   return field && !field.evidenceId ? phrasePlacement(field, normalizedQuery) : 2
 }
 
-function rankSelected(
-  selected: readonly TokenCandidate[],
-  destination: number,
-  placement: number
-): PaletteDocumentRank {
-  return {
-    destination,
-    recovery: Math.max(...selected.map((candidate) => candidate.recovery)),
-    wordMatch: Math.max(...selected.map((candidate) => candidate.wordMatch)),
-    coverage: Math.max(...selected.map((candidate) => candidate.coverage)),
-    containerOnlyTokenCount: selected.filter((candidate) => candidate.containerOnly === 1).length,
-    recoveryTokenCount: selected.filter((candidate) => candidate.recovery > 0).length,
-    strength: Math.max(...selected.map((candidate) => candidate.strength)),
-    placement
-  }
+export type AssignmentInput = {
+  document: PaletteDocument
+  candidates: readonly TokenCandidates[]
+  normalizedQuery: string
+  diagnostics?: PaletteMatchDiagnostics
 }
 
 export type RankedAssignment = {
@@ -234,12 +225,29 @@ export function collectScopeAssignments(args: {
   return assignments
 }
 
-export function collectCompleteVisibleAssignments(args: {
-  document: PaletteDocument
-  candidates: readonly TokenCandidates[]
-  normalizedQuery: string
-  diagnostics?: PaletteMatchDiagnostics
-}): RankedAssignment[] {
+export function collectCompleteVisibleAssignments(args: AssignmentInput): RankedAssignment[] {
+  const assignments: RankedAssignment[] = []
+  const add = (field: PaletteIndexedField, selected: readonly TokenCandidate[]): void => {
+    addRankedAssignment(
+      assignments,
+      args.document,
+      selected,
+      args.normalizedQuery,
+      null,
+      field.destinationEligible && field.text.normalized === args.normalizedQuery ? 1 : 2
+    )
+  }
+  if (args.candidates.length === 1) {
+    for (const candidate of args.candidates[0].visible) {
+      if (args.diagnostics) {
+        args.diagnostics.selectionCandidateVisits += 1
+      }
+      if (candidate.hits.length === 1) {
+        add(candidate.hits[0].field, [candidate])
+      }
+    }
+    return assignments
+  }
   const candidateByField = args.candidates.map((tokenCandidates) => {
     const byField = new Map<string, TokenCandidate>()
     for (const candidate of tokenCandidates.visible) {
@@ -252,30 +260,17 @@ export function collectCompleteVisibleAssignments(args: {
     }
     return byField
   })
-  const assignments: RankedAssignment[] = []
   for (const field of args.document.visibleFields) {
     const selected = candidateByField.map((byField) => byField.get(field.id))
     if (selected.some((candidate) => !candidate)) {
       continue
     }
-    addRankedAssignment(
-      assignments,
-      args.document,
-      selected as TokenCandidate[],
-      args.normalizedQuery,
-      null,
-      field.destinationEligible && field.text.normalized === args.normalizedQuery ? 1 : 2
-    )
+    add(field, selected as TokenCandidate[])
   }
   return assignments
 }
 
-export function collectRecognizedIdentifierAssignments(args: {
-  document: PaletteDocument
-  candidates: readonly TokenCandidates[]
-  normalizedQuery: string
-  diagnostics?: PaletteMatchDiagnostics
-}): RankedAssignment[] {
+export function collectRecognizedIdentifierAssignments(args: AssignmentInput): RankedAssignment[] {
   const assignments: RankedAssignment[] = []
   if (args.normalizedQuery[0] !== '#' && args.normalizedQuery[0] !== '!') {
     return assignments

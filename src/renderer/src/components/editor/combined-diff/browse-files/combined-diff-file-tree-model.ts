@@ -1,15 +1,12 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type {
-  GitStatusEntry,
-  GitStagingArea
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
+import type { GitStatusEntry, GitStagingArea } from '#shared/git/status/git-status-types'
 import {
   buildGitStatusSourceControlTree,
   buildSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/source-control/listing/source-control-tree'
 import {
   getCombinedDiffFileTreeSectionKey,
   isGitStatusEntry,
@@ -18,11 +15,11 @@ import {
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffTreeNode } from './combined-diff-file-tree-row'
-import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
 const UNCOMMITTED_AREA_ORDER: readonly GitStagingArea[] = ['unstaged', 'staged', 'untracked']
-function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): string {
+
+export function uncommittedAreaLabel(area: GitStagingArea, t: Translate): string {
   switch (area) {
     case 'unstaged':
       return t('auto.components.right.sidebar.SourceControl.d4ef4bafc5', 'Changes')
@@ -35,11 +32,10 @@ function uncommittedAreaLabel(area: GitStagingArea, t: Translate = translate): s
 
 export type CombinedDiffTreeGroup = {
   area: GitStagingArea
-  label: string
   roots: CombinedDiffTreeNode[]
 }
 
-export type CombinedDiffTreeVisibility = {
+type CombinedDiffTreeVisibility = {
   rows: CombinedDiffTreeNode[]
   visibleFileCount: number
   visibleFileCounts: ReadonlyMap<string, number>
@@ -48,8 +44,7 @@ export type CombinedDiffTreeVisibility = {
 export type { CombinedDiffTreeNode }
 
 export function buildCombinedDiffUncommittedTreeGroups(
-  entries: readonly CombinedDiffFileTreeEntry[],
-  t?: Translate
+  entries: readonly CombinedDiffFileTreeEntry[]
 ): CombinedDiffTreeGroup[] {
   return UNCOMMITTED_AREA_ORDER.map((area) => {
     const areaEntries = entries.filter(
@@ -62,7 +57,6 @@ export function buildCombinedDiffUncommittedTreeGroups(
     const roots = compactSourceControlTree(buildGitStatusSourceControlTree(area, areaEntries))
     return {
       area,
-      label: uncommittedAreaLabel(area, t),
       roots: roots as CombinedDiffTreeNode[]
     }
   }).filter((group): group is CombinedDiffTreeGroup => group !== null)
@@ -80,7 +74,7 @@ export function buildCombinedDiffBranchTreeRoots(
   return roots as CombinedDiffTreeNode[]
 }
 
-export function flattenCombinedDiffTreeRoots(
+function flattenCombinedDiffTreeRoots(
   roots: readonly CombinedDiffTreeNode[],
   collapsedDirectoryKeys: ReadonlySet<string>
 ): CombinedDiffTreeNode[] {
@@ -91,7 +85,7 @@ export function flattenCombinedDiffTreeRoots(
 }
 
 /** Overlay viewed state in linear time on the sorted tree, avoiding path rebuilds and sorting. */
-export function getViewedCombinedDiffTreeVisibility({
+function getViewedCombinedDiffTreeVisibility({
   roots,
   collapsedDirectoryKeys,
   mode,

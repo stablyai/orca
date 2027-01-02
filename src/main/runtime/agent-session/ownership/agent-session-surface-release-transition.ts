@@ -1,20 +1,21 @@
 // Last-surface close may release this host's provider root on observed exit, even with unverifiable descendants.
 // This proves root exit, not tree death; advance the fence to reject the stopped owner's late effects.
 
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   MAX_AGENT_SESSION_DEATH_DETAIL_CHARS,
   type AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
   withRelayedRunOutcomeLost,
   withRelayedRunRootExited
-} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { assertFence, withLease } from './agent-session-lease-transitions'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 
-export type AgentSessionRecordTransitionStore = Pick<AgentSessionRecordStore, 'updateRecord'>
+type AgentSessionRecordTransitionStore = Pick<AgentSessionRecordStore, 'updateRecord'>
 
 /** Only this host's owned lease is releasable; handoffs and free leases use other transitions. */
 export function isSurfaceReleasableAgentSessionRecord(record: AgentSessionRecord): boolean {
@@ -37,6 +38,7 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
   exitReason?: string
   resumeByMail?: true
   evictedIdle?: true
+  hostDiskFull?: true
 }): AgentSessionRecord {
   const { record } = args
   assertFence(record.lease, args.expectedFence)
@@ -55,12 +57,13 @@ export function releaseAgentSessionOwnerAfterSurfaceClose(args: {
       kind: args.deathEvidenceKind ?? 'exit-observed',
       // A provider's exit reason can carry kilobytes of stderr; a longer detail fails the write.
       detail: args.exitReason
-        ? args.exitReason.slice(0, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS)
+        ? sliceAtCodeUnitLimit(args.exitReason, MAX_AGENT_SESSION_DEATH_DETAIL_CHARS)
         : 'the last surface holding this session released it',
       observedAt: args.exitObservedAt ?? args.now,
       ownerFence: record.lease.runtimeFence,
       ...(args.resumeByMail ? { resumeByMail: true } : {}),
-      ...(args.evictedIdle ? { evictedIdle: true } : {})
+      ...(args.evictedIdle ? { evictedIdle: true } : {}),
+      ...(args.hostDiskFull ? { hostDiskFull: true } : {})
     }
   })
   if (args.outcomeLost === true) {
@@ -83,6 +86,7 @@ export function releaseStoredAgentSessionOwnerAfterSurfaceClose(
     exitReason?: string
     resumeByMail?: true
     evictedIdle?: true
+    hostDiskFull?: true
   }
 ): Promise<AgentSessionRecord> {
   return store.updateRecord(args.sessionId, { kind: 'release-surface', args })

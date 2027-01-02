@@ -7,15 +7,16 @@
  * - Protobuf pbbp2.Frame / pbbp2.Header, DataCache reassembly & ACK: 101512-101969, 102241-102329, 102910-103004 (see ./lark-pbbp2.ts)
  * - Default WSConfig (120s ping, -1 reconnectCount, 120s interval, 30s nonce) & enums: 102193-102239, 102331-102370
  * - Liveness pong watchdog & detachSocket error sink (node-sdk#197): 102498-102544
+ *   (Liveness intentionally differs: the deadline runs from the first unanswered ping; only inbound frames clear it.)
  * - Endpoint discovery POST /callback/ws/endpoint & error classification: 102584-102656
  * - WebSocket handshake, handshakeTimeoutMs & reconnect loop (nonce/interval/count): 102657-102857
  * - Control pingLoop (method=0, type=ping, SeqID=0, LogID=0, service=serviceId): 102858-102877
  *   (Note: SDK 1.77.0 line 102990 computes biz_rt as startTime - endTime; we report elapsed endTime - startTime.)
  */
+import * as tls from 'node:tls'
 import WebSocket, { type RawData } from 'ws'
-import { mainSessionFetch } from '../network/main-session-fetch'
+import { createEnvProxiedWebSocket } from '#shared/network/websocket/env-proxy-websocket-agent'
 import { createRoutedWebSocketAgentSelector } from '../network/websocket-proxy-route'
-import { asLarkNumber, asLarkRecord, asLarkString } from './lark-http-transport'
 import {
   applyLarkWsConfig,
   defaultLarkWsConfig,
@@ -24,26 +25,39 @@ import {
   type LarkFragmentMap,
   type LarkWsEventHandlers
 } from './lark-pbbp2'
+import { pullLarkWsEndpoint } from './lark-ws-endpoint'
 
-export type { LarkWsEventHandlers } from './lark-pbbp2'
-export type LarkWsClientOptions = {
+type LarkWsErrorInfo = {
+  code?: number
+  authRejected: boolean
+}
+
+type LarkWsClientOptions = {
   appId: string
   appSecret: string
   domain: string
+  /** `host[:port]` of a company's own server; it may use the company's certificates. */
+  serverAddress?: string
   handshakeTimeoutMs?: number
   pingTimeoutSec?: number
   onReady?: () => void
   onReconnecting?: () => void
   onReconnected?: () => void
-  onError?: (error: Error) => void
+  onError?: (error: Error, info: LarkWsErrorInfo) => void
 }
 type TimerKey = 'ping' | 'reconnect' | 'liveness'
-const noopErrorSink = (): void => undefined
-const ENDPOINT_HEADERS = {
-  'Content-Type': 'application/json',
-  locale: 'zh',
-  'User-Agent': 'orca-lark-ws/1.0'
+// Its API is reached through Chromium, which trusts the computer's certificates; Node alone does not.
+function computerCertificates(): string[] | undefined {
+  if (process.env.NODE_USE_SYSTEM_CA === '0') {
+    return undefined
+  }
+  try {
+    return [...tls.getCACertificates('default'), ...tls.getCACertificates('system')]
+  } catch {
+    return undefined
+  }
 }
+const noopErrorSink = (): void => undefined
 // Attach an 'error' sink before terminate() so closing a connecting socket never throws uncaught.
 function terminateSafe(ws: WebSocket): void {
   ws.on('error', noopErrorSink)
@@ -57,6 +71,7 @@ export class LarkWsClient {
   private readonly fragments: LarkFragmentMap = new Map()
   private readonly timers: Partial<Record<TimerKey, ReturnType<typeof setTimeout>>> = {}
   private readonly wsAgentFor = createRoutedWebSocketAgentSelector()
+  private readonly ca: string[] | undefined
   private handlers: LarkWsEventHandlers = {}
   private serviceId = 0
   private socket: WebSocket | null = null
@@ -67,7 +82,9 @@ export class LarkWsClient {
   private hasEverConnected = false
   private lastWarnAt = 0
 
-  constructor(private readonly opts: LarkWsClientOptions) {}
+  constructor(private readonly opts: LarkWsClientOptions) {
+    this.ca = opts.serverAddress ? computerCertificates() : undefined
+  }
 
   private warn(msg: string, err?: unknown): void {
     const now = Date.now()
@@ -129,57 +146,19 @@ export class LarkWsClient {
     return !this.closed && gen === this.generation && this.socket === socket
   }
 
-  private async pullEndpoint() {
-    try {
-      const res = await mainSessionFetch(
-        `${this.opts.domain.replace(/\/+$/, '')}/callback/ws/endpoint`,
-        {
-          method: 'POST',
-          headers: ENDPOINT_HEADERS,
-          body: JSON.stringify({ AppID: this.opts.appId, AppSecret: this.opts.appSecret }),
-          signal: AbortSignal.timeout(15_000)
-        }
-      )
-      if (!res.ok) {
-        void res.body?.cancel().catch(() => undefined)
-        return { ok: false as const, retryable: true }
-      }
-      const body = asLarkRecord(await res.json())
-      const code = asLarkNumber(body?.code)
-      if (code === undefined || code === 1000040343) {
-        return { ok: false as const, retryable: true }
-      }
-      // Check code before reading data so fatal error bodies without `data` surface as failed (SDK destructures data first).
-      if (code !== 0) {
-        const msg = code === 1 ? 'system busy' : (asLarkString(body?.msg) ?? '')
-        return {
-          ok: false as const,
-          retryable: false,
-          error: `pullConnectConfig failed: code=${code}, msg=${msg}`
-        }
-      }
-      const data = asLarkRecord(body?.data)
-      const url = asLarkString(data?.URL)
-      if (!url) {
-        return { ok: false as const, retryable: true }
-      }
-      const sid = Number(new URL(url).searchParams.get('service_id') ?? '')
-      return {
-        ok: true as const,
-        url,
-        serviceId: Number.isInteger(sid) ? sid : 0,
-        rawConfig: data?.ClientConfig
-      }
-    } catch {
-      return { ok: false as const, retryable: true }
-    }
-  }
-
   private openSocket(url: string, gen: number): Promise<boolean> {
     return new Promise<boolean>((resolve) => {
       let ws: WebSocket
       try {
-        ws = new WebSocket(url, { agent: this.wsAgentFor(url) })
+        const handshakeTimeout =
+          (this.opts.handshakeTimeoutMs ?? 0) > 0 ? this.opts.handshakeTimeoutMs : 15_000
+        ws = createEnvProxiedWebSocket(url, {
+          agent: this.wsAgentFor(url),
+          ...(this.ca ? { ca: this.ca } : {}),
+          perMessageDeflate: false,
+          maxPayload: 4 * 1024 * 1024,
+          handshakeTimeout
+        })
       } catch {
         resolve(false)
         return
@@ -247,13 +226,16 @@ export class LarkWsClient {
           return
         }
       }
-      const pull = await this.pullEndpoint()
+      const pull = await pullLarkWsEndpoint(this.opts)
       if (this.closed || gen !== this.generation) {
         return
       }
       if (!pull.ok && !pull.retryable) {
         this.hasEverConnected = false
-        this.safeCall(this.opts.onError, new Error(pull.error ?? 'WebSocket connect failed'))
+        this.safeCall(this.opts.onError, new Error(pull.error), {
+          code: pull.code,
+          authRejected: pull.authRejected
+        })
         return
       }
       if (pull.ok) {
@@ -272,9 +254,15 @@ export class LarkWsClient {
       maxRetries ??= this.cfg.reconnectCount
       const retries = isStart ? attempt : attempt + 1
       if (retries > 0 && maxRetries >= 0 && retries >= maxRetries) {
-        const err = new Error(`WebSocket reconnect exhausted after ${retries} attempts`)
-        this.safeCall(this.opts.onError, err)
+        this.safeCall(
+          this.opts.onError,
+          new Error(`WebSocket reconnect exhausted after ${retries} attempts`),
+          { authRejected: false }
+        )
         return
+      }
+      if (isStart && attempt === 0) {
+        this.safeCall(this.opts.onReconnecting)
       }
     }
   }
@@ -286,7 +274,9 @@ export class LarkWsClient {
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(encodeLarkPingFrame(this.serviceId), noopErrorSink)
       const timeoutMs = (this.opts.pingTimeoutSec ?? 0) * 1000
-      if (timeoutMs > 0) {
+      // Keep the first unanswered ping's deadline: re-arming on every ping would postpone
+      // the timeout forever whenever the server's PingInterval is shorter than it.
+      if (timeoutMs > 0 && this.timers.liveness === undefined) {
         this.armTimer('liveness', timeoutMs, () => {
           if (this.isActive(socket, gen)) {
             terminateSafe(socket)

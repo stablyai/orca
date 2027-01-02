@@ -26,9 +26,12 @@ export const MobileNativeChatLowerGeometryContext = createContext<{
 
 export const MobileNativeChatComposerPresenceContext = createContext(true)
 
-/** A prompt card sits under the queue: the queue closes its own box instead of tucking into a composer. */
+/** A prompt card sits under the tray: the live rail and queue space themselves off it instead of the composer's inset. */
 export const MobileNativeChatQueueAbovePromptContext = createContext(false)
 
 export function useMobileNativeChatLowerGeometry() {
   return useContext(MobileNativeChatLowerGeometryContext)
 }
+
+/** Floats over the transcript's end, just above the lower region; null where a screen has no such layer. */
+export const MobileNativeChatSelectionBarHostContext = createContext<unknown>(null)

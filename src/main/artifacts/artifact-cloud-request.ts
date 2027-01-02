@@ -1,8 +1,9 @@
+import { mainSessionFetch } from '../network/main-session-fetch'
 import {
   ARTIFACT_CLOUD_REQUEST_TIMEOUT_MS,
   ARTIFACT_RATE_LIMIT_MAX_RETRY_DELAY_SECONDS,
   type ArtifactWriteRequest
-} from '../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { readArtifactRateLimitResponse } from './artifact-cloud-rate-limit'
 import type { ArtifactRateLimitReplay } from './artifact-cloud-auth-context'
@@ -38,7 +39,7 @@ function sendArtifactRequest(
   path: string,
   options: ArtifactRequestOptions
 ): Promise<Response> {
-  return fetch(`${apiUrl}/v1/artifacts${path}`, {
+  return mainSessionFetch(`${apiUrl}/v1/artifacts${path}`, {
     method: options.method ?? 'GET',
     headers: {
       authorization: `Bearer ${token}`,

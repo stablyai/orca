@@ -1,6 +1,6 @@
 import WebSocket from 'ws'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { BrowserError } from '../../../browser/browser-error'
 import type { CdpCommandSender } from '../../../browser/cdp/debugger/cdp-command-sender'
 import type {
@@ -119,7 +119,7 @@ async function runWithinDeadline<T>(
 function openSocket(url: string, deadline: number | undefined): Promise<WebSocket> {
   const timeoutMs = remainingBudgetMs(deadline, 'Browser DevTools connection')
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url, { handshakeTimeout: timeoutMs })
+    const socket = new WebSocket(url, { handshakeTimeout: timeoutMs, perMessageDeflate: false })
     let settled = false
     const timer = setTimeout(() => {
       if (settled) {

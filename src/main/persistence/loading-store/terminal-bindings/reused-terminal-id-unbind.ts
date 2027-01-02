@@ -1,7 +1,8 @@
 // Local terminal counters reset on restart; unbind older stamped incarnations when a new process reuses an ID.
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type ReusedTerminalBinding = {
+type ReusedTerminalBinding = {
   ptyId: string
   incarnationId: string
   tabId: string
@@ -21,61 +22,85 @@ export function reusedTerminalIdUnbinding(
   session: WorkspaceSessionState,
   binding: ReusedTerminalBinding
 ): UnboundFields | null {
-  const stamps = session.terminalPtyIncarnationsByPaneKey ?? {}
-  let layouts = session.terminalLayoutsByTabId
-  let remainingStamps = stamps
+  const stamps = session.terminalPtyIncarnationsByPaneKey
+  const storedLayouts = session.terminalLayoutsByTabId
+  const staleByTab = stamps && storedLayouts && findStaleLeaves(stamps, storedLayouts, binding)
+  if (!staleByTab) {
+    return null
+  }
+  const layouts = { ...storedLayouts }
+  const remainingStamps = { ...stamps }
   let rows = session.tabsByWorktree
-  let changed = false
   const workspaces = new Set<string>()
-  for (const [tabId, layout] of Object.entries(session.terminalLayoutsByTabId ?? {})) {
-    const stale = Object.entries(layout.ptyIdsByLeafId ?? {}).flatMap(([leafId, ptyId]) => {
-      const stamp = stamps[`${tabId}:${leafId}`]
-      const isBindingPane = tabId === binding.tabId && leafId === binding.leafId
-      return ptyId === binding.ptyId &&
-        !isBindingPane &&
-        stamp !== undefined &&
-        stamp !== binding.incarnationId
-        ? [`${tabId}:${leafId}`]
-        : []
-    })
-    if (stale.length === 0) {
+  for (const [tabId, staleLeafIds] of staleByTab) {
+    const layout = withoutLeafBindings(layouts[tabId]!, staleLeafIds)
+    layouts[tabId] = layout
+    for (const leafId of staleLeafIds) {
+      delete remainingStamps[`${tabId}:${leafId}`]
+    }
+    // Clear tab-row aliases as well as leaf bindings to the replaced process.
+    const ptyId = Object.values(layout.ptyIdsByLeafId)[0] ?? null
+    for (const [worktreeId, tabs] of Object.entries(rows)) {
+      let hasAlias = false
+      for (const tab of tabs) {
+        if (tab.id === tabId) {
+          workspaces.add(worktreeId)
+          hasAlias ||= tab.ptyId === binding.ptyId
+        }
+      }
+      if (hasAlias) {
+        rows = rows === session.tabsByWorktree ? { ...rows } : rows
+        rows[worktreeId] = tabs.map((tab) =>
+          tab.id === tabId && tab.ptyId === binding.ptyId ? { ...tab, ptyId } : tab
+        )
+      }
+    }
+  }
+  return {
+    terminalLayoutsByTabId: layouts,
+    terminalPtyIncarnationsByPaneKey: remainingStamps,
+    tabsByWorktree: rows,
+    workspaces
+  }
+}
+
+/** The panes, by tab, that an older process with the same ID left bound; null without any. */
+function findStaleLeaves(
+  stamps: NonNullable<WorkspaceSessionState['terminalPtyIncarnationsByPaneKey']>,
+  layouts: WorkspaceSessionState['terminalLayoutsByTabId'],
+  binding: ReusedTerminalBinding
+): ReadonlyMap<string, readonly string[]> | null {
+  let staleByTab: Map<string, string[]> | null = null
+  for (const [paneKey, stamp] of Object.entries(stamps)) {
+    const sep = paneKey.lastIndexOf(':')
+    if (stamp === undefined || stamp === binding.incarnationId || sep <= 0) {
       continue
     }
-    changed = true
-    const stillBound = Object.fromEntries(
-      Object.entries(layout.ptyIdsByLeafId ?? {}).filter(
-        ([leafId]) => !stale.includes(`${tabId}:${leafId}`)
-      )
-    )
-    layouts = { ...layouts, [tabId]: { ...layout, ptyIdsByLeafId: stillBound } }
-    remainingStamps = Object.fromEntries(
-      Object.entries(remainingStamps).filter(([paneKey]) => !stale.includes(paneKey))
-    )
-    // Clear tab-row aliases as well as leaf bindings to the replaced process.
-    const named = (tab: { id: string; ptyId?: string | null }) =>
-      tab.id === tabId && tab.ptyId === binding.ptyId
-    rows = Object.fromEntries(
-      Object.entries(rows).map(([worktreeId, tabs]) => {
-        if (tabs.some((tab) => tab.id === tabId)) {
-          workspaces.add(worktreeId)
-        }
-        return [
-          worktreeId,
-          tabs.some(named)
-            ? tabs.map((tab) =>
-                named(tab) ? { ...tab, ptyId: Object.values(stillBound)[0] ?? null } : tab
-              )
-            : tabs
-        ]
-      })
-    )
+    const tabId = paneKey.slice(0, sep)
+    const leafId = paneKey.slice(sep + 1)
+    const isNewPane = tabId === binding.tabId && leafId === binding.leafId
+    const layout = Object.hasOwn(layouts, tabId) ? layouts[tabId] : undefined
+    if (isNewPane || layout?.ptyIdsByLeafId?.[leafId] !== binding.ptyId) {
+      continue
+    }
+    staleByTab ??= new Map()
+    const leafIds = staleByTab.get(tabId)
+    if (leafIds) {
+      leafIds.push(leafId)
+    } else {
+      staleByTab.set(tabId, [leafId])
+    }
   }
-  return changed
-    ? {
-        terminalLayoutsByTabId: layouts,
-        terminalPtyIncarnationsByPaneKey: remainingStamps,
-        tabsByWorktree: rows,
-        workspaces
-      }
-    : null
+  return staleByTab
+}
+
+function withoutLeafBindings(layout: TerminalLayoutSnapshot, leafIds: readonly string[]) {
+  const removed = new Set(leafIds)
+  const ptyIdsByLeafId: Record<string, string> = {}
+  for (const [leafId, ptyId] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
+    if (!removed.has(leafId)) {
+      ptyIdsByLeafId[leafId] = ptyId
+    }
+  }
+  return { ...layout, ptyIdsByLeafId }
 }

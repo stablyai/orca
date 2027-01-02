@@ -1,6 +1,9 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { isAbsolutePathLike } from '@/components/editor/view-mode/editor-panel-file-mode'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
@@ -18,6 +21,7 @@ type UseRichMarkdownReviewDataOptions = {
   markdownAnnotationFilePath?: string
   markdownAnnotationsEnabled: boolean
   markdownReviewContent: string
+  worktreeId: string
   worktreeRoot: string | null
 }
 
@@ -27,6 +31,7 @@ export function useRichMarkdownReviewData({
   markdownAnnotationFilePath,
   markdownAnnotationsEnabled,
   markdownReviewContent,
+  worktreeId,
   worktreeRoot
 }: UseRichMarkdownReviewDataOptions): {
   canAnnotateRichMarkdown: boolean
@@ -37,26 +42,35 @@ export function useRichMarkdownReviewData({
 } {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const sourceRelativePath = useMemo(
-    () =>
-      markdownAnnotationFilePath
-        ? normalizeRelativePath(markdownAnnotationFilePath)
-        : getRelativePathInsideRoot(filePath, worktreeRoot),
-    [filePath, markdownAnnotationFilePath, worktreeRoot]
-  )
+  const sourceRelativePath = useMemo(() => {
+    if (!markdownAnnotationFilePath) {
+      return getRelativePathInsideRoot(filePath, worktreeRoot)
+    }
+    // Code mode saves notes on a file outside the workspace under its absolute path, unchanged.
+    if (isAbsolutePathLike(markdownAnnotationFilePath)) {
+      return markdownAnnotationFilePath
+    }
+    // Git paths use '/'; only a Windows file path's backslashes are separators.
+    return normalizeRelativePath(markdownAnnotationFilePath, filePath)
+  }, [filePath, markdownAnnotationFilePath, worktreeRoot])
   const canAnnotateRichMarkdown = Boolean(markdownAnnotationsEnabled && sourceRelativePath !== null)
   // Why: stored notes stay intact; disabled review tools just stop surfacing them.
-  const markdownComments = useMemo(
-    () =>
-      markdownAnnotationsEnabled
-        ? (allDiffComments ?? []).filter(
-            (comment) => comment.filePath === sourceRelativePath && isMarkdownComment(comment)
-          )
-        : [],
-    [allDiffComments, markdownAnnotationsEnabled, sourceRelativePath]
-  )
+  const markdownComments = useMemo(() => {
+    if (!markdownAnnotationsEnabled || sourceRelativePath === null) {
+      return []
+    }
+    const foldsSpellings = lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    const matchesPath = pathSpellingMatcher(sourceRelativePath, foldsSpellings)
+    // Older versions saved a rich note on an absolute path under its normalized form.
+    const matchesOldPath = isAbsolutePathLike(sourceRelativePath)
+      ? pathSpellingMatcher(normalizeRelativePath(sourceRelativePath, filePath), foldsSpellings)
+      : null
+    return (allDiffComments ?? [])
+      .filter((comment) => matchesPath(comment.filePath) || matchesOldPath?.(comment.filePath))
+      .filter(isMarkdownComment)
+  }, [allDiffComments, filePath, markdownAnnotationsEnabled, sourceRelativePath, worktreeId])
   const markdownReviewNotes = useMemo(
-    () => sortMarkdownReviewNotes(markdownComments as MarkdownReviewNote[]),
+    () => sortMarkdownReviewNotes(markdownComments),
     [markdownComments]
   )
   const unsentMarkdownReviewScope = useMemo<NotesSendMenuScope<MarkdownReviewNote>[]>(() => {

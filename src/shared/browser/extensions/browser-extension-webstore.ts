@@ -1,14 +1,8 @@
+import { CHROME_WEB_STORE_ORIGIN } from './browser-extension-channels'
 import { isChromeExtensionId } from './browser-extension-url'
 import type { BrowserExtensionFailure } from './browser-extension-types'
 
-/** Exact origin only: a prefix match would hand install rights to look-alike hosts. */
-export const CHROME_WEB_STORE_ORIGIN = 'https://chromewebstore.google.com'
 export const CHROME_WEB_STORE_HOME_URL = `${CHROME_WEB_STORE_ORIGIN}/`
-
-/** Store page → main. Payload: { method, args }; reply: ChromeWebStoreReply. */
-export const BROWSER_EXTENSION_WEB_STORE_CHANNEL = 'browserExtension:webStore'
-/** Main → store page top frame. Payload: { event, args } for management.onInstalled/onUninstalled. */
-export const BROWSER_EXTENSION_WEB_STORE_EVENT_CHANNEL = 'browserExtension:webStoreEvent'
 
 /** `value` reaches the page callback; `error` becomes chrome.runtime.lastError around it. */
 export type ChromeWebStoreReply = { value?: unknown; error?: string }
@@ -43,9 +37,13 @@ export function parseChromeWebStoreExtensionInput(input: string): string | null 
   if (detailIndex === -1) {
     return null
   }
-  // `/detail/<slug>/<id>` or `/detail/<id>`; legacy adds a `/webstore` prefix.
-  const candidates = segments.slice(detailIndex + 1, detailIndex + 3)
-  return candidates.find((segment) => isChromeExtensionId(segment)) ?? null
+  // `/detail/<slug>/<id>` or `/detail/<id>` (legacy adds `/webstore`); a slug can look like an ID.
+  return (
+    segments
+      .slice(detailIndex + 1, detailIndex + 3)
+      .map((segment) => segment.toLowerCase())
+      .findLast(isChromeExtensionId) ?? null
+  )
 }
 
 /** Main → trusted renderer: show / close Orca's install confirmation. */
@@ -67,6 +65,13 @@ export type BrowserExtensionInstallPromptRequest = {
   hostPermissions: string[]
   /** Browser profile the extension is turned on in, for install prompts. */
   profileLabel: string | null
+  /** Imports ask inside the originating dialog and disclose each staged manifest separately. */
+  importReview?: {
+    runId: string
+    items: { id: string; name: string; permissions: string[]; hostPermissions: string[] }[]
+  }
+  /** Batch installs: each extension's name and icon. */
+  extensions?: { name: string; iconDataUrl: string | null }[]
 }
 
 export type BrowserExtensionInstallPromptResponse = { requestId: string; accepted: boolean }

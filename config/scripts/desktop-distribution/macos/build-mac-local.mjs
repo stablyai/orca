@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 export function createLocalBuildVersion(baseVersion, timestamp, commit) {
   if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(baseVersion)) {
@@ -28,17 +28,51 @@ export function getLocalBuildIdentity() {
   }
 }
 
+export function buildMacLocalElectronBuilderArgs({
+  env = process.env,
+  hostArch = process.arch,
+  extraArgs = []
+} = {}) {
+  const args = [
+    'exec',
+    'electron-builder',
+    '--config',
+    'config/electron-builder.config.cjs',
+    '--mac'
+  ]
+  const hasExplicitArch = extraArgs.some(
+    (arg) => arg === '--x64' || arg === '--arm64' || arg === '--universal'
+  )
+  const configuredBunAot = env.ORCA_BUNDLED_BUN_AOT_RUNTIME?.trim()
+  // Restrict to host arch unless the configured path explicitly provides both macOS slices.
+  // Explicit target names (`dmg zip`) prevent electron-builder from expanding `mac.target` back to both arches.
+  if (!hasExplicitArch && configuredBunAot && !configuredBunAot.includes('${arch}')) {
+    const resolved = resolve(configuredBunAot)
+    const hasBothMacSlices =
+      existsSync(resolved) &&
+      lstatSync(resolved).isDirectory() &&
+      existsSync(join(resolved, 'orca-runtime-darwin-x64')) &&
+      existsSync(join(resolved, 'orca-runtime-darwin-arm64'))
+    if (!hasBothMacSlices && (hostArch === 'x64' || hostArch === 'arm64')) {
+      args.push('dmg', 'zip', `--${hostArch}`)
+    }
+  }
+  args.push(...extraArgs)
+  return args
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
   const identity = getLocalBuildIdentity()
-  console.log(`[build:mac] local update version ${identity.version}`)
+  const version = process.env.ORCA_LOCAL_BUILD_VERSION?.trim() || identity.version
+  console.log(`[build:mac] local update version ${version}`)
   execFileSync(
     process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
-    ['exec', 'electron-builder', '--config', 'config/electron-builder.config.cjs', '--mac'],
+    buildMacLocalElectronBuilderArgs({ extraArgs: process.argv.slice(2) }),
     {
       env: {
         ...process.env,
-        ORCA_BUILD_COMMIT: identity.commit,
-        ORCA_LOCAL_BUILD_VERSION: identity.version
+        ORCA_BUILD_COMMIT: process.env.ORCA_BUILD_COMMIT?.trim() || identity.commit,
+        ORCA_LOCAL_BUILD_VERSION: version
       },
       stdio: 'inherit'
     }

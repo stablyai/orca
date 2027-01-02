@@ -4,8 +4,13 @@ import type {
   LinearTeam,
   LinearWorkspace,
   LinearWorkspaceSelection
-} from '../../../../../shared/linear/workspace-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+} from '#shared/linear/workspace-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import {
+  includesComposedSearchText,
+  toSearchWords
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -58,13 +63,14 @@ export function filterLinearScopeTeams(
   if (!trimmed) {
     return teams
   }
-  const normalizedQuery = trimmed.toLowerCase()
+  const searchWords = toSearchWords(trimmed)
   return teams.filter((team) => {
     const workspaceName =
       team.workspaceName ??
       (team.workspaceId ? workspaceById.get(team.workspaceId)?.organizationName : '')
-    return [team.name, team.key, workspaceName ?? ''].some((value) =>
-      value.toLowerCase().includes(normalizedQuery)
+    const fields = [team.name, team.key, workspaceName ?? ''].map((value) => foldSearchText(value))
+    return searchWords.every((word) =>
+      fields.some((field) => includesComposedSearchText(field, word))
     )
   })
 }
@@ -253,6 +259,7 @@ export function LinearScopeSelector({
           type="button"
           variant="outline"
           role="combobox"
+          aria-label={t('auto.components.linear.scope.selector.e1ae6bebb0', 'Teams')}
           aria-expanded={open}
           className={cn(
             'h-8 w-[220px] max-w-[calc(100vw-5rem)] justify-between rounded-md border-border/50 bg-muted/50 px-2 text-xs font-medium shadow-sm transition hover:bg-muted/50 focus:ring-2 focus:ring-ring/20 focus:outline-none',

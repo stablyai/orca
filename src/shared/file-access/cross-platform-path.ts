@@ -49,13 +49,28 @@ export function isCaseInsensitiveRuntimeRoot(rootPath: string): boolean {
 
 export function normalizeRelativePath(path: string, rootPath?: string | null): string {
   if (rootPath && !isWindowsAbsolutePathLike(rootPath)) {
-    return path.replace(/^\/+/, '').replace(/\/+/g, '/')
+    return collapseRuntimePathSlashes(path.startsWith('/') ? path.replace(/^\/+/, '') : path)
   }
   return path.replace(/^[\\/]+/, '').replace(/[\\/]+/g, '/')
 }
 
 export function splitPathSegments(path: string, rootPath?: string | null): string[] {
   return normalizeRelativePath(path, rootPath).split('/').filter(Boolean)
+}
+
+function isDotfileSegment(segment: string): boolean {
+  return segment.length > 1 && segment !== '..' && segment.startsWith('.')
+}
+
+export function isDotfileRelativePath(relativePath: string, rootPath?: string | null): boolean {
+  if (
+    !relativePath.startsWith('.') &&
+    !relativePath.includes('/.') &&
+    !relativePath.includes('\\.')
+  ) {
+    return false
+  }
+  return splitPathSegments(relativePath, rootPath).some(isDotfileSegment)
 }
 
 export function normalizeRuntimePathSeparators(value: string): string {
@@ -69,7 +84,7 @@ export function normalizeRuntimePathSeparators(value: string): string {
 }
 
 /** Probe // before the dominant FS-event scan; includes is ~30x cheaper than unconditional replacement. */
-function collapseRuntimePathSlashes(value: string): string {
+export function collapseRuntimePathSlashes(value: string): string {
   return value.includes('//') ? value.replace(/\/+/g, '/') : value
 }
 
@@ -162,8 +177,8 @@ export function isPosixAbsolutePath(value: string): boolean {
   return value.startsWith('/') && !value.startsWith('//')
 }
 
-export function getRuntimePathBasename(value: string): string {
-  const backslashSeparates = !isPosixAbsolutePath(value)
+export function getRuntimePathBasename(value: string, pathFlavor?: 'posix' | 'windows'): string {
+  const backslashSeparates = pathFlavor ? pathFlavor === 'windows' : !isPosixAbsolutePath(value)
   let end = value.length
   while (end > 0) {
     const code = value.charCodeAt(end - 1)
@@ -254,7 +269,7 @@ export function sliceCandidatePastRootSegments(root: string, candidate: string):
   return ''
 }
 
-function trimRuntimePathTrailingSlash(value: string): string {
+export function trimRuntimePathTrailingSlash(value: string): string {
   // Nothing to trim, and neither preserved-root case can match, unless the value ends in `/`.
   if (!value.endsWith('/')) {
     return value
@@ -334,9 +349,10 @@ export function rebasePathInsideRoot(
   if (!relative) {
     return newRoot
   }
-  const useBackslash = isWindowsAbsolutePathLike(newRoot) && newRoot.includes('\\')
+  const windowsRoot = isWindowsAbsolutePathLike(newRoot)
+  const useBackslash = windowsRoot && newRoot.includes('\\')
   const separator = useBackslash ? '\\' : '/'
-  const base = newRoot.replace(/[\\/]+$/g, '')
+  const base = windowsRoot ? newRoot.replace(/[\\/]+$/g, '') : newRoot.replace(/\/+$/g, '')
   const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
   return `${base}${separator}${suffix}`
 }

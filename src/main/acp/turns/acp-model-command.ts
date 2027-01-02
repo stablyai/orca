@@ -5,7 +5,7 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { acpPromptErrorDetail } from './acp-prompt-failure'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -29,7 +29,7 @@ export class AcpModelCommandRefusedError extends Error {
 
 type AcpModelCommandSession = Pick<
   AcpStructuredSession,
-  'spec' | 'connection' | 'options' | 'turns'
+  'spec' | 'connection' | 'lane' | 'options' | 'turns'
 >
 
 async function applyAcpModelCommand(
@@ -51,6 +51,7 @@ async function applyAcpModelCommand(
   await boundAcpOptionWrite(options, { ...bound, key: 'model', value }, async () => {
     options.commandReply = ''
     try {
+      session.lane.translator.context.hidden.makeWay()
       const result = await session.connection.prompt([{ type: 'text', text: command.text(value) }])
       const reply = command.reply(options.commandReply)
       // Only a normally ended command that reports its model counts; anything else leaves it unapplied.
@@ -128,6 +129,7 @@ function acpModelFallback(session: AcpModelCommandSession, bound: AcpOptionWrite
           await applyAcpModelCommand(session, value, bound, throwIfWithdrawn)
         }
       : undefined,
+    throwIfWithdrawn,
     /** Checks in the admission step itself, which may wait before committing. */
     admitting: (commit: () => void) => (): void => {
       if (release) {

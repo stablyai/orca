@@ -19,6 +19,8 @@ export const WorkspaceBotOwnerSchema: z.ZodType<WorkspaceBotOwner> = lazyZodSche
   z.object({
     installationId: z.string().min(1),
     botId: z.string().min(1),
-    how: z.enum(['created', 'handed-over'])
+    how: z.enum(['created', 'handed-over']),
+    placement: z.literal('top-level').optional(),
+    originChatSessionId: z.string().min(1).optional()
   })
 )

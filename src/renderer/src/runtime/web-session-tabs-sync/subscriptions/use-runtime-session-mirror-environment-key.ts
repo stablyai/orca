@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 import { getReachableRuntimeSessionMirrorTargets } from '@/runtime/web-session-tabs-sync/subscriptions/runtime-session-mirror-targets'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
@@ -10,7 +10,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '@/store/types'
 
-export type RuntimeSessionMirrorTargetInputs = Pick<
+type RuntimeSessionMirrorTargetInputs = Pick<
   AppState,
   | 'repos'
   | 'worktreesByRepo'
@@ -39,7 +39,7 @@ export function selectRuntimeSessionMirrorTargetInputs(
   }
 }
 
-export type RuntimeSessionMirrorEnvironmentKeys = {
+type RuntimeSessionMirrorEnvironmentKeys = {
   // All retained-state stamps derive from this identity; transport flaps must not invalidate it (#19647).
   environmentKey: string
   // Reconnect reinstalls dead-transport subscriptions without changing environmentKey or frame stamps.

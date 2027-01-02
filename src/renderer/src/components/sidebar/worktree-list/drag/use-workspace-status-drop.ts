@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type React from 'react'
-import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
+import type { WorkspaceStatus } from '#shared/worktree/types'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds
@@ -20,7 +19,7 @@ type WorkspaceStatusDocumentDropOptions = {
   onPinWorktrees?: PinWorktrees
 }
 
-export function commitWorkspaceStatusDocumentDrop(params: {
+function commitWorkspaceStatusDocumentDrop(params: {
   worktreeIds: readonly string[]
   status: WorkspaceStatus | null
   isPinDrop: boolean

@@ -12,17 +12,20 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphWorkspaceCatalog } from './git-graph-workspace-navigation'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHistoryItemRef } from '../../../../../shared/git/history/git-history-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { GitHistoryItemRef } from '#shared/git/history/git-history-types'
+import type { Worktree } from '#shared/worktree/types'
 import { cn } from '@/lib/class-names'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { issueCopyFailedMessage } from '@/components/clipboard/issue-copy-target-messages'
 
 export function useGitGraphWorkspaces(scope: ReturnType<typeof gitGraphScope>) {
   const worktrees = useAppStore(selectWorktreesByRepo)
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   return useMemo(
     () =>
       new Map(
@@ -74,6 +77,8 @@ export function GitGraphRefs({
       inline.push(ref)
     }
   }
+  const hiddenRefCount = references.length - inline.length
+  const isTag = menuRef?.id.startsWith('refs/tags/')
   const badge = (ref: GitHistoryItemRef) => (
     <ContextMenuTrigger asChild key={ref.id}>
       <span
@@ -119,14 +124,18 @@ export function GitGraphRefs({
     >
       <div className="flex w-full min-w-0 gap-1">
         {inline.map(badge)}
-        {references.length > inline.length && (
+        {hiddenRefCount > 0 && (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
               <button
                 className="shrink-0 text-2xs text-muted-foreground"
+                aria-label={t('gitGraph.moreRefs', '{{count}} more branches and tags', {
+                  count: hiddenRefCount,
+                  defaultValue_one: '{{count}} more branch or tag'
+                })}
                 onClick={(event) => event.stopPropagation()}
               >
-                +{references.length - inline.length}
+                +{hiddenRefCount}
               </button>
             </PopoverTrigger>
             {open && (
@@ -141,8 +150,17 @@ export function GitGraphRefs({
       </div>
       {menuRef && (
         <ContextMenuContent onClick={(event) => event.stopPropagation()}>
-          <ContextMenuItem onSelect={() => void window.api.ui.writeClipboardText(menuRef.name)}>
-            {t('gitGraph.copyBranch', 'Copy branch name')}
+          <ContextMenuItem
+            onSelect={() =>
+              void copyClipboardText({
+                text: menuRef.name,
+                failureMessage: isTag
+                  ? t('browser.grabToast.copyFailed', "Couldn't copy")
+                  : issueCopyFailedMessage('branchName')
+              })
+            }
+          >
+            {isTag ? t('common.copy', 'Copy') : t('gitGraph.copyBranch', 'Copy branch name')}
           </ContextMenuItem>
           {menuRef.id !== currentRefId &&
             !workspaces.has(menuRef.id) &&

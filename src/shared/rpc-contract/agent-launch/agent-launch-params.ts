@@ -64,7 +64,7 @@ export const AgentLaunch = lazyZodSchema(() =>
         delivery: z.enum(['submit', 'draft'])
       })
       .optional(),
-    /** A chat seeds the options it accepts; a terminal launch reads the model, effort and mode. */
+    /** A chat seeds the options it accepts; a terminal launch applies every option it supports. */
     sessionOptions: z.record(z.string(), z.string()).optional(),
     /** A saved launch choice; absent `sessionOptions`, a terminal applies it as flags too. */
     chatOptions: z.record(z.string(), z.string()).refine(isAgentSessionOptions).optional(),

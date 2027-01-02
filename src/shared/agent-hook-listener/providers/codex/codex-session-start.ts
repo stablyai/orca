@@ -18,6 +18,7 @@ import {
   setCodexMainAgentTurnState,
   type CodexRemoteRosterAuthority
 } from './codex-state'
+import { isCutCodexTurn, withCutCodexTurn } from './codex-cut-turn'
 import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 import { settleRetiredRolloutReads } from './codex-rollout-async-reads'
 
@@ -75,7 +76,8 @@ export function applyCodexSessionStart(
       setCodexMainAgentTurnState(state, paneKey, {
         state: 'done',
         sessionId: start.sessionId,
-        model: start.model
+        model: start.model,
+        lastHookModel: start.model ?? null
       })
     const resolution = resolveCodexPaneStatus(state, paneKey, record)
     return {
@@ -88,180 +90,267 @@ export function applyCodexSessionStart(
   setCodexMainAgentTurnState(state, paneKey, {
     state: 'done',
     sessionId: start.sessionId,
-    model: start.model
+    model: start.model,
+    lastHookModel: start.model ?? null
   })
   return { stateName: 'done', updateLead: true, sessionBoundary: true }
+}
+
+type PreviousCodexEvent = AgentHookEventPayload & { stateStartedAt?: number }
+
+/** The accepted row can include a desktop-inferred end that the cached host never saw. */
+function restoreSavedTurn(
+  state: HookListenerState,
+  paneKey: string,
+  previous: PreviousCodexEvent,
+  savedSessionId: string
+): void {
+  const oldLead = state.codexLeadStateByPaneKey.get(paneKey)
+  state.codexLeadStateByPaneKey.delete(paneKey)
+  seedCodexStateFromSnapshot(state, paneKey, previous.payload)
+  const lead = state.codexLeadStateByPaneKey.get(paneKey)!
+  setCodexMainAgentTurnState(state, paneKey, {
+    ...lead,
+    stateStartedAt:
+      previous.payload.mainAgent?.stateStartedAt ??
+      previous.stateStartedAt ??
+      oldLead?.stateStartedAt,
+    sessionId: savedSessionId,
+    turnId: oldLead?.sessionId === savedSessionId ? oldLead.turnId : null
+  })
+}
+
+function isChildOfPreviousRoot(
+  state: HookListenerState,
+  event: AgentHookEventPayload,
+  previous: PreviousCodexEvent | undefined
+): boolean {
+  const start = { sessionId: event.providerSession?.id, agentId: event.toolAgentId }
+  return previous?.payload.agentType === 'codex' && sameAgentStatusTerminalOwner(previous, event)
+    ? isCodexChildSessionStart(
+        start,
+        state.codexSubagentRosterByPaneKey.get(event.paneKey),
+        previous.payload
+      )
+    : isCodexChildSessionStart(start, undefined)
+}
+
+function withReconciledPayload(
+  event: AgentHookEventPayload,
+  unconfirmedRoot: boolean | undefined,
+  payload: ParsedAgentStatusPayload
+): AgentHookEventPayload {
+  return { ...event, restoredUnconfirmed: unconfirmedRoot ? true : undefined, payload }
+}
+
+/** A start that only names a session: it proves no work of its own. */
+function reconcileSessionOnlyStart(
+  state: HookListenerState,
+  event: AgentHookEventPayload,
+  context: PreviousCodexEvent | undefined,
+  unconfirmedRoot: boolean | undefined,
+  remoteRosterAuthority: CodexRemoteRosterAuthority | undefined
+): AgentHookEventPayload | null {
+  const { paneKey, payload } = event
+  if (context?.payload.agentType !== 'codex') {
+    clearCodexSessionState(state, paneKey)
+  } else {
+    seedCodexStateFromSnapshot(state, paneKey, context.payload)
+    const lead = state.codexLeadStateByPaneKey.get(paneKey)!
+    setCodexMainAgentTurnState(state, paneKey, { ...lead, sessionId: context.providerSession?.id })
+  }
+  const normalizedIdle = payload.mainAgent?.state === 'done'
+  const restatesSession =
+    normalizedIdle && event.providerSession?.id === context?.providerSession?.id
+  const start = applyCodexSessionStart(state, paneKey, {
+    sessionId: event.providerSession?.id,
+    agentId: event.toolAgentId,
+    source: restatesSession ? 'compact' : payload.sessionBoundary ? 'startup' : undefined,
+    model: payload.model
+  })
+  if (!start) {
+    return null
+  }
+  const lead = state.codexLeadStateByPaneKey.get(paneKey)
+  if (normalizedIdle || (event.isReplay === true && !payload.mainAgent)) {
+    // Cached children describe their own work; an absent root is only session identity.
+    const snapshot = normalizedIdle
+      ? payload
+      : {
+          ...payload,
+          state: start.stateName,
+          sessionBoundary: start.sessionBoundary,
+          mainAgent: codexMainAgentStatusForPayload(lead)
+        }
+    state.codexSubagentRosterByPaneKey.delete(paneKey)
+    settleRetiredRolloutReads(paneKey)
+    return withReconciledPayload(
+      event,
+      unconfirmedRoot,
+      reconcileRemoteCodexState(
+        state,
+        paneKey,
+        undefined,
+        event.toolAgentId,
+        snapshot,
+        undefined,
+        remoteRosterAuthority
+      )
+    )
+  }
+  return withReconciledPayload(
+    event,
+    unconfirmedRoot,
+    normalizeAgentStatusPayload({
+      ...(start.updateLead ? {} : context?.payload),
+      state: start.stateName,
+      workingMode: start.workingMode,
+      agentType: 'codex',
+      prompt: start.updateLead ? '' : (context?.payload.prompt ?? ''),
+      model: lead?.model,
+      sessionBoundary: start.sessionBoundary,
+      mainAgent: codexMainAgentStatusForPayload(lead),
+      subagents: codexRosterToSnapshots(state.codexSubagentRosterByPaneKey.get(paneKey))
+    })!
+  )
+}
+
+/** A local agent at rest in a new session. Codex reports idle by OSC 7501 at startup; its
+ *  SessionStart waits for the first turn. */
+function isLocalIdleBoundary(event: AgentHookEventPayload): boolean {
+  return (
+    (event.hookEventName === 'SessionStart' || !event.hookEventName) &&
+    !event.connectionId &&
+    event.payload.sessionBoundary === true &&
+    event.payload.state === 'done' &&
+    event.toolAgentId === undefined
+  )
+}
+
+/** A start or idle report for the session the saved row already shows keeps that row's turn.
+ *  Undefined when it is another session, or when the event decides by itself. */
+function keepSavedSessionTurn(
+  state: HookListenerState,
+  event: AgentHookEventPayload,
+  previous: PreviousCodexEvent | undefined
+): AgentHookEventPayload | undefined {
+  const sessionStart = event.hookEventName === 'SessionStart'
+  const localIdleBoundary = isLocalIdleBoundary(event)
+  const sessionId = previous?.providerSession?.id
+  if (
+    (!sessionStart && !localIdleBoundary) ||
+    previous?.payload.agentType !== 'codex' ||
+    sessionId === undefined ||
+    sessionId !== event.providerSession?.id ||
+    !sameAgentStatusTerminalOwner(previous, event)
+  ) {
+    return undefined
+  }
+  const replayed = event.isReplay === true
+  // A local resume must not replace a saved completion with an idle boundary.
+  const hidesSavedCompletion =
+    localIdleBoundary &&
+    previous.payload.state === 'done' &&
+    previous.payload.sessionBoundary !== true &&
+    previous.providerSessionOnly !== true
+  if (sessionStart && ((replayed && event.connectionId) || hidesSavedCompletion)) {
+    restoreSavedTurn(state, event.paneKey, previous, sessionId)
+    // A live start still names the pane's new process; turn continuity keeps the saved verdict.
+    return replayed ? previous : event
+  }
+  if (localIdleBoundary && isCutCodexTurn(previous)) {
+    clearCodexSessionState(state, event.paneKey)
+    return withCutCodexTurn(state, event, previous.payload)
+  }
+  return undefined
+}
+
+/** A relay's SessionStart: replayed from its cache, naming a session only, or sent with a prompt. */
+function reconcileRemoteSessionStart(
+  state: HookListenerState,
+  event: AgentHookEventPayload,
+  previous: PreviousCodexEvent | undefined,
+  remoteRosterAuthority: CodexRemoteRosterAuthority | undefined
+): AgentHookEventPayload | null {
+  const { paneKey, payload } = event
+  const replayed = event.isReplay === true
+  let context = previous
+  if (replayed || !event.hasExplicitPrompt) {
+    // Classify children before releasing the previous root's roster.
+    if (isChildOfPreviousRoot(state, event, previous)) {
+      return null
+    }
+    if (
+      replayed ||
+      previous?.payload.agentType !== 'codex' ||
+      !sameAgentStatusSessionOwner(previous, event)
+    ) {
+      clearCodexSessionState(state, paneKey)
+      context = undefined
+    }
+  }
+  const unconfirmedRoot = replayed || context?.restoredUnconfirmed
+  const namesSessionOnly = replayed ? !payload.mainAgent : !event.hasExplicitPrompt
+  if (namesSessionOnly) {
+    return reconcileSessionOnlyStart(state, event, context, unconfirmedRoot, remoteRosterAuthority)
+  }
+  const replacesRoot = !replayed && event.providerSession?.id !== context?.providerSession?.id
+  if (replacesRoot) {
+    clearCodexSessionState(state, paneKey)
+    setCodexMainAgentTurnState(state, paneKey, {
+      state: 'working',
+      sessionId: event.providerSession?.id,
+      model: payload.model,
+      lastHookModel: payload.model ?? null
+    })
+  }
+  return withReconciledPayload(
+    event,
+    unconfirmedRoot,
+    reconcileRemoteCodexState(
+      state,
+      paneKey,
+      replayed ? undefined : 'UserPromptSubmit',
+      event.toolAgentId,
+      payload,
+      replacesRoot ? undefined : context?.payload,
+      remoteRosterAuthority
+    )
+  )
 }
 
 /** Correct session-only evidence before an older relay's working payload can seed the root. */
 export function reconcileCodexStatusEvent(
   state: HookListenerState,
   event: AgentHookEventPayload,
-  previous: (AgentHookEventPayload & { stateStartedAt?: number }) | undefined,
+  previous: PreviousCodexEvent | undefined,
   remoteRosterAuthority?: CodexRemoteRosterAuthority
 ): AgentHookEventPayload | null {
-  if (
-    (!event.connectionId && event.hookEventName) ||
-    event.payload.agentType !== 'codex' ||
-    (!event.hookEventName && !event.payload.mainAgent)
-  ) {
+  if (event.payload.agentType !== 'codex' || (!event.hookEventName && !event.payload.mainAgent)) {
     return event
   }
-  const replayedStart = event.hookEventName === 'SessionStart' && event.isReplay === true
-  if (
-    replayedStart &&
-    previous?.payload.agentType === 'codex' &&
-    previous.providerSession?.id &&
-    previous.providerSession.id === event.providerSession?.id &&
-    sameAgentStatusTerminalOwner(previous, event)
-  ) {
-    // The accepted row can include a desktop-inferred end that the cached host never saw.
-    const oldLead = state.codexLeadStateByPaneKey.get(event.paneKey)
-    state.codexLeadStateByPaneKey.delete(event.paneKey)
-    seedCodexStateFromSnapshot(state, event.paneKey, previous.payload)
-    const lead = state.codexLeadStateByPaneKey.get(event.paneKey)!
-    setCodexMainAgentTurnState(state, event.paneKey, {
-      ...lead,
-      stateStartedAt:
-        previous.payload.mainAgent?.stateStartedAt ??
-        previous.stateStartedAt ??
-        oldLead?.stateStartedAt,
-      sessionId: previous.providerSession.id,
-      turnId: oldLead?.sessionId === previous.providerSession.id ? oldLead.turnId : null
-    })
-    return previous
+  const kept = keepSavedSessionTurn(state, event, previous)
+  if (kept) {
+    return kept
   }
-  let context = previous
-  if (event.hookEventName === 'SessionStart' && (replayedStart || !event.hasExplicitPrompt)) {
-    const sameOwner =
-      previous?.payload.agentType === 'codex' && sameAgentStatusTerminalOwner(previous, event)
-    const roster = sameOwner ? state.codexSubagentRosterByPaneKey.get(event.paneKey) : undefined
-    const sessionId = event.providerSession?.id
-    // Classify children before releasing the previous root's roster.
-    if (
-      isCodexChildSessionStart(
-        { sessionId, agentId: event.toolAgentId },
-        roster,
-        sameOwner ? previous.payload : undefined
-      )
-    ) {
-      return null
-    }
-    if (
-      replayedStart ||
-      previous?.payload.agentType !== 'codex' ||
-      !sameAgentStatusSessionOwner(previous, event)
-    ) {
-      clearCodexSessionState(state, event.paneKey)
-      context = undefined
-    }
+  // This host's own listener already applied a local hook to the state.
+  if (!event.connectionId && event.hookEventName) {
+    return event
   }
-  const unconfirmedRoot =
-    replayedStart ||
-    (context?.restoredUnconfirmed &&
-      (event.hookEventName === 'SessionStart' || event.toolAgentId !== undefined))
-  if (
-    event.hookEventName === 'SessionStart' &&
-    ((!event.isReplay && !event.hasExplicitPrompt) || (event.isReplay && !event.payload.mainAgent))
-  ) {
-    if (context?.payload.agentType !== 'codex') {
-      clearCodexSessionState(state, event.paneKey)
-    } else {
-      seedCodexStateFromSnapshot(state, event.paneKey, context.payload)
-      const lead = state.codexLeadStateByPaneKey.get(event.paneKey)!
-      setCodexMainAgentTurnState(state, event.paneKey, {
-        ...lead,
-        sessionId: context.providerSession?.id
-      })
-    }
-    const normalizedIdle = event.payload.mainAgent?.state === 'done'
-    const start = applyCodexSessionStart(state, event.paneKey, {
-      sessionId: event.providerSession?.id,
-      agentId: event.toolAgentId,
-      source:
-        normalizedIdle && event.providerSession?.id === context?.providerSession?.id
-          ? 'compact'
-          : event.payload.sessionBoundary
-            ? 'startup'
-            : undefined,
-      model: event.payload.model
-    })
-    if (!start) {
-      return null
-    }
-    if (normalizedIdle || (replayedStart && !event.payload.mainAgent)) {
-      // Cached children describe their own work; an absent root is only session identity.
-      const snapshot = normalizedIdle
-        ? event.payload
-        : {
-            ...event.payload,
-            state: start.stateName,
-            sessionBoundary: start.sessionBoundary,
-            mainAgent: codexMainAgentStatusForPayload(
-              state.codexLeadStateByPaneKey.get(event.paneKey)
-            )
-          }
-      state.codexSubagentRosterByPaneKey.delete(event.paneKey)
-      settleRetiredRolloutReads(event.paneKey)
-      return {
-        ...event,
-        restoredUnconfirmed: unconfirmedRoot ? true : undefined,
-        payload: reconcileRemoteCodexState(
-          state,
-          event.paneKey,
-          undefined,
-          event.toolAgentId,
-          snapshot,
-          undefined,
-          remoteRosterAuthority
-        )
-      }
-    }
-    const lead = state.codexLeadStateByPaneKey.get(event.paneKey)
-    return {
-      ...event,
-      restoredUnconfirmed: unconfirmedRoot ? true : undefined,
-      payload: normalizeAgentStatusPayload({
-        ...(start.updateLead ? {} : context?.payload),
-        state: start.stateName,
-        workingMode: start.workingMode,
-        agentType: 'codex',
-        prompt: start.updateLead ? '' : (context?.payload.prompt ?? ''),
-        model: lead?.model,
-        sessionBoundary: start.sessionBoundary,
-        mainAgent: codexMainAgentStatusForPayload(lead),
-        subagents: codexRosterToSnapshots(state.codexSubagentRosterByPaneKey.get(event.paneKey))
-      })!
-    }
+  if (event.hookEventName === 'SessionStart') {
+    return reconcileRemoteSessionStart(state, event, previous, remoteRosterAuthority)
   }
-  const replacement =
-    event.hookEventName === 'SessionStart' &&
-    event.hasExplicitPrompt &&
-    !event.isReplay &&
-    event.providerSession?.id !== context?.providerSession?.id
-  if (replacement) {
-    clearCodexSessionState(state, event.paneKey)
-    setCodexMainAgentTurnState(state, event.paneKey, {
-      state: 'working',
-      sessionId: event.providerSession?.id,
-      model: event.payload.model
-    })
-  }
-  return {
-    ...event,
-    restoredUnconfirmed: unconfirmedRoot ? true : undefined,
-    payload: reconcileRemoteCodexState(
+  return withReconciledPayload(
+    event,
+    event.toolAgentId !== undefined && previous?.restoredUnconfirmed,
+    reconcileRemoteCodexState(
       state,
       event.paneKey,
-      event.hookEventName === 'SessionStart'
-        ? event.isReplay
-          ? undefined
-          : 'UserPromptSubmit'
-        : event.hookEventName,
+      event.hookEventName,
       event.toolAgentId,
       event.payload,
-      replacement ? undefined : context?.payload,
+      previous?.payload,
       remoteRosterAuthority
     )
-  }
+  )
 }

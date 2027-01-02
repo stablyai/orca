@@ -1,4 +1,4 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '../../../index'
 import type { AppState } from '../../../types'
 import type { AppStateView } from '../../../retained-views/app-state-view'
@@ -50,5 +50,5 @@ export function retainRuntimeStatusesForView(view: AppStateView, statuses: Runti
 
 /** Host statuses as a view sees them: frozen for a retained view, live for the app store. */
 export function readRuntimeStatusesForView(view: AppStateView): RuntimeStatuses {
-  return retainedStatusesByView.get(view) ?? runtimeStatusSubscriptionsFor(view).readStatuses()
+  return retainedStatusesByView.get(view) ?? view.getState().runtimeStatusByEnvironmentId
 }

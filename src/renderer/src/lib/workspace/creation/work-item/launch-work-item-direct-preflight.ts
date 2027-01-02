@@ -1,39 +1,36 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
-import { planAgentCliArgsSuffix } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  planAgentCliArgsSuffix,
+  resolveStartupShell
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { readAgentLaunchPreferencesForWorkspace } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { useAppStore } from '@/store/index'
 import {
   ensureDetectedAgentsForRepo,
   loadProjectLaunchContext
 } from '../../../agent-session/launch/inventory/agent-detection-target-inventory'
-import { CLIENT_PLATFORM } from '../new-workspace'
-import { getLocalRepoProjectExecutionRuntimeContext } from '../../../../runtime/hosts/preflight/local-preflight-context'
-import {
-  refineLocalLaunchPlatform,
-  resolveRepoExecutionHostPlatform
-} from '../../../../runtime/hosts/platform/execution-host-facts'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { resolveRepoExecutionHostLaunch } from '../../../agent-session/launch/new-tab/launch-agent-execution-context'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   awaitStructuredRouteHostAnswer,
   planAgentSessionLaunch
 } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import type { AgentSessionLaunchRequest } from '../../../agent-session/launch/routing/agent-session-launch-plan'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import '../setup/workspace-setup-preparation'
 import type { AppState } from '@/store/types'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { ProjectLaunchContext } from '../../../../../../shared/rpc-contract/preflight/preflight-params'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ProjectLaunchContext } from '#shared/rpc-contract/preflight/preflight-params'
 
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GitHubPrStartPoint } from '../../../../../../shared/worktree/types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubPrStartPoint, GitLabMrStartPoint } from '#shared/worktree/types'
 import type {
   DirectWorkItemLaunchInputs,
   LaunchWorkItemDirectArgs
@@ -60,7 +57,31 @@ export async function resolveDirectPrStartPoint(
   })
 }
 
-export type DirectLaunchOwnerRow = {
+export async function resolveDirectMrStartPoint(
+  repoId: string,
+  mrIid: number,
+  target: RuntimeClientTarget | null,
+  hints: {
+    branchName?: string
+    baseRefName?: string
+    isCrossRepository?: boolean
+  } = {}
+): Promise<GitLabMrStartPoint> {
+  return resolveGitLabMrStartPointForRepo({
+    repoId,
+    target,
+    mr: {
+      number: mrIid,
+      ...(hints.branchName ? { branchName: hints.branchName } : {}),
+      ...(hints.baseRefName ? { baseRefName: hints.baseRefName } : {}),
+      ...(hints.isCrossRepository !== undefined
+        ? { isCrossRepository: hints.isCrossRepository }
+        : {})
+    }
+  })
+}
+
+type DirectLaunchOwnerRow = {
   repo: Repo
   executionHostId: ExecutionHostId
   target: RuntimeClientTarget
@@ -154,7 +175,7 @@ export async function resolveDirectProspectiveAgent(
     ? Promise.resolve(projectContext.agents)
     : agentOverride
       ? null
-      : ensureDetectedAgentsForRepo(store, repo)
+      : ensureDetectedAgentsForRepo(store, repo, { wakeWslDistro: true })
   const detectedAgentIds = ((await detectedAgentsPromise) ?? []).filter(isTuiAgent)
   const current = useAppStore.getState()
   const workspace = {
@@ -210,21 +231,16 @@ export function prepareDirectLaunchContext(
   const { repo, target: repoOwnerTarget } = owner
 
   const repoConnectionId = repo.connectionId?.trim() || null
-  const repoProjectRuntime = repoConnectionId
-    ? undefined
-    : getLocalRepoProjectExecutionRuntimeContext(store, args.repoId, CLIENT_PLATFORM)
-  // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
-  const repoLaunchFact = resolveRepoExecutionHostPlatform(
+  const { projectRuntime: repoProjectRuntime, launch: repoLaunch } = resolveRepoExecutionHostLaunch(
     store,
-    readRuntimeStatuses(),
     repo,
-    () => repoProjectRuntime
+    args.launchPlatform
   )
-  if (repoLaunchFact.kind === 'withheld') {
-    return { unavailable: repoLaunchFact }
+  if ('unavailable' in repoLaunch) {
+    return { unavailable: repoLaunch.unavailable }
   }
-  const repoLaunchHost = refineLocalLaunchPlatform(repoLaunchFact, args.launchPlatform)
-  const shell: AgentStartupShell = repoLaunchHost.platform === 'win32' ? 'powershell' : 'posix'
+  const repoLaunchHost = repoLaunch.host
+  const shell = resolveStartupShell(repoLaunchHost.platform, repoLaunch.shell)
   // Why: agent detection shells out and can be cold/slow. Start it now, but
   // don't let it serialize setup-policy resolution or git worktree creation.
   const projectContextPromise = loadProjectLaunchContext(repoOwnerTarget, args.repoId).then(
@@ -252,11 +268,4 @@ export function captureDirectWorkItemLaunchArgs(
       ? { chatSessionOptions: { ...args.chatSessionOptions } }
       : {})
   }
-}
-
-export function loadDirectWorkItemProjectPreflight(target: RuntimeClientTarget, repoId: string) {
-  return loadProjectLaunchContext(target, repoId).then(
-    (context) => ({ context }),
-    () => null
-  )
 }

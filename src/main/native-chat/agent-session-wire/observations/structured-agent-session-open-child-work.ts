@@ -1,12 +1,16 @@
 // Track provider-reported work even when display admission rejects its records.
 
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { isLiveChildWork } from '../../../../shared/agent-status/child-work/agent-status-child-work-liveness'
+import type { AgentChildWorkKind } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import {
+  isAgentChildWorkKind,
+  isLiveChildWork
+} from '#shared/agent-status/child-work/agent-status-child-work-liveness'
 
 const MAX_CLOSED_HISTORY_PER_SESSION = 1_024
 const MAX_PREVIOUS_RUNS_PER_CHILD = 256
 
-export type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
+type ChildWorkLifetimeToken = { readonly childWorkLifetime: true }
 const newToken = (): ChildWorkLifetimeToken => ({ childWorkLifetime: true })
 
 type ChildLifetime = {
@@ -14,12 +18,20 @@ type ChildLifetime = {
   previous: Set<string>
   token: ChildWorkLifetimeToken
   closed: 'idle' | 'terminal' | 'stopped' | null
+  kind: AgentChildWorkKind
 }
 
 type SessionWork = {
   open: Map<string, ChildLifetime>
   closed: Map<string, ChildLifetime>
 }
+
+export type ChildWorkFilter =
+  | 'non-agent'
+  | 'non-agent-or-owed'
+  | 'blocks-limit-switch'
+  | 'commands'
+  | 'non-command'
 
 export class StructuredAgentSessionOpenChildWork {
   private readonly sessions = new Map<string, SessionWork>()
@@ -34,7 +46,8 @@ export class StructuredAgentSessionOpenChildWork {
           edge.child.handle.id,
           edge.child.handle.runId,
           edge.restart === true,
-          isLiveChildWork(edge.child)
+          isLiveChildWork(edge.child),
+          edge.child.kind
         )
       } else if (edge.type === 'ended' || edge.type === 'removed') {
         this.end(sessionId, edge.handle.id, edge.handle.runId)
@@ -55,6 +68,22 @@ export class StructuredAgentSessionOpenChildWork {
     return this.capture(sessionId, handleId) === captured
   }
 
+  coversCommands(
+    sessionId: string,
+    captured: ReadonlyMap<string, ChildWorkLifetimeToken | undefined>
+  ): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || !open.size || open.size !== captured.size) {
+      return false
+    }
+    for (const [id, child] of open) {
+      if (child.kind !== 'command' || captured.get(id) !== child.token) {
+        return false
+      }
+    }
+    return true
+  }
+
   stopped(sessionId: string, handleId: string, token: ChildWorkLifetimeToken): void {
     const session = this.sessions.get(sessionId)
     const child = session?.open.get(handleId)
@@ -70,8 +99,28 @@ export class StructuredAgentSessionOpenChildWork {
     this.sessions.delete(sessionId)
   }
 
-  hasOpen(sessionId: string): boolean {
-    return (this.sessions.get(sessionId)?.open.size ?? 0) > 0
+  hasOpen(sessionId: string, filter?: ChildWorkFilter): boolean {
+    const open = this.sessions.get(sessionId)?.open
+    if (!open || open.size === 0) {
+      return false
+    }
+    if (!filter) {
+      return true
+    }
+    for (const child of open.values()) {
+      const command = child.kind === 'command' || child.kind === 'monitor'
+      if (filter !== 'non-command' && isAgentChildWorkKind(child.kind)) {
+        continue
+      }
+      if (
+        filter === 'non-agent' ||
+        filter === 'non-agent-or-owed' ||
+        (filter === 'commands') === command
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   handles(sessionId: string): Iterable<string> | undefined {
@@ -84,7 +133,8 @@ export class StructuredAgentSessionOpenChildWork {
     handleId: string,
     run: string | undefined,
     restart: boolean,
-    active: boolean
+    active: boolean,
+    kind: AgentChildWorkKind
   ): void {
     const session = this.sessions.get(sessionId) ?? {
       open: new Map<string, ChildLifetime>(),
@@ -93,7 +143,7 @@ export class StructuredAgentSessionOpenChildWork {
     this.sessions.set(sessionId, session)
     let child = session.open.get(handleId) ?? session.closed.get(handleId)
     if (!child) {
-      child = { run, previous: new Set(), token: newToken(), closed: null }
+      child = { run, previous: new Set(), token: newToken(), closed: null, kind }
     } else {
       if (run !== undefined && child.previous.has(run)) {
         return
@@ -117,6 +167,7 @@ export class StructuredAgentSessionOpenChildWork {
         // Runless producers cannot distinguish fresh starts from earlier runs.
         child.token = newToken()
       }
+      child.kind = kind
     }
     child.closed = active ? null : 'idle'
     if (active) {

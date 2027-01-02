@@ -1,13 +1,13 @@
 import { useAppStore } from '@/store/index'
 import { subscribeMountedTerminalTabChanges } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
-import { sweepUnclaimedCodexPaneRestarts } from './codex-detached-pane-restart'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 let executorInstalled = false
 let executorGeneration = 0
 let sweepQueued = false
 
-export function hasAddedPendingCodexPaneRestart(
+function hasAddedPendingCodexPaneRestart(
   current: Record<string, AccountRestartAgent>,
   previous: Record<string, AccountRestartAgent>
 ): boolean {
@@ -63,8 +63,21 @@ function scheduleClaimSweep(): void {
       return
     }
     sweepQueued = false
-    void sweepUnclaimedCodexPaneRestarts(scheduleClaimSweep).catch((err) => {
-      console.warn('[codex-restart] detached restart sweep failed:', err)
+    // An empty queue sweeps nothing, so idle boot never loads the restart executor.
+    if (Object.keys(useAppStore.getState().pendingPaneAccountRestarts).length === 0) {
+      return
+    }
+    void loadChunkWithRetry(() => import('./codex-detached-pane-restart'), {
+      reloadKey: 'codex-detached-pane-restart',
+      canRecover: () => executorInstalled && executorGeneration === generation
     })
+      .then(({ sweepUnclaimedCodexPaneRestarts }) =>
+        executorInstalled && executorGeneration === generation
+          ? sweepUnclaimedCodexPaneRestarts(scheduleClaimSweep)
+          : undefined
+      )
+      .catch((err: unknown) => {
+        console.warn('[codex-restart] detached restart sweep failed:', err)
+      })
   })
 }

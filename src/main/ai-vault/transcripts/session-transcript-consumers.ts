@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileCandidate } from '../session-scanner-types'
 
 // Publish reads so new consumers do not require reader or cache changes.
@@ -17,6 +17,8 @@ export type TranscriptMessage = {
 export type TranscriptMessageSink = {
   /** False when nobody is listening: parsers skip the extraction entirely. */
   readonly active: boolean
+  /** True to receive user messages as stored, with what Orca wrote around the person's words. */
+  readonly keepOrcaContext?: boolean
   push(message: TranscriptMessage): void
   /** A later duplicate JSON array replaces every message emitted from the earlier array. */
   drain?: () => Promise<void>
@@ -74,11 +76,16 @@ export type TranscriptReadConsumer = {
   prefixReached?(offset: number, digest: string): void
 }
 
+export type TranscriptResumableCursor = {
+  byteOffset: number
+  prefixHash: string
+}
+
 export type TranscriptConsumer = {
   /** Decline reads whose previousByteOffset exceeds your cursor, then request a whole read separately. */
   beginRead(start: TranscriptReadStart): TranscriptReadConsumer | null
-  /** Cursor this consumer could resume at if a replacement read proves the bytes before it unchanged. */
-  resumableOffset?(candidate: SessionFileCandidate): number | null
+  /** Cursor this consumer could resume at once a read proves the prefix before it hashes to prefixHash. */
+  resumableCursor?(candidate: SessionFileCandidate): TranscriptResumableCursor | null
 }
 
 const consumers = new Set<TranscriptConsumer>()
@@ -98,7 +105,7 @@ export function transcriptResumableOffsets(candidate: SessionFileCandidate): Set
   const offsets = new Set<number>()
   for (const consumer of consumers) {
     try {
-      const offset = consumer.resumableOffset?.(candidate)
+      const offset = consumer.resumableCursor?.(candidate)?.byteOffset
       if (typeof offset === 'number' && offset > 0) {
         offsets.add(offset)
       }
@@ -107,6 +114,21 @@ export function transcriptResumableOffsets(candidate: SessionFileCandidate): Set
     }
   }
   return offsets
+}
+
+/** A reader that verifies a prefix itself can append only for a sole consumer; others need their own proof. */
+export function transcriptResumableCursor(
+  candidate: SessionFileCandidate
+): TranscriptResumableCursor | null {
+  if (consumers.size !== 1) {
+    return null
+  }
+  const [consumer] = consumers
+  try {
+    return consumer.resumableCursor?.(candidate) ?? null
+  } catch {
+    return null
+  }
 }
 
 export function hasTranscriptConsumers(): boolean {

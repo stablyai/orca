@@ -1,12 +1,13 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React from 'react'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/automations/external/external-automation'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Worktree } from '#shared/worktree/types'
 import { AutomationDetail } from './AutomationDetail'
 import {
   AutomationDetailActions,
@@ -32,9 +33,12 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type AutomationsDetailPaneProps = {
   /** Breadcrumb for the current sub-page, built by the page so every path agrees. */
+  back: AutomationPageBack
   nav: React.ReactNode
   selected: Automation | null
   selectedExternal: ExternalAutomationListEntry | null
+  /** The paused bot stopping the selected automation. */
+  pausedBot?: string
   selectedRuns: AutomationRun[]
   /** Set when the selected automation's history read failed; its runs are unknown. */
   selectedRunsNotice: AutomationActionNotice | null
@@ -50,7 +54,7 @@ type AutomationsDetailPaneProps = {
   hostLabelById: ReadonlyMap<string, string>
   selectedRunNowAvailability: AutomationTargetAvailability | null
   isRunNowPending: boolean
-  worktreeMap: ReadonlyMap<string, Worktree>
+  worktreeMap: ReadonlyMap<string, Pick<Worktree, 'displayName'>>
   requestExternalAction: (
     manager: ExternalAutomationManager,
     job: ExternalAutomationJob,
@@ -69,8 +73,10 @@ type AutomationsDetailPaneProps = {
 }
 
 export function AutomationsDetailPane({
+  back,
   nav,
   selected,
+  pausedBot,
   selectedExternal,
   selectedRuns,
   selectedRunsNotice,
@@ -104,7 +110,7 @@ export function AutomationsDetailPane({
     return (
       <AutomationsPageFrame nav={nav}>
         <div className="flex flex-col gap-4 pt-5">
-          <AutomationsPageTitle title={selectedExternal.job.name}>
+          <AutomationsPageTitle back={back} title={selectedExternal.job.name}>
             {selectedExternal.job.name}
           </AutomationsPageTitle>
           <ExternalAutomationManagers
@@ -132,7 +138,7 @@ export function AutomationsDetailPane({
     return (
       <AutomationsPageFrame nav={nav} bodyScroll="content">
         <div className="flex shrink-0 flex-col gap-1 pb-4 pt-5">
-          <AutomationsPageTitle>
+          <AutomationsPageTitle back={back}>
             {t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')}
           </AutomationsPageTitle>
           {/* A failed read knows no counts; "0 runs" would answer a question nobody asked the host. */}
@@ -177,7 +183,9 @@ export function AutomationsDetailPane({
       }
     >
       <AutomationDetail
+        back={back}
         automation={selected}
+        pausedBot={pausedBot}
         runs={selectedRuns}
         runsNotice={selectedRunsNotice}
         onRecoverHistory={recoverSelectedRuns}

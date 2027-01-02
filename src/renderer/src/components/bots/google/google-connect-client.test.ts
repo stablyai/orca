@@ -1,62 +1,73 @@
-// @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from 'vitest'
-import {
-  connectGoogle,
-  finishGoogleSignInWithAddress,
-  openGoogleSignInAgain
-} from './google-connect-client'
+import { expect, it, vi } from 'vitest'
+import type { GoogleSignInStatus } from '#shared/google/google-connect-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { cancelGoogleSignIn, connectGoogle } from './google-connect-client'
 
-vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
-vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
-  runtimeEnvironmentSupportsCapability: async () => true
-}))
-vi.mock('@/lib/bot-host-page', () => ({ openOnServer: vi.fn(() => true) }))
+const started = Promise.withResolvers<void>()
+const startReply = Promise.withResolvers<GoogleSignInStatus>()
+let active: { flowId: string; email: string } | null = null
 
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { openOnServer } from '@/lib/bot-host-page'
-
-afterEach(() => vi.unstubAllGlobals())
-
-it('opens and reopens paired Google sign-in in the regular browser and finishes by paste', async () => {
-  const target = { kind: 'environment', environmentId: 'server' } as const
-  const authorizeUrl = 'https://accounts.google.com/o/oauth2/v2/auth?state=fixture'
-  const redirectUri = 'http://127.0.0.1:41234/google/callback'
-  const address = `${redirectUri}?code=fixture&state=fixture`
-  const account = { email: 'owner@example.test' }
-  const prompt = { authorizeUrl, redirectUri, expiresAt: 1, browserOpened: false }
-  const openUrl = vi.fn()
-  const finished = Promise.withResolvers<unknown>()
-  vi.stubGlobal('api', { shell: { openUrl } })
-  vi.mocked(callRuntimeRpc).mockImplementation(async (_target, method) => {
-    switch (method) {
-      case 'google.signIn.start':
-        return { flowId: 'flow', revision: 1, phase: 'waiting', prompt }
-      case 'google.finishSignIn':
-        finished.resolve({ flowId: 'flow', revision: 2, phase: 'signedIn', account })
-        return finished.promise
-      case 'google.signIn.wait':
-        return finished.promise
-      case 'google.status':
-        return {}
-      default:
-        throw new Error(`Unexpected method ${method}`)
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  async callRuntimeRpc(
+    target: RuntimeClientTarget,
+    method: string,
+    params: { account?: string; flowId?: string }
+  ) {
+    if (target.kind !== 'local') {
+      throw new Error('Wrong host')
     }
-  })
+    if (method === 'google.status') {
+      return { client: null, accounts: [], bots: [] }
+    }
+    if (method === 'google.signIn.start' && params.account) {
+      if (active) {
+        throw new Error('Host busy')
+      }
+      if (params.account === 'first@example.com') {
+        active = { flowId: 'flow-1', email: params.account }
+        started.resolve()
+        return startReply.promise
+      }
+      active = { flowId: 'flow-2', email: params.account }
+      return { flowId: active.flowId, revision: 1, phase: 'starting' }
+    }
+    if (!active || params.flowId !== active.flowId) {
+      throw new Error('Unknown sign-in')
+    }
+    const { flowId, email } = active
+    if (method === 'google.signIn.cancel') {
+      active = null
+      return { flowId, revision: 2, phase: 'cancelled' }
+    }
+    if (method === 'google.signIn.wait' && flowId === 'flow-2') {
+      active = null
+      return {
+        flowId,
+        revision: 2,
+        phase: 'signedIn',
+        account: { email, status: 'connected', services: [], connectedAt: 123 }
+      }
+    }
+    throw new Error(`Unexpected RPC: ${method}`)
+  }
+}))
 
-  const prompted = Promise.withResolvers<{ way: string }>()
-  const signIn = connectGoogle(target, { services: ['gmail'] }, (_prompt, way) =>
-    prompted.resolve({ way })
+it('releases the host when cancelled during start so another account can sign in', async () => {
+  const target: RuntimeClientTarget = { kind: 'local' }
+  const first = connectGoogle(
+    target,
+    { account: 'first@example.com', services: ['gmail'] },
+    () => {}
   )
-  const { way } = await prompted.promise
-  openGoogleSignInAgain(authorizeUrl)
-  await finishGoogleSignInWithAddress(address)
+  await started.promise
+  await cancelGoogleSignIn()
+  startReply.resolve({ flowId: 'flow-1', revision: 1, phase: 'starting' })
+  await expect(first).rejects.toBeInstanceOf(Error)
 
-  expect(await signIn).toEqual(account)
-  expect(way).toBe('paste')
-  expect(openOnServer).not.toHaveBeenCalled()
-  expect(openUrl.mock.calls).toEqual([[authorizeUrl], [authorizeUrl]])
-  expect(callRuntimeRpc).toHaveBeenCalledWith(target, 'google.finishSignIn', {
-    flowId: 'flow',
-    address
-  })
+  const next = connectGoogle(
+    target,
+    { account: 'next@example.com', services: ['calendar'] },
+    () => {}
+  )
+  await expect(next).resolves.toMatchObject({ email: 'next@example.com', status: 'connected' })
 })

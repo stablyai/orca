@@ -18,7 +18,7 @@ import { usePluginDeclarativeState } from './use-plugin-declarative-state'
 import { useReportDeclarativePanelDraw } from '../health/use-plugin-panel-draw-report'
 import { usePluginDeclarativeImages } from './use-plugin-declarative-images'
 import { usePluginPanelActDriver } from '../health/plugin-panel-act-driver'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   PluginDeclarativeIssueNotice,
   PluginDeclarativeReloadedNotice
@@ -26,6 +26,7 @@ import {
 
 type PluginDeclarativePanelProps = {
   tabKey: string
+  page?: boolean
   panelId: string
   title: string
   guest: PluginFrameGuest
@@ -51,6 +52,7 @@ function subscribeDocumentVisibility(onChange: () => void): () => void {
  */
 export function PluginDeclarativePanel({
   tabKey,
+  page = false,
   panelId,
   title,
   guest,
@@ -64,7 +66,7 @@ export function PluginDeclarativePanel({
   const sendToGuest = useCallback((event: string, payload: unknown) => {
     pluginFrameWindowOf(frameRef.current)?.postMessage(pluginEvent(event, payload), '*')
   }, [])
-  const sidebarOpen = useAppStore((store) => store.rightSidebarOpen)
+  const sidebarOpen = useAppStoreKey('rightSidebarOpen')
   const windowVisible = useSyncExternalStore(
     subscribeDocumentVisibility,
     () => document.visibilityState !== 'hidden'
@@ -72,7 +74,7 @@ export function PluginDeclarativePanel({
   const state = usePluginDeclarativeState({
     panelId,
     sessionToken,
-    visible: sidebarOpen && windowVisible,
+    visible: (page || sidebarOpen) && windowVisible,
     sendToGuest,
     hotReload
   })

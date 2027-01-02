@@ -1,10 +1,10 @@
 import React from 'react'
 import { AlertTriangle, Loader2 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupScanProgress } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupScanProgress } from '#shared/workspace-cleanup/workspace-cleanup'
 
-export function WorkspaceCleanupInitialScanBanner({
+function WorkspaceCleanupInitialScanBanner({
   progress
 }: {
   progress: WorkspaceCleanupScanProgress | null
@@ -41,7 +41,7 @@ export function WorkspaceCleanupInitialScanBanner({
   )
 }
 
-export function WorkspaceCleanupNotice({
+function WorkspaceCleanupNotice({
   tone = 'muted',
   message
 }: {
@@ -63,63 +63,41 @@ export function WorkspaceCleanupNotice({
   )
 }
 
-export function WorkspaceCleanupEmptyState({
-  title,
-  description,
-  actionLabel,
-  onAction
-}: {
-  title: string
-  description?: string
-  actionLabel?: string
-  onAction?: () => void
-}): React.JSX.Element {
-  return (
-    <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-muted/20 px-6 text-center text-sm text-muted-foreground">
-      <span className="font-medium text-foreground">{title}</span>
-      {description ? <span className="text-xs">{description}</span> : null}
-      {actionLabel && onAction ? (
-        <Button variant="outline" size="sm" className="mt-1" onClick={onAction}>
-          {actionLabel}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
 export function WorkspaceCleanupDialogBanners({
   initialLoading,
   progress,
   error,
-  spaceError,
   scanNoticeMessage
 }: {
   initialLoading: boolean
   progress: WorkspaceCleanupScanProgress | null
   error: string | null
-  spaceError: string | null
   scanNoticeMessage: string | null
 }): React.JSX.Element {
   return (
     <>
-      {initialLoading ? <WorkspaceCleanupInitialScanBanner progress={progress} /> : null}
-      {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
-      {!error && spaceError ? (
-        <WorkspaceCleanupNotice tone="destructive" message={spaceError} />
-      ) : null}
-      {!error && scanNoticeMessage ? <WorkspaceCleanupNotice message={scanNoticeMessage} /> : null}
+      <Collapse open={initialLoading} className="shrink-0">
+        <WorkspaceCleanupInitialScanBanner progress={progress} />
+      </Collapse>
+      <Collapse open={Boolean(error)} className="shrink-0">
+        {error ? <WorkspaceCleanupNotice tone="destructive" message={error} /> : null}
+      </Collapse>
+      <Collapse open={!error && Boolean(scanNoticeMessage)} className="shrink-0">
+        {!error && scanNoticeMessage ? (
+          <WorkspaceCleanupNotice message={scanNoticeMessage} />
+        ) : null}
+      </Collapse>
     </>
   )
 }
 
 export function WorkspaceCleanupSkeletonRows(): React.JSX.Element {
   return (
-    <div className="space-y-2">
+    <div className="px-2">
       {[0, 1, 2].map((index) => (
-        <div
-          key={index}
-          className="h-24 animate-pulse rounded-lg border border-border bg-muted/35"
-        />
+        <div key={index} className="flex h-10 items-center px-2">
+          <div className="h-5 w-full animate-pulse rounded-md bg-muted/50" />
+        </div>
       ))}
     </div>
   )

@@ -1,4 +1,6 @@
-import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
+import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
 const KEPT_UNDER_NEWER_ORCA_START_DETAIL =
@@ -35,7 +37,9 @@ export class KeptProviderRelayUnreachableError extends Error {
 
   constructor(
     readonly chatKey: string,
-    reason: KeptProviderRelayUnreachableReason = 'unreachable'
+    reason: KeptProviderRelayUnreachableReason = 'unreachable',
+    /** Explicit refusal owner; undefined falls back to the session's placement, {} suppresses fallback. */
+    readonly owner?: ProviderRelayPlacementLogFields
   ) {
     super('agent_kept_running_unreachable')
     this.name = 'KeptProviderRelayUnreachableError'
@@ -58,18 +62,32 @@ export class KeptProviderRelayUnreachableError extends Error {
   }
 }
 
-/** Anywhere in a start failure's causes: a refusal beside a possibly running agent proves no exit. */
-export function keptProviderRelayUnreachableWithin(error: unknown, depth = 0): boolean {
+/** Anywhere in a start failure's causes: the unreachable-kept-agent refusal, if any. */
+export function keptProviderRelayUnreachableErrorWithin(
+  error: unknown,
+  depth = 0
+): KeptProviderRelayUnreachableError | null {
   if (depth >= 6 || !(error instanceof Error)) {
-    return false
+    return null
   }
   if (error instanceof KeptProviderRelayUnreachableError) {
-    return true
+    return error
   }
   if (error instanceof AggregateError) {
-    return error.errors.some((inner) => keptProviderRelayUnreachableWithin(inner, depth + 1))
+    for (const inner of error.errors) {
+      const found = keptProviderRelayUnreachableErrorWithin(inner, depth + 1)
+      if (found) {
+        return found
+      }
+    }
+    return null
   }
-  return keptProviderRelayUnreachableWithin(error.cause, depth + 1)
+  return keptProviderRelayUnreachableErrorWithin(error.cause, depth + 1)
+}
+
+/** Anywhere in a start failure's causes: a refusal beside a possibly running agent proves no exit. */
+export function keptProviderRelayUnreachableWithin(error: unknown): boolean {
+  return keptProviderRelayUnreachableErrorWithin(error) !== null
 }
 
 /** The kept agent was proven gone during a launch reattach; the rebind ends instead of starting anew. */
@@ -78,6 +96,21 @@ export class KeptProviderRelayEndedError extends Error {
     super('agent_kept_running_ended')
     this.name = 'KeptProviderRelayEndedError'
   }
+}
+
+/** Kept relays whose last attach got no answer in time: a busy stream, not a refusal. */
+const attachTimedOut = new Set<string>()
+
+export function noteKeptProviderRelayAttach(relayId: string, error?: unknown): void {
+  if (error instanceof DaemonRequestTimeoutError) {
+    attachTimedOut.add(relayId)
+  } else {
+    attachTimedOut.delete(relayId)
+  }
+}
+
+export function keptProviderRelayAttachTimedOut(relayId: string | undefined): boolean {
+  return relayId !== undefined && attachTimedOut.has(relayId)
 }
 
 /** Chats being reattached at launch: a proven-gone agent ends the rebind instead of starting anew. */

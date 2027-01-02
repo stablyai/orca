@@ -1,12 +1,13 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 import type {
   FolderWorkspacePathStatus,
   FolderWorkspacePathStatusReason
-} from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import { isHandledWireDiscriminant } from '../../../../../shared/rpc-contract/handled-wire-discriminant'
+} from '#shared/folder-workspaces/folder-workspace-path-status'
+import { isHandledWireDiscriminant } from '#shared/rpc-contract/handled-wire-discriminant'
 
 // Guard unknown RPC reasons at runtime; union-keyed records make newly known reasons fail typecheck here and in both switches.
 const HANDLED_PATH_STATUS_REASONS: Record<FolderWorkspacePathStatusReason, true> = {
@@ -98,7 +99,7 @@ export function isFolderWorkspacePathError(message: string): boolean {
 }
 
 /** Maps a main-process folder path error code to user-facing copy, or null for anything else. */
-export function getFolderWorkspacePathErrorCopy(message: string): {
+function getFolderWorkspacePathErrorCopy(message: string): {
   title: string
   description: string
 } | null {
@@ -157,7 +158,7 @@ export function getFolderWorkspacePathErrorCopy(message: string): {
   }
 }
 
-export function humanizeFolderWorkspacePathError(message: string): string {
+function humanizeFolderWorkspacePathError(message: string): string {
   const copy = getFolderWorkspacePathErrorCopy(message)
   return copy
     ? message.replace(FOLDER_WORKSPACE_PATH_ERROR_PATTERN, (_match, prefix: string) =>
@@ -175,7 +176,7 @@ export function formatFolderWorkspaceCreateError(error: unknown): {
   title: string
   description: string
 } {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = readIpcErrorDetail(error) ?? String(error)
   return (
     getFolderWorkspacePathErrorCopy(message) ?? {
       title: translate(

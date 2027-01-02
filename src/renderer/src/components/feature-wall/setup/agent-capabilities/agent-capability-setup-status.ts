@@ -16,14 +16,12 @@ import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isAgentCapabilitiesDone } from '../feature-wall-setup-progress'
-import { useComputerUsePermissionStatus } from './use-computer-use-permission-status'
+import {
+  useComputerUsePermissionStatus,
+  type ComputerUsePermissionSetupStatus
+} from './use-computer-use-permission-status'
 
-export type AgentCapabilityInstallStatusTone =
-  | 'ready'
-  | 'pending'
-  | 'checking'
-  | 'error'
-  | 'unavailable'
+type AgentCapabilityInstallStatusTone = 'ready' | 'pending' | 'checking' | 'error' | 'unavailable'
 
 export type AgentCapabilityInstallStatus = {
   label: string
@@ -31,7 +29,7 @@ export type AgentCapabilityInstallStatus = {
   installed?: boolean
 }
 
-export type AgentCapabilityReadiness = {
+type AgentCapabilityReadiness = {
   browserUseBlocked?: boolean
   browserUseSkillInstalled: boolean
   browserUseSkillLoading: boolean
@@ -45,7 +43,7 @@ export type AgentCapabilityReadiness = {
   orchestrationSkillLoading: boolean
 }
 
-export type AgentCapabilitySetupStatus = {
+type AgentCapabilitySetupStatus = {
   readiness: AgentCapabilityReadiness
   installStatus: Record<OnboardingFeatureSetupId, AgentCapabilityInstallStatus>
 }
@@ -216,11 +214,7 @@ function getComputerUseInstallStatus(
     loading: boolean
     error: string | null
   },
-  permissions: {
-    ready: boolean
-    checking: boolean
-    unavailableReason: string | null
-  },
+  permissions: ComputerUsePermissionSetupStatus,
   t: Translate = translate
 ): AgentCapabilityInstallStatus {
   const skillStatus = getSkillInstallStatus(skill, t)
@@ -234,6 +228,16 @@ function getComputerUseInstallStatus(
         'checking app access'
       ),
       tone: 'checking',
+      installed: true
+    }
+  }
+  if (permissions.failed) {
+    return {
+      label: t(
+        'auto.components.settings.ComputerUsePane.2168fa5ab0',
+        'Could not load Computer Use permissions'
+      ),
+      tone: 'error',
       installed: true
     }
   }

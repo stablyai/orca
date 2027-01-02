@@ -1,20 +1,16 @@
-import { readFileSync } from 'node:fs'
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   discoverFirefoxProfilesWithFs,
   type DiscoveredFirefoxProfile
 } from './firefox-profile-discovery'
-import { firefoxInstallLocations } from './firefox-profiles-ini'
 import { resolveLinuxBrowserRoot } from './linux-browser-root'
+import { isMacPrivacyDenial } from './browser-cookie-macos-privacy-denial'
 import type { BrowserSessionProfileSource } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 
-export type BrowserProfile = {
-  name: string
-  directory: string
-  /** Optional signed-in account (e.g. Chrome email) for distinguishing profiles like "Person 1". */
-  account?: string
-}
+export type BrowserProfile = BrowserImportProfile
 
 export type DetectedBrowser = {
   family: BrowserSessionProfileSource['browserFamily']
@@ -28,6 +24,8 @@ export type DetectedBrowser = {
   profileFolders?: ReadonlyMap<string, string>
   // Chromium only: the install root chosen at detection, reused by every category of one import.
   rootPath?: string
+  /** macOS lets Orca see that this browser is installed, but not read its files or its profile list. */
+  privacyDenied?: true
 }
 
 export type ChromiumBrowserDef = {
@@ -183,9 +181,10 @@ export function isSafeBrowserProfileDirectory(directory: string): boolean {
   )
 }
 
-export type DiscoveredChromiumProfiles = {
+type DiscoveredChromiumProfiles = {
   profiles: BrowserProfile[]
   preferredDirectories: string[]
+  privacyDenied?: true
 }
 
 function readPreferredProfileDirectories(profileSection: Record<string, unknown>): string[] {
@@ -207,57 +206,57 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
   return preferred
 }
 
-// Local State maps profile directories to display names and recency hints.
-export function discoverChromiumProfiles(browserRoot: string): DiscoveredChromiumProfiles {
-  try {
-    const localStatePath = join(browserRoot, 'Local State')
-    const raw = readFileSync(localStatePath, 'utf-8')
-    const localState: unknown = JSON.parse(raw)
-    const profileSection =
-      isRecord(localState) && isRecord(localState.profile) ? localState.profile : null
-    if (!profileSection || !isRecord(profileSection.info_cache)) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
-    }
-    const profiles: BrowserProfile[] = []
-    for (const [dir, info] of Object.entries(profileSection.info_cache)) {
-      // External profile metadata becomes a filesystem path segment.
-      if (!isSafeBrowserProfileDirectory(dir)) {
-        continue
-      }
-      const meta = isRecord(info) ? info : null
-      const profileName =
-        typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
-      const account =
-        typeof meta?.user_name === 'string' && meta.user_name.trim()
-          ? meta.user_name.trim()
-          : undefined
-      profiles.push(
-        account
-          ? { name: profileName, directory: dir, account }
-          : { name: profileName, directory: dir }
-      )
-    }
-    if (profiles.length === 0) {
-      return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
-    }
-    return {
-      profiles,
-      preferredDirectories: readPreferredProfileDirectories(profileSection)
-    }
-  } catch {
+export function parseChromiumProfileMetadata(localState: unknown): DiscoveredChromiumProfiles {
+  const profileSection =
+    isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
+  if (!profileSection || !isPlainRecord(profileSection.info_cache)) {
     return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  }
+  const profiles: BrowserProfile[] = []
+  for (const [dir, info] of Object.entries(profileSection.info_cache)) {
+    // External profile metadata becomes a filesystem path segment.
+    if (!isSafeBrowserProfileDirectory(dir)) {
+      continue
+    }
+    const meta = isPlainRecord(info) ? info : null
+    const profileName = typeof meta?.name === 'string' && meta.name.trim() ? meta.name.trim() : dir
+    const account =
+      typeof meta?.user_name === 'string' && meta.user_name.trim()
+        ? meta.user_name.trim()
+        : undefined
+    profiles.push(
+      account
+        ? { name: profileName, directory: dir, account }
+        : { name: profileName, directory: dir }
+    )
+  }
+  if (profiles.length === 0) {
+    return { profiles: [{ name: 'Default', directory: 'Default' }], preferredDirectories: [] }
+  }
+  return {
+    profiles,
+    preferredDirectories: readPreferredProfileDirectories(profileSection)
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+// Local State maps profile directories to display names and recency hints.
+export async function discoverChromiumProfiles(
+  browserRoot: string
+): Promise<DiscoveredChromiumProfiles> {
+  try {
+    const localStatePath = join(browserRoot, 'Local State')
+    const raw = await readFile(localStatePath, 'utf-8')
+    return parseChromiumProfileMetadata(JSON.parse(raw))
+  } catch (error) {
+    return {
+      profiles: [{ name: 'Default', directory: 'Default' }],
+      preferredDirectories: [],
+      ...(isMacPrivacyDenial(error) ? { privacyDenied: true as const } : {})
+    }
+  }
 }
 
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
-
-export function firefoxProfilesRoot(): string | null {
-  return firefoxInstallLocations()[0]?.profilesRoot ?? null
-}
 
 export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]> {
   return discoverFirefoxProfilesWithFs({
@@ -279,51 +278,4 @@ export async function discoverFirefoxProfiles(): Promise<FirefoxProfileFolder[]>
     },
     isSafeDirName: isSafeBrowserProfileDirectory
   })
-}
-
-const COOKIE_PROBE_BATCH_SIZE = 8
-
-async function hasCookieFile(cookiesPath: string): Promise<boolean> {
-  try {
-    return (await stat(cookiesPath)).isFile()
-  } catch {
-    return false
-  }
-}
-
-export async function detectFirefox(): Promise<DetectedBrowser | null> {
-  const folders = await discoverFirefoxProfiles()
-  if (folders.length === 0) {
-    return null
-  }
-  const makeDetected = (profile: FirefoxProfileFolder, cookiesPath: string): DetectedBrowser => ({
-    family: 'firefox',
-    label: 'Firefox',
-    cookiesPath,
-    profiles: folders.map(({ name, directory }) => ({ name, directory })),
-    selectedProfile: profile.directory,
-    profileFolders: new Map(folders.map(({ directory, folder }) => [directory, folder]))
-  })
-
-  // Probe the highest-priority profile alone first so the common single-hit case runs one stat.
-  const firstCookiesPath = join(folders[0].folder, 'cookies.sqlite')
-  if (await hasCookieFile(firstCookiesPath)) {
-    return makeDetected(folders[0], firstCookiesPath)
-  }
-
-  // Probe remaining profiles in order-preserving concurrent batches so missing external cookie stores don't accumulate serial latency.
-  for (let offset = 1; offset < folders.length; offset += COOKIE_PROBE_BATCH_SIZE) {
-    const batch = folders.slice(offset, offset + COOKIE_PROBE_BATCH_SIZE)
-    const checks = await Promise.all(
-      batch.map(async (profile) => {
-        const cookiesPath = join(profile.folder, 'cookies.sqlite')
-        return (await hasCookieFile(cookiesPath)) ? { profile, cookiesPath } : null
-      })
-    )
-    const hit = checks.find((entry) => entry !== null)
-    if (hit) {
-      return makeDetected(hit.profile, hit.cookiesPath)
-    }
-  }
-  return null
 }

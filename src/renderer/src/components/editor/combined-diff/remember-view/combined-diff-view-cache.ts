@@ -1,5 +1,18 @@
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
+import type { EditorPathMutationTarget, SavedFileText } from '@/lib/editor/autosave/editor-autosave'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import {
+  hasUnsavedEdit,
+  withTextSavedElsewhere
+} from '../load-sections/combined-diff-section-load-state'
+import {
+  inheritClosedDiffView,
+  type CombinedDiffViewSuccession,
+  type CombinedDiffViewSuccessionTag
+} from './combined-diff-view-succession'
+
+export type { CombinedDiffViewSuccession }
 
 export type CachedCombinedDiffViewState = {
   entrySignature: string
@@ -7,25 +20,18 @@ export type CachedCombinedDiffViewState = {
   sections: DiffSection[]
   sectionHeights: Record<number, number>
   loadedIndices: number[]
+  /** The list the tab was opened with; its rows are continued only for that same list. */
+  listSnapshot?: readonly GitStatusEntry[]
+  /** Holds only the unsaved sections of a closed duplicate view; a mount builds the other rows from disk. */
+  requiresReload?: true
 }
 
-type CombinedDiffViewMemory = {
+export type CombinedDiffViewMemory = {
   worktreeId: string
   succession?: CombinedDiffViewSuccessionTag
   view?: CachedCombinedDiffViewState
   scrollTop?: number
   scrollAnchor?: NonNullable<VirtualizedScrollAnchor>
-}
-
-/** The diff a tab-scoped key shows and the tab it belongs to. */
-export type CombinedDiffViewSuccessionTag = {
-  contentKey: string
-  scopeId: string
-}
-
-/** Lets a fresh tab inherit the view its closed predecessor left for the same diff. */
-export type CombinedDiffViewSuccession = CombinedDiffViewSuccessionTag & {
-  isScopeOpen: (scopeId: string) => boolean
 }
 
 /** A mounted viewer's write access to its key; revoked only when its workspace is forgotten. */
@@ -34,6 +40,8 @@ export type CombinedDiffViewLease = {
   readonly succession?: CombinedDiffViewSuccessionTag
   worktreeId: string
   revoked: boolean
+  /** The sections on screen; they write over this memory with every change. */
+  setSections?: (update: (sections: DiffSection[]) => DiffSection[]) => void
 }
 
 // Drafts and mounted views are pinned, so the cache may exceed this while they are held.
@@ -43,6 +51,46 @@ const MAX_INACTIVE_COMBINED_DIFF_BODY_CHARACTERS = 6_000_000
 const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
+
+/** Sections holding text no session save carries, closed tabs' included. */
+export function unsavedCombinedDiffSections(): {
+  worktreeId: string
+  tabId: string | undefined
+  section: DiffSection
+}[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, succession, view }) =>
+    (view?.sections ?? [])
+      .filter(hasUnsavedEdit)
+      .map((section) => ({ worktreeId, tabId: succession?.scopeId, section }))
+  )
+}
+
+/** Replaces one file's section in the View all of a tab, on screen or not. False when `replace` found nothing to do. */
+export function replaceCombinedDiffSection(
+  tabId: string,
+  sectionKey: string,
+  replace: (section: DiffSection) => DiffSection | undefined
+): boolean {
+  let replaced = false
+  const replaceIn = (sections: DiffSection[]): DiffSection[] =>
+    sections.map((section) => {
+      const next = section.key === sectionKey ? replace(section) : undefined
+      replaced ||= next !== undefined
+      return next ? { ...next, contentGeneration: (section.contentGeneration ?? 0) + 1 } : section
+    })
+  for (const [viewKey, memory] of memoryByViewKey) {
+    if (memory.view && memory.succession?.scopeId === tabId) {
+      const view = { ...memory.view, sections: replaceIn(memory.view.sections) }
+      memoryByViewKey.set(viewKey, { ...memory, view })
+    }
+  }
+  for (const lease of mountedLeases) {
+    if (lease.succession?.scopeId === tabId) {
+      lease.setSections?.(replaceIn)
+    }
+  }
+  return replaced
+}
 
 function isMountedViewKey(viewKey: string): boolean {
   for (const lease of mountedLeases) {
@@ -78,28 +126,6 @@ function writeViewMemory(viewKey: string, memory: CombinedDiffViewMemory): void 
   evictOldestReloadableViews()
 }
 
-// Fresh tab IDs inherit only closed predecessors; inactive open tabs are unmounted too and must retain their own views.
-function findInheritableViewKeys(
-  viewKey: string,
-  worktreeId: string,
-  succession: CombinedDiffViewSuccession
-): string[] {
-  const keys: string[] = []
-  for (const [candidateKey, memory] of memoryByViewKey) {
-    if (
-      candidateKey !== viewKey &&
-      memory.worktreeId === worktreeId &&
-      memory.succession?.contentKey === succession.contentKey &&
-      !succession.isScopeOpen(memory.succession.scopeId) &&
-      !isMountedViewKey(candidateKey)
-    ) {
-      keys.push(candidateKey)
-    }
-  }
-  // Map order is LRU order, so the last key is the most recently written view.
-  return keys
-}
-
 /** Without `inherit` this reads only `viewKey`; with it, a key that has no view yet previews what it would inherit. */
 export function readCombinedDiffViewMemory(
   viewKey: string,
@@ -109,16 +135,20 @@ export function readCombinedDiffViewMemory(
   if (own || !inherit) {
     return own
   }
-  const inheritedKey = findInheritableViewKeys(viewKey, inherit.worktreeId, inherit.succession).at(
-    -1
+  return inheritClosedDiffView(
+    memoryByViewKey,
+    inherit.worktreeId,
+    inherit.succession,
+    isMountedViewKey,
+    'preview'
   )
-  return inheritedKey === undefined ? undefined : memoryByViewKey.get(inheritedKey)
 }
 
 export function claimCombinedDiffView(
   viewKey: string,
   worktreeId: string,
-  succession?: CombinedDiffViewSuccession
+  succession?: CombinedDiffViewSuccession,
+  mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
@@ -132,14 +162,31 @@ export function claimCombinedDiffView(
   }
   mountedLeases.add(lease)
   if (succession && tag && !memoryByViewKey.has(viewKey)) {
-    const inheritableKeys = findInheritableViewKeys(viewKey, worktreeId, succession)
-    const inherited = memoryByViewKey.get(inheritableKeys.at(-1) ?? '')
-    // Move the newest closed view and release older snapshots whose file bodies are unreachable.
-    for (const key of inheritableKeys) {
-      memoryByViewKey.delete(key)
-    }
-    if (inherited) {
-      writeViewMemory(viewKey, { ...inherited, succession: tag })
+    const source = inheritClosedDiffView(
+      memoryByViewKey,
+      worktreeId,
+      succession,
+      isMountedViewKey,
+      'claim'
+    )
+    if (source) {
+      // A closed tab hears of no file changes, but a committed file must keep its review.
+      const { view } = source
+      const stale = new Set(view?.sections.filter(mayHaveChanged))
+      const inherited = view && {
+        ...view,
+        sections: view.sections.map<DiffSection>((section) =>
+          stale.has(section)
+            ? {
+                ...section,
+                ...(hasUnsavedEdit(section) ? { baselineStale: true } : {}),
+                ...(section.diffResult ? { unreadSinceReopen: true } : {})
+              }
+            : section
+        ),
+        loadedIndices: view.loadedIndices.filter((index) => !stale.has(view.sections[index]))
+      }
+      writeViewMemory(viewKey, { ...source, view: inherited, succession: tag })
     }
   }
   return lease
@@ -169,8 +216,18 @@ export function rememberCombinedDiffView(
   trimInactiveDiffBodies()
 }
 
-function hasUnsavedEdit(section: DiffSection): boolean {
-  return Boolean(section.dirty || section.saveConflict)
+/** A remount reads only this row again; the other rows may be the last copy of a committed review. */
+export function markCombinedDiffSectionUnread(
+  lease: CombinedDiffViewLease | null,
+  index: number
+): void {
+  const memory = lease ? memoryByViewKey.get(lease.viewKey) : undefined
+  const view = memory && memory.worktreeId === lease?.worktreeId ? memory.view : undefined
+  if (view?.loadedIndices.includes(index)) {
+    rememberCombinedDiffView(lease, {
+      view: { ...view, loadedIndices: view.loadedIndices.filter((loaded) => loaded !== index) }
+    })
+  }
 }
 
 // Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
@@ -211,8 +268,9 @@ function cachedBodyCharacters(view: CachedCombinedDiffViewState): number {
 function trimInactiveDiffBodies(): void {
   let retainedCharacters = 0
   for (const [viewKey, memory] of memoryByViewKey) {
-    if (memory.view && !isMountedViewKey(viewKey)) {
-      retainedCharacters += cachedBodyCharacters(memory.view)
+    const view = isMountedViewKey(viewKey) ? undefined : memory.view
+    if (view) {
+      retainedCharacters += cachedBodyCharacters(view)
     }
   }
   for (const [viewKey, memory] of memoryByViewKey) {
@@ -238,14 +296,19 @@ function trimInactiveDiffBodies(): void {
 // Dirty cached edits survive until their guarded save or conflict action handles disk changes.
 function invalidateCleanSections(
   view: CachedCombinedDiffViewState,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
     if (!isReloadableSection(section) || !isStale(section)) {
       return section
     }
-    changed = true
+    const updated = saved ? withTextSavedElsewhere(section, saved) : null
+    changed ||= updated !== section
+    if (updated) {
+      return updated
+    }
     return {
       ...section,
       originalContent: '',
@@ -263,29 +326,35 @@ function invalidateCleanSections(
   return {
     ...view,
     sections,
-    loadedIndices: view.loadedIndices.filter((index) => sections[index] === view.sections[index])
+    loadedIndices: view.loadedIndices.filter((index) => !sections[index]?.loading)
   }
 }
 
 function invalidateCachedViews(
   matches: (memory: CombinedDiffViewMemory) => boolean,
-  isStale: (section: DiffSection) => boolean
+  isStale: (section: DiffSection) => boolean,
+  saved?: SavedFileText
 ): void {
   for (const [viewKey, memory] of memoryByViewKey) {
     if (!memory.view || !matches(memory)) {
       continue
     }
-    const view = invalidateCleanSections(memory.view, isStale)
+    const view = invalidateCleanSections(memory.view, isStale, saved)
     if (view !== memory.view) {
       memoryByViewKey.set(viewKey, { ...memory, view })
     }
   }
 }
 
-export function forgetCombinedDiffViewsShowingPath(relativePath: string): void {
+export function forgetCombinedDiffViewsShowingPath({
+  relativePath,
+  saved,
+  worktreeId
+}: EditorPathMutationTarget): void {
   invalidateCachedViews(
-    () => true,
-    (section) => section.path === relativePath
+    (memory) => !saved || memory.worktreeId === worktreeId,
+    (section) => section.path === relativePath,
+    saved
   )
 }
 

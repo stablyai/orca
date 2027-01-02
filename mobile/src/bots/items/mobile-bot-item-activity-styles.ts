@@ -1,5 +1,5 @@
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const styles = themedStyleSheet((colors) => ({
@@ -16,6 +16,14 @@ export const styles = themedStyleSheet((colors) => ({
     fontWeight: '500',
     color: colors.textSecondary
   },
+  // As tall as the Show earlier button it stands in for, on the rows' text edges.
+  earlierFailed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: LIST_ROW_PADDING,
+    paddingRight: LIST_ROW_PADDING - spacing.xs
+  },
+  earlierFailedText: { flex: 1, minWidth: 0, fontSize: 13, color: colors.textSecondary },
   foldedAsk: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -50,7 +58,11 @@ export const styles = themedStyleSheet((colors) => ({
   line: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
   none: { paddingHorizontal: LIST_ROW_PADDING, paddingTop: spacing.xs },
   actor: { fontWeight: '500', color: colors.textSecondary },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  edits: { gap: spacing.xs },
+  inline: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+  inlineText: { flexShrink: 1, minWidth: 0 },
+  // One text line tall, so it stays by the first line of a long title.
+  chevron: { height: 20, justifyContent: 'center' },
   chevronClosed: { transform: [{ rotate: '-90deg' }] },
   diff: {
     marginTop: 2,
@@ -66,5 +78,10 @@ export const styles = themedStyleSheet((colors) => ({
     textDecorationLine: 'line-through'
   },
   added: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textPrimary },
-  meta: { fontSize: typography.metaSize, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  meta: {
+    ...type.meta,
+    color: colors.textMuted,
+    alignSelf: 'center',
+    flexShrink: 0
+  }
 }))

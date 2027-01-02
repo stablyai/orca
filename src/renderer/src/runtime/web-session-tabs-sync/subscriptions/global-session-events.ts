@@ -1,7 +1,7 @@
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isRuntimeSubscriptionReplayResponse } from '#shared/remote-runtime/rpc/runtime-subscription-replay'
 import { useAppStore } from '../../../store/index'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'
 import { sessionTabsFreshnessKey, acceptReplayedWebSessionTabsSnapshot } from '../state'
@@ -24,12 +24,14 @@ import {
 import { handleGlobalSessionInventoryEvent } from './global-session-inventory-event'
 import type { VisibilityResumeCoordinator } from '../visibility-resume/visibility-resume-coordinator'
 
-export type GlobalSessionEventArgs = {
+type GlobalSessionEventArgs = {
   environmentId: string
   expectedEnvironmentConnectionGeneration: number
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
+  /** A hidden window's wake opened this stream for an agent's attention: when it was hidden. */
+  wakeHiddenSinceMs?: number
   isCurrent: () => boolean
   event: unknown
   response: RuntimeRpcResponse<unknown>
@@ -72,6 +74,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
       expectedEnvironmentPairingRevision,
       expectedTrackingGeneration,
       visibilityGeneration,
+      wakeHiddenSinceMs: args.wakeHiddenSinceMs,
       isCurrent,
       event,
       replayed,
@@ -160,7 +163,11 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type === 'updated' && !replayed
+          event.type !== 'updated' || replayed
+            ? false
+            : args.wakeHiddenSinceMs !== undefined
+              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
+              : true
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {

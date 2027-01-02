@@ -8,8 +8,10 @@ import { useNativeChatWorkspaceFileDrop } from './use-native-chat-workspace-file
 import { useNativeChatFileAttachmentActions } from './use-native-chat-file-attachment-actions'
 import { useNativeChatPaneFileDropClaim } from './NativeChatPaneFileDropSurface'
 import type { NativeChatAttachmentFocusOptions } from '../uploads/native-chat-resolved-path-ownership'
+import type { NativeChatPaneDropClaim } from './native-chat-pane-file-drop'
 
 type Args = UseNativeChatExternalAttachmentsArgs &
+  Pick<NativeChatPaneDropClaim, 'scopeEditor' | 'imageSlot'> &
   Pick<NativeChatComposerProps, 'paneKey' | 'draftScopeKey' | 'targetPtyId' | 'structuredTransport'>
 
 export function useNativeChatFileDrops(args: Args) {
@@ -27,10 +29,12 @@ export function useNativeChatFileDrops(args: Args) {
   useLayoutEffect(() => {
     destinationRef.current = destinationKey
   }, [destinationKey])
-  useNativeChatPaneFileDropClaim({
+  const preparingDrop = useNativeChatPaneFileDropClaim({
     destinationKey,
     focusScopeKey: args.draftScopeKey ?? args.paneKey,
     disabled: args.disabled,
+    scopeEditor: args.scopeEditor,
+    imageSlot: args.imageSlot,
     ...workspace,
     captureExternalDrop: () =>
       external.captureExternalDrop(() => destinationRef.current === destinationKey)
@@ -43,6 +47,7 @@ export function useNativeChatFileDrops(args: Args) {
     [captureReservedAttachments, destinationKey]
   )
   return {
+    preparingDrop,
     ...useNativeChatFileAttachmentActions(external.captureExternalDrop),
     attachExternalPaths: external.attachExternalPaths,
     captureExternalPaths: external.captureExternalDrop,

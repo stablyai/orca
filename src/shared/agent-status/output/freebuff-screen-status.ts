@@ -43,11 +43,43 @@ function cleanBoxLine(line: string): string {
   return line.replace(/^[\u2502\u2503\s]+|[\u2502\u2503\s]+$/g, '').trim()
 }
 
+type FreebuffScreenStatus = Omit<ParsedAgentStatusPayload, 'prompt' | 'agentType'>
+
+/** The question box Freebuff draws above its footer while it waits for an answer. */
+function readQuestionDialog(lines: readonly string[], footer: number): FreebuffScreenStatus | null {
+  const dialog = lines.findLastIndex((line) =>
+    /[\u256D\u2500].*Some questions for you.*[\u2500\u256E]/.test(line)
+  )
+  if (
+    dialog === -1 ||
+    dialog >= footer ||
+    !/\u2191\u2193 navigate/.test(lines.slice(dialog, footer).join('\n'))
+  ) {
+    return null
+  }
+  const body = lines.slice(dialog + 1, footer).map(cleanBoxLine)
+  const question = body
+    .find((line) => /^[\u25BC\u25B6\u25B8\u25BE\u25BA]/.test(line))
+    ?.replace(/^[\u25BC\u25B6\u25B8\u25BE\u25BA]\s*/, '')
+  const options = body.flatMap((line) => {
+    const match = /^[\u25CB\u25CF]\s+(.+)$/.exec(line)
+    return match ? [{ label: match[1], description: '' }] : []
+  })
+  return {
+    state: 'waiting',
+    toolName: 'ask_user',
+    toolInput: question ?? 'Freebuff is waiting for an answer',
+    ...(question
+      ? { interactivePrompt: JSON.stringify({ questions: [{ question, options }] }) }
+      : {})
+  }
+}
+
 /** Reads the live composer area, never status words in the conversation above it. */
 export function readFreebuffScreenStatus(
   lines: readonly string[],
   alternate: boolean
-): Omit<ParsedAgentStatusPayload, 'prompt' | 'agentType'> | null {
+): FreebuffScreenStatus | null {
   const text = lines.join('\n')
   if (!alternate) {
     if (
@@ -65,30 +97,9 @@ export function readFreebuffScreenStatus(
   if (footer === -1) {
     return null
   }
-  const dialog = lines.findLastIndex((line) =>
-    /[\u256D\u2500].*Some questions for you.*[\u2500\u256E]/.test(line)
-  )
-  if (
-    dialog !== -1 &&
-    dialog < footer &&
-    /\u2191\u2193 navigate/.test(lines.slice(dialog, footer).join('\n'))
-  ) {
-    const body = lines.slice(dialog + 1, footer).map(cleanBoxLine)
-    const question = body
-      .find((line) => /^[\u25BC\u25B6\u25B8\u25BE\u25BA]/.test(line))
-      ?.replace(/^[\u25BC\u25B6\u25B8\u25BE\u25BA]\s*/, '')
-    const options = body.flatMap((line) => {
-      const match = /^[\u25CB\u25CF]\s+(.+)$/.exec(line)
-      return match ? [{ label: match[1], description: '' }] : []
-    })
-    return {
-      state: 'waiting',
-      toolName: 'ask_user',
-      toolInput: question ?? 'Freebuff is waiting for an answer',
-      ...(question
-        ? { interactivePrompt: JSON.stringify({ questions: [{ question, options }] }) }
-        : {})
-    }
+  const question = readQuestionDialog(lines, footer)
+  if (question) {
+    return question
   }
   const composerTop = lines.findLastIndex(
     (line, index) => index < footer && /^\s*\u256D\u2500+\u256E\s*$/.test(line)
@@ -106,13 +117,15 @@ export function readFreebuffScreenStatus(
   if (status === '' && text.includes('Your first message starts the session.')) {
     return { state: 'done', sessionBoundary: true }
   }
-  if (/^(?:\d+[hms]\s*)+left\b|^unlimited\b/.test(status) && /End session/.test(status)) {
+  // Freebuff ends the bar with this control only while idle; a narrow pane lifts it to its own row.
+  const idleControl = '\u2715 End session'
+  if (status.endsWith(idleControl) || lines[composerTop - 2]?.trim() === idleControl) {
     return { state: 'done' }
   }
   return null
 }
 
-export type FreebuffScreenObserveOptions = {
+type FreebuffScreenObserveOptions = {
   /** Pre-extracted last OSC title for this chunk (`null` = scanned and none found); skips internal title scan. */
   preScannedOscTitle?: string | null
   /** Pre-computed synchronized-output and partial-escape state from the emulator; skips internal frame scan. */
@@ -122,6 +135,18 @@ export type FreebuffScreenObserveOptions = {
   }
 }
 
+function sameFreebuffPayload(a: ParsedAgentStatusPayload, b: ParsedAgentStatusPayload): boolean {
+  return (
+    a.state === b.state &&
+    a.agentType === b.agentType &&
+    a.prompt === b.prompt &&
+    a.sessionBoundary === b.sessionBoundary &&
+    a.toolName === b.toolName &&
+    a.toolInput === b.toolInput &&
+    a.interactivePrompt === b.interactivePrompt
+  )
+}
+
 /** One observation stream per execution-host terminal; recreated with its screen model. */
 export class FreebuffScreenStatusTracker {
   private titleTail = ''
@@ -129,7 +154,7 @@ export class FreebuffScreenStatusTracker {
   private insideFrame = false
   private identified: boolean
   private prompt = ''
-  private previous: string | null = null
+  private previous: ParsedAgentStatusPayload | null = null
   private worked = false
 
   constructor(identified = false) {
@@ -145,44 +170,9 @@ export class FreebuffScreenStatusTracker {
     readScreen: () => { lines: readonly string[]; alternate: boolean },
     options?: FreebuffScreenObserveOptions
   ): ParsedAgentStatusPayload | null {
-    if (options?.preScannedOscTitle !== undefined) {
-      this.titleTail = ''
-      if (options.preScannedOscTitle?.startsWith('Freebuff: ')) {
-        this.identified = true
-        this.prompt = options.preScannedOscTitle.slice('Freebuff: '.length)
-      }
-    } else if (this.titleTail.length > 0 || data.includes('\x1b]')) {
-      const titleInput = this.titleTail.length === 0 ? data : this.titleTail + data
-      this.titleTail = extractOscTitleScanTail(titleInput)
-      const title = extractLastOscTitle(titleInput)
-      if (title?.startsWith('Freebuff: ')) {
-        this.identified = true
-        this.prompt = title.slice('Freebuff: '.length)
-      }
-    } else if (data.endsWith('\x1b')) {
-      this.titleTail = '\x1b'
-    }
-    if (!this.identified) {
+    this.observeTitle(data, options?.preScannedOscTitle)
+    if (!this.identified || this.isMidFrame(data, options?.screenState)) {
       return null
-    }
-    if (options?.screenState !== undefined) {
-      this.frameTail = ''
-      this.insideFrame = options.screenState.insideFrame
-      if (this.insideFrame || options.screenState.hasPartialEscapeTail) {
-        return null
-      }
-    } else {
-      if (this.frameTail.length > 0 || data.includes('\x1b[?2026')) {
-        const frameInput = this.frameTail.length === 0 ? data : this.frameTail + data
-        // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
-        for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
-          this.insideFrame = match[1] === 'h'
-        }
-      }
-      this.frameTail = advancePartialEscapeTail(this.frameTail, data)
-      if (this.insideFrame || this.frameTail.length > 0) {
-        return null
-      }
     }
     const { lines, alternate } = readScreen()
     const result = readFreebuffScreenStatus(lines, alternate)
@@ -202,11 +192,51 @@ export class FreebuffScreenStatusTracker {
     if (result.state === 'working' || result.state === 'waiting') {
       this.worked = true
     }
-    const signature = JSON.stringify(payload)
-    if (signature === this.previous) {
+    if (this.previous !== null && sameFreebuffPayload(this.previous, payload)) {
       return null
     }
-    this.previous = signature
+    this.previous = { ...payload }
     return payload
+  }
+
+  private observeTitle(data: string, preScannedTitle: string | null | undefined): void {
+    if (preScannedTitle !== undefined) {
+      this.titleTail = ''
+      this.adoptTitle(preScannedTitle)
+    } else if (this.titleTail.length > 0 || data.includes('\x1b]')) {
+      const titleInput = this.titleTail.length === 0 ? data : this.titleTail + data
+      this.titleTail = extractOscTitleScanTail(titleInput)
+      this.adoptTitle(extractLastOscTitle(titleInput))
+    } else if (data.endsWith('\x1b')) {
+      this.titleTail = '\x1b'
+    }
+  }
+
+  private adoptTitle(title: string | null): void {
+    if (title?.startsWith('Freebuff: ')) {
+      this.identified = true
+      this.prompt = title.slice('Freebuff: '.length)
+    }
+  }
+
+  /** Whether the screen is half drawn: inside a synchronized frame, or cut within an escape. */
+  private isMidFrame(
+    data: string,
+    screenState: FreebuffScreenObserveOptions['screenState']
+  ): boolean {
+    if (screenState !== undefined) {
+      this.frameTail = ''
+      this.insideFrame = screenState.insideFrame
+      return this.insideFrame || screenState.hasPartialEscapeTail
+    }
+    if (this.frameTail.length > 0 || data.includes('\x1b[?2026')) {
+      const frameInput = this.frameTail.length === 0 ? data : this.frameTail + data
+      // oxlint-disable-next-line no-control-regex -- Terminal protocol delimiters contain ESC and BEL.
+      for (const match of frameInput.matchAll(/\x1b\[\?2026([hl])/g)) {
+        this.insideFrame = match[1] === 'h'
+      }
+    }
+    this.frameTail = advancePartialEscapeTail(this.frameTail, data)
+    return this.insideFrame || this.frameTail.length > 0
   }
 }

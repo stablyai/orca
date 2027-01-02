@@ -1,9 +1,17 @@
-import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
-import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
+import { Image as ImageIcon, Maximize, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
+import {
+  type ComponentProps,
+  type JSX,
+  Suspense,
+  type SyntheticEvent,
+  useMemo,
+  useState
+} from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
-import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import {
   ContextMenu,
@@ -11,11 +19,13 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { copyImageAsPng, PanZoomImageDialog } from './PanZoomImageDialog'
 import { PanZoomImageSurface } from './PanZoomImageSurface'
 import { usePanZoomViewport } from '../viewer-viewport/use-pan-zoom-viewport'
 import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-commands'
 import { useSvgObjectUrl } from './use-svg-object-url'
+import { decodedBase64Length } from './local-image-blob-decode'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildImageDataUri } from '../../../../../shared/file-preview/image-data-uri'
 import { formatBytesOneDecimal } from '../../../../../shared/text/format-bytes'
@@ -40,10 +50,14 @@ type ImageViewerProps = {
   filePath: string
   mimeType?: string
   layout?: 'fill' | 'intrinsic'
+  allowOuterScroll?: boolean
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
   // Omission disables PDF scroll memory because diff/conflict surfaces can share a path.
   scrollCacheKey?: string | null
+  /** Optional per-pane cache key for preserving image pan/zoom transforms across remounts. */
+  panZoomCacheKey?: string | null
+  viewStateOwner?: EditorTabViewStateOwner
   /** A writable tab's id; only then can a PDF's form fields be filled in and saved. */
   editFileId?: string | null
   focusPane?: ViewerFocusPane | null
@@ -57,8 +71,11 @@ export default function ImageViewer({
   filePath,
   mimeType = FALLBACK_IMAGE_MIME_TYPE,
   layout = 'fill',
+  allowOuterScroll = false,
   preferenceKey,
   scrollCacheKey = null,
+  panZoomCacheKey = null,
+  viewStateOwner,
   editFileId = null,
   focusPane = null
 }: ImageViewerProps): JSX.Element {
@@ -98,7 +115,7 @@ export default function ImageViewer({
     if (src && byteSize === undefined) {
       return ''
     }
-    return formatBytesOneDecimal(byteSize ?? Math.floor((cleanedContent.length * 3) / 4))
+    return formatBytesOneDecimal(byteSize ?? decodedBase64Length(cleanedContent))
   }, [byteSize, cleanedContent, src, svgMarkup])
 
   if (isPdf) {
@@ -122,6 +139,7 @@ export default function ImageViewer({
           filePath={filePath}
           preferenceKey={preferenceKey}
           scrollCacheKey={scrollCacheKey}
+          viewStateOwner={viewStateOwner}
           editFileId={editFileId}
           focusPane={focusPane}
         />
@@ -188,6 +206,9 @@ export default function ImageViewer({
       imageSize={imageSize}
       isVector={svgMarkup !== null}
       estimatedSize={estimatedSize}
+      allowOuterScroll={allowOuterScroll}
+      panZoomCacheKey={panZoomCacheKey ?? scrollCacheKey}
+      viewStateOwner={viewStateOwner}
       onLoad={onLoad}
       onError={onError}
     />
@@ -199,13 +220,16 @@ type ImageLoadHandlers = {
   onError: () => void
 }
 
-/** The editor pane's viewer: fit, click to zoom to actual size, and Alt-drag to pan. */
+/** The editor pane's viewer: fit, click to zoom to actual size, and drag to pan once zoomed. */
 function FilledImage({
   previewSrc,
   filename,
   imageSize,
   isVector,
   estimatedSize,
+  allowOuterScroll,
+  panZoomCacheKey,
+  viewStateOwner,
   onLoad,
   onError
 }: {
@@ -214,9 +238,20 @@ function FilledImage({
   imageSize: PanZoomSize | null
   isVector: boolean
   estimatedSize: string
+  allowOuterScroll: boolean
+  panZoomCacheKey?: string | null
+  viewStateOwner?: EditorTabViewStateOwner
 } & ImageLoadHandlers): JSX.Element {
   const t = useTranslate()
-  const panZoom = usePanZoomViewport({ content: imageSize, upscale: isVector, contain: true })
+  const panZoom = usePanZoomViewport({
+    content: imageSize,
+    upscale: isVector,
+    contain: true,
+    zoomedDragPans: true,
+    allowOuterScroll,
+    cacheKey: panZoomCacheKey,
+    cacheOwner: viewStateOwner
+  })
   useViewerZoomCommands(panZoom, 'pane')
   const zoomPercent = Math.round(panZoom.scale * 100)
 
@@ -246,42 +281,42 @@ function FilledImage({
       </ContextMenu>
       <div className="flex items-center gap-4 border-t px-4 py-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.be27304574', 'Zoom out')}
             onClick={() => panZoom.zoomBy(1 / IMAGE_VIEWER_ZOOM_STEP)}
             disabled={!panZoom.canZoomOut}
-            title={t('auto.components.editor.ImageViewer.be27304574', 'Zoom out')}
           >
             <ZoomOut size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          </ZoomButton>
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
             onClick={panZoom.fit}
             disabled={panZoom.isFitted}
-            title={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
           >
-            <RotateCcw size={14} />
-          </button>
-          <button
-            type="button"
-            className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+            <Maximize size={14} />
+          </ZoomButton>
+          <ZoomButton
+            label={t('auto.components.editor.ImageViewer.3c9217f5a6', 'Zoom in')}
             onClick={() => panZoom.zoomBy(IMAGE_VIEWER_ZOOM_STEP)}
             disabled={!panZoom.canZoomIn}
-            title={t('auto.components.editor.ImageViewer.3c9217f5a6', 'Zoom in')}
           >
             <ZoomIn size={14} />
-          </button>
-          <button
-            type="button"
-            className="ml-1 rounded px-1 tabular-nums hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
-            onClick={panZoom.showActualSize}
-            disabled={!imageSize || zoomPercent === 100}
-            title={t('auto.components.editor.ImageViewer.actualSize', 'Actual size')}
-          >
-            {imageSize ? `${zoomPercent}%` : '—'}
-          </button>
+          </ZoomButton>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                className="ml-1 rounded px-1 tabular-nums hover:bg-accent hover:text-foreground disabled:hover:bg-transparent"
+                onClick={panZoom.showActualSize}
+                disabled={!imageSize || zoomPercent === 100}
+              >
+                {imageSize ? `${zoomPercent}%` : '—'}
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {t('auto.components.editor.ImageViewer.actualSize', 'Actual size')}
+            </TooltipContent>
+          </Tooltip>
         </div>
         <span className="min-w-0 truncate" title={filename}>
           {filename}
@@ -294,6 +329,27 @@ function FilledImage({
         <span>{estimatedSize}</span>
       </div>
     </div>
+  )
+}
+
+function ZoomButton({
+  label,
+  ...props
+}: ComponentProps<'button'> & { label: string }): JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={label}
+          className="rounded p-1 hover:bg-accent hover:text-foreground disabled:opacity-50"
+          {...props}
+        />
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 

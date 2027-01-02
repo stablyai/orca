@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useCloneFolderOverride } from '../../sidebar/project-admission/clone-folder/use-clone-folder-override'
 import { getProjectCloneCheckTarget } from '../../../store/projects/project-host-routing'
 import { Download, FolderOpen } from 'lucide-react'
@@ -9,17 +9,23 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import {
+  typedPathForHost,
+  typedPathForHostOrRefuse
+} from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { withoutStrayTrailingSpaceOnHost } from '@/runtime/files/reads/runtime-server-directory-browser'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { CreateProjectParentBrowser } from '@/components/sidebar/project-admission/create/CreateProjectLocationField'
+import { withTrailingSpaceKept } from '@/components/sidebar/host-path-browser/remote-file-browser-entry-actions'
 import {
   getProjectHostSetupSelectionKey,
   type NeedsSetupProjectHostOption
 } from '@/lib/workspace/creation/project-host-setup-options'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { RepoKind } from '../../../../../shared/repository/repo-types'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RepoKind } from '#shared/repository/repo-types'
 import { pickLocalProjectLocationFolder } from './pick-local-project-folder'
 import { CloneForm, ExistingFolderForm, LocationActionButton } from './SetProjectLocationForms'
+import { appStoreActions } from '@/store/actions'
 
 type DialogView = 'choose' | 'existing' | 'clone' | 'browse'
 type BrowseField = 'existing' | 'clone'
@@ -50,6 +56,7 @@ export function SetProjectLocationDialog({
   const activeOption = option ?? renderOption
   // Radix captures document Escape first; delegate browser back-out here so the form survives leaving the browser.
   const exitHostBrowser = useRef<(() => boolean) | null>(null)
+  const hasUnsavedDraft = useRef(false)
 
   return (
     <Dialog
@@ -62,7 +69,14 @@ export function SetProjectLocationDialog({
     >
       <DialogContent
         data-testid="set-project-location-dialog"
+        scrollable
         className="sm:max-w-lg"
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (hasUnsavedDraft.current) {
+            event.preventDefault()
+          }
+        }}
         onEscapeKeyDown={(event) => {
           if (exitHostBrowser.current?.()) {
             // Radix only skips onDismiss when the escape was defaultPrevented.
@@ -75,9 +89,10 @@ export function SetProjectLocationDialog({
             key={activeOption.id}
             option={activeOption}
             projectName={projectName}
-            projectKind={projectKind}
+            projectKind={activeOption.folderLink ? 'folder' : projectKind}
             defaultCloneUrl={defaultCloneUrl}
             exitHostBrowser={exitHostBrowser}
+            hasUnsavedDraftRef={hasUnsavedDraft}
             onReady={onReady}
           />
         ) : null}
@@ -92,6 +107,7 @@ function SetProjectLocationDialogBody({
   projectKind,
   defaultCloneUrl,
   exitHostBrowser,
+  hasUnsavedDraftRef,
   onReady
 }: {
   option: NeedsSetupProjectHostOption
@@ -99,20 +115,36 @@ function SetProjectLocationDialogBody({
   projectKind: RepoKind
   defaultCloneUrl: string
   exitHostBrowser: RefObject<(() => boolean) | null>
+  hasUnsavedDraftRef: RefObject<boolean>
   onReady: (setupId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const setupProjectExistingFolder = useAppStore((state) => state.setupProjectExistingFolder)
-  const setupProjectClone = useAppStore((state) => state.setupProjectClone)
+  const setupProjectExistingFolder = appStoreActions.setupProjectExistingFolder
+  const setupProjectClone = appStoreActions.setupProjectClone
   const [view, setView] = useState<DialogView>('choose')
   const [browseField, setBrowseField] = useState<BrowseField>('existing')
   const [setupPath, setSetupPath] = useState('')
+  const [initialKind] = useState(projectKind)
   const [setupKind, setSetupKind] = useState<RepoKind>(projectKind)
+  const [initialCloneUrl] = useState(defaultCloneUrl)
   const [cloneUrl, setCloneUrl] = useState(defaultCloneUrl)
   const [cloneDestination, setCloneDestination] = useState('')
   const { cloneFolder, cloneArgs, setCloneFolderName, checkCloneFolderTaken } =
-    useCloneFolderOverride(cloneUrl, cloneDestination)
+    useCloneFolderOverride(cloneUrl, typedPathForHost(cloneDestination.trim(), option.hostId))
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const hasUnsavedDraft =
+    isSubmitting ||
+    setupPath !== '' ||
+    setupKind !== initialKind ||
+    cloneUrl !== initialCloneUrl ||
+    cloneDestination !== '' ||
+    cloneFolder !== null
+  useLayoutEffect(() => {
+    hasUnsavedDraftRef.current = hasUnsavedDraft
+    return () => {
+      hasUnsavedDraftRef.current = false
+    }
+  }, [hasUnsavedDraft, hasUnsavedDraftRef])
   // Clones may finish long after dismissal; do not retarget a composer the user has since moved to another host.
   const abandoned = useRef(false)
   useEffect(() => {
@@ -157,12 +189,19 @@ function SetProjectLocationDialogBody({
     if (!setupPath.trim()) {
       return
     }
+    const path = typedPathForHostOrRefuse(setupPath.trimStart(), option.hostId)
+    if (path === null) {
+      return
+    }
     setIsSubmitting(true)
     try {
       const result = await setupProjectExistingFolder({
         projectId: option.projectId,
         hostId: option.hostId,
-        path: setupPath.trim(),
+        path: await withoutStrayTrailingSpaceOnHost(
+          remoteHost?.kind === 'runtime' ? remoteHost.environmentId : null,
+          path
+        ),
         kind: setupKind,
         displayName: projectName
       })
@@ -176,6 +215,9 @@ function SetProjectLocationDialogBody({
 
   const handleCloneSubmit = async (): Promise<void> => {
     if (!cloneUrl.trim() || !cloneDestination.trim()) {
+      return
+    }
+    if (typedPathForHostOrRefuse(cloneArgs.destination, option.hostId) === null) {
       return
     }
     setIsSubmitting(true)
@@ -203,7 +245,9 @@ function SetProjectLocationDialogBody({
         sshTargetId={remoteHost.kind === 'ssh' ? remoteHost.targetId : null}
         runtimeEnvironmentId={remoteHost.kind === 'runtime' ? remoteHost.environmentId : null}
         createParent={pathFields[browseField].value}
-        onParentChange={pathFields[browseField].set}
+        onParentChange={(path) =>
+          pathFields[browseField].set(browseField === 'clone' ? withTrailingSpaceKept(path) : path)
+        }
         onClose={() => setView(browseField)}
       />
     )
@@ -270,7 +314,7 @@ function SetProjectLocationDialogBody({
           isSubmitting={isSubmitting}
           onBack={() => setView('choose')}
           onPathChange={setSetupPath}
-          onKindChange={setSetupKind}
+          onKindChange={option.folderLink ? undefined : setSetupKind}
           onBrowse={() => openHostBrowser('existing')}
           onSubmit={() => void handleExistingSubmit()}
         />

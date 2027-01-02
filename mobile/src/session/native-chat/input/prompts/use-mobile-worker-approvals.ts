@@ -11,17 +11,18 @@ import { useOptionalHostProtocolGates } from '../../../../components/host-connec
 import {
   ORCHESTRATION_CONTRACT_VERSION,
   ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   WorkerApprovalsFrame,
   type OrchestrationWorkerApprovalEntry
-} from '../../../../../../src/shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 import type { MobilePairedServerAsks } from './use-mobile-paired-server-asks'
-import type { WorkerApprovalDecision } from '../../../../../../src/shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '#shared/orchestration/approvals/worker-approval-payload'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../../src/shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type MobileWorkerApproval = OrchestrationWorkerApprovalEntry
 
@@ -31,7 +32,7 @@ export type MobileWorkerApprovals = {
   /** Closed ones, for their lines in the transcript; the same array until one changes. */
   receipts: readonly MobileWorkerApproval[]
   /** Resolves once the host took the answer; a prompt that closed meanwhile leaves on its own. */
-  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalDecision) => Promise<boolean>
+  answer: (entry: MobileWorkerApproval, decision: WorkerApprovalAnswerDecision) => Promise<boolean>
   /** Asks from paired servers' agents to this chat's agent, answered in the same card slot. */
   pairedServerAsks?: MobilePairedServerAsks
 }
@@ -176,7 +177,10 @@ export function useMobileWorkerApprovals({
   }, [nextLapse])
 
   const answer = useCallback(
-    async (entry: MobileWorkerApproval, decision: WorkerApprovalDecision): Promise<boolean> => {
+    async (
+      entry: MobileWorkerApproval,
+      decision: WorkerApprovalAnswerDecision
+    ): Promise<boolean> => {
       if (!client) {
         return false
       }
@@ -196,7 +200,7 @@ export function useMobileWorkerApprovals({
         onAnswered?.()
         return true
       } catch (error) {
-        onAnswerError(error instanceof Error ? error.message : String(error))
+        onAnswerError(errorMessage(error))
         return false
       }
     },

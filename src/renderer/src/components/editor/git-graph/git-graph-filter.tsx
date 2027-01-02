@@ -3,17 +3,17 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
-import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { GIT_HISTORY_REFS_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
 import { gitGraphScope, useGitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { useTranslate } from '@/i18n/use-translate'
-import type {
-  GitHistoryItemRef,
-  GitHistoryRefs
-} from '../../../../../shared/git/history/git-history-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { runWithFinally } from '@/lib/run-with-finally'
+import type { GitHistoryItemRef, GitHistoryRefs } from '#shared/git/history/git-history-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { readGitCommandFailureMessage } from '@/components/right-sidebar/source-control/commit/git-command-failure-message'
+import {
+  gitGraphHostListsRefs,
+  runPendingGitGraphRefRequests,
+  searchGitGraphRefs,
+  type GitGraphRefRequests
+} from './git-graph-ref-requests'
 
 type GitGraphFilterProps = {
   worktreeId: string
@@ -22,10 +22,9 @@ type GitGraphFilterProps = {
   supported: boolean | undefined
   onChange: (refs: GitHistoryRefs) => void
 }
-type RefRequests = { running: boolean; pending?: () => Promise<void> }
 
 export function GitGraphFilter(props: GitGraphFilterProps) {
-  const requests = useRef<RefRequests>({ running: false })
+  const requests = useRef<GitGraphRefRequests>({ running: false })
   const scope = useGitGraphScope(props.worktreeId, props.executionHostId)
   const owner = JSON.stringify([props.worktreeId, scope?.route, scope?.worktree.path])
   return <GitGraphFilterForOwner key={owner} {...props} owner={owner} requests={requests} />
@@ -39,7 +38,7 @@ function GitGraphFilterForOwner({
   onChange,
   owner,
   requests
-}: GitGraphFilterProps & { owner: string; requests: RefObject<RefRequests> }) {
+}: GitGraphFilterProps & { owner: string; requests: RefObject<GitGraphRefRequests> }) {
   const t = useTranslate()
   const [draft, setDraft] = useState<GitHistoryRefs>()
   const [query, setQuery] = useState('')
@@ -63,14 +62,7 @@ function GitGraphFilterForOwner({
     setProbe({ owner, capable: null })
     const scope = gitGraphScope(worktreeId, undefined, executionHostId)
     if (scope) {
-      void (
-        scope.target.kind === 'local'
-          ? Promise.resolve(true)
-          : runtimeEnvironmentSupportsCapability(
-              scope.target.environmentId,
-              GIT_HISTORY_REFS_CAPABILITY
-            )
-      )
+      void gitGraphHostListsRefs(scope)
         .then((value) => {
           if (live) {
             setProbe({ owner, capable: value })
@@ -88,24 +80,6 @@ function GitGraphFilterForOwner({
     }
     let live = true
     const queue = requests.current
-    const drain = async () => {
-      if (queue.running) {
-        return
-      }
-      queue.running = true
-      await runWithFinally(
-        async () => {
-          while (queue.pending) {
-            const next = queue.pending
-            queue.pending = undefined
-            await next()
-          }
-        },
-        () => {
-          queue.running = false
-        }
-      )
-    }
     const timeout = setTimeout(() => {
       queue.pending = async () => {
         const scope = gitGraphScope(worktreeId, undefined, executionHostId)
@@ -113,25 +87,17 @@ function GitGraphFilterForOwner({
           return
         }
         try {
-          const rows = await getRuntimeGitRefs(
-            {
-              target: scope.target,
-              worktreeId,
-              worktreePath: scope.worktree.path,
-              connectionId: scope.connectionId ?? undefined
-            },
-            query
-          )
+          const rows = await searchGitGraphRefs(scope, worktreeId, query)
           if (live) {
             setSearch({ owner, query, refs: rows })
           }
         } catch (cause) {
           if (live) {
-            setSearch({ owner, query, error: String(cause) })
+            setSearch({ owner, query, error: readGitCommandFailureMessage(cause) ?? String(cause) })
           }
         }
       }
-      void drain()
+      void runPendingGitGraphRefRequests(queue)
     }, 150)
     return () => {
       live = false
@@ -146,7 +112,9 @@ function GitGraphFilterForOwner({
     }
     setDraft(undefined)
     setSearch(undefined)
+    setQuery('')
   }
+  const searchRefsLabel = t('gitGraph.searchRefs', 'Search branches and tags')
   return (
     <div className="flex min-w-0 items-center gap-3">
       <Popover
@@ -175,6 +143,7 @@ function GitGraphFilterForOwner({
             event.preventDefault()
             setDraft(undefined)
             setSearch(undefined)
+            setQuery('')
           }}
         >
           <div className="space-y-2">
@@ -189,9 +158,10 @@ function GitGraphFilterForOwner({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t('gitGraph.searchRefs', 'Search branches and tags')}
+              placeholder={searchRefsLabel}
+              aria-label={searchRefsLabel}
             />
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && <p className="text-xs text-destructive [overflow-wrap:anywhere]">{error}</p>}
             <div className="max-h-72 overflow-auto scrollbar-sleek">
               {refs.map((ref) => (
                 <label

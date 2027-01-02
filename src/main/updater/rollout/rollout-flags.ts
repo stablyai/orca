@@ -7,7 +7,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from '../releases/updater-fallback'
 import {
@@ -20,7 +20,9 @@ export const ROLLOUT_FLAG_NAMES = [
   'shared-codex-servers',
   'journal-stored-output-writes',
   'journal-text-tail-writes',
-  'legacy-journal-delete'
+  'legacy-journal-delete',
+  'settings-file',
+  'mobile-paced-frames'
 ] as const
 export type RolloutFlagName = (typeof ROLLOUT_FLAG_NAMES)[number]
 
@@ -30,8 +32,12 @@ const BAKED_ON: ReadonlySet<RolloutFlagName> = new Set([
   'journal-text-tail-writes'
 ])
 
-// Irreversible work: off on every build, prerelease included, until the block admits a share.
-const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set(['legacy-journal-delete'])
+// Off on every build, prerelease included, until the block admits a share: work that can't be undone,
+// and the encrypted send path of every relayed phone.
+const BAKED_OFF: ReadonlySet<RolloutFlagName> = new Set([
+  'legacy-journal-delete',
+  'mobile-paced-frames'
+])
 
 /** Prerelease (hourly/team) builds dogfood each flip before any stable percentage. */
 export function bakedRolloutFlag(name: RolloutFlagName, appVersion: string): boolean {
@@ -95,7 +101,12 @@ function parseRolloutPatch(payload: unknown): RolloutPatch | null {
     const raw = campaign.data.rollout.flags[name]
     if (raw !== undefined) {
       const parsed = rolloutFlagEntrySchema.safeParse(raw)
-      patch[name] = parsed.success ? parsed.data : 'keep'
+      if (parsed.success) {
+        patch[name] = parsed.data
+      } else if (!BAKED_OFF.has(name)) {
+        // These drop to their baked off instead: the entry may be a revocation.
+        patch[name] = 'keep'
+      }
     }
   }
   return patch
@@ -217,6 +228,11 @@ export function cachedRolloutConfig(): RolloutConfig | null {
 }
 
 let receivedConfig: RolloutConfig | null = null
+
+/** The newest block this process received, for work a stale saved admission must not start. */
+export function receivedRolloutConfig(): RolloutConfig | null {
+  return receivedConfig
+}
 
 /** The newest block this process holds, received or saved, for flags that apply mid-run. */
 export function latestRolloutConfig(): RolloutConfig | null {

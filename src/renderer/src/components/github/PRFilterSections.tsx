@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import {
   MultiSelectList,
   SingleSelectList,
@@ -7,7 +8,7 @@ import {
 } from '@/components/github/PRFilterPickers'
 import { cn } from '@/lib/class-names'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -95,6 +96,7 @@ export function SectionMenu({
   reviewerActive,
   reviewerKind,
   onPick,
+  sectionRowRef,
   onClearAll
 }: {
   parsed: ParsedTaskQuery
@@ -102,6 +104,7 @@ export function SectionMenu({
   reviewerActive: string | null
   reviewerKind: 'requested' | 'reviewed-by'
   onPick: (s: SectionKey) => void
+  sectionRowRef?: (section: SectionKey, element: HTMLElement | null) => void
   onClearAll: (() => void) | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -116,9 +119,10 @@ export function SectionMenu({
       {rows.map((row) => (
         <button
           key={row.key}
+          ref={(element) => sectionRowRef?.(row.key, element)}
           type="button"
           onClick={() => onPick(row.key)}
-          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition hover:bg-muted/50"
+          className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left transition focus-visible:outline-hidden hover:bg-muted/50 focus-visible:bg-accent"
         >
           <span>{row.label}</span>
           <span className="flex items-center gap-1 text-muted-foreground">
@@ -133,7 +137,7 @@ export function SectionMenu({
           <button
             type="button"
             onClick={onClearAll}
-            className="w-full px-3 py-1.5 text-left text-muted-foreground transition hover:bg-muted/50 hover:text-foreground"
+            className="w-full px-3 py-1.5 text-left text-muted-foreground transition focus-visible:outline-hidden hover:bg-muted/50 hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
           >
             {t('auto.components.github.PRFilterSections.30ebb6ca44', 'Clear all filters')}
           </button>
@@ -178,7 +182,7 @@ export function SectionDetail({
       <button
         type="button"
         onClick={onBack}
-        className="flex w-full items-center gap-1 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground transition hover:bg-muted/50 hover:text-foreground"
+        className="flex w-full items-center gap-1 border-b border-border px-3 py-1.5 text-[11px] text-muted-foreground transition focus-visible:outline-hidden hover:bg-muted/50 hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
       >
         <ChevronRight className="size-3 rotate-180" />
         {t('auto.components.github.PRFilterSections.b69fa4fa20', 'Back')}
@@ -195,6 +199,7 @@ export function SectionDetail({
           )}
           emptyText={t('auto.components.github.PRFilterSections.458ea3602b', 'No authors')}
           allowCustomValue
+          stripLeadingAt
           renderOption={(opt) => <UserOptionRow option={opt} />}
           onChange={(next, selection) =>
             onSelect(
@@ -215,6 +220,7 @@ export function SectionDetail({
           )}
           emptyText={t('auto.components.github.PRFilterSections.a00830d3f7', 'No users')}
           allowCustomValue
+          stripLeadingAt
           renderOption={(opt) => <UserOptionRow option={opt} />}
           onSelect={(value) => onSelect({ assignee: value })}
         />
@@ -230,6 +236,12 @@ export function SectionDetail({
             'Filter labels...'
           )}
           emptyText={t('auto.components.github.PRFilterSections.de26e2eb06', 'No labels')}
+          renderOption={(opt) => (
+            <span className="flex min-w-0 items-center gap-2">
+              <GitHubLabelColorDot color={opt.color} />
+              <span className="truncate">{opt.primary}</span>
+            </span>
+          )}
           onChange={(next, selection) =>
             onSelect(
               selection ? { selection: { qualifier: 'labels', ...selection } } : { labels: next }
@@ -276,6 +288,7 @@ export function SectionDetail({
             )}
             emptyText={t('auto.components.github.PRFilterSections.a00830d3f7', 'No users')}
             allowCustomValue
+            stripLeadingAt
             renderOption={(opt) => <UserOptionRow option={opt} />}
             onSelect={(login) =>
               onSelect({ reviewer: login ? { kind: reviewerMode, login } : null })

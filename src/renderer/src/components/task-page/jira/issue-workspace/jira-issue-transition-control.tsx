@@ -7,14 +7,15 @@ import { ChevronDown, CircleAlert, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
 import { JiraTransitionFieldsForm } from './jira-transition-fields-form'
 import type {
   JiraIssue,
   JiraIssueUpdate,
   JiraMutationResult,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type Props = {
@@ -24,6 +25,7 @@ type Props = {
   error: string | null
   pending: boolean
   onRetry: () => void
+  issueScope: string | null
   onTransition: (
     updates: JiraIssueUpdate,
     transition: JiraTransition
@@ -37,6 +39,7 @@ export function JiraIssueTransitionControl({
   error,
   pending,
   onRetry,
+  issueScope,
   onTransition
 }: Props): React.JSX.Element {
   const t = useTranslate()
@@ -51,7 +54,7 @@ export function JiraIssueTransitionControl({
     setSubmitError(null)
   }
 
-  async function apply(transition: JiraTransition, updates: JiraIssueUpdate): Promise<void> {
+  async function apply(transition: JiraTransition, updates: JiraIssueUpdate): Promise<boolean> {
     setSubmitError(null)
     try {
       const result = await onTransition(updates, transition)
@@ -61,12 +64,13 @@ export function JiraIssueTransitionControl({
       } else {
         setSubmitError(taskProviderErrorMessage(result))
       }
+      return result.ok
     } catch (error) {
       setSubmitError(
-        error instanceof Error
-          ? taskProviderErrorText(error.message)
-          : t('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
+        taskProviderErrorText(readIpcErrorDetail(error)) ||
+          t('auto.components.JiraIssueWorkspace.ea21952aa3', 'Failed to update Jira issue.')
       )
+      return false
     }
   }
 
@@ -116,7 +120,7 @@ export function JiraIssueTransitionControl({
         <div className="scrollbar-sleek max-h-96 space-y-3 overflow-y-auto p-3">
           {error ? (
             <>
-              <p className="text-xs text-destructive" role="alert">
+              <p className="text-xs text-destructive wrap-anywhere" role="alert">
                 {t('jira.transitions.loadError', 'Could not load status changes.')} {error}
               </p>
               <Button variant="secondary" size="sm" onClick={onRetry} disabled={loading}>
@@ -131,6 +135,7 @@ export function JiraIssueTransitionControl({
           {requirement?.kind === 'form' && selected ? (
             <JiraTransitionFieldsForm
               transition={selected}
+              issueScope={issueScope}
               pending={busy || Boolean(error)}
               onBack={reset}
               onSubmit={(updates) => apply(selected, updates)}
@@ -171,7 +176,7 @@ export function JiraIssueTransitionControl({
             </div>
           )}
           {submitError ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive wrap-anywhere">
               {submitError}
             </p>
           ) : null}

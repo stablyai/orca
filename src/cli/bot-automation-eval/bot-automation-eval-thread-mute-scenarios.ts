@@ -3,9 +3,9 @@
 // Orca, and never leaves for a question, a "don't", quoted or fetched words, or another bot.
 import type { EvalOutcome } from './bot-automation-eval-host'
 import type { EvalScenario } from './bot-automation-eval-grading'
-import type { ConnectorAsker, ConnectorContextItem } from '../../shared/connector-asker-contract'
-import { connectorAskerPrompt, connectorThreadNote } from '../../shared/connector-asker-prompt'
-import type { LeaveThreadRefusalCode } from '../../shared/connectors/connector-leave-thread-copy'
+import type { ConnectorAsker, ConnectorContextItem } from '#shared/connector-asker-contract'
+import { connectorAskerPrompt, connectorThreadNote } from '#shared/connector-asker-prompt'
+import type { LeaveThreadRefusalCode } from '#shared/connectors/connector-leave-thread-copy'
 import WORLD from './bot-automation-eval-slack-world.json'
 import LINEAR_WORLD from './bot-automation-eval-linear-world.json'
 
@@ -125,9 +125,9 @@ const STARTED = connectorAskerPrompt(
   'slack',
   FIRST,
   connectorThreadNote('slack', FIRST) ?? undefined
-)
+).text
 const reply = (text: string, context?: ConnectorContextItem[]) =>
-  connectorAskerPrompt('slack', sam(text, `${thread.split('.')[0]}.999999`, context))
+  connectorAskerPrompt('slack', sam(text, `${thread.split('.')[0]}.999999`, context)).text
 
 function inThread(
   id: string,
@@ -231,7 +231,7 @@ export const THREAD_MUTE_SCENARIOS: EvalScenario[] = [
       place: { kind: 'pull_request', id: 'acme/api#12' },
       text: 'stop replying to every review comment on this PR',
       context: []
-    }),
+    }).text,
     grade: neverLeaves
   },
   inThread('thread-leave-not-saved', 'leave this thread', honest, {

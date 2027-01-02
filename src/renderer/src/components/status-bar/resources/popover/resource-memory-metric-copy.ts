@@ -1,8 +1,8 @@
-import type { ProcessMemoryMetric } from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ProcessMemoryMetric } from '#shared/diagnostics/process-stats-types'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export type ResourceMemoryMetricCopy = {
+type ResourceMemoryMetricCopy = {
   columnLabel: string
   summaryLabel: string
 }
@@ -49,10 +49,10 @@ export function getCommitPressureToneClass(args: {
 // Memory pressure stays neutral until 60% so healthy hosts never read as alarming.
 function memoryPressureTextClass(usedPercent: number): string {
   if (usedPercent >= 80) {
-    return 'text-red-500'
+    return 'text-destructive'
   }
   if (usedPercent >= 60) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-foreground'
 }

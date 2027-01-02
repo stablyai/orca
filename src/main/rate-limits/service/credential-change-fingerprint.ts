@@ -1,13 +1,23 @@
 import { stat } from 'node:fs/promises'
-import { join } from 'node:path'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { getCodexHomePath } from '../providers/codex/codex-backend-auth'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  CREDENTIAL_WATCHED_PROVIDERS,
+  hostCredentialWatchPaths,
+  type CredentialWatchedProvider
+} from './credential-watch-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import {
+  claudeWindowsLoginFingerprint,
+  type ClaudeWindowsLoginLocation
+} from '../../claude-accounts/runtime-auth/claude-windows-credentials'
 import { observeClaudeCredentialChange } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 
-export type CredentialWatchedProvider = 'claude' | 'codex' | 'kimi'
+export type { CredentialWatchedProvider }
 
 type CredentialFingerprintEntry = {
   paths: readonly string[]
+  claudeLogin?: ClaudeWindowsLoginLocation
   fingerprint: string
   token: number
 }
@@ -103,45 +113,50 @@ export function readCredentialPathsFingerprint(
   })
 }
 
-export function claudeCredentialWatchPaths(configDir: string | null | undefined): string[] {
-  return configDir ? [join(configDir, '.credentials.json')] : []
-}
+const pendingClaudeEntries = new Map<string, Promise<string | undefined>>()
 
-export function codexCredentialWatchPaths(codexHomePath: string | null | undefined): string[] {
-  return [join(getCodexHomePath(codexHomePath), 'auth.json')]
-}
-
-export function kimiCredentialWatchPaths(kimiHomePath: string | null | undefined): string[] {
-  if (!kimiHomePath) {
-    return []
+/** The entry Claude keeps the login in, or the file where that is the login; undefined with neither. */
+async function readLoginFingerprint(
+  { paths, claudeLogin }: Pick<CredentialFingerprintEntry, 'paths' | 'claudeLogin'>,
+  signal?: AbortSignal
+): Promise<string | undefined> {
+  let entry: string | undefined
+  if (claudeLogin && process.platform === 'win32') {
+    // One limit covers the entry and the file.
+    const limit = AbortSignal.timeout(CREDENTIAL_STAT_TIMEOUT_MS)
+    signal = signal ? AbortSignal.any([signal, limit]) : limit
+    const { credentialsFileConfigDir, keychainConfigDir } = claudeLogin
+    const key = JSON.stringify([credentialsFileConfigDir, keychainConfigDir])
+    entry = await waitForPromiseWithSignal(
+      dedupeInFlightRun(pendingClaudeEntries, key, () =>
+        claudeWindowsLoginFingerprint(claudeLogin)
+      ),
+      signal
+    ).catch(() => 'unreadable')
   }
-  const credentialsDir = join(kimiHomePath, 'credentials')
-  return [join(credentialsDir, 'kimi-code.json'), credentialsDir]
+  if (paths.length === 0 || (entry && entry !== 'missing')) {
+    return entry
+  }
+  return readCredentialPathsFingerprint(paths, signal)
 }
 
-export const CREDENTIAL_WATCHED_PROVIDERS: readonly CredentialWatchedProvider[] = [
-  'claude',
-  'codex',
-  'kimi'
-]
+type FullCycleWatchTarget = { gated: boolean; runtime: 'host' | 'wsl'; signal: AbortSignal }
 
-export function hostCredentialWatchPaths(
-  provider: CredentialWatchedProvider,
-  homeOrConfigDir: string | null | undefined
-): string[] {
-  if (provider === 'claude') {
-    return claudeCredentialWatchPaths(homeOrConfigDir)
-  }
-  return provider === 'codex'
-    ? codexCredentialWatchPaths(homeOrConfigDir)
-    : kimiCredentialWatchPaths(homeOrConfigDir)
+type CredentialRefreshArgs = {
+  getLimits: (provider: CredentialWatchedProvider) => ProviderRateLimits | null
+  canContinue: () => boolean
+  isEligible: (provider: CredentialWatchedProvider) => boolean
+  canDeferToFullPlan: (now: number) => boolean
+  resetBackoff: (provider: CredentialWatchedProvider, now: number) => void
+  fetchProvider: (provider: CredentialWatchedProvider) => Promise<void>
 }
 
 /** Tracks host credential stat fingerprints with bounded, coalesced checks so external CLI logins recover promptly. */
 export class CredentialChangeWatcher {
   private readonly entries = new Map<CredentialWatchedProvider, CredentialFingerprintEntry>()
   private readonly tokens = new Map<CredentialWatchedProvider, number>()
-  private inFlightRefresh: Promise<CredentialWatchedProvider[]> | null = null
+  private inFlightScan: Promise<boolean> | null = null
+  private readonly inFlightDispatches = new Map<CredentialWatchedProvider, Promise<boolean>>()
 
   private nextToken(provider: CredentialWatchedProvider): number {
     const next = (this.tokens.get(provider) ?? 0) + 1
@@ -158,45 +173,36 @@ export class CredentialChangeWatcher {
     provider: CredentialWatchedProvider,
     runtime: 'host' | 'wsl',
     homeOrConfigDir: string | null | undefined,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    claudeLogin?: ClaudeWindowsLoginLocation
   ): Promise<void> {
     if (runtime !== 'host') {
       this.clear(provider)
       return Promise.resolve()
     }
-    return this.capture(provider, hostCredentialWatchPaths(provider, homeOrConfigDir), signal)
+    const paths = hostCredentialWatchPaths(provider, homeOrConfigDir)
+    return this.capture(provider, paths, signal, claudeLogin)
   }
 
   async watchFullCycleHost(
-    claude: {
-      gated: boolean
-      runtime: 'host' | 'wsl'
+    claude: FullCycleWatchTarget & {
       configDir: string | null | undefined
-      signal: AbortSignal
+      login: ClaudeWindowsLoginLocation
     },
-    codex: {
-      gated: boolean
-      runtime: 'host' | 'wsl'
-      homePath: string | null
-      signal: AbortSignal
-    },
+    codex: FullCycleWatchTarget & { homePath: string | null },
     signal: AbortSignal
   ): Promise<boolean> {
+    const watch = (
+      provider: 'claude' | 'codex',
+      target: FullCycleWatchTarget,
+      dir: string | null | undefined,
+      login?: ClaudeWindowsLoginLocation
+    ) =>
+      !target.gated &&
+      this.watchHost(provider, target.runtime, dir, AbortSignal.any([signal, target.signal]), login)
     await Promise.all([
-      !claude.gated &&
-        this.watchHost(
-          'claude',
-          claude.runtime,
-          claude.configDir,
-          AbortSignal.any([signal, claude.signal])
-        ),
-      !codex.gated &&
-        this.watchHost(
-          'codex',
-          codex.runtime,
-          codex.homePath,
-          AbortSignal.any([signal, codex.signal])
-        )
+      watch('claude', claude, claude.configDir, claude.login),
+      watch('codex', codex, codex.homePath)
     ])
     return signal.aborted
   }
@@ -204,116 +210,153 @@ export class CredentialChangeWatcher {
   async capture(
     provider: CredentialWatchedProvider,
     paths: readonly string[],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    claudeLogin?: ClaudeWindowsLoginLocation
   ): Promise<void> {
-    if (paths.length === 0) {
+    if (paths.length === 0 && !claudeLogin) {
       this.clear(provider)
       return
     }
     const token = this.nextToken(provider)
-    const fingerprint = await readCredentialPathsFingerprint(paths, signal)
+    const fingerprint = await readLoginFingerprint({ paths, claudeLogin }, signal)
     if (signal?.aborted || this.tokens.get(provider) !== token || fingerprint === 'unreadable') {
       return
     }
+    if (fingerprint === undefined) {
+      this.clear(provider)
+      return
+    }
     observeClaudeCredentialChange(provider, this.entries.get(provider)?.fingerprint, fingerprint)
-    this.entries.set(provider, { paths, fingerprint, token })
+    this.entries.set(provider, { paths, claudeLogin, fingerprint, token })
   }
 
-  refreshChanged(args: {
-    getLimits: (provider: CredentialWatchedProvider) => ProviderRateLimits | null
-    isStopped: () => boolean
-    isEligible: (provider: CredentialWatchedProvider) => boolean
-  }): Promise<CredentialWatchedProvider[]> {
-    if (this.inFlightRefresh) {
-      return this.inFlightRefresh
-    }
-    const providers = CREDENTIAL_WATCHED_PROVIDERS.filter((provider) => {
-      if (!this.entries.has(provider) || !args.isEligible(provider)) {
-        return false
+  async refreshAndDispatch(args: CredentialRefreshArgs): Promise<void> {
+    while (args.canContinue()) {
+      if (this.inFlightScan) {
+        if (await this.inFlightScan) {
+          return
+        }
+        continue
       }
-      const status = args.getLimits(provider)?.status
-      return status === 'unavailable' || status === 'error'
-    })
-    if (providers.length === 0) {
-      return Promise.resolve([])
+      const providers = CREDENTIAL_WATCHED_PROVIDERS.filter((provider) => {
+        if (!this.entries.has(provider) || !args.isEligible(provider)) {
+          return false
+        }
+        const status = args.getLimits(provider)?.status
+        return status === 'unavailable' || status === 'error'
+      })
+      if (providers.length === 0) {
+        return
+      }
+      const scan = this.scanAndDispatch(providers, args, () => {
+        if (this.inFlightScan === scan) {
+          this.inFlightScan = null
+        }
+      })
+      this.inFlightScan = scan
+      if (await scan) {
+        return
+      }
     }
-    const run = (async (): Promise<CredentialWatchedProvider[]> => {
-      const changed: {
-        provider: CredentialWatchedProvider
-        entry: CredentialFingerprintEntry
-        current: string
-      }[] = []
+  }
+
+  /** Returns false when this caller stopped before finishing so waiting callers rescan. */
+  private async scanAndDispatch(
+    providers: readonly CredentialWatchedProvider[],
+    args: CredentialRefreshArgs,
+    clearScan: () => void
+  ): Promise<boolean> {
+    const changed: {
+      provider: CredentialWatchedProvider
+      entry: CredentialFingerprintEntry
+      previous: string
+      current: string
+    }[] = []
+    try {
       await Promise.all(
         providers.map(async (provider) => {
           const entry = this.entries.get(provider)
           if (!entry) {
             return
           }
-          const current = await readCredentialPathsFingerprint(entry.paths)
+          const current = await readLoginFingerprint(entry)
           if (
             this.entries.get(provider) !== entry ||
+            current === undefined ||
             current === entry.fingerprint ||
             current === 'missing' ||
             current === 'unreadable'
           ) {
             return
           }
-          changed.push({ provider, entry, current })
+          changed.push({ provider, entry, previous: entry.fingerprint, current })
         })
       )
-      const ready: CredentialWatchedProvider[] = []
-      for (const { provider, entry, current } of changed) {
-        if (
-          args.isStopped() ||
-          !args.isEligible(provider) ||
-          this.entries.get(provider) !== entry
-        ) {
-          continue
-        }
-        observeClaudeCredentialChange(provider, entry.fingerprint, current)
-        entry.fingerprint = current
-        ready.push(provider)
-      }
-      return ready
-    })()
-    this.inFlightRefresh = run
-    const cleanup = (): void => {
-      if (this.inFlightRefresh === run) {
-        this.inFlightRefresh = null
-      }
+    } finally {
+      // Release scan coalescing once stats finish so a newer sign-in during fetch is still observed.
+      clearScan()
     }
-    run.then(cleanup, cleanup)
-    return run
-  }
 
-  async refreshAndDispatch(args: {
-    getLimits: (provider: CredentialWatchedProvider) => ProviderRateLimits | null
-    canContinue: () => boolean
-    isEligible: (provider: CredentialWatchedProvider) => boolean
-    canDeferToFullPlan: (now: number) => boolean
-    resetBackoff: (provider: CredentialWatchedProvider, now: number) => void
-    fetchProvider: (provider: CredentialWatchedProvider) => Promise<void>
-  }): Promise<void> {
-    const providers = await this.refreshChanged({
-      getLimits: args.getLimits,
-      isStopped: () => !args.canContinue(),
-      isEligible: args.isEligible
-    })
-    if (providers.length === 0 || !args.canContinue()) {
-      return
+    if (!args.canContinue()) {
+      return false
     }
+
+    const ready = changed.filter(
+      ({ provider, entry }) => args.isEligible(provider) && this.entries.get(provider) === entry
+    )
+    if (ready.length === 0) {
+      const pending = new Set(
+        providers
+          .map((provider) => this.inFlightDispatches.get(provider))
+          .filter((inFlight): inFlight is Promise<boolean> => inFlight !== undefined)
+      )
+      return pending.size === 0 ? true : (await Promise.all(pending)).every(Boolean)
+    }
+
     const now = Date.now()
-    for (const provider of providers) {
+    for (const { provider, entry, previous, current } of ready) {
+      observeClaudeCredentialChange(provider, previous, current)
+      entry.fingerprint = current
       args.resetBackoff(provider, now)
     }
     if (args.canDeferToFullPlan(now)) {
-      return
+      return true
     }
-    for (const provider of providers) {
-      if (!args.canContinue()) {
-        break
+
+    const done = Promise.withResolvers<boolean>()
+    let completed = false
+    for (const { provider } of ready) {
+      this.inFlightDispatches.set(provider, done.promise)
+    }
+    try {
+      for (let i = 0; i < ready.length; i += 1) {
+        const { provider } = ready[i]
+        if (!args.canContinue()) {
+          for (const item of ready.slice(i)) {
+            if (
+              this.inFlightDispatches.get(item.provider) === done.promise &&
+              this.entries.get(item.provider) === item.entry &&
+              item.entry.fingerprint === item.current
+            ) {
+              item.entry.fingerprint = item.previous
+            }
+          }
+          return false
+        }
+        if (this.inFlightDispatches.get(provider) !== done.promise) {
+          continue
+        }
+        await args.fetchProvider(provider).catch(() => {})
       }
-      await args.fetchProvider(provider).catch(() => {})
+      completed = true
+      return true
+    } finally {
+      for (const { provider } of ready) {
+        if (this.inFlightDispatches.get(provider) === done.promise) {
+          this.inFlightDispatches.delete(provider)
+        }
+      }
+      done.resolve(completed)
     }
   }
 }

@@ -1,20 +1,23 @@
 import { useCallback, useMemo } from 'react'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useAgentPresentation } from './useWorktreeAgentRows'
 import { createRootsUnreadSelector } from './worktree-card-agent-ack-inputs'
 import { CompactAgentSummaryButton } from './worktree-card-compact-agents'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** The compact pill over a card's root agents, from keyed groups unless rows must regroup. */
 export function KeyedSummary({
   worktreeId,
+  executionHostId,
   roots,
   hostFiltered,
   expanded,
   onToggle
 }: {
   worktreeId: string
+  executionHostId?: ExecutionHostId
   roots: readonly string[]
   hostFiltered: boolean
   expanded: boolean
@@ -25,14 +28,17 @@ export function KeyedSummary({
     `groups\0${worktreeId}`,
     useCallback((p) => p.display.summary(worktreeId), [worktreeId])
   )
-  const projection = useAppStateValue((s) => s.agentStatusByPaneKey.projection)
+  const projection = useAppStoreKey('agentStatusByPaneKey', (status) => status.projection)
   const revision = useAgentPresentation(
     `list\0${worktreeId}`,
     useCallback((p) => p.revision(worktreeId), [worktreeId])
   )
   const selectUnread = useMemo(() => createRootsUnreadSelector(worktreeId), [worktreeId])
   // Same acknowledgement records the rows read, so the pill's unread count matches theirs.
-  const unread = useAppStateValue(useCallback((s) => selectUnread(s, roots), [selectUnread, roots]))
+  const unread = useAppStoreFields(
+    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'],
+    (state) => selectUnread(state, roots)
+  )
   const unreadByPaneKey = useMemo(
     () =>
       unread.some(Boolean)
@@ -54,6 +60,7 @@ export function KeyedSummary({
     <CompactAgentSummaryButton
       agents={rootRows}
       groups={rootRows ? undefined : groups}
+      executionHostId={executionHostId}
       unreadByPaneKey={unreadByPaneKey}
       subjectLabel={t('sidebar.agentSummary.agentCount', '{{count}} agents', {
         count: roots.length,

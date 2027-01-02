@@ -1,10 +1,10 @@
 // OpenCode reports each subagent as a child session once the client opts in (2.x recordings).
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
-import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '#shared/agent-status/child-work/agent-status-child-work'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import { readAcpSessionEvent } from '../protocol/acp-session-events'
 import type { AcpDialectNotification } from './acp-dialect'
 
@@ -41,7 +41,9 @@ const CHILD_STATES: ReadonlyMap<string, NativeChatSubagentState> = new Map([
   ['running', 'working'],
   ['completed', 'completed'],
   ['failed', 'failed'],
-  ['interrupted', 'stopped']
+  ['interrupted', 'stopped'],
+  ['cancelled', 'stopped'],
+  ['aborted', 'stopped']
 ] satisfies [string, NativeChatSubagentState][])
 
 // OpenCode prefixes a child's tool titles with the child's title; its own section names it already.

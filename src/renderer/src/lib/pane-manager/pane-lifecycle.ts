@@ -1,5 +1,4 @@
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
   attachPaneFitResizeObserver,
@@ -7,7 +6,7 @@ import {
 } from './terminal-fit/pane-fit-resize-observer'
 import { clearPendingSplitScrollRestore } from './terminal-scroll/pane-split-scroll'
 import { cancelDeferredScrollRestore } from './terminal-scroll/pane-scroll'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 import { attachTerminalMouseWheelMultiplier } from './terminal-input/pane-terminal-mouse-wheel'
 import { attachTerminalScrollIntentTracking } from './terminal-scroll/terminal-scroll-intent-dom-tracking'
 import {
@@ -17,6 +16,7 @@ import {
 import { installTerminalLinkifierHoverResetOnWrite } from './terminal-input/terminal-linkifier-hover-reset-on-write'
 import { attachDomRendererFocusClassSync } from './pane-focus/pane-dom-focus-class-sync'
 import { attachDomBlockFill } from './terminal-rendering/terminal-dom-block-fill'
+import { attachTerminalEdgeFill } from './terminal-rendering/terminal-edge-fill'
 import { detachHiddenDomRenderer } from './terminal-rendering/terminal-hidden-dom-renderer'
 import {
   attachWebgl,
@@ -34,9 +34,7 @@ import {
 import { attachInlineImages, detachInlineImages } from './terminal-rendering/pane-inline-images'
 import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime-candidate-anchor'
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
-import { releaseReplayGuardsForDisposedTerminal } from '@/components/terminal-pane/snapshots/replay-guard'
-
-import './pane-dom-creation'
+import { releaseReplayGuardsForDisposedTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 
 /** Open after DOM insertion; named options prevent silently swapped adjacent booleans. */
 export function openTerminal(
@@ -46,7 +44,6 @@ export function openTerminal(
 ): void {
   const {
     terminal,
-    container,
     xtermContainer,
     linkTooltip,
     terminalTuiScrollSensitivity,
@@ -56,8 +53,7 @@ export function openTerminal(
   } = pane
 
   terminal.open(xtermContainer)
-  // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
-  container.appendChild(linkTooltip)
+  attachTerminalEdgeFill(terminal)
 
   // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
@@ -192,6 +188,7 @@ export function disposePane(
   panes: Map<number, ManagedPaneInternal>
 ): void {
   cancelPendingTerminalViewportPresents(pane.terminal)
+  pane.linkTooltip.dismiss()
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)
     pane.pendingInitialFitRafId = null
@@ -239,6 +236,8 @@ export function disposePane(
   disposeLigatures(pane)
   // Detach pending and live image addons before terminal teardown, including their canvases/parser handlers.
   detachInlineImages(pane)
+  pane.webglReparentReattachPending = false
+  pane.pendingReparentScrollRestore = false
   disposeWebgl(pane)
   if (pane.disposeLazyAddons) {
     pane.disposeLazyAddons()

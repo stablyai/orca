@@ -36,14 +36,35 @@ export function matchesProxyBypassRules(
 ): boolean {
   const host = normalizeHost(target.host)
   const implicit = matchesImplicitBypassRules(host)
-  const decisive = rules
-    .split(';')
-    .map((rule) => rule.trim().toLowerCase())
-    .filter(Boolean)
-    .findLast((rule) =>
+  let end = rules.length
+  while (end > 0) {
+    const sep = rules.lastIndexOf(';', end - 1)
+    const rule = rules
+      .slice(sep + 1, end)
+      .trim()
+      .toLowerCase()
+    end = sep
+    if (rule.length === 0) {
+      continue
+    }
+    const matched =
       rule === '<-loopback>' ? implicit : matchesBypassRule(host, target.port, rule, style)
-    )
-  return decisive === undefined ? implicit : decisive !== '<-loopback>'
+    if (matched) {
+      return rule !== '<-loopback>'
+    }
+  }
+  return implicit
+}
+
+// Expands each NO_PROXY host into the exact and subdomain rules Chromium needs for the same match.
+export function noProxyRulesForChromium(rules: string): string {
+  return rules
+    .split(';')
+    .map((rule) => {
+      const [, host = '', port = ''] = /^(?:\*?\.)?([^*:/[\]<>]+)(:\d+)?$/.exec(rule) ?? []
+      return host && isIP(host) === 0 ? `${host}${port};*.${host}${port}` : rule
+    })
+    .join(';')
 }
 
 const SCHEME_PORTS: Record<string, string> = { http: '80', ws: '80', https: '443', wss: '443' }
@@ -92,12 +113,42 @@ function matchesBypassRule(
   return style === 'chromium' ? host === pattern : host === pattern || host.endsWith(`.${pattern}`)
 }
 
+const LINE_BREAK_PATTERN = /[\r\n\u2028\u2029]/
+
 function matchesHostGlob(host: string, pattern: string): boolean {
-  const source = pattern
-    .split('*')
-    .map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
-    .join('.*')
-  return new RegExp(`^${source}$`).test(host)
+  // Regex dots cannot span line breaks; reject hosts containing them when a wildcard must match.
+  if (LINE_BREAK_PATTERN.test(host)) {
+    return false
+  }
+  // The common leading wildcard is a literal suffix.
+  if (pattern.startsWith('*') && !pattern.includes('*', 1)) {
+    return host.endsWith(pattern.slice(1))
+  }
+  let hostIndex = 0
+  let patternIndex = 0
+  let starPatternIndex = -1
+  let starHostIndex = 0
+  while (hostIndex < host.length) {
+    if (patternIndex < pattern.length && pattern.charCodeAt(patternIndex) === 0x2a) {
+      starPatternIndex = patternIndex++
+      starHostIndex = hostIndex
+    } else if (
+      patternIndex < pattern.length &&
+      pattern.charCodeAt(patternIndex) === host.charCodeAt(hostIndex)
+    ) {
+      patternIndex++
+      hostIndex++
+    } else if (starPatternIndex !== -1) {
+      patternIndex = starPatternIndex + 1
+      hostIndex = ++starHostIndex
+    } else {
+      return false
+    }
+  }
+  while (patternIndex < pattern.length && pattern.charCodeAt(patternIndex) === 0x2a) {
+    patternIndex++
+  }
+  return patternIndex === pattern.length
 }
 
 function stripTrailingDot(host: string): string {

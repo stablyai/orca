@@ -65,7 +65,7 @@ function run(program: string, args: string[]): Promise<string | null> {
 }
 
 /** From `mount` output: the file system type and MNT_LOCAL (`local`) of `mountPoint`. */
-export function parseMount(
+function parseMount(
   mountOutput: string,
   mountPoint: string
 ): { type: string; local: boolean } | null {
@@ -80,7 +80,7 @@ export function parseMount(
   return null
 }
 
-export function verdictFor(volume: { type: string; local: boolean } | null): VolumeVerdict | null {
+function verdictFor(volume: { type: string; local: boolean } | null): VolumeVerdict | null {
   if (!volume) {
     return null
   }

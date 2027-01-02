@@ -241,7 +241,7 @@ export function setWslHostConnectOnLaunch(
   )
 }
 
-/** R38: a replaced distro's host takes the new registration GUID, so later moves journal it. */
+/** A replaced distro's host takes the new registration GUID, so later moves journal it. */
 export function setWslHostDistroId(
   userDataPath: string,
   environmentId: string,

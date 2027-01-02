@@ -1,3 +1,5 @@
+import type { InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 import { terminalSessionExitCode } from './terminal-host-returned-process'
@@ -14,7 +16,7 @@ import {
   killLiveSessionGroupsSync
 } from './terminal-host-disposal'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
-import { writeSessionInput } from '../sessions/session-input-path'
+import { writeNumberedSessionInput, writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown, type TerminalKillOptions } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import {
@@ -41,7 +43,7 @@ import { createForegroundExitWatches } from './foreground-agent-identity-check'
 
 import {
   confirmTerminalHostForegroundProcess,
-  confirmTerminalHostShellForeground,
+  confirmTerminalHostShell,
   getSettledTerminalHostSnapshot,
   getTerminalHostAppliedSize,
   getTerminalHostPartialEscapeTail,
@@ -170,16 +172,29 @@ export class TerminalHost {
     }
   }
 
-  write(sessionId: string, data: string): void {
+  write(sessionId: string, data: string, claimFocus?: boolean): void | Promise<void> {
+    if (claimFocus && !data) {
+      return getAliveTerminalHostSession(this.sessions, sessionId).prepareInput()
+    }
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
+  }
+
+  writeNumbered(
+    sessionId: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): boolean | undefined {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? writeNumberedSessionInput(session, data, frame, reply) : undefined
   }
 
   closeStartupQueryAuthority(sessionId: string): number {
     return getAliveTerminalHostSession(this.sessions, sessionId).closeStartupQueryAuthority()
   }
 
-  resize(sessionId: string, cols: number, rows: number): void {
-    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows)
+  resize(sessionId: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    getAliveTerminalHostSession(this.sessions, sessionId).resize(cols, rows, cell)
   }
 
   pauseProducer(sessionId: string, source?: 'stream', onStreamStall?: StreamStallHandler) {
@@ -249,16 +264,14 @@ export class TerminalHost {
     sessionId: string,
     options?: TerminalHostProcessInspectionOptions
   ): Promise<TerminalHostProcessInspection> {
-    return inspectTerminalHostSession(
-      this.sessions,
-      this.retiredIncarnations,
-      sessionId,
-      options,
-      this.authorityGeneration,
-      () => ++this.observationEpoch,
-      this.foregroundExitWatches,
-      this.agentSessionOwners
-    )
+    return inspectTerminalHostSession(sessionId, options, {
+      sessions: this.sessions,
+      retired: this.retiredIncarnations,
+      authorityGeneration: this.authorityGeneration,
+      nextObservationEpoch: () => ++this.observationEpoch,
+      foregroundExitWatches: this.foregroundExitWatches,
+      owners: this.agentSessionOwners
+    })
   }
 
   async confirmForegroundProcess(sessionId: string): Promise<string | null> {
@@ -268,9 +281,11 @@ export class TerminalHost {
   }
 
   async confirmShellForeground(sessionId: string): Promise<boolean> {
-    return confirmTerminalHostShellForeground(this.sessions.get(sessionId), () =>
-      this.sessions.get(sessionId)
-    )
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmShellForeground')
+  }
+
+  async confirmMouseTrackingStale(sessionId: string): Promise<boolean> {
+    return confirmTerminalHostShell(this.sessions, sessionId, 'confirmMouseTrackingStale')
   }
 
   setLaunchNote(sessionId: string, change: DaemonLaunchNoteChange): void {
@@ -294,20 +309,20 @@ export class TerminalHost {
     return getSettledTerminalHostSnapshot(this.sessions.get(sessionId), opts)
   }
 
-  // Seed scan-authority handoff with the incomplete escape at the current stream position.
-  getPartialEscapeTailAnsi(sessionId: string): string {
-    return getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
+  getImages = (sessionId: string, paintedSeq?: number) => {
+    const session = this.sessions.get(sessionId)
+    return session?.isAlive ? session.getImages(paintedSeq) : []
   }
 
-  // Let the renderer detect dropped or coerced resizes from the applied dimensions.
-  getAppliedSize(sessionId: string): { cols: number; rows: number } | null {
-    return getTerminalHostAppliedSize(this.sessions.get(sessionId))
-  }
+  // Report applied dimensions so the renderer can detect dropped or coerced resizes.
+  getAppliedSize = (sessionId: string) => getTerminalHostAppliedSize(this.sessions.get(sessionId))
+  getPartialEscapeTailAnsi = (sessionId: string) =>
+    getTerminalHostPartialEscapeTail(this.sessions.get(sessionId))
 
   takePendingOutput(
     sessionId: string,
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null {
     return takeTerminalHostPendingOutput(this.sessions.get(sessionId), includeSnapshot, opts)
   }

@@ -1,27 +1,42 @@
 import { useCallback, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
+import { isWslHostOffForForge } from '@/store/github/repositories/wsl-host-off-forge'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { latestLookupGeneration } from '@/store/slices/hosted-review/refresh/lookup-generation-sequence'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
-import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
+import {
+  getSidebarWorkItemDetailsCacheKey,
+  hasActivePullRequestSidebarDetailsSubscriber,
+  refreshPullRequestSidebarDetails
+} from '../review-data/use-pull-request-sidebar-details'
+import { refreshVisibleHostedReviewAccess } from '../review-data/use-hosted-review-access'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 /** Reviews and links name the provider first; an unlinked branch falls back to the remote's provider, not GitHub. */
-export function checksPanelManualRefreshProvider(
-  model: ChecksPanelManualRefreshInput
-): HostedReviewProvider {
+export function checksPanelManualRefreshProvider({
+  review,
+  eligibility
+}: Pick<ChecksPanelGroups, 'review' | 'eligibility'>): HostedReviewProvider {
   return (
-    model.activeReview?.provider ??
-    model.hostedReview?.provider ??
-    (model.isGitLabReviewContext
+    review.activeReview?.provider ??
+    review.hostedReview?.provider ??
+    (review.isGitLabReviewContext
       ? 'gitlab'
-      : model.linkedBitbucketPR != null
+      : review.linkedBitbucketPR != null
         ? 'bitbucket'
-        : model.linkedAzureDevOpsPR != null
+        : review.linkedAzureDevOpsPR != null
           ? 'azure-devops'
-          : model.linkedGiteaPR != null
+          : review.linkedGiteaPR != null
             ? 'gitea'
-            : model.hostedReviewCreateProvider)
+            : eligibility.hostedReviewCreateProvider)
   )
 }
 
@@ -39,9 +54,9 @@ export function useChecksPanelManualRefreshFailure(
     setFailure({ contextKey: panelContextKey, message: null, failedAfterGeneration: 0 })
   }
   // Last-good fallbacks and cache hits don't move this, so only a real provider read can clear the failure.
-  const providerReadGeneration = useAppStore((s) =>
+  const providerReadGeneration = useAppStoreKey('hostedReviewCache', (hostedReviewCache) =>
     hostedReviewCacheKey
-      ? (s.hostedReviewCache[hostedReviewCacheKey]?.providerReadGeneration ?? 0)
+      ? (hostedReviewCache[hostedReviewCacheKey]?.providerReadGeneration ?? 0)
       : 0
   )
   const setManualFailure = useCallback(
@@ -63,44 +78,93 @@ export function useChecksPanelManualRefreshFailure(
   }
 }
 
+/** Stopped or idle WSL hosts may skip or miss the PR read; keep the click's card read for them. */
+export function isWslHostStoppedOrIdle(executionHostId: string): boolean {
+  const host = parseExecutionHostId(executionHostId)
+  if (host?.kind !== 'runtime') {
+    return false
+  }
+  const state = useAppStore.getState()
+  return (
+    isWslHostOffForForge(state, host.environmentId) ||
+    state.wslHostStatuses?.[host.environmentId]?.state === 'idle'
+  )
+}
+
+export async function refreshFallbackCard(
+  groups: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'eligibility'>,
+  prNumber: number | null,
+  stoppedOrIdleAtClick: boolean,
+  isCurrent: () => boolean
+): Promise<boolean> {
+  const { repo, branch } = groups.workspace
+  // Creation defaults to GitHub before eligibility resolves, even on other forges.
+  const providerUnresolved =
+    prNumber == null &&
+    groups.review.prNumber == null &&
+    groups.review.linkedPR == null &&
+    !groups.review.activeReview &&
+    !groups.review.hostedReview &&
+    groups.eligibility.hostedReviewCreation?.provider !== 'github'
+  if (
+    isCurrent() &&
+    repo &&
+    branch &&
+    (providerUnresolved ||
+      stoppedOrIdleAtClick ||
+      isWslHostStoppedOrIdle(getRepoExecutionHostId(repo)))
+  ) {
+    await refreshHostedReviewForClick(
+      groups,
+      repo,
+      branch,
+      prNumber ?? groups.review.fallbackGitHubPRNumber
+    ).catch(() => null)
+  }
+  return isCurrent()
+}
+
 /** The click's own review read: it never joins a read that began before the click. */
-export function refreshHostedReviewForClick(
-  model: ChecksPanelManualRefreshInput,
-  repo: NonNullable<ChecksPanelManualRefreshInput['repo']>,
+function refreshHostedReviewForClick(
+  { workspace, review }: Pick<ChecksPanelGroups, 'workspace' | 'review'>,
+  repo: NonNullable<ChecksPanelGroups['workspace']['repo']>,
   branch: string,
   fallbackGitHubPR: number | null
 ) {
-  return refreshHostedReviewCard(model.fetchHostedReviewForBranch, {
+  return refreshHostedReviewCard(appStoreActions.fetchHostedReviewForBranch, {
     repoPath: repo.path,
     repoId: repo.id,
     repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
     branch,
-    currentHeadOid: model.activeWorktree?.head ?? null,
+    currentHeadOid: workspace.activeWorktree?.head ?? null,
     admissionTier: 'interactive',
     userRefresh: true,
-    linkedGitHubPR: model.linkedPR,
+    linkedGitHubPR: review.linkedPR,
     fallbackGitHubPR,
-    linkedGitLabMR: model.linkedGitLabMR,
-    linkedBitbucketPR: model.linkedBitbucketPR,
-    linkedAzureDevOpsPR: model.linkedAzureDevOpsPR,
-    linkedGiteaPR: model.linkedGiteaPR
+    linkedGitLabMR: review.linkedGitLabMR,
+    linkedBitbucketPR: review.linkedBitbucketPR,
+    linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
+    linkedGiteaPR: review.linkedGiteaPR
   })
 }
 
 export async function refreshChecksPanelHostedReview(
-  model: ChecksPanelManualRefreshInput,
+  groups: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling'>,
   provider: HostedReviewProvider,
   isCurrentRequest: () => boolean
 ): Promise<'review' | 'no-review' | 'superseded'> {
-  const { repo, branch, activeGitLabReview, fetchGitLabDetails } = model
+  const { workspace, review, polling } = groups
+  const { repo, branch } = workspace
+  const { activeGitLabReview } = review
+  const { fetchGitLabDetails } = polling
   if (!repo || !branch) {
     return 'superseded'
   }
   const refreshedReview = await refreshHostedReviewForClick(
-    model,
+    groups,
     repo,
     branch,
-    model.fallbackGitHubPRNumber
+    review.fallbackGitHubPRNumber
   )
   if (!isCurrentRequest()) {
     return 'superseded'
@@ -111,8 +175,8 @@ export async function refreshChecksPanelHostedReview(
   // The published card is the panel's selection. A newer lookup (a title save, say) can publish a
   // replacement while this click waits; a late click must not claim details for the review it
   // replaced. Its own card and the captured review are only the fallback when nothing is published.
-  const published = model.hostedReviewCacheKey
-    ? useAppStore.getState().hostedReviewCache[model.hostedReviewCacheKey]
+  const published = review.hostedReviewCacheKey
+    ? useAppStore.getState().hostedReviewCache[review.hostedReviewCacheKey]
     : undefined
   const refreshedGitLabReview = published
     ? published.data?.provider === 'gitlab'
@@ -122,6 +186,7 @@ export async function refreshChecksPanelHostedReview(
       ? refreshedReview
       : activeGitLabReview
   if (refreshedGitLabReview) {
+    refreshVisibleHostedReviewAccess(repo, refreshedGitLabReview)
     await fetchGitLabDetails({
       mrNumberOverride: refreshedGitLabReview.number,
       headShaOverride: refreshedGitLabReview.headSha,
@@ -134,4 +199,16 @@ export async function refreshChecksPanelHostedReview(
   // A lookup that finds no review keeps the current results: if the review is really gone, the
   // panel's review identity changes and the section owners reset and re-read.
   return 'no-review'
+}
+
+export function refreshGitHubSidebarCaches(repo: Repo, refreshedPR: PRInfo): Promise<unknown> {
+  refreshVisibleHostedReviewAccess(repo, { ...refreshedPR, provider: 'github' })
+  if (
+    !hasActivePullRequestSidebarDetailsSubscriber(
+      getSidebarWorkItemDetailsCacheKey(repo, refreshedPR)
+    )
+  ) {
+    return Promise.resolve()
+  }
+  return refreshPullRequestSidebarDetails(repo, refreshedPR)
 }

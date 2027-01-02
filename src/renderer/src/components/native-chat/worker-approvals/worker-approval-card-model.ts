@@ -1,13 +1,15 @@
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
-import type {
-  WorkerApprovalDecision,
-  WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { isCommandApproval } from '#shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
+import {
+  workerApprovalOfferedDecisions,
+  type WorkerApprovalAnswerDecision,
+  type WorkerApprovalPayload
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import type { Translate } from '@/i18n/use-translate'
 import {
   workerApprovalRecord,
   type WorkerApprovalRecordSentence
-} from '../../../../../shared/orchestration/approvals/worker-approval-record'
+} from '#shared/orchestration/approvals/worker-approval-record'
 import {
   approvalRecordDetail,
   type NativeChatApprovalRecordLine
@@ -15,23 +17,26 @@ import {
 
 /** The card a worker's open approval shows: its own words, and only the answers Orca can give. */
 export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate): ChatApproval {
-  const { title, detail, reason } = approval.summary
+  const { title, tool, detail, reason } = approval.summary
   return {
     title,
+    isCommand: isCommandApproval({ title, toolName: tool, isCommand: approval.summary.isCommand }),
     ...(reason ? { decisionReason: reason } : {}),
     ...(detail ? { detail } : {}),
-    options: approval.allowedActions.map((decision) => ({
+    options: workerApprovalOfferedDecisions(approval).map((decision) => ({
       label:
         decision === 'allow'
           ? t('components.native-chat.approval.allow', 'Allow')
-          : t('components.native-chat.approval.deny', 'Deny'),
+          : decision === 'allowForSession'
+            ? t('components.native-chat.approval.allowForSession', 'Allow for this session')
+            : t('components.native-chat.approval.deny', 'Deny'),
       send: decision
     }))
   }
 }
 
-export function isWorkerApprovalDecision(value: string): value is WorkerApprovalDecision {
-  return value === 'allow' || value === 'deny'
+export function isWorkerApprovalDecision(value: string): value is WorkerApprovalAnswerDecision {
+  return value === 'allow' || value === 'allowForSession' || value === 'deny'
 }
 
 const RECORD_SENTENCES: Record<WorkerApprovalRecordSentence, (t: Translate) => string> = {

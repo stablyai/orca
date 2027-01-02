@@ -1,9 +1,9 @@
-import type { BranchNameWorkContext } from '../../../shared/source-control/ai/naming/branch-name-from-work'
+import type { BranchNameWorkContext } from '#shared/source-control/ai/naming/branch-name-from-work'
 import type {
   BranchAutoRenameDeferredReason,
   BranchAutoRenameIneligibleReason,
   BranchAutoRenameOutcome
-} from '../../../shared/worktree/branch-auto-rename-attempt'
+} from '#shared/worktree/branch-auto-rename-attempt'
 import type { AgentGenerationFailureOutput } from '../../text-generation/failures/agent-failure-output'
 import type { FirstWorkAttempt, FirstWorkRenameVerdict } from './first-work-rename-attempts'
 import type { GenerationTargetPreparation } from './first-work-generation-target'
@@ -36,38 +36,73 @@ export function verdictBuilders(
   worktreeId: string,
   deps: RenameErrorSink
 ): FirstWorkVerdictBuilders {
+  const logged = reportingVerdictBuilders((label, log) =>
+    console.info(`[auto-branch-rename] ${label} (${log}) for ${worktreeId}`)
+  )
   return {
+    ...logged,
     stop: (reason, log, clearError = false) => {
       if (clearError) {
         deps.setRenameError(worktreeId, null)
       }
-      console.info(`[auto-branch-rename] skip (${log}) for ${worktreeId}`)
+      return logged.stop(reason, log)
+    }
+  }
+}
+
+/** Builders that hand each verdict's log to `report` and leave the rename error alone. */
+export function reportingVerdictBuilders(
+  report: (label: 'skip' | 'retry-later' | 'failed', log: string) => void
+): FirstWorkVerdictBuilders {
+  return {
+    stop: (reason, log) => {
+      report('skip', log)
       return { outcome: { kind: 'ineligible', reason }, settles: true }
     },
     defer: (reason, log) => {
-      console.info(`[auto-branch-rename] retry-later (${log}) for ${worktreeId}`)
+      report('retry-later', log)
       return { outcome: { kind: 'deferred', reason }, settles: false }
     },
     failed: (log, settles) => {
-      console.info(`[auto-branch-rename] failed (${log}) for ${worktreeId}`)
+      report('failed', log)
       return { outcome: { kind: 'failed' }, settles }
     }
   }
 }
 
-/** Generation failures persist the error and back off; cancellation does neither. */
+// Logs without the worktree id, which holds a local path.
+const fixedVerdicts = reportingVerdictBuilders((label, log) =>
+  console.info(`[auto-branch-rename] ${label} (${log})`)
+)
+
+/** Generation failures persist the error and back off; cancellation does neither.
+ *  The error can quote the agent's stderr, so it reaches the rename error, never the log. */
 export function failedGenerationVerdict(
   worktreeId: string,
   generated: { error: string; canceled?: boolean; failureOutput?: AgentGenerationFailureOutput },
-  deps: RenameErrorSink,
-  verdicts: FirstWorkVerdictBuilders
+  deps: RenameErrorSink
 ): FirstWorkRenameVerdict {
   if (generated.canceled) {
-    return verdicts.defer('interrupted', `generation canceled: ${generated.error}`)
+    return fixedVerdicts.defer('interrupted', 'generation canceled')
   }
   deps.setRenameError(worktreeId, generated.error, generated.failureOutput ?? null)
+  return { ...fixedVerdicts.failed('generation failed', false), generationFailed: true }
+}
+
+/** The generated slug is model output from the user's words, so it stays out of the log. */
+export function noDistinctBranchNameVerdict(
+  worktreeId: string,
+  deps: RenameErrorSink
+): FirstWorkRenameVerdict {
+  deps.setRenameError(worktreeId, null)
+  return fixedVerdicts.stop('no-distinct-name', 'no distinct unique branch name')
+}
+
+/** Taken names are listed after generation, so back off or each working event pays for another one. */
+export function unlistedBranchNamesVerdict(): FirstWorkRenameVerdict {
+  // Git's error can quote the generated branch name.
   return {
-    ...verdicts.failed(`generation failed: ${generated.error}`, false),
+    ...fixedVerdicts.defer('interrupted', 'could not list taken branch names'),
     generationFailed: true
   }
 }

@@ -1,5 +1,6 @@
 import { Keyboard } from 'react-native'
 import { hostOs } from '../host-os.web'
+import { setKeyboardLeaving } from './keyboard-leaving.web'
 import { subscribeSoftKeyboard } from './keyboard-occlusion.web'
 import { isTextField } from './keyboard-persisting-taps'
 
@@ -38,10 +39,12 @@ function reopenKeyboard(field: HTMLElement): void {
 
 // An empty field has no autocorrected word to tap, so a hide there is Back, even right after the focusing tap.
 function isEmptyTextField(field: HTMLElement): boolean {
-  return (
-    (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) &&
-    field.value === ''
-  )
+  return field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement
+    ? field.value === ''
+    : field.isContentEditable &&
+        field.textContent === '' &&
+        field.querySelectorAll('p, div').length <= 1 &&
+        field.querySelectorAll('br').length <= 1
 }
 
 function isInteractiveTarget(target: Node): boolean {
@@ -105,6 +108,7 @@ export function startBlurringOnKeyboardClose(): () => void {
     if (pendingBlur !== null) {
       clearTimeout(pendingBlur.timer)
       pendingBlur = null
+      setKeyboardLeaving(false)
     }
     blurAfterOutsidePress = false
     clearOutsidePointer()
@@ -212,6 +216,7 @@ export function startBlurringOnKeyboardClose(): () => void {
 
   const onKeyDown = (event: KeyboardEvent): void => {
     lastKeyAt = performance.now()
+    setKeyboardLeaving(false)
     // Only a physical key has a code; soft keyboards type through the IME as keyCode 229 with none.
     if (event.code !== '') {
       lastPhysicalKeyAt = lastKeyAt
@@ -265,6 +270,8 @@ export function startBlurringOnKeyboardClose(): () => void {
         }
         if (downOutside !== null) {
           trackOutsidePointer(downOutside)
+        } else if (!isHardwareTypingSince(closedAt)) {
+          setKeyboardLeaving(true)
         }
       }
     }

@@ -1,6 +1,7 @@
 // UTF-16 slice bounds can split astral characters and leave lone surrogates rendered as U+FFFD.
 
-/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair. */
+/** Cut to `limit` UTF-16 code units without splitting a trailing surrogate pair.
+ *  Can cut an emoji or accented letter apart: text people read needs `sliceAtGraphemeCodeUnitLimit`. */
 export function sliceAtCodeUnitLimit(value: string, limit: number): string {
   if (limit <= 0) {
     return ''
@@ -37,7 +38,9 @@ export function sliceAtGraphemeCodeUnitLimit(value: string, limit: number): stri
     return sliceAtCodeUnitLimit(value, limit)
   }
   let end = 0
-  for (const { index, segment } of segmenter.segment(value)) {
+  // Boundaries up to `limit` depend only on earlier text and the code point at `limit` (at most 2 units),
+  // so segmenting this prefix keeps cost bounded on huge inputs.
+  for (const { index, segment } of segmenter.segment(value.slice(0, limit + 2))) {
     const nextEnd = index + segment.length
     if (nextEnd > limit) {
       break
@@ -131,10 +134,10 @@ export function clipAtWord(value: string, limit: number): string {
     return line
   }
   const room = sliceAtCodeUnitLimit(line, Math.max(limit - 1, 0))
-  // The room ends on a word when a space follows it; else at its last break past half the room, as an
-  // earlier one would leave too little.
+  // Choose the word break before backing up to a grapheme boundary so the half-room threshold stays fixed.
   const lastSpace = line[room.length] === ' ' ? room.length : room.lastIndexOf(' ')
-  const cut = lastSpace > room.length / 2 ? room.slice(0, lastSpace) : room
+  const end = lastSpace > room.length / 2 ? lastSpace : room.length
+  const cut = sliceAtGraphemeCodeUnitLimit(line, end)
   // Escaped: the orcad server bundle must stay ASCII.
   return `${cut.trimEnd().replace(/[\s,;:\u2013\u2014-]+$/u, '')}\u2026`
 }

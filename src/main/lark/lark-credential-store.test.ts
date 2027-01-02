@@ -1,12 +1,15 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import * as z from 'zod'
+import { larkAppKey } from '#shared/connector-bot-lark-contract'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
-import { defaultLarkCredentialStorePath, LarkCredentialStore } from './lark-credential-store'
+import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
+import { completeLarkOwnerPairing } from './lark-identity-lookup'
+import { recordLarkSendOutcome } from './lark-send-permission'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -102,6 +105,45 @@ describe('LarkCredentialStore', () => {
     expect(updated?.groupMsgStatus).toBe('pending_admin')
     expect(updated?.tenantName).toBe('Acme CN HQ')
     expect(updated?.appSecret).toBe('sec_top_secret_value_1')
+
+    const pendingEnable = await store.updateApp('cli_testapp00000001', {
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+    expect(pendingEnable?.groupMsgStatus).toBe('pending_admin')
+    expect(pendingEnable?.appEnabled).toBe(false)
+    expect(await store.getApp('cli_testapp00000001')).toMatchObject({
+      groupMsgStatus: 'pending_admin',
+      appEnabled: false
+    })
+
+    // Downgrade safety: v1.4.310's exact schema (strict enum, no appEnabled key) must parse the stored payload.
+    const v14310CredentialSchema = z.object({
+      appId: z.string().min(1),
+      appSecret: z.string().min(1),
+      region: z.enum(['feishu', 'lark']),
+      botId: z.string().min(1),
+      ownerOpenId: z.string().min(1).optional(),
+      ownerName: z.string().optional(),
+      tenantName: z.string().optional(),
+      botOpenId: z.string().min(1).optional(),
+      botName: z.string().optional(),
+      groupMsgStatus: z.enum(['active', 'pending_admin', 'missing', 'unknown']).optional(),
+      installationId: z.string().min(1).optional(),
+      updatedAt: z.string().min(1)
+    })
+    const v14310FileSchema = z.object({
+      version: z.literal(1),
+      apps: z.record(z.string().min(1), v14310CredentialSchema)
+    })
+    const storedJson: unknown = JSON.parse(
+      xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    )
+    const parsedByOld = v14310FileSchema.safeParse(storedJson)
+    expect(parsedByOld.success).toBe(true)
+    if (parsedByOld.success) {
+      expect(parsedByOld.data.apps['cli_testapp00000001']?.groupMsgStatus).toBe('pending_admin')
+    }
   })
 
   it('deletes all apps for a removed bot while keeping other bots intact and unlinks when empty', async () => {
@@ -175,68 +217,133 @@ describe('LarkCredentialStore', () => {
     await expect(store.listApps()).rejects.toBeInstanceOf(CredentialDecryptionError)
   })
 
-  it('keeps standard-profile Lark credential path under ~/.orca/lark and state under <userData>', () => {
-    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-lark')
-    setAppEnvironment({
-      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
-      getAppPath: () => fakeAppData,
-      getVersion: () => '0.0.0-test',
-      isPackaged: () => false,
-      onWillQuit: () => {},
-      exit: () => {},
-      getAppMetrics: () => []
-    })
-
-    for (const userDataPath of [
-      join(fakeAppData, 'Orca'),
-      join(fakeAppData, 'orca-dev'),
-      join(homedir(), '.orca')
-    ]) {
-      expect(defaultLarkCredentialStorePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'lark', 'apps.enc')
-      )
-      const service = new LarkHostService({
-        userDataPath,
-        getBots: () => [],
-        seam: () => null,
-        host: () => ({}),
-        isEnabled: () => false
-      })
-      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'lark', 'apps.enc'))
-      expect(service.stateStore.path).toBe(join(userDataPath, 'lark-state.json'))
-      service.stop()
+  it("keeps the apps of a company's own server out of the file that an older Orca reads", async () => {
+    const { store, filePath } = makeStore()
+    const shared = {
+      appId: 'cli_testapp00000006',
+      appSecret: 'sec_public',
+      region: 'feishu' as const,
+      botId: 'bot-six'
     }
+    // The same App ID on another server is another app.
+    const appId = larkAppKey(shared.appId, 'open.feishu.example.com:8443')
+    const own = { ...shared, appId, appSecret: 'sec_own' }
+    await store.saveApp(shared)
+    await store.saveApp(own)
+    await store.updateApp(appId, { botName: 'Scout' })
+    const older = xorBuffer(readFileSync(filePath).subarray(4)).toString('utf-8')
+    expect(older).toContain('sec_public')
+    expect(older).not.toContain('sec_own')
+    expect(await store.listApps()).toMatchObject([shared, own])
+
+    // Public apps work on, and saving one leaves the unreadable file as it is.
+    const ownPath = join(dirname(filePath), 'apps-own-server.enc')
+    writeFileSync(ownPath, 'damaged')
+    await store.updateApp(shared.appId, { botName: 'Harbor' })
+    expect(await store.listApps()).toMatchObject([shared])
+    expect(readFileSync(ownPath, 'utf-8')).toBe('damaged')
   })
 
-  it('isolates non-standard profile Lark credentials and state under <userData>', async () => {
-    const isolatedDir = mkdtempSync(join(tmpdir(), 'lark-isolated-profile-'))
-    dirs.push(isolatedDir)
-
+  it('rejects a stale owner pairing when the app was deleted and replaced with the same appId during probe', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lark-stale-pair-'))
+    dirs.push(dir)
     const service = new LarkHostService({
-      userDataPath: isolatedDir,
+      userDataPath: dir,
       getBots: () => [],
       seam: () => null,
       host: () => ({}),
       isEnabled: () => false
     })
     try {
-      expect(service.credentialStore.path).toBe(join(isolatedDir, 'lark', 'apps.enc'))
-      expect(service.stateStore.path).toBe(join(isolatedDir, 'lark-state.json'))
-
-      await service.credentialStore.saveApp({
-        appId: 'cli_isolatedapp00001',
-        appSecret: 'sec_isolated_value',
+      const original = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_original',
         region: 'lark',
-        botId: 'bot-isolated'
+        botId: 'bot-original'
       })
-      await service.stateStore.load()
-      service.stateStore.markMessageSeen('cli_isolatedapp00001', 'om_msg_1', 1_000)
-      await service.stateStore.flush()
+      const sendMessage = vi.fn().mockResolvedValue({ messageId: 'om_confirm' })
+      const onOwnerPaired = vi.fn().mockResolvedValue(undefined)
+      let releaseProbe!: () => void
+      const probeGate = new Promise<void>((resolve) => {
+        releaseProbe = resolve
+      })
 
-      expect(existsSync(join(isolatedDir, 'lark', 'apps.enc'))).toBe(true)
-      expect(existsSync(join(isolatedDir, 'lark-state.json'))).toBe(true)
+      const pairingPromise = completeLarkOwnerPairing(
+        {
+          getRestClient: () =>
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal LarkRestClient stub for pairing race test.
+            ({
+              probeAccess: async () => {
+                await probeGate
+                return { status: 'connected', groupMsgStatus: 'active', botName: 'Scout' }
+              },
+              sendMessage
+            }) as unknown as ReturnType<LarkHostService['getRestClient']>,
+          updateAppMetadata: (appId, patch, expected) =>
+            service.updateAppMetadata(appId, patch, expected)
+        },
+        original,
+        'ou_stale_owner',
+        'oc_chat_stale',
+        onOwnerPaired
+      )
+
+      // Delete and replace the same appId for another agent while probeAccess is in flight.
+      await service.disconnectApp('cli_shared_app_0001', { deleteCredentials: true })
+      const replacement = await service.credentialStore.saveApp({
+        appId: 'cli_shared_app_0001',
+        appSecret: 'sec_replacement',
+        region: 'lark',
+        botId: 'bot-replacement'
+      })
+      releaseProbe()
+      await pairingPromise
+
+      const stored = await service.credentialStore.getApp('cli_shared_app_0001')
+      expect(stored?.botId).toBe('bot-replacement')
+      expect(stored?.installationId).toBe(replacement.installationId)
+      expect(stored?.ownerOpenId).toBeUndefined()
+      expect(onOwnerPaired).not.toHaveBeenCalled()
+      expect(sendMessage).not.toHaveBeenCalled()
     } finally {
       service.stop()
+    }
+  })
+
+  it('swallows store read rejections in recordLarkSendOutcome without leaving an unhandled rejection', async () => {
+    const { store, filePath } = makeStore()
+    const saved = await store.saveApp({
+      appId: 'cli_testapp00000005',
+      appSecret: 'sec_five',
+      region: 'lark',
+      botId: 'bot-five'
+    })
+    writeFileSync(filePath, Buffer.from([0x00, 0x01, 0x02, 0xff, 0xfe]))
+
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      let settled!: () => void
+      const done = new Promise<void>((resolve) => {
+        settled = resolve
+      })
+      recordLarkSendOutcome(
+        (appId, patch, expected) =>
+          store.updateApp(appId, patch, expected).finally(() => {
+            settled()
+          }),
+        saved,
+        'missing_permission'
+      )
+      await done
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(unhandled).toEqual([])
+      expect(saved.canSendReplies).toBeUndefined()
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
     }
   })
 })

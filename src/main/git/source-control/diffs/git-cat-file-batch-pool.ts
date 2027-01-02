@@ -1,11 +1,11 @@
 import { tmpdir } from 'node:os'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import {
   pendingWslDirectGitReadEnvironment,
-  resolveGitCommand
+  resolveGitCommandAsync
 } from '../../command-runner/host-routing/git-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from '../../command-runner/host-routing/wsl-drive-checkout-git-routing'
 import { prepareWindowsHostGitEnvironment } from '../../command-runner/host-routing/windows-host-git-environment'
@@ -70,9 +70,8 @@ function evictIdleWorkersForCapacity(): boolean {
     if (!oldestIdleKey) {
       return false
     }
-    const evicted = workers.get(oldestIdleKey)
+    workers.get(oldestIdleKey)?.closeGracefully()
     workers.delete(oldestIdleKey)
-    evicted?.closeGracefully()
   }
   return liveWorkers.size < MAX_POOLED_WORKERS
 }
@@ -87,40 +86,58 @@ export function invalidateMutableGitCatFileBatchWorkers(): void {
   }
 }
 
-/** Evict and terminate every live pooled/draining worker so worktree removal/move/pack-maintenance hits no Windows handle locks. */
-export async function terminateAllGitCatFileBatchWorkers(): Promise<void> {
+/** Evict and terminate every live pooled/draining worker; returns whether every live worker closed. */
+export async function terminateAllGitCatFileBatchWorkers(): Promise<boolean> {
   mutablePoolGeneration += 1
   terminationGeneration += 1
   workers.clear()
-  const targets = Array.from(liveWorkers)
-  if (targets.length === 0) {
-    return
+  if (liveWorkers.size === 0) {
+    return true
   }
-  const waits = targets.map((worker) => worker.terminateNow())
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, TERMINATE_WAIT_MS)
+      timer.unref?.()
+    })
     await Promise.race([
-      Promise.allSettled(waits),
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, TERMINATE_WAIT_MS)
-        timer.unref?.()
-      })
+      Promise.allSettled(Array.from(liveWorkers, (worker) => worker.terminateNow())),
+      deadline
     ])
   } finally {
-    if (timer) {
-      clearTimeout(timer)
+    clearTimeout(timer)
+  }
+  return liveWorkers.size === 0
+}
+
+/** Suspend new batch worker spawns and drain existing workers; returns whether every live worker closed. */
+export async function acquireGitCatFileBatchPoolSuspension(): Promise<{
+  drained: boolean
+  release: () => void
+}> {
+  suspensionDepth += 1
+  let released = false
+  const release = (): void => {
+    if (!released) {
+      released = true
+      suspensionDepth = Math.max(0, suspensionDepth - 1)
     }
+  }
+  try {
+    return { drained: await terminateAllGitCatFileBatchWorkers(), release }
+  } catch (error) {
+    release()
+    throw error
   }
 }
 
 /** Suspend new batch worker spawns and drain existing workers for the duration of a worktree remove/move/pack-maintenance. */
 export async function withGitCatFileBatchPoolSuspended<T>(run: () => Promise<T>): Promise<T> {
-  suspensionDepth += 1
+  const { release } = await acquireGitCatFileBatchPoolSuspension()
   try {
-    await terminateAllGitCatFileBatchWorkers()
     return await run()
   } finally {
-    suspensionDepth = Math.max(0, suspensionDepth - 1)
+    release()
   }
 }
 
@@ -132,6 +149,105 @@ export function shutdownGitCatFileBatchPool(): void {
     worker.closeGracefully()
   }
   workers.clear()
+}
+
+type MutableStamp = Awaited<ReturnType<typeof readHeadAndIndexStampForGitDir>>
+
+/** What a worker's answers depend on, read before it is used; null when Orca cannot prove they still hold. */
+async function proveRepositoryInputs(params: {
+  worktreePath: string
+  spec: string
+  isImmutableOid: boolean
+  effectiveWsl: boolean
+  routed: ReturnType<typeof routeLocalGitOptions>
+  signal: AbortSignal | undefined
+}): Promise<{
+  located: Awaited<ReturnType<typeof findEnclosingGitDir>>
+  mutableStamp: MutableStamp
+  fixedOidReplaceStamp: Awaited<ReturnType<typeof readFixedOidReplaceSafeStamp>>
+} | null> {
+  const { worktreePath, spec, isImmutableOid, effectiveWsl, routed, signal } = params
+  const hostProbe = <T>(promise: Promise<T>): Promise<T | null> =>
+    withDeadlineAndSignal(promise, HOST_FS_PROBE_DEADLINE_MS, signal, null)
+  // Single gitdir/commondir lookup feeds both mutable stamping and --git-dir spawning to avoid pointer-edit skew.
+  const located =
+    !effectiveWsl && !RELATIVE_CWD_SPEC_RE.test(spec)
+      ? await hostProbe(findEnclosingGitDir(worktreePath, {}))
+      : null
+  if ((!isImmutableOid || (process.platform === 'win32' && !effectiveWsl)) && !located) {
+    return null
+  }
+
+  const mutableStamp =
+    !isImmutableOid && located
+      ? await hostProbe(readHeadAndIndexStampForGitDir(located.gitDir))
+      : null
+  if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
+    return null
+  }
+
+  const fixedOidReplaceStamp =
+    isImmutableOid && located
+      ? await hostProbe(readFixedOidReplaceSafeStamp(located.commonDir))
+      : null
+  if (isImmutableOid && !effectiveWsl && located && fixedOidReplaceStamp === null) {
+    return null
+  }
+  if (
+    !effectiveWsl &&
+    located &&
+    !(await verifyWorktreeGitDirOwnership(worktreePath, located, routed))
+  ) {
+    return null
+  }
+  return { located, mutableStamp, fixedOidReplaceStamp }
+}
+
+/** The running worker for `key`, or a new one; null when its stamp is newer than ours or the pool is full. */
+function pooledWorkerFor(
+  key: string,
+  command: ConstructorParameters<typeof GitCatFileBatchWorker>[0],
+  mutableStamp: MutableStamp
+): GitCatFileBatchWorker | null {
+  const pooled = workers.get(key)
+  if (pooled?.isDisposed) {
+    workers.delete(key)
+  } else if (pooled?.isExpired) {
+    workers.delete(key)
+    if (pooled.isIdle) {
+      pooled.closeGracefully()
+    }
+  } else if (pooled && mutableStamp && pooled.mutableStamp !== mutableStamp.value) {
+    // Never let a slower pre-await stamp evict a worker created from a newer stamp.
+    if (pooled.mutableStampCapturedAtMs > mutableStamp.capturedAtMs) {
+      return null
+    }
+    workers.delete(key)
+    pooled.closeGracefully()
+  } else if (pooled) {
+    return pooled
+  }
+  if (!evictIdleWorkersForCapacity()) {
+    return null
+  }
+  ensureProcessExitCleanup()
+  const created = new GitCatFileBatchWorker(
+    command,
+    undefined,
+    mutableStamp ? mutableStamp.value : null,
+    mutableStamp ? mutableStamp.capturedAtMs : 0,
+    () => {
+      if (workers.get(key) === created) {
+        workers.delete(key)
+      }
+    },
+    () => {
+      liveWorkers.delete(created)
+    }
+  )
+  liveWorkers.add(created)
+  workers.set(key, created)
+  return created
 }
 
 export async function tryReadGitBlobFromBatchPool(params: {
@@ -168,7 +284,7 @@ export async function tryReadGitBlobFromBatchPool(params: {
     }
     await pendingWslDriveCheckoutGitRouting(rawBaseArgs, routed)
     await pendingWslDirectGitReadEnvironment(rawBaseArgs, routed)
-    const probeResolved = resolveGitCommand(rawBaseArgs, offlineRoute(), false, true)
+    const probeResolved = await resolveGitCommandAsync(rawBaseArgs, offlineRoute(), false, true)
     const effectiveWsl = Boolean(probeResolved.wsl)
     failureDistro = probeResolved.wsl?.distro ?? (effectiveWsl ? initialDistro : undefined)
 
@@ -180,52 +296,18 @@ export async function tryReadGitBlobFromBatchPool(params: {
       await admitWslGit(failureDistro ? { ...routed, wslDistro: failureDistro } : routed)
     }
 
-    // Single gitdir/commondir lookup feeds both mutable stamping and --git-dir spawning to avoid pointer-edit skew.
-    const located =
-      !effectiveWsl && !RELATIVE_CWD_SPEC_RE.test(spec)
-        ? await withDeadlineAndSignal(
-            findEnclosingGitDir(worktreePath, {}),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
-        : null
-    if ((!isImmutableOid || (process.platform === 'win32' && !effectiveWsl)) && !located) {
+    const inputs = await proveRepositoryInputs({
+      worktreePath,
+      spec,
+      isImmutableOid,
+      effectiveWsl,
+      routed,
+      signal: options.signal
+    })
+    if (!inputs) {
       return { kind: 'fallback' }
     }
-
-    const mutableStamp =
-      !isImmutableOid && located
-        ? await withDeadlineAndSignal(
-            readHeadAndIndexStampForGitDir(located.gitDir),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
-        : null
-    if (!isImmutableOid && (!mutableStamp || !canProveUnchangedByStamp(mutableStamp))) {
-      return { kind: 'fallback' }
-    }
-
-    const fixedOidReplaceStamp =
-      isImmutableOid && located
-        ? await withDeadlineAndSignal(
-            readFixedOidReplaceSafeStamp(located.commonDir),
-            HOST_FS_PROBE_DEADLINE_MS,
-            options.signal,
-            null
-          )
-        : null
-    if (isImmutableOid && !effectiveWsl && located && fixedOidReplaceStamp === null) {
-      return { kind: 'fallback' }
-    }
-    if (
-      !effectiveWsl &&
-      located &&
-      !(await verifyWorktreeGitDirOwnership(worktreePath, located, routed))
-    ) {
-      return { kind: 'fallback' }
-    }
+    const { located, mutableStamp, fixedOidReplaceStamp } = inputs
 
     const targetGitDir = located ? (isImmutableOid ? located.commonDir : located.gitDir) : null
     const baseArgs = targetGitDir
@@ -240,10 +322,13 @@ export async function tryReadGitBlobFromBatchPool(params: {
         ]
       : rawBaseArgs
 
-    let resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
-    await prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
-    // Rebuild env after Windows PATH hydration so resolveGitCommand sees the updated PATH.
-    resolved = resolveGitCommand(baseArgs, offlineRoute(), false, true)
+    let resolved = await resolveGitCommandAsync(baseArgs, offlineRoute(), false, true)
+    const environmentReady = prepareWindowsHostGitEnvironment(resolved, undefined, options.signal)
+    if (environmentReady) {
+      await environmentReady
+      // Rebuild env after Windows PATH hydration so resolveGitCommandAsync sees the updated PATH.
+      resolved = await resolveGitCommandAsync(baseArgs, offlineRoute(), false, true)
+    }
 
     // WSL login-shell mode can emit rc banners onto stdout and corrupt binary batch framing.
     if (
@@ -269,51 +354,10 @@ export async function tryReadGitBlobFromBatchPool(params: {
     const bucket = isImmutableOid ? 'imm' : 'mut'
     const key = `${bucket}::${JSON.stringify([spawnCommand.binary, spawnCommand.cwd ?? '', spawnCommand.args, fixedOidReplaceStamp ?? ''])}`
 
-    let worker = workers.get(key)
-    if (worker) {
-      if (worker.isDisposed) {
-        workers.delete(key)
-        worker = undefined
-      } else if (worker.isExpired) {
-        workers.delete(key)
-        if (worker.isIdle) {
-          worker.closeGracefully()
-        }
-        worker = undefined
-      } else if (!isImmutableOid && mutableStamp && worker.mutableStamp !== mutableStamp.value) {
-        // Never let a slower pre-await stamp evict a worker created from a newer stamp.
-        if (worker.mutableStampCapturedAtMs > mutableStamp.capturedAtMs) {
-          return { kind: 'fallback' }
-        }
-        workers.delete(key)
-        worker.closeGracefully()
-        worker = undefined
-      }
-    }
+    const worker = pooledWorkerFor(key, spawnCommand, mutableStamp)
     if (!worker) {
-      if (!evictIdleWorkersForCapacity()) {
-        return { kind: 'fallback' }
-      }
-      ensureProcessExitCleanup()
-      const created = new GitCatFileBatchWorker(
-        spawnCommand,
-        undefined,
-        mutableStamp ? mutableStamp.value : null,
-        mutableStamp ? mutableStamp.capturedAtMs : 0,
-        () => {
-          if (workers.get(key) === created) {
-            workers.delete(key)
-          }
-        },
-        () => {
-          liveWorkers.delete(created)
-        }
-      )
-      liveWorkers.add(created)
-      workers.set(key, created)
-      worker = created
+      return { kind: 'fallback' }
     }
-
     return await worker.request(spec, maxBytes, options.signal)
   } catch (error) {
     if (failureDistro) {

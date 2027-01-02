@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from './connector-post-attempts'
 import {
@@ -155,7 +155,11 @@ export function emptyTurnRetry(deps: {
  *  would take it in as a steer, and a newer one would be the turn it asks about. A continuation, so
  *  no Slack mirror posts it as the owner's. */
 export function emptyRetrySend(
-  chat: () => (ConversationChat & Pick<StructuredAgentSessionHost, 'queuedMessageDelete'>) | null,
+  chat: () =>
+    | (ConversationChat & {
+        queued: Pick<StructuredAgentSessionHost['queued'], 'queuedMessageDelete'>
+      })
+    | null,
   /** Connectors turned off: nothing is sent, and the next recovery closes what was held. */
   signal: AbortSignal
 ): EmptyRetrySend {
@@ -206,7 +210,7 @@ export function emptyRetrySend(
         const withdrawal = envelope(host, { sessionId }, 'agentSession.queuedMessageDelete', fields)
         const withdrawn =
           withdrawal &&
-          (await host
+          (await host.queued
             .queuedMessageDelete(callerFor({ sessionId }), { envelope: withdrawal, ...fields })
             .catch(() => null))
         return withdrawn?.ok ? 'refused' : 'unknown'

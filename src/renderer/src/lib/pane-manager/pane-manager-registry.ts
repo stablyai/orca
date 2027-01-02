@@ -1,11 +1,11 @@
-import { recordTerminalWebglDiagnostic } from '../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
+import { recordTerminalWebglDiagnostic } from '#shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { registerRendererMemoryProfileContributor } from '../../diagnostics/memory/renderer-memory-profile'
 import type { ManagedPaneInternal, PaneRenderingDiagnostics } from './pane-manager-types'
 
 export type RegisteredPaneManager = {
   resetWebglTextureAtlases(): void
   clearWebglTextureAtlases?: () => void
-  presentViewports?: () => void
+  presentViewports?: (synchronous?: boolean) => void
   fitAllPanes?: () => void
   refreshAllPanes?: () => void
   getRenderingDiagnostics?: () => PaneRenderingDiagnostics[]
@@ -54,7 +54,7 @@ export function notePaneManagerVisibility(manager: RegisteredPaneManager): void 
 
 export function resetAndRefreshAllTerminalWebglAtlases(
   reason?: string,
-  options?: { includeHidden?: boolean }
+  options?: { includeHidden?: boolean; synchronous?: boolean }
 ): void {
   // Record heavy atlas recovery so freeze reports distinguish a missing repaint from a completed post-wake attempt.
   const recoveryManagers = Array.from(liveManagers).filter(
@@ -94,7 +94,7 @@ export function resetAndRefreshAllTerminalWebglAtlases(
   for (const manager of resetManagers) {
     try {
       if (manager.presentViewports) {
-        manager.presentViewports()
+        manager.presentViewports(options?.synchronous)
       } else {
         manager.refreshAllPanes?.()
       }
@@ -249,7 +249,7 @@ type BufferedTerminal = {
 }
 
 /** Include mounted scrollback in memory census: eviction-exempt panes can dominate heap while persisted store slices stay small. */
-export function getLivePaneMemoryProfileCounts(): Record<string, number> {
+function getLivePaneMemoryProfileCounts(): Record<string, number> {
   let sampledManagers = 0
   let paneCount = 0
   let sampledPanes = 0

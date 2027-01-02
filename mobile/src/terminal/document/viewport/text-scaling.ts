@@ -4,6 +4,7 @@ import { terminalFontPxForScale } from '../../preferences/terminal-text-scales'
 import type { TerminalDocumentScope } from '../document-scope'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from './fit-scale'
+import { resizeTerminal } from './resize-terminal'
 import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
 import {
@@ -20,7 +21,7 @@ import {
 
 // Pinch zoom is transient CSS; release commits a real font preset so the grid reflows and native resizes the PTY.
 
-export function isIOSWebView() {
+function isIOSWebView() {
   if (/iP(ad|hone|od)/.test(navigator.userAgent)) {
     return true
   }
@@ -64,7 +65,7 @@ export function applyTextScale(scope: TerminalDocumentScope, scale: number) {
         applyFitScale(scope, 'text-scale')
         return
       }
-      scope.term.resize(fit.cols, fit.rows)
+      resizeTerminal(scope, fit.cols, fit.rows)
     }
     applyFitScale(scope, 'text-scale')
   })

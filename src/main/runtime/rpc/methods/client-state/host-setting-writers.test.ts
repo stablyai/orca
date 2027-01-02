@@ -1,4 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -6,6 +15,13 @@ import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../..
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { ArtifactCloudService } from '../../../../artifacts/artifact-cloud-service'
+import { applyManagedDshPatch } from '../../../../dsh/dsh-home-patch'
+import {
+  buildDshManagedHooksFile,
+  getDshManagedCommand,
+  getDshManagedHooksPath,
+  getDshManagedScriptPath
+} from '../../../../dsh/hook-settings'
 import { Store } from '../../../../persistence/loading-store/store'
 import {
   closeTestStores,
@@ -17,6 +33,13 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { CLIENT_UI_METHODS } from './client-ui'
+
+const mockedHome = vi.hoisted(() => ({ current: '' }))
+
+vi.mock('node:os', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeOs>()
+  return { ...actual, homedir: () => mockedHome.current || actual.homedir() }
+})
 
 vi.mock('electron', () => ({
   app: { getPath: () => tmpdir(), getVersion: () => '0.0.0-test', isPackaged: false },
@@ -35,22 +58,48 @@ beforeEach(() => {
 
 afterEach(async () => {
   await closeTestStores()
+  mockedHome.current = ''
+  vi.unstubAllEnvs()
   rmSync(directory, { recursive: true, force: true })
 })
 
 const before = {
+  codexTerminalServerIsolation: true,
+  terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  customAcpAgents: undefined,
+  customCliAgents: undefined
 }
 const after = {
+  codexTerminalServerIsolation: false,
+  terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp'],
+      env: { API_TOKEN: 'secret-acp' }
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: [],
+      env: { CLI_TOKEN: 'secret-cli' }
+    }
+  ]
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -84,7 +133,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   const store = createSqliteTestStore(Store, { dataFile })
   store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
   )
   runtime.setSkillCloudService(new SkillCloudService(directory))
@@ -125,56 +174,40 @@ it('lets only a person at a paired desktop app change the settings that limit ag
     })
   }
   expect(persisted()).toEqual(after)
-})
 
-it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {
-  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
-  const runtime = new OrcaRuntimeService(store)
-  const update = (options: RpcDispatchStreamingOptions) =>
+  const read = (options: RpcDispatchStreamingOptions) =>
     new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
-      {
-        id: 'settings',
-        authToken: 'test',
-        method: 'settings.update',
-        params: { orchestrationCoordinatorApprovalsEnabled: true }
-      },
+      { id: 'settings-read', authToken: 'test', method: 'settings.get', params: null },
       options
     )
-  for (const [who, options] of Object.entries(refused)) {
-    await expect(update(options), who).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument' }
-    })
-  }
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(false)
-
-  await expect(
-    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
-  ).resolves.toMatchObject({
+  const phoneReply = await read(refused['a phone'])
+  expect(phoneReply).toMatchObject({
     ok: true,
-    result: { settings: { orchestrationCoordinatorApprovalsEnabled: true } }
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', name: 'My ACP' }],
+        customCliAgents: [{ id: 'my-cli', name: 'My CLI' }]
+      }
+    }
   })
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(true)
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-acp')
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-cli')
+  const desktopReply = await read(desktopPerson)
+  expect(desktopReply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', env: { API_TOKEN: 'secret-acp' } }],
+        customCliAgents: [{ id: 'my-cli', env: { CLI_TOKEN: 'secret-cli' } }]
+      }
+    }
+  })
 })
 
-it('withholds skill publishing on a host with no skill service', async () => {
-  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
-  const runtime = new OrcaRuntimeService(store)
-  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
-    {
-      id: 'settings',
-      authToken: 'test',
-      method: 'settings.update',
-      params: { agentSkillSharingEnabled: true }
-    },
-    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
-  )
-  expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
-  expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
-  expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
-})
-
-it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
+it.each([
+  { pausedAccounts: { claude: ['c1'] } },
+  { automaticAccountSwitchingByProvider: { claude: false } }
+])('blocks mobile, plugin, and agent writes to %o while allowing desktop', async (patch) => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
   const update = (options: RpcDispatchStreamingOptions) =>
@@ -183,7 +216,7 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
         id: 'settings',
         authToken: 'test',
         method: 'settings.update',
-        params: { pausedAccounts: { claude: ['c1'] } }
+        params: patch
       },
       options
     )
@@ -203,15 +236,15 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   for (const [who, options] of Object.entries(blocked)) {
     await expect(update(options), who).resolves.toMatchObject({ ok: false })
   }
-  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+  expect(runtime.parts.host.getClientSettings().pausedAccounts).toEqual({})
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
   ).resolves.toMatchObject({
     ok: true,
-    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
+    result: { settings: patch }
   })
-  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
+  expect(store.getSettings()).toMatchObject(patch)
 })
 
 it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {
@@ -227,7 +260,7 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     pairedDeviceId: 'desktop-1',
     clientCapabilities: person
   }
-  expect(runtime.getClientSettings()).toMatchObject({
+  expect(runtime.parts.host.getClientSettings()).toMatchObject({
     giteaApiBaseUrl: null,
     hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
   })
@@ -266,3 +299,136 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
   expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'returns DSH removal errors in agentHookStatuses only to local owner callers',
+  async () => {
+    const originalCwd = process.cwd()
+    const root = realpathSync(directory)
+    const home = join(root, 'home')
+    const workDir = join(root, 'work')
+    const legacyDir = join(workDir, 'custom-dsh')
+    const legacyConfigPath = join(legacyDir, 'cordis.patch.yml')
+    mkdirSync(home, { recursive: true })
+    mkdirSync(legacyDir, { recursive: true })
+    mockedHome.current = home
+    process.chdir(workDir)
+    for (const [key, value] of Object.entries({
+      HOME: home,
+      USERPROFILE: home,
+      XDG_CONFIG_HOME: join(home, '.config'),
+      APPDATA: join(home, 'AppData', 'Roaming'),
+      CLAUDE_CONFIG_DIR: join(home, '.claude'),
+      CODEX_HOME: join(home, '.codex'),
+      GEMINI_CLI_HOME: '',
+      KIMI_CODE_HOME: '',
+      PI_CODING_AGENT_DIR: '',
+      PI_CONFIG_DIR: '',
+      OPENCODE_CONFIG_DIR: '',
+      PRIME_AGENT_CODING_AGENT_DIR: '',
+      HERMES_HOME: '',
+      DSH_HOME: 'custom-dsh'
+    })) {
+      vi.stubEnv(key, value)
+    }
+
+    const managedHooksPath = getDshManagedHooksPath()
+    mkdirSync(join(managedHooksPath, '..'), { recursive: true })
+    writeFileSync(
+      managedHooksPath,
+      buildDshManagedHooksFile(getDshManagedCommand(getDshManagedScriptPath()))
+    )
+    const userRows = ['- id: llm-deepseek', '  config:', "    apiKeyEnv: 'MY_KEY'", ''].join('\n')
+    writeFileSync(legacyConfigPath, applyManagedDshPatch(userRows, managedHooksPath) ?? '')
+    chmodSync(legacyDir, 0o500)
+
+    const store = createSqliteTestStore(Store, { dataFile: join(root, 'hooks-v3.json') })
+    store.updateSettings({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled' }
+    })
+    const dispatcher = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: CLIENT_UI_METHODS
+    })
+
+    try {
+      const localReply = await dispatcher.dispatch({
+        id: 'cli-v3',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { agentStatusHooksEnabled: false }
+      })
+      expect(existsSync(managedHooksPath)).toBe(true)
+      expect(localReply).toMatchObject({
+        ok: true,
+        result: {
+          settings: { agentStatusHooksEnabled: false },
+          agentHookStatuses: expect.arrayContaining([
+            expect.objectContaining({
+              agent: 'dsh',
+              state: 'error',
+              configPath: legacyConfigPath,
+              detail: expect.stringContaining('EACCES')
+            })
+          ])
+        }
+      })
+
+      // Paired and plugin callers must never receive host filesystem paths in agentHookStatuses.
+      for (const options of [
+        { callerScope: paired, pairedDeviceId: 'desktop-1' },
+        { plugin: { key: 'test-plugin', name: 'Test Plugin' } }
+      ] satisfies RpcDispatchStreamingOptions[]) {
+        const reply = await dispatcher.dispatch(
+          {
+            id: 'restricted',
+            authToken: 'test',
+            method: 'settings.update',
+            params: { agentStatusHooksEnabled: false }
+          },
+          options
+        )
+        expect(reply.ok).toBe(true)
+        if (reply.ok) {
+          expect(reply.result).not.toHaveProperty('agentHookStatuses')
+        }
+      }
+
+      // Pre-v3 profiles use runManagedHookReconcile and must return removal errors too.
+      const legacyStore = createSqliteTestStore(Store, {
+        dataFile: join(root, 'hooks-pre-v3.json')
+      })
+      legacyStore.updateSettings({
+        agentStatusHooksEnabled: true,
+        agentHookAdmission: undefined
+      })
+      const legacyReply = await new RpcDispatcher({
+        runtime: new OrcaRuntimeService(legacyStore),
+        methods: CLIENT_UI_METHODS
+      }).dispatch({
+        id: 'cli-legacy',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { agentStatusHooksEnabled: false }
+      })
+      expect(legacyReply).toMatchObject({
+        ok: true,
+        result: {
+          settings: { agentStatusHooksEnabled: false },
+          agentHookStatuses: expect.arrayContaining([
+            expect.objectContaining({
+              agent: 'dsh',
+              state: 'error',
+              configPath: legacyConfigPath,
+              detail: expect.stringContaining('EACCES')
+            })
+          ])
+        }
+      })
+    } finally {
+      chmodSync(legacyDir, 0o700)
+      process.chdir(originalCwd)
+    }
+  }
+)

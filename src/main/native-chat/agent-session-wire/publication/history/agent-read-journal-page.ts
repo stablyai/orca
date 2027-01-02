@@ -1,4 +1,8 @@
-import type { AgentReadEntry } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import type {
+  AgentReadEntry,
+  AgentReadRetry
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-turn-activity-wire'
 import { agentChatEntryOf } from '../../../../../shared/agent-conversations/agent-chat-entries'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
@@ -6,10 +10,17 @@ import {
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  agentJournalCardReturnedItemIds,
+  type AgentJournalCardSubmission
+} from '../../../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { AgentStatusState } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { readAgentJournalTurnOutcome } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { SqlAgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import type { LiveTextRead } from '../../journal-ingress/structured-agent-session-event-sink'
+import { withSubscriberLiveText } from '../subscribers/agent-session-subscriber-live-text'
 import { readAgentSessionHistoryFrame } from './agent-session-history-page'
+import { CLIENT_HISTORY_READER } from './agent-session-item-wire-form'
 import {
   HISTORY_PAGE_CONTENT_BUDGET_BYTES,
   oversizedHistoryItem
@@ -19,6 +30,7 @@ export type AgentReadJournalPage = {
   entries: AgentReadEntry[]
   limited: boolean
   state?: AgentStatusState
+  retry?: AgentReadRetry
 }
 
 /** One bounded root-only history window, from one snapshot. Stop at its latest `/clear`
@@ -26,7 +38,9 @@ export type AgentReadJournalPage = {
 export async function readAgentJournalPage(
   journal: SqlAgentSessionJournal,
   request: { sessionId: string; limit: number },
-  waiting: (itemId: string) => boolean
+  waiting: (itemId: string) => boolean,
+  readLive: LiveTextRead,
+  readActivity: (sessionId: string) => AgentSessionTurnActivity | null
 ): Promise<AgentReadJournalPage> {
   const frame = await readAgentSessionHistoryFrame(
     journal,
@@ -38,7 +52,20 @@ export async function readAgentJournalPage(
     { scope: 'own-agent', acceptedUnopened: true }
   )
   const { page } = frame.result
-  const shown = pageEntries(page.items, page.hasOlder, request.limit, waiting)
+  const cursor = page.liveCursor ?? page.window.nextCursor
+  // Keep the snapshot's placements; only its own epoch can supply newer in-memory text.
+  // pageEntries bounds the entries it shows, so live growth skips the subscriber page's room.
+  const sameEpoch = cursor.epoch === journal.cursor().epoch
+  const items = sameEpoch
+    ? withSubscriberLiveText(
+        page.items,
+        (itemIds) => readLive({ appends: true, shown: true, takes: (id) => itemIds().has(id) }),
+        CLIENT_HISTORY_READER.form,
+        undefined,
+        null
+      )
+    : page.items
+  const shown = pageEntries(items, page.submissions, page.hasOlder, request.limit, waiting)
   const state = journalTurnState(
     page.latestTurn,
     frame.acceptedUnopened === true,
@@ -49,17 +76,33 @@ export async function readAgentJournalPage(
         item.body.resolution.state === 'pending'
     )
   )
-  return { entries: shown.entries, limited: shown.limited, ...(state ? { state } : {}) }
+  const result: AgentReadJournalPage = {
+    entries: shown.entries,
+    limited: shown.limited,
+    ...(state ? { state } : {})
+  }
+  // A retry row outlives the disconnect. Only the live line for this running turn is current.
+  const turn = page.latestTurn?.turn
+  if (state === 'working' && sameEpoch && !frame.acceptedUnopened && turn?.state === 'running') {
+    const activity = readActivity(request.sessionId)
+    if (activity?.turnId === turn.turnId && activity.retry) {
+      const { kind, attempt, maxAttempts, httpStatus, reason, retryAt } = activity.retry
+      result.retry = { kind, attempt, maxAttempts, httpStatus, reason, retryAt }
+    }
+  }
+  return result
 }
 
 type ShownEntries = { entries: AgentReadEntry[]; limited: boolean; newest?: AgentJournalRenderItem }
 
 function pageEntries(
   items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalCardSubmission[],
   hasOlder: boolean,
   limit: number,
   waiting: (itemId: string) => boolean
 ): ShownEntries {
+  const returned = agentJournalCardReturnedItemIds(submissions)
   const page = new PageBudget(limit)
   const newestFirst: AgentReadEntry[] = []
   let newest: AgentJournalRenderItem | undefined
@@ -70,6 +113,9 @@ function pageEntries(
     ...(newest ? { newest } : {})
   })
   for (const item of items.toReversed()) {
+    if (returned.has(item.itemId)) {
+      continue
+    }
     const entry = entryOf(item, waiting)
     if (entry) {
       if (!page.admit(entry)) {

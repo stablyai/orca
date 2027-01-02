@@ -1,18 +1,35 @@
 import { lstat } from 'node:fs/promises'
 import * as path from 'node:path'
-import type { GitConflictKind, GitFileStatus, GitStatusEntry } from './git-status-types'
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import type {
+  GitConflictKind,
+  GitFileStatus,
+  GitStatusEntry,
+  GitSubmoduleStatus
+} from './git-status-types'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import { joinWslUncGitPath } from '../../file-access/wsl-paths'
 
 const OCTAL_FILE_MODE = /^[0-7]{6}$/
+const GITLINK_MODE = '160000'
+
+// The conflict is about the commit; changes inside the submodule are not part of it.
+const SUBMODULE_CONFLICT: GitSubmoduleStatus = {
+  commitChanged: false,
+  trackedChanges: false,
+  untrackedChanges: false
+}
+
+/** Porcelain v2 `u` records are space-separated (not tab); the path is field 10+ and may contain spaces. */
+export function unmergedRecordPath(line: string): string {
+  return decodeGitCQuotedPath(line.split(' ').slice(10).join(' '))
+}
 
 export async function parseUnmergedEntry(
   worktreePath: string,
   line: string
 ): Promise<GitStatusEntry | null> {
-  // Why: porcelain v2 `u` records are space-separated (not tab); path is field 10+ and may contain spaces, so join the tail.
   const parts = line.split(' ')
-  const filePath = decodeGitCQuotedPath(parts.slice(10).join(' '))
+  const filePath = unmergedRecordPath(line)
   if (!filePath) {
     return null
   }
@@ -60,11 +77,6 @@ export async function unmergedEntryFromStages(
   stageModes: readonly string[],
   modeWorktree?: string
 ): Promise<GitStatusEntry | null> {
-  // Why: submodule conflicts (mode 160000) are out of scope for v1 — they need different resolution UX.
-  if (stageModes.some((mode) => mode === '160000')) {
-    return null
-  }
-
   const conflictKind = parseConflictKind(xy)
   if (!conflictKind) {
     return null
@@ -81,7 +93,8 @@ export async function unmergedEntryFromStages(
       modeWorktree
     ),
     conflictKind,
-    conflictStatus: 'unresolved'
+    conflictStatus: 'unresolved',
+    ...(stageModes.includes(GITLINK_MODE) ? { submodule: SUBMODULE_CONFLICT } : {})
   }
 }
 

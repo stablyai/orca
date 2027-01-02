@@ -5,19 +5,20 @@ import { join } from 'node:path'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { nodeFileContentsEqual } from '../../../shared/file-content/node-file-content-equality'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { nodeFileContentsEqual } from '#shared/file-content/node-file-content-equality'
 import { buildUnixCliLauncher } from '../../cli/launchers/cli-dev-launcher'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   isBunCompiledExecutable,
   resolveOrcadInstallRoot,
   resolveUserDataPath
 } from '../host-runtime/orcad-app-paths'
+import { orcadCompileCacheEnv } from '../runtime-launch/orcad-compile-cache'
 
 // The native Windows launcher selects server mode when this sibling config exists.
-export const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
+const ORCAD_WINDOWS_CLI_LAUNCHER_CONFIG_FILENAME = 'orca-launcher.cfg'
 const RETIRED_LAUNCHER_SUFFIX = '.retired'
 
 let launcherPath: string | null = null
@@ -45,7 +46,9 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
     process.execPath,
     entry,
     userDataPath,
-    aotRuntime ? 'bun-aot' : isBunCompiledExecutable() ? 'bun-compiled' : 'node'
+    aotRuntime ? 'bun-aot' : isBunCompiledExecutable() ? 'bun-compiled' : 'node',
+    undefined,
+    orcadCompileCacheEnv(installRoot).NODE_COMPILE_CACHE
   )
   await mkdir(binDir, { recursive: true })
   // Older clients type the Linux desktop `orca-ide claude-teams` into server terminals.
@@ -61,7 +64,7 @@ export async function prepareOrcadCliLauncher(): Promise<void> {
   launcherPath = join(binDir, 'orca')
 }
 
-export function buildWindowsCliLauncherConfig(
+function buildWindowsCliLauncherConfig(
   nodePath: string,
   cliEntryPath: string,
   userDataPath: string,

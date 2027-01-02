@@ -1,6 +1,10 @@
 import type { Session } from 'electron'
 import { openHiddenHelperWindow } from '../hidden-helper-window'
 import { acquireElectronDebugger } from '../cdp/debugger/electron-debugger-lease'
+import {
+  isBrowserCookieShuttingDown,
+  registerActiveCookieDebuggerStore
+} from './session-restore/browser-cookie-shutdown-signal'
 
 export type CookieClearDebugger = {
   sendCommand: (method: string, params?: Record<string, unknown>) => Promise<unknown>
@@ -25,6 +29,10 @@ async function attachCookieClearSession(
   targetSession: Session,
   signal: AbortSignal
 ): Promise<CookieClearSession> {
+  if (isBrowserCookieShuttingDown()) {
+    throw new CookieSessionFatalError('Cookie session is shutting down')
+  }
+  signal.throwIfAborted()
   // A dedicated target can be retired without closing a user's tab or another debugger lease.
   const window = openHiddenHelperWindow(targetSession)
   let retired = false
@@ -64,10 +72,13 @@ async function attachCookieClearSession(
 export function openCookieDebuggerSession(targetSession: Session) {
   let attached: CookieClearSession | null = null
   let pendingAttach: Promise<CookieClearSession> | null = null
-  let disposed = false
+  let disposed = isBrowserCookieShuttingDown()
   const retirement = new AbortController()
+  let unregisterShutdown: (() => void) | null = null
   const dispose = () => {
     disposed = true
+    unregisterShutdown?.()
+    unregisterShutdown = null
     try {
       attached?.dispose()
     } finally {
@@ -75,15 +86,23 @@ export function openCookieDebuggerSession(targetSession: Session) {
       retirement.abort()
     }
   }
+  if (disposed) {
+    retirement.abort()
+  } else {
+    unregisterShutdown = registerActiveCookieDebuggerStore(dispose)
+  }
   const bounded = async <T>(operation: () => Promise<T>): Promise<T> => {
-    if (disposed) {
+    if (disposed || isBrowserCookieShuttingDown() || retirement.signal.aborted) {
       throw new CookieSessionFatalError('Cookie clear store was disposed')
     }
     let timer: ReturnType<typeof setTimeout> | undefined
+    let onAbort: (() => void) | undefined
     try {
       return await Promise.race([
         operation(),
         new Promise<never>((_resolve, reject) => {
+          onAbort = () => reject(new CookieSessionFatalError('Cookie clear store was disposed'))
+          retirement.signal.addEventListener('abort', onAbort, { once: true })
           timer = setTimeout(() => {
             // Destroy/detach synchronously before allowing the mutation lock to be released.
             dispose()
@@ -93,10 +112,13 @@ export function openCookieDebuggerSession(targetSession: Session) {
       ])
     } finally {
       clearTimeout(timer)
+      if (onAbort) {
+        retirement.signal.removeEventListener('abort', onAbort)
+      }
     }
   }
   const attach = async () => {
-    if (disposed) {
+    if (disposed || isBrowserCookieShuttingDown()) {
       throw new CookieSessionFatalError('Cookie clear store was disposed')
     }
     if (attached) {
@@ -107,7 +129,7 @@ export function openCookieDebuggerSession(targetSession: Session) {
     }
     const pending = bounded(() => attachCookieClearSession(targetSession, retirement.signal)).then(
       (session) => {
-        if (disposed) {
+        if (disposed || isBrowserCookieShuttingDown()) {
           session.dispose()
           throw new CookieSessionFatalError(
             'Cookie clear store was disposed during debugger attachment'

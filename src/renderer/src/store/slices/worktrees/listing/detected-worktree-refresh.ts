@@ -8,13 +8,14 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { isWorktreeCatalogVersion } from '#shared/worktree/catalog/catalog-version'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ProviderRequestId,
   SshExecutionHostId
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   DetectedWorktreeRefreshOptions,
   DetectedWorktreeRefreshOutcome
@@ -31,8 +32,14 @@ import {
 
 const runtimeDetectedWorktreeRefreshesInFlight = new Map<
   string,
-  Promise<DetectedWorktreeListResult>
+  { result: Promise<DetectedWorktreeListResult>; providerSequence: number }
 >()
+
+let runtimeProviderSequence = 0
+
+export function currentRuntimeWorktreeProviderSequence(): number {
+  return runtimeProviderSequence
+}
 
 const STALE_RUNTIME_GENERATION_ERROR = 'runtime_environment_generation_changed'
 // Retry one stale generation; a second signals ongoing churn and must fail visibly instead of stalling.
@@ -42,7 +49,7 @@ export function isStaleRuntimeGenerationError(error: unknown): boolean {
   return error instanceof Error && error.message === STALE_RUNTIME_GENERATION_ERROR
 }
 
-export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
+const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefreshLeaseRegistry({
   startProviderRequest: startDetectedWorktreeProviderRequest,
   cancelProviderRequest: async (request) => {
     await window.api.worktrees.cancelListDetected?.({
@@ -51,7 +58,7 @@ export const detectedWorktreeRefreshLeaseRegistry = createDetectedWorktreeRefres
   }
 })
 
-export function acquireDetectedWorktreeRefreshLeaseForRepo(
+function acquireDetectedWorktreeRefreshLeaseForRepo(
   repoId: string,
   options: DetectedWorktreeRefreshOptions
 ): DetectedWorktreeRefreshLease {
@@ -84,7 +91,7 @@ export function acquireDetectedWorktreeRefreshLeaseForRepo(
   )
 }
 
-export function qualifiedProviderResultIsAdmitted(
+function qualifiedProviderResultIsAdmitted(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   repoId: string,
@@ -123,7 +130,7 @@ export function qualifiedProviderResultIsAdmitted(
   )
 }
 
-export function normalizeNotAdmittedProviderResult(
+function normalizeNotAdmittedProviderResult(
   result: HostQualifiedDetectedWorktreeResult,
   providerRequestId: ProviderRequestId,
   executionHostId: ExecutionHostId
@@ -153,15 +160,20 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
   const key = detectedWorktreeRefreshKey(repoId, options)
   const connectionGeneration = getEnvironmentSshStateGeneration(environmentId)
   const runtimeConnectionGeneration = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  const runtimeAuthority = { environmentId, connectionGeneration, runtimeConnectionGeneration }
+  options.onRuntimeAttempt?.(runtimeAuthority)
   let refresh = options.forceFresh ? undefined : runtimeDetectedWorktreeRefreshesInFlight.get(key)
   if (!refresh) {
-    refresh = listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
-      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-    })
+    refresh = {
+      providerSequence: ++runtimeProviderSequence,
+      result: listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
+        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
+      })
+    }
     runtimeDetectedWorktreeRefreshesInFlight.set(key, refresh)
   }
   try {
-    const result = await refresh
+    const result = await refresh.result
     if (
       getEnvironmentSshStateGeneration(environmentId) !== connectionGeneration ||
       getRuntimeEnvironmentConnectionGeneration(environmentId) !== runtimeConnectionGeneration
@@ -181,13 +193,10 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
     return {
       status: 'admitted',
       result,
+      providerSequence: refresh.providerSequence,
       repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
-      runtimeAuthority: {
-        environmentId,
-        connectionGeneration,
-        runtimeConnectionGeneration
-      }
+      runtimeAuthority
     }
   } finally {
     if (runtimeDetectedWorktreeRefreshesInFlight.get(key) === refresh) {
@@ -218,9 +227,10 @@ export async function listDetectedWorktreesForRepoCoalesced(
   let providerResult: HostQualifiedDetectedWorktreeResult
   try {
     providerResult = await lease.result
-  } catch {
+  } catch (error) {
     return {
       status: 'not-admitted',
+      error,
       providerResult: {
         providerRequestId: lease.providerRequestId,
         executionHostId: options.executionHostId,
@@ -244,6 +254,13 @@ export async function listDetectedWorktreesForRepoCoalesced(
       directSshAuthority: options.directSshAuthority
     }
   }
+  if (
+    options.waitForStartupBatch &&
+    options.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    isWorktreeCatalogVersion(providerResult.result.catalogVersion)
+  ) {
+    await options.waitForStartupBatch()
+  }
   if (!options.isStaleCatalogPublication?.(providerResult.result)) {
     await teardownMissingWorktreeTerminalsBestEffort(
       target,
@@ -255,6 +272,7 @@ export async function listDetectedWorktreesForRepoCoalesced(
   }
   return {
     status: 'admitted',
+    providerSequence: lease.providerSequence,
     result: providerResult.result,
     repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,

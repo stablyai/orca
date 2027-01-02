@@ -5,19 +5,18 @@ import {
   type SubmissionRejectionFact,
   type AgentSessionFailureKind,
   type ProviderDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
-import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionArgumentProblem } from '#shared/agent-session/failures/agent-session-argument-problem'
+import type { AgentSessionRefusalReason } from '#shared/agent-session/failures/agent-session-refusal-details'
 import {
   agentSessionFailureWords,
   type AgentJournalDispatchRejection,
   type AgentSessionFailureWordsContext
-} from '../../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   agentSessionRefusalReference,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import '../providers/structured-agent-session-adapter'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   AgentSessionAcquisitionRefusal,
   isAgentSessionPreSpawnError
@@ -28,16 +27,23 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { providerRequestTimeoutOf } from '../../../provider-process/provider-request-timeout'
 import { providerFailedMcpServerOf } from '../../../provider-process/provider-failed-mcp-server'
+import { readAgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import { findInErrorChain } from '../../../provider-process/provider-error-chain'
+import {
+  readAgentSessionWslOffline,
+  type AgentSessionWslOffline
+} from '#shared/agent-session/failures/agent-session-wsl-offline'
+import { WslBridgeOfflineError } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
-import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { agentCliInstallationFacts } from '#shared/agent-launch/catalog/agent-cli-installation-problem'
 
 const TYPED_START_REFUSALS = [
   'savedConversationMissing',
   'claudeBackgroundSessionOwned',
   'notSignedIn',
+  'antigravityAuthUnreachable',
   'cliMissing',
   'historyTooLarge',
   'managedAccountEnvOverride',
@@ -56,7 +62,8 @@ const TYPED_START_REFUSALS = [
   'botToolsGatewayOutdated',
   'launchPreparationFailed',
   'conversationOpenInTerminal',
-  'conversationOpenElsewhere'
+  'conversationOpenElsewhere',
+  'conversationHeldByOrcaServer'
 ] as const satisfies readonly (AgentSessionFailureKind &
   AgentSessionRefusalReason<'agent_session_operation_invalid'>)[]
 
@@ -71,6 +78,18 @@ function namedPreSpawnRefusal(error: unknown): 'codexSystemHomeMissing' | undefi
   return isAgentSessionPreSpawnError(error) && error.reason === 'codexSystemHomeMissing'
     ? error.reason
     : undefined
+}
+
+/** The offline WSL project whose folder a start was refused, whatever wrapped the refusal. */
+export function wslOfflineOf(error: unknown): AgentSessionWslOffline | undefined {
+  return findInErrorChain(error, (inner) =>
+    inner instanceof WslBridgeOfflineError
+      ? readAgentSessionWslOffline({
+          distro: inner.distro,
+          place: inner.drive ? 'drive' : inner.driveProject ? 'driveProject' : undefined
+        })
+      : undefined
+  )
 }
 
 /** A failed launch preparation shows the host error behind it in Details; named problems keep their own words. */
@@ -165,7 +184,10 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
   }
   const preparation = launchPreparationDiagnosticOf(cause)
   if (preparation) {
-    return agentSessionFailureFact('launchPreparationFailed', { detail: preparation })
+    return agentSessionFailureFact('launchPreparationFailed', {
+      detail: preparation,
+      wslOffline: wslOfflineOf(cause)
+    })
   }
   // A request deadline is the most specific explanation: an exit seen around it never replaces it.
   const requestTimeout = providerRequestTimeoutOf(cause)
@@ -178,6 +200,9 @@ export function providerStartupFailureFact(cause?: unknown): SubmissionRejection
     detail: providerDiagnosticOf(cause),
     argumentProblem: argumentProblemOf(cause),
     requestTimeout,
+    startProblem: findInErrorChain(cause, (inner) =>
+      'startProblem' in inner ? readAgentSessionStartProblem(inner.startProblem) : undefined
+    ),
     failedMcpServer: providerFailedMcpServerOf(cause)
   })
 }
@@ -187,9 +212,26 @@ function startupFailureFromExit(
   failure: SubmissionRejectionFact | undefined
 ): SubmissionRejectionFact {
   if (!failure || failure.kind === 'providerExited') {
-    return agentSessionFailureFact('providerStartFailed', { detail: failure?.detail })
+    return agentSessionFailureFact('providerStartFailed', {
+      detail: failure?.detail,
+      startFinal: failure?.startFinal
+    })
   }
   return failure
+}
+
+/** A direct open's failure: a start whose own exit settled first keeps that exit's wording, and the
+ *  start's final answer so mail stops resending into it; only a request deadline, the more specific
+ *  explanation, outranks it. The verdict alone decides retry. */
+export function openFailureCause(
+  exited: boolean,
+  exit: SubmissionRejectionFact | undefined,
+  verdict: SubmissionRejectionFact
+): StructuredAgentSessionStartFailureCause {
+  if (!exited || verdict.requestTimeout) {
+    return { failure: verdict }
+  }
+  return { exit: verdict.startFinal ? { kind: 'providerExited', ...exit, startFinal: true } : exit }
 }
 
 /** Only observed exits blame the provider; an exited owner verdict proves absence alone. */
@@ -202,7 +244,7 @@ function refusedStartFailureFact(
   if (typed) {
     return agentSessionFailureFact(typed, {
       ...(refusal.code === 'agent_session_operation_invalid'
-        ? { account: refusal.details?.account }
+        ? { account: refusal.details?.account, wslOffline: refusal.details?.wslOffline }
         : {}),
       detail: diagnostic
     })

@@ -1,6 +1,9 @@
+import { useRef, useState } from 'react'
+import type { Translate } from '@/i18n/use-translate'
+import type { PaneHeaderAction } from '@/components/pane-header/PaneHeaderButtons'
 import { Minus, Plus, RotateCcw, Settings } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
-import { useAppStore } from '../../../store/index'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -9,7 +12,7 @@ import {
   MIN_NATIVE_CHAT_FONT_SIZE,
   resolveNativeChatAppearanceSettings,
   resolveNativeChatFontSizes
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -20,6 +23,9 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
@@ -27,24 +33,32 @@ import {
   chatTerminalControlledHint,
   getChatWidthOptions
 } from '../../settings/appearance/chat/chat-appearance-search'
+import { withWindowNativeChatFontSize } from './native-chat-appearance-style'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
 
 // Mounted only while the menu is open so closed pane headers hold no settings subscriptions.
 function NativeChatSettingsMenuItems(): React.JSX.Element {
   const t = useTranslate()
-  const { nativeChatAppearance, terminalFontSize, keybindings } = useAppStore(
-    useShallow((state) => ({
-      nativeChatAppearance: state.settings?.nativeChatAppearance,
-      terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
-        ? state.settings.terminalFontSize
-        : undefined,
-      keybindings: state.keybindings
-    }))
-  )
-  const { width } = resolveNativeChatAppearanceSettings(nativeChatAppearance)
-  const { fontSize, matching } = resolveNativeChatFontSizes({
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize, keybindings } =
+    useAppStoreFields(
+      ['settings', 'nativeChatFontSize', 'keybindings'],
+      useShallow((state) => ({
+        nativeChatAppearance: state.settings?.nativeChatAppearance,
+        windowNativeChatFontSize: state.nativeChatFontSize,
+        terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
+          ? state.settings.terminalFontSize
+          : undefined,
+        keybindings: state.keybindings
+      }))
+    )
+  const effectiveAppearance = withWindowNativeChatFontSize(
     nativeChatAppearance,
+    windowNativeChatFontSize
+  )
+  const { width } = resolveNativeChatAppearanceSettings(effectiveAppearance)
+  const { fontSize, matching } = resolveNativeChatFontSizes({
+    nativeChatAppearance: effectiveAppearance,
     terminalFontSize
   })
   const increaseShortcut = formatPrimaryShortcutLabel('zoom.in', keybindings)
@@ -99,6 +113,7 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
       <DropdownMenuRadioGroup value={width}>
         {getChatWidthOptions(t).map((option) => (
           <DropdownMenuRadioItem
+            indicator="check"
             key={option.value}
             value={option.value}
             onSelect={() => {
@@ -142,4 +157,41 @@ export function NativeChatSettingsButton(): React.JSX.Element {
       </DropdownMenuContent>
     </DropdownMenu>
   )
+}
+
+function ChatSettingsSubmenu({ label }: { label: string }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLDivElement>(null)
+  return (
+    <DropdownMenuSub open={open} onOpenChange={setOpen}>
+      <DropdownMenuSubTrigger ref={trigger}>
+        <Settings />
+        {label}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent
+        aria-label={label}
+        sideOffset={5}
+        collisionPadding={8}
+        skipOpenAnimation
+        scrollable
+        onEscapeKeyDown={(event) => {
+          event.preventDefault()
+          setOpen(false)
+          trigger.current?.focus({ preventScroll: true })
+        }}
+      >
+        <NativeChatSettingsMenuItems />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+export function chatSettingsAction(t: Translate): PaneHeaderAction {
+  const label = t('components.native-chat.settings', 'Chat settings')
+  return {
+    id: 'chat_settings',
+    label,
+    icon: <Settings />,
+    render: (menu) => (menu ? <ChatSettingsSubmenu label={label} /> : <NativeChatSettingsButton />)
+  }
 }

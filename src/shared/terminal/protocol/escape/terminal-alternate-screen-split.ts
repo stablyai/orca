@@ -13,3 +13,8 @@ export function splitAtAlternateScreenEntry(
     alternateAnsi: ansi.slice(start + ALTERNATE_SCREEN_ENTRY.length)
   }
 }
+
+/** Drops the entry that leads an alt frame, for a replay that already entered alt. */
+export function dropLeadingAlternateScreenEntry(ansi: string): string {
+  return ansi.replace(ALTERNATE_SCREEN_ENTRY, '')
+}

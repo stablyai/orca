@@ -1,17 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AntigravityChatAuthConfig } from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { SelectItem } from '../ui/select'
-
-const GOOGLE_METHODS: readonly AntigravityChatAuthConfig['method'][] = [
-  'oauth-personal',
-  'oauth-business'
-]
-const ALL_METHODS: readonly AntigravityChatAuthConfig['method'][] = [
-  ...GOOGLE_METHODS,
-  'gemini-api-key',
-  'agent-platform'
-]
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { DropdownMenuItem } from '../ui/dropdown-menu'
+import type { AntigravityOtherChatAuthMethod } from './use-antigravity-chat-auth'
 
 export function antigravityChatAuthMethodLabel(
   method: string,
@@ -34,7 +25,7 @@ export function antigravityChatAuthMethodLabel(
   }
 }
 
-function methodDescription(
+export function antigravityChatAuthMethodHint(
   method: AntigravityChatAuthConfig['method'],
   t: Translate,
   gatewayAvailable: boolean
@@ -53,25 +44,43 @@ function methodDescription(
   }
 }
 
-/** The account types the host's Antigravity chat can sign in with; older hosts offer only Google's. */
+/** A menu item with the method's one-line hint under its name. */
+export function AntigravityChatAuthMenuItem({
+  label,
+  hint,
+  ...props
+}: Omit<React.ComponentProps<typeof DropdownMenuItem>, 'children'> & {
+  label: string
+  hint: string
+}): React.JSX.Element {
+  return (
+    <DropdownMenuItem {...props}>
+      <span className="flex min-w-0 flex-col">
+        <span>{label}</span>
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      </span>
+    </DropdownMenuItem>
+  )
+}
+
+/** The methods besides a Google account the host's chats can sign in with. */
 export function AntigravityChatAuthMethodItems({
-  keyAndAdc,
-  gatewayAvailable = false
+  methods,
+  onPick
 }: {
-  keyAndAdc: boolean
-  gatewayAvailable?: boolean
+  methods: readonly AntigravityOtherChatAuthMethod[]
+  onPick: (method: AntigravityOtherChatAuthMethod) => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
-      {(keyAndAdc ? ALL_METHODS : GOOGLE_METHODS).map((method) => (
-        <SelectItem
+      {methods.map((method) => (
+        <AntigravityChatAuthMenuItem
           key={method}
-          value={method}
-          description={methodDescription(method, t, gatewayAvailable)}
-        >
-          {antigravityChatAuthMethodLabel(method, t, { gateway: gatewayAvailable })}
-        </SelectItem>
+          label={antigravityChatAuthMethodLabel(method, t) ?? method}
+          hint={antigravityChatAuthMethodHint(method, t, false)}
+          onSelect={() => onPick(method)}
+        />
       ))}
     </>
   )

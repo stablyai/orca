@@ -1,9 +1,10 @@
+import { pluginCatalogGitCopy } from '../presentation/plugin-catalog-git-copy'
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import { Loader2, RefreshCw, Trash2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
-import { Badge } from '../../ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -14,11 +15,14 @@ import {
 } from '../../ui/dialog'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
-import { managedCatalogLabel } from '../presentation/plugin-author'
+import { PluginMarketplaceNoSources } from './PluginMarketplaceNoSources'
+import { PluginMarketplaceSourceRow } from './PluginMarketplaceSourceRow'
 
 type PluginMarketplaceSourceDialogProps = {
   open: boolean
   sources: readonly PluginMarketplaceHostSourceState[]
+  loading?: boolean
+  loadError?: string | null
   onOpenChange: (open: boolean) => void
   onChanged: () => Promise<void>
 }
@@ -31,13 +35,18 @@ function sourceError(cause: unknown, fallback: string): string {
 export function PluginMarketplaceSourceDialog({
   open,
   sources,
+  loading = false,
+  loadError = null,
   onOpenChange,
   onChanged
 }: PluginMarketplaceSourceDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const urlRef = useRef<HTMLInputElement>(null)
   const [url, setUrl] = useState('')
   const [gitRef, setGitRef] = useState('main')
+  const refError = useFieldError(attempted && !gitRef.trim())
+  const urlError = useFieldError(attempted && !url.trim())
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -51,6 +60,7 @@ export function PluginMarketplaceSourceDialog({
   }
 
   const add = async (): Promise<void> => {
+    setAttempted(true)
     if (!url.trim() || !gitRef.trim() || busyAction) {
       return
     }
@@ -88,13 +98,14 @@ export function PluginMarketplaceSourceDialog({
       await onChanged()
     } catch (cause) {
       setError(
-        sourceError(
-          cause,
-          t(
-            'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
-            "Couldn't refresh this catalog. Try again."
+        pluginCatalogGitCopy(cause, t) ??
+          sourceError(
+            cause,
+            t(
+              'auto.components.settings.PluginMarketplaceSourceDialog.refreshFailed',
+              "Couldn't refresh this catalog. Try again."
+            )
           )
-        )
       )
     } finally {
       setBusyAction(null)
@@ -127,6 +138,7 @@ export function PluginMarketplaceSourceDialog({
       <DialogContent
         surface="security"
         scrollable
+        busy={busyAction !== null}
         className="sm:max-w-xl"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -165,6 +177,7 @@ export function PluginMarketplaceSourceDialog({
           <Input
             ref={urlRef}
             id="plugin-marketplace-url"
+            {...urlError.props}
             value={url}
             disabled={Boolean(busyAction)}
             placeholder={t(
@@ -173,6 +186,7 @@ export function PluginMarketplaceSourceDialog({
             )}
             onChange={(event) => setUrl(event.target.value)}
           />
+          {urlError.hint}
           <div className="space-y-1">
             <Label htmlFor="plugin-marketplace-ref">
               {t('auto.components.settings.PluginMarketplaceSourceDialog.refLabel', 'Git ref')}
@@ -187,124 +201,39 @@ export function PluginMarketplaceSourceDialog({
           <div className="flex gap-2">
             <Input
               id="plugin-marketplace-ref"
+              {...refError.props}
               value={gitRef}
               disabled={Boolean(busyAction)}
               onChange={(event) => setGitRef(event.target.value)}
             />
-            <Button
-              type="submit"
-              className="w-28"
-              disabled={Boolean(busyAction) || !url.trim() || !gitRef.trim()}
-            >
+            <Button type="submit" className="min-w-28" disabled={Boolean(busyAction)}>
               {busyAction === 'add' ? <Loader2 className="animate-spin" /> : null}
               {busyAction === 'add'
                 ? t('auto.components.settings.PluginMarketplaceSourceDialog.adding', 'Adding…')
                 : t('auto.components.settings.PluginMarketplaceSourceDialog.add', 'Add source')}
             </Button>
           </div>
+          {refError.hint}
         </form>
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             {t('auto.components.settings.PluginMarketplaceSourceDialog.configured', 'Sources')}
           </p>
           {sources.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border px-4 py-5 text-center text-sm text-muted-foreground">
-              {t('auto.components.settings.PluginMarketplaceSourceDialog.empty', 'No sources yet')}
-            </p>
+            <PluginMarketplaceNoSources loading={loading} loadError={loadError} />
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
-              {sources.map((source) => {
-                const refreshing = busyAction === `refresh:${source.id}`
-                const removing = busyAction === `remove:${source.id}`
-                return (
-                  <div
-                    key={source.id}
-                    className="flex items-start gap-3 px-3.5 py-3 [&+&]:border-t [&+&]:border-border/60"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium">
-                        {source.marketplace?.name ?? source.source.url}
-                        {source.managed ? (
-                          <Badge variant="outline" className="ml-2 align-middle">
-                            {managedCatalogLabel(source.managedByTeams ?? [], t)}
-                          </Badge>
-                        ) : source.official ? (
-                          <Badge variant="outline" className="ml-2 align-middle">
-                            {t(
-                              'auto.components.settings.PluginMarketplaceSourceDialog.official',
-                              'Official'
-                            )}
-                          </Badge>
-                        ) : null}
-                      </p>
-                      {source.marketplace ? (
-                        <p className="text-xs text-muted-foreground">
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.owner',
-                            'Owner: {{value0}}',
-                            { value0: source.marketplace.owner }
-                          )}
-                        </p>
-                      ) : null}
-                      <p className="mt-1 truncate font-mono text-xs text-muted-foreground">
-                        {source.source.url}#{source.source.ref}
-                      </p>
-                      {source.marketplace ? (
-                        <p
-                          className="truncate font-mono text-[11px] text-muted-foreground"
-                          title={source.marketplace.resolvedCommit}
-                        >
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.pinnedCommit',
-                            'Pinned at {{value0}}',
-                            { value0: source.marketplace.resolvedCommit.slice(0, 10) }
-                          )}
-                        </p>
-                      ) : null}
-                      {source.stale ? (
-                        <p className="mt-1 text-xs text-destructive">
-                          {t(
-                            'auto.components.settings.PluginMarketplaceSourceDialog.stale',
-                            'Couldn’t refresh. May be out of date.'
-                          )}
-                        </p>
-                      ) : null}
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      disabled={Boolean(busyAction)}
-                      aria-label={t(
-                        'auto.components.settings.PluginMarketplaceSourceDialog.refreshLabel',
-                        'Refresh {{value0}}',
-                        { value0: source.marketplace?.name ?? source.source.url }
-                      )}
-                      onClick={() => void refresh(source.id)}
-                    >
-                      <RefreshCw className={refreshing ? 'animate-spin' : undefined} />
-                    </Button>
-                    {!source.official && !source.managed ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        disabled={Boolean(busyAction)}
-                        aria-label={t(
-                          'auto.components.settings.PluginMarketplaceSourceDialog.removeLabel',
-                          'Remove {{value0}}',
-                          { value0: source.marketplace?.name ?? source.source.url }
-                        )}
-                        onClick={() => void remove(source.id)}
-                      >
-                        {removing ? (
-                          <Loader2 className="animate-spin" />
-                        ) : (
-                          <Trash2 className="text-destructive" />
-                        )}
-                      </Button>
-                    ) : null}
-                  </div>
-                )
-              })}
+              {sources.map((source) => (
+                <PluginMarketplaceSourceRow
+                  key={source.id}
+                  source={source}
+                  busy={Boolean(busyAction)}
+                  refreshing={busyAction === `refresh:${source.id}`}
+                  removing={busyAction === `remove:${source.id}`}
+                  onRefresh={() => void refresh(source.id)}
+                  onRemove={() => void remove(source.id)}
+                />
+              ))}
             </div>
           )}
         </div>

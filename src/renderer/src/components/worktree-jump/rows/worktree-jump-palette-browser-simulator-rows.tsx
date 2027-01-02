@@ -5,8 +5,8 @@ import { getPaletteHostBadge } from '@/components/cmd-j/palette-host-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserPaletteItem, SimulatorPaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import {
-  PaletteHostBadgeChip,
   PaletteLocationChip,
   PaletteOpenTabPrimaryLine,
   PaletteRowShortcutBadge
@@ -14,7 +14,10 @@ import {
 import { formatPaletteSessionAge } from '@/components/cmd-j/palette-session-age'
 import { resolvePaletteRepoForWorktree } from '@/lib/workspace/search/palette-repo-resolution'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { getJumpTabWindowKey } from '../selection/worktree-jump-ownership-routing'
 
 export function WorktreeJumpPaletteSimulatorRow({
   entry,
@@ -36,10 +39,18 @@ export function WorktreeJumpPaletteSimulatorRow({
       )
     : undefined
   const simulatorRepoName = simulatorRepo?.displayName ?? result.repoName
+  const simulatorExecutionHostId =
+    result.executionHostId ?? (simulatorRepo && getRepoExecutionHostId(simulatorRepo))
   const simulatorHostBadge = getPaletteHostBadge(
-    result.executionHostId ?? (simulatorRepo && getRepoExecutionHostId(simulatorRepo)),
+    simulatorExecutionHostId,
     controller.hostOptions,
     controller.hostFilterActive
+  )
+  const ownershipIndex = useWindowOwnershipIndex()
+  const simulatorMarkerWindowKey = getJumpTabWindowKey(
+    result,
+    simulatorExecutionHostId,
+    ownershipIndex
   )
   const simulatorSessionAge = formatPaletteSessionAge(
     result.lastActiveAt ?? null,
@@ -88,6 +99,9 @@ export function WorktreeJumpPaletteSimulatorRow({
             ) : null}
           </div>
           <div className="flex min-w-0 max-w-[40%] items-center justify-end gap-1.5">
+            {simulatorMarkerWindowKey ? (
+              <WindowMarkerBadge windowKey={simulatorMarkerWindowKey} />
+            ) : null}
             <PaletteHostBadgeChip badge={simulatorHostBadge} />
             <PaletteLocationChip
               repoName={simulatorRepoName}
@@ -127,11 +141,15 @@ export function WorktreeJumpPaletteBrowserRow({
       )
     : undefined
   const browserRepoName = browserRepo?.displayName ?? result.repoName
+  const browserExecutionHostId =
+    result.executionHostId ?? (browserRepo && getRepoExecutionHostId(browserRepo))
   const browserHostBadge = getPaletteHostBadge(
-    result.executionHostId ?? (browserRepo && getRepoExecutionHostId(browserRepo)),
+    browserExecutionHostId,
     controller.hostOptions,
     controller.hostFilterActive
   )
+  const ownershipIndex = useWindowOwnershipIndex()
+  const browserMarkerWindowKey = getJumpTabWindowKey(result, browserExecutionHostId, ownershipIndex)
   const browserSessionAge = formatPaletteSessionAge(
     result.lastActiveAt ?? null,
     controller.paletteNowMs,
@@ -175,6 +193,9 @@ export function WorktreeJumpPaletteBrowserRow({
             />
           </div>
           <div className="flex min-w-0 max-w-[40%] items-center justify-end gap-1.5">
+            {browserMarkerWindowKey ? (
+              <WindowMarkerBadge windowKey={browserMarkerWindowKey} />
+            ) : null}
             <PaletteHostBadgeChip badge={browserHostBadge} />
             <PaletteLocationChip
               repoName={browserRepoName}

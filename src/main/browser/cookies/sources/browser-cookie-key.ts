@@ -1,8 +1,6 @@
 import { hkdfSync, pbkdf2Sync } from 'node:crypto'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { readChromiumLocalStateDpapiKey } from '../../../windows-dpapi/chromium-local-state-key'
-import { unprotectWindowsDpapiCurrentUser } from '../../../windows-dpapi/current-user-unprotect'
 import { diag } from '../browser-cookie-import-diagnostics'
 import {
   CHROMIUM_BROWSERS,
@@ -61,7 +59,7 @@ export async function getEncryptionKey(
   return null
 }
 
-export async function getMacEncryptionKey(
+async function getMacEncryptionKey(
   keychainService: string,
   keychainAccount: string
 ): Promise<EncryptionKeyResult | null> {
@@ -82,7 +80,7 @@ export async function getMacEncryptionKey(
   }
 }
 
-export async function getLinuxEncryptionKey(
+async function getLinuxEncryptionKey(
   keychainService: string,
   keychainAccount: string,
   applications: readonly string[],
@@ -126,7 +124,7 @@ export async function getLinuxEncryptionKey(
   }
 }
 
-export async function getWindowsEncryptionKey(
+async function getWindowsEncryptionKey(
   browser: Pick<DetectedBrowser, 'family'>
 ): Promise<EncryptionKeyResult | null> {
   const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser.family)
@@ -139,6 +137,11 @@ export async function getWindowsEncryptionKey(
   }
 
   try {
+    const [{ readChromiumLocalStateDpapiKey }, { unprotectWindowsDpapiCurrentUser }] =
+      await Promise.all([
+        import('../../../windows-dpapi/chromium-local-state-key'),
+        import('../../../windows-dpapi/current-user-unprotect')
+      ])
     const localStateKey = await readChromiumLocalStateDpapiKey(join(root, 'Local State'))
     if (localStateKey.status !== 'ok') {
       return null

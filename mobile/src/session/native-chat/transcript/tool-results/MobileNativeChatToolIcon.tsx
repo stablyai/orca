@@ -1,6 +1,7 @@
 import {
   Bot,
   Brain,
+  CircleAlert,
   Eye,
   Folder,
   Globe,
@@ -13,9 +14,13 @@ import {
   Wrench,
   type LucideIcon
 } from 'lucide-react-native'
-import type { NativeChatToolIconName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+import type { NativeChatToolIconName } from '#shared/native-chat/tools/native-chat-tool-icon'
 
-const GLYPHS: Record<NativeChatToolIconName, LucideIcon> = {
+/** A tool's kind, or the alert a failed step shows in its place. */
+type MobileNativeChatToolGlyphName = NativeChatToolIconName | 'alert'
+
+const GLYPHS: Record<MobileNativeChatToolGlyphName, LucideIcon> = {
+  alert: CircleAlert,
   eye: Eye,
   search: Search,
   folder: Folder,
@@ -35,7 +40,7 @@ export function MobileNativeChatToolGlyph({
   size,
   color
 }: {
-  name: NativeChatToolIconName
+  name: MobileNativeChatToolGlyphName
   size: number
   color: string
 }): React.JSX.Element {

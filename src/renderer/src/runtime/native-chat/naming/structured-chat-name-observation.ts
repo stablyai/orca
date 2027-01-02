@@ -1,9 +1,10 @@
+import { ownerInputs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tab-owner-cache'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { shallow } from '@/store/shallow'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
-import { getStructuredAgentSessionTabs } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabs } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   sameStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerInputs,
@@ -16,8 +17,9 @@ import {
   type StructuredChatTabNames
 } from './structured-chat-tab-name'
 import { isUnifiedTabOwnedByWorktree } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { Worktree } from '#shared/worktree/types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type NamingFeedStamp = { feed: unknown; revision: number }
 
@@ -41,11 +43,23 @@ function namingStatesMatchLive(): boolean {
   return true
 }
 
+let unstampedCheck: { chats: readonly Tab[]; found: boolean } | undefined
+
+/** A chat names its own host unless it predates that stamp; only then can the workspace rows matter. */
+function hasUnstampedChat(chats: readonly Tab[]): boolean {
+  if (unstampedCheck?.chats !== chats) {
+    unstampedCheck = { chats, found: chats.some((tab) => !tab.executionHostId) }
+  }
+  return unstampedCheck.found
+}
+
 export function getStructuredChatTabNames(): StructuredChatTabNames {
   const state = useAppStore.getState()
   // The chat list keeps its identity across terminal title and focus writes, so those skip the rescan.
   const chats = getStructuredAgentSessionTabs(state.unifiedTabsByWorktree)
-  const nextInputs = [chats, ...structuredAgentSessionOwnerInputs(state)]
+  const nextInputs = hasUnstampedChat(chats)
+    ? [chats, ...structuredAgentSessionOwnerInputs(state)]
+    : [chats]
   if (shallow(inputs, nextInputs) && namingStatesMatchLive()) {
     return snapshot
   }
@@ -90,8 +104,15 @@ function observe(): () => void {
       listeners.forEach((listener) => listener())
     }
   }
+  let reconciled: StructuredChatTabNames | undefined
   const reconcile = () => {
-    const owners = new Set([...getStructuredChatTabNames().values()].map((value) => value.owner))
+    const names = getStructuredChatTabNames()
+    if (names === reconciled) {
+      notice()
+      return
+    }
+    reconciled = names
+    const owners = new Set([...names.values()].map((value) => value.owner))
     for (const [owner, stop] of feeds) {
       if (!owners.has(owner)) {
         stop()
@@ -120,7 +141,7 @@ function observe(): () => void {
     }
     notice()
   }
-  const stopStore = useAppStore.subscribe((state, previous) => {
+  const stopStore = useAppStore.subscribeKeys(ownerInputs, (state, previous) => {
     if (
       state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
       !sameStructuredAgentSessionOwnerInputs(state, previous)
@@ -184,10 +205,6 @@ function worktreeChatNameEntries(
   )
 }
 
-function subscribeNothing(): () => void {
-  return () => {}
-}
-
 /** One workspace's chat names: a name arriving for another workspace's chat neither re-renders
  *  the caller nor changes the returned map. `tabsKey` is that workspace's tab list, whose identity
  *  changes whenever the map's tab keys do. */
@@ -197,7 +214,7 @@ export function useWorktreeStructuredChatTabNames(
   enabled: boolean
 ): StructuredChatTabNames {
   const signature = useAppViewExternalStore(
-    enabled && worktree ? subscribeStructuredChatTabNames : subscribeNothing,
+    enabled && worktree ? subscribeStructuredChatTabNames : subscribeToNothing,
     () =>
       enabled && worktree
         ? JSON.stringify(

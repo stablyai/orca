@@ -57,7 +57,7 @@ import {
   stopIncumbentBehindTerminalBarrier
 } from './orcad-rollback-terminal-barrier'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 async function stateWritesSinceActivation(options: OrcadRollbackOptions): Promise<boolean | null> {
   const activatedAtSeconds = Math.floor(Date.parse(options.record.activatedAt ?? '') / 1000)
@@ -75,6 +75,23 @@ async function stateWritesSinceActivation(options: OrcadRollbackOptions): Promis
     )
   )
   return newest === null ? null : newest >= activatedAtSeconds
+}
+
+/** Copies the state root into, or back from, one snapshot directory. */
+function runSnapshotCommand(
+  options: OrcadRollbackOptions,
+  command: typeof captureOrcadStateSnapshotCommand | typeof restoreOrcadStateSnapshotCommand,
+  dirName: string
+): ReturnType<typeof execOrcadStateMutationOr> {
+  return execOrcadStateMutationOr(
+    options,
+    command(
+      options.host,
+      options.userDataDir,
+      orcadSnapshotPath(options, dirName),
+      orcadRemoteBaseDir(options.host, options.remoteHome)
+    )
+  )
 }
 
 export async function rollbackOrcadLocked(
@@ -197,15 +214,7 @@ export async function rollbackOrcadLocked(
   await writeOrcadActivationTransaction(options, transaction)
 
   const rescue = parseOrcadSnapshotCapture(
-    await execOrcadStateMutationOr(
-      options,
-      captureOrcadStateSnapshotCommand(
-        options.host,
-        options.userDataDir,
-        orcadSnapshotPath(options, transaction.rescue.dirName),
-        orcadRemoteBaseDir(options.host, options.remoteHome)
-      )
-    )
+    await runSnapshotCommand(options, captureOrcadStateSnapshotCommand, transaction.rescue.dirName)
   )
   if (rescue === 'failed') {
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)
@@ -222,15 +231,7 @@ export async function rollbackOrcadLocked(
 
   // Restore before launching: older builds must never load newer state.
   const restored = parseOrcadSnapshotRestore(
-    await execOrcadStateMutationOr(
-      options,
-      restoreOrcadStateSnapshotCommand(
-        options.host,
-        options.userDataDir,
-        orcadSnapshotPath(options, snapshot.dirName),
-        orcadRemoteBaseDir(options.host, options.remoteHome)
-      )
-    )
+    await runSnapshotCommand(options, restoreOrcadStateSnapshotCommand, snapshot.dirName)
   )
   if (restored !== 'restored') {
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)
@@ -244,11 +245,14 @@ export async function rollbackOrcadLocked(
   await writeOrcadActivationTransaction(options, transaction)
 
   const targetDir = orcadSlotDir(options, safety.target)
-  const { verdict, launchError } = await launchAndJudgeOrcadSlot(options, {
-    remoteInstallDir: targetDir,
-    fullVersion: safety.target,
-    buildHash: options.targetBuildHash
-  })
+  const { verdict, launchError, launchOwnership, launchSpawnedPid } = await launchAndJudgeOrcadSlot(
+    options,
+    {
+      remoteInstallDir: targetDir,
+      fullVersion: safety.target,
+      buildHash: options.targetBuildHash
+    }
+  )
   if (verdict.decision === 'reject') {
     const reason =
       launchError === undefined
@@ -260,7 +264,9 @@ export async function rollbackOrcadLocked(
       transactionStartedAt: transaction.startedAt,
       incumbent,
       restoreState: rescueVerdict(transaction),
-      launchedFromState: rollbackStartingState(transaction)
+      launchedFromState: rollbackStartingState(transaction),
+      launchOwnership,
+      launchSpawnedPid
     })
     return {
       outcome: 'failed',

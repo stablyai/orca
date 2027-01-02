@@ -1,20 +1,18 @@
 import {
   issueBrowserGuestNavigation,
   cachedBrowserGuestMetadata
-} from '../host-guest/metadata/browser-guest-metadata-cache'
+} from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { useEffect, useLayoutEffect, type MutableRefObject, type RefObject } from 'react'
 import { useAppStore } from '@/store/index'
-import {
-  normalizeBrowserNavigationUrl,
-  redactKagiSessionToken
-} from '../../../../../shared/browser/navigation/browser-url'
-import '../../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { normalizeBrowserGuestSrc } from '../../../../../shared/browser/extensions/browser-extension-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import {
   applyBrowserPageViewportLayout,
   syncBrowserPageChromeInset
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
+import { clearParkedBrowserPageNavigation } from '@/lib/browser/navigation/live-browser-url-registry'
+import { setWebviewAddress } from './set-webview-address'
 
 export function useBrowserPageWebviewUrlSync({
   browserTabId,
@@ -70,6 +68,7 @@ export function useBrowserPageWebviewUrlSync({
     if (!webview || webview.dataset.orcaAttachPending) {
       return
     }
+    clearParkedBrowserPageNavigation(browserTabId)
     const page = useAppStore
       .getState()
       .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
@@ -85,17 +84,17 @@ export function useBrowserPageWebviewUrlSync({
     if (lastKnownWebviewUrlRef.current === normalizedUrl) {
       return
     }
-    const liveUrl = cachedBrowserGuestMetadata(webview)?.url ?? null
-    const normalizedLiveUrl = liveUrl ? (normalizeBrowserNavigationUrl(liveUrl) ?? liveUrl) : null
+    const liveUrl = cachedBrowserGuestMetadata(webview)?.url || null
+    const normalizedLiveUrl = liveUrl ? (normalizeBrowserGuestSrc(liveUrl) ?? liveUrl) : null
     const declaredSrc = redactKagiSessionToken(webview.getAttribute('src') ?? '')
-    if (
-      normalizedLiveUrl !== normalizedUrl &&
-      redactKagiSessionToken(webview.src) !== normalizedUrl &&
-      declaredSrc !== normalizedUrl
-    ) {
+    const alreadyAtTarget =
+      normalizedLiveUrl !== null
+        ? normalizedLiveUrl === normalizedUrl
+        : redactKagiSessionToken(webview.src) === normalizedUrl || declaredSrc === normalizedUrl
+    if (!alreadyAtTarget) {
       lastKnownWebviewUrlRef.current = normalizedUrl
       issueBrowserGuestNavigation(webview, () => {
-        webview.src = normalizedUrl
+        setWebviewAddress(webview, normalizedUrl)
       })
       if (normalizedUrl !== ORCA_BROWSER_BLANK_URL) {
         keepAddressBarFocusRef.current = false
@@ -111,6 +110,7 @@ export function useBrowserPageWebviewUrlSync({
     focusWebviewNow,
     keepAddressBarFocusRef,
     lastKnownWebviewUrlRef,
+    slotViewport,
     webviewRef,
     workspaceId
   ])

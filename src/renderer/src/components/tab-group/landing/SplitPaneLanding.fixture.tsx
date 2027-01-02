@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../TabGroupSplitLayout'
@@ -49,8 +50,8 @@ export const mediumWide = defineFixture({ width: 384, render: () => <Pane /> })
 const SPLIT_WT = 'preview-repo::/preview/repo/feature'
 
 function SplitWorkspace(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[SPLIT_WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[SPLIT_WT])
+  const layout = useAppStoreEntry('layoutByWorktree', SPLIT_WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', SPLIT_WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[440px] border border-border bg-background">
@@ -148,7 +149,7 @@ export const shortWindowBottom = defineFixture({
 })
 
 function TerminalReferenceComparison(): React.JSX.Element {
-  const theme = useAppStore((state) => state.settings?.theme)
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
   const surface = theme === 'light' ? 'light' : 'dark'
   return (
     <div className="relative flex h-[440px] border border-border bg-background">
@@ -187,4 +188,46 @@ function TerminalReferenceComparison(): React.JSX.Element {
 export const terminalReference = defineFixture({
   width: 920,
   render: () => <TerminalReferenceComparison />
+})
+
+const FILE_RESULTS = [
+  'src/main/runtime/agent-state-rules/codex.json',
+  'out/main/codex-account-copies-worker-entry.js',
+  'out/main/codex-history-disk-usage-worker-entry.js',
+  'out/main/codex-project-trust-worker-entry.js',
+  'out/main/codex-rollout-history-references-worker-entry.js',
+  'src/main/codex/codex-home.ts',
+  'src/main/codex/codex-hooks.ts',
+  'src/main/codex/codex-models.ts',
+  'src/main/codex/codex-trust.ts'
+]
+
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400))
+
+/** The list was scrolled for an earlier query; the next one must start at its agents. */
+export const typingAfterScroll = defineFixture({
+  width: 560,
+  store: {
+    ...splitContext.store,
+    detectedAgentIds: ['claude', 'codex'],
+    ensureDetectedAgents: async () => ['claude', 'codex']
+  },
+  setup: () => {
+    splitContext.setup?.()
+    window.api.fs.listFiles = async () => FILE_RESULTS
+  },
+  render: () => (
+    <div className="relative h-[440px]">
+      <SplitPaneLanding worktreeId={SPLIT_WT} groupId="g" autoFocus onClosePane={undefined} />
+    </div>
+  ),
+  interact: async (frame) => {
+    typeQuery(frame, 'code')
+    await settle()
+    const list = frame.querySelector<HTMLElement>('[cmdk-list]')
+    list?.scrollTo({ top: list.scrollHeight })
+    await settle()
+    typeQuery(frame, 'codex')
+    await settle()
+  }
 })

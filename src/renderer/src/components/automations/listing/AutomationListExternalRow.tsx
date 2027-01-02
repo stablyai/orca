@@ -1,5 +1,5 @@
 import React from 'react'
-import { MoreHorizontal, Pause, Play, Trash2 } from 'lucide-react'
+import { MoreHorizontal } from 'lucide-react'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -20,8 +20,8 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/automations/external/external-automation'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import {
@@ -44,12 +44,13 @@ import {
 import { getExternalAutomationLastRunSnapshot } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
+import { ExternalAutomationActionItems } from './ExternalAutomationActionItems'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type AutomationListExternalRowProps = {
+type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
-  selectedExternalKey: string | null | undefined
+  isSelected: boolean
   relativeNow: number
   sshConnectionStates: ReadonlyMap<string, Pick<SshConnectionState, 'status'>>
   externalActionKey: string | null
@@ -64,10 +65,10 @@ export type AutomationListExternalRowProps = {
   ) => void
 }
 
-export function AutomationListExternalRow({
+export const AutomationListExternalRow = React.memo(function AutomationListExternalRow({
   entry,
   showHost = false,
-  selectedExternalKey,
+  isSelected,
   relativeNow,
   sshConnectionStates,
   externalActionKey,
@@ -77,7 +78,6 @@ export function AutomationListExternalRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const providerLabel = getExternalProviderLabel(entry.manager)
-  const isSelected = selectedExternalKey === entry.key
   const sshStatus =
     entry.manager.target.type === 'ssh'
       ? sshConnectionStates.get(entry.manager.target.connectionId)?.status
@@ -91,7 +91,8 @@ export function AutomationListExternalRow({
     },
     t
   )
-  const actionDisabled = disabledMessage !== null
+  const requestAction = (action: ExternalAutomationAction): void =>
+    onRequestAction(entry.manager, entry.job, action, entry.scope)
   const scheduleLabel = getExternalAutomationScheduleDisplay(
     entry.manager,
     entry.job,
@@ -111,6 +112,7 @@ export function AutomationListExternalRow({
         <div
           role="button"
           tabIndex={0}
+          data-automation-row-id={entry.key}
           data-automation-external-id={entry.key}
           data-current={isSelected ? 'true' : undefined}
           aria-label={[entry.job.name, scheduleLabel, showHost ? hostLabel : null]
@@ -189,82 +191,26 @@ export function AutomationListExternalRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem
-                disabled={actionDisabled}
-                onSelect={() => onRequestAction(entry.manager, entry.job, 'run', entry.scope)}
-              >
-                <Play className="size-3.5" />
-                <span className="min-w-0 truncate">
-                  {disabledMessage ??
-                    t('auto.components.automations.AutomationsPage.2faecab10b', 'Run Now')}
-                </span>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={actionDisabled}
-                onSelect={() =>
-                  onRequestAction(
-                    entry.manager,
-                    entry.job,
-                    entry.job.enabled ? 'pause' : 'resume',
-                    entry.scope
-                  )
-                }
-              >
-                {entry.job.enabled ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                {entry.job.enabled
-                  ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
-                  : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                disabled={actionDisabled}
-                onSelect={() => onRequestAction(entry.manager, entry.job, 'delete', entry.scope)}
-              >
-                <Trash2 className="size-3.5" />
-                {t('auto.components.automations.AutomationsPage.15e0bfb13b', 'Delete')}
-              </DropdownMenuItem>
+              <ExternalAutomationActionItems
+                Item={DropdownMenuItem}
+                Separator={DropdownMenuSeparator}
+                enabled={entry.job.enabled}
+                disabledMessage={disabledMessage}
+                onAction={requestAction}
+              />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-48">
-        <ContextMenuItem
-          disabled={actionDisabled}
-          onSelect={() => onRequestAction(entry.manager, entry.job, 'run', entry.scope)}
-        >
-          <Play className="size-3.5" />
-          <span className="min-w-0 truncate">
-            {disabledMessage ??
-              t('auto.components.automations.AutomationsPage.2faecab10b', 'Run Now')}
-          </span>
-        </ContextMenuItem>
-        <ContextMenuItem
-          disabled={actionDisabled}
-          onSelect={() =>
-            onRequestAction(
-              entry.manager,
-              entry.job,
-              entry.job.enabled ? 'pause' : 'resume',
-              entry.scope
-            )
-          }
-        >
-          {entry.job.enabled ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          {entry.job.enabled
-            ? t('auto.components.automations.AutomationsPage.b457436d6a', 'Pause')
-            : t('auto.components.automations.AutomationsPage.376631ef2b', 'Resume')}
-        </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem
-          variant="destructive"
-          disabled={actionDisabled}
-          onSelect={() => onRequestAction(entry.manager, entry.job, 'delete', entry.scope)}
-        >
-          <Trash2 className="size-3.5" />
-          {t('auto.components.automations.AutomationsPage.15e0bfb13b', 'Delete')}
-        </ContextMenuItem>
+        <ExternalAutomationActionItems
+          Item={ContextMenuItem}
+          Separator={ContextMenuSeparator}
+          enabled={entry.job.enabled}
+          disabledMessage={disabledMessage}
+          onAction={requestAction}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})

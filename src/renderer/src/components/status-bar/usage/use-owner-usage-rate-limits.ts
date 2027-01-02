@@ -1,6 +1,10 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
+import type { AutomaticSwitchPreferences } from '#shared/settings/automatic-account-switching'
+import type { PausedAccounts } from '#shared/settings/paused-accounts'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -9,23 +13,29 @@ import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import {
   applyOwnerAccountsSnapshot,
   currentOwnerAccountsStream,
+  indexPausedAccounts,
   readOwnerAccounts,
-  subscribeOwnerAccounts
+  subscribeOwnerAccounts,
+  type PausedAccountLookup
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { useActiveAccountOwner } from '@/runtime/provider-accounts/ownership/use-active-account-owner'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   ProviderRateLimits,
   RateLimitState,
   RuntimeTargetUsageProvider
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { ExplicitUsageRefreshProvider } from '#shared/rpc-contract/accounts/accounts-params'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
   isOwnerReturnToLocal,
+  pendingFirstReadings,
   resolveOwnerUsageRateLimits,
+  USAGE_PROVIDERS,
   type OwnerUsageState
 } from './owner-usage-rate-limits'
 import {
@@ -52,7 +62,7 @@ async function requestRemoteAccountsRefresh(
   explicitProvider?: ExplicitUsageRefreshProvider
 ): Promise<ProviderAccountsSnapshot> {
   const send = (provider?: ExplicitUsageRefreshProvider) =>
-    callRuntimeRpc<ProviderAccountsSnapshot>(
+    callRuntimeRpc<RpcResultByMethod['accounts.list']>(
       { kind: 'environment', environmentId: ownerId },
       'accounts.list',
       {
@@ -104,10 +114,13 @@ export type OwnerUsageRateLimits = {
   owner: AccountOwner | null
   rateLimits: RateLimitState
   accounts: ProviderAccountsSnapshot | null
+  pausedAccounts?: PausedAccountLookup
   /** Null when this device owns the shown usage. */
   remoteOwner: RemoteUsageOwner | null
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
+  /** Providers this owner has not read yet; a failure to reach it ends the wait. */
+  pendingProviders?: readonly ProviderRateLimits['provider'][]
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
     | ((
@@ -117,12 +130,15 @@ export type OwnerUsageRateLimits = {
     | null
 }
 
-/** Read provider usage from the focused workspace’s account owner, including that host’s own remote snapshot. */
-export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLimits {
+/** Read provider usage from the focused workspace’s account owner (or a picked machine's), including that host’s own remote snapshot. */
+export function useOwnerUsageRateLimits(
+  local: RateLimitState,
+  overrideHostId: ExecutionHostId | null = null
+): OwnerUsageRateLimits {
   // Why: route by the focused workspace's owner, never by the Active Server setting.
-  const owner = useActiveAccountOwner(LOCAL_TARGET)
+  const owner = useActiveAccountOwner(LOCAL_TARGET, overrideHostId)
   const visibleHostLabel = useAppStore((s) => {
-    const host = visibleAccountHostId(s)
+    const host = overrideHostId ?? visibleAccountHostId(s)
     return host ? selectExecutionHostDisplayLabel(s, host) : null
   })
   const previousOwner = useRef(owner)
@@ -138,6 +154,20 @@ export function useOwnerUsageRateLimits(local: RateLimitState): OwnerUsageRateLi
   }, [owner])
 
   return useAccountOwnerUsage(owner, local, visibleHostLabel)
+}
+
+/** Accounts of a provider that doesn't switch automatically carry no pause sign. */
+function switchingPausedAccounts(
+  paused: PausedAccounts,
+  choices: AutomaticSwitchPreferences['automaticAccountSwitchingByProvider']
+): PausedAccounts {
+  const shown = { ...paused }
+  for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
+    if (choices?.[provider] === false) {
+      delete shown[provider]
+    }
+  }
+  return shown
 }
 
 export type AccountOwnerUsageOptions = {
@@ -156,8 +186,10 @@ export function useAccountOwnerUsage(
   const wslDistro = owner?.wslHostDistro ?? null
   const unavailable = owner === null
   const ownerId = owner && !wslDistro ? runtimeTargetEnvironmentId(owner.target) : null
-  const ownerName = useAppStore(
-    (s) => s.runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
+  const ownerName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) =>
+      runtimeEnvironments.find((environment) => environment.id === ownerId)?.name ?? null
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -166,6 +198,28 @@ export function useAccountOwnerUsage(
   )
   const read = useCallback(() => (ownerId ? readOwnerAccounts(ownerId) : null), [ownerId])
   const owned = useSyncExternalStore(subscribe, read, read)
+  const ownedSnapshot = owned?.snapshot
+  const ownedFailure = owned?.failure
+  const localPausedAccounts = useAppStoreKeyWhen(
+    owner?.target.kind === 'local' && !wslDistro,
+    'settings',
+    (settings) =>
+      settings?.automaticAccountSwitching === true ? settings.pausedAccounts : undefined,
+    undefined
+  )
+  const localChoices = useAppStoreKeyWhen(
+    localPausedAccounts !== undefined,
+    'settings',
+    (settings) => settings?.automaticAccountSwitchingByProvider,
+    undefined
+  )
+  const localPausedLookup = useMemo(
+    () =>
+      localPausedAccounts
+        ? indexPausedAccounts(switchingPausedAccounts(localPausedAccounts, localChoices))
+        : undefined,
+    [localPausedAccounts, localChoices]
+  )
 
   const refreshRemote = useCallback(
     async (
@@ -226,40 +280,48 @@ export function useAccountOwnerUsage(
     if (wsl.state) {
       return wsl.state
     }
-    if (!owned) {
-      return { kind: 'remote-pending' }
-    }
-    if (owned.failure) {
+    if (ownedFailure) {
       return {
         kind: 'remote-unverifiable',
         ownerLabel: remoteOwner.label,
-        reason: owned.failure,
-        lastKnown: owned.snapshot?.rateLimits ?? null
+        reason: ownedFailure,
+        lastKnown: ownedSnapshot?.rateLimits ?? null
       }
     }
-    return owned.snapshot?.rateLimits
-      ? { kind: 'remote', ownerLabel: remoteOwner.label, rateLimits: owned.snapshot.rateLimits }
+    return ownedSnapshot?.rateLimits
+      ? { kind: 'remote', ownerLabel: remoteOwner.label, rateLimits: ownedSnapshot.rateLimits }
       : { kind: 'remote-pending' }
-  }, [remoteOwner, owned, unavailable, wsl.state])
+  }, [remoteOwner, ownedSnapshot, ownedFailure, unavailable, wsl.state])
 
   const rateLimits = useMemo(
     () => resolveOwnerUsageRateLimits(local, ownerState, t),
     [local, ownerState, t]
   )
+  const pendingProviders = useMemo(() => {
+    if (wslDistro) {
+      return wsl.pendingProviders
+    }
+    if (ownerState.kind === 'remote-pending') {
+      return USAGE_PROVIDERS
+    }
+    return ownerState.kind === 'remote-unverifiable'
+      ? []
+      : pendingFirstReadings(ownerState.kind === 'remote' ? ownerState.rateLimits : local)
+  }, [local, ownerState, wsl.pendingProviders, wslDistro])
   const authFailureAccount = rateLimits.codex?.usageMetadata?.authFailureAccount
-  const localActiveCodexId = useAppStore((s) => {
-    if (ownerId || !authFailureAccount || !s.settings) {
+  const localActiveCodexId = useAppStoreKey('settings', (settings) => {
+    if (ownerId || !authFailureAccount || !settings) {
       return null
     }
     return getCodexStatusActiveId(
       {
-        activeAccountId: s.settings.activeCodexManagedAccountId ?? null,
-        activeAccountIdsByRuntime: s.settings.activeCodexManagedAccountIdsByRuntime
+        activeAccountId: settings.activeCodexManagedAccountId ?? null,
+        activeAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       },
       authFailureAccount
     )
   })
-  const hostCodexAccounts = owned?.snapshot?.codex
+  const hostCodexAccounts = ownedSnapshot?.codex
   const scopedRateLimits = useMemo(() => {
     if (!rateLimits.codex || !authFailureAccount) {
       return rateLimits
@@ -267,7 +329,8 @@ export function useAccountOwnerUsage(
     const target = rateLimits.codexTarget
     const matchesRuntime =
       authFailureAccount.runtime === target.runtime &&
-      (!target.wslDistro || authFailureAccount.wslDistro === target.wslDistro)
+      (!target.wslDistro ||
+        authFailureAccount.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase())
     const activeAccountId = !ownerId
       ? localActiveCodexId
       : hostCodexAccounts && getCodexStatusActiveId(hostCodexAccounts, authFailureAccount)
@@ -280,9 +343,11 @@ export function useAccountOwnerUsage(
   return {
     owner,
     rateLimits: scopedRateLimits,
-    accounts: ownerId ? (owned?.snapshot ?? null) : null,
+    accounts: ownerId ? (ownedSnapshot ?? null) : null,
+    pausedAccounts: ownerId ? owned?.pausedAccounts : localPausedLookup,
     remoteOwner,
-    remoteUnreachable: unavailable || (ownerId !== null && owned?.failure === 'unreachable'),
+    remoteUnreachable: unavailable || (ownerId !== null && ownedFailure === 'unreachable'),
+    pendingProviders,
     refreshRemote: wslDistro ? wsl.refresh : ownerId || unavailable ? refreshRemote : null
   }
 }

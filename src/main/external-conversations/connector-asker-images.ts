@@ -1,8 +1,10 @@
 import { extname } from 'node:path'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
+import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { PI_UNSHRUNK_IMAGE_LIMITS } from '../pi/rpc/prompts/rpc-prompt'
 
 /** The images on a request, saved where a chat's attachments live; each path is one the agent can
@@ -19,17 +21,18 @@ export type AskerImages = (request: {
 }) => Promise<string[]>
 
 export const MAX_ASKER_IMAGES = 4
-export const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
+const MAX_ASKER_IMAGE_BYTES = 10 * 1024 * 1024
 /** Short of the cloud's lease on the delivery, which resends one not taken in time. */
-export const ASKER_IMAGES_BUDGET_MS = 10_000
+const ASKER_IMAGES_BUDGET_MS = 10_000
 
 // A file the request lists under its words, as Orca Cloud writes one: `[image: name, file F0123]`.
-const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9]{1,64})\]$/
-const FILE_LINE = /^\[(?:image|file): .+, file [A-Za-z0-9]{1,64}\]$|^\[file Slack does not show\]$/
+const IMAGE_LINE = /^\[image: .+, file ([A-Za-z0-9_-]{1,64})\]$/
+const FILE_LINE =
+  /^\[(?:image|file): .+, file [A-Za-z0-9_-]{1,64}\]$|^\[file Slack does not show\]$/
 
 /** The ids of the images a request lists, in order, up to the most a turn takes. Only the lines at
  *  its very end are a list: the same words typed higher up are the person's own. */
-export function askerImageIds(text: string): string[] {
+function askerImageIds(text: string): string[] {
   const lines = text.trimEnd().split('\n')
   const ids: string[] = []
   for (let index = lines.length - 1; index >= 0 && FILE_LINE.test(lines[index]!); index -= 1) {
@@ -42,7 +45,7 @@ export function askerImageIds(text: string): string[] {
 }
 
 /** The extension of the image these bytes are, or null when they are not one a turn can show. */
-export function imageExtension(bytes: Uint8Array): string | null {
+function imageExtension(bytes: Uint8Array): string | null {
   const signature = detectImageFileSignature(bytes)
   return signature ? `.${signature.extension}` : null
 }
@@ -64,11 +67,18 @@ async function imageBytes(
   if (typeof download.size === 'number' && download.size > maxBytes) {
     return null
   }
+  // The desktop session can also open local files and custom schemes.
+  const protocol = URL.parse(download.url)?.protocol
+  if (protocol !== 'https:' && protocol !== 'http:') {
+    return null
+  }
   const response = await request(download.url, {
     headers: { authorization: `Bearer ${download.ticket}` },
+    redirect: 'error',
     signal
   })
   if (!response.ok || !response.body) {
+    await cancelUnreadResponseBody(response)
     return null
   }
   const chunks: Uint8Array[] = []
@@ -100,13 +110,14 @@ function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Fetches a bot delivery's head and carried follow-up images; returns empty when unavailable. */
 export async function fetchAskerImages(
-  askerImages: AskerImages | undefined,
+  askerImages: AskerImages,
   chat: { bot?: { botId: string }; agent: string },
   conversation: { source: string; externalId: string },
   message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
-  signal: AbortSignal
+  signal: AbortSignal,
+  agent = chat.agent
 ): Promise<string[]> {
-  if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
+  if (!chat.bot || (!message.asker && !message.later?.length)) {
     return []
   }
   return await askerImages({
@@ -114,7 +125,7 @@ export async function fetchAskerImages(
     conversation,
     asker: message.asker,
     later: message.later,
-    agent: chat.agent,
+    agent,
     signal
   }).catch(() => [])
 }
@@ -173,7 +184,10 @@ export function connectorAskerImages(deps: {
         const download = isDownload(told) ? told : undefined
         const bytes =
           download &&
-          (await within(imageBytes(download, deps.fetch ?? fetch, limit, bounded), bounded))
+          (await within(
+            imageBytes(download, deps.fetch ?? mainSessionFetch, limit, bounded),
+            bounded
+          ))
         if (!bytes) {
           return null
         }
@@ -185,9 +199,26 @@ export function connectorAskerImages(deps: {
   }
 }
 
+/** Per-image and total byte limits for inline turn images, tightened for Pi. */
+export function askerImageLimits(agent?: string): {
+  maxImageBytes: number
+  maxTotalBytes: number
+} {
+  // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
+  const maxImageBytes =
+    agent === 'pi'
+      ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
+      : MAX_ASKER_IMAGE_BYTES
+  return {
+    maxImageBytes,
+    maxTotalBytes:
+      agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
+  }
+}
+
 /** Fetches each listed image within the turn's caps and budget into the attachment store; the paths
  *  of those that are images. Shared by every connector, which only says how to fetch one. */
-export async function collectAskerImages<R>(p: {
+async function collectAskerImages<R>(p: {
   requests: readonly R[]
   /** One image's name and bytes, at most `maxBytes`; null when it can't be had. */
   fetchOne: (
@@ -200,13 +231,8 @@ export async function collectAskerImages<R>(p: {
   signal: AbortSignal
   budgetMs?: number
 }): Promise<string[]> {
-  // Supported Pi before 1.5.1 enforces tighter unshrunk image limits; exceeding them rejects the whole turn.
-  const maxImageBytes =
-    p.agent === 'pi'
-      ? Math.min(MAX_ASKER_IMAGE_BYTES, PI_UNSHRUNK_IMAGE_LIMITS.image)
-      : MAX_ASKER_IMAGE_BYTES
-  let remainingTotalBytes =
-    p.agent === 'pi' ? PI_UNSHRUNK_IMAGE_LIMITS.total : MAX_ASKER_IMAGES * MAX_ASKER_IMAGE_BYTES
+  const { maxImageBytes, maxTotalBytes } = askerImageLimits(p.agent)
+  let remainingTotalBytes = maxTotalBytes
   const bounded = AbortSignal.any([
     p.signal,
     AbortSignal.timeout(p.budgetMs ?? ASKER_IMAGES_BUDGET_MS)
@@ -237,11 +263,4 @@ export async function collectAskerImages<R>(p: {
     }
   }
   return paths
-}
-
-/** Each connector's own way to its images, by the conversation's source; `other` for the rest. */
-export function askerImagesBySource(
-  by: { other: AskerImages } & Partial<Record<string, AskerImages>>
-): AskerImages {
-  return (request) => (by[request.conversation.source] ?? by.other)(request)
 }

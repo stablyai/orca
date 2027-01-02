@@ -1,4 +1,6 @@
-import { areSameFilePaths } from './definition-candidate-ranking'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { OpenFilePathRekey } from '@/store/slices/editor/types/open-file-path-rekey'
+import { areSameFilePaths } from './same-file-paths'
 
 export type EditorNavigationLocation = {
   worktreeId: string
@@ -32,7 +34,7 @@ function isSameLocationTarget(a: EditorNavigationLocation, b: EditorNavigationLo
 }
 
 /** Per-worktree bounded cursor navigation history (Back / Forward) with line coalescing. */
-export class EditorNavigationHistory {
+class EditorNavigationHistory {
   private readonly byWorktree = new Map<string, WorktreeHistoryState>()
   private navigatingDepth = 0
 
@@ -102,11 +104,16 @@ export class EditorNavigationHistory {
     state.forward = []
   }
 
+  // Each Back/Forward visit has a distinct identity, even when revisiting the same line.
+  isCurrentVisit(target: Readonly<EditorNavigationLocation>): boolean {
+    return this.byWorktree.get(target.worktreeId)?.current === target
+  }
+
   /** Steps backward in the worktree's history, returning the target location to reveal. */
   back(
     worktreeId: string,
     liveCurrent?: EditorNavigationLocation | null
-  ): EditorNavigationLocation | null {
+  ): Readonly<EditorNavigationLocation> | null {
     const state = this.byWorktree.get(worktreeId)
     if (!state) {
       return null
@@ -119,7 +126,7 @@ export class EditorNavigationHistory {
         state.forward.shift()
       }
       state.current = { ...target }
-      return { ...target }
+      return state.current
     }
     if (state.back.length === 0) {
       return null
@@ -133,14 +140,14 @@ export class EditorNavigationHistory {
       }
     }
     state.current = { ...target }
-    return { ...target }
+    return state.current
   }
 
   /** Steps forward in the worktree's history, returning the target location to reveal. */
   forward(
     worktreeId: string,
     liveCurrent?: EditorNavigationLocation | null
-  ): EditorNavigationLocation | null {
+  ): Readonly<EditorNavigationLocation> | null {
     const state = this.byWorktree.get(worktreeId)
     if (!state || state.forward.length === 0) {
       return null
@@ -154,7 +161,26 @@ export class EditorNavigationHistory {
       }
     }
     state.current = { ...target }
-    return { ...target }
+    return state.current
+  }
+
+  rekeyOpenFiles(byId: ReadonlyMap<string, OpenFile>, rekeys: readonly OpenFilePathRekey[]): void {
+    for (const rekey of rekeys) {
+      const file = byId.get(rekey.oldFileId)
+      if (file?.mode !== 'edit') {
+        continue
+      }
+      const history = this.byWorktree.get(file.worktreeId)
+      if (!history) {
+        continue
+      }
+      for (const entry of [history.current, ...history.back, ...history.forward]) {
+        if (entry && entry.mode !== 'diff' && areSameFilePaths(entry.filePath, rekey.oldFilePath)) {
+          entry.filePath = rekey.newFilePath
+          entry.relativePath = rekey.newRelativePath
+        }
+      }
+    }
   }
 
   canGoBack(worktreeId: string): boolean {

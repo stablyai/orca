@@ -3,7 +3,7 @@ import type {
   AutomationBotTarget,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import { translate } from '@/i18n/i18n'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
 import {
@@ -15,7 +15,7 @@ import {
   automationCreateHostStableKey,
   resolveAutomationCreateDestination
 } from './automation-create-destination'
-import { buildDraftSchedule } from './automation-draft-model'
+import { buildDraftSchedule, draftEdits } from './automation-draft-model'
 import {
   createAutomationOnDestination,
   saveExistingAutomation
@@ -24,35 +24,18 @@ import { completeAutomationSave } from './automation-save-completion'
 import type { AutomationSaveContext } from './automation-save-context'
 import {
   botSchedulePatch,
+  isSameBotResultsTarget,
+  isSameBotRun,
   isSameBotTarget,
-  missingBotResultsPlace,
   trimmedBotTarget
-} from '../../../../../shared/automations/bot-automation-target-edit'
-import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
-import { isBotAgent } from '../../../../../shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
+import { isBotAgent } from '#shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 
-/** Why the target cannot be saved yet, or null when it can. */
-export function botTargetError(target: AutomationBotTarget): string | null {
-  switch (missingBotResultsPlace(target)) {
-    case 'channel':
-      return translate(
-        'automations.botTarget.channelMissing',
-        'Enter the channel to send results to.'
-      )
-    case 'linear':
-      return translate(
-        'automations.botTarget.linearIssueInvalid',
-        'Enter the Linear issue to send results to, like ENG-123.'
-      )
-    case null:
-      return null
-  }
-}
-
 /** Why the bot's host can't hold a new automation, with the repair that can help: an old server needs updating, not Retry. */
-export function botHostUnavailableNotice(
+function botHostUnavailableNotice(
   botHost: AutomationHostCatalogEntry | null
 ): AutomationActionNotice {
   const recovery = botHost ? automationHostRecoveryActions(botHost).authority : null
@@ -76,6 +59,55 @@ export function botHostUnavailableNotice(
   }
 }
 
+/** Omit unchanged targets so a deleted bot's automation can still be renamed; in a conflict this user's choice wins. */
+export function botTargetPatch(
+  opened: AutomationBotTarget | null | undefined,
+  bot: AutomationBotTarget,
+  current: AutomationBotTarget | undefined
+): Pick<AutomationUpdateInput, 'bot'> {
+  const base = opened && trimmedBotTarget(opened)
+  if (!base || !current) {
+    return isSameBotTarget(base ?? current, bot) ? {} : { bot }
+  }
+  const threadConflict =
+    (bot.resultsTo === 'thread' || current.resultsTo === 'thread') &&
+    (bot.runsIn !== current.runsIn || bot.chat?.sessionId !== current.chat?.sessionId)
+  if (
+    (bot.botId !== current.botId || threadConflict) &&
+    !isSameBotTarget(base, bot) &&
+    !isSameBotTarget(base, current)
+  ) {
+    return { bot }
+  }
+  const pick = (same: (a: AutomationBotTarget, b: AutomationBotTarget) => boolean) => {
+    if (same(base, bot) || same(current, bot)) {
+      return current
+    }
+    return same(base, current) ? bot : null
+  }
+  const run = pick(isSameBotRun)
+  const results = pick(isSameBotResultsTarget)
+  const reaction = pick((a, b) => Boolean(a.letBotReact) === Boolean(b.letBotReact))
+  if (!run || !results || !reaction) {
+    return { bot }
+  }
+  if (run === current && results === current && reaction === current) {
+    return {}
+  }
+  const { chat: _chat, agentSetup: _setup, ...saved } = current
+  return {
+    bot: {
+      ...saved,
+      botId: run.botId,
+      runsIn: run.runsIn,
+      ...(run.runsIn === 'chat' && run.chat ? { chat: run.chat } : {}),
+      ...(run.runsIn === 'new' && run.agentSetup ? { agentSetup: run.agentSetup } : {}),
+      resultsTo: results.resultsTo,
+      ...(reaction === bot ? { letBotReact: bot.letBotReact } : {})
+    }
+  }
+}
+
 /** Saves an automation that runs as a bot; it lives beside its bot, on the bot's host. */
 export async function saveBotAutomation(
   context: AutomationSaveContext,
@@ -83,7 +115,7 @@ export async function saveBotAutomation(
   time: { hour: number; minute: number; now: number }
 ): Promise<void> {
   const { local, destination } = context
-  const { draft, editingAutomationId, editingRowKey } = local
+  const { draft, draftAtOpen, editingAutomationId, editingRowKey } = local
   const bot = trimmedBotTarget(target)
   const { timezone, rrule, missedRunGraceMinutes } = buildDraftSchedule(draft, time)
 
@@ -104,18 +136,21 @@ export async function saveBotAutomation(
       (reread.ok ? reread.value : null) ??
       local.automations.find((automation) => automation.id === editingAutomationId) ??
       null
-    // The bot supplies the agent, folder and session, so only what the bot form shows is sent.
+    // Use the opened draft for edit intent, not a row that could have changed while editing.
+    const { edited, scheduleEdited: scheduleFieldsEdited } = draftEdits(draft, draftAtOpen)
+    const scheduleEdited = edited('eventsOnly') || (!draft.eventsOnly && scheduleFieldsEdited)
     const updates: AutomationUpdateInput = {
-      name: draft.name,
-      prompt: draft.prompt,
-      // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
-      ...(isSameBotTarget(current?.bot, bot) ? {} : { bot }),
-      missedRunGraceMinutes,
-      ...botSchedulePatch(draft.eventsOnly === true, current, {
-        rrule,
-        dtstart: time.now,
-        timezone
-      })
+      ...(edited('name') ? { name: draft.name } : {}),
+      ...(edited('prompt') ? { prompt: draft.prompt } : {}),
+      ...botTargetPatch(draftAtOpen?.bot, bot, current?.bot),
+      ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
+      ...(scheduleEdited
+        ? botSchedulePatch(draft.eventsOnly === true, current, {
+            rrule,
+            dtstart: time.now,
+            timezone
+          })
+        : {})
     }
     const saved = await saveExistingAutomation(
       context,

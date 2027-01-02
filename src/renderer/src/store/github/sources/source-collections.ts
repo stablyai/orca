@@ -1,15 +1,16 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ListWorkItemsResult } from '../../../../../shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ListWorkItemsResult } from '#shared/github/work-items/work-item-types'
+import { isWorkItemPageIncomplete } from '#shared/github/work-items/work-item-page-errors'
 import type { WorkItemsCacheSources } from '../cache/cache-model'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { bindingKey } from '../task-records/task-record-model'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import { withBoundedCacheEntry, evictStaleEntries } from '../cache/cache-policy'
 import { foldReportedCandidates } from './source-candidate-evidence'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
+import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
 import {
   GitHubSourceOwnership,
   githubCollectionScope,
@@ -27,10 +28,45 @@ type CountAnswer = { totalCount: number; totalPages: number }
 type CountRecord = {
   answer: CountAnswer
   scopes: string[]
+  counts: number[]
   query: string
   limit: number
   fetchedAt: number
   owners: CollectionOwner[]
+}
+type CountFact = Pick<CountRecord, 'answer' | 'counts' | 'query' | 'limit'>
+
+const isSameRepository = (
+  a: WorkItemsCacheSources['issues'] | undefined,
+  b: WorkItemsCacheSources['issues'] | undefined
+): boolean => a === b || (!!a && !!b && githubRepoIdentityKey(a) === githubRepoIdentityKey(b))
+
+const readsSameRepositories = (a: WorkItemsCacheSources, b: WorkItemsCacheSources): boolean =>
+  isSameRepository(a.issues, b.issues) && isSameRepository(a.prs, b.prs)
+
+/** Whether the answer came from the repositories this row's source preference asks for. */
+function followsSourcePreference(
+  { binding, repo }: Attempt,
+  envelope: ListWorkItemsResult<unknown>
+): boolean {
+  const sources = envelope.sources
+  const preference = repo?.issueSourcePreference
+  const origin = sources.originCandidate
+  const upstream = sources.upstreamCandidate
+  // Why: older hosts omit the raw candidates. Absent is unavailable evidence, never a contradiction (present null is
+  // unresolved): the collection is admitted under the effective issue/PR sources it reports, and only the candidates
+  // it does report are checked against, or recorded over, the owner's.
+  const unavailable = origin === undefined || upstream === undefined
+  if (unavailable || !binding || !preference || preference === 'auto') {
+    return true
+  }
+  if (preference === 'origin') {
+    return isSameRepository(origin, sources.issues) && isSameRepository(origin, sources.prs)
+  }
+  const issues = upstream ?? (envelope.issueSourceFellBack ? origin : null)
+  return (
+    isSameRepository(issues, sources.issues) && isSameRepository(upstream ?? origin, sources.prs)
+  )
 }
 
 /** Collection membership and discovery reuse task bindings; accepted records own only task facts. */
@@ -132,14 +168,75 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
   private evidenceKey(attempt: Attempt, query: string) {
     return JSON.stringify([attempt.scope, query.trim()])
   }
-  private retire(scope: string, query?: string) {
+  private retire(scope: string, query?: string, keepZero = false) {
     for (const [key, value] of this.counts) {
-      if (value.scopes.includes(scope) && (query === undefined || value.query === query)) {
+      const index = value.scopes.indexOf(scope)
+      const hit = index !== -1 && !(keepZero && value.counts[index] === 0)
+      if (hit && (query === undefined || value.query === query)) {
         this.counts.delete(key)
       }
     }
     this.notify()
   }
+  /** Takes the answer's candidates into its owner. False when a newer answer already decided otherwise. */
+  private updateOwner(
+    owner: CollectionOwner,
+    attempt: Attempt,
+    sources: WorkItemsCacheSources,
+    followsPreference: boolean
+  ): boolean {
+    const previous = owner.candidates
+    const candidates = foldReportedCandidates(previous?.sources, sources)
+    const contradictsEvidence = Object.values(this.evidence).some(
+      (known) =>
+        known.attempt.scope === attempt.scope && !readsSameRepositories(known.sources, sources)
+    )
+    const contradictsOwner =
+      !followsPreference || (previous && candidates.contradicted) || contradictsEvidence
+    if (attempt.order < owner.order && contradictsOwner) {
+      return false
+    }
+    owner.order = Math.max(owner.order, attempt.order)
+    if (contradictsOwner) {
+      this.retireOwners([owner])
+    }
+    if (!previous || !structuralValuesEqual(previous.sources, candidates.sources)) {
+      owner.candidates = { data: null, sources: candidates.sources, fetchedAt: Date.now() }
+      this.notify()
+    }
+    return true
+  }
+  private rejectCollection(attempt: Attempt, query: string) {
+    delete this.evidence[this.evidenceKey(attempt, query)]
+    this.retire(attempt.scope)
+    const episode = attempt.write ?? attempt.binding?.incarnation
+    if (attempt.repo && episode) {
+      void this.recover(attempt.repo, episode)
+    }
+  }
+  private recordFirstPage(
+    attempt: Attempt,
+    { sources, errors, items }: ListWorkItemsResult<unknown>,
+    query: string
+  ) {
+    const key = this.evidenceKey(attempt, query)
+    if (isWorkItemPageIncomplete(errors)) {
+      delete this.evidence[key]
+      return
+    }
+    const empty = items.length === 0
+    this.evidence = withBoundedCacheEntry(this.evidence, key, {
+      attempt,
+      sources,
+      empty,
+      fetchedAt: Date.now()
+    })
+    if (empty) {
+      // An empty page contradicts only a count that saw rows for this scope; zero-count repos keep the shared pages.
+      this.retire(attempt.scope, query.trim(), true)
+    }
+  }
+  /** Whether a listed page may be shown, judged by the repositories it came from. */
   accept(
     attempt: Attempt,
     envelope: ListWorkItemsResult<unknown>,
@@ -149,77 +246,21 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
     if (!this.current(attempt)) {
       return false
     }
-    const { repo } = attempt
-    const sources = envelope.sources
-    const same = (a?: WorkItemsCacheSources['issues'], b?: WorkItemsCacheSources['issues']) =>
-      a === b || (!!a && !!b && githubRepoIdentityKey(a) === githubRepoIdentityKey(b))
-    // Why: older hosts omit the raw candidates. Absent is unavailable evidence, never a contradiction (present null is
-    // unresolved): the collection is admitted under the effective issue/PR sources it reports, and only the candidates
-    // it does report are checked against, or recorded over, the owner's.
-    const unavailable =
-      sources.originCandidate === undefined || sources.upstreamCandidate === undefined
-    const preference = repo?.issueSourcePreference
-    const issues =
-      preference === 'origin'
-        ? sources.originCandidate
-        : (sources.upstreamCandidate ??
-          (envelope.issueSourceFellBack ? sources.originCandidate : null))
-    const prs =
-      preference === 'origin'
-        ? sources.originCandidate
-        : (sources.upstreamCandidate ?? sources.originCandidate)
-    const valid =
-      unavailable ||
-      !attempt.binding ||
-      !preference ||
-      preference === 'auto' ||
-      (same(issues, sources.issues) && same(prs, sources.prs))
-    if (repo && attempt.binding && attempt.owner) {
-      const owner = attempt.owner
-      const previous = owner.candidates
-      const candidates = foldReportedCandidates(previous?.sources, sources)
-      const mappingChanged = previous && candidates.contradicted
-      const effectiveChanged = Object.values(this.evidence).some(
-        (value) =>
-          value.attempt.scope === attempt.scope &&
-          (!same(value.sources.issues, sources.issues) || !same(value.sources.prs, sources.prs))
-      )
-      if (attempt.order < owner.order && (mappingChanged || effectiveChanged || !valid)) {
-        return false
-      }
-      owner.order = Math.max(owner.order, attempt.order)
-      if (mappingChanged || effectiveChanged || !valid) {
-        this.retireOwners([owner])
-      }
-      if (!previous || !structuralValuesEqual(previous.sources, candidates.sources)) {
-        owner.candidates = { data: null, sources: candidates.sources, fetchedAt: Date.now() }
-        this.notify()
-      }
-    }
-    if (!valid) {
-      delete this.evidence[this.evidenceKey(attempt, query)]
-      this.retire(attempt.scope)
-      const episode = attempt.write ?? attempt.binding?.incarnation
-      if (repo && episode) {
-        void this.recover(repo, episode)
-      }
+    const owner = attempt.binding && attempt.owner
+    const followsPreference = followsSourcePreference(attempt, envelope)
+    if (
+      attempt.repo &&
+      owner &&
+      !this.updateOwner(owner, attempt, envelope.sources, followsPreference)
+    ) {
       return false
     }
-    if (firstPage && attempt.binding && attempt.owner) {
-      if (envelope.errors?.issues || envelope.errors?.prs) {
-        delete this.evidence[this.evidenceKey(attempt, query)]
-        return true
-      }
-      const empty = envelope.items.length === 0
-      this.evidence = withBoundedCacheEntry(this.evidence, this.evidenceKey(attempt, query), {
-        attempt,
-        sources,
-        empty,
-        fetchedAt: Date.now()
-      })
-      if (empty) {
-        this.retire(attempt.scope, query.trim())
-      }
+    if (!followsPreference) {
+      this.rejectCollection(attempt, query)
+      return false
+    }
+    if (firstPage && owner) {
+      this.recordFirstPage(attempt, envelope, query)
     }
     return true
   }
@@ -255,18 +296,17 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
     }
     return value?.answer
   }
-  answer(key: string, attempts: Attempt[], answer: CountAnswer, query: string, limit: number) {
+  answer(key: string, attempts: Attempt[], fact: CountFact) {
     this.counts.set(key, {
-      answer,
+      ...fact,
+      query: fact.query.trim(),
       scopes: attempts.map((a) => a.scope),
-      query: query.trim(),
-      limit,
       fetchedAt: Date.now(),
       owners: attempts.flatMap((a) => (a.owner ? [a.owner] : []))
     })
     this.boundCounts()
     this.notify()
-    return answer
+    return fact.answer
   }
   private boundCounts() {
     this.counts = new Map(Object.entries(evictStaleEntries(Object.fromEntries(this.counts))))
@@ -284,10 +324,9 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         this.counts.delete(key)
       }
     }
-    const oldIds = new Set<number>()
+    const oldIds = new Set(owners.map((owner) => owner.id))
     for (const owner of owners) {
       taskPageGitHubResumeCache.retireOwner(owner.id)
-      oldIds.add(owner.id)
       owner.id = nextProviderRequestId()
     }
     this.store.setState((state) => {

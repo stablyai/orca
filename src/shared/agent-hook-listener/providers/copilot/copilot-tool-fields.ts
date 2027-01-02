@@ -12,6 +12,7 @@ import {
   readFirstString
 } from '../../interactive-tool'
 import { readLastAssistantFromTranscript } from '../../transcript-lines'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 export function normalizeCopilotEventName(eventName: unknown): unknown {
   if (typeof eventName !== 'string') {
@@ -81,6 +82,10 @@ export function resolveCopilotEventName(
   return eventName
 }
 
+export function parseJsonArgs(value: unknown): unknown {
+  return parseJsonObjectString(value) ?? value
+}
+
 export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   toolName?: string
   toolInputSource?: unknown
@@ -96,11 +101,7 @@ export function readCopilotToolCall(hookPayload: Record<string, unknown>): {
   const record = first as Record<string, unknown>
   return {
     toolName: readFirstString(record, ['name', 'toolName', 'tool_name']),
-    toolInputSource:
-      parseJsonObjectString(record.args) ??
-      record.args ??
-      parseJsonObjectString(record.arguments) ??
-      record.arguments
+    toolInputSource: parseJsonArgs(record.args) ?? parseJsonArgs(record.arguments)
   }
 }
 
@@ -108,99 +109,90 @@ export function isAskUserTool(toolName: string | undefined): boolean {
   return toolName?.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuser'
 }
 
+function readToolCallFields(hookPayload: Record<string, unknown>): ToolSnapshot {
+  const copilotToolCall = readCopilotToolCall(hookPayload)
+  const toolName =
+    readFirstString(hookPayload, ['tool_name', 'toolName', 'name']) ?? copilotToolCall.toolName
+  const toolInput =
+    deriveToolInputPreview(toolName, hookPayload.tool_input) ??
+    deriveToolInputPreview(toolName, hookPayload.toolInput) ??
+    deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.toolArgs)) ??
+    deriveToolInputPreview(toolName, hookPayload.input) ??
+    deriveToolInputPreview(toolName, parseJsonArgs(hookPayload.arguments)) ??
+    deriveToolInputPreview(toolName, copilotToolCall.toolInputSource)
+  const hasToolInputField =
+    hasAnyOwnField(hookPayload, ['tool_input', 'toolInput', 'toolArgs', 'input', 'arguments']) ||
+    copilotToolCall.toolInputSource !== undefined
+  const update = toolUpdate({ toolName, toolInput }, { hasToolInputField })
+  // A question is what the agent last said.
+  return isAskUserTool(toolName) && toolInput
+    ? { ...update, lastAssistantMessage: toolInput }
+    : update
+}
+
+function readToolResponseText(hookPayload: Record<string, unknown>): string | undefined {
+  return (
+    extractToolResponseText(hookPayload.tool_result) ??
+    extractToolResponseText(hookPayload.toolResult) ??
+    extractToolResponseText(hookPayload.tool_response) ??
+    extractToolResponseText(hookPayload.toolResponse)
+  )
+}
+
+function readErrorText(hookPayload: Record<string, unknown>): string | undefined {
+  return (
+    readToolResponseText(hookPayload) ??
+    readFirstString(hookPayload, ['error_message', 'errorMessage', 'error']) ??
+    (isPlainRecord(hookPayload.error) ? readString(hookPayload.error, 'message') : undefined) ??
+    readString(hookPayload, 'message')
+  )
+}
+
+function withToolOutput(update: ToolSnapshot, text: string | undefined): ToolSnapshot {
+  return text
+    ? { ...update, lastAssistantMessage: text, lastAssistantMessageIsToolOutput: true }
+    : update
+}
+
+function readNotificationMessage(hookPayload: Record<string, unknown>): string | undefined {
+  const type = readFirstString(hookPayload, ['notification_type', 'notificationType'])
+  return type === 'permission_prompt' || type === 'elicitation_dialog'
+    ? readFirstString(hookPayload, ['message', 'body', 'text', 'title'])
+    : undefined
+}
+
+function readFinalReply(hookPayload: Record<string, unknown>): string | undefined {
+  return (
+    readFirstString(hookPayload, ['last_assistant_message', 'lastAssistantMessage', 'message']) ||
+    readLastAssistantFromTranscript(
+      hookPayload.transcript_path ?? hookPayload.transcriptPath,
+      'copilot'
+    )
+  )
+}
+
 export function extractCopilotToolFields(
   eventName: unknown,
   hookPayload: Record<string, unknown>
 ): ToolSnapshot {
-  const update: ToolSnapshot = {}
-  if (eventName === 'PostToolUseFailure' || eventName === 'ErrorOccurred') {
-    Object.assign(update, clearActiveToolFieldsUpdate())
-  } else if (
-    eventName === 'PreToolUse' ||
-    eventName === 'PostToolUse' ||
-    eventName === 'PermissionRequest'
-  ) {
-    const copilotToolCall = readCopilotToolCall(hookPayload)
-    const toolName =
-      readFirstString(hookPayload, ['tool_name', 'toolName', 'name']) ?? copilotToolCall.toolName
-    const toolInput =
-      deriveToolInputPreview(toolName, hookPayload.tool_input) ??
-      deriveToolInputPreview(toolName, hookPayload.toolInput) ??
-      deriveToolInputPreview(toolName, hookPayload.toolArgs) ??
-      deriveToolInputPreview(toolName, hookPayload.input) ??
-      deriveToolInputPreview(toolName, hookPayload.arguments) ??
-      deriveToolInputPreview(toolName, copilotToolCall.toolInputSource)
-    Object.assign(
-      update,
-      toolUpdate(
-        { toolName, toolInput },
-        {
-          hasToolInputField:
-            hasAnyOwnField(hookPayload, [
-              'tool_input',
-              'toolInput',
-              'toolArgs',
-              'input',
-              'arguments'
-            ]) || copilotToolCall.toolInputSource !== undefined
-        }
-      )
-    )
-    if (isAskUserTool(toolName) && toolInput) {
-      update.lastAssistantMessage = toolInput
+  switch (eventName) {
+    case 'PreToolUse':
+    case 'PermissionRequest':
+      return readToolCallFields(hookPayload)
+    case 'PostToolUse':
+      return withToolOutput(readToolCallFields(hookPayload), readToolResponseText(hookPayload))
+    case 'PostToolUseFailure':
+    case 'ErrorOccurred':
+      return withToolOutput(clearActiveToolFieldsUpdate(), readErrorText(hookPayload))
+    case 'Notification': {
+      const message = readNotificationMessage(hookPayload)
+      return message ? { lastAssistantMessage: message } : {}
     }
-  }
-  if (eventName === 'PostToolUse') {
-    const responseText =
-      extractToolResponseText(hookPayload.tool_result) ??
-      extractToolResponseText(hookPayload.toolResult) ??
-      extractToolResponseText(hookPayload.tool_response) ??
-      extractToolResponseText(hookPayload.toolResponse)
-    if (responseText) {
-      update.lastAssistantMessage = responseText
-      update.lastAssistantMessageIsToolOutput = true
+    case 'Stop': {
+      const reply = readFinalReply(hookPayload)
+      return reply ? { lastAssistantMessage: reply } : { clearLastAssistantMessage: true }
     }
+    default:
+      return {}
   }
-  if (eventName === 'PostToolUseFailure' || eventName === 'ErrorOccurred') {
-    const errorText =
-      extractToolResponseText(hookPayload.tool_result) ??
-      extractToolResponseText(hookPayload.toolResult) ??
-      extractToolResponseText(hookPayload.tool_response) ??
-      extractToolResponseText(hookPayload.toolResponse) ??
-      readFirstString(hookPayload, ['error_message', 'errorMessage', 'error', 'message'])
-    if (errorText) {
-      update.lastAssistantMessage = errorText
-      update.lastAssistantMessageIsToolOutput = true
-    }
-  }
-  if (eventName === 'Notification') {
-    const notificationType = readFirstString(hookPayload, ['notification_type', 'notificationType'])
-    if (notificationType === 'permission_prompt' || notificationType === 'elicitation_dialog') {
-      const message = readFirstString(hookPayload, ['message', 'body', 'text', 'title'])
-      if (message) {
-        update.lastAssistantMessage = message
-      }
-    }
-  }
-  if (eventName === 'Stop') {
-    const direct = readFirstString(hookPayload, [
-      'last_assistant_message',
-      'lastAssistantMessage',
-      'message'
-    ])
-    if (direct) {
-      update.lastAssistantMessage = direct
-    } else {
-      const lastFromTranscript = readLastAssistantFromTranscript(
-        hookPayload.transcript_path ?? hookPayload.transcriptPath,
-        'copilot'
-      )
-      if (lastFromTranscript) {
-        update.lastAssistantMessage = lastFromTranscript
-      } else {
-        update.clearLastAssistantMessage = true
-      }
-    }
-  }
-  return update
 }

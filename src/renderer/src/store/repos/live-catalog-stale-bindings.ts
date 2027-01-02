@@ -1,23 +1,13 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  getRepoIdFromWorktreeId,
-  splitWorktreeIdForFilesystem
-} from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { wslMovedProjectOnHost } from './wsl-moved-projects'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { selectWorktreesByRepo } from '../workspaces/catalog/workspace-record-fields'
 import { omitRecordKeys } from '../slices/worktrees/teardown/record-key-omission'
-import { repoCatalogSource } from './saved-host-catalog-rows'
-
-type Set = Parameters<StateCreator<AppState>>[0]
-type Get = Parameters<StateCreator<AppState>>[1]
+import { hasLiveRepoCatalogApplied } from './saved-host-catalog-rows'
 
 /**
  * The replaced-distro ghost: a WSL host's live list lacks a project its move journal says went to
@@ -25,8 +15,8 @@ type Get = Parameters<StateCreator<AppState>>[1]
  * project, because a transient or partial list must never lose them.
  */
 export function dropReplacedDistroSessionBindings(
-  set: Set,
-  get: Get,
+  set: AppStoreSet,
+  get: AppStoreGet,
   hostId: string,
   liveRepos: readonly Repo[]
 ): void {
@@ -114,15 +104,15 @@ function movedRepoIdsOnHost(
 
 /** A live list that landed before the session read gets the same check once bindings exist. */
 export function dropReplacedDistroBindingsOfLiveHosts(
-  set: Set,
-  get: Get,
+  set: AppStoreSet,
+  get: AppStoreGet,
   bindings: Record<string, ExecutionHostId> | undefined
 ): void {
   if (get().wslMovedProjects.length === 0) {
     return
   }
   for (const hostId of new globalThis.Set(Object.values(bindings ?? {}))) {
-    if (repoCatalogSource(get, hostId) === 'live') {
+    if (hasLiveRepoCatalogApplied(get, hostId)) {
       const hostRepos = get().repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
       dropReplacedDistroSessionBindings(set, get, hostId, hostRepos)
     }

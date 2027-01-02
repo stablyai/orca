@@ -3,7 +3,7 @@ import type React from 'react'
 import {
   WORKSPACE_BOARD_COLUMN_WIDTH_STEP,
   clampWorkspaceBoardColumnWidth
-} from '../../../../../../shared/workspace/status/workspace-statuses'
+} from '#shared/workspace/status/workspace-statuses'
 
 type UseWorkspaceKanbanColumnResizeResult = {
   columnWidth: number
@@ -24,7 +24,7 @@ export function useWorkspaceKanbanColumnResize(
   const [renderedCommittedWidth, setRenderedCommittedWidth] = useState(nextCommittedWidth)
   const committedWidthRef = useRef(nextCommittedWidth)
   const commitWidthRef = useRef(onCommitWidth)
-  const resizingRef = useRef(false)
+  const dragRef = useRef<AbortController | null>(null)
   const startXRef = useRef(0)
   const startWidthRef = useRef(columnWidth)
   const draftWidthRef = useRef(columnWidth)
@@ -33,7 +33,7 @@ export function useWorkspaceKanbanColumnResize(
   commitWidthRef.current = onCommitWidth
   if (renderedCommittedWidth !== nextCommittedWidth) {
     setRenderedCommittedWidth(nextCommittedWidth)
-    if (!resizingRef.current && columnWidth !== nextCommittedWidth) {
+    if (!dragRef.current && columnWidth !== nextCommittedWidth) {
       // Apply external widths before rendering children; retain the local draft during active resize.
       setColumnWidth(nextCommittedWidth)
     }
@@ -41,15 +41,10 @@ export function useWorkspaceKanbanColumnResize(
   // Sync handler refs after commit so a discarded render cannot leave them on an abandoned width.
   useLayoutEffect(() => {
     committedWidthRef.current = nextCommittedWidth
-    if (!resizingRef.current) {
+    if (!dragRef.current) {
       draftWidthRef.current = nextCommittedWidth
     }
   }, [nextCommittedWidth])
-
-  const resetDocumentStyles = useCallback(() => {
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-  }, [])
 
   const publishDraftWidth = useCallback((width: number) => {
     const nextWidth = clampWorkspaceBoardColumnWidth(width)
@@ -76,62 +71,56 @@ export function useWorkspaceKanbanColumnResize(
   }, [])
 
   const stopResize = useCallback(() => {
-    if (!resizingRef.current) {
+    if (!endResizeDrag(dragRef, frameRef)) {
       return
     }
-    resizingRef.current = false
     setIsResizingColumn(false)
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = null
-    }
-    resetDocumentStyles()
     commitDraftWidth()
-  }, [commitDraftWidth, resetDocumentStyles])
+  }, [commitDraftWidth])
 
   const handlePointerMove = useCallback(
     (event: PointerEvent) => {
-      if (!resizingRef.current) {
+      if (!dragRef.current) {
+        return
+      }
+      if ((event.buttons & 1) === 0) {
+        stopResize()
         return
       }
       publishDraftWidth(startWidthRef.current + event.clientX - startXRef.current)
     },
-    [publishDraftWidth]
+    [publishDraftWidth, stopResize]
   )
 
   useEffect(() => {
-    window.addEventListener('pointermove', handlePointerMove)
-    window.addEventListener('pointerup', stopResize)
-    window.addEventListener('pointercancel', stopResize)
-    window.addEventListener('blur', stopResize)
-
     return () => {
-      window.removeEventListener('pointermove', handlePointerMove)
-      window.removeEventListener('pointerup', stopResize)
-      window.removeEventListener('pointercancel', stopResize)
-      window.removeEventListener('blur', stopResize)
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
-      resizingRef.current = false
-      resetDocumentStyles()
+      endResizeDrag(dragRef, frameRef)
     }
-  }, [handlePointerMove, resetDocumentStyles, stopResize])
-
-  const onColumnResizeStart = useCallback((event: React.PointerEvent<HTMLElement>) => {
-    if (event.button !== 0) {
-      return
-    }
-    event.preventDefault()
-    event.stopPropagation()
-    resizingRef.current = true
-    setIsResizingColumn(true)
-    startXRef.current = event.clientX
-    startWidthRef.current = draftWidthRef.current
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
   }, [])
+
+  const onColumnResizeStart = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (event.button !== 0) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      dragRef.current?.abort()
+      const drag = new AbortController()
+      dragRef.current = drag
+      const { signal } = drag
+      window.addEventListener('pointermove', handlePointerMove, { signal })
+      window.addEventListener('pointerup', stopResize, { signal })
+      window.addEventListener('pointercancel', stopResize, { signal })
+      window.addEventListener('blur', stopResize, { signal })
+      setIsResizingColumn(true)
+      startXRef.current = event.clientX
+      startWidthRef.current = draftWidthRef.current
+      document.body.style.cursor = 'col-resize'
+      document.body.style.userSelect = 'none'
+    },
+    [handlePointerMove, stopResize]
+  )
 
   const onColumnResizeKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
@@ -143,10 +132,7 @@ export function useWorkspaceKanbanColumnResize(
       const direction = event.key === 'ArrowRight' ? 1 : -1
       const step = WORKSPACE_BOARD_COLUMN_WIDTH_STEP * (event.shiftKey ? 2 : 1)
       publishDraftWidth(draftWidthRef.current + direction * step)
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current)
-        frameRef.current = null
-      }
+      cancelDraftFrame(frameRef)
       commitDraftWidth()
     },
     [commitDraftWidth, publishDraftWidth]
@@ -157,5 +143,28 @@ export function useWorkspaceKanbanColumnResize(
     isResizingColumn,
     onColumnResizeStart,
     onColumnResizeKeyDown
+  }
+}
+
+/** Stops following the pointer and shows the normal cursor again; false when no resize was running. */
+function endResizeDrag(
+  dragRef: React.RefObject<AbortController | null>,
+  frameRef: React.RefObject<number | null>
+): boolean {
+  if (!dragRef.current) {
+    return false
+  }
+  dragRef.current.abort()
+  dragRef.current = null
+  cancelDraftFrame(frameRef)
+  document.body.style.cursor = ''
+  document.body.style.userSelect = ''
+  return true
+}
+
+function cancelDraftFrame(frameRef: React.RefObject<number | null>): void {
+  if (frameRef.current !== null) {
+    cancelAnimationFrame(frameRef.current)
+    frameRef.current = null
   }
 }

@@ -7,13 +7,14 @@ import {
 export {
   acpChatModel,
   acpConcreteModelId,
+  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionChoice } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   ModelInfo,
   SessionConfigOption,
@@ -62,7 +63,7 @@ export function acpModelMenuModels(input: {
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
-      (info ? dialect.modelEfforts?.(info) : undefined) ??
+      (info ? dialect.modelEfforts?.(info, modelOption !== null) : undefined) ??
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??

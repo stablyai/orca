@@ -1,9 +1,10 @@
 import { Agent, type ClientRequestArgs } from 'node:http'
+import type { LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
 import WebSocket, { type ClientOptions } from 'ws'
 import {
   firstNonEmptyEnv,
-  normalizeProxyBypassRules,
+  normalizeNoProxyRules,
   normalizeProxyUrl,
   withDefaultHttpProxyScheme
 } from '../network-proxy'
@@ -18,14 +19,11 @@ import {
 } from './http-connect-tunnel'
 
 export {
-  buildProxyAuthorizationHeader,
   formatHostForAuthority,
   invokeConnectError,
-  openHttpConnectTunnel,
   targetTlsOptions,
   unbracketHost,
-  type ConnectRequestOptions,
-  type HttpConnectTunnelParams
+  type ConnectRequestOptions
 } from './http-connect-tunnel'
 
 const SECURE_PROXY_ENV_KEYS = ['https_proxy', 'HTTPS_PROXY', 'all_proxy', 'ALL_PROXY'] as const
@@ -34,6 +32,12 @@ const ALL_PROXY_ENV_KEYS = [...SECURE_PROXY_ENV_KEYS, 'http_proxy', 'HTTP_PROXY'
 const ALLOWED_TARGET_PROTOCOLS = new Set(['wss:', 'ws:', 'https:', 'http:'])
 
 type WebSocketClientOptions = ClientOptions & ClientRequestArgs
+
+/**
+ * Node abandons each resolved address except the last after 250 ms by default, so on a slow link
+ * a reachable IPv4 address is dropped and the dial ends on an IPv6 one that may go nowhere.
+ */
+export const WEBSOCKET_DIAL_OPTIONS = { autoSelectFamilyAttemptTimeout: 1000 } as const
 
 export function resolveEnvProxyForUrl(
   targetUrl: string | URL,
@@ -71,7 +75,7 @@ export function resolveEnvProxyForUrl(
   const targetHost = unbracketHost(parsedTarget.hostname)
   const targetPort = parseExplicitPort(parsedTarget.port, isSecure ? 443 : 80)
   const rawNoProxy = env.no_proxy?.trim() || env.NO_PROXY?.trim() || ''
-  const bypassRules = normalizeProxyBypassRules(rawNoProxy.replace(/\s+/g, ','))
+  const bypassRules = normalizeNoProxyRules(rawNoProxy)
   if (matchesProxyBypassRules({ host: targetHost, port: targetPort }, bypassRules, 'no-proxy')) {
     return null
   }
@@ -88,13 +92,15 @@ export class HttpConnectProxyAgent extends Agent {
   readonly defaultPort: 80 | 443
   private readonly proxyUrl: URL
   private readonly targetUrl: URL
+  private readonly proxyLookup: LookupFunction | undefined
   private readonly pendingAborts = new Set<() => void>()
   private destroyed = false
 
-  constructor(proxyUrl: URL, targetUrl: URL) {
+  constructor(proxyUrl: URL, targetUrl: URL, proxyLookup?: LookupFunction) {
     super({ keepAlive: false, maxSockets: Infinity })
     this.proxyUrl = proxyUrl
     this.targetUrl = targetUrl
+    this.proxyLookup = proxyLookup
     // Node's ClientRequest uses agent.protocol and agent.defaultPort when targetUrl omits a port.
     this.protocol =
       targetUrl.protocol === 'wss:' || targetUrl.protocol === 'https:' ? 'https:' : 'http:'
@@ -135,7 +141,8 @@ export class HttpConnectProxyAgent extends Agent {
         targetHost,
         targetPort,
         options,
-        timeoutMs: options.timeout
+        timeoutMs: options.timeout,
+        proxyLookup: this.proxyLookup
       },
       (err, stream) => {
         done = true
@@ -156,11 +163,16 @@ export function createEnvProxiedWebSocket(
   env: Record<string, string | undefined> = process.env
 ): WebSocket {
   if (options?.agent !== undefined) {
-    return new WebSocket(url, options)
+    // A socket closed while it dials has no connection to destroy yet, so it tells the agent.
+    const closed = new AbortController()
+    const dialOptions: ConnectRequestOptions = { connectSignal: closed.signal }
+    const socket = new WebSocket(url, { ...options, ...dialOptions })
+    socket.once('close', () => closed.abort())
+    return socket
   }
   const resolved = resolveEnvProxyForUrl(url, env)
   if (!resolved) {
-    return new WebSocket(url, options)
+    return new WebSocket(url, { ...WEBSOCKET_DIAL_OPTIONS, ...options })
   }
   const agent = new HttpConnectProxyAgent(resolved.proxyUrl, resolved.targetUrl)
   const proxiedOptions: WebSocketClientOptions = { ...options, agent }

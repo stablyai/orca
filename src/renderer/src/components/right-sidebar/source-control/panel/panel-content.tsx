@@ -13,17 +13,18 @@ import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
 import { cn } from '@/lib/class-names'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
-const NO_COMMENT_COUNTS = new Map<string, number>()
+const noCommentCount = () => 0
 
 export function SourceControlPanelContent({
   fileListHeader = null,
   ...props
 }: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
   const commitFilesHeaderRef = useRef<HTMLButtonElement>(null)
   const fileListHeaderRef = useRef<HTMLDivElement>(null)
@@ -32,12 +33,13 @@ export function SourceControlPanelContent({
     activeOpenRowKeys,
     branchEntries,
     branchSummary,
+    compareBaseRef,
     changeScope,
     collapsedSections,
     commitScopeFiles,
     collapsedTreeDirs,
     conflictOperation,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     displaySections,
     entries,
     expandedSubmoduleKeys,
@@ -118,9 +120,11 @@ export function SourceControlPanelContent({
     shouldRenderCommitArea(unresolvedConflicts.length, conflictOperation, recovery.supported)
   const showGenericEmptyState =
     scopeKind === 'all' &&
+    model.gitStatusLoaded &&
     statusReadError === undefined &&
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
+    (compareBaseRef === null || branchSummary.baseRef === compareBaseRef) &&
     branchEntries.length === 0
 
   return (
@@ -142,6 +146,11 @@ export function SourceControlPanelContent({
         repositoryHuge={repositoryHuge}
         statusReadError={statusReadError}
         worktreeId={currentWorktreeId}
+        retryScopeKey={[
+          activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID,
+          activeWorktree.runtimeOwnerEnvironmentId,
+          currentWorktreeId
+        ].join(':')}
         onRetryStatus={refreshActiveGitStatus}
         onStageAllChanges={handleStageWorktreeChanges}
         isExecutingBulk={isExecutingBulk}
@@ -239,12 +248,13 @@ export function SourceControlPanelContent({
           handleResolveConflict={handleResolveConflict}
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
 
       {scopeKind === 'uncommitted' &&
+      model.gitStatusLoaded &&
       !hasUncommittedEntries &&
       !normalizedFilter &&
       statusReadError === undefined ? (
@@ -296,7 +306,7 @@ export function SourceControlPanelContent({
           revealInExplorer={revealInExplorer}
           activeConnectionId={activeConnectionId}
           openEntry={openCommittedDiff}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
@@ -327,7 +337,7 @@ export function SourceControlPanelContent({
           activeConnectionId={activeConnectionId}
           openEntry={(entry, event) => openCommitFile(changeScope.commit, entry, event)}
           // Review notes belong to working-tree diffs, not to a past commit's rows.
-          diffCommentCountByPath={NO_COMMENT_COUNTS}
+          getDiffCommentCount={noCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         >
           {commitFilesPending || (!hasFilteredBranchEntries && !normalizedFilter) ? (

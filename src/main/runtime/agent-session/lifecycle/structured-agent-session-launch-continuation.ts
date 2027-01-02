@@ -12,12 +12,12 @@ import {
   providerRelayChatsIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isUnplannedAgentSessionOrcaStop } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import { retiringProviderRelayAtLaunch } from '../../../provider-relay/provider-relay-exit-probes'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isUnplannedAgentSessionOrcaStop } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
 
-export const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER =
-  'trusted-local:launch-continuation'
+const STRUCTURED_AGENT_SESSION_LAUNCH_CONTINUATION_OWNER = 'trusted-local:launch-continuation'
 
 type RestartContinuationAnswer = Awaited<
   ReturnType<StructuredAgentSessionRestartResume['continueAfterRestart']>
@@ -40,9 +40,10 @@ export type StructuredAgentSessionLaunchContinuation = {
   /** No continuation ran (no host, or it failed), or the last run's record or offers could not be
    *  read, so the sets above may not say all the last run cut. */
   cutUnknown?: true
+  noHost?: true
 }
 
-export type StructuredAgentSessionLaunchContinuationDeps = {
+type StructuredAgentSessionLaunchContinuationDeps = {
   restartResume: Pick<
     StructuredAgentSessionRestartResume,
     'adoptCrashCuts' | 'continueAfterRestart' | 'passOverAutomatic' | 'list' | 'listFailures'
@@ -137,7 +138,11 @@ async function continueColdChats(
     )
   const offers = async () => [
     ...(await deps.restartResume.list()),
-    ...(await deps.restartResume.listFailures())
+    // A failure keeps the first cut's recordedAt, which can be a run older than the failure.
+    ...(await deps.restartResume.listFailures()).map(({ sessionId, failedAt }) => ({
+      sessionId,
+      recordedAt: failedAt
+    }))
   ]
   const offered = new Set((await offers()).map((offer) => offer.sessionId))
   // Each chat's own owner says how its run ended: a crash, or a quit killed before it recorded its
@@ -170,7 +175,11 @@ async function continueColdChats(
         cutUnknown = true
         return []
       })
-    return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
+    return new Set(
+      [...heldByLastRun, ...recorded].filter(
+        (sessionId) => !continued.has(sessionId) && !kept.has(sessionId) && !finished.has(sessionId)
+      )
+    )
   }
   const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {
@@ -232,7 +241,15 @@ export function structuredAgentSessionLaunchContinuationDeps(
             .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
-              const record = host.deps.store.getRecord(sessionId)
+              let record = host.deps.store.getRecord(sessionId)
+              const retirement = record && retiringProviderRelayAtLaunch(record)
+              if (retirement) {
+                await retirement
+                if (isExplicitlyClosedSession(host.deps.store, sessionId)) {
+                  return 'gone'
+                }
+                record = host.deps.store.getRecord(sessionId)
+              }
               return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )
@@ -251,6 +268,8 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   private readonly ran = Promise.withResolvers<StructuredAgentSessionLaunchContinuation>()
   private readonly reserved = Promise.withResolvers<StructuredAgentSessionResumeCandidate[]>()
   private answered = false
+  /** Paired clients that followed the run to its outcome; each is answered once, apart from the window. */
+  private readonly answeredCallers = new Set<string>()
   private readonly retried = new Set<(settled: StructuredAgentSessionLaunchContinuation) => void>()
   private resolvedEmpty = false
   private retriedOutcome: StructuredAgentSessionLaunchContinuation | undefined
@@ -271,6 +290,11 @@ export class StructuredAgentSessionLaunchContinuationOnce {
     return this.answered ? Promise.resolve([]) : this.reserved.promise
   }
 
+  /** `taken` for a paired client: empty only once that client followed the run, whoever else did. */
+  takenBy(caller: string): Promise<StructuredAgentSessionResumeCandidate[]> {
+    return this.answeredCallers.has(caller) ? Promise.resolve([]) : this.reserved.promise
+  }
+
   /** A restoration retried after a failure settles waiters too late (they went on with nothing);
    *  its own outcome goes to these listeners instead. */
   onRetried(listener: (settled: StructuredAgentSessionLaunchContinuation) => void): void {
@@ -283,6 +307,10 @@ export class StructuredAgentSessionLaunchContinuationOnce {
   /** A client has been given the settled outcome. */
   markAnswered(): void {
     this.answered = true
+  }
+
+  markAnsweredFor(caller: string): void {
+    this.answeredCallers.add(caller)
   }
 
   /** Without a host (none saved, refused, or restoration failed) this start continues nothing and the
@@ -299,7 +327,7 @@ export class StructuredAgentSessionLaunchContinuationOnce {
       this.reserved.resolve([])
       this.settled.resolve(nothing)
       if (!retryable) {
-        this.ran.resolve(nothing)
+        this.ran.resolve({ ...nothing, noHost: true })
       }
       return
     }

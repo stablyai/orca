@@ -9,7 +9,7 @@ import {
 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
-import type { GitHubCalloutKind } from '../../../../shared/github/markdown/github-callouts'
+import type { GitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 
 const CALLOUT_PRESENTATIONS: Record<
   GitHubCalloutKind,
@@ -37,7 +37,7 @@ const CALLOUT_PRESENTATIONS: Record<
     Icon: TriangleAlert,
     label: () => translate('components.markdown-callout.warning', 'Warning'),
     borderClassName: 'border-status-warning',
-    titleClassName: 'text-status-warning'
+    titleClassName: 'text-status-warning-text'
   },
   caution: {
     Icon: OctagonAlert,

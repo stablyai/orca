@@ -3,16 +3,26 @@
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import { salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import {
   SLACK_MIRROR_BLOCKS,
   SLACK_MIRROR_POST_STATES
-} from '../../../../../src/shared/connectors/external-conversation-link'
-import { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
+} from '#shared/connectors/external-conversation-link'
+import { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { SLACK_ID, SLACK_TS } from '#shared/connectors/slack-mirror-state'
 
 const mirrorLinkSchema = z.looseObject({
   source: z.literal('slack'),
   externalId: z.string(),
+  slackPlace: z
+    .object({
+      teamId: z.string().regex(SLACK_ID),
+      channelId: z.string().regex(SLACK_ID),
+      threadTs: z.string().regex(SLACK_TS).nullable()
+    })
+    .refine((place) => place.channelId.startsWith('D') || place.threadTs !== null)
+    .optional()
+    .catch(undefined),
   sessionId: z.string(),
   bot: z.object({ botId: z.string(), kind: z.enum(['bot', 'bot-chat']) }),
   place: z.string().optional(),

@@ -1,10 +1,11 @@
 import { hostname } from 'node:os'
-import type {
-  OrcaAccountMachinePlatform,
-  OrcaAccountServerStatus,
-  OrcaAccountSignInIntent,
-  OrcaAccountSignInPrompt
-} from '../../shared/orca-account-server-sign-in'
+import {
+  isOnOrcaCloudOrigin,
+  type OrcaAccountServerStatus,
+  type OrcaAccountSignInIntent,
+  type OrcaAccountSignInPrompt
+} from '#shared/orca-account-server-sign-in'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import type { OrcaAccountService } from './orca-account-service'
 import {
@@ -20,8 +21,8 @@ import {
 import { cloudConnectLinkEpoch } from './cloud-auth/profile-cloud-connect-attempts'
 import {
   closeServerSignInRequest,
+  machinePlatform,
   startServerSignInRequest,
-  type ServerSignInMoveContext,
   type ServerSignInRequestBody
 } from './orca-cloud-server-sign-in-requests'
 import {
@@ -46,7 +47,7 @@ export type OrcaServerSignInDeps = {
     OrcaAccountService,
     'getAuthStatus' | 'signInWithCode' | 'selectOrg' | 'signOut' | 'refreshAuth'
   > &
-    Partial<Pick<OrcaAccountService, 'onSignOutStarted' | 'signInContext'>>
+    Partial<Pick<OrcaAccountService, 'onSignOutStarted' | 'signInMove'>>
   probe?: OrcaServerSignInProbe
   env?: NodeJS.ProcessEnv
   machineLabel?: () => string
@@ -129,6 +130,10 @@ export async function runServerSignIn(
     },
     { signal: channel.signal, requireSealedStorage: true, expectedLinkEpoch: epoch }
   )
+  if (result.status === 'failed' && result.errorCode) {
+    // A coded refusal keeps its code, so the flow can hand it to the client beside the English.
+    throw new HostCopyError(result.errorCode, result.errorParams)
+  }
   if (result.status !== 'connected') {
     throw new Error(
       result.status === 'failed'
@@ -153,10 +158,10 @@ async function awaitApproval(
     config,
     binding,
     channel.signal,
-    moveContext(deps)
+    await deps.account.signInMove?.()
   )
   // Only show a link on the Orca Cloud this host signs in to.
-  if (!isOnOrigin(request.verificationUrl, new URL(config.authorizeEndpoint).origin)) {
+  if (!isOnOrcaCloudOrigin(request.verificationUrl, config.authorizeEndpoint)) {
     throw new Error('Orca Cloud sent a sign-in link for another site. Start again.')
   }
   channel.onPrompt({
@@ -183,29 +188,6 @@ async function awaitApproval(
   }
 }
 
-/** For the approval page: the account this host was on, and who its bots' links belong to. */
-function moveContext(deps: OrcaServerSignInDeps): ServerSignInMoveContext | undefined {
-  const context = deps.account.signInContext?.()
-  if (!context?.previous && !context?.links) {
-    return undefined
-  }
-  return {
-    ...(context.previous
-      ? { previousUserId: context.previous.userId, previousEmail: context.previous.email }
-      : {}),
-    ...(context.links
-      ? {
-          linkOwnerUserIds: context.links.ownerUserIds.slice(0, MOVE_CONTEXT_MAX_OWNERS),
-          linkedBotNames: context.links.botNames.slice(0, MOVE_CONTEXT_MAX_BOT_NAMES)
-        }
-      : {})
-  }
-}
-
-// Orca Cloud's limits on these fields; the page names five bots at most.
-const MOVE_CONTEXT_MAX_OWNERS = 8
-const MOVE_CONTEXT_MAX_BOT_NAMES = 5
-
 function assertMayStart(deps: OrcaServerSignInDeps, intent: OrcaAccountSignInIntent): void {
   if (intent === 'sign-in' && deps.account.getAuthStatus().state === 'connected') {
     throw new Error('This server is already signed in. Use Switch account to change it.')
@@ -216,23 +198,11 @@ export function intentOf(provider: SignInProvider): OrcaAccountSignInIntent {
   return provider.startsWith('switch-account') ? 'switch-account' : 'sign-in'
 }
 
-function isOnOrigin(url: string, origin: string): boolean {
-  try {
-    return new URL(url).origin === origin
-  } catch {
-    return false
-  }
-}
-
 function describeExchangeFailure(error: string): string {
   // The cloud spends the code on first use and expires it after five minutes.
   return /^orca_cloud_request_failed_4\d\d$/.test(error)
     ? "Orca Cloud didn't accept that code. It may have expired or already been used. Start again."
     : error
-}
-
-function machinePlatform(platform: NodeJS.Platform): OrcaAccountMachinePlatform {
-  return platform === 'darwin' ? 'macos' : platform === 'win32' ? 'windows' : 'linux'
 }
 
 function withDeadline<T>(promise: Promise<T>, ms: number, signal: AbortSignal): Promise<T> {

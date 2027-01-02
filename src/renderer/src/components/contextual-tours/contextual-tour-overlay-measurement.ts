@@ -1,10 +1,10 @@
-import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type {
   ContextualTour,
   ContextualTourId,
   ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type { ContextualTourOutcome } from '../../../../shared/feature-education/feature-education-telemetry'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { ContextualTourOutcome } from '#shared/feature-education/feature-education-telemetry'
 import { useAppStore } from '@/store'
 import {
   getContextualTourOutcomeStepTotal,
@@ -13,18 +13,19 @@ import {
   getContextualTourStepProgress,
   getMeasurableContextualTourTarget,
   getVisibleContextualTourStepIndexes
-} from './contextual-tour-gate'
+} from '@/lib/contextual-tours/contextual-tour-gate'
 import type { ActiveTourRenderState } from './ContextualTourOverlaySurface'
 import { getLocalizedContextualTourStepCopy } from './contextual-tour-step-copy'
+import { isTourWorkspaceFolder } from './contextual-tour-active-workspace'
 import { translate } from '@/i18n/i18n'
 
-export type ContextualTourMeasurementAction =
+type ContextualTourMeasurementAction =
   | { kind: 'wait' }
   | { kind: 'advance' }
   | { kind: 'regress' }
   | { kind: 'cancel' }
 
-export type ContextualTourOverlayMeasurementResult =
+type ContextualTourOverlayMeasurementResult =
   | { kind: 'wait' }
   | { kind: 'advance' }
   | { kind: 'regress' }
@@ -35,7 +36,7 @@ export type ContextualTourOverlayMeasurementResult =
       telemetryTotalSteps: number
     }
 
-export function getContextualTourDisplayProgress(args: {
+function getContextualTourDisplayProgress(args: {
   tour: ContextualTour
   visibleStepIndexes: readonly number[]
   stepIndex: number
@@ -81,7 +82,7 @@ function withPassedSplitLesson(
   return [...visibleStepIndexes, firstSplit].sort((a, b) => a - b)
 }
 
-export function getContextualTourMeasurementAction(args: {
+function getContextualTourMeasurementAction(args: {
   tour: ContextualTour
   visibleStepIndexes: readonly number[]
   activeStepIndex: number
@@ -115,7 +116,7 @@ export function getContextualTourMeasurementAction(args: {
   return { kind: 'cancel' }
 }
 
-export function isContextualTourLastDisplayStep(args: {
+function isContextualTourLastDisplayStep(args: {
   tour: ContextualTour
   activeStepIndex: number
   progress: { current: number; total: number }
@@ -130,7 +131,8 @@ export function measureContextualTourOverlayRenderState(args: {
   tour: ContextualTour
   activeStepIndex: number
   sidebarOpen: boolean
-  keybindings: Parameters<typeof formatOptionalShortcutLabel>[1]
+  activeWorkspaceIsFolder?: boolean
+  keybindings: Parameters<typeof formatOptionalPrimaryShortcutLabel>[1]
   previousTelemetryTotalSteps: number
 }): ContextualTourOverlayMeasurementResult {
   const targetExists = (selector: string): boolean =>
@@ -173,7 +175,11 @@ export function measureContextualTourOverlayRenderState(args: {
     return { kind: 'cancel' }
   }
 
-  const localizedCopy = getLocalizedContextualTourStepCopy(activeStep.id)
+  const localizedCopy = getLocalizedContextualTourStepCopy(activeStep.id, {
+    get isFolderWorkspace() {
+      return isTourWorkspaceFolder(target.element, args.activeWorkspaceIsFolder)
+    }
+  })
   const sidebarAlreadyVisible =
     activeStep.primaryAction?.kind === 'show-worktrees' && args.sidebarOpen
   const primaryAction = sidebarAlreadyVisible
@@ -207,6 +213,7 @@ export function measureContextualTourOverlayRenderState(args: {
       primaryAction,
       secondaryAction,
       preferredPlacement: activeStep.preferredPlacement,
+      alignStart: activeStep.alignStart,
       targetPulse: activeStep.targetPulse,
       isLastStep: isContextualTourLastDisplayStep({
         tour: args.tour,
@@ -258,6 +265,7 @@ export function areContextualTourRenderStatesEqual(
     a.body === b.body &&
     a.control === b.control &&
     a.preferredPlacement === b.preferredPlacement &&
+    a.alignStart === b.alignStart &&
     a.targetPulse === b.targetPulse &&
     a.isLastStep === b.isLastStep &&
     a.isFirstStep === b.isFirstStep &&
@@ -293,12 +301,13 @@ function withLocalizedLabel(
 
 const STEP_COPY_SHORTCUT_ACTIONS = [
   'terminal.splitRight',
-  'sidebar.projects.toggleCollapse'
-] as const satisfies readonly Parameters<typeof formatOptionalShortcutLabel>[0][]
+  'sidebar.projects.toggleCollapse',
+  'workspace.create'
+] as const satisfies readonly Parameters<typeof formatOptionalPrimaryShortcutLabel>[0][]
 
 function formatContextualTourStepCopy(
   copy: string,
-  keybindings: Parameters<typeof formatOptionalShortcutLabel>[1],
+  keybindings: Parameters<typeof formatOptionalPrimaryShortcutLabel>[1],
   copyWithoutShortcut?: string
 ): string {
   let formatted = copy
@@ -307,7 +316,7 @@ function formatContextualTourStepCopy(
     if (!formatted.includes(token)) {
       continue
     }
-    const shortcut = formatOptionalShortcutLabel(actionId, keybindings)
+    const shortcut = formatOptionalPrimaryShortcutLabel(actionId, keybindings)
     // An unbound shortcut would leave "Press , or …"; name only the click path instead.
     if (!shortcut && copyWithoutShortcut) {
       return copyWithoutShortcut

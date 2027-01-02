@@ -1,24 +1,49 @@
-import { createMarkdownFenceTracker } from './markdown-fence-scanner'
-import { indexCodeSpans } from './markdown-plain-delimiters'
+import { isGitHubCalloutMarker } from './github-callout-marker-line'
+import {
+  BLOCK_LINE_START,
+  stripBlockPrefix,
+  stripTrailingHeadingHashes,
+  THEMATIC_BREAK
+} from './markdown-block-prefix'
+import { appendFoldedFences } from './markdown-folded-fences'
+import { createHtmlBlockTracker } from './markdown-html-block'
+import { INDENTED_CODE } from './markdown-code-span-scanner'
+import {
+  createMarkdownFenceTracker,
+  getMarkdownFenceRanges,
+  skipMarkdownLineBreak
+} from './markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
+import { findHtmlCommentEnd } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
+import {
+  appendProse,
+  findTableRows,
+  findUnescapedPipes,
+  isTableDelimiter,
+  splitTableCells,
+  type BlockLine
+} from './markdown-plain-tables'
 
-const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
+export { isTableDelimiter, splitTableCells }
+
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
 const LINK_REF_DEF =
-  /^\[([^\]]+)\]:\s+(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
+  /^\[([^\]]+)\]:\s*(?:<[^>\s]+>|https?:\/\/\S+|mailto:\S+|(?:\.{1,2}\/|\/|#)\S*)(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/i
 const BARE_FENCE_OPENER = /^[ ]{0,3}(?:`{3,}|~{3,})[ \t]*(?:[a-z0-9_+.#-]+[ \t]*)?$/i
-const BLOCK_LINE_START = /^(?:>(?:[\s>]|$)|#{1,6}(?:\s+|$)|(?:[-*+]|\d{1,9}[.)])\s+)/
-const TABLE_DELIM_CELL = /^:?-+:?$/
-const TABLE_SINGLE_DELIM_CELL = /^:?-{3,}:?$/
+const EMPTY_LIST_ITEM = /^(?:[-*+]|\d{1,9}[.)])$/
 
-type BlockLine = { text: string; isCode: boolean; pipes?: number[] }
-
-/** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time. */
-export function markdownPlainText(markdown: string): string {
+/** Convert Markdown prose (multiline or whitespace-flattened) to a single-line plain preview in O(n) time.
+ *  `isWholeSource` says the text kept its line breaks and its end, so a `##` or an unclosed mark inside a
+ *  line is text, not a flattened heading, fence or table or a cut-off link. */
+export function markdownPlainText(
+  markdown: string,
+  { isWholeSource = false }: { isWholeSource?: boolean } = {}
+): string {
   if (!markdown) {
     return ''
   }
-  const blocks = collectBlockLines(markdown)
+  const blocks = collectBlockLines(markdown, isWholeSource)
   const tableRows = findTableRows(blocks)
   const refDefs = new Set<string>()
   for (let i = 0; i < blocks.length; i += 1) {
@@ -29,10 +54,12 @@ export function markdownPlainText(markdown: string): string {
   }
   const parts: string[] = []
   let paragraph: string[] = []
+  let canSetext = false
   const flushParagraph = (): void => {
     if (paragraph.length > 0) {
-      parts.push(stripInlineMarkdown(paragraph.join(' '), refDefs))
+      parts.push(stripInlineMarkdown(paragraph.join('\n'), refDefs, 0, isWholeSource))
       paragraph = []
+      canSetext = false
     }
   }
   for (let index = 0; index < blocks.length; index += 1) {
@@ -43,37 +70,55 @@ export function markdownPlainText(markdown: string): string {
       (!line.text ||
         THEMATIC_BREAK.test(line.text) ||
         (!isTable && LINK_REF_DEF.test(line.text)) ||
-        (paragraph.length > 0 && SETEXT_UNDERLINE.test(line.text)))
+        (canSetext && SETEXT_UNDERLINE.test(line.text)))
     ) {
       flushParagraph()
-    } else if (line.isCode || isTable || BLOCK_LINE_START.test(line.text)) {
+    } else if (line.isCode || isTable) {
       flushParagraph()
-      parts.push(
-        line.isCode
-          ? line.text
-          : isTable
-            ? formatTableRow(line, refDefs)
-            : formatBlockPrefixLine(line.text, refDefs)
-      )
+      parts.push(line.isCode ? line.text : formatTableRow(line, refDefs, isWholeSource))
+    } else if (BLOCK_LINE_START.test(line.text)) {
+      flushParagraph()
+      const { text, isHeading } = stripBlockPrefix(line.text, isWholeSource)
+      if (text && isHeading) {
+        parts.push(stripInlineMarkdown(stripTrailingHeadingHashes(text), refDefs, 0, isWholeSource))
+      } else if (text) {
+        paragraph.push(text)
+      }
     } else {
       // Keep soft line breaks in the same paragraph together so inline spans like `**a\nb**` still pair.
       paragraph.push(line.text)
+      canSetext = true
     }
   }
   flushParagraph()
   return parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim()
 }
 
-function collectBlockLines(markdown: string): BlockLine[] {
+function collectBlockLines(markdown: string, isWholeSource: boolean): BlockLine[] {
   const rawLines = markdown.split(/\r?\n|\r/)
+  const lastCommentLine =
+    rawLines.length > 1 && markdown.includes('<!--')
+      ? rawLines.findLastIndex((raw) => raw.includes('-->'))
+      : -1
   let fence = createMarkdownFenceTracker()
   const blocks: BlockLine[] = []
   let quoteDepth = 0
   let fenceQuoteDepth = 0
-  for (const rawLine of rawLines) {
-    let line = rawLine
+  let inHtmlComment = false
+  let commentQuoteDepth = 0
+  const html = createHtmlBlockTracker()
+  let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  let nextLineStart = 0
+  for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
+    let line = rawLines[lineIndex]
+    const lineStart = nextLineStart
+    nextLineStart = skipMarkdownLineBreak(markdown, lineStart + line.length)
     let depth = 0
-    const maxDepth = fence.insideFence ? fenceQuoteDepth : Infinity
+    const maxDepth = fence.insideFence
+      ? fenceQuoteDepth
+      : inHtmlComment
+        ? commentQuoteDepth
+        : Infinity
     while (depth < maxDepth) {
       const m = /^[ ]{0,3}>(?:[ \t]|(?=>|$))/.exec(line)
       if (!m) {
@@ -86,6 +131,22 @@ function collectBlockLines(markdown: string): BlockLine[] {
       fence = createMarkdownFenceTracker()
       fenceQuoteDepth = 0
       blocks.push({ text: '', isCode: false })
+    }
+    if (inHtmlComment && depth !== commentQuoteDepth) {
+      inHtmlComment = false
+    }
+    // Indented lines inside a raw HTML block are not code.
+    const isHtmlBlock = html.consume(rawLines[lineIndex], !fence.insideFence && !inHtmlComment)
+    if (inHtmlComment) {
+      const close = line.indexOf('-->')
+      if (close === -1) {
+        continue
+      }
+      inHtmlComment = false
+      line = line.slice(close + 3)
+      if (!line.trim()) {
+        continue
+      }
     }
     const wasInside = fence.insideFence
     if (wasInside || rawLines.length > 1 || BARE_FENCE_OPENER.test(line)) {
@@ -101,174 +162,53 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: line.trim(), isCode: true })
       continue
     }
+    if (depth === 0 && !isHtmlBlock && line.trim() && INDENTED_CODE.test(line)) {
+      isIndentedCode ??= createMarkdownIndentedCodeCursor(
+        markdown,
+        getMarkdownFenceRanges(markdown)
+      )
+      if (isIndentedCode(lineStart)) {
+        blocks.push({ text: line.trim(), isCode: true })
+        continue
+      }
+    }
     if (depth !== quoteDepth) {
       blocks.push({ text: '', isCode: false })
       quoteDepth = depth
     }
-    const unquoted = line.trim()
-    for (const item of expandFlattenedTableLine(unquoted) ?? [{ text: unquoted, isCode: false }]) {
-      blocks.push(item)
+    // An alert's marker names its kind; the alert draws it as a title, so it is not one of the words.
+    const unquoted = !isHtmlBlock && isGitHubCalloutMarker(rawLines, lineIndex) ? '' : line.trim()
+    const commentStart = unquoted.replace(/^(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+    if (
+      lineIndex < lastCommentLine &&
+      commentStart.startsWith('<!--') &&
+      findHtmlCommentEnd(commentStart, 0, commentStart.lastIndexOf('-->')) === -1
+    ) {
+      inHtmlComment = true
+      commentQuoteDepth = depth
+      blocks.push({ text: '', isCode: false })
+      continue
+    }
+    if (isWholeSource) {
+      blocks.push({ text: EMPTY_LIST_ITEM.test(unquoted) ? '' : unquoted, isCode: false })
+    } else if (rawLines.length === 1 && unquoted.includes('~~~')) {
+      appendFoldedFences(blocks, unquoted)
+    } else {
+      appendProse(blocks, unquoted)
     }
   }
   return blocks
 }
 
-function findUnescapedPipes(text: string): number[] {
-  if (!text.includes('|')) {
-    return []
-  }
-  const codeSpans = indexCodeSpans(text)
-  const positions: number[] = []
-  for (let index = 0; index < text.length;) {
-    const skip = text[index] === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
-    if (skip !== undefined) {
-      index = skip
-      continue
-    }
-    if (text[index] === '|') {
-      positions.push(index)
-    }
-    index += 1
-  }
-  return positions
-}
-
-/** Structured session summaries flatten newlines to spaces; recover pipe-delimited table rows before stripping. */
-function expandFlattenedTableLine(trimmed: string): BlockLine[] | null {
-  const pipes = findUnescapedPipes(trimmed)
-  const rowBreaks: number[] = []
-  for (let p = 0; p + 1 < pipes.length; p += 1) {
-    if (!/\S/.test(trimmed.slice(pipes[p] + 1, pipes[p + 1]))) {
-      rowBreaks.push(p)
-    }
-  }
-  if (pipes.length < 4 || rowBreaks.length === 0) {
-    return null
-  }
-  const prefix = trimmed.slice(0, pipes[0]).trim()
-  const rows: string[] = []
-  let rowStart = pipes[0]
-  for (const breakIndex of rowBreaks) {
-    rows.push(trimmed.slice(rowStart, pipes[breakIndex] + 1).trim())
-    rowStart = pipes[breakIndex + 1]
-  }
-  const delimRow = rows.find((row) => isTableDelimiter(row))
-  const delimCells = delimRow ? splitTableCells(delimRow).length : 0
-  const lastPipe = pipes.at(-1)!
-  const trailing = trimmed.slice(lastPipe + 1).trim()
-  const splitSuffix =
-    Boolean(trailing) && delimCells > 0 && pipes.length - 1 - rowBreaks.at(-1)! >= delimCells + 1
-  rows.push(trimmed.slice(rowStart, splitSuffix ? lastPipe + 1 : undefined).trim())
-  if (!delimRow && !isTableDelimiter(rows.at(-1)!)) {
-    return null
-  }
-  return [
-    ...(prefix ? [{ text: prefix, isCode: false }] : []),
-    ...rows.map((text) => ({ text, isCode: false })),
-    ...(splitSuffix ? [{ text: trailing, isCode: false }] : [])
-  ]
-}
-
-function findTableRows(blocks: readonly BlockLine[]): Set<number> {
-  const rows = new Set<number>()
-  let markedBodyThrough = 0
-  for (let i = 0; i < blocks.length; i += 1) {
-    if (blocks[i].isCode) {
-      continue
-    }
-    const pipes = (blocks[i].pipes ??= findUnescapedPipes(blocks[i].text))
-    if (!isTableDelimiter(blocks[i].text, pipes)) {
-      continue
-    }
-    rows.add(i)
-    if (i > 0 && canBeTableContentRow(blocks[i - 1])) {
-      rows.add(i - 1)
-    }
-    if (i >= markedBodyThrough) {
-      let body = i + 1
-      while (body < blocks.length && canBeTableContentRow(blocks[body])) {
-        rows.add(body)
-        body += 1
-      }
-      markedBodyThrough = body
-    }
-  }
-  return rows
-}
-
-function canBeTableContentRow(line: BlockLine): boolean {
-  return (
-    !line.isCode &&
-    Boolean(line.text) &&
-    !THEMATIC_BREAK.test(line.text) &&
-    !BLOCK_LINE_START.test(line.text) &&
-    (line.pipes ??= findUnescapedPipes(line.text)).length >= 1
-  )
-}
-
-function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trimmed)): string[] {
-  const raw: string[] = []
-  let s = 0
-  for (const pipe of pipes) {
-    raw.push(trimmed.slice(s, pipe))
-    s = pipe + 1
-  }
-  raw.push(trimmed.slice(s))
-  const start = trimmed.startsWith('|') && !raw[0].trim() ? 1 : 0
-  const dropEnd = raw.length > start && !raw.at(-1)!.trim() && pipes.at(-1) === trimmed.length - 1
-  return raw.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
-}
-
-function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
-  const cells = pipes.length > 0 ? splitTableCells(trimmed, pipes) : []
-  const hasOuterPipes = trimmed.startsWith('|') && pipes.at(-1) === trimmed.length - 1
-  return cells.length === 1
-    ? (hasOuterPipes ? TABLE_DELIM_CELL : TABLE_SINGLE_DELIM_CELL).test(cells[0])
-    : cells.length > 1 && cells.every((cell) => TABLE_DELIM_CELL.test(cell))
-}
-
-function formatTableRow(line: BlockLine, refDefs: ReadonlySet<string>): string {
+function formatTableRow(
+  line: BlockLine,
+  refDefs: ReadonlySet<string>,
+  isWholeSource: boolean
+): string {
   const pipes = (line.pipes ??= findUnescapedPipes(line.text))
   return isTableDelimiter(line.text, pipes)
     ? ''
     : splitTableCells(line.text, pipes)
-        .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs))
+        .map((c) => stripInlineMarkdown(c.replace(/\\\|/g, '|'), refDefs, 0, isWholeSource))
         .join(' ')
-}
-
-function stripTrailingHeadingHashes(text: string): string {
-  const t = text.trimEnd()
-  let end = t.length
-  while (end > 0 && t[end - 1] === '#') {
-    end -= 1
-  }
-  return end < t.length && end > 0 && /[ \t]/.test(t[end - 1]) ? t.slice(0, end).trimEnd() : text
-}
-
-function formatBlockPrefixLine(trimmed: string, refDefs: ReadonlySet<string>): string {
-  let text = trimmed
-  let isHeading = false
-  for (;;) {
-    if (text[0] === '>' && (!text[1] || /[\s>]/.test(text[1]))) {
-      text = text.slice(1).trimStart()
-      continue
-    }
-    const heading = /^#{1,6}(?:\s+|$)/.exec(text)
-    if (heading) {
-      isHeading = true
-      text = text.slice(heading[0].length).trimStart()
-      continue
-    }
-    const list = /^(?:[-*+]|\d{1,9}[.)])\s+/.exec(text)
-    if (!list) {
-      break
-    }
-    text = text
-      .slice(list[0].length)
-      .replace(/^\[[ xX]\]\s+/, '')
-      .trimStart()
-  }
-  return text
-    ? stripInlineMarkdown(isHeading ? stripTrailingHeadingHashes(text) : text, refDefs)
-    : ''
 }

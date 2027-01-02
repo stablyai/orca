@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 
 type RunningNotebookKernel = {
   cwd: string
@@ -16,6 +16,11 @@ export function trackRunningNotebookKernel(kernel: RunningNotebookKernel): void 
   void kernel.exited.then(() => running.delete(kernel))
 }
 
+/** A quit ends every kernel, and a notebook's variables exist only there. */
+export function hasRunningNotebookKernels(): boolean {
+  return running.size > 0
+}
+
 /** Windows cannot delete a folder that is a process's cwd or a running interpreter's directory. */
 export async function shutdownNotebookKernelsUnder(rootPath: string): Promise<void> {
   if (running.size === 0) {
@@ -27,6 +32,18 @@ export async function shutdownNotebookKernelsUnder(rootPath: string): Promise<vo
       (root) => isPathInsideOrEqual(root, kernel.cwd) || isPathInsideOrEqual(root, kernel.python)
     )
   )
+  for (const kernel of doomed) {
+    kernel.shutdown()
+  }
+  await Promise.all(doomed.map((kernel) => kernel.exited))
+}
+
+/** Stops every running kernel on backend shutdown so no kernel can outlive Orca. */
+export async function shutdownAllRunningNotebookKernels(): Promise<void> {
+  if (running.size === 0) {
+    return
+  }
+  const doomed = [...running]
   for (const kernel of doomed) {
     kernel.shutdown()
   }

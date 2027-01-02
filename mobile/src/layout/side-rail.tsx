@@ -2,18 +2,20 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReservedRegions } from './reserved-regions'
 import {
   currentSoftKeyboardHeight,
   subscribeSoftKeyboard
 } from '../platform/keyboard/keyboard-occlusion'
+import { createSideRailStore, type SideRailSlot, type SideRailStore } from './side-rail-claims'
+import { SideRailOutlet } from './side-rail-outlet'
 import {
   getSideRailStrip,
   hasTerminalDirectionPadSpace,
@@ -21,46 +23,9 @@ import {
   type SideRailStrip
 } from './side-rail-strip'
 
-/** One screen's claim on the strip; each screen holds its own. */
-type SideRailOwner = symbol
-
-type RailContent = { owner: SideRailOwner; node: ReactNode }
-
-function createRailStore() {
-  let content: RailContent | null = null
-  const listeners = new Set<() => void>()
-  const notify = () => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
-  return {
-    read: () => content,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    show: (owner: SideRailOwner, node: ReactNode) => {
-      content = { owner, node }
-      notify()
-    },
-    // Only the screen that showed it takes it down, so a screen leaving never hides its successor's.
-    hide: (owner: SideRailOwner) => {
-      if (content?.owner === owner) {
-        content = null
-        notify()
-      }
-    }
-  }
-}
-
-type RailStore = ReturnType<typeof createRailStore>
-
 const SideRailStoreContext = createContext<{
   directionPadAvailable: boolean
-  store: RailStore
+  store: SideRailStore
 } | null>(null)
 
 const SideRailStripContext = createContext<SideRailStrip | null>(null)
@@ -70,7 +35,7 @@ const SideRailStripContext = createContext<SideRailStrip | null>(null)
  * the iPhone Duo's status column. Sits outside `SideSafeArea`, which insets every screen out of it.
  */
 export function SideRailProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createRailStore)
+  const [store] = useState(createSideRailStore)
   const [keyboard, setKeyboard] = useState(0)
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -95,8 +60,8 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
     <SideRailStoreContext.Provider value={storeValue}>
       <SideRailStripContext.Provider value={strip}>
         {unoccludedStrip !== null ? <SideRailKeyboardObserver onChange={setKeyboard} /> : null}
+        <SideRailOutlet store={store} strip={strip} />
         {children}
-        <SideRailOutlet />
       </SideRailStripContext.Provider>
     </SideRailStoreContext.Provider>
   )
@@ -118,29 +83,6 @@ function SideRailKeyboardObserver({ onChange }: { onChange: (height: number) => 
   return null
 }
 
-function SideRailOutlet() {
-  const store = useContext(SideRailStoreContext)?.store
-  const strip = useContext(SideRailStripContext)
-  const content = useSyncExternalStore(
-    store?.subscribe ?? (() => () => undefined),
-    () => store?.read() ?? null
-  )
-  if (!strip || !content) {
-    return null
-  }
-  return (
-    <View
-      style={[
-        styles.outlet,
-        { width: strip.width, top: strip.top, bottom: strip.bottom },
-        strip.side === 'right' ? { right: 0 } : { left: 0 }
-      ]}
-    >
-      {content.node}
-    </View>
-  )
-}
-
 /** The side strip this window has to draw in; null for a window without one. */
 export function useSideRailStrip(): SideRailStrip | null {
   return useContext(SideRailStripContext)
@@ -150,20 +92,41 @@ export function useSideRailDirectionPadAvailable(): boolean {
   return useContext(SideRailStoreContext)?.directionPadAvailable ?? false
 }
 
-/** Draws `node` in the side strip while this screen is mounted; null draws nothing. */
-export function useSideRailContent(node: ReactNode | null): void {
-  // The store outlives strip changes, which replace the strip context; re-registering on them would flash the rail.
-  const store = useContext(SideRailStoreContext)?.store
-  const [owner] = useState(() => Symbol('side-rail-owner'))
-  useEffect(() => {
-    if (!store || node === null) {
-      return
-    }
-    store.show(owner, node)
-    return () => store.hide(owner)
-  }, [store, owner, node])
+// The store outlives strip changes, which replace the strip context; re-registering on them would flash the rail.
+function useSideRailStore(): SideRailStore | null {
+  return useContext(SideRailStoreContext)?.store ?? null
 }
 
-const styles = StyleSheet.create({
-  outlet: { position: 'absolute' }
-})
+/** Draws `node` in one slot of the side strip while this screen is mounted; null draws nothing. */
+export function useSideRailContent(node: ReactNode | null, slot: SideRailSlot = 'keys'): void {
+  const store = useSideRailStore()
+  const [owner] = useState(() => Symbol('side-rail-owner'))
+  useLayoutEffect(() => {
+    if (node === null) {
+      store?.hide(owner)
+    } else {
+      store?.show({ owner, slot, node })
+    }
+  }, [store, owner, slot, node])
+  useLayoutEffect(() => () => store?.hide(owner), [store, owner])
+}
+
+/** Paints the whole strip in the screen's own colour while it is in front. */
+export function useSideRailGround(color: string | null): void {
+  const store = useSideRailStore()
+  const [owner] = useState(() => Symbol('side-rail-ground'))
+  useLayoutEffect(() => {
+    if (color === null) {
+      store?.hideGround(owner)
+    } else {
+      store?.showGround(owner, color)
+    }
+  }, [store, owner, color])
+  useLayoutEffect(() => () => store?.hideGround(owner), [store, owner])
+}
+
+/** `useSideRailContent` for what a screen draws only sometimes. */
+export function SideRail({ slot, children }: { slot: SideRailSlot; children: ReactNode }): null {
+  useSideRailContent(children, slot)
+  return null
+}

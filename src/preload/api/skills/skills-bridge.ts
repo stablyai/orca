@@ -1,18 +1,16 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   SkillDeletePlan,
   SkillDeleteRequest,
   SkillDeleteResult
-} from '../../../shared/skills/deletion/skill-delete-contract'
-import type {
-  SkillDiscoveryResult,
-  SkillDiscoveryTarget
-} from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/deletion/skill-delete-contract'
+import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
 import type {
   SkillCloudOwnedShare,
   SkillCloudOperation,
   SkillCloudPackageDetails
-} from '../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/sharing/skill-cloud-contract'
 import type {
   SkillBundleInstallPreviewInput,
   SkillBundleInstallPreviewOperation,
@@ -34,14 +32,14 @@ import type {
   SkillSharePublishInput,
   SkillSharePublishOperation,
   SkillShareResolvedOperation
-} from '../../../shared/skills/sharing/skill-sharing-contract'
+} from '#shared/skills/sharing/skill-sharing-contract'
 import type {
   BundledSkillAutoUpdateRequest,
   LocalBundledSkillExecuteRequest,
   BundledSkillInstallResult,
   BundledSkillPlan,
   LocalBundledSkillPlanRequest
-} from '../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { PreloadApi } from '../../api-types'
 
 export const skillsApi = {
@@ -92,7 +90,6 @@ export const skillsApi = {
     ipcRenderer.invoke('skills:previewBundleInstall', input),
   removeInstall: (input: SkillRemoveInput): Promise<SkillRemoveOperation> =>
     ipcRenderer.invoke('skills:removeInstall', input),
-  deleteSupported: (): Promise<boolean> => Promise.resolve(true),
   previewDelete: (request: SkillDeleteRequest): Promise<SkillDeletePlan> =>
     ipcRenderer.invoke('skills:previewDelete', request),
   delete: (request: SkillDeleteRequest): Promise<SkillDeleteResult> =>
@@ -112,13 +109,11 @@ export const skillsApi = {
   onInstallProgress: (callback: (progress: SkillInstallProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillInstallProgress): void =>
       callback(progress)
-    ipcRenderer.on('skills:installProgress', listener)
-    return () => ipcRenderer.removeListener('skills:installProgress', listener)
+    return subscribeToIpc('skills:installProgress', listener)
   },
   onShareProgress: (callback: (progress: SkillShareProgress) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: SkillShareProgress): void =>
       callback(progress)
-    ipcRenderer.on('skills:shareProgress', listener)
-    return () => ipcRenderer.removeListener('skills:shareProgress', listener)
+    return subscribeToIpc('skills:shareProgress', listener)
   }
 } satisfies PreloadApi['skills']

@@ -15,8 +15,12 @@ import { readViewBase } from './host-read-client'
 export type HostStatusClient = UnvalidatedRpcRequestPort &
   Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt' | 'requestRoute'>>
 
-type LandedStatus = { reply: RpcResponse; status: HostStatusReply }
+// `readAt` (monotonic) is absent on a status the shell seeded: only an answer this world read stands in for a connect-time read.
+type LandedStatus = { reply: RpcResponse; status: HostStatusReply; readAt?: number }
 type ConnectionStatus = { epoch: string; landed?: LandedStatus; pending?: Promise<RpcResponse> }
+
+// A connect starts several readers (descriptor, gates, the page) a beat apart; later mounts and taps read anew.
+const CONNECT_BURST_MS = 1_000
 
 // Keyed by client, so each JS world (native heap, each page document) holds its own.
 const statuses = new WeakMap<object, ConnectionStatus>()
@@ -43,13 +47,6 @@ export function decodeHostStatusReply(reply: RpcResponse): ReturnType<typeof rea
   const decoded = readProbedHostStatus(reply)
   decodedReplies.set(reply, decoded)
   return decoded
-}
-
-// Keep each caller's own call shape: recordings pin the arguments a read was sent with.
-function sendStatusGet(client: HostStatusClient, options: SendRequestOptions | undefined) {
-  return options
-    ? hostStatusProbe.request(client, undefined, options)
-    : hostStatusProbe.request(client)
 }
 
 // The live direct connection that answers this client's status.get, or null when none may hold an answer.
@@ -102,14 +99,14 @@ export function seedConnectionHostStatus(client: HostStatusClient, status: HostS
   entry.landed = { reply, status }
 }
 
-/** Sends status.get, joining one already out on this connection; a readable answer becomes the connection's status. */
+/** Sends status.get, joining one already out on this connection or read as it connected; a readable answer becomes the connection's status. */
 export function sendHostStatusRead(
   client: HostStatusClient,
   options?: SendRequestOptions
 ): Promise<RpcResponse> {
   const live = statusConnection(client)
   if (!live) {
-    return sendStatusGet(client, options)
+    return hostStatusProbe.request(client, undefined, options)
   }
   const { connection, epoch } = live
   let entry = statuses.get(connection)
@@ -120,14 +117,20 @@ export function sendHostStatusRead(
   if (entry.pending) {
     return entry.pending
   }
+  const connectedFor = Date.now() - (connection.getLastConnectedAt?.() ?? Infinity)
+  const readFor = performance.now() - (entry.landed?.readAt ?? -Infinity)
+  // The answer's own age is monotonic, so a wall clock stepped back cannot make an old one stand.
+  if (entry.landed && Math.max(connectedFor, readFor) < CONNECT_BURST_MS && connectedFor >= 0) {
+    return Promise.resolve(entry.landed.reply)
+  }
   const owner = entry
   // Other readers join this send, so one reader's abort or fence must not fail theirs; it is a read, so sending is safe.
   const { signal: _signal, beforeSend: _beforeSend, ...shared } = options ?? {}
-  const pending = sendStatusGet(client, options && shared).then((reply) => {
+  const pending = hostStatusProbe.request(client, undefined, options && shared).then((reply) => {
     const status = decodeHostStatusReply(reply)?.status
     const now = statusConnection(client)
     if (status && now?.connection === connection && now.epoch === epoch) {
-      owner.landed = { reply, status }
+      owner.landed = { reply, status, readAt: performance.now() }
     }
     return reply
   })
@@ -156,7 +159,7 @@ export function readHostStatusReply(
 
 /**
  * A status.get operation whose requests take the connection's status instead of sending their own.
- * `live` readers need a field the desktop can change while connected, so they only join a read already out.
+ * `live` readers need a field the desktop can change while connected, so they only join a read already out or the connect's own.
  */
 export function connectionHostStatusRead<Verdict>(
   read: { operation: { method: 'status.get' }; interpret: (reply: RpcResponse) => Verdict },

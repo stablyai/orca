@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { PLUGIN_WORKER_REAP_INTERVAL_MS } from '../../../shared/plugins/workers/plugin-host-protocol'
+import { PLUGIN_WORKER_REAP_INTERVAL_MS } from '#shared/plugins/workers/plugin-host-protocol'
 import { PluginDevWatcher } from './plugin-dev-watcher'
 import { teamAllowsMemberPluginSource } from '../installation/plugin-team-install-policy'
 
@@ -90,6 +90,8 @@ export class PluginServiceHousekeeping {
         if (retry) {
           // Terminal failures wait for maintenance; a known delivery gap recovers on refresh.
           watch.retry = recovery ? 'refresh' : (watch.retry ?? 'maintenance')
+        } else {
+          watch.retry = null
         }
       }
     )

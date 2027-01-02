@@ -1,9 +1,12 @@
 import { afterWritesDrained, disposeTermObservers } from './write-queue'
 import { cancelDocumentFrame, scheduleDocumentFrame } from '../document-frame-registry'
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
+import { followNewestRows } from '../viewport/desktop-grid-pan'
 import { reportScrolledUp, updateScrollIndicator } from '../viewport/viewport-transform'
 import type { TerminalDocumentScope } from '../document-scope'
-import { logFeedAndEvict } from '../selection/selection-state-and-eviction'
+import { observeRowMoves } from '../selection/selection-state-and-eviction'
+import { repositionOverlay } from '../selection/selection-overlay'
+import { applyXtermSelection, selectionColumnsChanged } from '../selection/selection-range'
 import {
   emitKeyboardAvoidanceMetrics,
   scheduleKeyboardAvoidanceMetrics
@@ -16,6 +19,7 @@ type ObserverVisualSync = {
   frameId: number | null
   needsIndicator: boolean
   needsBackdrop: boolean
+  needsSelection: boolean
 }
 
 const observerSyncs = new WeakMap<TerminalDocumentScope, ObserverVisualSync>()
@@ -23,7 +27,7 @@ const observerSyncs = new WeakMap<TerminalDocumentScope, ObserverVisualSync>()
 function visualSyncOf(scope: TerminalDocumentScope): ObserverVisualSync {
   let sync = observerSyncs.get(scope)
   if (!sync) {
-    sync = { frameId: null, needsIndicator: false, needsBackdrop: false }
+    sync = { frameId: null, needsIndicator: false, needsBackdrop: false, needsSelection: false }
     observerSyncs.set(scope, sync)
   }
   return sync
@@ -40,20 +44,30 @@ function resetObserverVisualSync(scope: TerminalDocumentScope) {
   }
   sync.needsIndicator = false
   sync.needsBackdrop = false
+  sync.needsSelection = false
 }
 
 function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVisualSync) {
   const needsIndicator = sync.needsIndicator
   const needsBackdrop = sync.needsBackdrop
+  const needsSelection = sync.needsSelection || selectionColumnsChanged(scope)
   sync.needsIndicator = false
   sync.needsBackdrop = false
+  sync.needsSelection = false
   if (!scope.term) {
     return
+  }
+  if (needsSelection) {
+    applyXtermSelection(scope)
   }
   if (needsIndicator) {
     updateScrollIndicator(scope, false)
   }
+  if (needsIndicator || needsSelection) {
+    repositionOverlay(scope)
+  }
   if (needsBackdrop) {
+    followNewestRows(scope)
     paintBottomRowBackdrop(scope)
   }
 }
@@ -89,6 +103,11 @@ function scheduleObserverVisualSync(
   }
 }
 
+function scheduleSelectionSync(scope: TerminalDocumentScope) {
+  visualSyncOf(scope).needsSelection = true
+  scheduleObserverVisualSync(scope, false, false)
+}
+
 export function attachTermObservers(scope: TerminalDocumentScope) {
   if (!scope.term) {
     return
@@ -98,11 +117,7 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
     dispose: () => resetObserverVisualSync(scope)
   })
   try {
-    scope.termObserverDisposables.push(
-      scope.term.onLineFeed!(function () {
-        logFeedAndEvict(scope)
-      })
-    )
+    scope.termObserverDisposables.push(observeRowMoves(scope, () => scheduleSelectionSync(scope)))
   } catch {}
   try {
     scope.termObserverDisposables.push(

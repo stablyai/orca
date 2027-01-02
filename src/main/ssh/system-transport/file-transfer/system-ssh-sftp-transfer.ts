@@ -1,18 +1,16 @@
 import { accessSync, constants, existsSync, statSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
-import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import {
   SftpArgTranslationError,
   translateSshArgsToSftpArgs,
   withSftpKeepalive
 } from './system-ssh-sftp-args'
-import {
-  quoteSftpBatchArgument,
-  toSftpRemotePath,
-  UnsupportedSftpPathError
-} from './system-ssh-sftp-path'
+import { UnsupportedSftpPathError } from './system-ssh-sftp-path'
 import { SystemSshCommandExitError, throwIfAborted } from '../system-ssh-operation-lifecycle'
 import { runProcess } from '@orca/process-host'
 
@@ -58,11 +56,11 @@ function systemSftpCandidates(sshPath: string | null, platform: NodeJS.Platform)
   return candidates
 }
 
-function findSystemSftp(): string | null {
+function findSystemSftp(preferredSshPath?: string): string | null {
   if (process.env.ORCA_SYSTEM_SFTP_PATH) {
     return process.env.ORCA_SYSTEM_SFTP_PATH
   }
-  const sshPath = findSystemSsh()
+  const sshPath = preferredSshPath ?? findSystemSsh()
   for (const candidate of systemSftpCandidates(sshPath, process.platform)) {
     try {
       if (!statSync(candidate).isFile()) {
@@ -110,7 +108,7 @@ export async function runSftpBatch(
   options?: SftpBatchOptions
 ): Promise<void> {
   throwIfAborted(options?.signal)
-  const sftpPath = findSystemSftp()
+  const sftpPath = findSystemSftp(options?.sshPath)
   if (!sftpPath) {
     throw new SftpSubsystemUnavailableError('no sftp client binary found alongside ssh')
   }
@@ -123,12 +121,13 @@ export async function runSftpBatch(
       input: `${commands.join('\n')}\n`,
       // Large healthy uploads may be slow; ServerAlive detects dead peers without a wall-clock cap.
       timeoutMs: null,
-      signal: options?.signal
+      signal: options?.signal,
+      env: createSystemSshEnv(options?.env)
     })
   } catch (error) {
     // A client that cannot start moved no payload; permit fallback.
     throw new SftpSubsystemUnavailableError(
-      `sftp client at ${sftpPath} could not be started: ${error instanceof Error ? error.message : String(error)}`
+      `sftp client at ${sftpPath} could not be started: ${errorMessage(error)}`
     )
   }
   if (result.code === 0) {
@@ -148,18 +147,3 @@ export async function runSftpBatch(
 
 const CONTACT_LOST_PATTERN =
   /connection (?:closed|reset|lost|timed out|refused)|broken pipe|timeout, server .* not responding/i
-
-/** Prefix mkdir with - so an already-existing directory does not abort the idempotent batch. */
-export function makeDirectoriesViaSftp(
-  target: SshTarget,
-  remoteDirectories: readonly string[],
-  options?: SftpBatchOptions
-): Promise<void> {
-  const commands = remoteDirectories.map(
-    (directory) => `-mkdir ${quoteSftpBatchArgument(toSftpRemotePath(directory))}`
-  )
-  if (commands.length === 0) {
-    return Promise.resolve()
-  }
-  return runSftpBatch(target, commands, options)
-}

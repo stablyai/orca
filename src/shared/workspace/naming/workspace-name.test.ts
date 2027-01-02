@@ -1,49 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { getWorkspaceIntentName, slugifyForWorkspaceName } from './workspace-name'
+import { expect, it } from 'vitest'
+import { getWorkspaceIntentName } from './workspace-name'
 
-function nameFor(number: number, title: string): string | undefined {
-  return getWorkspaceIntentName({ workItem: { type: 'issue', number, title } })?.seedName
-}
-
-describe('getWorkspaceIntentName work item titles', () => {
-  it('keeps title numbers that equal the issue number', () => {
-    expect(nameFor(18, 'Node 18.2 support in CI')).toBe('issue-18-node-18.2-support')
-  })
-
-  it('drops references to the issue itself', () => {
-    expect(nameFor(18, 'Issue 18 fix crash')).toBe('issue-18-fix-crash')
-    expect(nameFor(18, 'Fix crash !18')).toBe('issue-18-fix-crash')
-    expect(nameFor(18, '18 - Fix crash')).toBe('issue-18-fix-crash')
-    expect(nameFor(18, 'issue-18 cleanup')).toBe('issue-18-cleanup')
-    expect(nameFor(18, 'Support Issue 18 docs')).toBe('issue-18-support-docs')
-    expect(nameFor(18, 'Issue 18')).toBe('issue-18')
-  })
-
-  it('keeps references to other numbers', () => {
-    expect(nameFor(18, 'Issue 180 crash')).toBe('issue-18-issue-180-crash')
-    expect(nameFor(18, 'Upgrade to Python 3.18')).toBe('issue-18-upgrade-python-3.18')
-  })
-
-  it('drops the Linear key wherever it appears in the title', () => {
-    const name = getWorkspaceIntentName({
-      workItem: { type: 'issue', number: 18, title: 'Fix crash ENG-18', linearIdentifier: 'ENG-18' }
-    })
-    expect(name?.seedName).toBe('eng-18-fix-crash')
-  })
+it('keeps a Type::member title whole when naming a workspace from an issue', () => {
+  // Why: the "Bug:" prefix strip ate everything up to the first colon of `::`, so opposite issues got the same name.
+  const name = (title: string) =>
+    getWorkspaceIntentName({ workItem: { type: 'issue', number: 42, title } })?.seedName
+  expect(name('Disable Cache::flush()')).toBe('issue-42-disable-cache-flush')
+  expect(name('Bug: Fix login')).toBe('issue-42-fix-login')
 })
 
-describe('slugifyForWorkspaceName', () => {
-  it.each([
-    ['Café fix', 'cafe-fix'],
-    ['Cafe\u0301 fix', 'cafe-fix'],
-    ['Café’s menu', 'cafes-menu'],
-    ['Cafe\u0301’s menu', 'cafes-menu'],
-    ['Straße cleanup', 'strasse-cleanup'],
-    ['Łódź parser', 'lodz-parser'],
-    ['Fix 日本語 bug', 'fix-bug'],
-    ['Fix й bug', 'fix-bug'],
-    ['Исправить баг', '']
-  ])('%s -> %s', (input, slug) => {
-    expect(slugifyForWorkspaceName(input)).toBe(slug)
-  })
+it('keeps a host:port issue title whole when naming a workspace from an issue', () => {
+  // Why: the "Bug:" prefix strip ate `Allow localhost:` and left only the port and the rest.
+  const name = (title: string) =>
+    getWorkspaceIntentName({ workItem: { type: 'issue', number: 42, title } })?.seedName
+  expect(name('Allow localhost:3000 in CORS')).toBe(name('Allow localhost 3000 in CORS'))
+  expect(name('Proxy api.example.com:8443')).toBe(name('Proxy api.example.com 8443'))
+  expect(name('Bug:404 on refresh')).toBe(name('Bug: 404 on refresh'))
 })

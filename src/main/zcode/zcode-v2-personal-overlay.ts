@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // Preserve raw own keys: Zod records erase __proto__ before emptiness checks.
 const rawConfigSchema = lazyZodSchema(() =>
@@ -76,7 +76,10 @@ export function readSupportedZcodeV2Selection(input: unknown) {
     ) ||
     config.modelConfigRules.manualProviderModelRules.length > 0
   ) {
-    return undefined
+    const selected = config.defaultModelSelection
+    return selected
+      ? { providerId: selected.providerId, unsupportedRules: true as const }
+      : undefined
   }
   return config.defaultModelSelection
 }

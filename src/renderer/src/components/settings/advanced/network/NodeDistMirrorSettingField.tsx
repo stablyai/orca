@@ -1,6 +1,8 @@
 import type React from 'react'
 import { useState } from 'react'
-import { normalizeNodeDistMirrorUrl } from '../../../../../../shared/node-runtime/node-dist-mirror'
+import { normalizeNodeDistMirrorUrl } from '#shared/node-runtime/node-dist-mirror'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,7 +12,7 @@ type MirrorDraft = { source: string; text: string; error: string | null }
 
 type NodeDistMirrorSettingFieldProps = {
   value: string | undefined
-  onCommit: (value: string) => void
+  onCommit: (value: string) => void | Promise<void>
 }
 
 /** Where Orca downloads the Node it installs on SSH and WSL servers, when nodejs.org is out of reach. */
@@ -28,7 +30,7 @@ export function NodeDistMirrorSettingField({
     setDraft(current)
   }
 
-  const commit = (): void => {
+  const commit = async (): Promise<void> => {
     const normalized = normalizeNodeDistMirrorUrl(current.text)
     if (!normalized.ok) {
       setDraft({ ...current, error: nodeDistMirrorRefusalText(normalized.reason) })
@@ -36,9 +38,13 @@ export function NodeDistMirrorSettingField({
     }
     setDraft({ source, text: normalized.value, error: null })
     if (normalized.value !== source) {
-      onCommit(normalized.value)
+      await onCommit(normalized.value)
     }
   }
+
+  const save = current.text === source ? null : commit
+  useSaveOnClose(save)
+  useSaveBeforeWindowClose(current.text, async () => save?.())
 
   return (
     <div className="space-y-2">
@@ -52,7 +58,7 @@ export function NodeDistMirrorSettingField({
         id="settings-node-dist-mirror-url"
         value={current.text}
         onChange={(e) => setDraft({ ...current, text: e.target.value, error: null })}
-        onBlur={commit}
+        onBlur={() => void commit()}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.currentTarget.blur()
@@ -75,7 +81,7 @@ export function NodeDistMirrorSettingField({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorDescription',
-            'Optional. A copy of nodejs.org/dist that Orca uses first when it installs Node on SSH and WSL servers. Each file is still checked against the release Orca expects.'
+            'Optional Node mirror for SSH and WSL installs. Orca checks files against the expected release.'
           )}
         </p>
       )}

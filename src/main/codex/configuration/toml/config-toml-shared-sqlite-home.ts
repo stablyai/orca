@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -7,16 +8,17 @@ import {
 } from './config-toml-line-scan'
 
 // An account home's databases live with the shared history store; the line is Orca's, per home.
-export const CODEX_SHARED_SQLITE_HOME_MARKER = '# orca: Codex history shared across accounts'
+const CODEX_SHARED_SQLITE_HOME_MARKER = '# orca: Codex history shared across accounts'
 
 /** Remove Orca's line so it never reaches the user's own ~/.codex config. */
 export function stripCodexSharedSqliteHome(config: string): string {
   if (!config.includes(CODEX_SHARED_SQLITE_HOME_MARKER)) {
     return config
   }
+  const { bom, text } = splitByteOrderMark(config)
   let scan = createTomlLineScanState()
   const kept: string[] = []
-  for (const line of config.split('\n')) {
+  for (const line of text.split('\n')) {
     const structural = isTomlStructuralLine(scan)
     scan = updateTomlLineScanState(scan, line)
     if (structural && line.trimEnd().endsWith(CODEX_SHARED_SQLITE_HOME_MARKER)) {
@@ -24,7 +26,7 @@ export function stripCodexSharedSqliteHome(config: string): string {
     }
     kept.push(line)
   }
-  return kept.join('\n')
+  return `${bom}${kept.join('\n')}`
 }
 
 /** The store path in Orca's own line, or null when the config has none. */
@@ -54,8 +56,9 @@ function isTopLevelSqliteHomeLine(line: string): boolean {
 
 /** The top-level sqlite_home line (the user's or Orca's), or null when the config has none. */
 function findTopLevelSqliteHomeLine(config: string): string | null {
+  const { text } = splitByteOrderMark(config)
   let scan = createTomlLineScanState()
-  for (const line of config.split('\n')) {
+  for (const line of text.split('\n')) {
     const structural = isTomlStructuralLine(scan)
     scan = updateTomlLineScanState(scan, line)
     if (!structural) {
@@ -81,14 +84,21 @@ export function hasCodexSqliteHomeConfig(config: string): boolean {
 }
 
 /** Where a home's config puts Codex's databases, from a single-line string value. */
-export function readCodexConfiguredSqliteHome(config: string): string | null {
+export function readCodexConfiguredSqliteHome(
+  config: string,
+  options?: { strict?: boolean }
+): string | null {
   const line = findTopLevelSqliteHomeLine(config)
   if (!line) {
     return null
   }
   const key = parseTomlSingleLineStringValue(line, 0)
   const eq = line.indexOf('=', key ? key.end : 0)
-  return (eq !== -1 && parseTomlSingleLineStringValue(line, eq + 1)?.value) || null
+  const value = eq === -1 ? null : parseTomlSingleLineStringValue(line, eq + 1)
+  if (!value || (options?.strict && !/^\s*(?:#|$)/.test(line.slice(value.end)))) {
+    return null
+  }
+  return value.value || null
 }
 
 /** Points Codex's databases at `sqliteHome` unless the user's own config sets one; null removes Orca's line. */
@@ -97,7 +107,8 @@ export function applyCodexSharedSqliteHome(config: string, sqliteHome: string | 
   if (sqliteHome === null || hasTopLevelSqliteHome(stripped)) {
     return stripped
   }
-  const newline = stripped.includes('\r\n') ? '\r\n' : '\n'
-  // Top-level keys must precede every table.
-  return `sqlite_home = ${JSON.stringify(sqliteHome)} ${CODEX_SHARED_SQLITE_HOME_MARKER}${newline}${stripped}`
+  const { bom, text } = splitByteOrderMark(stripped)
+  const newline = text.includes('\r\n') ? '\r\n' : '\n'
+  // Top-level keys must precede every table, while keeping any UTF-8 BOM at byte 0.
+  return `${bom}sqlite_home = ${JSON.stringify(sqliteHome)} ${CODEX_SHARED_SQLITE_HOME_MARKER}${newline}${text}`
 }

@@ -1,22 +1,19 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { removeDiffSectionMeasuredHeight } from '@/components/editor/diff/sections/diff-section-height-cache'
+import { getPRFileDiffResult } from '@/components/github/pr-file-diff-mapping'
 import {
-  getPRFileContentsRenderLimit,
-  getPRFileDiffResult
-} from '@/components/github/pr-file-diff-mapping'
-import {
-  getStoredTextDiffContent,
-  getStoredTextDiffResult
-} from '@/components/editor/diff/large-files/large-diff-section-content'
+  binaryPRFileDiff,
+  failedPRFileDiff,
+  settledDiffSectionFields,
+  withDiffSectionReloading,
+  type PRFileDiffOutcome
+} from '@/components/github/pr-file-diff-section'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type {
-  GitHubPRFile,
-  GitHubPRFileContents
-} from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { evictPRFileContentRequest, loadPRFileContents } from '../cache/file-content'
 
 // Bound timeout-free local loads above the remote 30s deadline so wedged sections offer Retry while remote errors keep their own messages.
@@ -48,6 +45,8 @@ export function usePRFileSectionLoader(args: {
   sectionsRef: MutableRefObject<DiffSection[]>
   loadedIndicesRef: MutableRefObject<Set<number>>
   loadingIndicesRef: MutableRefObject<Set<number>>
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro. */
+  wakeIndicesRef: MutableRefObject<Set<number>>
   generationRef: MutableRefObject<number>
   fileByPath: Map<string, GitHubPRFile>
   repoPath: string
@@ -69,6 +68,7 @@ export function usePRFileSectionLoader(args: {
     sectionsRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    wakeIndicesRef,
     generationRef,
     fileByPath,
     repoPath,
@@ -96,37 +96,19 @@ export function usePRFileSectionLoader(args: {
       }
       const generation = generationRef.current
       loadingIndicesRef.current.add(index)
+      const wakeWslDistro = wakeIndicesRef.current.delete(index)
 
-      const load = async (): Promise<{
-        result: GitDiffResult
-        resultContents?: GitHubPRFileContents
-        error?: string
-      }> => {
+      const load = async (): Promise<PRFileDiffOutcome> => {
         if (file.isBinary) {
-          return {
-            result: {
-              kind: 'binary',
-              originalContent: '',
-              modifiedContent: '',
-              originalIsBinary: true,
-              modifiedIsBinary: true
-            }
-          }
+          return binaryPRFileDiff()
         }
         if (!headSha || !baseSha) {
-          return {
-            result: {
-              kind: 'text',
-              originalContent: '',
-              modifiedContent: '',
-              originalIsBinary: false,
-              modifiedIsBinary: false
-            },
-            error: translate(
+          return failedPRFileDiff(
+            translate(
               'auto.components.PullRequestPage.74660bd80b',
               'Diff unavailable because the PR commit SHAs are missing.'
             )
-          }
+          )
         }
         const requestArgs = {
           repoPath,
@@ -136,7 +118,8 @@ export function usePRFileSectionLoader(args: {
           prRepo,
           file,
           headSha,
-          baseSha
+          baseSha,
+          ...(wakeWslDistro ? { wakeWslDistro: true } : {})
         }
         const contentsRequest = loadPRFileContents(requestArgs)
         const contents = await rejectAfterLoadTimeout(contentsRequest, () =>
@@ -146,46 +129,23 @@ export function usePRFileSectionLoader(args: {
       }
 
       load()
-        .catch((error) => ({
-          result: {
-            kind: 'text',
-            originalContent: '',
-            modifiedContent: '',
-            originalIsBinary: false,
-            modifiedIsBinary: false
-          } as GitDiffResult,
-          resultContents: undefined,
-          error:
-            error instanceof Error
-              ? error.message
-              : translate('auto.components.PullRequestPage.4b8ae7303f', 'Failed to load diff.')
-        }))
-        .then(({ result, resultContents, error }) => {
+        .catch((error) =>
+          failedPRFileDiff(
+            readIpcErrorDetail(error) ??
+              translate('auto.components.PullRequestPage.4b8ae7303f', 'Failed to load diff.')
+          )
+        )
+        .then((outcome) => {
           // Why: a generation bump already cleared the set, so a stale load must not evict the new entry.
           if (generationRef.current !== generation) {
             return
           }
           loadingIndicesRef.current.delete(index)
-          const largeDiffRenderLimit =
-            !error && result.kind === 'text' && resultContents
-              ? getPRFileContentsRenderLimit(resultContents)
-              : null
-          const storedContent = getStoredTextDiffContent(result, largeDiffRenderLimit)
-          const storedResult = getStoredTextDiffResult(result, largeDiffRenderLimit)
+          const settled = settledDiffSectionFields(outcome)
           loadedIndicesRef.current.add(index)
           setSections((prev) =>
             prev.map((current, currentIndex) =>
-              currentIndex === index
-                ? {
-                    ...current,
-                    diffResult: storedResult,
-                    originalContent: storedContent.originalContent,
-                    modifiedContent: storedContent.modifiedContent,
-                    loading: false,
-                    error,
-                    largeDiffRenderLimit
-                  }
-                : current
+              currentIndex === index ? { ...current, ...settled } : current
             )
           )
         })
@@ -202,6 +162,7 @@ export function usePRFileSectionLoader(args: {
       generationRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      wakeIndicesRef,
       sectionsRef,
       setSections
     ]
@@ -211,30 +172,34 @@ export function usePRFileSectionLoader(args: {
     (index: number) => {
       loadedIndicesRef.current.delete(index)
       loadingIndicesRef.current.delete(index)
+      wakeIndicesRef.current.add(index)
       setSectionHeights((prev) => removeDiffSectionMeasuredHeight(prev, index))
-      setSections((prev) =>
-        prev.map((section, sectionIndex) =>
-          sectionIndex === index
-            ? {
-                ...section,
-                diffResult: null,
-                originalContent: '',
-                modifiedContent: '',
-                loading: true,
-                error: undefined,
-                largeDiffRenderLimit: null
-              }
-            : section
-        )
-      )
+      setSections((prev) => withDiffSectionReloading(prev, index))
       loadSection(index)
     },
-    [loadSection, loadedIndicesRef, loadingIndicesRef, setSectionHeights, setSections]
+    [
+      loadSection,
+      loadedIndicesRef,
+      loadingIndicesRef,
+      wakeIndicesRef,
+      setSectionHeights,
+      setSections
+    ]
   )
 
   const toggleSection = useCallback(
     (index: number) => {
       const shouldLoadAfterExpand = sectionsRef.current[index]?.collapsed ?? false
+      // A loaded or loading section starts no load, so a mark would wait for a later passive one.
+      if (
+        shouldLoadAfterExpand &&
+        !loadedIndicesRef.current.has(index) &&
+        !loadingIndicesRef.current.has(index)
+      ) {
+        wakeIndicesRef.current.add(index)
+      } else {
+        wakeIndicesRef.current.delete(index)
+      }
       setSections((prev) =>
         prev.map((section, sectionIndex) =>
           sectionIndex === index ? { ...section, collapsed: !section.collapsed } : section
@@ -244,11 +209,23 @@ export function usePRFileSectionLoader(args: {
         window.requestAnimationFrame(() => loadSection(index))
       }
     },
-    [loadSection, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, loadingIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   const setAllSectionsCollapsed = useCallback(
     (collapsed: boolean) => {
+      // Only sections this click loads; one already loaded keeps no mark for a later passive load.
+      wakeIndicesRef.current = new Set(
+        collapsed
+          ? []
+          : sectionsRef.current.flatMap((section, index) =>
+              section.collapsed &&
+              !loadedIndicesRef.current.has(index) &&
+              !loadingIndicesRef.current.has(index)
+                ? [index]
+                : []
+            )
+      )
       setSections((prev) => prev.map((section) => ({ ...section, collapsed })))
       if (!collapsed) {
         window.requestAnimationFrame(() => {
@@ -256,7 +233,7 @@ export function usePRFileSectionLoader(args: {
         })
       }
     },
-    [loadSection, sectionsRef, setSections]
+    [loadSection, loadedIndicesRef, loadingIndicesRef, wakeIndicesRef, sectionsRef, setSections]
   )
 
   return { loadSection, retrySection, toggleSection, setAllSectionsCollapsed }

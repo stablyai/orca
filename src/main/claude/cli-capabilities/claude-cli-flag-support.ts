@@ -45,7 +45,13 @@ export const CLAUDE_APPLY_FLAG_SETTINGS_CONTROL: ClaudeCliFlag = {
   firstVersion: '2.1.50'
 }
 
-/** Suggestions are enabled only where they can be paused; each one costs a model request. */
+/** Before this, Ultracode always ran at xhigh whatever level was sent with it. */
+export const CLAUDE_ULTRACODE_ANY_LEVEL: ClaudeCliFlag = {
+  option: 'ultracode',
+  firstVersion: '2.1.284'
+}
+
+/** Suggestions need the first CLI with a pause control, though through 2.1.346 a pause stops nothing. */
 export const CLAUDE_PROMPT_SUGGESTIONS_PAUSE_CONTROL: ClaudeCliFlag = {
   option: 'set_prompt_suggestions_paused',
   firstVersion: '2.1.280'
@@ -98,6 +104,10 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 
 const MAX_REMEMBERED = 32
 
+// A script or version manager's shim stays the same file when the Claude behind it changes.
+export const INSTALLED_VERSION_TTL_MS = 10_000
+const UNREAD_VERSION_RETRY_MS = 10 * 60_000
+
 export type ClaudeCliLaunch = {
   command: string
   prefixArgs?: readonly string[]
@@ -136,11 +146,19 @@ export type ClaudeCliFlagSupport = {
   ) => Promise<ClaudeCliFlagFact>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
+  /** The version this launch would start, read again after a moment or an update; `current` until then. */
+  installed: (
+    launch: ClaudeCliLaunch
+  ) => Promise<{ program: string; version: string | null; current: () => boolean }>
+  /** An update ended, so `installed` trusts no read that began before now. */
+  noteCliUpdateFinished: () => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
   observeExit: (
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
     error: Error
   ) => void
+  /** Whether any cached managed-settings refusal is active for `configDir`. */
+  hasManagedSideloadRefusal: (configDir: string) => boolean
 }
 
 // Key by resolved file, mtime and cwd to handle self-updates and project-specific shims.
@@ -168,6 +186,8 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 
 type BinaryFacts = {
   version?: string
+  /** The last `--version` read, null when it failed; `version` outlives a failed one. */
+  read?: { version: string | null; at: number }
   refused: Set<string>
   refusedByAccount: Map<string, Map<string, number>>
 }
@@ -192,6 +212,7 @@ export function createClaudeCliFlagSupport(
     return key === null ? null : JSON.stringify([key, launch.prefixArgs ?? []])
   }
   const known = new Map<string, BinaryFacts>()
+  let updatedAt = -Infinity
   const probing = new Map<string, { settled: Promise<void>; startedAt: number }>()
   const touch = (key: string): BinaryFacts => {
     const facts = known.get(key) ?? {
@@ -209,10 +230,10 @@ export function createClaudeCliFlagSupport(
     return facts
   }
   // Failed probes stay retryable; cache only versions and explicit flag rejections.
-  const settle = (key: string, version: string | null): void => {
-    if (version !== null) {
-      touch(key).version = version
-    }
+  const settle = (key: string, version: string | null, at: number): void => {
+    const facts = touch(key)
+    facts.read = { version, at }
+    facts.version = version ?? facts.version
   }
   const versionOf = (key: string): string | undefined =>
     known.has(key) ? touch(key).version : undefined
@@ -249,6 +270,7 @@ export function createClaudeCliFlagSupport(
     return claudeVersionReaches(facts.version, flag.firstVersion) ? 'supported' : 'unsupported'
   }
   const probe = (key: string, launch: ClaudeCliLaunch) => {
+    const startedAt = deps.now()
     const settled = deps
       .probe(launch.command, {
         cwd: launch.cwd,
@@ -257,11 +279,11 @@ export function createClaudeCliFlagSupport(
         timeoutMs: CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
       })
       .then(
-        (version) => settle(key, version),
-        () => settle(key, null)
+        (version) => settle(key, version, startedAt),
+        () => settle(key, null, startedAt)
       )
       .finally(() => probing.delete(key))
-    const started = { settled, startedAt: deps.now() }
+    const started = { settled, startedAt }
     probing.set(key, started)
     return started
   }
@@ -295,6 +317,26 @@ export function createClaudeCliFlagSupport(
         () => {}
       )
     },
+    noteCliUpdateFinished: () => {
+      updatedAt = deps.now()
+    },
+    installed: async (launch) => {
+      const key = await keyOf(launch)
+      if (key === null) {
+        return { program: launch.command, version: null, current: () => false }
+      }
+      const current = () => {
+        const read = known.get(key)?.read
+        const ttl = read?.version ? INSTALLED_VERSION_TTL_MS : UNREAD_VERSION_RETRY_MS
+        return read && read.at >= updatedAt && deps.now() - read.at <= ttl ? read : null
+      }
+      // A second read replaces one that was already running when an update ended.
+      for (let reads = 0; reads < 2 && !current(); reads += 1) {
+        await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
+      }
+      const version = current()?.version ?? null
+      return { program: key, version, current: () => !!version && current()?.version === version }
+    },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)
       if (options.length === 0) {
@@ -315,6 +357,18 @@ export function createClaudeCliFlagSupport(
           options.forEach((option) => facts.refused.add(option))
         }
       })
+    },
+    hasManagedSideloadRefusal: (configDir) => {
+      for (const facts of known.values()) {
+        if (
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIR_FLAG.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_PLUGIN_DIRS_ENV.option) ||
+          isAccountRefused(facts, configDir, CLAUDE_MCP_CONFIG_FLAG.option)
+        ) {
+          return true
+        }
+      }
+      return false
     }
   }
 }

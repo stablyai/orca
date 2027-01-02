@@ -24,14 +24,16 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
+import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../../../../shared/browser/site-settings/browser-page-zoom'
-import { BROWSER_VIEWPORT_PRESETS } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
+import { BROWSER_VIEWPORT_PRESETS } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import { browserViewportPresetLabel } from '../viewport/browser-viewport-preset-label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
@@ -52,6 +54,10 @@ import { BrowserDataImportDialog } from '../../import/BrowserDataImportDialog'
 
 /** Page actions that used to be toolbar buttons or hidden behind a right-click on Reload. */
 export type BrowserToolbarPageActions = {
+  /** A pinned website's own actions, first in the menu. */
+  websiteItems?: React.ReactNode
+  /** "Pin to app rail", on a page this computer browses. */
+  pinItem?: React.ReactNode
   /** Null hides the item where the page's host can't run it. */
   onFind: (() => void) | null
   onHardReload: (() => void) | null
@@ -104,7 +110,8 @@ export function BrowserToolbarMenuDropdown({
   overflow
 }: BrowserToolbarMenuDropdownProps): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((s) => s.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
+  const hasAgentViewport = useBrowserPageAgentViewport(browserPageId) !== null
   const historyShortcut = formatOptionalShortcutLabel('browser.showHistory', keybindings)
   const findShortcut = formatOptionalShortcutLabel('browser.find', keybindings)
   const hardReloadShortcut = formatOptionalShortcutLabel('browser.hardReload', keybindings)
@@ -137,6 +144,8 @@ export function BrowserToolbarMenuDropdown({
           data-browser-page-menu-id={browserPageId}
           onCloseAutoFocus={overflow.onMenuCloseAutoFocus}
         >
+          {pageActions.websiteItems}
+          {pageActions.websiteItems ? <DropdownMenuSeparator /> : null}
           {/* Logins first: without cookies or the right profile, most sites are unusable. */}
           {cookieImport ? (
             <BrowserToolbarImportCookiesItem
@@ -148,7 +157,7 @@ export function BrowserToolbarMenuDropdown({
           {cookieImport || profile ? <DropdownMenuSeparator /> : null}
           {overflow.navigationItems}
           {overflow.annotateToolItems}
-          {hasPageDisplayItems ? <DropdownMenuSeparator /> : null}
+          {overflow.annotateToolItems && hasPageDisplayItems ? <DropdownMenuSeparator /> : null}
           {onFind ? (
             <DropdownMenuItem
               // Why deferred: focus returning to the ⋯ trigger would pull it out of the find field.
@@ -171,9 +180,9 @@ export function BrowserToolbarMenuDropdown({
               </DropdownMenuSubTrigger>
               <DropdownMenuPortal>
                 <DropdownMenuSubContent data-browser-page-menu-id={browserPageId}>
-                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. */}
+                  {/* Use radio semantics for viewport selection; encode null as default because Radix values must be strings. An agent's size checks no item, so Default can clear it. */}
                   <DropdownMenuRadioGroup
-                    value={viewportPresetId ?? 'default'}
+                    value={hasAgentViewport ? '' : (viewportPresetId ?? 'default')}
                     onValueChange={(v) =>
                       onApplyViewportPreset(v === 'default' ? null : (v as BrowserViewportPresetId))
                     }
@@ -217,6 +226,7 @@ export function BrowserToolbarMenuDropdown({
               {t('auto.components.browser.pane.BrowserPane.ec75d0c412', 'Open browser devtools')}
             </DropdownMenuItem>
           ) : null}
+          {pageActions.pinItem}
           {pageActions.deviceMoveItem}
           <DropdownMenuItem
             disabled={!pageActions.onOpenExternal}
@@ -266,7 +276,6 @@ export function BrowserToolbarMenuDropdown({
           onFetchDetectedBrowsers={cookieImport.onFetchDetectedBrowsers}
           pageRoute={cookieImport.pageRoute}
           readPageSite={cookieImport.readPageSite}
-          onImportCookieFile={cookieImport.onImportFromFile}
           returnFocusRef={overflow.triggerRef}
         />
       ) : null}

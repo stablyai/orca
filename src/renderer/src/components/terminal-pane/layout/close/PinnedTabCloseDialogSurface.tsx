@@ -1,4 +1,5 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { useCancelledDialogFocus } from '@/components/dismiss/use-cancelled-dialog-focus'
 import {
   Dialog,
   DialogContent,
@@ -7,19 +8,23 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
   const t = useTranslate()
   const checkboxId = useId()
-  const request = useAppStore((state) => state.pinnedTabCloseConfirm)
-  const confirmPinnedTabClose = useAppStore((state) => state.confirmPinnedTabClose)
-  const dismissPinnedTabClose = useAppStore((state) => state.dismissPinnedTabClose)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const request = useAppStoreKey('pinnedTabCloseConfirm')
+  const confirmPinnedTabClose = appStoreActions.confirmPinnedTabClose
+  const dismissPinnedTabClose = appStoreActions.dismissPinnedTabClose
+  const updateSettings = appStoreActions.updateSettings
+  const confirmRef = useRef<HTMLButtonElement>(null)
+  const { markCancelled, focusProps } = useCancelledDialogFocus()
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousRequest, setPreviousRequest] = useState(request)
 
@@ -46,13 +51,24 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
       open={request !== null}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
+          markCancelled()
           dismissPinnedTabClose()
         }
       }}
     >
-      <DialogContent className="max-w-sm" showCloseButton={false}>
+      <DialogContent
+        size="confirm"
+        {...(tabLabel ? {} : { 'aria-describedby': undefined })}
+        onOpenAutoFocus={(event) => {
+          // `autoFocus` would take the keyboard before its owner is known.
+          focusProps.onOpenAutoFocus()
+          event.preventDefault()
+          confirmRef.current?.focus()
+        }}
+        onCloseAutoFocus={focusProps.onCloseAutoFocus}
+      >
         <DialogHeader>
-          <DialogTitle className="text-sm">
+          <DialogTitle>
             {unsentNotes
               ? t(
                   'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_title',
@@ -63,44 +79,46 @@ export default function PinnedTabCloseDialogSurface(): React.JSX.Element {
                   'Close pinned tab?'
                 )}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          {tabLabel ? (
+            <DialogDescription className="mt-0.5">
+              <span className="block truncate" title={tabLabel}>
+                {tabLabel}
+              </span>
+            </DialogDescription>
+          ) : null}
+        </DialogHeader>
+        <DialogFooter
+          start={
+            unsentNotes ? null : (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={checkboxId}
+                  checked={dontAskAgain}
+                  onCheckedChange={(checked) => setDontAskAgain(checked === true)}
+                />
+                <Label htmlFor={checkboxId} variant="dialog-muted">
+                  {t('auto.components.confirmation.dialog.92bac3217e', "Don't ask again")}
+                </Label>
+              </div>
+            )
+          }
+        >
+          <DialogCancel variant="ghost">
+            {t('auto.components.terminal.pane.PinnedTabCloseDialog.0b38ee2f86', 'Cancel')}
+          </DialogCancel>
+          <Button
+            ref={confirmRef}
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={handleConfirm}
+          >
             {unsentNotes
               ? t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_description',
-                  "This tab has notes you haven't sent. Closing it discards them."
+                  'auto.components.terminal.pane.PinnedTabCloseDialog.unsent_notes_discard',
+                  'Discard'
                 )
-              : t(
-                  'auto.components.terminal.pane.PinnedTabCloseDialog.0d1963f4a6',
-                  'This tab is pinned. Are you sure you want to close it?'
-                )}
-          </DialogDescription>
-        </DialogHeader>
-        {tabLabel ? (
-          <p className="truncate text-xs font-medium text-foreground" title={tabLabel}>
-            {tabLabel}
-          </p>
-        ) : null}
-        {unsentNotes ? null : (
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={checkboxId}
-              checked={dontAskAgain}
-              onCheckedChange={(checked) => setDontAskAgain(checked === true)}
-            />
-            <Label htmlFor={checkboxId} className="text-xs font-normal text-muted-foreground">
-              {t(
-                'auto.components.terminal.pane.PinnedTabCloseDialog.dont_ask_again',
-                "Don't ask again for pinned tabs"
-              )}
-            </Label>
-          </div>
-        )}
-        <DialogFooter className="gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={dismissPinnedTabClose}>
-            {t('auto.components.terminal.pane.PinnedTabCloseDialog.0b38ee2f86', 'Cancel')}
-          </Button>
-          <Button type="button" variant="destructive" size="sm" autoFocus onClick={handleConfirm}>
-            {t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
+              : t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
           </Button>
         </DialogFooter>
       </DialogContent>

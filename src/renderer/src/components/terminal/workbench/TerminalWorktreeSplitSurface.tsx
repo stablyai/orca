@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React from 'react'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import {
@@ -12,9 +12,13 @@ import {
 import TabGroupSplitLayout from '../../tab-group/TabGroupSplitLayout'
 import { useReleasedLayoutInputs } from './released-layout-inputs'
 import { layoutHoldsOnlyOverlayViews } from './released-layout-eligibility'
+import { useHasUnparkedEditorSlot } from './unparked-editor-slot-presence'
 import { useIsQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { WorkspacePaneOverlayLayers } from './WorkspacePaneOverlayLayers'
 import type { TerminalPrewarmStage } from '../worktree-prewarm/terminal-worktree-prewarm'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAgentOfHome } from '@/lib/bots/workspaces/bot-workspace'
+import { othersBotText } from '@/lib/bots/others-bot'
 
 export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId,
@@ -47,23 +51,24 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   hasPendingBackgroundMounts: boolean
   activationDeferredMountTabIds: ReadonlySet<string> | null
 }): React.JSX.Element {
+  const t = useTranslate()
+  const bot = useAgentOfHome(worktreeId)
+  const others = bot && othersBotText(t, bot)
   const browserPageIds = useWorktreeBrowserPageIds(worktreeId)
   const needsBrowserGuestPaint = useBrowserGuestPaintRetention(browserPageIds)
   // Allowlist: only views drawn outside the layout (terminals restore from parking snapshots, chats stay mounted).
   // Keyed on membership, not the tab array: title updates replace the array but never a tab's content type.
   const releaseGateOpen =
     shouldColdParkTerminalPanes && !isForceParked && browserPageIds.length === 0
-  const { tabCount, groups } = useReleasedLayoutInputs(worktreeId, releaseGateOpen)
-  // Closing the dialog must re-check release; the eligibility read itself is outside React.
+  const { groups } = useReleasedLayoutInputs(worktreeId, releaseGateOpen)
+  // Closing the dialog or finishing editor parking must re-check release; eligibility reads itself outside React.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
-  const surfaceReleased = useMemo(
-    () =>
-      releaseGateOpen &&
-      !quickCommandEditorOpen &&
-      tabCount > 0 &&
-      layoutHoldsOnlyOverlayViews(worktreeId, groups ?? []),
-    [releaseGateOpen, quickCommandEditorOpen, tabCount, groups, worktreeId]
-  )
+  const hasUnparkedEditor = useHasUnparkedEditorSlot(worktreeId, releaseGateOpen)
+  const surfaceReleased =
+    releaseGateOpen &&
+    !quickCommandEditorOpen &&
+    !hasUnparkedEditor &&
+    layoutHoldsOnlyOverlayViews(worktreeId, groups ?? [])
   const shouldKeepPaintable = shouldKeepHiddenWorktreeSurfacePaintable({
     // A mount-stage prewarm stays display:none so its style/layout cost lands in a later task.
     shouldMeasureHiddenWorktree: shouldMeasureHiddenWorktree && prewarmStage !== 'mount',
@@ -83,7 +88,13 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
     >
-      {surfaceReleased ? null : (
+      {/* A bot's home while it is still another owner's: none of its tabs shows, however it was opened. */}
+      {others ? (
+        <div className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
+          {others}
+        </div>
+      ) : null}
+      {surfaceReleased || others ? null : (
         <TabGroupSplitLayout
           layout={layout}
           worktreeId={worktreeId}
@@ -91,26 +102,28 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           isWorktreeActive={isVisible}
         />
       )}
-      <WorkspacePaneOverlayLayers
-        worktreeId={worktreeId}
-        worktreePath={worktreePath}
-        isVisible={isVisible}
-        shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
-        hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
-        shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
-        isForceParked={isForceParked}
-        activityTerminalPortals={activityTerminalPortals}
-        backgroundMountTabIds={backgroundMountTabIds}
-        activationDeferredMountTabIds={activationDeferredMountTabIds}
-        surfaceReleased={surfaceReleased}
-        mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
-          isWorktreeVisible: isVisible,
-          hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
-          needsBrowserGuestPaint
-        })}
-        mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
-        useWindowChatSurface
-      />
+      {others ? null : (
+        <WorkspacePaneOverlayLayers
+          worktreeId={worktreeId}
+          worktreePath={worktreePath}
+          isVisible={isVisible}
+          shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+          hiddenTerminalPrewarm={prewarmStage === 'mount' ? null : prewarmStage}
+          shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
+          isForceParked={isForceParked}
+          activityTerminalPortals={activityTerminalPortals}
+          backgroundMountTabIds={backgroundMountTabIds}
+          activationDeferredMountTabIds={activationDeferredMountTabIds}
+          surfaceReleased={surfaceReleased}
+          mountRetainedBrowserOverlay={shouldMountRetainedBrowserOverlay({
+            isWorktreeVisible: isVisible,
+            hasDeferredBackgroundMounts: hasPendingBackgroundMounts,
+            needsBrowserGuestPaint
+          })}
+          mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+          useWindowChatSurface
+        />
+      )}
     </div>
   )
 })

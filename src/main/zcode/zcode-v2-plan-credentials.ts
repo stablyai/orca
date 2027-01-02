@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { readNodeFileSyncWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { readSupportedZcodeV2Selection } from './zcode-v2-personal-overlay'
 
@@ -29,7 +30,8 @@ export type ZcodeCredentialHost = {
 }
 
 export type ZcodeV2PlanCredential =
-  | { status: 'absent' | 'unavailable' }
+  | { status: 'absent' }
+  | { status: 'unavailable'; reason?: 'unsupported-rules' }
   | { status: 'error'; reason?: 'os-keychain' }
   | { status: 'ok'; apiKey: string; baseUrl: string; identity: string; configPath: string }
 
@@ -135,7 +137,7 @@ export function readZcodeV2PlanCredential(
     }
   }
   try {
-    const selection = readSupportedZcodeV2Selection(JSON.parse(rawConfig))
+    const selection = readSupportedZcodeV2Selection(JSON.parse(withoutByteOrderMark(rawConfig)))
     if (!selection) {
       return { status: 'unavailable' }
     }
@@ -143,12 +145,15 @@ export function readZcodeV2PlanCredential(
     if (!site) {
       return { status: 'unavailable' }
     }
+    if ('unsupportedRules' in selection) {
+      return { status: 'unavailable', reason: 'unsupported-rules' }
+    }
     const rawStore = readNodeFileSyncWithinLimit(
       join(v2Dir, 'credentials.json'),
       MAX_V2_FILE_BYTES,
       { regularFileOnly: true }
     ).buffer.toString('utf8')
-    const store = credentialSchema.parse(JSON.parse(rawStore))
+    const store = credentialSchema.parse(JSON.parse(withoutByteOrderMark(rawStore)))
     let cachedManagedKey: { key: Buffer; fingerprint: string } | null = null
     const getManagedKey = (): { key: Buffer; fingerprint: string } => {
       if (cachedManagedKey) {

@@ -28,6 +28,8 @@ export type GenerationFileSystem = {
   readBytes(uri: string): Promise<Uint8Array | null>
   fileExists(uri: string): Promise<boolean>
   fileSize(uri: string): Promise<number | null>
+  // Lowercase hex, computed natively from the file so its bytes never enter JS; throws for a missing file.
+  sha256(uri: string): Promise<string>
   // Files only, with the size and mtime the listing already holds (a stat per file costs a JSI object each).
   listFiles(uri: string): Promise<readonly GenerationFileListing[]>
   // One native call: total bytes under the directory and its entry count, with no JSI object per file.
@@ -70,12 +72,12 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
     async writeBytes(uri, bytes) {
       const file = new File(uri)
       file.create({ intermediates: true, overwrite: true })
-      file.writeSync(bytes)
+      await file.write(bytes)
     },
     async writeText(uri, text) {
       const file = new File(uri)
       file.create({ intermediates: true, overwrite: true })
-      file.writeSync(text)
+      await file.write(text)
     },
     async readText(uri) {
       const file = new File(uri)
@@ -92,6 +94,9 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
     async fileSize(uri) {
       const file = new File(uri)
       return file.exists ? file.size : null
+    },
+    async sha256(uri) {
+      return new File(uri).digest('SHA-256')
     },
     async listFiles(uri) {
       const directory = new Directory(uri)
@@ -114,7 +119,7 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
       const target = new File(toUri)
       // iOS copies only into an existing directory.
       target.parentDirectory.create({ intermediates: true, idempotent: true })
-      new File(fromUri).copySync(target)
+      await new File(fromUri).copy(target)
     },
     async delete(uri) {
       const directory = new Directory(uri)
@@ -133,7 +138,7 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
       if (Platform.OS === 'android' && Number(Platform.Version) < 26) {
         const to = new Directory(toUri)
         try {
-          from.copySync(to)
+          await from.copy(to)
         } catch (error) {
           // Readers trust a generation by its manifest, so a failed copy must leave no partial tree.
           if (to.exists) {
@@ -144,10 +149,10 @@ export function createExpoGenerationFileSystem(rootUri: string): GenerationFileS
         from.delete()
         return
       }
-      from.moveSync(new Directory(toUri))
+      await from.move(new Directory(toUri))
     },
     async moveFile(fromUri, toUri) {
-      new File(fromUri).moveSync(new File(toUri))
+      await new File(fromUri).move(new File(toUri))
     }
   }
 }

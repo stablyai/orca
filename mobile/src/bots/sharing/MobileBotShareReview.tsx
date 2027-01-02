@@ -2,10 +2,20 @@
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
-import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import {
+  botShareFlagLabel,
+  botShareCheckSummary,
+  worstBotShareFlag
+} from '#shared/bots/sharing/bot-share-flag-copy'
+import {
+  botShareReviewFlagPage,
+  type BotShareReviewList,
+  type BotShareReviewPage
+} from '#shared/bots/sharing/bot-share-review-pages'
+import type { BotShareFlagSpot } from '#shared/bots/sharing/bot-share-flag-spots'
+import { toolHost } from '#shared/bots/sharing/bot-share-review-files'
+import { textLineCount } from '#shared/bots/sharing/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -14,59 +24,26 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { BOT_HERO_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
-import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
+import { botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
 import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
-import { shareFlagPage, type SharePartPage } from './mobile-share-pages'
 
-export type ReviewList =
-  | 'skills'
-  | 'automations'
-  | 'tools'
-  | 'accounts'
-  | 'memory'
-  | 'check'
-  | 'leftOut'
-
-export type ReviewPage = { kind: 'list'; list: ReviewList } | SharePartPage
+// Old names for MobileBotShareReviewPages, which #81316 changes.
+export { worstBotShareFlag as flagOf } from '#shared/bots/sharing/bot-share-flag-copy'
+export {
+  botShareReviewFlagPage as reviewFlagPage,
+  type BotShareReviewPage as ReviewPage
+} from '#shared/bots/sharing/bot-share-review-pages'
 
 export type ReviewContext = {
   review: PhoneShareReview
   spots: BotShareFlagSpot[]
-  open: (page: ReviewPage) => void
+  open: (page: BotShareReviewPage) => void
   /** The tools ticked to contact; null for an original only looked at, where nothing is chosen. */
   consent: { toolIds: string[]; setToolIds: (ids: string[]) => void } | null
-}
-
-export function reviewListTitle(list: ReviewList, t: ReturnType<typeof useMobileTranslation>) {
-  const titles: Record<ReviewList, string> = {
-    skills: t('bots.share.skills', 'Skills'),
-    automations: t('bots.share.automations', 'Automations'),
-    tools: t('bots.share.tools', 'Tools'),
-    accounts: t('bots.share.review.accounts', 'Accounts to connect'),
-    memory: t('bots.share.memory', 'Memory'),
-    check: t('bots.share.safetyCheck', 'Safety check'),
-    leftOut: t('bots.share.review.leftOut', 'Left out')
-  }
-  return titles[list]
-}
-
-/** The review page that shows a flag; a setup-note flag shows in Accounts to connect. */
-export function reviewFlagPage(
-  spot: BotShareFlagSpot,
-  t: ReturnType<typeof useMobileTranslation>
-): ReviewPage | null {
-  if (spot.flag.where === 'bot.json#setupNote') {
-    return { kind: 'list', list: 'accounts' }
-  }
-  const page = shareFlagPage(spot, t)
-  // A skill's page is the skill, as its row in Skills opens it.
-  return page?.part.startsWith('skill:')
-    ? { ...page, title: page.part.slice('skill:'.length), showNames: true }
-    : page
 }
 
 const CONNECTOR_NAMES: Readonly<Record<string, string>> = BOT_CONNECTOR_NAMES
@@ -74,16 +51,6 @@ const CONNECTOR_NAMES: Readonly<Record<string, string>> = BOT_CONNECTOR_NAMES
 export function reviewAccounts(review: PhoneShareReview): string[] {
   return review.bot.connectors.map(({ kind }) => CONNECTOR_NAMES[kind] ?? kind)
 }
-
-export const flagOf = (
-  spots: readonly BotShareFlagSpot[],
-  prefix: string
-): 'secret' | 'warning' | null =>
-  spots.some((spot) => spot.part?.startsWith(prefix))
-    ? spots.some((spot) => spot.part?.startsWith(prefix) && spot.flag.kind === 'secret')
-      ? 'secret'
-      : 'warning'
-    : null
 
 export function FlagMark({ flag }: { flag: 'secret' | 'warning' | null }) {
   const colors = useMobileColors()
@@ -111,11 +78,9 @@ export function MobileBotShareReviewOverview(props: {
   const { ctx, choosing } = props
   const { review, spots } = ctx
   const { bot } = review
-  const list = (name: ReviewList) => () => ctx.open({ kind: 'list', list: name })
+  const list = (name: BotShareReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
-  const soulLines = t('bots.share.lines', '{{count}} lines', {
-    count: soul?.text ? textLineCount(soul.text) : 0
-  })
+  const soulLines = botShareLines(soul?.text ? textLineCount(soul.text) : 0, t)
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const none = t('bots.share.review.none', 'None')
@@ -182,7 +147,7 @@ export function MobileBotShareReviewOverview(props: {
             navigates
             onPress={() =>
               ctx.open(
-                (spots.length === 1 ? reviewFlagPage(first, t) : null) ?? {
+                (spots.length === 1 ? botShareReviewFlagPage(first, t) : null) ?? {
                   kind: 'list',
                   list: 'check'
                 }
@@ -190,7 +155,7 @@ export function MobileBotShareReviewOverview(props: {
             }
           />
         ) : null}
-        {row(t('bots.share.soul', 'Soul'), soulLines, flagOf(spots, 'soul'), () =>
+        {row(t('bots.share.soul', 'Soul'), soulLines, worstBotShareFlag(spots, 'soul'), () =>
           ctx.open({
             kind: 'part',
             part: 'soul',
@@ -201,13 +166,13 @@ export function MobileBotShareReviewOverview(props: {
         {row(
           t('bots.share.skills', 'Skills'),
           count(bot.skills.length),
-          flagOf(spots, 'skill:'),
+          worstBotShareFlag(spots, 'skill:'),
           bot.skills.length > 0 ? list('skills') : undefined
         )}
         {row(
           t('bots.share.automations', 'Automations'),
           count(automations),
-          flagOf(spots, 'schedule:') ?? flagOf(spots, 'event:'),
+          worstBotShareFlag(spots, 'schedule:') ?? worstBotShareFlag(spots, 'event:'),
           automations > 0 ? list('automations') : undefined
         )}
         {row(
@@ -219,7 +184,7 @@ export function MobileBotShareReviewOverview(props: {
         {row(
           t('bots.share.review.accounts', 'Accounts to connect'),
           accounts.length > 0 ? accounts.join(', ') : none,
-          flagOf(spots, 'note'),
+          worstBotShareFlag(spots, 'note'),
           accounts.length > 0 || bot.setupNote ? list('accounts') : undefined
         )}
         {row(
@@ -229,7 +194,7 @@ export function MobileBotShareReviewOverview(props: {
             : bot.memory.length === 1
               ? t('bots.share.review.oneNote', '1 note')
               : t('bots.share.review.notes', '{{count}} notes', { count: bot.memory.length }),
-          flagOf(spots, 'memory:'),
+          worstBotShareFlag(spots, 'memory:'),
           bot.memory.length > 0 ? list('memory') : undefined
         )}
         {review.leftOut.length > 0
@@ -272,6 +237,7 @@ export function ReviewToolTicks(props: {
   review: PhoneShareReview
   toolIds: string[]
   setToolIds: (ids: string[]) => void
+  disabled?: boolean
   first?: boolean
 }) {
   const t = useMobileTranslation()
@@ -287,6 +253,7 @@ export function ReviewToolTicks(props: {
             })}
             subtitle={tool.name}
             on={on}
+            disabled={props.disabled}
             onToggle={(next) =>
               props.setToolIds(
                 next ? [...props.toolIds, tool.id] : props.toolIds.filter((id) => id !== tool.id)

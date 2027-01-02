@@ -4,22 +4,23 @@ import {
   agentMessageRowFallback,
   agentMessageRowLead
 } from '../messages/rows/agent-message-row-lead'
+import { systemSenderDisplayLabel } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
   agentMessageShownName
-} from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../shared/bots/bot-item-owner'
+} from '#shared/bots/items/bot-item-owner'
 import { NativeChatWaitingAgentMailRowsContext } from './NativeChatWaitingAgentMailActions'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import type { OrchestrationSessionWorker } from '../../../../../shared/orchestration-session-workers'
-import { agentMessageSessionWorker } from '../../../../../shared/agent-session/view/messages/agent-message-dispatch'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { NativeChatWorkersContext, useNativeChatWorkers } from '../native-chat-workers-context'
 import {
   useNativeChatWaitingRowHeight,
@@ -120,7 +121,10 @@ function heldRowLabel(
     return `${head}, ${notSent}`
   }
   const heading = agentMessageHeading(from, message)
+  const primary = agentMessagePrimarySender(from)
   const name =
-    agentMessageShownName(agentMessagePrimarySender(from)) ?? agentMessageRowFallback(heading, t)
+    (primary ? systemSenderDisplayLabel(primary.party.address, t) : null) ??
+    agentMessageShownName(primary) ??
+    agentMessageRowFallback(heading, t)
   return `${agentMessageRowLead(heading, t)} ${name}, ${notSent}`
 }

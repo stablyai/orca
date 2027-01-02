@@ -198,6 +198,9 @@ function parseRetiredNameRegistry(value: unknown): RetiredNameRegistry {
   if (!Number.isInteger(record.exhaustedTiers) || Number(record.exhaustedTiers) < 0) {
     throw new Error('orcad_migration_dormant_retired_registry_watermark_invalid')
   }
+  if (Array.isArray(record.names) && record.names.length > MAX_RETIRED_NAMES) {
+    throw new Error('orcad_migration_dormant_retired_names_over_limit')
+  }
   const names = stringArray(record.names, MAX_RETIRED_NAMES)
   return { exhaustedTiers: Number(record.exhaustedTiers), names }
 }

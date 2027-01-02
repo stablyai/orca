@@ -1,12 +1,12 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { RuntimeClientSourceControlAi } from './runtime-client-settings-shape'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { SOURCE_CONTROL_LAUNCH_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { RuntimeClientSourceControlAi } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 
 export function projectSourceControlLaunchRecipes(
   settings: Partial<Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi'>>
 ): RuntimeClientSourceControlAi {
-  const { enabled, actions } = normalizeSourceControlAiSettings(
+  const { enabled, actions, prCreationDefaults } = normalizeSourceControlAiSettings(
     settings.sourceControlAi,
     settings.commitMessageAi
   )
@@ -17,6 +17,7 @@ export function projectSourceControlLaunchRecipes(
         const recipe = actions?.[actionId]
         return recipe ? [[actionId, recipe]] : []
       })
-    )
+    ),
+    prCreationDefaults
   }
 }

@@ -1,18 +1,21 @@
-import type { HostedReviewCreationBlockedReason } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewCreationBlockedReason } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type {
   GitHubPRRefreshSkippedReason,
   PRRefreshErrorType
-} from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '../../../../../../shared/source-control/hosted-review/hosted-review-create-confirmation'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
 
 /** Refresh failures may preserve a confirmed composer but must never open a new one. */
-export type ChecksPanelComposerMode = 'hidden' | 'confirmed_open' | 'needs_push_open'
+type ChecksPanelComposerMode = 'hidden' | 'confirmed_open' | 'needs_push_open'
 
-export type ChecksPanelWorkflowAction =
+type ChecksPanelWorkflowAction =
   | 'create'
   | 'push_and_create'
   | 'publish_branch'
   | 'sync_branch'
+  // Diverged twins: Pull primary with Force Push as the outline alternative.
+  | 'pull_branch'
+  | 'force_push_branch'
   | 'authenticate'
   | null
 
@@ -63,6 +66,9 @@ export type ChecksPanelReviewStateInput = {
   gitStatusPhase: 'loading' | 'ready' | 'error'
   hasUpstream: boolean | undefined
   hasCurrentBranch: boolean
+  requiresForcePushWithLease?: boolean
+  /** Upstream holds another version of a local commit; force_push only after Orca's own rebase. */
+  divergedTwins?: { action: 'pull' | 'force_push'; upstream: string }
 }
 
 export const HARD_REFRESH_ERROR_TYPES = new Set<PRRefreshErrorType>([

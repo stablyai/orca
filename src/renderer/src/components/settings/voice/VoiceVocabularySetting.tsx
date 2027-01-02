@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Plus, X } from 'lucide-react'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
@@ -20,6 +20,7 @@ import {
   SettingsSegmentedControl,
   SettingsSubsectionHeader
 } from '../form-controls/SettingsFormControls'
+import { appStoreActions } from '@/store/actions'
 
 type VocabularyScope = 'personal' | 'repo'
 
@@ -37,7 +38,7 @@ export function VoiceVocabularySetting({
   const t = useTranslate()
   // The repo you're working in; a folder workspace has none, so only personal terms show.
   const repo = useAppStore((s) => selectRepoByIdForActiveWorkspace(s, s.activeRepoId))
-  const updateRepo = useAppStore((s) => s.updateRepo)
+  const updateRepo = appStoreActions.updateRepo
   const [chosenScope, setScope] = useState<VocabularyScope>('personal')
   // A repo write is a round trip (RPC for a remote host); the next edit builds on it, not on the stored list.
   const [pending, setPending] = useState<{
@@ -57,10 +58,11 @@ export function VoiceVocabularySetting({
     repoId: string,
     hostId: ExecutionHostId,
     next: DictationTerm[]
-  ): Promise<void> => {
+  ): Promise<boolean> => {
     const write = { repoId, hostId, terms: next }
     setPending(write)
-    if (!(await updateRepo(repoId, { dictationTerms: next }, { hostId }))) {
+    const saved = await updateRepo(repoId, { dictationTerms: next }, { hostId })
+    if (!saved) {
       toast.error(
         t(
           'components.settings.voice.vocabulary.repoSaveFailed',
@@ -69,14 +71,15 @@ export function VoiceVocabularySetting({
       )
     }
     setPending((current) => (current === write ? null : current))
+    return saved
   }
 
-  const saveTerms = (next: DictationTerm[]): void => {
+  const saveTerms = async (next: DictationTerm[]): Promise<boolean> => {
     if (scope === 'repo' && repo) {
-      void saveRepoTerms(repo.id, getRepoExecutionHostId(repo), next)
-    } else {
-      onUpdateVoiceSettings({ dictationTerms: next })
+      return saveRepoTerms(repo.id, getRepoExecutionHostId(repo), next)
     }
+    onUpdateVoiceSettings({ dictationTerms: next })
+    return true
   }
 
   return (
@@ -85,7 +88,7 @@ export function VoiceVocabularySetting({
         title={t('components.settings.voice.vocabulary.title', 'Vocabulary')}
         description={t(
           'components.settings.voice.vocabulary.description',
-          'Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.'
+          'Add names and technical terms. Include common mishearings to improve spelling.'
         )}
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -128,22 +131,21 @@ export function VoiceVocabularySetting({
             <VocabularyChip
               key={chip.term}
               chip={chip}
-              onRemove={() => saveTerms(terms.filter((entry) => entry.term !== chip.term))}
+              onRemove={() => void saveTerms(terms.filter((entry) => entry.term !== chip.term))}
             />
           ))}
         </ul>
       ) : null}
       <VocabularyAddRow
+        target={scope === 'repo' && repo ? `${getRepoExecutionHostId(repo)}:${repo.id}` : scope}
         full={terms.length >= MAX_DICTATION_TERMS}
-        onAdd={(entry) => {
+        onAdd={async (entry) => {
           // A term already keys its own spelling, so a bare one needs no second entry.
           const exists = terms.some(
             (other) =>
               other.term === entry.term && (!entry.heardAs || other.heardAs === entry.heardAs)
           )
-          if (!exists) {
-            saveTerms([...terms, entry])
-          }
+          return exists || saveTerms([...terms, entry])
         }}
       />
     </div>
@@ -199,30 +201,46 @@ function VocabularyChip({
   )
 }
 
+const NO_DRAFT = { term: '', heardAs: '' }
+
 function VocabularyAddRow({
+  target,
   full,
   onAdd
 }: {
+  /** Whose list an added term joins. */
+  target: string
   full: boolean
-  onAdd: (entry: DictationTerm) => void
+  /** Resolves false when the term was not saved. */
+  onAdd: (entry: DictationTerm) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
-  const [term, setTerm] = useState('')
-  const [heardAs, setHeardAs] = useState('')
+  const [draft, setDraft] = useState(NO_DRAFT)
+  const { term, heardAs } = draft
+  const currentTarget = useRef(target)
+  useEffect(() => {
+    currentTarget.current = target
+  }, [target])
   const canAdd = !full && term.trim() !== ''
 
-  const add = (): void => {
+  const add = async (): Promise<void> => {
     if (!canAdd) {
       return
     }
-    onAdd({ term: term.trim(), ...(heardAs.trim() ? { heardAs: heardAs.trim() } : {}) })
-    setTerm('')
-    setHeardAs('')
+    setDraft(NO_DRAFT)
+    const saved = await onAdd({
+      term: term.trim(),
+      ...(heardAs.trim() ? { heardAs: heardAs.trim() } : {})
+    })
+    if (!saved && currentTarget.current === target) {
+      // Hand the words back, unless the next term is being typed already.
+      setDraft((current) => (current.term || current.heardAs ? current : draft))
+    }
   }
   const addOnEnter = (event: React.KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === 'Enter') {
       event.preventDefault()
-      add()
+      void add()
     }
   }
 
@@ -234,7 +252,7 @@ function VocabularyAddRow({
         maxLength={MAX_DICTATION_TERM_LENGTH}
         placeholder={t('components.settings.voice.vocabulary.term', 'Word or phrase')}
         aria-label={t('components.settings.voice.vocabulary.term', 'Word or phrase')}
-        onChange={(event) => setTerm(event.target.value)}
+        onChange={(event) => setDraft({ term: event.target.value, heardAs })}
         onKeyDown={addOnEnter}
       />
       <Input
@@ -243,10 +261,16 @@ function VocabularyAddRow({
         maxLength={MAX_DICTATION_TERM_LENGTH}
         placeholder={t('components.settings.voice.vocabulary.heardAs', 'Heard as (optional)')}
         aria-label={t('components.settings.voice.vocabulary.heardAsLabel', 'Heard as')}
-        onChange={(event) => setHeardAs(event.target.value)}
+        onChange={(event) => setDraft({ term, heardAs: event.target.value })}
         onKeyDown={addOnEnter}
       />
-      <Button type="button" variant="outline" size="sm" disabled={!canAdd} onClick={add}>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        disabled={!canAdd}
+        onClick={() => void add()}
+      >
         <Plus className="size-3.5" />
         {t('components.settings.voice.vocabulary.add', 'Add')}
       </Button>

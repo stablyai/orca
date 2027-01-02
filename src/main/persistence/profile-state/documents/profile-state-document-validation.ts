@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto'
+import * as crypto from 'node:crypto'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateDocument = {
   domain: string
@@ -16,7 +17,12 @@ export class ProfileStateDocumentCorruptionError extends Error {
   readonly code = 'corrupt-document' as const
   readonly domain: string | null
 
-  constructor(message: string, domain: string | null = null) {
+  constructor(
+    message: string,
+    domain: string | null = null,
+    readonly rowRevision?: number,
+    readonly actualRevision?: number
+  ) {
     super(message)
     this.name = 'ProfileStateDocumentCorruptionError'
     this.domain = domain
@@ -39,7 +45,7 @@ export class ProfileStateRevisionConflictError extends Error {
 }
 
 export function hashProfileStatePayload(payload: string): string {
-  return createHash('sha256').update(payload, 'utf8').digest('hex')
+  return crypto.hash('sha256', payload, 'hex')
 }
 
 export function parseProfileStateRoot(rawJson: string): Record<string, unknown> {
@@ -49,7 +55,7 @@ export function parseProfileStateRoot(rawJson: string): Record<string, unknown> 
   } catch {
     throw new ProfileStateDocumentCorruptionError('Profile state JSON is invalid', null)
   }
-  if (!isRecord(parsed)) {
+  if (!isPlainRecord(parsed)) {
     throw new ProfileStateDocumentCorruptionError('Profile state JSON root must be an object', null)
   }
   return parsed
@@ -60,7 +66,7 @@ export function validateProfileStateDocumentRow(
   options: { validateJson?: boolean; retainParsedValue?: boolean } = {}
 ): ProfileStateDocument & { value?: unknown } {
   if (
-    !isRecord(row) ||
+    !isPlainRecord(row) ||
     typeof row.domain !== 'string' ||
     typeof row.payload !== 'string' ||
     typeof row.domain_version !== 'number' ||
@@ -110,8 +116,4 @@ export function validateProfileStateDocumentRow(
     contentHash: row.content_hash,
     ...(options.retainParsedValue ? { value } : {})
   }
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

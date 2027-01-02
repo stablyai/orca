@@ -1,12 +1,16 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
 import type { PluginService } from '../../plugins/plugin-service'
 import { pluginStatusBarRevision } from '../../plugins/status-bar/plugin-status-bar-state'
-import { PLUGIN_STATUS_BAR_CHANGED_CHANNEL } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import { PLUGIN_STATUS_BAR_CHANGED_CHANNEL } from '#shared/plugins/contributions/plugin-status-bar-state'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
 /** Desktop windows read the workers' status bar changes, then hear each new snapshot. */
-export function registerPluginStatusBarHandlers(pluginService: PluginService): void {
+export function registerPluginStatusBarHandlers(
+  pluginService: PluginService,
+  ipc: IpcHandleRegistrar
+): void {
   const { statusBar } = pluginService.options
-  ipcMain.handle('plugins:statusBarState', () => statusBar?.snapshot() ?? {})
+  ipc.handle('plugins:statusBarState', () => statusBar?.snapshot() ?? {})
   if (!statusBar) {
     return
   }
@@ -18,10 +22,6 @@ export function registerPluginStatusBarHandlers(pluginService: PluginService): v
     })
   )
   statusBar.onChanged((overrides) => {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, overrides)
-      }
-    }
+    broadcastToAllWindows(PLUGIN_STATUS_BAR_CHANGED_CHANNEL, overrides)
   })
 }

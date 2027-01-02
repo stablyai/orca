@@ -1,19 +1,25 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import {
-  uploadProgressPercent,
-  useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
+  isNativeChatStagedFileInScope,
+  useIsNativeChatStagedFileInScope,
+  useNativeChatStagedScopePaths
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { useNativeChatStagedUploadState } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
   chatTextAttachmentName,
   isAbsoluteChatPath,
-  isChatAttachmentStorePath
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+  isAttachmentCardPath,
+  isChatAttachmentStorePath,
+  isOriginalFilePath,
+  nativeChatFileType
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '#shared/file-import/drop-staging-ignore'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
   useNativeChatLinkClick
@@ -21,10 +27,12 @@ import {
 import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-chat-attachment-click'
+import { isPairedStagedAttachmentTarget } from './native-chat-text-attachment-read'
 
 /** Opens a chat attachment: a stored file or live paste in its preview, any other file as a chat file link. */
-export type NativeChatAttachmentOpen = {
+type NativeChatAttachmentOpen = {
   canOpen: (path: string) => boolean
   open: (path: string, text?: string) => void
 }
@@ -33,13 +41,15 @@ export const NativeChatAttachmentOpener = createContext<NativeChatAttachmentOpen
 
 export function NativeChatTextAttachmentScope({
   enabled,
+  draftScopeKey,
   children
 }: {
   enabled: boolean
+  draftScopeKey?: string | null
   children: ReactNode
 }) {
   return enabled ? (
-    <StructuredAttachmentScope>{children}</StructuredAttachmentScope>
+    <StructuredAttachmentScope draftScopeKey={draftScopeKey}>{children}</StructuredAttachmentScope>
   ) : (
     <>{children}</>
   )
@@ -50,49 +60,79 @@ function openAsChatFile(fileOpen: NativeChatFileOpener, path: string): void {
   fileOpen.open(href, { destination: fileOpen.destinationFor(href) })
 }
 
-function StructuredAttachmentScope({ children }: { children: ReactNode }) {
+function StructuredAttachmentScope({
+  draftScopeKey,
+  children
+}: {
+  draftScopeKey?: string | null
+  children: ReactNode
+}) {
   const imageOwner = useContext(NativeChatMarkdownImageOwnerContext)
+  const visualOwner = useNativeChatVisualOwner()
   const context = imageOwner?.runtimeContext ?? null
+  const effectiveTarget = context?.target ?? visualOwner?.target ?? null
   const visible = imageOwner?.isVisible ?? true
-  const owner = JSON.stringify(context)
+  // Two chats in one workspace share a context; only the draft tells them apart.
+  const owner = JSON.stringify([context, draftScopeKey ?? null])
   const fileOpen = useNativeChatFileOpen()
   const [selection, setSelection] = useState<{
     owner: string
     path: string
     text?: string
+    stagedScope?: string
   } | null>(null)
-  // Only the preview retires when its chat hides or changes owner; the editor stays mounted.
-  if (selection && (selection.owner !== owner || !visible)) {
+  const selectedStagedAlive = useIsNativeChatStagedFileInScope(
+    selection?.stagedScope,
+    selection?.path ?? ''
+  )
+  const expired = Boolean(
+    selection?.stagedScope && (selection.stagedScope !== draftScopeKey || !selectedStagedAlive)
+  )
+  // Only the preview retires when its chat hides, changes owner, or releases its staged file.
+  if (selection && (selection.owner !== owner || !visible || expired)) {
     setSelection(null)
   }
-  const selected = visible && selection?.owner === owner ? selection : null
-  const opener = useMemo<NativeChatAttachmentOpen>(
-    () => ({
+  const selected = visible && !expired && selection?.owner === owner ? selection : null
+  const opener = useMemo<NativeChatAttachmentOpen>(() => {
+    const isPairedStaged = (path: string) =>
+      Boolean(
+        draftScopeKey &&
+        isPairedStagedAttachmentTarget(effectiveTarget, path) &&
+        isNativeChatStagedFileInScope(draftScopeKey, path)
+      )
+    return {
       canOpen: (path) =>
-        isChatAttachmentStorePath(path)
-          ? context !== null
-          : Boolean(fileOpen && isAbsoluteChatPath(path)),
+        isPairedStaged(path)
+          ? true
+          : isChatAttachmentStorePath(path)
+            ? context !== null
+            : Boolean(fileOpen && isAbsoluteChatPath(path)),
       open: (path, text) => {
         if (!visible) {
           return
         }
-        if (text !== undefined || isChatAttachmentStorePath(path)) {
+        if (text !== undefined) {
           setSelection({ owner, path, text })
+        } else if (isPairedStaged(path) && draftScopeKey) {
+          setSelection({ owner, path, stagedScope: draftScopeKey })
+        } else if (isChatAttachmentStorePath(path)) {
+          setSelection({ owner, path })
         } else if (fileOpen) {
           openAsChatFile(fileOpen, path)
         }
       }
-    }),
-    [context, fileOpen, owner, visible]
-  )
+    }
+  }, [context, draftScopeKey, effectiveTarget, fileOpen, owner, visible])
   return (
     <NativeChatAttachmentOpener.Provider value={opener}>
       {children}
       {selected ? (
         <NativeChatAttachmentPreview
-          key={JSON.stringify([selected.path, context])}
-          {...selected}
-          target={context?.target ?? null}
+          key={JSON.stringify([selected.path, selected.stagedScope ?? null, context])}
+          path={selected.path}
+          text={selected.text}
+          stagedScope={selected.stagedScope}
+          target={effectiveTarget}
           runtimeContext={context}
           onClose={() => setSelection(null)}
         />
@@ -101,38 +141,62 @@ function StructuredAttachmentScope({ children }: { children: ReactNode }) {
   )
 }
 
-function AttachmentButton({
+export function AttachmentButton({
   path,
-  runtimeContext
+  sentName,
+  runtimeContext,
+  stagedScope,
+  showFileType = true
 }: {
   path: string
+  /** The file's own name, where the stored copy's was changed to suit the disk. */
+  sentName?: string
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
+  /** The second line naming the file's type. */
+  showFileType?: boolean
 }) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState<'staged' | 'stored' | null>(null)
   const opener = useContext(NativeChatAttachmentOpener)
   const fileOpen = useNativeChatFileOpen()
   const onLinkClick = useNativeChatLinkClick()
   const visible = useContext(NativeChatMarkdownImageOwnerContext)?.isVisible ?? true
-  const uploadState = useNativeChatStagedUploadState(path)
-  const uploadProgress = uploadProgressPercent(uploadState)
-  const uploadFailed = uploadState?.status === 'failed'
-  const name = chatTextAttachmentName(
-    path,
-    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+  const visualOwner = useNativeChatVisualOwner()
+  const effectiveTarget = runtimeContext?.target ?? visualOwner?.target ?? null
+  const stagedInScope = useIsNativeChatStagedFileInScope(stagedScope, path)
+  const staged = Boolean(
+    stagedScope && stagedInScope && isPairedStagedAttachmentTarget(effectiveTarget, path)
   )
-  if (open && !visible) {
-    setOpen(false)
+  const uploadState = useNativeChatStagedUploadState(path)
+  const uploadFailed = uploadState?.status === 'failed'
+  const name =
+    sentName ??
+    chatTextAttachmentName(
+      path,
+      t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+    )
+  const activeOpen = visible && !(open === 'staged' && !staged) ? open : null
+  if (open && !activeOpen) {
+    setOpen(null)
   }
-  const stored = isChatAttachmentStorePath(path)
-  const openPreview = stored
-    ? opener
-      ? opener.canOpen(path)
-        ? () => opener.open(path)
-        : null
-      : () => setOpen(true)
-    : null
+  const stored = staged || isChatAttachmentStorePath(path)
+  // A referenced file shows its path, to tell same-named files apart; an uploaded copy's is internal.
+  const showsPath =
+    uploadState?.status === 'uploading'
+      ? isOriginalFilePath(path)
+      : !stored && !isDropStagingPath(path)
+  const hoverName = showsPath ? path : name
+  const openPreview = staged
+    ? () => setOpen('staged')
+    : stored
+      ? opener
+        ? opener.canOpen(path)
+          ? () => opener.open(path)
+          : null
+        : () => setOpen('stored')
+      : null
   const openFile = !stored
     ? opener?.canOpen(path)
       ? () => opener.open(path)
@@ -140,10 +204,12 @@ function AttachmentButton({
         ? () => openAsChatFile(fileOpen, path)
         : null
     : null
-  const isHtmlPage = isChatAttachmentHtmlPage(path, onLinkClick)
-  const canOpen = Boolean(openPreview || openFile || isHtmlPage || (stored && onLinkClick))
+  const isHtmlPage = !staged && isChatAttachmentHtmlPage(path, onLinkClick)
+  const canOpen = Boolean(
+    openPreview || openFile || isHtmlPage || (!staged && stored && onLinkClick)
+  )
   const actionLabel =
-    openPreview && !onLinkClick
+    openPreview && (staged || !onLinkClick)
       ? t('components.native-chat.attachment.preview', 'Preview attachment')
       : t('auto.components.terminal.pane.TerminalLinkActionPopover.openFile', 'Open file')
   return (
@@ -152,31 +218,22 @@ function AttachmentButton({
         variant="card"
         path={path}
         name={name}
+        hoverName={hoverName}
         // Type only in v1: a size would need an owner-scoped read per attachment.
-        meta={
-          uploadFailed
-            ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
-            : uploadProgress !== undefined
-              ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-              : nativeChatFileType(path)
-        }
+        meta={showFileType ? nativeChatFileType(sentName ?? path) : undefined}
         uploadState={uploadState}
         action={
           canOpen
             ? {
                 label: actionLabel,
-                // The full name, which the card may truncate, alongside what a click does.
-                tooltip: uploadFailed
-                  ? uploadState.reason
-                  : uploadProgress !== undefined
-                    ? `${name} (${uploadProgress}%)`
-                    : `${actionLabel}: ${name}`,
+                tooltip: uploadFailed ? uploadState.reason : `${actionLabel}: ${hoverName}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return
                   }
                   handleChatAttachmentClick(event, {
                     path,
+                    previewOnly: staged,
                     onLinkClick,
                     openPreview,
                     openFile
@@ -186,12 +243,13 @@ function AttachmentButton({
             : null
         }
       />
-      {open && visible ? (
+      {activeOpen ? (
         <NativeChatAttachmentPreview
           path={path}
-          target={runtimeContext?.target ?? null}
+          stagedScope={activeOpen === 'staged' ? (stagedScope ?? undefined) : undefined}
+          target={effectiveTarget}
           runtimeContext={runtimeContext}
-          onClose={() => setOpen(false)}
+          onClose={() => setOpen(null)}
         />
       ) : null}
     </>
@@ -202,29 +260,53 @@ export function NativeChatTextAttachments({
   content,
   structured,
   hideTokens = true,
+  hiddenCardPaths,
   runtimeContext,
+  stagedScope,
+  showFileType,
   renderText
 }: {
   content: string
   structured: boolean
   hideTokens?: boolean
+  /** Paths the caller draws itself: their tokens still leave the text. */
+  hiddenCardPaths?: ReadonlySet<string>
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
+  showFileType?: boolean
   renderText: (text: string) => ReactNode
 }) {
+  const stagedPaths = useNativeChatStagedScopePaths(stagedScope)
+  const visualOwner = useNativeChatVisualOwner()
+  const effectiveTarget = runtimeContext?.target ?? visualOwner?.target ?? null
   const { paths, text } = useMemo(
-    () => (structured ? nativeChatAttachmentDisplay(content) : { paths: [], text: content }),
-    [content, structured]
+    () =>
+      structured
+        ? nativeChatAttachmentDisplay(
+            content,
+            stagedScope
+              ? (path) =>
+                  isAttachmentCardPath(path) ||
+                  (isPairedStagedAttachmentTarget(effectiveTarget, path) && stagedPaths.has(path))
+              : isAttachmentCardPath
+          )
+        : { paths: [], text: content },
+    [content, effectiveTarget, stagedPaths, stagedScope, structured]
   )
   return (
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
-      {paths.map((path) => (
-        <AttachmentButton
-          key={JSON.stringify([path, runtimeContext])}
-          path={path}
-          runtimeContext={runtimeContext}
-        />
-      ))}
+      {(hiddenCardPaths?.size ? paths.filter((path) => !hiddenCardPaths.has(path)) : paths).map(
+        (path) => (
+          <AttachmentButton
+            key={JSON.stringify([path, runtimeContext])}
+            path={path}
+            runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
+            showFileType={showFileType}
+          />
+        )
+      )}
     </>
   )
 }

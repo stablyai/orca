@@ -6,19 +6,15 @@ import {
   createRemotePaneLayoutPusher,
   type RemotePaneLayoutPusher
 } from '../layout/persistence/remote-pane-layout-push'
-import type { TerminalPaneFoundation } from '../controller/use-terminal-pane-foundation'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
-export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
-  const {
-    containerRef,
-    managerRef,
-    paneTransportsRef,
-    setPtyRecoveryStatesByPaneId,
-    setSessionStateSaveFailureMessage,
-    setTerminalError,
-    setTerminalErrorsByPaneId,
-    sshReconnectOwnsTerminalErrorsRef
-  } = controller
+export function useTerminalPaneTitleState({
+  paneHost,
+  sshReconnect,
+  errors,
+  paneProcess
+}: Pick<TerminalPaneGroups, 'paneHost' | 'sshReconnect' | 'errors' | 'paneProcess'>) {
+  const { containerRef } = paneHost
   const [paneTitles, setPaneTitles] = useState<Record<number, string>>({})
   const paneTitlesRef = useRef<Record<number, string>>({})
   // Rename handlers read this ref synchronously during the render that changes it.
@@ -34,7 +30,7 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
   const [renamingPaneId, setRenamingPaneId] = useState<number | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const renameInputRef = useRef<HTMLInputElement>(null)
-  const renameSubmittedRef = useRef(false)
+  const renameEndedRef = useRef(false)
   // The derived title a rename started from; submitting it unchanged must not pin it as a user title.
   const renamePrefillRef = useRef('')
   const renameSessionIdRef = useRef(0)
@@ -77,7 +73,7 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
       renameSessionIdRef.current += 1
       renameBlurCommitEnabledRef.current = false
       renameUserRequestedBlurCommitRef.current = false
-      renameSubmittedRef.current = false
+      renameEndedRef.current = false
       const existing = paneTitlesRef.current[paneId]
       renamePrefillRef.current = existing ? '' : prefill
       setRenameValue(existing ?? prefill)
@@ -85,51 +81,48 @@ export function useTerminalPaneTitleState(controller: TerminalPaneFoundation) {
     },
     [cancelPendingRenameFrames]
   )
-  const { onPtyErrorRef, onPtyErrorClearedRef, dismissTerminalError } =
-    useTerminalPaneErrorCallbacks({
-      managerRef,
-      paneTransportsRef,
-      setSessionStateSaveFailureMessage,
-      setTerminalError,
-      setTerminalErrorsByPaneId,
-      sshReconnectOwnsTerminalErrorsRef
-    })
-  const { onPtyRecoveryStateRef } = useTerminalPaneRecoveryCallback({
-    setPtyRecoveryStatesByPaneId
-  })
+  const { onPtyErrorRef, onPtyErrorClearedRef, onPaneStartedRef, dismissTerminalError } =
+    useTerminalPaneErrorCallbacks({ paneHost, sshReconnect, errors })
+  const { onPtyRecoveryStateRef } = useTerminalPaneRecoveryCallback({ paneProcess })
 
   return {
-    paneTitles,
-    setPaneTitles,
-    paneTitlesRef,
-    removedTitleLeafIdsRef,
-    clearedScrollbackLeafIdsRef,
-    remotePaneLayoutPusherRef,
-    paneTitleOverlayRects,
-    setPaneTitleOverlayRects,
-    renamingPaneId,
-    setRenamingPaneId,
-    renameValue,
-    setRenameValue,
-    renameInputRef,
-    renameSubmittedRef,
-    renamePrefillRef,
-    renameSessionIdRef,
-    renameBlurCommitEnabledRef,
-    renameUserRequestedBlurCommitRef,
-    renameFocusFrameRef,
-    renameEnableBlurFrameRef,
-    renameRefocusFrameRef,
-    cancelPendingRenameFrames,
-    closeRenameSession,
-    setContainerRef,
-    handleStartRename,
-    onPtyErrorRef,
-    onPtyErrorClearedRef,
-    dismissTerminalError,
-    onPtyRecoveryStateRef
+    titles: {
+      paneTitles,
+      setPaneTitles,
+      paneTitlesRef,
+      paneTitleOverlayRects,
+      setPaneTitleOverlayRects
+    },
+    rename: {
+      renamingPaneId,
+      setRenamingPaneId,
+      renameValue,
+      setRenameValue,
+      renameInputRef,
+      renameEndedRef,
+      renamePrefillRef,
+      renameSessionIdRef,
+      renameBlurCommitEnabledRef,
+      renameUserRequestedBlurCommitRef,
+      renameFocusFrameRef,
+      renameEnableBlurFrameRef,
+      renameRefocusFrameRef,
+      cancelPendingRenameFrames,
+      closeRenameSession,
+      setContainerRef,
+      handleStartRename
+    },
+    layoutWrites: {
+      removedTitleLeafIdsRef,
+      clearedScrollbackLeafIdsRef,
+      remotePaneLayoutPusherRef
+    },
+    ptyCallbacks: {
+      onPtyErrorRef,
+      onPtyErrorClearedRef,
+      onPaneStartedRef,
+      dismissTerminalError,
+      onPtyRecoveryStateRef
+    }
   }
 }
-
-export type TerminalPaneTitleController = TerminalPaneFoundation &
-  ReturnType<typeof useTerminalPaneTitleState>

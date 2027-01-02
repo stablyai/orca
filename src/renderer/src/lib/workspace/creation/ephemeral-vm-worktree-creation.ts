@@ -1,13 +1,38 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import {
   getProjectIdentityKey,
-  isHostLocalProjectId,
+  isRepoKeyedProjectId,
   isProjectRemoteIdentityPending
-} from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import {
+  AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
+  AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY } from '#shared/agent-session/options/permissions/agent-session-permission-modes-capability'
+import {
+  structuredLaunchRequestedOptions,
+  structuredLaunchSeedOptions
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { HOST_ANSWER_WAIT_MS } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
+import {
+  hostCapabilitiesFrom,
+  type AgentLaunchRouteArgs
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  awaitStructuredRouteHostAnswer,
+  resolveAgentSessionLaunchRoute
+} from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
 import { gateVmCreateOnEnvironmentCheck } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check'
@@ -19,6 +44,7 @@ import {
   appendProvisioningLog,
   appendProvisioningWarnings
 } from '@/lib/workspace/creation/pending-creation-provisioning-log'
+import { ensureHooksApproved } from '@/runtime/repo-hooks/ensure-hooks-confirmed'
 
 export async function prepareRequestForCreate(
   creationId: string,
@@ -46,7 +72,7 @@ async function prepareEphemeralVmRecipeRequest(
   const sourceRepo = store.repos.find((repo) => repo.id === recipe.sourceRepoId)
   const projectId = resolvePortableEphemeralVmProjectId(sourceRepo) ?? recipe.projectId
   // Why: the VM's checkout gets its own repo: id, so the runtime can never link it to a host-local project.
-  if (isHostLocalProjectId(projectId)) {
+  if (isRepoKeyedProjectId(projectId)) {
     store.updatePendingWorktreeCreation(creationId, {
       status: 'error',
       error:
@@ -72,20 +98,22 @@ async function prepareEphemeralVmRecipeRequest(
     }
     appendProvisioningLog(creationId, event.chunk)
   })
+  let activeRecipe = recipe
   let preparedTarget: Awaited<ReturnType<typeof prepareEphemeralVmWorkspaceTarget>>
-  try {
-    preparedTarget = await prepareEphemeralVmWorkspaceTarget({
-      repoId: recipe.sourceRepoId,
-      recipeId: recipe.recipeId,
+  const runProvision = (approvedRecipeHash?: string) =>
+    prepareEphemeralVmWorkspaceTarget({
+      repoId: activeRecipe.sourceRepoId,
+      recipeId: activeRecipe.recipeId,
       projectId,
       workspaceName: request.name,
-      ...(recipe.checkoutMode === 'provisioned-root'
+      ...(activeRecipe.checkoutMode === 'provisioned-root'
         ? {
             branch: request.branchNameOverride ?? request.name,
             ...(request.baseBranch ? { ref: request.baseBranch } : {})
           }
         : {}),
       provisionId: creationId,
+      ...(approvedRecipeHash ? { approvedRecipeHash } : {}),
       setupExistingFolder: async (args) => {
         const setup = await store.setupProjectExistingFolder(args)
         if (setup) {
@@ -95,6 +123,35 @@ async function prepareEphemeralVmRecipeRequest(
         return setup
       }
     })
+  try {
+    preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
+    if (!preparedTarget.ok && preparedTarget.errorCode === 'recipeTrustMismatch') {
+      const isCancelled = (): boolean =>
+        !useAppStore.getState().pendingWorktreeCreations[creationId]
+      const approval = await ensureHooksApproved(
+        useAppStore.getState,
+        activeRecipe.sourceRepoId,
+        'vmRecipe',
+        'local',
+        undefined,
+        isCancelled,
+        undefined,
+        undefined,
+        'vm'
+      )
+      if (!isCancelled() && approval.decision === 'run') {
+        activeRecipe = {
+          ...activeRecipe,
+          ...(approval.approvedContentHash
+            ? { approvedRecipeHash: approval.approvedContentHash }
+            : {})
+        }
+        useAppStore.getState().updatePendingWorktreeCreation(creationId, {
+          request: { ...request, ephemeralVmRecipe: activeRecipe }
+        })
+        preparedTarget = await runProvision(activeRecipe.approvedRecipeHash)
+      }
+    }
   } finally {
     unsubscribeProvisionEvents?.()
   }
@@ -106,7 +163,7 @@ async function prepareEphemeralVmRecipeRequest(
       status: 'error',
       error: preparedTarget.error
     })
-    if (useAppStore.getState().activePendingCreationId !== creationId) {
+    if (!isPendingCreationInFront(useAppStore.getState(), creationId)) {
       toast.error(preparedTarget.error)
     }
     return null
@@ -122,6 +179,7 @@ async function prepareEphemeralVmRecipeRequest(
   }
   const preparedRequest: WorktreeCreationRequest = {
     ...request,
+    ephemeralVmRecipe: activeRecipe,
     repoId: preparedTarget.setup.repo.id,
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }
@@ -151,15 +209,89 @@ async function prepareEphemeralVmRecipeRequest(
         preparedTarget.environmentId,
         preparedTarget.setup.repo.path
       )))
-  if (!proceed) {
+  const routedRequest =
+    proceed && preparedTarget.environmentId
+      ? await withVmLaunchRoute(
+          preparedRequest,
+          preparedTarget.environmentId,
+          preparedTarget.setup.setup.hostId
+        )
+      : preparedRequest
+  if (!proceed || !useAppStore.getState().pendingWorktreeCreations[creationId]) {
     await cleanupEphemeralVmRuntimeForFailedCreate(preparedRequest, creationId)
     return null
   }
   useAppStore.getState().updatePendingWorktreeCreation(creationId, {
     phase: 'fetching',
-    request: preparedRequest
+    request: routedRequest
   })
-  return preparedRequest
+  return routedRequest
+}
+
+/** Submit routed the agent before the VM existed; its server now says whether it can open the chosen chat. */
+async function withVmLaunchRoute(
+  request: WorktreeCreationRequest,
+  environmentId: string,
+  executionHostId: ExecutionHostId
+): Promise<WorktreeCreationRequest> {
+  const store = useAppStore.getState()
+  const { agent } = request
+  if (
+    !agent ||
+    !isTuiAgent(agent) ||
+    !request.ephemeralVmRecipe?.preferChat ||
+    needsDesktopAgentSetup(request, agent)
+  ) {
+    return request
+  }
+  if (!hostCapabilitiesFrom(readRuntimeStatuses(), executionHostId)) {
+    await store.refreshRuntimeEnvironmentStatus(environmentId)
+  }
+  const launch: AgentLaunchRouteArgs = {
+    agent,
+    preferredSurface: 'chat',
+    workspace: { kind: 'git-worktree', executionHostId }
+  }
+  await awaitStructuredRouteHostAnswer(useAppStore.getState(), launch, HOST_ANSWER_WAIT_MS)
+  const agentLaunchRoute = resolveAgentSessionLaunchRoute(useAppStore.getState(), launch)
+  if (agentLaunchRoute !== 'structured-native-chat') {
+    return request
+  }
+  const { launchInputs } = request
+  const chatSessionOptions = structuredLaunchRequestedOptions({
+    explicit: structuredLaunchSeedOptions(useAppStore.getState().settings, agent, 'chat') ?? {},
+    held: launchInputs?.chatSessionOptions ?? launchInputs?.sessionOptions ?? {}
+  })
+  // Without these the host drops the user's permission and runs its own default, often full access.
+  const required = [
+    AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY,
+    AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY,
+    ...(chatSessionOptions?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] === 'own'
+      ? [AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY]
+      : [])
+  ]
+  const capabilities = hostCapabilitiesFrom(readRuntimeStatuses(), executionHostId)
+  if (!required.every((capability) => capabilities?.includes(capability))) {
+    return request
+  }
+  return {
+    ...request,
+    agentLaunchRoute,
+    requestedSurface: undefined,
+    startup: undefined,
+    // A declined chat opens a terminal, which reads only sessionOptions.
+    launchInputs: { ...launchInputs, sessionOptions: chatSessionOptions, chatSessionOptions }
+  }
+}
+
+/** A chat takes its env, command and arguments from the VM, which lacks the ones set on the desktop. */
+function needsDesktopAgentSetup(request: WorktreeCreationRequest, agent: TuiAgent): boolean {
+  const { settings } = useAppStore.getState()
+  return (
+    Object.keys(settings?.agentDefaultEnv?.[agent] ?? {}).length > 0 ||
+    hasExplicitTuiLaunchCommand(settings, agent) ||
+    Boolean(settings?.agentDefaultArgs?.[agent]?.trim() || request.launchInputs?.agentArgs?.trim())
+  )
 }
 
 function getEphemeralVmPortableBaseSelection(
@@ -237,7 +369,7 @@ export async function cleanupEphemeralVmRuntimeForFailedCreate(
   settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
 }
 
-export function getProvisionedRootSparseCheckoutError(): string {
+function getProvisionedRootSparseCheckoutError(): string {
   return translate(
     'auto.lib.ephemeralVmWorktreeCreation.sparseCheckoutUnsupported',
     'Provisioned-root recipes do not support sparse checkout.'

@@ -4,12 +4,13 @@ import type {
   ManagedProviderProcess,
   ProviderProcessExit
 } from '../../provider-process/managed-provider-process'
+import { awaitProviderSpawn } from '../../provider-process/provider-child'
 import type { ProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { ProviderAcquisitionConnection } from '../../provider-process/provider-acquisition-starts'
 import type { AuthenticateResponse, InitializeResponse } from '../generated/acp-protocol.generated'
 import type { AcpAgentConnectionOptions } from '../process/acp-agent-connection'
 import { callAcpSession } from '../protocol/acp-session-call'
-import { AcpConnectionClosedError } from '../transport/acp-errors'
+import { AcpConnectionClosedError, AcpRequestTimeoutError } from '../transport/acp-errors'
 import type { AcpJsonRpcPeer } from '../transport/acp-json-rpc-peer'
 import type { AcpSharedServerSpec } from './acp-shared-server-key'
 import { AcpSharedServerLease } from './acp-shared-server-lease'
@@ -34,7 +35,8 @@ export class AcpSharedServer
   private initializeInFlight = false
   private authInFlightCount = 0
   private retireMode: serverTypes.AcpSharedServerRetireMode | null = null
-  private loginInvalidatedState = false
+  loginInvalidated = false
+  authRetired = false
   private closing = false
   private closeInFlight: Promise<boolean> | null = null
   private error?: Error
@@ -72,9 +74,6 @@ export class AcpSharedServer
   }
   get retired(): boolean {
     return this.retireMode !== null
-  }
-  get loginInvalidated(): boolean {
-    return this.loginInvalidatedState
   }
   get hasActiveLeases(): boolean {
     return [...this.leases].some((lease) => !lease.closed)
@@ -116,10 +115,9 @@ export class AcpSharedServer
     this.markRetired()
   }
 
-  drain = (loginInvalidated = false): void => {
-    if (loginInvalidated) {
-      this.loginInvalidatedState = true
-    }
+  drain = (loginInvalidated = false, authRetired = false): void => {
+    this.loginInvalidated ||= loginInvalidated
+    this.authRetired ||= authRetired
     this.markRetired('drain')
   }
 
@@ -156,8 +154,19 @@ export class AcpSharedServer
     if (!this.initialized) {
       this.initializeInFlight = true
       const timeoutMs = this.config.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS
-      this.initialized = sharedProcess
-        .initializeSharedServerPeer(this.peer, this.config, timeoutMs)
+      const run = (): Promise<InitializeResponse> =>
+        this.closed
+          ? Promise.reject(this.error ?? new AcpConnectionClosedError())
+          : sharedProcess.initializeSharedServerPeer(this.peer, this.config, timeoutMs)
+      this.initialized = (
+        this.pid !== undefined
+          ? run()
+          : awaitProviderSpawn(
+              this,
+              undefined,
+              () => new AcpRequestTimeoutError('initialize', timeoutMs)
+            ).then(run)
+      )
         .catch((err) => {
           this.initialized = undefined
           this.markRetired()

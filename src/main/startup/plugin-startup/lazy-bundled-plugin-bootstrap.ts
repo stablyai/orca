@@ -1,52 +1,76 @@
-import { app } from 'electron'
-import { pluginHostVersion } from '../../../shared/plugins/installation/plugin-host-version'
-import type { DesktopCore } from '../../core-desktop/desktop-core'
+import type { PluginStartupState } from './plugin-startup-state'
 import type { Store } from '../../persistence/loading-store/store'
-import type { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
+import { approveBundledPluginsFromStore } from '../../plugins/bootstrap/plugin-bundled-approval'
+import { PluginBundledBootstrapCoordinator } from '../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'
+import type { clearRemovedPluginSettings } from '../../plugins/installation/plugin-removal-settings'
+import type { PluginStartupHost } from './main-process-plugins'
+import type { markPendingPluginFrameClear } from '../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup'
 import type { PluginService } from '../../plugins/plugin-service'
+import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
-/** Defers loading bundled-plugin bootstrap and retirement helpers until plugins are enabled. */
+/** Defers loading bundled-plugin retirement helpers while keeping startup bootstrap in the plugin-startup chunk. */
 export function createLazyBundledPluginBootstrapRequester(
-  core: DesktopCore,
+  core: PluginStartupState,
   store: Store,
   pluginService: PluginService,
-  bundledPluginRoot: string
+  bundledPluginRoot: string,
+  inputs: Pick<PluginStartupHost, 'userDataPath' | 'hostVersion' | 'loadFrameStorageClear'>
 ): () => void {
-  let coordinatorPromise: Promise<PluginBundledBootstrapCoordinator> | null = null
-  const getCoordinator = (): Promise<PluginBundledBootstrapCoordinator> =>
-    (coordinatorPromise ??= Promise.all([
-      import('../../plugins/bootstrap/plugin-bundled-bootstrap-coordinator'),
-      import('../../plugins/bootstrap/plugin-bundled-approval'),
-      import('../../plugins/installation/plugin-removal-settings'),
-      import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions')
-    ]).then(
-      ([
-        { PluginBundledBootstrapCoordinator },
-        { approveBundledPluginsFromStore },
+  type RetirementHelpers = {
+    clearRemovedPluginSettings: typeof clearRemovedPluginSettings
+    clearPluginFrameStorage: Awaited<ReturnType<PluginStartupHost['loadFrameStorageClear']>>
+    markPendingPluginFrameClear: typeof markPendingPluginFrameClear
+  }
+  let retirementHelpers: RetirementHelpers | null = null
+  const loadRetirementHelpers = async (): Promise<RetirementHelpers> => {
+    if (!retirementHelpers) {
+      const [
         { clearRemovedPluginSettings },
-        { clearPluginFrameStorage }
-      ]) =>
-        new PluginBundledBootstrapCoordinator({
-          root: bundledPluginRoot,
-          userDataPath: app.getPath('userData'),
-          hostVersion: pluginHostVersion(app.getVersion()),
-          isEnabled: () => store.getSettings().pluginSystemEnabled === true,
-          blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
-          // Why: a retired bundled plugin must not leave consent, theme choices or frame storage behind.
-          beforeRetire: (pluginKey) => clearRemovedPluginSettings(store, pluginKey),
-          afterRetire: (pluginKey) => clearPluginFrameStorage(pluginKey),
-          refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
-          approveContentPlugins: (pluginKeys) =>
-            approveBundledPluginsFromStore(store, pluginService, pluginKeys)
-        })
-    ))
+        clearPluginFrameStorage,
+        { markPendingPluginFrameClear }
+      ] = await Promise.all([
+        import('../../plugins/installation/plugin-removal-settings'),
+        inputs.loadFrameStorageClear(),
+        import('../../plugins/panels/guest-isolation/plugin-frame-storage-cleanup')
+      ])
+      retirementHelpers = {
+        clearRemovedPluginSettings,
+        clearPluginFrameStorage,
+        markPendingPluginFrameClear
+      }
+    }
+    return retirementHelpers
+  }
+
+  let coordinator: PluginBundledBootstrapCoordinator | null = null
+  const getCoordinator = (): PluginBundledBootstrapCoordinator =>
+    (coordinator ??= new PluginBundledBootstrapCoordinator({
+      root: bundledPluginRoot,
+      userDataPath: inputs.userDataPath,
+      hostVersion: inputs.hostVersion,
+      isEnabled: () => isPluginSystemEffectivelyEnabled(store.getSettings()),
+      blockedPluginReason: (pluginKey) => core.pluginKillListService?.reason(pluginKey) ?? null,
+      // Load both retirement helpers and persist pending-clear marker before removal starts.
+      beforeRetire: async (pluginKey) => {
+        const helpers = await loadRetirementHelpers()
+        await helpers.markPendingPluginFrameClear(inputs.userDataPath, pluginKey)
+        helpers.clearRemovedPluginSettings(store, pluginKey)
+      },
+      afterRetire: async (pluginKey) => {
+        const helpers = retirementHelpers ?? (await loadRetirementHelpers())
+        await helpers.clearPluginFrameStorage(pluginKey)
+      },
+      refreshPlugins: () => core.pluginService?.refresh() ?? Promise.resolve(),
+      approveContentPlugins: (pluginKeys) =>
+        approveBundledPluginsFromStore(store, pluginService, pluginKeys)
+    }))
 
   return (): void => {
-    if (store.getSettings().pluginSystemEnabled !== true) {
+    if (!isPluginSystemEffectivelyEnabled(store.getSettings())) {
       return
     }
     void getCoordinator()
-      .then((coordinator) => coordinator.request())
+      .request()
       .then((result) => {
         for (const failure of result?.errors ?? []) {
           console.warn(`[plugins] failed to publish bundled ${failure.pluginKey}:`, failure.error)

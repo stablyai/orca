@@ -9,19 +9,6 @@ const cardBar = 'block shrink-0 rounded bg-muted-foreground/20 dark:bg-muted-for
 // Why: a fast read never flashes bars; reduced motion skips the fade and shows them at once.
 const fade = 'animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:animate-none'
 
-/** Lines inside the description card's body padding; each row is one line of the loaded 14px text. */
-export function DescriptionBodyLoading(): React.JSX.Element {
-  return (
-    <div aria-hidden="true" className={fade}>
-      {['w-4/5', 'w-3/5', 'w-2/5'].map((width) => (
-        <div key={width} className="flex h-[1lh] items-center">
-          <span className={cn(cardBar, 'h-2.5', width)} />
-        </div>
-      ))}
-    </div>
-  )
-}
-
 /** Audience filter strip at the loaded strip's height (h-8 tabs inside p-0.5). */
 export function CommentAudienceFilterLoading(): React.JSX.Element {
   return (

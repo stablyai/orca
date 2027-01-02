@@ -11,7 +11,7 @@ import { getAllDrivers, getDriverForPty } from '../../pane-manager/mobile-driver
 import {
   getForegroundTerminalTabIds,
   getForegroundTerminalTabLastSeenAtById
-} from '../../../components/terminal-pane/parking/retention/foreground-terminal-tabs'
+} from '@/store/terminals/parking/foreground-terminal-tabs'
 import { getAgentHibernationOutputSignature } from './agent-hibernation-output-activity'
 import {
   getHibernationBoundaryResolvedAtByPaneKey,
@@ -33,20 +33,16 @@ import {
 } from './agent-hibernation-host-evidence'
 import type { HostPtyEvidence } from './agent-hibernation-host-evidence'
 import type { AgentHibernationRuntimeOwner } from './agent-hibernation-runtime-owner'
-import {
-  getWindowParkVisible,
-  subscribeWindowParkVisibility
-} from '../../window-activity/window-park-visibility'
+import { scheduleAgentHibernationTicks } from './agent-hibernation-schedule'
+import { getWindowParkVisible } from '../../window-activity/window-park-visibility'
 import type { AgentHibernationPlannerSnapshot } from './agent-hibernation-planner-snapshot'
 import type { AppState } from '@/store/types'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { toRuntimePtyId } from './agent-hibernation-pane-eligibility'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { ReplacedListLookup } from './replaced-list-lookup'
 
-export const AGENT_HIBERNATION_TICK_MS = 60 * 1000
-
-type IntervalHandle = ReturnType<typeof setInterval>
+const AGENT_HIBERNATION_TICK_MS = 60 * 1000
 
 type AgentHibernationCoordinatorOptions = {
   intervalMs?: number
@@ -54,12 +50,11 @@ type AgentHibernationCoordinatorOptions = {
 }
 
 type AgentHibernationCoordinatorState = {
-  interval: IntervalHandle | null
-  unsubscribeVisibility: (() => void) | null
+  stopSchedule: (() => void) | null
   confirmationState: AgentHibernationConfirmationState
   tickInFlight: boolean
   shuttingDownCandidateIds: Set<string>
-  /** Candidates main refused while their mail waits, asked again after a doubling delay. */
+  /** Candidates main refused, asked again after a doubling delay. */
   refusedCandidates: Map<string, { retryAt: number; delayMs: number }>
   now: () => number
 }
@@ -74,8 +69,7 @@ const paneBindings = new ReplacedListLookup<string>((ptyId) => ptyId)
 type TargetPane = { tabId: string; paneKey: string; owner: AgentHibernationRuntimeOwner }
 
 const coordinator: AgentHibernationCoordinatorState = {
-  interval: null,
-  unsubscribeVisibility: null,
+  stopSchedule: null,
   confirmationState: {},
   tickInFlight: false,
   shuttingDownCandidateIds: new Set(),
@@ -169,7 +163,9 @@ async function currentCandidates(now: number, targetWorktreeId?: string, pane?: 
     useAppStore.getState(),
     targetWorktreeId,
     pane?.paneKey,
-    pane?.owner
+    pane?.owner,
+    // Why: a hidden window parks the runtime session mirror, so a remote 'done' may be stale; no host evidence keeps those panes awake.
+    getWindowParkVisible()
   )
   const freshState = useAppStore.getState()
   // Sample binding ages from the plan’s state so a first-seen pane cannot already qualify as long-idle.
@@ -247,8 +243,9 @@ async function hibernatePaneIfStillEligible(
     )
     coordinator.refusedCandidates.delete(id)
   } catch (err) {
-    // Main refuses while orchestration mail or a Dispatch is in flight; ask again later, less often.
-    if (String(err).includes('orchestration_busy')) {
+    // Main refuses while orchestration mail or a Dispatch is in flight, or the disk refuses the last save;
+    // ask again later, less often.
+    if (/orchestration_busy|terminal_history_not_written/.test(String(err))) {
       const delayMs = Math.min(
         (refused?.delayMs ?? AGENT_HIBERNATION_TICK_MS) * 2,
         MAX_REFUSED_RETRY_MS
@@ -265,7 +262,7 @@ async function hibernatePaneIfStillEligible(
   }
 }
 
-export async function runAgentHibernationTick(): Promise<void> {
+async function runAgentHibernationTick(): Promise<void> {
   if (coordinator.tickInFlight) {
     return
   }
@@ -289,39 +286,30 @@ export async function runAgentHibernationTick(): Promise<void> {
   }
 }
 
+function resetConfirmations(): void {
+  coordinator.confirmationState = {}
+  coordinator.refusedCandidates.clear()
+}
+
 export function startAgentHibernationCoordinator(
   options: AgentHibernationCoordinatorOptions = {}
 ): () => void {
-  if (coordinator.interval !== null) {
+  if (coordinator.stopSchedule) {
     return stopAgentHibernationCoordinator
   }
   coordinator.now = options.now ?? (() => Date.now())
-  const intervalMs = options.intervalMs ?? AGENT_HIBERNATION_TICK_MS
-  coordinator.interval = setInterval(() => {
-    // Reclaim only while park-visible; macOS can leave raw visibilityState stuck hidden, suppressing all later reclaim.
-    if (!getWindowParkVisible()) {
-      return
-    }
-    void runAgentHibernationTick()
-  }, intervalMs)
-  // Recheck on resume so two consecutive confirmations cannot span the hidden gap.
-  coordinator.unsubscribeVisibility = subscribeWindowParkVisibility(() => {
-    if (getWindowParkVisible()) {
-      void runAgentHibernationTick()
-    }
-  })
+  coordinator.stopSchedule = scheduleAgentHibernationTicks(
+    options.intervalMs ?? AGENT_HIBERNATION_TICK_MS,
+    () => void runAgentHibernationTick(),
+    resetConfirmations
+  )
   return stopAgentHibernationCoordinator
 }
 
 export function stopAgentHibernationCoordinator(): void {
-  if (coordinator.interval !== null) {
-    clearInterval(coordinator.interval)
-    coordinator.interval = null
-  }
-  coordinator.unsubscribeVisibility?.()
-  coordinator.unsubscribeVisibility = null
-  coordinator.confirmationState = {}
-  coordinator.refusedCandidates.clear()
+  coordinator.stopSchedule?.()
+  coordinator.stopSchedule = null
+  resetConfirmations()
   paneTabs.clear()
   paneBindings.clear()
 }

@@ -17,10 +17,11 @@ const IOS_APP_STORE_URL = 'itms-apps://apps.apple.com/app/orca-ide/id6766130217'
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.orca.app'
 
 // Protocol/bundle/page-route walls are terminal: no native workspace fallback; update the relevant app or bundle.
-export type BlockedVerdict =
+type BlockedVerdict =
   | Extract<CompatVerdict, { kind: 'blocked' }>
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
+  | { readonly kind: 'blocked'; readonly reason: 'bundle-swap-deferred' }
 
 type Props = {
   verdict: BlockedVerdict
@@ -39,6 +40,8 @@ function blockRemedy(verdict: BlockedVerdict): BlockRemedy {
     case 'bundle-unavailable':
     case 'page-route-unlisted':
       return 'update-desktop'
+    case 'bundle-swap-deferred':
+      return 'refresh-bundle'
     case 'bundle-incompatible':
       return verdict.side === 'desktop' ? 'update-desktop' : 'refresh-bundle'
   }
@@ -216,6 +219,7 @@ function PhoneSideWall({
         <Text style={styles.body}>{body}</Text>
         {primaryAction ? (
           <Pressable
+            accessibilityRole="button"
             style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
             onPress={() => {
               // Use external-link seam: page’s RN openURL calls window.open, which both shells refuse despite resolving.
@@ -226,6 +230,7 @@ function PhoneSideWall({
           </Pressable>
         ) : null}
         <Pressable
+          accessibilityRole="button"
           style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
           onPress={() => {
             // Back to the Home under this screen, not a second one stacked on it (a page hands this to the shell).

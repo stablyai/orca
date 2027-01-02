@@ -1,4 +1,6 @@
 import { prepareOpenRefusal } from './remote-runtime-shared-control-hold'
+import { errorMessage } from '#shared/errors/error-message'
+import { runWithRemoteRuntimeOneLinksWithheld } from './remote-runtime-one-link'
 import type {
   RemoteRuntimeSharedControlConnectionOptions,
   SharedControlSocketCloseCause
@@ -8,6 +10,8 @@ import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connecti
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import {
+  isOrcadIdleStopClose,
+  isTerminalsEndedClose,
   ORCAD_IDLE_STOP_CLOSE_CODE,
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
@@ -150,6 +154,18 @@ export function openSharedControlSocket(
   }
 }
 
+async function prepareSharedControlTransport(
+  options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'prepareTransport'>
+): Promise<RemoteRuntimeClientError | null> {
+  try {
+    // Its identity check goes over the rebuilt transport, not the connection still waiting on it.
+    await runWithRemoteRuntimeOneLinksWithheld(async () => await options.prepareTransport?.())
+    return null
+  } catch (error) {
+    return remoteRuntimeUnavailableError(errorMessage(error))
+  }
+}
+
 /** Preparation and channel installation share the generation that admitted the open. */
 export async function openPreparedSharedControlChannel(
   options: RemoteRuntimeSharedControlConnectionOptions,
@@ -167,13 +183,25 @@ export async function openPreparedSharedControlChannel(
   if (!args.current()) {
     return
   }
-  args.prepared()
   if (!args.hasDemand()) {
+    args.prepared()
     return
   }
+  // Still opening, so a concurrent open joins this preparation instead of dialling around it.
+  const unreachable = refusal() ? null : await prepareSharedControlTransport(options)
+  if (!args.current()) {
+    return
+  }
+  // Dialled even if its callers gave up meanwhile: this open replaced the standing retry.
+  args.prepared()
   const error = refusal()
   if (error) {
     args.refuse(error)
+    return
+  }
+  if (unreachable) {
+    // Closes like a failed dial, so the reconnect schedule retries the preparation too.
+    args.accept({ ok: false, error: unreachable })
     return
   }
   const { onClosed } = args.events
@@ -181,9 +209,11 @@ export async function openPreparedSharedControlChannel(
     args.opener({
       ...args.events,
       onClosed: (error, cause, close) => {
-        // Before the close is handled, so the retry it schedules already sees the hold.
-        if (close?.code === ORCAD_IDLE_STOP_CLOSE_CODE) {
-          options.onIdleStop?.()
+        // Before the close is handled, so the retry it schedules already sees the hold. A 1012
+        // "orcad stopping" is the same idle stop with a request still running: its requests fail
+        // as possibly run (above), but the host is held down all the same.
+        if (isOrcadIdleStopClose(close?.code, close?.reason)) {
+          options.onIdleStop?.(isTerminalsEndedClose(close?.code, close?.reason))
         }
         onClosed(error, cause, close)
       }

@@ -22,7 +22,6 @@ describe('redactLocalPaths', () => {
       '<https://share.example/a/1|~/r.html>'
     )
   })
-
   it('keeps a remote URL whole, parentheses and all, beside a real local path', () => {
     const url = 'https://docs.example.com/view/(draft)/Users/ada/report.html'
     expect(redactLocalPaths(`${url} and /Users/ada/a.md`)).toBe(`${url} and ~/a.md`)
@@ -72,7 +71,6 @@ describe('redactLocalPaths', () => {
       'deck (`~/My Docs/deck.pdf`)'
     )
   })
-
   it.each([
     ['FILE:///Users/ada/private/report.html', '~/private/report.html'],
     ['[report](FiLe:///Users/ada/private/report.html)', 'report (`~/private/report.html`)'],
@@ -407,6 +405,13 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps a web page at /home, but no folder in /home', () => {
+    const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
+    expect(redactLocalPaths(text)).toBe(text)
+    const folders = '/home/ada, /home/#ada, /home?next=/home/ada/x, file:///home'
+    expect(redactLocalPaths(folders)).toBe('~, ~, x, home')
+  })
+
   it('is stable when applied again', () => {
     const once = redactLocalPaths(
       '![a](/Users/ada/a.png) [b](~/b.md) <file:///tmp/c.txt> /home/ada/d.log `C:\\Users\\ada\\e.csv` [ov.conf](file:///Users/stometa/.openviking/server/ov.conf)'
@@ -514,206 +519,243 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(expected)).toBe(expected)
   })
 
+  it.each([
+    [String.raw`Saved to \\wsl$\Ubuntu\home\ada\report.pdf.`, String.raw`Saved to ~\report.pdf.`],
+    [
+      String.raw`at \\wsl.localhost\Ubuntu\home\ada\Desktop\shot.png`,
+      String.raw`at ~\Desktop\shot.png`
+    ],
+    ['see //wsl$/Ubuntu/home/ada/x.csv ok', 'see ~/x.csv ok'],
+    ['see //wsl.localhost/Ubuntu/tmp/out.log ok', 'see out.log ok'],
+    ['see file://wsl.localhost/Ubuntu/home/ada/report.pdf ok', 'see ~/report.pdf ok'],
+    ['see file:////wsl$/Ubuntu/tmp/a.txt ok', 'see a.txt ok'],
+    ['see FILE://WSL.LOCALHOST/Ubuntu/home/ada/report.pdf ok', 'see ~/report.pdf ok'],
+    [String.raw`in \\wsl$\Ubuntu\home\ada and \\wsl.localhost\Ubuntu\root`, 'in ~ and ~'],
+    ['in file://wsl.localhost/Ubuntu/home/ada/', 'in ~'],
+    [String.raw`[report](\\wsl$\Ubuntu\home\ada\report.pdf)`, 'report (`~\\report.pdf`)'],
+    [String.raw`![](<\\wsl.localhost\Ubuntu\home\ada\My Shots\a.png>)`, '`~\\My Shots\\a.png`'],
+    ['<file://wsl.localhost/Ubuntu/home/ada/r.html|the report>', 'the report (`~/r.html`)'],
+    [String.raw`<\\wsl$\Ubuntu\home\ada\r.html>`, '`~\\r.html`'],
+    ['`\\\\wsl.localhost\\Ubuntu\\home\\ada\\plan.md`', '`~\\plan.md`'],
+    [
+      String.raw`see \\wsl$\Ubuntu\home\ada\My Docs\secret.txt now`,
+      String.raw`see ~\My Docs\secret.txt now`
+    ],
+    [
+      String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\private\report.txt, https://x.dev/a`,
+      'at report.txt, https://x.dev/a'
+    ],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.txt https://x.dev/b/c`, 'a.txt https://x.dev/b/c'],
+    [`(${String.raw`\\wsl$\Ubuntu\tmp\a.txt`})\nnext/line`, '(a.txt)\nnext/line'],
+    [String.raw`(\\wsl$\Ubuntu\home\ada)`, '(~)'],
+    [String.raw`(see \\wsl$\Ubuntu\home\ada).`, '(see ~).'],
+    [String.raw`x \\wsl$\Ubuntu\root) y`, 'x ~) y'],
+    [String.raw`at \\wsl$\Ubuntu\mnt\Alice (Work)\a.txt)`, 'at a.txt)'],
+    [String.raw`open \\wsl$\Ubuntu\ now`, 'open Ubuntu now'],
+    ['\\\\wsl$\\Ubuntu\\', 'Ubuntu']
+  ])(
+    'folds WSL home paths and redacts non-home WSL UNC paths and file URLs %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+      expect(redactLocalPaths(expected)).toBe(expected)
+    }
+  )
+
   it('folds bare Windows paths with spaces without leaving the OS username', () => {
     expect(redactLocalPaths('C:\\Users\\ada\\My Docs\\deck.pdf')).toBe('~\\My Docs\\deck.pdf')
   })
 
-  it('handles localhost, WSL, encoded roots, and escaped bare file URLs without leaking usernames or temp paths', () => {
-    expect(redactLocalPaths('[ov.conf](file://localhost/Users/ada/.config/ov.conf)')).toBe(
-      '`~/.config/ov.conf`'
-    )
-    expect(redactLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/home/ada/ov.conf)')).toBe(
-      '`~/ov.conf`'
-    )
-    expect(redactLocalPaths('[ov.conf](file://wsl%24/Ubuntu/home/Ada%23Lovelace/ov.conf)')).toBe(
-      '`~/ov.conf`'
-    )
-    expect(redactLocalPaths('[ov.conf](file://wsl.localhost/Ubuntu/mnt/c/Users/ada/ov.conf)')).toBe(
-      '`~/ov.conf`'
-    )
-    expect(
-      redactLocalPaths('[ov.conf](file://wsl.localhost%5CUbuntu%5Chome%5Cada%5Cov.conf)')
-    ).toBe('`~\\ov.conf`')
-    expect(redactLocalPaths('[secret](file://wsl.localhost/Ubuntu/tmp/secret.log)')).toBe('secret')
-    expect(redactLocalPaths('[secret](file://wsl%24/Ubuntu/tmp/secret.log)')).toBe('secret')
-    expect(redactLocalPaths('[secret](file://%77sl.localhost/Ubuntu/tmp/secret.log)')).toBe(
-      'secret'
-    )
-    expect(redactLocalPaths('file://wsl%24/Ubuntu/tmp/secret.log')).toBe('secret.log')
-    expect(redactLocalPaths('file://%77sl.localhost/Ubuntu/tmp/secret.log')).toBe('secret.log')
-    expect(redactLocalPaths('[ov.conf](file://%6cocalhost/Users/ada/ov.conf)')).toBe('`~/ov.conf`')
-    expect(redactLocalPaths('[secret](file://%6cocalhost/tmp/secret.log)')).toBe('secret')
-    expect(redactLocalPaths('file://%6cocalhost/tmp/secret.log')).toBe('secret.log')
-    expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/ov.conf)')).toBe('`~/ov.conf`')
-    expect(redactLocalPaths('[ov.conf](file:///%55sers/ada/a%0Ab.conf)')).toBe(
-      'ov.conf (`~/a%0Ab.conf`)'
-    )
-    expect(redactLocalPaths('[x](file:///%74mp/secret.log)')).toBe('x')
-    expect(redactLocalPaths('file://localhost/Users/ada/ov.conf')).toBe('~/ov.conf')
-    expect(redactLocalPaths('file://wsl.localhost/Ubuntu/home/ada/ov.conf')).toBe('~/ov.conf')
-    expect(redactLocalPaths('file://wsl.localhost/Ubuntu/tmp/secret.log')).toBe('secret.log')
-    expect(redactLocalPaths('file:///%55sers/ada/a%0Ab.conf')).toBe('~/a%0Ab.conf')
-    expect(redactLocalPaths('file:///%43:/Users/ada/private/report.pdf')).toBe(
-      '~/private/report.pdf'
-    )
-    expect(redactLocalPaths('file:///%43%3A/Users/ada/private/report.pdf')).toBe(
-      '~/private/report.pdf'
-    )
-    expect(redactLocalPaths('file:///%74mp/a%0Ab.log')).toBe('a%0Ab.log')
-    expect(redactLocalPaths(String.raw`file:///tmp/a\*b`)).toBe(String.raw`a\*b`)
-    expect(redactLocalPaths(String.raw`file:///Users/ada/a\*b`)).toBe(String.raw`~/a\*b`)
-    expect(redactLocalPaths('file:///etc/hosts')).toBe('file:///etc/hosts')
-    expect(redactLocalPaths('[x](/Users/ada/a.md foo /tmp/secret.txt)')).toBe(
-      'x (`~/a.md foo secret.txt`)'
-    )
-  })
-
-  it('formats non-private file:// links and handles code spans, fences, paragraphs, and escapes safely', () => {
-    expect(redactLocalPaths('See [hosts](file:///etc/hosts).')).toBe('See `/etc/hosts`.')
-    expect(redactLocalPaths('See [system hosts](file:///etc/hosts).')).toBe(
-      'See system hosts (`/etc/hosts`).'
-    )
-    expect(redactLocalPaths('See [report](file://localhost-backup/share/report.pdf).')).toBe(
-      'See report (`//localhost-backup/share/report.pdf`).'
-    )
-    expect(redactLocalPaths('See <file:///opt/app/ov.conf|ov.conf> and <file:///opt/app/a>.')).toBe(
-      'See `/opt/app/ov.conf` and `/opt/app/a`.'
-    )
-    expect(redactLocalPaths("[/Users/ada/secret.txt](file:///etc/hosts 'at /tmp/p.txt')")).toBe(
-      '~/secret.txt (`/etc/hosts`)'
-    )
-    // Code spans and fenced blocks still fold home prefixes without adding nested backticks.
-    expect(redactLocalPaths('`[ov.conf](file:///Users/stometa/.openviking/server/ov.conf)`')).toBe(
-      '`~/.openviking/server/ov.conf`'
-    )
-    expect(
-      redactLocalPaths('```\n[ov.conf](file:///Users/stometa/.openviking/server/ov.conf)\n```')
-    ).toBe('```\n~/.openviking/server/ov.conf\n```')
-    expect(redactLocalPaths('`[hosts](file:///etc/hosts)`')).toBe('`[hosts](file:///etc/hosts)`')
-    // Escaped link brackets still fold home prefixes without turning into inline code.
-    expect(redactLocalPaths('\\[ov.conf](file:///Users/stometa/.openviking/server/ov.conf)')).toBe(
-      '\\[ov.conf](~/.openviking/server/ov.conf)'
-    )
-    expect(redactLocalPaths('[cfg](file:///Users/ada/a`b.conf)')).toBe('cfg (~/a`b.conf)')
-    // Escaped prose backticks and paragraph/fence boundaries do not swallow prose file links.
-    expect(redactLocalPaths('\\` literal [ov.conf](file:///Users/ada/ov.conf) `sample`')).toBe(
-      '\\` literal `~/ov.conf` `sample`'
-    )
-    expect(redactLocalPaths('`foo\\` [ov.conf](file:///Users/ada/ov.conf)')).toBe(
-      '`foo\\` `~/ov.conf`'
-    )
-    expect(
-      redactLocalPaths('unmatched `\n```\ncode\n```\n[ov.conf](file:///Users/ada/ov.conf) `sample`')
-    ).toBe('unmatched `\n```\ncode\n```\n`~/ov.conf` `sample`')
-    expect(redactLocalPaths('unmatched `\n\n[ov.conf](file:///Users/ada/ov.conf) `sample`')).toBe(
-      'unmatched `\n\n`~/ov.conf` `sample`'
-    )
-    // Encoded backticks inside existing code spans/fences stay encoded so they cannot terminate them.
-    expect(redactLocalPaths('`[cfg](file:///Users/ada/a%60b.conf)`')).toBe('`cfg (~/a%60b.conf)`')
-    expect(redactLocalPaths('``[cfg](file:///Users/ada/a%60%60b.conf)``')).toBe(
-      '``cfg (~/a%60%60b.conf)``'
-    )
-    expect(redactLocalPaths('```\n[cfg](file:///Users/ada/a%60%60%60b.conf)\n```')).toBe(
-      '```\ncfg (~/a%60%60%60b.conf)\n```'
-    )
-    expect(redactLocalPaths('`file:///Users/ada/a%60b.conf`')).toBe('`~/a%60b.conf`')
-    expect(redactLocalPaths('`file:///tmp/a%60b.log`')).toBe('`a%60b.log`')
-    expect(redactLocalPaths('`[file:///Users/ada/a%60b.conf](file:///Users/ada/r.md)`')).toBe(
-      '`~/a%60b.conf (~/r.md)`'
-    )
-    expect(redactLocalPaths('`<file:///Users/ada/r.md|file:///Users/ada/a%60b.conf>`')).toBe(
-      '`~/a%60b.conf (~/r.md)`'
-    )
-    expect(redactLocalPaths('`[file:///Users/ada/a%60b.conf](/tmp/r.md)`')).toBe('`~/a%60b.conf`')
-    // Query/fragment suffixes sanitize embedded local paths while preserving ordinary fragments.
-    expect(redactLocalPaths('[x](file:///Users/ada/r.md?source=/Users/bob/private.txt)')).toBe(
-      'x (`~/r.md?source=~/private.txt`)'
-    )
-    expect(redactLocalPaths('[x](file:///Users/ada/r.md?source=/tmp/secret.txt)')).toBe(
-      'x (`~/r.md?source=secret.txt`)'
-    )
-    expect(redactLocalPaths('[x](file:///etc/hosts?source=/Users/bob/private.txt)')).toBe(
-      'x (`/etc/hosts?source=~/private.txt`)'
-    )
-    expect(redactLocalPaths('file:///tmp/r.md?source=/Users/bob')).toBe('r.md')
-    expect(
-      redactLocalPaths(
-        '[x](file:///Users/ada/r.md?source=/Users/Ada%20Lovelace/a.txt&other=/Users/carol/b.txt#L10)'
-      )
-    ).toBe('x (`~/r.md?source=~/a.txt&other=~/b.txt#L10`)')
-    expect(
-      redactLocalPaths(
-        '[x](file:///etc/hosts?source=C:/Users/Ada%20Lovelace/a%26b.txt&x=/home/bob)'
-      )
-    ).toBe('x (`/etc/hosts?source=~/a&b.txt&x=~`)')
-    expect(redactLocalPaths('[ov.conf](file:///Users/ada/ov.conf#L10-L20)')).toBe(
-      '`~/ov.conf#L10-L20`'
-    )
-  })
-
   it.each([
-    ['[report.pdf](/Users/Ada Lovelace/report.pdf)', '`~/report.pdf`'],
-    ['[report.pdf](/Users/Ada Lovelace (Admin)/report.pdf)', '`~/report.pdf`'],
-    ['[x](/Users/ada /tmp/secret.txt)', 'x (`~ secret.txt`)'],
-    ['[x](file:///Users/ada/a%20/tmp/f.txt)', 'x (`~/a%20/tmp/f.txt`)'],
-    ['<file:///Users/ada/a%20/tmp/f.txt|x>', 'x (`~/a%20/tmp/f.txt`)'],
-    ['file:///Users/ada/a%20/tmp/f.txt', '~/a%20/tmp/f.txt'],
-    [
-      '[](file:///Users/ada/My%20Docs/(draft)/tmp/report.txt)',
-      '`~/My Docs/(draft)/tmp/report.txt`'
-    ],
-    ['<file:///Users/ada/My%20Docs/(draft)/tmp/report.txt>', '`~/My Docs/(draft)/tmp/report.txt`'],
-    [
-      '[](file:///Users/ada/My%20Docs/a%20(draft)/tmp/report.txt)',
-      '`~/My Docs/a%20(draft)/tmp/report.txt`'
-    ],
-    ['see /Users/ada and (note)/tmp/secret.txt', 'see ~ and (note)secret.txt'],
-    ['[x](https://x.dev/r)/tmp/secret.txt', '[x](https://x.dev/r)secret.txt'],
-    ['copy ~/a /tmp/f.txt', 'copy ~/a f.txt'],
-    [String.raw`\/Users/ada/report.txt`, String.raw`\~/report.txt`],
-    [String.raw`\/tmp/private/report.txt`, String.raw`\report.txt`],
-    ['/(draft)/tmp/report.txt', '/(draft)report.txt'],
-    ['//(draft)/tmp/report.txt', '//(draft)report.txt'],
-    [String.raw`\/(draft)/tmp/report.txt`, String.raw`\/(draft)report.txt`],
-    ['/tmp/build/(draft)/Users/ada/report.txt', 'build(draft)~/report.txt'],
-    ['/tmp/~weird/(draft)/Users/ada/report.txt', '~weird(draft)~/report.txt'],
-    ['~/build/(draft)/tmp/report.txt', '~/build/(draft)/tmp/report.txt'],
-    ['~/a//(draft)/tmp/report.txt', '~/a//(draft)/tmp/report.txt'],
-    [String.raw`C:\Users\ada\a\/(draft)/tmp/report.txt`, String.raw`~\a\/(draft)/tmp/report.txt`],
-    [
-      'prefix /tmp/build/ then ~/ok/(draft)/tmp/report.txt',
-      'prefix build then ~/ok/(draft)/tmp/report.txt'
-    ]
+    ['/c/Users/morgan/repo/a.ts', '~/repo/a.ts'],
+    ['in /c/Users/morgan', 'in ~'],
+    ['/cygdrive/c/Users/morgan/a.ts', '~/a.ts'],
+    ['in /cygdrive/c/Users/morgan', 'in ~'],
+    [String.raw`c:\users\morgan\a.ts`, String.raw`~\a.ts`],
+    [String.raw`in c:\users\morgan`, 'in ~'],
+    ['/users/morgan/a.ts', '~/a.ts'],
+    ['in /users/morgan', 'in ~'],
+    ['file://localhost/Users/morgan/a.ts', '~/a.ts'],
+    ['in file://localhost/Users/morgan', 'in ~'],
+    ['file://localhost/C:/Users/morgan/a.ts', '~/a.ts'],
+    ['file:/Users/morgan/a.ts', '~/a.ts'],
+    ['in file:/Users/morgan', 'in ~'],
+    ['cmd -I/Users/morgan/include', 'cmd -I~/include'],
+    ['cc -o/Users/morgan/out a.c', 'cc -o~/out a.c'],
+    [String.raw`cl -IC:\Users\morgan\include`, String.raw`cl -I~\include`],
+    ['gcc -I~/include -L/opt/morgan/lib', 'gcc -I~/include -Llib'],
+    [String.raw`\\fileserver\share\morgan\a.ts`, 'a.ts'],
+    ['//fileserver/share/morgan/a.ts', 'a.ts'],
+    ['file://fileserver/share/morgan/a.ts', 'a.ts'],
+    [String.raw`\\wsl.localhost.example.com\Ubuntu\a.txt`, 'a.txt'],
+    [String.raw`D:\work\morgan\repo\a.ts`, 'a.ts'],
+    ['D:/work/morgan/repo/a.ts', 'a.ts'],
+    ['/mnt/d/work/morgan/a.ts', 'a.ts'],
+    ['/opt/morgan/app/config.yaml', 'config.yaml'],
+    ['/Volumes/Work/morgan/a.ts', 'a.ts'],
+    ['/var/www/morgan/index.html', 'index.html'],
+    ['~morgan/a.ts', '~/a.ts'],
+    ['in ~morgan/', 'in ~'],
+    [String.raw`C:\Documents and Settings\morgan\a.ts`, String.raw`~\a.ts`],
+    [String.raw`in C:\Documents and Settings\morgan`, 'in ~'],
+    [String.raw`[report](\\fileserver\share\morgan\a.ts)`, 'report'],
+    [String.raw`![chart](\\fileserver\share\morgan\chart.png)`, 'chart'],
+    ['[report](file://fileserver/share/morgan/a.ts)', 'report'],
+    ['[report](//wsl$/Ubuntu/home/morgan/a.ts)', 'report (`~/a.ts`)']
   ])(
-    'preserves folded home components across repeated passes without weakening non-home redaction %#',
-    (input, expected) => {
-      const once = redactLocalPaths(input)
-      expect(once).toBe(expected)
-      expect(redactLocalPaths(once)).toBe(expected)
-    }
-  )
-
-  it.each([
-    ["![](/Users/ada/shots/before.png 'before shot')", '`~/shots/before.png`'],
-    ["[](/Users/ada/My Docs/a.png 'dir/sub')", '`~/My Docs/a.png`'],
-    ["[deck](</Users/ada/My Docs/deck.pdf> 'Q4 deck')", 'deck (`~/My Docs/deck.pdf`)'],
-    ['![](/Users/ada/shots/before.png (before shot))', '`~/shots/before.png`'],
-    ['[deck](</Users/ada/My Docs/deck.pdf> (Q4 deck))', 'deck (`~/My Docs/deck.pdf`)'],
-    [
-      String.raw`[deck](</Users/ada/My Docs/deck.pdf> "Q4 \"final\" deck")`,
-      'deck (`~/My Docs/deck.pdf`)'
-    ],
-    [String.raw`![](/Users/ada/shots/before.png "a \"b\" c")`, '`~/shots/before.png`'],
-    [String.raw`![](/Users/ada/shots/before.png 'it\'s a shot')`, '`~/shots/before.png`'],
-    [String.raw`![](/Users/ada/shots/before.png "a\\")`, '`~/shots/before.png`'],
-    ["![](/tmp/shots/before.png 'before shot')", 'before.png'],
-    ["[](/tmp/My Docs/a.png 'dir/sub')", 'a.png'],
-    [String.raw`[deck](</tmp/My Docs/deck.pdf> "Q4 \"final\" deck")`, 'deck']
-  ])(
-    'strips single-quoted, parenthesized and escaped Markdown titles from local targets %#',
+    'redacts Git Bash, lowercase, localhost file URL, glued-flag, UNC, and non-home roots %#',
     (input, expected) => {
       expect(redactLocalPaths(input)).toBe(expected)
       expect(redactLocalPaths(expected)).toBe(expected)
+      expect(expected).not.toContain('morgan')
+    }
+  )
+})
+
+describe('redactLocalPaths after a URL in Chinese and Japanese text', () => {
+  it.each([
+    [
+      '详情见https://example.com/a，文件在/Users/ada/secret/b.md',
+      '详情见https://example.com/a，文件在~/secret/b.md'
+    ],
+    ['（https://example.com/a）/home/ada', '（https://example.com/a）~'],
+    [
+      String.raw`「https://example.com/a」はC:\Users\Ada Lovelace\b.md`,
+      String.raw`「https://example.com/a」は~\b.md`
+    ],
+    [
+      '详情见https://example.com/a，日志在/tmp/log.txt，PR是https://github.com/o/r/pull/5',
+      '详情见https://example.com/a，日志在log.txt，PR是https://github.com/o/r/pull/5'
+    ],
+    ['“https://example.com/a”和/Users/ada/b.md', '“https://example.com/a”和~/b.md'],
+    // Read as one path, this would show the second path's account name.
+    [String.raw`https://example.com/a，\\wsl$\Ubuntu\x /Users/ada`, 'https://example.com/a，x ~']
+  ])('hides a path that follows the punctuation after a URL %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+  })
+
+  it('keeps URLs that hold such text, and whole link destinations', () => {
+    const text =
+      'https://ja.wikipedia.org/wiki/ジョン・スミス https://zh.wikipedia.org/wiki/北京（城市） https://example.com/wiki/北京/home/ada https://example.com/…/home/ada https://example.com/L’été/home/ada https://example.com/a，[my docs](https://example.com/图，一/home/ada) https://example.com/a[my docs](         https://example.com/图，一/home/ada)'
+    expect(redactLocalPaths(text)).toBe(text)
+  })
+})
+
+describe('redactLocalPaths with a spaced user-profile name', () => {
+  it.each([
+    [
+      String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`,
+      String.raw`Saved to ~\Documents\secret.txt now`
+    ],
+    [
+      String.raw`C:\Users\John Middle Smith\Documents\secret.txt`,
+      String.raw`~\Documents\secret.txt`
+    ],
+    [
+      String.raw`/Users/bob C:\Users\John Smith\Documents\secret.txt`,
+      String.raw`~ ~\Documents\secret.txt`
+    ],
+    [String.raw`C:\Users\bob path=C:\Users\John\secret.txt`, String.raw`~ path=~\secret.txt`],
+    [String.raw`C:\Users\bob TCP/IP notes`, '~ TCP/IP notes'],
+    [String.raw`\\wsl$\Ubuntu\home\John Smith\repo\file.ts`, String.raw`~\repo\file.ts`],
+    [String.raw`C:\Users\Jane Doe\file.txt`, String.raw`~\file.txt`],
+    ['Look in "C:\\Users\\John Smith\\"', String.raw`Look in "~ Smith\"`],
+    [String.raw`cd C:\Users\bob; .\build.ps1`, String.raw`cd ~; .\build.ps1`],
+    [String.raw`cp C:\Users\bob src\index.ts`, String.raw`cp ~ src\index.ts`]
+  ])('folds the whole profile path without leaking the username %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+})
+
+describe('redactLocalPaths with spaced folders in bare prose', () => {
+  it.each([
+    ['see /Users/ada/My Docs/secret.txt now', 'see ~/My Docs/secret.txt now'],
+    [
+      String.raw`at C:\Users\Ada Lovelace\My Documents\report.pdf.`,
+      String.raw`at ~\My Documents\report.pdf.`
+    ],
+    ['/Users/ada/My Docs/my file.pdf and next', '~/My Docs/my file.pdf and next'],
+    ['~/Library/Application Support/orca/x.log', '~/Library/Application Support/orca/x.log'],
+    [String.raw`C:\Program Files\Orca\a.exe`, 'a.exe'],
+    ['cp /Users/ada/a.txt /Users/ada/b.txt', 'cp ~/a.txt ~/b.txt'],
+    ['/Users/ada/repo origin/main is ahead', '~/repo origin/main is ahead'],
+    ['/tmp/a.txt src/x.ts', 'a.txt src/x.ts'],
+    ['/Users/ada/a.txt and/or more', '~/a.txt and/or more'],
+    ['at /Users/ada/auth.ts:42 Login/logout', 'at ~/auth.ts:42 Login/logout'],
+    ['cat /Users/ada/app.properties Docs/guide.md', 'cat ~/app.properties Docs/guide.md'],
+    ['cp /tmp/build Docs/guide.md', 'cp build Docs/guide.md'],
+    ['diff /tmp/Old Docs/guide.md', 'diff Old Docs/guide.md'],
+    [String.raw`copy C:\build Docs\guide.md`, String.raw`copy build Docs\guide.md`],
+    ['open "/Users/ada/Acme Corp/plan.pdf" now', 'open "~/Acme Corp/plan.pdf" now'],
+    ['at /Volumes/Old Mac/Users/ada/x.txt', 'at x.txt'],
+    ['at /Volumes/Old Mac/Users/Ada Lovelace/x.txt', 'at x.txt'],
+    [String.raw`at D:\User Profiles\ada\x.txt`, 'at x.txt'],
+    [String.raw`at D:\User Profiles\Ada Lovelace\x.txt`, 'at x.txt']
+  ])(
+    'folds home paths and reduces non-home paths while keeping surrounding words %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactLocalPaths before Chinese and Japanese text', () => {
+  it.each([
+    [
+      '改了 /Users/ada/app/a.ts、/Users/ada/app/b.ts、/Users/ada/app/c.ts 三个文件',
+      '改了 ~/app/a.ts、~/app/b.ts、~/app/c.ts 三个文件'
+    ],
+    ['代码在 /Users/ada/app，登录/注册没过', '代码在 ~/app，登录/注册没过'],
+    [
+      '代码在 /Users/ada/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html',
+      '代码在 ~/app，测试没有通过，不要部署；登录/注册页面还在用旧的index.html'
+    ],
+    [
+      '/Users/ada/app：修改了src/a.ts、src/b.ts和src/c.ts',
+      '~/app：修改了src/a.ts、src/b.ts和src/c.ts'
+    ],
+    [
+      '脚本在 /Users/ada/app，先执行../setup.sh，再执行./run.sh',
+      '脚本在 ~/app，先执行../setup.sh，再执行./run.sh'
+    ],
+    [
+      '项目在 /Users/ada/app，打开127.0.0.1:3000/index.html',
+      '项目在 ~/app，打开127.0.0.1:3000/index.html'
+    ],
+    ['レポートは（/tmp/run/report.md）承認/却下', 'レポートは（report.md）承認/却下'],
+    ['请看/Users/ada/out/a.ts:12里的登录/注册', '请看~/out/a.ts:12里的登录/注册'],
+    [
+      String.raw`C:\Users\ada\a.md、\\wsl$\Ubuntu\home\ada\b.md，登录/注册`,
+      String.raw`~\a.md、~\b.md，登录/注册`
+    ]
+  ])('keeps the words after a path %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+
+  it.each([
+    ['/Users/李四，ada/x.md', '~/x.md'],
+    ['/Volumes/Mac/Users/李四，ada/x.md', 'x.md'],
+    ['/tmp/a.b，c/Users/ada/x.md', 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada Lovelace/x.md`, 'x.md'],
+    [String.raw`\\wsl$\Ubuntu\tmp\a.md，/home/Ada (Lovelace)/x.md`, 'x.md'],
+    ['/Users/ada/报告（终稿）/x.md', '~/报告（终稿）/x.md'],
+    [
+      '见 /Users/ada/客户，机密/计划。旧/x.md，登录/注册没过',
+      '见 ~/客户，机密/计划。旧/x.md，登录/注册没过'
+    ],
+    [String.raw`D:\客户、机密\x.md、/tmp/报告：终稿/y.md`, 'x.md、y.md'],
+    ['`/Users/ada/v1.0，终稿/x.md`', '`~/v1.0，终稿/x.md`'],
+    ['`cat /Users/ada/客户，机密/计划/x.md`', '`cat ~/客户，机密/计划/x.md`'],
+    ['"/Users/ada/a.md、/Users/ada/客户，机密/x.md"', '"~/a.md、~/客户，机密/x.md"'],
+    [
+      String.raw`"C:\Users\ada\notes.md中文\private\x.txt"`,
+      String.raw`"~\notes.md中文\private\x.txt"`
+    ]
+  ])(
+    'still hides account names and non-home folders that hold such punctuation %#',
+    (input, expected) => {
+      expect(redactLocalPaths(input)).toBe(expected)
     }
   )
 })

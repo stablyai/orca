@@ -1,9 +1,9 @@
 import React from 'react'
 import { Pin } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatus, Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -13,6 +13,7 @@ type WorkspaceKanbanCardProps = {
   // Virtualization breaks DOM-index ordering; drop math needs the full lane position.
   laneIndex: number
   repo: Repo | undefined
+  showProjectNameBadge?: boolean
   isActive: boolean
   isSelected: boolean
   selectedWorktrees?: readonly Worktree[]
@@ -23,13 +24,14 @@ type WorkspaceKanbanCardProps = {
     event: React.MouseEvent<HTMLElement>,
     worktree: Worktree
   ) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onAssignWorkspaceStatus?: (worktreeKeys: readonly string[], status: WorkspaceStatus) => void
 }
 
 function WorkspaceKanbanCard({
   worktree,
   laneIndex,
   repo,
+  showProjectNameBadge,
   isActive,
   isSelected,
   selectedWorktrees,
@@ -67,6 +69,7 @@ function WorkspaceKanbanCard({
       <WorktreeCard
         worktree={worktree}
         repo={repo}
+        showProjectNameBadge={showProjectNameBadge}
         isActive={isActive}
         isMultiSelected={isSelected}
         selectedWorktrees={contextWorktrees}

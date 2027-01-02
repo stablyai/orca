@@ -1,12 +1,12 @@
-import { BrowserGuestPriorityIndex } from '../../../shared/browser/guest-lifecycle/browser-guest-priority-index'
+import { BrowserGuestPriorityIndex } from '#shared/browser/guest-lifecycle/browser-guest-priority-index'
 import type {
   BrowserGuestIdleDiscardToken,
   BrowserGuestVisibilityReport
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   readBrowserMemorySaverPolicy,
   type BrowserMemorySaverPolicy
-} from '../../../shared/browser/guest-lifecycle/browser-memory-saver'
+} from '#shared/browser/guest-lifecycle/browser-memory-saver'
 import { getSystemAwakeClock } from '../../power/awake-clock'
 import { onHostMemorySample } from '../../memory/host-memory-sample-tick'
 import { readSystemMemoryLevel, type SystemMemoryLevel } from '../../memory/system-memory-pressure'
@@ -22,7 +22,7 @@ import {
 } from '../../power/system-power-lifecycle'
 
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
-export function createBrowserPageIdleDiscard(sources: {
+function createBrowserPageIdleDiscard(sources: {
   now: () => number
   awake: () => boolean
   subscribe: (changed: () => void) => () => void
@@ -36,6 +36,7 @@ export function createBrowserPageIdleDiscard(sources: {
   const pending = new Map<number, { episode: IdleDiscardEpisode | undefined; retired: boolean }>()
   let policy = readBrowserMemorySaverPolicy(null)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let scheduledDeadline: number | undefined
   const unindex = (pageId: string): void => {
     deadlines.delete(pageId)
     urgent.delete(pageId)
@@ -53,13 +54,20 @@ export function createBrowserPageIdleDiscard(sources: {
     }
   }
   const schedule = (): void => {
-    clearTimeout(timer)
-    timer = undefined
     const next = deadlines.peek()
     if (!next || !policy.enabled || !sources.awake() || pending.size >= 4) {
+      clearTimeout(timer)
+      timer = undefined
       return
     }
-    timer = setTimeout(pump, Math.max(0, next.key + policy.idleMs - sources.now()))
+    const deadline = next.key + policy.idleMs
+    const now = sources.now()
+    if (timer !== undefined && scheduledDeadline === deadline) {
+      return
+    }
+    clearTimeout(timer)
+    scheduledDeadline = deadline
+    timer = setTimeout(pump, Math.max(0, deadline - now))
     timer.unref?.()
   }
   const dispatch = (pageId: string, episode: IdleDiscardEpisode, urgent: boolean): void => {

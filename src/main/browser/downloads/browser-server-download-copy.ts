@@ -1,35 +1,28 @@
+import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { open, type FileHandle } from 'node:fs/promises'
 import type {
   BrowserServerDownloadCopyArgs,
   BrowserServerDownloadCopyResult
-} from '../../../shared/browser/downloads/browser-server-download-copy'
-import {
-  BROWSER_DOWNLOAD_COPY_FRAME_BYTES,
-  BROWSER_DOWNLOAD_COPY_FRAME_KIND,
-  BROWSER_DOWNLOAD_COPY_WINDOW_BYTES,
-  encodeBrowserDownloadCopyAck,
-  readBrowserDownloadCopyStreamEvent
-} from '../../../shared/browser/downloads/browser-download-copy-stream'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
+} from '#shared/browser/downloads/browser-server-download-copy'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
-} from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
-import { runtimeEnvironmentRevisionFailure } from '../../ipc/runtime-environments/requests/runtime-environment-revision-guard'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../../ipc/runtime-environments/connections/runtime-environment-transport-generation'
+} from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { runtimeEnvironmentRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
 import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
   promoteDownloadedFileWithoutOverwrite
-} from '../../ipc/filesystem/downloads/filesystem-download-promotion'
-import { BROWSER_DOWNLOAD_COPY_MAX_BYTES } from '../guest-lifecycle/manager/downloads/browser-download-copy-offers'
+} from '../../filesystem/downloads/filesystem-download-promotion'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
-import { withBrowserPaneUiRuntimeRpcSource } from '../../../shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
+import { BrowserServerDownloadReceiver, failureOf } from './browser-server-download-receiver'
+import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
 
 const COPY_START_TIMEOUT_MS = 60_000
-const COPY_PROGRESS_TIMEOUT_MS = 60_000
 const COPY_RELEASE_TIMEOUT_MS = 10_000
 
 // Running copies by copy id, for Cancel; `finishing` once the file is being moved into Downloads.
@@ -56,6 +49,11 @@ export async function copyBrowserServerDownloadHere(
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
   const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
+  const pairing = { revision: expectedEnvironmentPairingRevision }
+  // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
+  // offer; the host itself has none, so the copy and its release never go to the host.
+  const machineId =
+    parseRelayedWslHostEnvironmentId(environmentId)?.pairedEnvironmentId ?? environmentId
   if (runningCopies.has(copyId)) {
     throw new Error('This download is already being copied.')
   }
@@ -73,7 +71,7 @@ export async function copyBrowserServerDownloadHere(
     running.cancelReason !== null && error === running.cancelReason
   // Removing or re-pairing the server retires its transport; this copy's socket goes with it.
   const stopRetirement = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === environmentId) {
+    if (retired === machineId) {
       controller.abort(new Error('The connection to the server changed. Download it again.'))
     }
   })
@@ -82,165 +80,50 @@ export async function copyBrowserServerDownloadHere(
   const retryReservationKeys: string[] = []
   let tempPath: string | null = null
   let handle: FileHandle | null = null
-  // Set once the stream opens; acks and close go through it.
-  const stream: { subscription: RemoteRuntimeTransportSubscription | null } = { subscription: null }
+  let receiver: BrowserServerDownloadReceiver | null = null
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), environmentId)
-    const changed = runtimeEnvironmentRevisionFailure(
-      environment,
-      expectedEnvironmentPairingRevision,
-      'browser.downloadCopyStream'
-    )
-    if (changed && !changed.ok) {
-      throw new Error(changed.error.message)
+    let subscribe = subscribeRuntimeEnvironment
+    if (desktopServerCalls) {
+      subscribe = desktopServerCalls.subscribe.bind(null, pairing)
+    } else {
+      const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
+      const changed = runtimeEnvironmentRevisionFailure(
+        environment,
+        expectedEnvironmentPairingRevision,
+        'browser.downloadCopyStream'
+      )
+      if (changed && !changed.ok) {
+        throw new Error(changed.error.message)
+      }
     }
     const reserved = await browserDownloadDestinationReservations.reserveIncoming(args.filename)
     reservationKey = reserved.reservationKey
     tempPath = createSiblingTransferPath(reserved.savePath, 'download')
     const file = await open(tempPath, 'wx')
     handle = file
-    // Frames are written one after another. Once the stream stops none starts, but one already
-    // being written is waited for before the outcome is decided (below).
-    let writes: Promise<void> = Promise.resolve()
-    const streamFailure = await new Promise<void>((resolve, reject) => {
-      let size: number | null = null
-      let received = 0
-      let written = 0
-      let ended = false
-      let settled = false
-      // A server whose socket stays up but whose file stops arriving frees everything here.
-      const stall = setTimeout(
-        () => fail(new Error('The server stopped sending the file.')),
-        COPY_PROGRESS_TIMEOUT_MS
-      )
-      const fail = (error: Error): void => {
-        if (!settled) {
-          settled = true
-          running.failed = true
-          clearTimeout(stall)
-          reject(error)
-        }
-      }
-      const finishIfDone = (): void => {
-        if (!settled && ended && size !== null && written === size) {
-          settled = true
-          clearTimeout(stall)
-          resolve()
-        }
-      }
-      const abortReason = (): Error =>
-        signal.reason instanceof Error ? signal.reason : new Error('Canceled.')
-      if (signal.aborted) {
-        fail(abortReason())
-        return
-      }
-      signal.addEventListener('abort', () => fail(abortReason()), { once: true })
-      const onBinary = (frame: Uint8Array): void => {
-        // Every frame but the last is full, so at most a window of writes ever waits here.
-        const bytes = frame.subarray(1)
-        const expected =
-          size === null ? 0 : Math.min(BROWSER_DOWNLOAD_COPY_FRAME_BYTES, size - received)
-        received += bytes.byteLength
-        if (
-          frame[0] !== BROWSER_DOWNLOAD_COPY_FRAME_KIND ||
-          expected === 0 ||
-          bytes.byteLength !== expected ||
-          received - written > BROWSER_DOWNLOAD_COPY_WINDOW_BYTES
-        ) {
-          fail(new Error('The server sent an unexpected part of the file.'))
-          return
-        }
-        writes = writes.then(async () => {
-          for (let offset = 0; offset < bytes.byteLength;) {
-            if (settled) {
-              return
-            }
-            offset += (await file.write(bytes, offset, bytes.byteLength - offset)).bytesWritten
-          }
-          written += bytes.byteLength
-          stall.refresh()
-          stream.subscription?.sendBinary(encodeBrowserDownloadCopyAck(written))
-          finishIfDone()
-        })
-        writes.catch((error: unknown) =>
-          fail(error instanceof Error ? error : new Error(String(error)))
-        )
-      }
-      void subscribeRuntimeEnvironment(
+    receiver = new BrowserServerDownloadReceiver(file, signal, () => {
+      running.failed = true
+    })
+    const streamFailure = await receiver.receive((callbacks, isWanted) =>
+      subscribe(
         getRuntimeEnvironmentRegistryRoot(),
-        environmentId,
+        machineId,
         'browser.downloadCopyStream',
         // Orca's own window asked, not an agent: no browser-use interaction to record.
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
         COPY_START_TIMEOUT_MS,
-        {
-          onEvent: (payload) => {
-            stall.refresh()
-            if (payload.type === 'binary') {
-              onBinary(payload.bytes)
-              return
-            }
-            if (payload.type === 'error') {
-              fail(new Error(payload.message))
-              return
-            }
-            if (payload.type === 'close') {
-              fail(new Error('The server stopped sending the file.'))
-              return
-            }
-            if (!payload.response.ok) {
-              fail(new Error(payload.response.error.message))
-              return
-            }
-            const event = readBrowserDownloadCopyStreamEvent(payload.response.result)
-            if (event?.type === 'start' && size === null) {
-              // A server can't fill this disk past the cap it promised.
-              if (event.size > BROWSER_DOWNLOAD_COPY_MAX_BYTES) {
-                fail(new Error('The file is too large to copy.'))
-                return
-              }
-              size = event.size
-            } else if (event?.type === 'end' && size !== null) {
-              ended = true
-              finishIfDone()
-            } else {
-              fail(new Error('The server sent an unreadable reply.'))
-            }
-          },
-          onClose: () => fail(new Error('The server stopped sending the file.'))
-        },
-        () => !settled,
+        callbacks,
+        isWanted,
         signal
-      ).then(
-        (opened) => {
-          stream.subscription = opened
-          if (settled) {
-            opened.close()
-          } else if (written > 0) {
-            // Frames written before the subscription handle arrived.
-            opened.sendBinary(encodeBrowserDownloadCopyAck(written))
-          }
-        },
-        (error: unknown) => fail(error instanceof Error ? error : new Error(String(error)))
       )
-    }).then(
-      () => null,
-      (error: unknown) => error
     )
-    stream.subscription?.close()
-    stream.subscription = null
-    const writeFailure = await writes.then(
-      () => null,
-      (error: unknown) => error
-    )
+    receiver.close()
+    const writeFailure = await receiver.writeFailure()
     handle = null
     // Network shares and full disks can report a lost write only when the file closes.
-    const closeFailure = await file.close().then(
-      () => null,
-      (error: unknown) => error
-    )
+    const closeFailure = await failureOf(file.close())
     // What stopped the stream is reported, unless it was Cancel: a write already under way or the
     // close failing is the disk's own failure, which Cancel didn't cause and mustn't hide.
     const failure =
@@ -275,21 +158,23 @@ export async function copyBrowserServerDownloadHere(
   } finally {
     stopRetirement()
     runningCopies.delete(copyId)
-    stream.subscription?.close()
+    receiver?.close()
     for (const key of [reservationKey, ...retryReservationKeys]) {
       browserDownloadDestinationReservations.release(key)
     }
     await handle?.close().catch(() => {})
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
+    }
+    if (!saved && (!desktopServerCalls || pairing.revision !== undefined)) {
       // The server need not hold a copy nobody will finish.
-      void callRuntimeEnvironment(
+      void (desktopServerCalls?.call ?? callRuntimeEnvironment)(
         getRuntimeEnvironmentRegistryRoot(),
-        environmentId,
+        machineId,
         'browser.releaseDownloadCopy',
         withBrowserPaneUiRuntimeRpcSource({ copyId }),
         COPY_RELEASE_TIMEOUT_MS,
-        expectedEnvironmentPairingRevision,
+        pairing.revision,
         undefined,
         { background: true }
       ).catch(() => {})

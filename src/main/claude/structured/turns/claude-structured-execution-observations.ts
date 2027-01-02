@@ -13,10 +13,9 @@ export function claudeExecutionObservations(session: ClaudeSession): Record<stri
     session.reportedModelMutation === session.optionMutationSequence
       ? (session.reportedOptions.model ?? session.appliedOptions?.model)
       : session.appliedOptions?.model
-  const effort = claudeObservedEffort(
-    session.appliedOptions?.effort,
-    session.appliedOptions?.ultracode
-  )
+  const effort = session.options.has('ultracode')
+    ? session.appliedOptions?.effort
+    : claudeObservedEffort(session.appliedOptions?.effort, session.appliedOptions?.ultracode)
   return {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {})
@@ -35,6 +34,9 @@ export function beginClaudeOptionMutation(session: ClaudeSession, key: string): 
     }
     if (key === 'effort' && session.appliedOptions) {
       const { effort: _old, ...applied } = session.appliedOptions
+      session.appliedOptions = applied
+    } else if (key === 'ultracode' && session.appliedOptions) {
+      const { ultracode: _old, ...applied } = session.appliedOptions
       session.appliedOptions = applied
     }
   }
@@ -55,7 +57,9 @@ function observeClaudeExecutionModel(
   }
   session.reportedOptions.model = model
   session.reportedModelMutation = session.optionMutationSequence
-  return previous !== model ? { model } : null
+  const owed = session.turnModelOwed
+  delete session.turnModelOwed
+  return owed || previous !== model ? { model } : null
 }
 
 /** A session-scope refusal fallback swaps Claude's session model; a local one (subagent, /btw) does not. */

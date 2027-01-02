@@ -1,22 +1,28 @@
 import React, { useCallback, useMemo } from 'react'
 import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  isCustomCliAgentCandidate,
+  useHostAgentCatalogRevision
+} from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
+import { AgentMarkIcon } from './AgentMarkIcon'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
-import { SUMMARY_STATE_ORDER, summarizeAgentStates } from './worktree-card-agent-summary'
+import { summarizeAgentStates } from './worktree-card-agent-summary'
+import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
 
 type MarkBadgeKind = 'needs' | 'failed' | 'working' | 'monitoring' | null
 
@@ -235,14 +241,22 @@ function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
   return false
 }
 
-function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
+// Cut a 5px circle from the 12px agent logo at the monitoring pulse's centre (12px,12px in the 14px mark) so row backgrounds show through.
+const MONITORING_LOGO_CUTOUT_CLASS =
+  'mask-[radial-gradient(circle_at_11px_11px,transparent_5px,#000_5.5px)]'
+
+export function MarkBadgeGlyph({
+  badge
+}: {
+  badge: Exclude<MarkBadgeKind, null>
+}): React.JSX.Element {
   if (badge === 'monitoring') {
     return (
       <Activity
         aria-hidden="true"
         data-agent-mark-badge="monitoring"
-        strokeWidth={2.4}
-        className="size-3 shrink-0 text-agent-working-text"
+        strokeWidth={3}
+        className="pointer-events-none absolute top-[7.5px] left-[7.5px] size-[9px] text-agent-working-text"
       />
     )
   }
@@ -274,6 +288,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   hasHoverDetails?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  let customAgentCandidates: string[] | null = null
+  for (const row of agents) {
+    if (row.rowSource !== 'subagent' && isCustomCliAgentCandidate(row.agentType)) {
+      if (customAgentCandidates === null) {
+        customAgentCandidates = []
+      }
+      customAgentCandidates.push(row.agentType)
+    }
+  }
+  const { revision, statuses } = useHostAgentCatalogRevision(executionHostId, customAgentCandidates)
   const { compactRootListExpanded, toggleCompactRootList } = useWorktreeAgentExpansionState(
     worktreeId,
     executionHostId
@@ -291,21 +315,25 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     () => buildAgentMarkStackSummary(rootRows, sharedSignals?.lines, childrenByParentPaneKey),
     [rootRows, sharedSignals, childrenByParentPaneKey]
   )
-  const accessibleSummary = useMemo(() => {
-    if (rootRows.length === 0) {
-      return ''
-    }
-    const agentTypes = [
-      ...new Set(rootRows.map((row) => formatAgentTypeLabel(row.agentType)))
-    ].join(', ')
-    const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
-    return hasMultipleDotStates(rootDotStates)
-      ? statusSummary
-      : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
-          agents: agentTypes,
-          status: statusSummary
-        })
-  }, [rootDotStates, rootRows, t])
+  const accessibleSummary = useMemo(
+    () =>
+      recomputeOn([revision, statuses], () => {
+        if (rootRows.length === 0) {
+          return ''
+        }
+        const agentTypes = [
+          ...new Set(rootRows.map((row) => getAgentLabel(row.agentType, executionHostId, statuses)))
+        ].join(', ')
+        const statusSummary = summarizeAgentStates(rootDotStates, agentTypes, t)
+        return hasMultipleDotStates(rootDotStates)
+          ? statusSummary
+          : t('sidebar.agentMarkStack.summary', '{{agents}} · {{status}}', {
+              agents: agentTypes,
+              status: statusSummary
+            })
+      }),
+    [executionHostId, revision, rootDotStates, rootRows, statuses, t]
+  )
 
   const hover = useMemo(
     () =>
@@ -365,18 +393,16 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         {marks.map(({ paneKey, kind, badge }) => (
           <span
             key={paneKey}
-            className={cn(
-              'relative inline-flex shrink-0 items-center justify-center',
-              badge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
-            )}
+            className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
           >
-            <AgentTypeIcon
+            <AgentMarkIcon
               agentType={kind}
-              size={12}
+              executionHostId={executionHostId}
+              active={badge !== null}
               className={cn(
-                'size-3 shrink-0 grayscale contrast-125 transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
-                badge === null ? 'opacity-75' : 'opacity-90',
-                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115'
+                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
+                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115',
+                badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
               )}
             />
             {badge ? <MarkBadgeGlyph badge={badge} /> : null}
@@ -384,12 +410,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
         ))}
       </span>
       {totalCount > marks.length ? (
-        <span
-          className={cn(
-            'relative inline-flex shrink-0 items-center justify-center',
-            overflowBadge === 'monitoring' ? 'gap-0.5' : 'size-3.5'
-          )}
-        >
+        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
           <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
           {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
         </span>
@@ -400,7 +421,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
           'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
           compactRootListExpanded
             ? 'opacity-100'
-            : 'opacity-0 -rotate-90 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
+            : '-rotate-90 opacity-0 group-hover/agent-stack:opacity-100 group-focus-visible/agent-stack:opacity-100'
         )}
       />
     </Button>

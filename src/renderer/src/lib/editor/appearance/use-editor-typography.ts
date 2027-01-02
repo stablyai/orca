@@ -1,11 +1,11 @@
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import {
   resolveEditorTypography,
   type EditorTypography,
   type EditorTypographySurface
-} from '../../../../../shared/editor/editor-typography'
+} from '#shared/editor/editor-typography'
 
 type ResolvedEditorTypography = {
   settings: AppState['settings']

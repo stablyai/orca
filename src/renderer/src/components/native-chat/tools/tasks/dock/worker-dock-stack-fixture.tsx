@@ -3,6 +3,7 @@ import { NativeChatThreadGoalBanner } from '../../../session/goals/NativeChatThr
 import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import type { NativeChatComposerNotice } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
 import { NativeChatComposerField } from '../../../composer/editor/NativeChatComposerField'
 
 // Dev-only: the worker tray, goal banner and find bar the dock stack fixtures share.
@@ -134,48 +135,58 @@ export function FindBar({
 }
 
 const noop = () => {}
+const noNotices: NativeChatComposerNotice[] = []
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({
+  escapeStopArmed = false,
+  notices = noNotices
+}: {
+  escapeStopArmed?: boolean
+  notices?: NativeChatComposerNotice[]
+}) {
   return (
-    <NativeChatComposerField
-      draftScopeKey="fixture:dock-alignment"
-      textareaRef={{ current: null }}
-      draft=""
-      disabled={false}
-      hasPty
-      canSend
-      autocomplete={{ mode: 'none' }}
-      mentionFiles={{ files: [], loading: false, failed: false }}
-      activeSuggestion={0}
-      notices={[]}
-      imageAttachments={[]}
-      sendButtonDisabled={false}
-      isWorking={false}
-      hasDraft={false}
-      attachDisabled={false}
-      dictationDisabled={false}
-      isDictating={false}
-      isDictationHoldMode={false}
-      imeEnterGesture={ime}
-      onDraftChange={noop}
-      onTextareaSelect={noop}
-      onKeyDown={noop}
-      onImeSettled={noop}
-      onPaste={noop}
-      pickerListboxId="fixture-dock-alignment-picker"
-      onChoosePickerItem={noop}
-      onRetrySkills={noop}
-      onChooseMentionFile={noop}
-      onRemoveImageAttachment={noop}
-      onAttach={noop}
-      onDictationToggle={noop}
-      onDictationHoldStart={noop}
-      onDictationHoldEnd={noop}
-      onSend={noop}
-      sessionOptionsSurface={null}
-      sessionOptionsSnapshot={[]}
-    />
+    <div data-native-chat-composer-scope="fixture:dock-alignment">
+      <NativeChatComposerField
+        draftScopeKey="fixture:dock-alignment"
+        textareaRef={{ current: null }}
+        draft=""
+        disabled={false}
+        hasPty
+        canSend
+        autocomplete={{ mode: 'none' }}
+        mentionFiles={{ files: [], loading: false, failed: false }}
+        activeSuggestion={0}
+        notices={notices}
+        imageAttachments={[]}
+        sendButtonDisabled={false}
+        isWorking={escapeStopArmed}
+        escapeStopArmed={escapeStopArmed}
+        hasDraft={false}
+        attachDisabled={false}
+        dictationDisabled={false}
+        isDictating={false}
+        isDictationHoldMode={false}
+        imeEnterGesture={ime}
+        onDraftChange={noop}
+        onTextareaSelect={noop}
+        onKeyDown={noop}
+        onImeSettled={noop}
+        onPaste={noop}
+        pickerListboxId="fixture-dock-alignment-picker"
+        onChoosePickerItem={noop}
+        onRetrySkills={noop}
+        onChooseMentionFile={noop}
+        onRemoveImageAttachment={noop}
+        onAttach={noop}
+        onDictationToggle={noop}
+        onDictationHoldStart={noop}
+        onDictationHoldEnd={noop}
+        onSend={noop}
+        sessionOptionsSurface={null}
+        sessionOptionsSnapshot={[]}
+      />
+    </div>
   )
 }

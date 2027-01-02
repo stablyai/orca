@@ -1,4 +1,5 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+// @protected-copy: plugin health and review status.
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -32,7 +33,7 @@ export function isPluginEnabled(plugin: Pick<PluginHostListEntry, 'status'>): bo
   )
 }
 
-export function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
+function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
   if (plugin.blockedByKillList) {
     return 'blocked'
   }

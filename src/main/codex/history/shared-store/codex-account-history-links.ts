@@ -4,6 +4,7 @@ import {
   DirectoryLinkError,
   MERGE_PENDING_SUFFIX,
   isLinkedDirectory,
+  junctionRefusal,
   lstatIfPresent,
   mergeDirectoryIntoLink,
   removeDirectoryLink
@@ -35,6 +36,8 @@ import {
   sharedDirectoryNames
 } from './codex-account-history-fastpath'
 import { setAsideCodexDatabases } from './codex-account-databases-set-aside'
+import { migrateStaleMemoriesLinks } from './codex-account-memories-migration'
+import { replaceUnreadableLinks, storeLinkState } from './codex-account-unreadable-links'
 import {
   forgetSettledConflicts,
   recordSettledConflicts
@@ -44,6 +47,7 @@ import {
   holdsRolloutTwins,
   isRolloutTwinKeptFromStore
 } from '../rollouts/codex-rollout-compressed-twin'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 function recordSharedPass(
   args: CodexAccountHistoryShareArgs,
@@ -87,6 +91,97 @@ export async function isCodexAccountHistoryLinked(
   return linked.every(Boolean)
 }
 
+/** Answers a home whose links Codex can't follow on this machine; null when it can. */
+async function refuseUnreadableJunctions(
+  args: CodexAccountHistoryShareArgs,
+  storeLocks: string
+): Promise<CodexAccountHistoryShareResult | null> {
+  const refusal = await junctionRefusal(args.accountHome, storeLocks)
+  if (!refusal) {
+    return null
+  }
+  for (const name of HISTORY_DIRECTORIES) {
+    if (await storeLinkState(args.accountHome, args.storeHome, name)) {
+      // Another session that can follow the links set this home up and may be using it.
+      throw refusal
+    }
+  }
+  // Codex can't go through the links either and fails to start on them.
+  args.onWarning(refusal)
+  return (await replaceUnreadableLinks(args.accountHome, args.storeHome)) ? 'private' : 'busy'
+}
+
+/** Moves one of the home's folders into the store and leaves a link in its place. */
+function linkFolderIntoStore(
+  args: CodexAccountHistoryShareArgs,
+  name: string,
+  onWarning: (error: unknown) => void
+): ReturnType<typeof mergeDirectoryIntoLink> {
+  return mergeDirectoryIntoLink({
+    source: join(args.accountHome, name),
+    destination: join(args.storeHome, name),
+    platform: args.platform,
+    onWarning,
+    beforeShare: HISTORY_DIRECTORIES.has(name)
+      ? (path) => recordIndexPending(args.indexPendingDir, path)
+      : undefined,
+    ...(HISTORY_DIRECTORIES.has(name) && {
+      setAsidePath: async (from: string, to: string) =>
+        (await isRolloutTwinKeptFromStore(from, to))
+          ? join(
+              args.accountHome,
+              SET_ASIDE_ROLLOUTS_DIR,
+              name,
+              relative(join(args.storeHome, name), to)
+            )
+          : null,
+      movesWhole: async (folder: string) => !(await holdsRolloutTwins(folder)),
+      // The `.zst` reaches the store first, so its `.jsonl` is set aside only beside it.
+      entryOrder: compressedRolloutsFirst
+    }),
+    // A thread lock is never dropped unproven; only an empty coordination file is.
+    dropEmptyConflicts: name.endsWith('-locks')
+      ? (path) => name !== WRITER_LOCKS || basename(path) === COORDINATION_LOCK
+      : undefined
+  })
+}
+
+/** Links the thread locks before any history; null once both homes use the store's lock folder. */
+async function shareThreadLocks(
+  args: CodexAccountHistoryShareArgs,
+  storeLocks: string,
+  keptLocks: string,
+  onWarning: (error: unknown) => void
+): Promise<CodexAccountHistoryShareResult | null> {
+  const accountLocks = join(args.accountHome, WRITER_LOCKS)
+  // Once linked, both names are one folder: no twin can exist, so there is nothing to hold.
+  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
+    try {
+      // A held lock file moves by hard link, so its inode keeps guarding the thread.
+      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, () =>
+        linkFolderIntoStore(args, WRITER_LOCKS, onWarning)
+      )
+      if (moved !== 'moved') {
+        const shared =
+          moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
+        return shared ? 'shared' : moved === 'held' ? 'busy' : moved
+      }
+    } catch (error) {
+      onWarning(error)
+      return 'private'
+    }
+  }
+  // A user's own link elsewhere would split the lock namespace from the history's.
+  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
+    return 'private'
+  }
+  // A thread locked in both homes since the check: history stays apart until that lock is free.
+  if (await keepsThreadLock(keptLocks)) {
+    return 'busy'
+  }
+  return null
+}
+
 /**
  * Replaces the account home's folders with links into the store (the user's ~/.codex), moving
  * the home's own entries there first; the store's copy wins a name conflict and the home's copy
@@ -99,6 +194,10 @@ export async function shareCodexAccountHistory(
 ): Promise<CodexAccountHistoryShareResult> {
   if (await isSameDirectory(args.accountHome, args.storeHome)) {
     // Linking the store into itself would park its history in a pending folder.
+    return 'private'
+  }
+  if (!(await lstatIfPresent(args.accountHome))) {
+    // The account was removed while this pass was queued: linking would create its home again.
     return 'private'
   }
   if (
@@ -123,75 +222,39 @@ export async function shareCodexAccountHistory(
   if ((await keepsThreadLock(keptLocks)) && (await holdsThreadLock(keptLocks))) {
     return 'busy'
   }
-  const accountLocks = join(args.accountHome, WRITER_LOCKS)
   const storeLocks = join(args.storeHome, WRITER_LOCKS)
   await Promise.all(
-    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) =>
-      mkdir(join(args.storeHome, name), { recursive: true })
-    )
+    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) => ensureDirectory(join(args.storeHome, name)))
   )
+  if (args.platform === 'win32') {
+    const refused = await refuseUnreadableJunctions(args, storeLocks)
+    if (refused) {
+      return refused
+    }
+  }
   let failed = false
   const onWarning = (error: unknown): void => {
     // A kept conflict is final; anything else left an entry behind for a later pass.
     failed ||= !(error instanceof DirectoryLinkError && error.code === 'retained-conflict')
     args.onWarning(error)
   }
-  const link = (name: string) =>
-    mergeDirectoryIntoLink({
-      source: join(args.accountHome, name),
-      destination: join(args.storeHome, name),
+  const lockOutcome = await shareThreadLocks(args, storeLocks, keptLocks, onWarning)
+  if (lockOutcome) {
+    return lockOutcome
+  }
+  if (
+    !(await migrateStaleMemoriesLinks({
+      accountHome: args.accountHome,
+      storeHome: args.storeHome,
       platform: args.platform,
-      onWarning,
-      beforeShare: HISTORY_DIRECTORIES.has(name)
-        ? (path) => recordIndexPending(args.indexPendingDir, path)
-        : undefined,
-      ...(HISTORY_DIRECTORIES.has(name) && {
-        setAsidePath: async (from: string, to: string) =>
-          (await isRolloutTwinKeptFromStore(from, to))
-            ? join(
-                args.accountHome,
-                SET_ASIDE_ROLLOUTS_DIR,
-                name,
-                relative(join(args.storeHome, name), to)
-              )
-            : null,
-        movesWhole: async (folder: string) => !(await holdsRolloutTwins(folder)),
-        // The `.zst` reaches the store first, so its `.jsonl` is set aside only beside it.
-        entryOrder: compressedRolloutsFirst
-      }),
-      // A thread lock is never dropped unproven; only an empty coordination file is.
-      dropEmptyConflicts: name.endsWith('-locks')
-        ? (path) => name !== WRITER_LOCKS || basename(path) === COORDINATION_LOCK
-        : undefined
-    })
-  // Once linked, both names are one folder: no twin can exist, so there is nothing to hold.
-  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
-    try {
-      // A held lock file moves by hard link, so its inode keeps guarding the thread.
-      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, () =>
-        link(WRITER_LOCKS)
-      )
-      if (moved !== 'moved') {
-        const shared =
-          moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
-        return shared ? 'shared' : moved === 'held' ? 'busy' : moved
-      }
-    } catch (error) {
-      onWarning(error)
-      return 'private'
-    }
-  }
-  // A user's own link elsewhere would split the lock namespace from the history's.
-  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
-    return 'private'
-  }
-  // A thread locked in both homes since the check: history stays apart until that lock is free.
-  if (await keepsThreadLock(keptLocks)) {
-    return 'busy'
+      onWarning
+    }))
+  ) {
+    failed = true
   }
   for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
     try {
-      await link(name)
+      await linkFolderIntoStore(args, name, onWarning)
     } catch (error) {
       onWarning(error)
     }
@@ -209,27 +272,39 @@ export async function shareCodexAccountHistory(
 }
 
 /**
- * Sharing turned off: later conversations stay private. Links become fresh empty folders, and the
- * home's pre-share databases (they list files that now live in the store) move aside so Codex
- * starts a private index. History already shared stays in the store. False when a link stayed.
+ * Sharing turned off: later conversations stay private. History links become fresh empty folders,
+ * stale memories links from older builds copy back into real folders, and the home's pre-share
+ * databases (they list files that now live in the store) move aside so Codex starts a private
+ * index. History already shared stays in the store. False when a link or migration stayed.
  */
 export async function unshareCodexAccountHistory(args: {
   accountHome: string
   storeHome: string
+  platform?: NodeJS.Platform
   onWarning: (error: unknown) => void
 }): Promise<boolean> {
+  const platform = args.platform ?? process.platform
+  let memoriesMigrated = true
+  if (!(await isSameDirectory(args.accountHome, args.storeHome))) {
+    memoriesMigrated = await migrateStaleMemoriesLinks({
+      accountHome: args.accountHome,
+      storeHome: args.storeHome,
+      platform,
+      onWarning: args.onWarning
+    })
+  }
   let unlinked = false
-  let complete = true
-  for (const entry of await readEntries(args.accountHome)) {
-    const link = join(args.accountHome, entry.name)
+  let unshareComplete = true
+  for (const { name } of await readEntries(args.accountHome)) {
     if (
-      !isSharedDirectoryName(entry.name) ||
+      !isSharedDirectoryName(name) ||
       // Lock folders stay shared: swapping them could split a live writer's namespace.
-      entry.name.endsWith('-locks') ||
-      !(await isLinkedDirectory(link, join(args.storeHome, entry.name)))
+      name.endsWith('-locks') ||
+      !(await storeLinkState(args.accountHome, args.storeHome, name))
     ) {
       continue
     }
+    const link = join(args.accountHome, name)
     try {
       if (!unlinked) {
         await writeFile(join(args.accountHome, UNSHARE_PENDING), '')
@@ -238,20 +313,29 @@ export async function unshareCodexAccountHistory(args: {
       await mkdir(link)
       unlinked = true
     } catch (error) {
-      complete = false
+      unshareComplete = false
       args.onWarning(error)
     }
   }
   await writeSharedSqliteHome(args.accountHome, null)
+  // Codex can't start on lock folder links it can't use. They go last, so shared history never sits
+  // under private locks.
+  const locksUsable =
+    platform !== 'win32' ||
+    (unshareComplete &&
+      (await replaceUnreadableLinks(args.accountHome, args.storeHome).catch((error: unknown) => {
+        args.onWarning(error)
+        return false
+      })))
   const pending = join(args.accountHome, UNSHARE_PENDING)
   if (!unlinked && !(await lstatIfPresent(pending))) {
-    return complete
+    return memoriesMigrated && unshareComplete && locksUsable
   }
   const holding = join(args.accountHome, PRE_SHARE_DATABASES_DIR, String(Date.now()))
   if (!(await setAsideCodexDatabases(args.accountHome, holding, args.onWarning))) {
-    complete = false
+    unshareComplete = false
   }
-  if (complete) {
+  if (unshareComplete) {
     await unlink(pending)
   }
   await recordCodexHistoryLeftBehind({
@@ -260,7 +344,7 @@ export async function unshareCodexAccountHistory(args: {
     outcome: 'unshared',
     databasesMovedToStore: false
   }).catch(args.onWarning)
-  return complete
+  return memoriesMigrated && unshareComplete && locksUsable
 }
 
 /** Rollout file names whose rows the store's index still owes. */

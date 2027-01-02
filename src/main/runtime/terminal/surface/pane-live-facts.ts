@@ -6,7 +6,7 @@ export function bindingOf(pane: { ptyId?: string; ptyGeneration?: number }): str
 }
 
 /** A bind the fact waits for: to `ptyId`, at a generation above `afterGeneration` when given. */
-export type AwaitedBind = { ptyId: string; afterGeneration?: number }
+type AwaitedBind = { ptyId: string; afterGeneration?: number }
 
 function isAwaitedBind(binding: string, { ptyId, afterGeneration }: AwaitedBind): boolean {
   const prefix = `${ptyId}#`
@@ -33,6 +33,31 @@ export class PaneLiveFacts<T> {
   clear(paneKey: string): void {
     if (this.byPaneKey.delete(paneKey)) {
       this.changed(paneKey)
+    }
+  }
+
+  /** The same terminal moved. Keep its original generation so a later rebind still expires the fact. */
+  move(from: string, to: string, ptyId: string | null): void {
+    const entry = this.byPaneKey.get(from)
+    if (!entry || from === to) {
+      return
+    }
+    const follows = ptyId && this.peekBoundTo(from, ptyId) !== null
+    this.byPaneKey.delete(from)
+    if (follows) {
+      this.byPaneKey.set(to, entry)
+      this.changed(to)
+    }
+    this.changed(from)
+  }
+
+  get size(): number {
+    return this.byPaneKey.size
+  }
+
+  *entries(): IterableIterator<[string, T]> {
+    for (const [paneKey, entry] of this.byPaneKey) {
+      yield [paneKey, entry.fact]
     }
   }
 

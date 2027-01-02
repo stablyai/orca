@@ -1,3 +1,6 @@
+import { mkdirSync } from 'node:fs'
+import { assertNamedCodexHome } from '../../trust/project-trust/codex-project-trust-home-guard'
+import type { NamedCodexHomeGuard } from '../../trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
 import { withHookPassEditGuard } from './codex-hook-pass-edit-guard'
 import {
@@ -10,7 +13,10 @@ import { getCodexSettingsBaselinePath } from '../../configuration/settings/confi
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
-import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
+import {
+  getProvenancePath,
+  promoteCodexRuntimeHookApprovalsToSystem
+} from '../../trust/hooks/hook-trust-promotion'
 import { getConfigPath } from '../definitions/codex-hook-definition'
 import {
   writeCodexHookInstallEffects,
@@ -21,19 +27,19 @@ import { writeCodexOffStripEffects } from './codex-hook-off-strip'
 
 export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
-  | { mode: 'refresh'; runtimeHomePath: string }
+  | { mode: 'refresh'; runtimeHomePath: string; launch?: boolean }
   | { mode: 'strip'; runtimeHomePath: string; codexHashes: CodexHookHashes[] }
-  /** Recovery after a worker death: only the owed config mirror; the hook pass is never replayed. */
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
-  /** The launch's owed config mirror, run first as the main thread used to. */
+  guard?: NamedCodexHomeGuard
+  /** The launch's owed config mirror, after any refresh approval promotion. */
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
   observation: CapturedFileObservation | null
 }
 
-export type TransportedError = { name: string; message: string; code?: string }
+export type TransportedError = { name: string; message: string; code?: string; path?: string }
 
 export type CodexHookPassWorkerResult = {
   config?: { value: boolean } | { error: TransportedError }
@@ -48,7 +54,8 @@ const PASS_ATTEMPTS = 3
 export function toTransportedError(error: unknown): TransportedError {
   const value = error instanceof Error ? error : new Error(String(error))
   const code = 'code' in value && typeof value.code === 'string' ? value.code : undefined
-  return { name: value.name, message: value.message, ...(code ? { code } : {}) }
+  const path = 'path' in value && typeof value.path === 'string' ? value.path : undefined
+  return { name: value.name, message: value.message, code, path }
 }
 
 function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
@@ -69,28 +76,45 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
 }
 
 function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
+  if (request.guard) {
+    assertNamedCodexHome(request.guard)
+  }
+  const refresh = request.mode === 'refresh' && (request.configMirror || request.launch)
+  // Save approvals before the launch copy replaces runtime trust.
+  const promoted = refresh
+    ? promoteCodexRuntimeHookApprovalsToSystem(request.runtimeHomePath)
+    : undefined
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {
     try {
+      if (refresh) {
+        mkdirSync(request.configMirror.runtimeHomePath, { recursive: true })
+      }
       config = { value: syncSystemConfigIntoManagedCodexHome(request.configMirror) }
     } catch (error) {
-      // Config errors fail the launch, as when main mirrored before the pass.
-      return { config: { error: toTransportedError(error) } }
+      config = { error: toTransportedError(error) }
+      // Even a failed launch must remove disabled hooks.
+      if (!refresh) {
+        return { config }
+      }
     }
   }
   try {
-    return { config, effects: writeEffects(request) }
+    return { config, effects: writeEffects(request, promoted) }
   } catch (error) {
     return { config, effectsError: toTransportedError(error) }
   }
 }
 
-function writeEffects(request: CodexHookPassWorkerRequest): CodexHookPassEffects {
+function writeEffects(
+  request: CodexHookPassWorkerRequest,
+  promoted?: boolean
+): CodexHookPassEffects {
   switch (request.mode) {
     case 'install':
       return writeCodexHookInstallEffects(request.runtimeHomePath, request.hashes)
     case 'refresh':
-      return writeCodexRuntimeUserHookRefreshEffects(request.runtimeHomePath)
+      return writeCodexRuntimeUserHookRefreshEffects(request.runtimeHomePath, promoted)
     case 'strip':
       return writeCodexOffStripEffects(request.runtimeHomePath, request.codexHashes)
     case 'mirror':

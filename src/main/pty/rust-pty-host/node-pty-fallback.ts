@@ -1,14 +1,16 @@
 import { chmod, stat } from 'node:fs/promises'
 import type * as pty from 'node-pty'
-import { usesNodePtySpawnHelper } from '../../orcad/native-runtime/node-pty-spawn-helper'
+import { usesNodePtySpawnHelper } from '../node-pty-spawn-helper'
 import { getNodePtySpawnHelperCandidates } from '../../providers/local-pty/local-pty-executable-spawn'
 import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { RustPtyHostClient, type RustPtySpawnOptions } from './rust-pty-host-client'
 import {
   ensureDetachedRustPtyHostServer,
   resolveDetachedRustPtyHostEndpoint,
-  type DetachedRustPtyHostOptions
+  type DetachedRustPtyHostOptions,
+  type RustPtyHostEndpoint
 } from './rust-pty-host-endpoint'
+import { errorMessage } from '#shared/errors/error-message'
 
 let ensureSpawnHelperPromise: Promise<void> | null = null
 
@@ -36,11 +38,16 @@ async function ensureNodePtySpawnHelperExecutableAsync(): Promise<void> {
   await ensureSpawnHelperPromise
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export async function spawnNodePtyFallback(
   file: string,
   args: string[],
   options: RustPtySpawnOptions & { name?: string }
 ): Promise<pty.IPty> {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('node-pty fallback is unavailable in Bun AOT builds')
+  }
   await ensureNodePtySpawnHelperExecutableAsync()
   const nodePty = await import('node-pty')
   return spawnWithSystemConptyFallback(
@@ -61,6 +68,7 @@ export async function connectCandidateRustPtyHost(params: {
   binaryPath: string
   detachedRuntimeDir: string | null
   wrapLaunch?: DetachedRustPtyHostOptions['wrapLaunch']
+  retireOrphanedHost?: DetachedRustPtyHostOptions['retireOrphanedHost']
   skipPrivateFallback: boolean
   onClosed: (client: RustPtyHostClient) => void
 }): Promise<RustPtyHostClient | null> {
@@ -75,16 +83,31 @@ export async function connectCandidateRustPtyHost(params: {
     return client
   }
   const endpoint = resolveDetachedRustPtyHostEndpoint(params.detachedRuntimeDir)
-  try {
-    await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
+  let launchedHostPid: number | null = null
+  const connectDetached = async (): Promise<RustPtyHostClient> => {
+    launchedHostPid = await ensureDetachedRustPtyHostServer(endpoint, params.binaryPath, {
       wrapLaunch: params.wrapLaunch
     })
-    client = await RustPtyHostClient.connectDetached({
+    return RustPtyHostClient.connectDetached({
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      retainReplayBuffers: false,
+      // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
+      timeoutMs: 8_000,
       onClosed: handleClosed
     })
+  }
+  try {
+    const connected = await connectDetached()
+    client = connected
+    if (
+      connected.hostPid !== null &&
+      connected.hostPid !== launchedHostPid &&
+      (await params.retireOrphanedHost?.(connected.hostPid, () => connected.shutdown()))
+    ) {
+      client = await connectDetached()
+    }
     return client
   } catch (error) {
     if (params.skipPrivateFallback) {
@@ -93,11 +116,89 @@ export async function connectCandidateRustPtyHost(params: {
     if (!(error instanceof Error) || !error.message.includes('controller_already_connected')) {
       console.warn(
         '[rust-pty-host] Detached host unavailable; falling back to private Rust host:',
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     client = new RustPtyHostClient(params.binaryPath, handleClosed)
     return client
+  }
+}
+
+export function shouldRetryClaimHelloError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  if (
+    error.message.startsWith('Timed out connecting to detached orca-terminal-host') ||
+    error.message.includes('unauthorized') ||
+    error.message.includes('host_shutting_down')
+  ) {
+    return false
+  }
+  const syscall = 'syscall' in error ? error.syscall : undefined
+  const code = 'code' in error ? error.code : undefined
+  return syscall !== 'connect' && syscall !== 'open' && code !== 'ENOENT' && code !== 'ECONNREFUSED'
+}
+
+export async function adoptDetachedRustPtyHost(params: {
+  endpoint: RustPtyHostEndpoint
+  binaryPath?: string
+  handoverId?: string
+  claimController: boolean
+  startBuffered: boolean
+  onClosed: (client: RustPtyHostClient) => void
+  notifyHostControllerChange: (pid: number | null) => Promise<void>
+}): Promise<RustPtyHostClient> {
+  const connect = async (): Promise<RustPtyHostClient> => {
+    let client: RustPtyHostClient | null = null
+    client = await RustPtyHostClient.connectDetached({
+      endpoint: params.endpoint,
+      binaryPath: params.binaryPath,
+      claimController: params.claimController,
+      handoverId: params.handoverId,
+      startBuffered: params.startBuffered,
+      retainReplayBuffers: false,
+      onClosed: () => {
+        if (client) {
+          params.onClosed(client)
+        }
+      }
+    })
+    return client
+  }
+  const connectWithRetry = async (): Promise<RustPtyHostClient> => {
+    try {
+      return await connect()
+    } catch (error) {
+      if (!params.claimController || !shouldRetryClaimHelloError(error)) {
+        throw error
+      }
+      // Claiming hello is idempotent on the host; retry once if the reply was lost after connect.
+      return await connect()
+    }
+  }
+  let client = await connectWithRetry()
+  if (params.claimController) {
+    // Post-claim: incumbent is already evicted, so controller-change notifications must roll forward.
+    await params.notifyHostControllerChange(client.hostPid).catch((error) => {
+      console.warn('[rust-pty-host] Failed to notify controller change after claim:', error)
+    })
+    if (client.isClosed) {
+      client = await connectWithRetry()
+      await params.notifyHostControllerChange(client.hostPid).catch(() => {})
+    }
+    return client
+  }
+  try {
+    await params.notifyHostControllerChange(client.hostPid)
+    if (client.isClosed) {
+      throw new Error('Adopted detached Rust PTY host closed before controller setup completed')
+    }
+    return client
+  } catch (error) {
+    await client.detach().catch(() => {})
+    await params.notifyHostControllerChange(null).catch(() => {})
+    throw error
   }
 }
 

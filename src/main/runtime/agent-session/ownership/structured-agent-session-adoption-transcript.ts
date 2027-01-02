@@ -1,8 +1,8 @@
 import { stat } from 'node:fs/promises'
 import type { NativeCodexResumePreparation } from '../../../codex/history/resume/codex-ai-vault-session-resume'
 import type { StructuredAgentCliSourceLocator } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveStructuredAgentSessionAdoption } from '../../../native-chat/conversation-adoption/structured-agent-session-history-adoption'
 import type {
   StructuredAgentTranscriptImport,
@@ -30,7 +30,10 @@ export async function findStructuredAgentSessionAdoptionTranscript(
 ) {
   const source = input.resolveTranscriptSource?.()
   const transcriptPath = source?.kind === 'matched' ? source.transcriptPath : undefined
-  const candidates = await input.transcriptImport.accountHomeCandidates(input)
+  const candidates = await input.transcriptImport.accountHomeCandidates({
+    ...input,
+    transcriptPath
+  })
   // Resolve each account store once so lookup, hook path and re-admission agree despite environment changes.
   const stores = new Map<AgentSessionAccountHome, string | null>()
   const storeOf = (accountHome: AgentSessionAccountHome): string | null => {
@@ -82,13 +85,11 @@ export async function findStructuredAgentSessionAdoptionTranscript(
             return exact
           }
         } catch (error) {
-          if (
-            !(
-              error instanceof Error &&
-              'code' in error &&
-              (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-            )
-          ) {
+          if (!(
+            error instanceof Error &&
+            'code' in error &&
+            (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+          )) {
             throw error
           }
         }

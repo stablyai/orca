@@ -1,9 +1,11 @@
+import type { Socket } from 'node:net'
 import WebSocket from 'ws'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import {
   formatRemoteRuntimeCloseMessage,
+  sendRemoteRuntimeHello,
   ignoreSettledRemoteRuntimeSocketError
 } from '../remote-runtime-client-handshake'
 import type { RemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
@@ -29,6 +31,7 @@ import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
 } from './remote-runtime-subscription-contract'
+import { errorMessage } from '../../errors/error-message'
 
 type DialRemoteRuntimeSubscriptionParams<TResult> = {
   connection: PairedRuntimeConnection
@@ -56,6 +59,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
     let closing = false
     let terminalFailure = false
     let ws: WebSocket | null = null
+    let network: Socket | undefined
     let liveness: RemoteRuntimeSocketLivenessMonitor | null = null
     const outbound = new RemoteRuntimeSubscriptionOutbound({
       memoryBudget: options?.outboundMemoryBudget,
@@ -162,7 +166,13 @@ export function dialRemoteRuntimeSubscription<TResult>({
       }
       settled = true
       clearTimeout(timeout)
-      resolve({ requestId, close, sendBinary, sendRequest: requestChannel.send })
+      resolve({
+        requestId,
+        close,
+        sendBinary,
+        bytesReceived: () => network?.bytesRead,
+        sendRequest: requestChannel.send
+      })
     }
 
     const fail = (error: RemoteRuntimeClientError): void => {
@@ -198,24 +208,26 @@ export function dialRemoteRuntimeSubscription<TResult>({
       onAbort()
       return
     }
-    const disableDeflate = options?.perMessageDeflate === false || method === 'browser.screencast'
+    const perMessageDeflate = method === 'browser.screencast' ? false : options?.perMessageDeflate
     const connectOptions = remoteRuntimeConnectOptions(
       {
         maxPayload: REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES,
-        ...(disableDeflate ? { perMessageDeflate: false } : {})
+        ...(perMessageDeflate !== undefined ? { perMessageDeflate } : {})
       },
       options?.connectTimeoutMs
     )
     try {
       ws = new WebSocket(connection.endpoint, connectOptions)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))
       return
     }
 
     function onOpen(): void {
-      ws?.send(handshake.helloText())
+      if (ws) {
+        sendRemoteRuntimeHello(ws, handshake, onError)
+      }
     }
 
     function onError(error: Error): void {
@@ -241,7 +253,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
         reject(closeError)
         return
       }
-      callbacks.onClose?.()
+      callbacks.onClose?.(code, reason.toString())
     }
 
     function onMessage(data: WebSocket.RawData, isBinary: boolean): void {
@@ -256,6 +268,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       liveness?.noteActivity()
     }
 
+    ws.once('upgrade', (response) => (network = response.socket))
     ws.once('open', onOpen)
     ws.once('error', onError)
     ws.on('close', onClose)

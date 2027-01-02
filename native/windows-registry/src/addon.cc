@@ -1,4 +1,4 @@
-// Read-only Windows registry value enumeration for Orca.
+// Read-only Windows registry value enumeration for Orca, and the id of the current sign-in.
 //
 // Vendored from windows-native-registry@3.2.2 (MIT, Eugene Pankov), reduced to the one
 // entry point Orca calls. The upstream write surface (setValue/createKey/deleteKey) is
@@ -19,6 +19,7 @@
 
 #include <napi.h>
 #include <windows.h>
+#include <sddl.h>
 
 #include <memory>
 #include <string>
@@ -62,8 +63,10 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
 
   auto values = Napi::Array::New(env);
   DWORD index = 0;
+  std::string errorMessage;
 
   while (true) {
+    Napi::HandleScope valueScope(env);
     DWORD nameLength = kNameMax - 1;
     DWORD dataLength = kDataMax - 1;
     DWORD valueType = 0;
@@ -74,14 +77,12 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       if (error == ERROR_NO_MORE_ITEMS) {
         break;
       }
-      RegCloseKey(key);
-      Napi::Error::New(env, "RegEnumValueW failed with status " + std::to_string(error))
-          .ThrowAsJavaScriptException();
-      return env.Null();
+      errorMessage = "RegEnumValueW failed with status " + std::to_string(error);
+      break;
     }
 
     auto entry = Napi::Object::New(env);
-    entry.Set("name", Napi::String::New(env, reinterpret_cast<char16_t*>(name.data())));
+    entry.Set("name", Napi::String::New(env, reinterpret_cast<char16_t*>(name.data()), nameLength));
     entry.Set("type", Napi::Number::New(env, static_cast<uint32_t>(valueType)));
 
     // RegEnumValueW reports a byte count, and the registry does not enforce that a string
@@ -90,10 +91,8 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
     const bool isUtf16 =
         valueType == REG_SZ || valueType == REG_EXPAND_SZ || valueType == REG_MULTI_SZ;
     if (isUtf16 && dataLength % sizeof(WCHAR) != 0) {
-      RegCloseKey(key);
-      Napi::Error::New(env, "Registry string value has a malformed odd byte length")
-          .ThrowAsJavaScriptException();
-      return env.Null();
+      errorMessage = "Registry string value has a malformed odd byte length";
+      break;
     }
 
     if (valueType == REG_SZ || valueType == REG_EXPAND_SZ) {
@@ -109,8 +108,12 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       entry.Set("value", Napi::Number::New(env, static_cast<uint32_t>(dword)));
     } else if (valueType == REG_BINARY) {
       auto bytes = Napi::Array::New(env, dataLength);
-      for (DWORD i = 0; i < dataLength; i++) {
-        bytes.Set(i, Napi::Number::New(env, static_cast<uint32_t>(data[i])));
+      for (DWORD i = 0; i < dataLength; i += 1024) {
+        Napi::HandleScope chunkScope(env);
+        const DWORD chunkEnd = (dataLength - i < 1024) ? dataLength : i + 1024;
+        for (DWORD j = i; j < chunkEnd; j++) {
+          bytes.Set(j, Napi::Number::New(env, static_cast<uint32_t>(data[j])));
+        }
       }
       entry.Set("value", bytes);
     } else if (valueType == REG_MULTI_SZ) {
@@ -121,9 +124,10 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
       uint32_t partIndex = 0;
       // dataLength includes the trailing empty string's terminator; stop before it.
       while (dataLength >= 2 && pos < dataLength - 2) {
-        auto part = Napi::String::New(env, reinterpret_cast<char16_t*>(data.get() + pos));
-        parts.Set(partIndex++, part);
-        pos += static_cast<DWORD>((part.Utf16Value().length() + 1) * 2);
+        const auto* ptr = reinterpret_cast<const char16_t*>(data.get() + pos);
+        const size_t len = std::char_traits<char16_t>::length(ptr);
+        parts.Set(partIndex++, Napi::String::New(env, ptr, len));
+        pos += static_cast<DWORD>((len + 1) * sizeof(char16_t));
       }
       entry.Set("value", parts);
     }
@@ -132,13 +136,39 @@ Napi::Value GetKey(const Napi::CallbackInfo& info) {
   }
 
   RegCloseKey(key);
+  if (!errorMessage.empty()) {
+    Napi::Error::New(env, errorMessage).ThrowAsJavaScriptException();
+    return env.Null();
+  }
   return values;
+}
+
+// The logon SID of this process (S-1-5-5-X-Y), as `whoami /logonid` prints it, without a child process.
+Napi::Value LogonSid(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  HANDLE token = nullptr;
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) {
+    return env.Null();
+  }
+  alignas(TOKEN_GROUPS) BYTE buffer[sizeof(TOKEN_GROUPS) + SECURITY_MAX_SID_SIZE];
+  DWORD size = 0;
+  const BOOL read = GetTokenInformation(token, TokenLogonSid, buffer, sizeof(buffer), &size);
+  CloseHandle(token);
+  const auto* groups = reinterpret_cast<const TOKEN_GROUPS*>(buffer);
+  LPWSTR text = nullptr;
+  if (!read || groups->GroupCount < 1 || !ConvertSidToStringSidW(groups->Groups[0].Sid, &text)) {
+    return env.Null();
+  }
+  auto sid = Napi::String::New(env, reinterpret_cast<const char16_t*>(text));
+  LocalFree(text);
+  return sid;
 }
 
 }  // namespace
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("getKey", Napi::Function::New(env, GetKey));
+  exports.Set("logonSid", Napi::Function::New(env, LogonSid));
   exports.Set("contractVersion", Napi::Number::New(env, kContractVersion));
   return exports;
 }

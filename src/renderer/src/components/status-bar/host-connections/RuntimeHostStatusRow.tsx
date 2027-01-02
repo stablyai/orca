@@ -11,12 +11,11 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   isConnectedRuntimeHostState,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import type {
   RuntimeHostBlockedCopy,
   RuntimeHostBlockedRecovery
@@ -66,7 +65,7 @@ function runtimeStatusTone(state: RuntimeHostConnectionState): string {
     state === 'workspace-window-closed' ||
     state === 'runtime-unavailable'
   ) {
-    return 'text-yellow-500'
+    return 'text-status-warning-text'
   }
   return 'text-muted-foreground'
 }
@@ -142,6 +141,80 @@ function runtimeFailureExplanation(
   return t(
     'auto.components.status.bar.RuntimeHostStatusRow.contact_note',
     'The host may still be running; only the Orca connection is unavailable.'
+  )
+}
+
+/** The row's action. Inside a menu trigger it can't be a button; the menu repeats it for the keyboard. */
+function RuntimeHostActionControl({
+  label,
+  inMenuTrigger,
+  onPointerEnter,
+  onPointerLeave,
+  onPress
+}: {
+  label: string
+  inMenuTrigger: boolean
+  onPointerEnter: () => void
+  onPointerLeave: () => void
+  onPress: () => void
+}): React.JSX.Element {
+  const handlers = {
+    onPointerEnter,
+    onPointerLeave,
+    onPointerMove: (event: React.PointerEvent) => event.stopPropagation(),
+    onPointerDown: (event: React.PointerEvent) => event.stopPropagation(),
+    onClick: (event: React.MouseEvent) => {
+      event.stopPropagation()
+      onPress()
+    }
+  }
+  return inMenuTrigger ? (
+    <span
+      aria-hidden="true"
+      {...handlers}
+      className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+    >
+      {label}
+    </span>
+  ) : (
+    <button
+      type="button"
+      {...handlers}
+      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/70 hover:text-foreground"
+    >
+      {label}
+    </button>
+  )
+}
+
+function RuntimeHostFailureDetails({
+  summary,
+  explanation,
+  rawDetail,
+  diagnosticLabel
+}: {
+  summary: string
+  explanation: string | null
+  rawDetail: string | undefined
+  diagnosticLabel: string
+}): React.JSX.Element {
+  return (
+    <>
+      <div className="px-1.5 pt-0.5 pb-1.5">
+        <div className="text-[11px] font-semibold">{summary}</div>
+        {explanation ? (
+          <div className="mt-1 text-[11px] leading-4 text-muted-foreground">{explanation}</div>
+        ) : null}
+      </div>
+      {rawDetail ? (
+        <div className="mx-1 mb-1.5 max-h-24 overflow-y-auto scrollbar-sleek whitespace-pre-wrap break-words rounded-md bg-muted px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground [overflow-wrap:anywhere]">
+          {rawDetail}
+        </div>
+      ) : null}
+      {diagnosticLabel ? (
+        <div className="px-1.5 pb-1.5 text-[10px] text-muted-foreground">{diagnosticLabel}</div>
+      ) : null}
+    </>
   )
 }
 
@@ -227,8 +300,7 @@ export function RuntimeHostStatusRow({
         )
       : null
   const diagnosticLabel = [lastConnectedLabel, reconnectAttemptLabel].filter(Boolean).join(' · ')
-  const rawDetail =
-    blocked?.detail ?? diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
+  const rawDetail = diagnostics?.lastError ?? diagnostics?.lastClose?.reason ?? detail
   const failureSummary = blocked?.summary ?? runtimeFailureSummary(state, t)
   const failureExplanation = blocked ? blocked.explanation : runtimeFailureExplanation(state, t)
   const dotColor = blocked ? 'bg-destructive' : runtimeDotColor(state)
@@ -241,7 +313,7 @@ export function RuntimeHostStatusRow({
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-medium">{label}</div>
         <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground">
-          <span>
+          <span className="shrink-0">
             {t('auto.components.status.bar.SshStatusSegment.remote_server', 'Remote Server')}
           </span>
           <span aria-hidden="true">·</span>
@@ -257,51 +329,18 @@ export function RuntimeHostStatusRow({
   const actionButton = busy ? (
     <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
   ) : actionLabel && action ? (
-    hasSubmenu ? (
-      <span
-        aria-hidden="true"
-        onPointerEnter={() => {
-          actionPointerActiveRef.current = true
-          setSubmenuOpen(false)
-        }}
-        onPointerLeave={() => {
-          actionPointerActiveRef.current = false
-        }}
-        onPointerMove={(event) => event.stopPropagation()}
-        onPointerDown={(event) => {
-          event.stopPropagation()
-        }}
-        onClick={(event) => {
-          event.stopPropagation()
-          void handleAction()
-        }}
-        className="shrink-0 cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/70 hover:text-foreground"
-      >
-        {actionLabel}
-      </span>
-    ) : (
-      <button
-        type="button"
-        onPointerEnter={() => {
-          actionPointerActiveRef.current = true
-          setSubmenuOpen(false)
-        }}
-        onPointerLeave={() => {
-          actionPointerActiveRef.current = false
-        }}
-        onPointerMove={(event) => event.stopPropagation()}
-        onPointerDown={(event) => {
-          event.stopPropagation()
-        }}
-        onClick={(event) => {
-          event.stopPropagation()
-          void handleAction()
-        }}
-        className="shrink-0 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-accent/70 hover:text-foreground"
-      >
-        {actionLabel}
-      </button>
-    )
+    <RuntimeHostActionControl
+      label={actionLabel}
+      inMenuTrigger={hasSubmenu}
+      onPointerEnter={() => {
+        actionPointerActiveRef.current = true
+        setSubmenuOpen(false)
+      }}
+      onPointerLeave={() => {
+        actionPointerActiveRef.current = false
+      }}
+      onPress={() => void handleAction()}
+    />
   ) : null
 
   if (!hasSubmenu) {
@@ -327,22 +366,12 @@ export function RuntimeHostStatusRow({
         {actionButton}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-[min(18rem,calc(100vw-1rem))] p-1.5">
-        <div className="px-1.5 pt-0.5 pb-1.5">
-          <div className="text-[11px] font-semibold">{failureSummary}</div>
-          {failureExplanation ? (
-            <div className="mt-1 text-[11px] leading-4 text-muted-foreground">
-              {failureExplanation}
-            </div>
-          ) : null}
-        </div>
-        {rawDetail ? (
-          <div className="mx-1 mb-1.5 max-h-24 overflow-y-auto scrollbar-sleek whitespace-pre-wrap break-words rounded-md bg-muted px-2 py-1.5 font-mono text-[10px] leading-4 text-muted-foreground [overflow-wrap:anywhere]">
-            {rawDetail}
-          </div>
-        ) : null}
-        {diagnosticLabel ? (
-          <div className="px-1.5 pb-1.5 text-[10px] text-muted-foreground">{diagnosticLabel}</div>
-        ) : null}
+        <RuntimeHostFailureDetails
+          summary={failureSummary}
+          explanation={failureExplanation}
+          rawDetail={rawDetail}
+          diagnosticLabel={diagnosticLabel}
+        />
         {actionLabel && action ? (
           <DropdownMenuItem
             disabled={busy}

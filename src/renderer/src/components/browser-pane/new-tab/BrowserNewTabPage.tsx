@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Globe } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import {
@@ -10,9 +10,9 @@ import {
   rankBrowserTopSites
 } from '@/lib/browser/history/browser-history-match'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorkspaceLinkedItemRow } from '../../sidebar/workspace-card/review/workspace-hover-attachments'
 import { BrowserNewTabTile } from './browser-new-tab-tile'
 import { useBrowserNewTabLinkedItems } from './use-browser-new-tab-linked-items'
@@ -20,9 +20,9 @@ import { useBrowserNewTabServers, type BrowserNewTabServers } from './use-browse
 import { BrowserNewTabWorkspaceCard } from './browser-new-tab-workspace-card'
 import { BrowserImportHintButton } from '../assemble-chrome/profile-routing/BrowserImportHintButton'
 import type { BrowserClientHostedCookieImportPage } from '../assemble-chrome/profile-routing/use-browser-page-cookie-import'
-import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-default-display-name'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 const SUGGESTED_TILE_LIMIT = 8
 const NO_LINKED_ITEMS: WorkspaceLinkedItemRow[] = []
@@ -102,7 +102,6 @@ function BrowserNewTabWorktreePage({
   const linkedItems = useBrowserNewTabLinkedItems(worktree, repo)
   return (
     <BrowserNewTabPageLayout
-      workspaceName={resolveWorktreeDisplayName(worktree)}
       linkedItems={linkedItems}
       servers={servers}
       onOpenUrl={onOpenUrl}
@@ -112,22 +111,20 @@ function BrowserNewTabWorktreePage({
 }
 
 function BrowserNewTabPageLayout({
-  workspaceName,
   linkedItems,
   servers: { servers, runtimeTarget, openInPlace },
   onOpenUrl,
   importTarget
 }: {
-  workspaceName?: string
   linkedItems: WorkspaceLinkedItemRow[]
   servers: BrowserNewTabServerContext
   onOpenUrl: (url: string) => void
   importTarget?: BrowserNewTabImportTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
-  const removeBrowserHistoryEntry = useAppStore((s) => s.removeBrowserHistoryEntry)
-  const restoreBrowserHistory = useAppStore((s) => s.restoreBrowserHistory)
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
+  const removeBrowserHistoryEntry = appStoreActions.removeBrowserHistoryEntry
+  const restoreBrowserHistory = appStoreActions.restoreBrowserHistory
   const suggested = useMemo(
     () =>
       rankBrowserTopSites({
@@ -137,24 +134,24 @@ function BrowserNewTabPageLayout({
     [browserUrlHistory]
   )
   const openableLinkedItems = linkedItems.filter((row) => row.url)
+  // Servers elsewhere come along with this workspace's rows, but are no reason to show the card.
   const hasWorkspaceRows =
-    Boolean(runtimeTarget && (servers.own.length > 0 || servers.others.length > 0)) ||
-    openableLinkedItems.length > 0
+    Boolean(runtimeTarget && servers.own.length > 0) || openableLinkedItems.length > 0
 
   const removeSuggestion = (entry: BrowserHistoryEntry): void => {
     const removed = removeBrowserHistoryEntry(entry.normalizedUrl)
-    if (!removed) {
+    const [removedEntry] = removed.browserUrlHistory
+    if (!removedEntry) {
       return
     }
     toast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
-        title: suggestionLabel(removed)
+        title: suggestionLabel(removedEntry)
       }),
       {
         action: {
           label: t('browser.newTab.undo', 'Undo'),
-          onClick: () =>
-            restoreBrowserHistory({ browserUrlHistory: [removed], workspaceDocHistory: [] })
+          onClick: () => restoreBrowserHistory(removed)
         }
       }
     )
@@ -172,9 +169,11 @@ function BrowserNewTabPageLayout({
       </div>
     )
 
-  if (!hasWorkspaceRows && suggested.length === 0) {
-    return (
-      <BrowserNewTabScroller>
+  const isEmpty = !hasWorkspaceRows && suggested.length === 0
+
+  return (
+    <BrowserNewTabScroller>
+      {isEmpty ? (
         <div className="flex flex-col items-center gap-2.5 px-4 pt-16 text-center">
           <div className="mb-1.5 grid size-13 place-items-center rounded-full border border-border text-muted-foreground">
             <Globe className="size-5" />
@@ -189,50 +188,42 @@ function BrowserNewTabPageLayout({
             )}
           </p>
         </div>
-        {importRow}
-      </BrowserNewTabScroller>
-    )
-  }
-
-  return (
-    <BrowserNewTabScroller>
-      {hasWorkspaceRows ? (
-        <BrowserNewTabSection
-          label={t('browser.newTab.thisWorkspace', 'This workspace')}
-          detail={workspaceName}
-        >
-          <BrowserNewTabWorkspaceCard
-            servers={servers}
-            linkedItems={openableLinkedItems}
-            runtimeTarget={runtimeTarget}
-            openServersInPlace={openInPlace}
-            onOpenUrl={onOpenUrl}
-          />
-        </BrowserNewTabSection>
-      ) : null}
-      {suggested.length > 0 ? (
-        <BrowserNewTabSection label={t('browser.newTab.suggested', 'Suggested')}>
-          <BrowserNewTabTileGrid>
-            {suggested.map((entry) => (
-              <BrowserNewTabTile
-                key={entry.normalizedUrl}
-                icon={
-                  <BrowserFavicon
-                    faviconUrl={entry.faviconUrl}
-                    className="size-8"
-                    fallbackClassName="text-muted-foreground"
+      ) : (
+        <>
+          {hasWorkspaceRows ? (
+            <BrowserNewTabWorkspaceCard
+              servers={servers}
+              linkedItems={openableLinkedItems}
+              runtimeTarget={runtimeTarget}
+              openServersInPlace={openInPlace}
+              onOpenUrl={onOpenUrl}
+            />
+          ) : null}
+          {suggested.length > 0 ? (
+            <BrowserNewTabSection label={t('browser.newTab.suggested', 'Suggested')}>
+              <BrowserNewTabTileGrid>
+                {suggested.map((entry) => (
+                  <BrowserNewTabTile
+                    key={entry.normalizedUrl}
+                    icon={
+                      <BrowserFavicon
+                        faviconUrl={entry.faviconUrl}
+                        className="size-8"
+                        fallbackClassName="text-muted-foreground"
+                      />
+                    }
+                    label={suggestionLabel(entry)}
+                    tooltip={entry.title.trim() ? `${entry.title} · ${entry.url}` : entry.url}
+                    onOpen={() => onOpenUrl(entry.url)}
+                    onRemove={() => removeSuggestion(entry)}
+                    removeLabel={t('browser.newTab.removeSuggestion', 'Remove from history')}
                   />
-                }
-                label={suggestionLabel(entry)}
-                tooltip={entry.title.trim() ? `${entry.title} · ${entry.url}` : entry.url}
-                onOpen={() => onOpenUrl(entry.url)}
-                onRemove={() => removeSuggestion(entry)}
-                removeLabel={t('browser.newTab.removeSuggestion', 'Remove from history')}
-              />
-            ))}
-          </BrowserNewTabTileGrid>
-        </BrowserNewTabSection>
-      ) : null}
+                ))}
+              </BrowserNewTabTileGrid>
+            </BrowserNewTabSection>
+          ) : null}
+        </>
+      )}
       {importRow}
     </BrowserNewTabScroller>
   )
@@ -250,23 +241,15 @@ function BrowserNewTabScroller({ children }: { children: React.ReactNode }): Rea
 
 function BrowserNewTabSection({
   label,
-  detail,
   children
 }: {
   label: string
-  detail?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="flex min-w-0 gap-1.5 px-2 text-2xs text-muted-foreground">
-        <span className="shrink-0 font-semibold tracking-[0.05em] uppercase">{label}</span>
-        {detail ? (
-          <>
-            <span aria-hidden>·</span>
-            <span className="truncate">{detail}</span>
-          </>
-        ) : null}
+      <h2 className="px-2 text-center text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+        {label}
       </h2>
       {children}
     </section>
@@ -274,7 +257,7 @@ function BrowserNewTabSection({
 }
 
 function BrowserNewTabTileGrid({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">{children}</div>
+  return <div className="flex flex-wrap justify-center gap-2">{children}</div>
 }
 
 function suggestionLabel(entry: BrowserHistoryEntry): string {

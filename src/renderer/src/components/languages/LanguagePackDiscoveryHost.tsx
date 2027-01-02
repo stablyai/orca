@@ -1,8 +1,8 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const LazyLanguagePackDiscoveryController = lazyWithRetry(
   () =>
@@ -13,29 +13,20 @@ const LazyLanguagePackDiscoveryController = lazyWithRetry(
 )
 
 export function LanguagePackDiscoveryHost({
-  onboardingKnown,
-  onboardingVisible
+  nudgesAllowed
 }: {
-  onboardingKnown: boolean
-  onboardingVisible: boolean
+  nudgesAllowed: boolean
 }): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
+  const settingsEligible = useAppStoreKey(
+    'settings',
+    (settings) =>
+      !settings?.languagePackSuggestionShown &&
+      settings?.uiLanguage === 'system' &&
+      Boolean(settings.pluginSystemEnabled)
+  )
   const detectionStatus = useLanguageReadiness((state) => state.detection?.status)
-  const [suppressedForOnboarding, setSuppressedForOnboarding] = useState(onboardingVisible)
-  if (onboardingVisible && !suppressedForOnboarding) {
-    setSuppressedForOnboarding(true)
-  }
-
-  const eligible =
-    onboardingKnown &&
-    persistedUIReady &&
-    !onboardingVisible &&
-    !suppressedForOnboarding &&
-    !settings?.languagePackSuggestionShown &&
-    settings?.uiLanguage === 'system' &&
-    Boolean(settings.pluginSystemEnabled) &&
-    detectionStatus === 'unsupported'
+  // Picking a language in the wizard already leaves 'system'.
+  const eligible = nudgesAllowed && settingsEligible && detectionStatus === 'unsupported'
   const shouldMount = useLatchedOpen(eligible)
 
   if (!shouldMount) {
@@ -43,11 +34,7 @@ export function LanguagePackDiscoveryHost({
   }
   return (
     <Suspense fallback={null}>
-      <LazyLanguagePackDiscoveryController
-        onboardingKnown={onboardingKnown}
-        onboardingVisible={onboardingVisible}
-        suppressedForOnboarding={suppressedForOnboarding}
-      />
+      <LazyLanguagePackDiscoveryController eligible={eligible} />
     </Suspense>
   )
 }

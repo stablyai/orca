@@ -1,6 +1,7 @@
 import { ORCA_HOOK_PROTOCOL_VERSION } from './configuration/agent-hook-types'
 import { REMOTE_AGENT_HOOK_ENV } from './transport/agent-hook-relay'
 import type { HookListenerState } from './listener-state'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 /** Bound the warn-once Sets so a client varying `version`/`env` per request can't grow them unbounded. */
 const MAX_WARNED_KEYS = 32
@@ -9,12 +10,10 @@ const MAX_WARNED_KEYS = 32
 export const HOOK_REQUEST_SLOWLORIS_MS = 5_000
 
 /** Why: old OpenCode plugin builds re-post the full accumulated reply on every streamed part (O(n²) bytes/turn); cap at ingest to bound per-event cost. */
-export const OPENCODE_HOOK_TEXT_MAX_CHARS = 8_000
+const OPENCODE_HOOK_TEXT_MAX_CHARS = 8_000
 
 export function capOpenCodeHookText(text: string): string {
-  return text.length > OPENCODE_HOOK_TEXT_MAX_CHARS
-    ? text.slice(0, OPENCODE_HOOK_TEXT_MAX_CHARS)
-    : text
+  return sliceAtCodeUnitLimit(text, OPENCODE_HOOK_TEXT_MAX_CHARS)
 }
 
 /** Bound pane keys/caches to 200 chars on both HTTP and remote ingest. */

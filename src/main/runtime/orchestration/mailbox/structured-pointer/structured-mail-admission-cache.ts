@@ -14,6 +14,9 @@ export type StructuredMailAdmissionCache = {
     fence: number
     sources: Map<string, StructuredMailSourceResult>
   }
+  /** Set by the last admission: how many of its messages fit one card, and whether it was queued. */
+  fitted?: number
+  queued?: boolean
 }
 
 export function takeSplitSource(

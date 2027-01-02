@@ -1,26 +1,29 @@
-import type { TaskPageJiraCreationStateModel } from './use-task-page-jira-creation-state'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useEffect } from 'react'
 import { jiraListIssueTypes, jiraListCreateFields } from '@/runtime/jira/runtime-jira-client'
+import { keepOfferedJiraChoices } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
-export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationStateModel) {
+export function useTaskPageJiraCreationMetadata(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'sourceHosts' | 'jiraCreateOptions' | 'newJiraIssue' | 'newJiraIssueTarget'
+  >
+) {
+  const { providerRuntimeContextKey, jiraConnected } = groups.providerStatus
+  const { jiraTaskSourceContext } = groups.sourceHosts
   const {
-    providerRuntimeContextKey,
-    jiraConnected,
-    jiraTaskSourceContext,
-    newJiraIssueOpen,
-    setNewJiraIssueTypeId,
     setAvailableJiraIssueTypes,
     setJiraIssueTypesLoading,
     setJiraCreateFields,
     setJiraCreateFieldsLoading,
-    setJiraCreateFieldsError,
-    setNewJiraIssueCustomFieldValues,
-    newJiraIssueTargetProject,
-    newJiraIssueTargetType
-  } = model
+    setJiraCreateFieldsError
+  } = groups.jiraCreateOptions
+  const { newJiraIssueOpen, setNewJiraIssueTypeId, setNewJiraIssueCustomFieldValues } =
+    groups.newJiraIssue
+  const { newJiraIssueTargetProject, newJiraIssueTargetType } = groups.newJiraIssueTarget
   // Why: the lists depend on the default host, not on every setting. Keying the effects on the
   // whole settings object reset the chosen issue type and the typed fields on any setting change.
   useEffect(() => {
@@ -83,10 +86,9 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
       return
     }
     let cancelled = false
-    setJiraCreateFields([])
+    // The fields of the previous type stay until the new ones are here, so what was typed in them stays too.
     setJiraCreateFieldsLoading(true)
     setJiraCreateFieldsError(null)
-    setNewJiraIssueCustomFieldValues({})
     void jiraListCreateFields(
       jiraTaskSourceContext ?? defaultScopeSource(useAppStore.getState().settings),
       newJiraIssueTargetProject.id,
@@ -96,10 +98,13 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
       .then((fields) => {
         if (!cancelled) {
           setJiraCreateFields(fields)
+          setNewJiraIssueCustomFieldValues((values) => keepOfferedJiraChoices(fields, values))
         }
       })
       .catch(() => {
         if (!cancelled) {
+          setJiraCreateFields([])
+          setNewJiraIssueCustomFieldValues({})
           setJiraCreateFieldsError(
             translate(
               'auto.components.task.page.hooks.use.task.page.jira.create.dialog.jiraRequiredFieldsLoadFailed',
@@ -131,6 +136,4 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
   ])
 
   // Why: defense-in-depth — keep stale cache rows from leaking across the issue/PR split tabs.
-  return model
 }
-export type TaskPageJiraCreationMetadataModel = ReturnType<typeof useTaskPageJiraCreationMetadata>

@@ -1,14 +1,16 @@
-import type { GitHubPRMergeMethodSettings } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethodSettings } from '#shared/github/pull-requests/pull-request-types'
 import type { CoalescedProbes } from '../../../git/remotes/coalesced-probe'
 export const MERGE_QUEUE_CACHE_TTL_MS = 10 * 60 * 1000
 
 export const MERGE_QUEUE_UNKNOWN_CACHE_TTL_MS = 60 * 1000
 
-export const MERGE_QUEUE_CACHE_MAX_ENTRIES = 256
+const MERGE_QUEUE_CACHE_MAX_ENTRIES = 256
 
 export type GitHubRepositoryMergeMetadata = {
   mergeQueueRequired: boolean | null
   autoMergeAllowed: boolean | null
+  /** False only when GitHub reports less than write access; null when unknown. */
+  viewerCanMerge: boolean | null
   mergeMethodSettings?: GitHubPRMergeMethodSettings
 }
 

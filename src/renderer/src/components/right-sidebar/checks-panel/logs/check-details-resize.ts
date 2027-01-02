@@ -4,7 +4,7 @@ const DEFAULT_CHECK_DETAILS_HEIGHT = 260
 const MIN_CHECK_DETAILS_HEIGHT = 72
 const MAX_CHECK_DETAILS_HEIGHT = 520
 
-export function clampCheckDetailsHeight(height: number): number {
+function clampCheckDetailsHeight(height: number): number {
   return Math.min(MAX_CHECK_DETAILS_HEIGHT, Math.max(MIN_CHECK_DETAILS_HEIGHT, height))
 }
 
@@ -13,7 +13,9 @@ export function useCheckDetailsResize(enabled: boolean): {
   handleResizeStart: (event: ReactMouseEvent<HTMLDivElement>) => void
 } {
   const [detailsHeight, setDetailsHeight] = useState(DEFAULT_CHECK_DETAILS_HEIGHT)
-  const dragStartRef = useRef<{ y: number; height: number } | null>(null)
+  const dragRef = useRef<AbortController | null>(null)
+
+  useEffect(() => () => dragRef.current?.abort(), [])
 
   const handleResizeStart = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -21,31 +23,27 @@ export function useCheckDetailsResize(enabled: boolean): {
         return
       }
       event.preventDefault()
-      dragStartRef.current = { y: event.clientY, height: detailsHeight }
+      dragRef.current?.abort()
+      const drag = new AbortController()
+      dragRef.current = drag
+      const { signal } = drag
+      const startY = event.clientY
+      const stop = (): void => {
+        drag.abort()
+        dragRef.current = null
+      }
+      document.addEventListener(
+        'mousemove',
+        (move) => {
+          setDetailsHeight(clampCheckDetailsHeight(detailsHeight + move.clientY - startY))
+        },
+        { signal }
+      )
+      document.addEventListener('mouseup', stop, { signal })
+      window.addEventListener('blur', stop, { signal })
     },
     [detailsHeight, enabled]
   )
-
-  useEffect(() => {
-    const handleMouseMove = (event: MouseEvent): void => {
-      const dragStart = dragStartRef.current
-      if (!dragStart) {
-        return
-      }
-      setDetailsHeight(clampCheckDetailsHeight(dragStart.height + event.clientY - dragStart.y))
-    }
-
-    const handleMouseUp = (): void => {
-      dragStartRef.current = null
-    }
-
-    document.addEventListener('mousemove', handleMouseMove)
-    document.addEventListener('mouseup', handleMouseUp)
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove)
-      document.removeEventListener('mouseup', handleMouseUp)
-    }
-  }, [])
 
   return { detailsHeight, handleResizeStart }
 }

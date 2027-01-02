@@ -1,29 +1,36 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { Socket } from 'node:net'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS } from './profile-cloud-callback-page'
 
 /** What one request to the callback path means for the flow waiting on it. */
-export type LoopbackCallbackHit<T> =
+type LoopbackCallbackHit<T> =
   | { kind: 'accept'; value: T }
   /** Ends the flow, e.g. the provider reported a denial. */
   | { kind: 'reject'; error: Error; message: string }
   /** Not ours (a probe, a stale tab): answered, and the flow keeps waiting. */
   | { kind: 'stray'; message: string }
 
-export type LoopbackCallbackErrors = {
-  timeout: string
-  cancelled: string
-  unavailable: string
-  failed: string
+/** A sentence, or a maker for an error that carries more than its message (a HostCopyError). */
+type LoopbackCallbackError = string | (() => Error)
+
+type LoopbackCallbackErrors = {
+  timeout: LoopbackCallbackError
+  cancelled: LoopbackCallbackError
+  unavailable: LoopbackCallbackError
+  failed: LoopbackCallbackError
+}
+
+function loopbackError(error: LoopbackCallbackError): Error {
+  return typeof error === 'string' ? new Error(error) : error()
 }
 
 /**
  * A page that can't be shown whole at once: `received` goes out as soon as a hit is accepted, and
  * `finish` answers the rest once the work it waits on is done. The flow resolves after that.
  */
-export type LoopbackCallbackPages<T> = {
+type LoopbackCallbackPages<T> = {
   received: string
   /** Never rejects: a failure is a page of its own. */
   finish: (value: T) => Promise<string>
@@ -147,7 +154,7 @@ export function serveLoopbackCallback<T>(
   const { errors, successPage } = options
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
-      reject(new Error(errors.cancelled))
+      reject(loopbackError(errors.cancelled))
       return
     }
     let settled = false
@@ -268,7 +275,7 @@ export function serveLoopbackCallback<T>(
           resolveFlow(hit.value)
         })
       } catch (error) {
-        rejectFlow(error instanceof Error ? error : new Error(errors.failed))
+        rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
       }
     }
 
@@ -287,8 +294,8 @@ export function serveLoopbackCallback<T>(
     servers.push(primary)
     attachConnectionDeadline(primary)
 
-    const timeout = setTimeout(() => rejectFlow(new Error(errors.timeout)), options.timeoutMs)
-    const cancel = (): void => rejectFlow(new Error(errors.cancelled))
+    const timeout = setTimeout(() => rejectFlow(loopbackError(errors.timeout)), options.timeoutMs)
+    const cancel = (): void => rejectFlow(loopbackError(errors.cancelled))
     options.signal?.addEventListener('abort', cancel, { once: true })
     cleanupListeners = () => {
       clearTimeout(timeout)
@@ -305,7 +312,7 @@ export function serveLoopbackCallback<T>(
       primary.on('error', rejectFlow)
       const address = primary.address()
       if (!address || typeof address === 'string') {
-        rejectFlow(new Error(errors.unavailable))
+        rejectFlow(loopbackError(errors.unavailable))
         return
       }
       const allowed = new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`])
@@ -339,7 +346,7 @@ export function serveLoopbackCallback<T>(
     }
 
     start().catch((error: unknown) =>
-      rejectFlow(error instanceof Error ? error : new Error(errors.failed))
+      rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
     )
   })
 }

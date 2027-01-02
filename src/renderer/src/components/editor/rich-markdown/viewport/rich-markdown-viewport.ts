@@ -5,6 +5,26 @@ type Scroll = () => void
 type Handoff = { source: EventTarget | null; top: number; left: number; id: number }
 const owners = new WeakMap<HTMLElement, RichMarkdownViewport>()
 const views = new WeakMap<EditorView, RichMarkdownViewport>()
+const scrollListeners = new WeakMap<HTMLElement, Set<() => void>>()
+
+export function subscribeRichMarkdownScroll(
+  container: HTMLElement,
+  listener: () => void
+): () => void {
+  let listeners = scrollListeners.get(container)
+  if (!listeners) {
+    listeners = new Set()
+    scrollListeners.set(container, listeners)
+  }
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function notifyRichMarkdownScroll(container: HTMLElement): void {
+  scrollListeners.get(container)?.forEach((listener) => listener())
+}
 
 export function richMarkdownViewport(container: HTMLElement) {
   const owner = owners.get(container)
@@ -22,6 +42,7 @@ export function richMarkdownViewport(container: HTMLElement) {
         owner.scroll(scroll)
       } else {
         scroll()
+        notifyRichMarkdownScroll(container)
       }
     }
   }
@@ -48,8 +69,10 @@ export function scrollRichMarkdownElementIntoView(
   })
 }
 
-export function handleRichMarkdownViewportReveal(view: EditorView, reason?: string): boolean {
-  return reason === 'focus' && views.get(view)?.current() === true
+/** Keeps the viewport when ProseMirror reveals the selection outside a transaction, which it does on focus return. */
+export function handleRichMarkdownViewportReveal(view: EditorView): boolean {
+  const viewport = views.get(view)
+  return viewport?.current() === true && !viewport.updating
 }
 
 export function attachRichMarkdownViewport(
@@ -64,6 +87,8 @@ class RichMarkdownViewport {
   private active = true
   private pending: Handoff | null = null
   private methodDepth = 0
+  // A plugin view can dispatch while the outer transaction is still updating the view.
+  private updateDepth = 0
   private frames = new Set<number>()
   private nextId = 0
   private channel = new MessageChannel()
@@ -110,6 +135,7 @@ class RichMarkdownViewport {
     // Only wheel or touch over this scroller can move it; window listeners would run per editor.
     container.addEventListener('wheel', this.userInput, { passive: true })
     container.addEventListener('touchstart', this.userInput, { passive: true })
+    editor.on('beforeTransaction', this.beforeTransaction)
     editor.on('transaction', this.transaction)
   }
 
@@ -121,6 +147,10 @@ class RichMarkdownViewport {
     this.container.contains(this.dom) &&
     owners.get(this.container) === this &&
     views.get(this.view) === this
+
+  get updating(): boolean {
+    return this.updateDepth > 0
+  }
 
   frame(callback: () => void): void {
     if (!this.current()) {
@@ -141,6 +171,7 @@ class RichMarkdownViewport {
     }
     scroll()
     this.observeWrite()
+    notifyRichMarkdownScroll(this.container)
   }
 
   private observeWrite = (): void => {
@@ -204,10 +235,18 @@ class RichMarkdownViewport {
     this.pending = null
   }
 
+  private beforeTransaction = ({ nextState }: EditorEvents['beforeTransaction']): void => {
+    // A filtered transaction keeps the state and never emits `transaction`.
+    if (nextState !== this.editor.state) {
+      this.updateDepth++
+    }
+  }
+
   private transaction = ({
     transaction,
     appendedTransactions
   }: EditorEvents['transaction']): void => {
+    this.updateDepth = Math.max(0, this.updateDepth - 1)
     if (transaction.scrolledIntoView || appendedTransactions.some((tr) => tr.scrolledIntoView)) {
       this.observeWrite()
     }
@@ -235,6 +274,7 @@ class RichMarkdownViewport {
     this.window.removeEventListener('pointerdown', this.userInput, true)
     this.container.removeEventListener('wheel', this.userInput)
     this.container.removeEventListener('touchstart', this.userInput)
+    this.editor.off('beforeTransaction', this.beforeTransaction)
     this.editor.off('transaction', this.transaction)
     for (const id of this.frames) {
       this.window.cancelAnimationFrame(id)

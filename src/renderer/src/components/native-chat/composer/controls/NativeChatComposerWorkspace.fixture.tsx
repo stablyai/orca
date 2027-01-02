@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { NativeChatComposerWorkspace } from './NativeChatComposerWorkspace'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { useAppStore } from '@/store'
@@ -107,23 +107,20 @@ function workspaceFixture({
           throw new Error('The large-text case must include the visible machine context')
         }
       }
+      const checkoutChip = frame.querySelector('.lucide-folder')?.parentElement
       if (folder) {
-        const folderButton = frame.querySelector<HTMLButtonElement>(
-          `[aria-label="Copy ${folderName}"]`
-        )
-        if (!folderButton) {
+        if (!checkoutChip) {
           throw new Error('The folder chip must be present')
         }
-        // The folder icon already names the kind, so the chip shows only the name.
-        if (folderButton.textContent !== folderName) {
+        if (checkoutChip.textContent !== folderName) {
           throw new Error('The folder chip must show only the folder name, with no kind suffix')
         }
-        const name = folderButton.querySelector('span')
-        const row = folderButton.closest<HTMLElement>('[class~="@container"]')
+        const name = checkoutChip.querySelector('span')
+        const row = checkoutChip.closest<HTMLElement>('[class~="@container"]')
         if (
           !name ||
           !row ||
-          folderButton.getBoundingClientRect().right > row.getBoundingClientRect().right + 1
+          checkoutChip.getBoundingClientRect().right > row.getBoundingClientRect().right + 1
         ) {
           throw new Error('The folder chip must fit inside the composer footer')
         }
@@ -174,32 +171,25 @@ function workspaceFixture({
         ) {
           throw new Error('The branch control must have room for its icon')
         }
-        const checkoutButton = frame.querySelector<HTMLButtonElement>(
-          `[aria-label="Copy ${expectedCheckout}"]`
-        )
         if (expectedCheckout !== checkout) {
-          const checkoutLabel = checkoutButton?.querySelector('span')
-          if (!checkoutButton || checkoutLabel?.textContent !== expectedCheckout) {
+          const checkoutLabel = checkoutChip?.querySelector('span')
+          if (!checkoutChip || checkoutLabel?.textContent !== expectedCheckout) {
             throw new Error(
               `The checkout chip must display "${expectedCheckout}" instead of duplicating the branch`
             )
           }
         }
-        const checkoutKind = checkoutButton?.lastElementChild
-        if (
-          checkoutButton &&
-          checkoutKind &&
-          checkoutButton.getBoundingClientRect().width > 0 &&
-          checkoutKind.getBoundingClientRect().right > button.getBoundingClientRect().left
-        ) {
-          throw new Error('The checkout label must not overlap the branch control')
+        const checkoutName = checkoutChip?.querySelector('span')
+        if (checkoutChip && checkoutChip.textContent !== checkoutName?.textContent) {
+          throw new Error('The checkout chip must show only the checkout name, with no kind suffix')
         }
         if (
-          checkoutKind &&
-          checkoutKind.getBoundingClientRect().width > 0 &&
-          checkoutKind.scrollWidth > checkoutKind.clientWidth + 1
+          checkoutChip &&
+          checkoutName &&
+          checkoutChip.getBoundingClientRect().width > 0 &&
+          checkoutName.getBoundingClientRect().right > button.getBoundingClientRect().left
         ) {
-          throw new Error('The checkout name must truncate before its ordinary kind label')
+          throw new Error('The checkout label must not overlap the branch control')
         }
         // Freeze the primitive's hover colours for a deterministic hover preview.
         button.style.backgroundColor = frame.closest('.dark')

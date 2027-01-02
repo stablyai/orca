@@ -1,3 +1,5 @@
+import { ZCODE_UNSUPPORTED_RULES } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   readZcodeUsageCredentials,
   resolveUsageCredentials,
@@ -9,11 +11,10 @@ import {
 
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { getMainHttpClient } from '../../../network/http-client'
 import type {
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import {
   deleteCachedZcodeTeamScope,
@@ -25,16 +26,9 @@ import {
   type ZcodeTeamScope
 } from './zcode-team-plan'
 import { mapZcodeQuotaLimits } from './zcode-usage-mapping'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 const API_TIMEOUT_MS = 15_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function readRecord(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null
-}
 
 function unavailable(error: string): ProviderRateLimits {
   return {
@@ -90,6 +84,9 @@ export async function fetchZcodeRateLimits(
     return failed('The saved GLM Coding Plan API key is unusable', 'parse', '')
   }
   const cli = saved ? null : readZcodeUsageCredentials(options)
+  if (cli?.status === 'unavailable' && cli.reason === 'unsupported-rules') {
+    return unavailable(ZCODE_UNSUPPORTED_RULES)
+  }
   if (cli?.status === 'error') {
     return failed(
       cli.reason === 'os-keychain'
@@ -136,7 +133,7 @@ async function requestQuota(
 
   let response: Response
   try {
-    response = await getMainHttpClient().fetch(url, {
+    response = await getRateLimitHttpClient().fetch(url, {
       method: 'GET',
       credentials: 'omit',
       redirect: 'error',
@@ -178,7 +175,7 @@ async function requestQuota(
 
   let payload: Record<string, unknown> | null
   try {
-    payload = readRecord(await response.json())
+    payload = asPlainRecord(await response.json())
   } catch (error) {
     if (error instanceof SyntaxError) {
       return {
@@ -198,7 +195,7 @@ async function requestQuota(
       )
     }
   }
-  const data = readRecord(payload?.data)
+  const data = asPlainRecord(payload?.data)
   const code = payload?.code
   const reported = data?.limits
   if (

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectOnboardingWorkspaceId } from './onboarding-workspace-selection'
-import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { buildAgentPickedPayload } from './agent-picked-payload'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { STEPS, stepIndexAfterCompletedStep } from './use-onboarding-flow-types'
+import { useInitialAgentPick } from './use-initial-agent-pick'
 import { useOnboardingAgentSurface } from './use-onboarding-agent-surface'
+import { useThemeLookBaseline, useThemePreview } from './use-onboarding-theme-preview'
 import { useCloseWith, usePersistCurrentStep } from './use-onboarding-flow-persistence'
 import {
   resolveOnboardingSettingsHydration,
@@ -23,31 +24,55 @@ import {
   remapOpenOnboardingLastCompletedStep,
   resolveStepIndex,
   shouldSkipIntegrationsStep,
-  shouldSkipWindowsTerminalStep
+  shouldSkipWindowsTerminalStep,
+  type OnboardingStepSkipOptions
 } from './onboarding-flow-state'
 import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrations-auto-advance'
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
+import { appStoreActions } from '@/store/actions'
+
+function useProgressSteps(stepIndex: number, skipOptions: OnboardingStepSkipOptions) {
+  // Omit skipped steps so the stepper shows only reachable pages.
+  const progressSteps = useMemo(
+    () =>
+      STEPS.map((step, index) => ({ step, index })).filter(
+        ({ index }) => !isSkippedStepIndex(index, skipOptions)
+      ),
+    [skipOptions]
+  )
+  // Resolve skipped resume targets forward before calculating visible progress.
+  const displayedStepIndex = resolveStepIndex(stepIndex, skipOptions, 'forward')
+  const progressStepIndex = Math.max(
+    0,
+    progressSteps.findIndex(({ index }) => index === displayedStepIndex)
+  )
+  return { progressSteps, progressStepIndex }
+}
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
   onOnboardingChange: (state: OnboardingState) => void
 ) {
-  const settings = useAppStore((s) => s.settings)
-  const { isTreatment, waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
-  const pathSource = useAppStore((s) => s.pathSource)
-  const pathFailureReason = useAppStore((s) => s.pathFailureReason)
-  const openModal = useAppStore((s) => s.openModal)
+  const settings = useAppStoreKey('settings')
+  const { waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const isDetectingAgents = useAppStoreFields(
+    ['isDetectingAgents', 'isRefreshingAgents'],
+    (s) => s.isDetectingAgents || s.isRefreshingAgents
+  )
+  const pathSource = useAppStoreKey('pathSource')
+  const pathFailureReason = useAppStoreKey('pathFailureReason')
+  const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
+  const needsProject = selectedWorkspaceId === null && settings?.experimentalUnifiedSidebar !== true
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
@@ -58,6 +83,7 @@ export function useOnboardingFlow(
     [skipIntegrations, skipWindowsTerminal]
   )
   const remappedLastCompletedStep = remapOpenOnboardingLastCompletedStep(onboarding)
+  const agentStepCompleted = remappedLastCompletedStep >= 1
   const initialStep = resolveStepIndex(
     stepIndexAfterCompletedStep(remappedLastCompletedStep),
     skipOptions,
@@ -140,7 +166,7 @@ export function useOnboardingFlow(
     useOnboardingAgentSurface({
       settings,
       // Step 1 saves the surface, so only a flow that finished it has a choice to reflect.
-      surfaceChosen: remappedLastCompletedStep >= 1,
+      surfaceChosen: agentStepCompleted,
       selectedAgent,
       agentInteractedRef,
       setSelectedAgent
@@ -148,43 +174,15 @@ export function useOnboardingFlow(
 
   const detectedSet = useMemo(() => new Set(detectedAgentIds ?? []), [detectedAgentIds])
   const currentStep = STEPS[stepIndex]
-  // Omit skipped steps so the stepper shows only reachable pages.
-  const progressSteps = useMemo(
-    () =>
-      STEPS.map((step, index) => ({ step, index })).filter(
-        ({ index }) => !isSkippedStepIndex(index, skipOptions)
-      ),
-    [skipOptions]
-  )
-  // Resolve skipped resume targets forward before calculating visible progress.
-  const displayedStepIndex = resolveStepIndex(stepIndex, skipOptions, 'forward')
-  const progressStepIndex = Math.max(
-    0,
-    progressSteps.findIndex(({ index }) => index === displayedStepIndex)
-  )
+  const { progressSteps, progressStepIndex } = useProgressSteps(stepIndex, skipOptions)
   const [initialStartTime] = useState(() => Date.now())
   const startTimeRef = useRef<number>(initialStartTime)
 
-  // Unmount-only restoration needs the latest painted theme without rerunning on settings changes;
-  // painted, because Match Terminal can paint the mode the setting doesn't ask for.
+  // Read here, not in a hook: the system's light or dark mode is no render input React can track.
   const paintedTheme = resolvePaintedTheme(settings, settings?.theme ?? 'dark')
-  const paintedThemeRef = useRef<GlobalSettings['theme']>(paintedTheme)
-  useEffect(() => {
-    paintedThemeRef.current = paintedTheme
-  }, [paintedTheme])
-  // Why per entry: "Set up later" keeps the look the user arrived with, and each pick
-  // replaces only its own mode's slot from here.
-  const [themeLookBaseline, setThemeLookBaseline] = useState<GlobalSettings | null>(null)
-  if (currentStep.id !== 'theme' && themeLookBaseline) {
-    setThemeLookBaseline(null)
-  } else if (currentStep.id === 'theme' && settings && !themeLookBaseline) {
-    setThemeLookBaseline(settings)
-  }
-
+  const [themeLookBaseline, setThemeLookBaseline] = useThemeLookBaseline(currentStep.id, settings)
   const previewTheme = resolvePaintedTheme(settings, theme)
-  useEffect(() => {
-    applyDocumentTheme(previewTheme)
-  }, [previewTheme])
+  const paintedThemeRef = useThemePreview(paintedTheme, previewTheme)
 
   useEffect(() => {
     void refreshPreflightStatus()
@@ -224,31 +222,22 @@ export function useOnboardingFlow(
     waitingForSettings
   })
 
-  // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.
-  const didAutoSelectRef = useRef(false)
-  useEffect(() => {
-    if (didAutoSelectRef.current) {
-      return
-    }
-    didAutoSelectRef.current = true
-    // Refresh PATH on mount; pre-hydration session-cache entries can falsely report no agents.
-    // First-run setup is a user act: it may start the default WSL distro to find its agents.
-    void refreshDetectedAgents(undefined, { wakeWslDistro: true }).then((ids) => {
-      if (selectedAgentRef.current !== null) {
-        return
-      }
-      const preferred = getAgentCatalog().find((agent) => ids.includes(agent.id))?.id ?? null
-      setSelectedAgent(preferred)
-    })
-  }, [refreshDetectedAgents])
+  useInitialAgentPick({
+    agentStepCompleted,
+    settings,
+    refreshDetectedAgents,
+    selectedAgentRef,
+    setSelectedAgent
+  })
 
-  const closeWith = useCloseWith({
+  const { closeWith, closedRef } = useCloseWith({
     onOnboardingChange,
     startTimeRef,
     setError
   })
 
   const persistCurrentStep = usePersistCurrentStep({
+    closedRef,
     currentStepId: currentStep.id,
     agentSurface,
     selectedAgent,
@@ -275,6 +264,7 @@ export function useOnboardingFlow(
     settings,
     persistCurrentStep,
     selectedWorkspaceId,
+    needsProject,
     closeWith,
     openModal,
     getNextStepIndex,
@@ -283,6 +273,8 @@ export function useOnboardingFlow(
     setStepIndex,
     selectedAgent,
     agentSurface,
+    yoloPermissions,
+    yoloPermissionsChosen,
     themeLookBaseline,
     setTheme,
     updateSettings: updateSettingsOrThrow,
@@ -291,10 +283,9 @@ export function useOnboardingFlow(
 
   return {
     settings,
-    isTreatment,
     waitingForSettings,
     canNavigate,
-    updateSettings: useAppStore((s) => s.updateSettings),
+    updateSettings: appStoreActions.updateSettings,
     stepIndex,
     progressSteps,
     progressStepIndex,
@@ -312,7 +303,7 @@ export function useOnboardingFlow(
     themeLookBaseline,
     setThemeLookBaseline,
     busyLabel,
-    hasSelectedWorkspace: selectedWorkspaceId !== null,
+    needsProject,
     detectedSet,
     isDetectingAgents,
     next,

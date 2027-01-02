@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentCliUpdateHostTarget } from '@/store/slices/runtime-host-updates/agent-cli-updates'
 import { agentCliUpdateStartable } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -145,9 +146,10 @@ export type StatusBarAttentionHandlers = Readonly<{
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: AttentionPopoverActions['onUpdateCli']
   onUpdateAllClis: () => void
+  onRetryFailedClis?: () => void
 }>
 
-export type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
+type HostAdmission = Readonly<{ key: string; admission: RestartContinueAdmission }>
 
 /** Refused computers, each with the revision it had then; a later publication (the other action
  *  settling, or the occurrence being replaced) ends its Busy mark. */
@@ -171,11 +173,13 @@ function OpenablePill({
   input,
   headline,
   dot,
+  updateFailed,
   handlers
 }: {
   input: StatusBarAttentionInput
   headline: AttentionHeadline
   dot: boolean
+  updateFailed: boolean
   handlers: StatusBarAttentionHandlers
 }): React.JSX.Element {
   const t = useTranslate()
@@ -189,7 +193,7 @@ function OpenablePill({
   )
   const lastFocused = useRef<HTMLElement | null>(null)
   // A CLI failure dialog opened from a row closes back onto that row.
-  const modalOpen = useAppStore((state) => state.activeModal !== 'none')
+  const modalOpen = useAppStoreKey('activeModal', (activeModal) => activeModal !== 'none')
   // Runs after rows re-render, which may remove the focused button.
   useEffect(() => {
     if (open) {
@@ -242,7 +246,9 @@ function OpenablePill({
     onOpenUpdate: closing(handlers.onOpenUpdate),
     // Updating a CLI keeps the list open, as its own popover did, so progress stays in view.
     onUpdateCli: handlers.onUpdateCli,
-    onUpdateAllClis: handlers.onUpdateAllClis
+    onUpdateAllClis: handlers.onUpdateAllClis,
+    onRetryFailedClis: handlers.onRetryFailedClis,
+    onDismiss: () => setPopoverOpen(false)
   }
   const aria = attentionPillAria(headline, dot, t)
   const tooltip =
@@ -278,7 +284,7 @@ function OpenablePill({
                   <span
                     aria-hidden
                     data-attention-dot=""
-                    className="pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-status-warning-text ring-1 ring-background"
+                    className={`pointer-events-none absolute -end-0.5 -top-0.5 size-1.5 rounded-full ring-1 ring-background ${updateFailed ? 'bg-destructive' : 'bg-status-warning-text'}`}
                   />
                 ) : null}
               </span>
@@ -311,12 +317,14 @@ function OpenablePill({
           }
         }}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+        tone="panel"
+        wheelScroll
         side="top"
         align="end"
         sideOffset={6}
         aria-label={t('statusBar.attention.popoverLabel', 'Agents and updates')}
         // Hidden, not closed, under a dialog it opened, so the dialog is never covered.
-        className={`w-80 max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
+        className={`w-[360px] max-w-[calc(100vw-1rem)] ${modalOpen ? 'invisible' : ''}`}
       >
         {/* Why a wrapper: the popover owns its own styling; the scroll box lives inside it. */}
         <div className="max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto scrollbar-sleek">
@@ -343,12 +351,18 @@ export function StatusBarAttentionPillPresenter({
   input: StatusBarAttentionInput
   handlers: StatusBarAttentionHandlers
 }): React.JSX.Element | null {
-  const { headline, dot } = summarizeAttention(
+  const { headline, dot, updateFailed } = summarizeAttention(
     input.hosts.map((host) => host.summary),
     input.cliFact ? [...input.notices, input.cliFact] : input.notices
   )
   return headline ? (
-    <OpenablePill input={input} headline={headline} dot={dot} handlers={handlers} />
+    <OpenablePill
+      input={input}
+      headline={headline}
+      dot={dot}
+      updateFailed={updateFailed}
+      handlers={handlers}
+    />
   ) : null
 }
 
@@ -390,7 +404,13 @@ export function attentionHandlers(
     onUpdateAllClis: () => {
       cliGroups
         .flatMap((group) => group.rows)
-        .filter(agentCliUpdateStartable)
+        .filter((row) => agentCliUpdateStartable(row) && row.run?.phase !== 'failed')
+        .forEach(runAgentCliUpdateRow)
+    },
+    onRetryFailedClis: () => {
+      cliGroups
+        .flatMap((group) => group.rows)
+        .filter((row) => row.run?.phase === 'failed' && !row.update?.message)
         .forEach(runAgentCliUpdateRow)
     }
   }

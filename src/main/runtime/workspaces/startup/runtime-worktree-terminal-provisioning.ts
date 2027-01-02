@@ -3,8 +3,8 @@ import type { CreateWorktreeResult } from '../../../../shared/worktree/create-ty
 import { shouldSeedWorktreePrimaryTerminal } from '../../../../shared/worktree/creation/worktree-first-surface'
 import { buildObservedSetupCommand } from '../../orchestration/workers/launch/setup-completion-signal'
 import { buildSetupRunnerCommand } from '../../../../shared/agent-launch/startup/setup-runner-command'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { DefaultTerminalTab } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 
 type TerminalResult = { handle: string }
@@ -13,13 +13,14 @@ type TerminalSurfacing = Pick<
   'surfaceOwner' | 'wslUserAct' | 'terminalImageViewerSupported' | 'signal'
 >
 
-export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string
   title?: string
   command?: string
+  userWroteCommand?: true
   env?: Record<string, string>
   activate?: boolean
   keepPaneOnStartFailure?: true
@@ -41,11 +42,14 @@ export type WorktreeTerminalProvisioningHost = {
     worktreeId: string,
     tabs: DefaultTerminalTab[]
   ) => Promise<readonly { tabId: string }[] | null>
+  /** Setup opens before the agent its caller will add; that agent's tab still goes first. */
+  expectAgentTab?: (worktreeId: string) => void
   getPtyId: (handle: string) => string | undefined
   recordSetupCompletionToken: (ptyId: string, token: string) => void
 }
 
 export type WorktreeTerminalProvisioningArgs = TerminalSurfacing & {
+  onProvisionedTerminal?: (handle: string) => void
   worktreeSelector: string
   worktreeId: string
   worktreePath: string
@@ -81,22 +85,22 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && host.applyDefaultTabs && !besideExisting) {
+  // The startup terminal's binding already marked the tabs applied; the layout would add none.
+  if (host.applyDefaultTabs && !besideExisting && !startupHandle) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
       { selector, worktreeId, defaultTabs, surfacing },
-      startupHandle ? rest : defaultTabs.tabs
+      defaultTabs.tabs
     )
   }
   const handles: string[] = []
   let failed = false
   for (const template of startupHandle ? rest : defaultTabs.tabs) {
     try {
-      const command = template.command?.trim()
       const terminal = await host.createTerminal(selector, {
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command } : {}),
+        ...(defaultTabs.runCommands ? defaultTabCommand(template) : {}),
         ...surfacing
       })
       handles.push(terminal.handle)
@@ -107,6 +111,17 @@ export async function createWorktreeDefaultTabTerminals(
     }
   }
   return { handles, failed }
+}
+
+function defaultTabCommand(
+  template: NonNullable<CreateWorktreeResult['defaultTabs']>['tabs'][number]
+): Pick<WorktreeProvisionTerminalOptions, 'command' | 'userWroteCommand'> {
+  const command = template.command?.trim()
+  if (!command) {
+    return {}
+  }
+  // A leading space keeps the command out of the shell's history.
+  return template.command?.startsWith(' ') ? { command } : { command, userWroteCommand: true }
 }
 
 /** `failed`: a tab didn't start, which an approved-setup run reports instead of claiming success. */
@@ -150,13 +165,12 @@ async function startDefaultTabsInLayout(
   const handles: string[] = []
   let failed = false
   for (const { template, tab } of panes.filter(({ tab }) => created.has(tab.tabId))) {
-    const command = template.command?.trim()
     try {
       const terminal = await host.createTerminal(selector, {
         tabId: tab.tabId,
         leafId: tab.leafId,
         ...(template.title ? { title: template.title } : {}),
-        ...(command && defaultTabs.runCommands ? { command } : {}),
+        ...(defaultTabs.runCommands ? defaultTabCommand(template) : {}),
         ...surfacing
       })
       handles.push(terminal.handle)
@@ -261,13 +275,21 @@ export async function provisionWorktreeTerminals(
           args.setup.shell
         )
       const env = { ...args.setup.envVars, ...observed?.env }
+      if (
+        args.callerProvidesSurface &&
+        !args.hasStartupTerminal &&
+        !args.startupNeedsTerminal &&
+        primaryHandle === null
+      ) {
+        host.expectAgentTab?.(args.worktreeId)
+      }
       const setupTerminal = await host.createTerminal(args.worktreeSelector, {
         ...(args.setup.cwd ? { cwd: args.setup.cwd } : {}),
         title: host.getSetupTerminalTitle?.() ?? 'Setup',
         command,
         env,
         // Keep failed setup in its pane to show the failure.
-        ...(ORCA_LAYOUT_OWNER_IS_MAIN ? { keepPaneOnStartFailure: true as const } : {}),
+        keepPaneOnStartFailure: true as const,
         ...surfacing
       })
       setupTerminalHandle = setupTerminal.handle
@@ -279,7 +301,7 @@ export async function provisionWorktreeTerminals(
     }
   } catch (error) {
     failed = true
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     console.warn(
       `[worktree-create] Failed to create setup/default terminals for ${args.worktreePath}: ${message}`
     )

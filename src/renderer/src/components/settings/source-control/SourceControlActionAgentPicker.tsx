@@ -1,7 +1,8 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { sameAgentLaunchPickerModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { AgentLaunchDefaultsFields } from '@/components/agent/launch-setup/AgentLaunchDefaultsFields'
+import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useLayoutEffect, useRef, type ComponentProps } from 'react'
-import { pickSourceControlLaunchAgent } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { pickSourceControlLaunchAgent } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import {
   sourceControlPickerDraft,
@@ -12,18 +13,19 @@ import {
   canonicalSourceControlActionSelection,
   pickSourceControlActionAgent,
   type CurrentActionSelection
-} from '../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   sourceControlRepoAgentRows,
   savedSurfaceForPick,
   type SourceControlAgentRows
 } from '@/lib/source-control/ai/source-control-agent-picker'
 import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { SourceControlActionRecipe } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { SourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** The shared surface rows configure a recipe here; they never start an agent. */
@@ -45,7 +47,10 @@ type PickerProps = {
 }
 
 export function SourceControlActionAgentPicker(props: PickerProps) {
-  const repo = useAppStore((state) => state.repos.find((repo) => repo.id === props.repoId) ?? null)
+  const repo = useAppStoreKey(
+    'repos',
+    (repos) => repos.find((repo) => repo.id === props.repoId) ?? null
+  )
   const rows = props.repoId
     ? sourceControlRepoAgentRows(repo)
     : {
@@ -164,10 +169,7 @@ const SelectedSourceControlActionAgentPicker = memo(
         agent={props.agent}
         cli={props.cli}
         disabled={props.disabled}
-        emptyLabel={t(
-          'auto.components.settings.SourceControlAiActionRecipeDefaults.ee0e5c2a48',
-          'Use default agent'
-        )}
+        emptyLabel={t('settings.agents.defaultAgentTitle', 'Default agent')}
         draftForEntry={(entry) =>
           sourceControlPickerDraft(
             selection,
@@ -176,7 +178,7 @@ const SelectedSourceControlActionAgentPicker = memo(
             preview.status === 'ready' ? preview.agent : null
           )
         }
-        launchDefaults
+        launchDefaults={AgentLaunchDefaultsFields}
         launchDefaultsContainer={props.launchDefaultsContainer}
         onPick={onSelection}
         choices={[

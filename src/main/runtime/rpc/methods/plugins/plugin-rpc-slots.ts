@@ -1,8 +1,24 @@
 import type { Store } from '../../../../persistence/loading-store/store'
-import type { PluginConsentRequest } from '../../../../../shared/plugins/approval/plugin-consent-request'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import type { PluginCliCatalogs } from '../../../../plugins/cli/plugin-cli-catalog-candidates'
 import type { PluginViewDesktop } from '../../../../plugins/view/plugin-view-desktop'
+
+export type PluginRuntimeLoaderOptions = {
+  activatedAtRuntime?: boolean
+}
+
+export type PluginSystemToggleForRpc = {
+  flushPluginSettings?: () => Promise<void>
+  getEnabled: () => boolean
+  /** Prior enabled state captured before any in-flight cold enable flipped the setting. */
+  getColdEnablePriorEnabled?: () => boolean
+  /** True while a cold enable is still initializing or awaiting its first discovery settlement. */
+  isColdEnablePending?: () => boolean
+  setEnabled: (enabled: boolean) => void
+  getRevision: () => number
+}
 
 export type PluginServiceRpcWrites = {
   applyConsent: (request: PluginConsentRequest) => Promise<void>
@@ -23,13 +39,52 @@ export type PluginInstallRpcServices = {
   afterUninstall?: (pluginKey: string) => Promise<void>
 }
 
-export type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
+type PluginViewRpcSource = PluginViewDesktop | (() => Promise<PluginViewDesktop>)
 
 let pluginServiceForRpc: PluginService | null = null
 let pluginServiceWritesForRpc: PluginServiceRpcWrites | null = null
 let installServicesForRpc: PluginInstallRpcServices | null = null
 let pluginViewSourceForRpc: PluginViewRpcSource | null = null
 let pluginViewPromiseForRpc: Promise<PluginViewDesktop> | null = null
+let pluginRuntimeLoaderForRpc: ((options?: PluginRuntimeLoaderOptions) => Promise<void>) | null =
+  null
+let pluginSystemToggleForRpc: PluginSystemToggleForRpc | null = null
+let idlePluginListForRpc: (() => Promise<PluginHostListEntry[] | null>) | null = null
+
+export function setPluginRuntimeLoaderForRpc(
+  loader: ((options?: PluginRuntimeLoaderOptions) => Promise<void>) | null
+): void {
+  pluginRuntimeLoaderForRpc = loader
+}
+
+export async function ensurePluginRuntimeForRpc(
+  options?: PluginRuntimeLoaderOptions
+): Promise<void> {
+  if (!pluginServiceForRpc && pluginRuntimeLoaderForRpc) {
+    await pluginRuntimeLoaderForRpc(options)
+  }
+}
+
+export function setPluginSystemToggleForRpc(toggle: PluginSystemToggleForRpc | null): void {
+  pluginSystemToggleForRpc = toggle
+}
+
+export function getPluginSystemToggleForRpc(): PluginSystemToggleForRpc | null {
+  return pluginSystemToggleForRpc
+}
+
+export function setIdlePluginListForRpc(
+  provider: (() => Promise<PluginHostListEntry[] | null>) | null
+): void {
+  idlePluginListForRpc = provider
+}
+
+export async function listIdlePluginsForRpc(): Promise<PluginHostListEntry[] | null> {
+  if (pluginServiceForRpc || !idlePluginListForRpc) {
+    return null
+  }
+  return idlePluginListForRpc()
+}
 
 export function setPluginServiceForRpc(
   service: PluginService | null,
@@ -60,13 +115,16 @@ export function setPluginViewForRpc(view: PluginViewRpcSource | null): void {
   pluginViewPromiseForRpc = null
 }
 
-export function resolvePluginViewForRpc(): Promise<PluginViewDesktop | null> {
+export async function resolvePluginViewForRpc(): Promise<PluginViewDesktop | null> {
+  if (!pluginViewSourceForRpc && pluginRuntimeLoaderForRpc) {
+    await ensurePluginRuntimeForRpc()
+  }
   const source = pluginViewSourceForRpc
   if (!source) {
-    return Promise.resolve(null)
+    return null
   }
   if (typeof source !== 'function') {
-    return Promise.resolve(source)
+    return source
   }
   if (!pluginViewPromiseForRpc) {
     const loading = source().catch((error) => {

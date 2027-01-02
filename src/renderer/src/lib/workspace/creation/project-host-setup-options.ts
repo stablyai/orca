@@ -4,22 +4,25 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
-import { getHostHealthUnavailableDetail } from './project-host-health-detail'
-import { getNeedsSetupDetail } from './project-host-needs-setup-detail'
-import { isHostLocalProjectId } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isMergedAwayExecutionHost } from '../../../../../shared/execution-host/managed-orcad-execution-host'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import {
-  PROJECT_HOST_SETUP_RUNTIME_CAPABILITY,
-  WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo, RepoKind } from '../../../../../shared/repository/repo-types'
-import { getRepoKind } from '../../../../../shared/repository/repo-kind'
-import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
+  getHostHealthUnavailableDetail,
+  getHostSetupUnavailableDetail
+} from './project-host-health-detail'
+import { getNeedsSetupDetail } from './project-host-needs-setup-detail'
+import { isRepoKeyedProjectId } from '#shared/project/host-setup/project-host-setup-projection'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isMergedAwayExecutionHost } from '#shared/execution-host/managed-orcad-execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo, RepoKind } from '#shared/repository/repo-types'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts,
+  type HostScopedRepoKey
+} from '#shared/repository/repo-host-identity'
+import { getRepoKind } from '#shared/repository/repo-kind'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   dedupeReadySetupRows,
@@ -28,7 +31,7 @@ import {
 import {
   resolveProjectGroupingMode,
   type ProjectGroupingSettings
-} from '../../../../../shared/project/grouping/project-grouping-settings'
+} from '#shared/project/grouping/project-grouping-settings'
 
 export type ProjectHostSetupSelection = { id: string; hostId: ExecutionHostId }
 
@@ -57,6 +60,7 @@ export type ProjectHostSetupOption =
       attention: boolean
       // Available pathless hosts can set up in place; connecting/in-progress/unsupported hosts need another step.
       canSetLocation: boolean
+      folderLink?: boolean
       connectAction?: { kind: 'ssh'; targetId: string } | { kind: 'runtime'; environmentId: string }
     }
 
@@ -81,7 +85,7 @@ type BuildReadySetupOptionsInput = {
 
 type BuildNeedsSetupOptionsInput = {
   projectId: string
-  hostLocalKind: RepoKind | null
+  repoKeyedKind: RepoKind | null
   hosts: readonly ExecutionHostRegistryEntry[]
   readySetupByHost: ReadonlyMap<ExecutionHostId, ReadyProjectHostSetupOption>
   pendingSetupByHost: ReadonlyMap<ExecutionHostId, ProjectHostSetup>
@@ -122,7 +126,7 @@ export function buildProjectHostSetupOptions({
     ...readyOptions,
     ...buildNeedsSetupOptions({
       projectId,
-      hostLocalKind: getHostLocalProjectKind(projectId, projectHostSetups),
+      repoKeyedKind: getRepoKeyedProjectKind(projectId, projectHostSetups, eligibleRepos),
       hosts,
       readySetupByHost,
       pendingSetupByHost
@@ -130,14 +134,20 @@ export function buildProjectHostSetupOptions({
   ].sort((a, b) => compareProjectHostSetupOptions(a, b))
 }
 
-function getHostLocalProjectKind(
+function getRepoKeyedProjectKind(
   projectId: string,
-  projectHostSetups: readonly ProjectHostSetup[]
+  projectHostSetups: readonly ProjectHostSetup[],
+  eligibleRepos: readonly Repo[]
 ): RepoKind | null {
-  if (!isHostLocalProjectId(projectId)) {
+  if (!isRepoKeyedProjectId(projectId)) {
     return null
   }
-  const setup = projectHostSetups.find((candidate) => candidate.projectId === projectId)
+  if (eligibleRepos.some((repo) => repo.linkedFolderProjectId === projectId)) {
+    return 'folder'
+  }
+  const setup = projectHostSetups.find(
+    (candidate) => candidate.projectId === projectId && candidate.setupState === 'ready'
+  )
   return setup ? getRepoKind(setup) : 'git'
 }
 
@@ -157,6 +167,17 @@ function getPendingSetupByHost(
   return setups
 }
 
+/** Whether the setup has a checkout; `repoIdentities` holds each repo's `getRepoHostIdentity`. */
+export function isReadyProjectHostSetup(
+  setup: ProjectHostSetup,
+  repoIdentities: ReadonlySet<HostScopedRepoKey>
+): boolean {
+  return (
+    setup.setupState === 'ready' &&
+    repoIdentities.has(getRepoHostIdentityForParts(setup.repoId, setup.hostId))
+  )
+}
+
 function buildReadySetupOptions({
   projectId,
   projectHostSetups,
@@ -165,14 +186,13 @@ function buildReadySetupOptions({
   selectedSetup,
   groupingSettings
 }: BuildReadySetupOptionsInput): ReadyProjectHostSetupOption[] {
-  const eligibleRepoIds = new Set(eligibleRepos.map((repo) => repo.id))
+  const eligibleRepoIds = new Set(eligibleRepos.map(getRepoHostIdentity))
   const hostById = new Map(hosts.map((host) => [host.id, host]))
   const readySetups = projectHostSetups.filter((setup) => {
     const host = hostById.get(setup.hostId)
     return (
       setup.projectId === projectId &&
-      setup.setupState === 'ready' &&
-      eligibleRepoIds.has(setup.repoId) &&
+      isReadyProjectHostSetup(setup, eligibleRepoIds) &&
       Boolean(host) &&
       !isEphemeralVmProjectHost(host) &&
       !isRuntimeOwnedSshSetupHost(setup.hostId)
@@ -201,11 +221,12 @@ function buildReadySetupOptions({
 
 function buildNeedsSetupOptions({
   projectId,
-  hostLocalKind,
+  repoKeyedKind,
   hosts,
   readySetupByHost,
   pendingSetupByHost
 }: BuildNeedsSetupOptionsInput): NeedsSetupProjectHostOption[] {
+  const missingGitRemote = repoKeyedKind === 'git'
   return hosts
     .filter(
       (host) =>
@@ -220,7 +241,8 @@ function buildNeedsSetupOptions({
       const pendingSetup = pendingSetupByHost.get(host.id)
       // Disconnected hosts cannot confirm setup/capabilities; connection state takes precedence.
       const unavailableDetail =
-        getHostHealthUnavailableDetail(host.health) ?? getHostSetupUnavailableDetail(host)
+        getHostHealthUnavailableDetail(host.health, host.vmState) ??
+        getHostSetupUnavailableDetail(host, repoKeyedKind === 'folder')
       const isAvailable = unavailableDetail === null
       const connectAction = getHostConnectAction(host)
       return {
@@ -229,10 +251,11 @@ function buildNeedsSetupOptions({
         projectId,
         hostId: host.id,
         label: host.label ? translateHostDisplayLabel(host) : getExecutionHostLabel(host.id),
-        detail: unavailableDetail ?? getNeedsSetupDetail(hostLocalKind, pendingSetup),
+        detail: unavailableDetail ?? getNeedsSetupDetail(missingGitRemote, pendingSetup),
         isAvailable,
         attention: host.health === 'error',
-        canSetLocation: canSetProjectLocation(hostLocalKind !== null, isAvailable, pendingSetup),
+        ...(repoKeyedKind === 'folder' ? { folderLink: true } : {}),
+        canSetLocation: canSetProjectLocation(missingGitRemote, isAvailable, pendingSetup),
         ...(connectAction ? { connectAction } : {})
       }
     })
@@ -248,44 +271,12 @@ function isRuntimeOwnedSshSetupHost(hostId: ExecutionHostId): boolean {
   return parsed?.kind === 'ssh' && isRuntimeOwnedSshTargetId(parsed.targetId)
 }
 
-export function getHostSetupUnavailableDetail(
-  host: ExecutionHostRegistryEntry,
-  t: Translate = translate
-): string | null {
-  if (host.health === 'blocked') {
-    return t(
-      'auto.components.settings.RepositoryPane.hostSetupBlockedVersion',
-      'Orca server version is incompatible'
-    )
-  }
-  if (host.kind !== 'runtime') {
-    return null
-  }
-  if (!host.capabilities) {
-    return t(
-      'auto.components.settings.RepositoryPane.hostSetupCheckingCapability',
-      'Checking host capabilities'
-    )
-  }
-  if (
-    !host.capabilities.includes(PROJECT_HOST_SETUP_RUNTIME_CAPABILITY) ||
-    !host.capabilities.includes(WORKSPACE_RUN_CONTEXT_RUNTIME_CAPABILITY)
-  ) {
-    return t(
-      'auto.components.settings.RepositoryPane.hostSetupMissingCapability',
-      'Update Orca on this host to set up projects'
-    )
-  }
-  return null
-}
-
 function canSetProjectLocation(
-  isHostLocal: boolean,
+  missingGitRemote: boolean,
   isAvailable: boolean,
   pendingSetup: ProjectHostSetup | undefined
 ): boolean {
-  // Cross-host setup links project identity; host-local repo:<id> has no match, so show status instead of a guaranteed error button.
-  if (!isAvailable || isHostLocal) {
+  if (!isAvailable || missingGitRemote) {
     return false
   }
   if (!pendingSetup) {
@@ -294,7 +285,7 @@ function canSetProjectLocation(
   return pendingSetup.setupState === 'not-set-up' || pendingSetup.setupState === 'error'
 }
 
-function getHostConnectAction(
+export function getHostConnectAction(
   host: ExecutionHostRegistryEntry
 ): NeedsSetupProjectHostOption['connectAction'] | undefined {
   if (host.health !== 'disconnected' && host.health !== 'error') {
@@ -310,7 +301,7 @@ function getHostConnectAction(
   return undefined
 }
 
-function compareProjectHostSetupOptions(
+export function compareProjectHostSetupOptions(
   a: ProjectHostSetupOption,
   b: ProjectHostSetupOption
 ): number {
@@ -322,5 +313,5 @@ function compareProjectHostSetupOptions(
   }
   const aDetail = a.kind === 'ready' ? a.path : a.detail
   const bDetail = b.kind === 'ready' ? b.path : b.detail
-  return a.label.localeCompare(b.label) || aDetail.localeCompare(bDetail)
+  return compareDisplayName(a.label, b.label) || aDetail.localeCompare(bDetail)
 }

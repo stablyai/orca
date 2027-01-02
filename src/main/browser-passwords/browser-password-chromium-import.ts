@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
+import SyncDatabase from '../sqlite/sync-database'
 import {
   decryptChromiumEncryptedValue,
   cookieEncryptionVersion
@@ -16,6 +16,7 @@ import type { EncryptionKeyResult } from '../browser/cookies/sources/chromium-en
 import { createChromiumCookieSnapshot } from '../browser/cookies/chromium/chromium-cookie-snapshot'
 import { translateMain } from '../i18n/main-i18n'
 import type { BrowserPasswordImportRow } from './browser-password-import-merge'
+import { toBrowserPasswordOrigin } from './browser-password-origin'
 
 /** The local and the account (Google-synced) password stores; a profile may have either or both. */
 const LOGIN_DATABASE_FILES = ['Login Data', 'Login Data For Account'] as const
@@ -43,6 +44,8 @@ type RawLogin = {
   username: string
   encryptedPassword: Buffer
   createdAt: number | undefined
+  /** Chrome time (microseconds) of the last password change; 0 when there is no usable time. */
+  modifiedAt: bigint
 }
 
 type ReadLoginsResult =
@@ -57,9 +60,22 @@ function toEpochMs(chromeTime: unknown): number | undefined {
   return ms > 0 ? ms : undefined
 }
 
+/** Falls back to the creation time, as Chrome's own schema migration and sync do. */
+function passwordModifiedAt(dateModified: unknown, dateCreated: unknown, now: number): bigint {
+  // A future time is a clock error and must not win every comparison.
+  const usable = [dateModified, dateCreated].find(
+    (time): time is bigint => typeof time === 'bigint' && (toEpochMs(time) ?? Infinity) <= now
+  )
+  return usable ?? 0n
+}
+
 function readLoginRows(databasePath: string): RawLogin[] {
   // Why readBigInts: Chrome timestamps can exceed Number.MAX_SAFE_INTEGER.
-  const database = new DatabaseSync(databasePath, { readOnly: true, readBigInts: true })
+  const database = new SyncDatabase(databasePath, {
+    foreignReadOnly: true,
+    readBigInts: true,
+    timeout: 250
+  })
   try {
     const columns = new Set(
       database
@@ -77,8 +93,11 @@ function readLoginRows(databasePath: string): RawLogin[] {
       'password_value',
       has('blacklisted_by_user') ? 'blacklisted_by_user' : '0 AS blacklisted_by_user',
       has('scheme') ? 'scheme' : `${HTML_FORM_SCHEME} AS scheme`,
-      has('date_created') ? 'date_created' : '0 AS date_created'
+      has('date_created') ? 'date_created' : '0 AS date_created',
+      // Added in Chrome 94.
+      has('date_password_modified') ? 'date_password_modified' : '0 AS date_password_modified'
     ].join(', ')
+    const now = Date.now()
     const logins: RawLogin[] = []
     for (const row of database.prepare(`SELECT ${select} FROM logins`).all()) {
       const { origin_url, username_value, password_value, blacklisted_by_user, scheme } = row
@@ -97,7 +116,8 @@ function readLoginRows(databasePath: string): RawLogin[] {
         originUrl: origin_url,
         username: typeof username_value === 'string' ? username_value : '',
         encryptedPassword: Buffer.from(password_value),
-        createdAt: toEpochMs(row.date_created)
+        createdAt: toEpochMs(row.date_created),
+        modifiedAt: passwordModifiedAt(row.date_password_modified, row.date_created, now)
       })
     }
     return logins
@@ -123,13 +143,16 @@ function readLoginDatabase(sourcePath: string, fileName: string): ReadLoginsResu
   }
 }
 
-/** Never attempts v20 (app-bound) values; those, and any value that fails to decrypt, are counted. */
+/**
+ * Keeps the most recently changed password per origin and username; ties keep the first one read.
+ * Never attempts v20 (app-bound) values; those, and any value that fails to decrypt, are counted.
+ */
 function decryptLogins(
   logins: readonly RawLogin[],
   key: EncryptionKeyResult | null
 ): { rows: BrowserPasswordImportRow[]; undecryptable: number } {
-  const rows: BrowserPasswordImportRow[] = []
-  const seen = new Set<string>()
+  const newest = new Map<string, { row: BrowserPasswordImportRow; modifiedAt: bigint }>()
+  const undecryptableModifiedAt = new Map<string, bigint>()
   let undecryptable = 0
   for (const login of logins) {
     const version = cookieEncryptionVersion(login.encryptedPassword)
@@ -137,24 +160,43 @@ function decryptLogins(
       key && (version === 'v10' || version === 'v11' || version === 'v12')
         ? decryptChromiumEncryptedValue(login.encryptedPassword, key)
         : null
+    const origin = toBrowserPasswordOrigin(login.originUrl)
+    const identity = JSON.stringify([origin, login.username])
     if (!decrypted) {
       undecryptable += 1
+      if (login.modifiedAt > (undecryptableModifiedAt.get(identity) ?? 0n)) {
+        undecryptableModifiedAt.set(identity, login.modifiedAt)
+      }
       continue
     }
     const password = decrypted.toString('utf8')
-    // Both login databases often hold the same login; keep one copy.
-    const identity = JSON.stringify([login.originUrl, login.username, password])
-    if (seen.has(identity)) {
+    // The vault rejects and counts unusable rows, so they never compete with usable ones.
+    const candidateKey =
+      origin && password ? identity : JSON.stringify([login.originUrl, login.username, password])
+    const current = newest.get(candidateKey)
+    if (current?.row.password === password) {
+      if (login.modifiedAt > current.modifiedAt) {
+        current.modifiedAt = login.modifiedAt
+      }
       continue
     }
-    seen.add(identity)
-    rows.push({
-      origin: login.originUrl,
-      username: login.username,
-      password,
-      ...(login.createdAt === undefined ? {} : { createdAt: login.createdAt })
+    if (current && current.modifiedAt >= login.modifiedAt) {
+      continue
+    }
+    newest.set(candidateKey, {
+      row: {
+        origin: login.originUrl,
+        username: login.username,
+        password,
+        ...(login.createdAt === undefined ? {} : { createdAt: login.createdAt })
+      },
+      modifiedAt: login.modifiedAt
     })
   }
+  // Saving a password older than the undecryptable one would make the later CSV import a conflict.
+  const rows = [...newest]
+    .filter(([id, { modifiedAt }]) => modifiedAt >= (undecryptableModifiedAt.get(id) ?? 0n))
+    .map(([, { row }]) => row)
   return { rows, undecryptable }
 }
 

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
 import { createUsageEventAggregation } from '../usage/rollups/usage-event-aggregation'
-import { readJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
+import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
 import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
 import {
   createUsageWorktreeResolver,
@@ -20,18 +20,17 @@ import type {
 
 const YIELD_EVERY_FILES = 10
 
-export const museUsageAggregation = createUsageEventAggregation<
-  MuseUsageAttributedEvent,
-  MuseUsageMetric
->({
-  metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
-  cloneSessionForMerge: (session) => ({
-    ...session,
-    locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
-    modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
-    locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
-  })
-})
+const museUsageAggregation = createUsageEventAggregation<MuseUsageAttributedEvent, MuseUsageMetric>(
+  {
+    metric: { empty: () => ({}), fromEvent: () => ({}), fold: () => {} },
+    cloneSessionForMerge: (session) => ({
+      ...session,
+      locationBreakdown: session.locationBreakdown.map((entry) => ({ ...entry })),
+      modelBreakdown: session.modelBreakdown.map((entry) => ({ ...entry })),
+      locationModelBreakdown: session.locationModelBreakdown.map((entry) => ({ ...entry }))
+    })
+  }
+)
 
 type MuseSessionLogInfo = MuseSessionLogRef & MuseUsageProcessedFile
 
@@ -57,9 +56,7 @@ async function statSessionLog(ref: MuseSessionLogRef): Promise<MuseSessionLogInf
   }
 }
 
-export async function parseMuseUsageFile(
-  input: MuseUsageFileParseInput
-): Promise<MuseUsagePersistedFile> {
+async function parseMuseUsageFile(input: MuseUsageFileParseInput): Promise<MuseUsagePersistedFile> {
   const context: MuseUsageParseContext = {
     sessionId: input.sessionId,
     cwd: input.inheritedCwd,
@@ -70,7 +67,7 @@ export async function parseMuseUsageFile(
   const occurrencesByContentKey = new Map<string, number>()
   let hasDeferredClaims = false
   // A later size change reparses incomplete JSON tail lines.
-  for await (const { line } of readJsonlLinesFromOffset(input.info.path, 0)) {
+  await visitJsonlLinesFromOffset(input.info.path, 0, (line) => {
     for (const parsed of parseMuseUsageLine(line, context)) {
       // Ordinals distinguish identical records within one log while preserving fork-copy deduplication.
       const occurrence = occurrencesByContentKey.get(parsed.eventKey) ?? 0
@@ -86,7 +83,7 @@ export async function parseMuseUsageFile(
         events.push(attributed)
       }
     }
-  }
+  })
   return {
     path: input.info.path,
     mtimeMs: input.info.mtimeMs,
@@ -155,12 +152,13 @@ export async function scanMuseUsageFiles(
       previous.size === log.size
     )
   }
-  // Register retained ownership before reparsing so other files cannot steal claims.
-  for (const log of logs) {
-    if (isStatUnchanged(log)) {
-      for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
-        if (!eventOwnerByKey.has(eventKey)) {
-          eventOwnerByKey.set(eventKey, log.path)
+  function registerRetainedOwners(): void {
+    for (const log of logs) {
+      if (isStatUnchanged(log)) {
+        for (const eventKey of previousByPath.get(log.path)?.ownedEventKeys ?? []) {
+          if (!eventOwnerByKey.has(eventKey)) {
+            eventOwnerByKey.set(eventKey, log.path)
+          }
         }
       }
     }
@@ -184,6 +182,10 @@ export async function scanMuseUsageFiles(
       }
     }
 
+    // Seed both passes before the first parse. Reused files never claim keys.
+    if (toParse.length > 0 && parsedCount === 0) {
+      registerRetainedOwners()
+    }
     for (const { log, inheritedCwd } of toParse) {
       try {
         processedByPath.set(

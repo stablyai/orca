@@ -21,7 +21,10 @@ type ThrottleSnapshot = {
   runtimeId: string | null
   /** Recorded together with pairingDeviceToken, because stale tokens are ignored by the worker. */
   tokenizedRuntimeId: string | null
+  hostPlatform: NodeJS.Platform | undefined
   pairedDeviceId: string | undefined
+  /** `string` = persisted id, `null` = explicitly cleared, `undefined` = unknown/untouched. */
+  installationId: string | null | undefined
   pairingDeviceToken: string | undefined
 }
 
@@ -29,8 +32,11 @@ type NormalizedArgs = {
   now: number
   runtimeId: string | null
   hasToken: boolean
+  hostPlatform: NodeJS.Platform | undefined
   pairedDeviceId: string | undefined
+  installationId: string | null | undefined
   pairingDeviceToken: string | undefined
+  clearOnly: boolean
 }
 
 type PendingDispatch = {
@@ -60,9 +66,26 @@ function normalizeArgs(args: MarkEnvironmentUsedArgs = {}): NormalizedArgs | nul
     now,
     runtimeId: args.runtimeId ?? null,
     hasToken: args.pairingDeviceToken !== undefined,
+    hostPlatform: args.hostPlatform,
     pairedDeviceId: args.pairedDeviceId,
-    pairingDeviceToken: args.pairingDeviceToken
+    installationId:
+      args.installationId === null
+        ? null
+        : typeof args.installationId === 'string'
+          ? args.installationId.trim() || undefined
+          : undefined,
+    pairingDeviceToken: args.pairingDeviceToken,
+    clearOnly: isInstallationClearOnly(args)
   }
+}
+
+export function isInstallationClearOnly(args: NonNullable<MarkEnvironmentUsedArgs>): boolean {
+  return (
+    args.installationId === null &&
+    args.runtimeId === undefined &&
+    args.pairedDeviceId === undefined &&
+    args.hostPlatform === undefined
+  )
 }
 
 function applyUpdate(base: ThrottleSnapshot | null, incoming: NormalizedArgs): ThrottleSnapshot {
@@ -70,6 +93,7 @@ function applyUpdate(base: ThrottleSnapshot | null, incoming: NormalizedArgs): T
   const sameToken =
     carryForward && (!incoming.hasToken || incoming.pairingDeviceToken === base.pairingDeviceToken)
   const hasPairedDeviceUpdate = incoming.hasToken && incoming.pairedDeviceId != null
+  const hasInstallationUpdate = incoming.hasToken && incoming.installationId !== undefined
 
   let runtimeId: string | null
   let tokenizedRuntimeId: string | null
@@ -90,13 +114,26 @@ function applyUpdate(base: ThrottleSnapshot | null, incoming: NormalizedArgs): T
   }
 
   return {
-    lastMarkedAt: incoming.now,
+    lastMarkedAt: incoming.clearOnly
+      ? (base?.lastMarkedAt ?? Number.NEGATIVE_INFINITY)
+      : incoming.now,
     runtimeId,
     tokenizedRuntimeId,
+    hostPlatform:
+      incoming.hasToken && incoming.hostPlatform !== undefined
+        ? incoming.hostPlatform
+        : sameToken
+          ? base.hostPlatform
+          : undefined,
     pairedDeviceId: hasPairedDeviceUpdate
       ? incoming.pairedDeviceId
       : sameToken
         ? base.pairedDeviceId
+        : undefined,
+    installationId: hasInstallationUpdate
+      ? incoming.installationId
+      : sameToken
+        ? base.installationId
         : undefined,
     pairingDeviceToken: incoming.hasToken
       ? incoming.pairingDeviceToken
@@ -109,23 +146,29 @@ function applyUpdate(base: ThrottleSnapshot | null, incoming: NormalizedArgs): T
 function isSnapshotCovering(snapshot: ThrottleSnapshot | null, incoming: NormalizedArgs): boolean {
   if (
     snapshot === null ||
-    incoming.now < snapshot.lastMarkedAt ||
-    incoming.now - snapshot.lastMarkedAt >= LAST_USED_PERSIST_INTERVAL_MS
+    (!incoming.clearOnly &&
+      (incoming.now < snapshot.lastMarkedAt ||
+        incoming.now - snapshot.lastMarkedAt >= LAST_USED_PERSIST_INTERVAL_MS))
   ) {
     return false
   }
+  const sameToken = incoming.pairingDeviceToken === snapshot.pairingDeviceToken
   const runtimeIdCovered =
     incoming.runtimeId === null ||
     incoming.runtimeId === snapshot.runtimeId ||
-    (incoming.hasToken &&
-      incoming.pairingDeviceToken === snapshot.pairingDeviceToken &&
-      incoming.runtimeId === snapshot.tokenizedRuntimeId)
-  const hasPairedDeviceUpdate = incoming.hasToken && incoming.pairedDeviceId != null
-  const pairedDeviceCovered =
-    !hasPairedDeviceUpdate ||
-    (incoming.pairedDeviceId === snapshot.pairedDeviceId &&
-      incoming.pairingDeviceToken === snapshot.pairingDeviceToken)
-  return runtimeIdCovered && pairedDeviceCovered
+    (incoming.hasToken && sameToken && incoming.runtimeId === snapshot.tokenizedRuntimeId)
+  if (!incoming.hasToken) {
+    return runtimeIdCovered
+  }
+  return (
+    runtimeIdCovered &&
+    (incoming.hostPlatform === undefined ||
+      (sameToken && incoming.hostPlatform === snapshot.hostPlatform)) &&
+    (incoming.pairedDeviceId == null ||
+      (sameToken && incoming.pairedDeviceId === snapshot.pairedDeviceId)) &&
+    (incoming.installationId === undefined ||
+      (sameToken && incoming.installationId === snapshot.installationId))
+  )
 }
 
 function staysCoveredAcrossPending(
@@ -153,18 +196,18 @@ function intersectSnapshots(
   if (a === null || b === null) {
     return null
   }
-  const samePair =
-    a.pairedDeviceId === b.pairedDeviceId && a.pairingDeviceToken === b.pairingDeviceToken
+  const sameToken = a.pairingDeviceToken === b.pairingDeviceToken
   return {
     lastMarkedAt: Math.min(a.lastMarkedAt, b.lastMarkedAt),
     runtimeId: a.runtimeId === b.runtimeId ? a.runtimeId : null,
     tokenizedRuntimeId:
-      a.tokenizedRuntimeId === b.tokenizedRuntimeId && a.pairingDeviceToken === b.pairingDeviceToken
-        ? a.tokenizedRuntimeId
-        : null,
-    pairedDeviceId: samePair ? a.pairedDeviceId : undefined,
-    pairingDeviceToken:
-      a.pairingDeviceToken === b.pairingDeviceToken ? a.pairingDeviceToken : undefined
+      sameToken && a.tokenizedRuntimeId === b.tokenizedRuntimeId ? a.tokenizedRuntimeId : null,
+    hostPlatform: sameToken && a.hostPlatform === b.hostPlatform ? a.hostPlatform : undefined,
+    pairedDeviceId:
+      sameToken && a.pairedDeviceId === b.pairedDeviceId ? a.pairedDeviceId : undefined,
+    installationId:
+      sameToken && a.installationId === b.installationId ? a.installationId : undefined,
+    pairingDeviceToken: sameToken ? a.pairingDeviceToken : undefined
   }
 }
 

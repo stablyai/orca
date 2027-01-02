@@ -19,6 +19,8 @@ Orca ships **skills** that agents install into their skill directories. Public i
 
 Use `npx skills add` with the public Orca repo and the skill name. Default agent setup usually installs `orca-cli`, `orca-computer-use`, and `orchestration`.
 
+`npx skills add` requires [Node.js 22.20 or later](https://github.com/vercel-labs/skills#quick-start).
+
 | Skill                                               | Install                                                                                   | Use it for                                                    |
 | --------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
 | [`orca-cli`](#orca-cli)                             | `npx skills add https://github.com/stablyai/orca --skill orca-cli --global`               | Worktrees, terminals, files, automations, embedded browser.   |
@@ -52,14 +54,14 @@ Add `--json` when a script needs the guide as structured data; agents read the p
 
 ## Keep skills up to date
 
-Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **You've changed this copy**, or **A different skill already uses this name**. Orca never deletes a folder it did not create.
+Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **This copy differs from Orca's**, or **A different skill uses this name**. Orca never deletes a folder it did not create.
 
 When this Orca build ships a newer version of a skill you installed, the app:
 
 - Shows an **update available** nudge and badge. Update only touches locations that already hold the skill; it never adds the skill for another agent.
-- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Will update**, **Will link**, or **Left alone** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.orca-skill-backups/`, then puts Orca's copy in its place.
-- Runs exactly the plan you reviewed: if a folder changed after you opened the dialog, that skill reports **Changed since you reviewed it** and nothing is written there.
-- Shows the result per skill, for example `Updated · 1 left alone: You've changed this copy`, and a status-bar segment while it runs.
+- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Update**, **Link**, or **Update skipped** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.orca-skill-backups/`, then puts Orca's copy in its place.
+- Runs exactly the plan you reviewed: if a folder changed after you opened the dialog, that skill reports **Needs attention** and nothing is written there.
+- Shows the result per skill, for example **Updated**, then **Update skipped: This copy differs from Orca's**, and a status-bar segment while it runs.
 
 This covers skills installed on this computer. The app does not check WSL projects, SSH hosts or paired Orca servers yet; run `orca skills update` there.
 
@@ -90,7 +92,7 @@ To remove a scanned skill, open its actions menu and choose **Delete…**. For s
 
 Open **Skills → Share skills** to publish one skill or a bundle behind one unlisted, revocable link. Publishing requires your Orca account. Review the included files, scripts, executables, digest, and optional release notes before you publish; each published version is immutable, so later local edits do not silently change what recipients install.
 
-Anyone with an active link can inspect and install the shared skills without signing in, so treat the link like a credential. A recipient reviews the exact version, chooses all or a subset of its skills, then selects global or workspace scope on this computer, a paired Orca runtime, WSL, or an SSH host. Existing modified skills default to **Keep local**. Use **Skills → Manage installs** to update, roll back, or remove copies Orca installed, and **Settings → Share Skills** to copy or revoke your active links. Revoking a link blocks future access but does not remove copies already installed.
+Anyone with an active link can inspect and install the shared skills without signing in, so treat the link like a credential. A recipient reviews the exact version, chooses all or a subset of its skills, then selects global or workspace scope on this computer, a paired Orca runtime, WSL, or an SSH host. Local copies you changed, or that Orca did not install, are kept by default; select only the ones you want to discard and replace. Use **Skills → Manage installs** to update, roll back, or remove copies Orca installed, and **Settings → Share Skills** to copy or revoke your active links. Revoking a link blocks future access but does not remove copies already installed.
 
 Agents can publish an explicitly named set from the CLI after you enable the separate, default-off **Settings → Share Skills → Allow agents and the Orca CLI to publish skill links** permission:
 
@@ -161,6 +163,8 @@ Use when setting up or debugging per-workspace environment recipes in `orca.yaml
 
 ## orca-plugin-authoring
 
+For a hands-on example, [build a theme and publish it in a custom catalog](/docs/plugins/publish).
+
 ```bash
 npx skills add https://github.com/stablyai/orca --skill orca-plugin-authoring --global
 ```
@@ -177,4 +181,4 @@ Any repo with a `skills/<name>/SKILL.md` file can be installed via `npx skills a
 
 ## MCP servers
 
-Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers**; new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).
+Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers** (**Settings → Skills & MCP** if your Orca has the Skills page); new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).

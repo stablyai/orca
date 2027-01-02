@@ -1,5 +1,6 @@
+import type { PaneExpansion } from '@/components/pane-header/PaneExpandAndClose'
 import { useCallback, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -19,6 +20,7 @@ type TabGroupStripActionsProps = {
   isFocused: boolean
   hasSplitGroups: boolean
   onCloseGroup?: () => void
+  expansion?: PaneExpansion
 }
 
 export function TabGroupStripActions({
@@ -26,6 +28,7 @@ export function TabGroupStripActions({
   groupId,
   isFocused,
   hasSplitGroups,
+  expansion,
   onCloseGroup
 }: TabGroupStripActionsProps): React.JSX.Element {
   const quickCommandsSlotRef = useRef<HTMLDivElement>(null)
@@ -37,8 +40,8 @@ export function TabGroupStripActions({
   }, [])
   const repoCandidate =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
-  const hasQuickCommandsTarget = useAppStore((state) =>
-    repoCandidate ? getIndexedReposById(state.repos, repoCandidate).length > 0 : false
+  const hasQuickCommandsTarget = useAppStoreKey('repos', (repos) =>
+    repoCandidate ? getIndexedReposById(repos, repoCandidate).length > 0 : false
   )
 
   return (
@@ -72,6 +75,7 @@ export function TabGroupStripActions({
           <div className={hasSplitGroups ? 'contents' : PANE_ACTIONS_SINGLE_SLOT_CLASS}>
             <TabGroupPaneActionsMenu
               isFocused={isFocused}
+              expansion={expansion}
               onCloseGroup={hasSplitGroups ? onCloseGroup : undefined}
               hasQuickCommandsTarget={hasQuickCommandsTarget}
               open={paneActionsOpen}

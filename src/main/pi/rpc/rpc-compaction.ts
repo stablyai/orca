@@ -1,12 +1,13 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  providerDiagnosticOf
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentSessionCommandAdmission,
-  StructuredAgentSessionCommandRun
+  StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { randomUUID } from 'node:crypto'
@@ -15,6 +16,7 @@ import { agentSessionCompactionRow } from '../../../shared/agent-session/convers
 import { NATIVE_CHAT_COMPACTING_ACTIVITY } from '../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { JsonlRpcResponseError } from '../../jsonl-rpc/peer-reply'
 import type { PiRpcContextUsage } from './rpc-context-usage'
+import { applyPiRpcInputOptions } from './rpc-message-dispatch'
 import type { PiRpcSession } from './rpc-session'
 
 /** Pi compacting its context: what the chat shows, and the wait a send needs meanwhile. */
@@ -22,13 +24,17 @@ export class PiRpcCompaction {
   private current?: PromiseWithResolvers<void>
   /** A /compact Orca sent is running: its failure is the request's rejection, not this end event. */
   requested = false
-  constructor(private readonly context: PiRpcContextUsage) {}
+  constructor(
+    private readonly context: PiRpcContextUsage,
+    private readonly hooks?: { onCompactionStart?: () => void; onCompactionEnd?: () => void }
+  ) {}
 
   get running(): boolean {
     return this.current !== undefined
   }
 
   start(): ProviderTimelineEvent[] {
+    this.hooks?.onCompactionStart?.()
     this.current ??= Promise.withResolvers()
     return [
       ...this.context.compacting(),
@@ -38,6 +44,7 @@ export class PiRpcCompaction {
 
   /** Pi's end event: its result on success, an error message on failure, `aborted` when stopped. */
   end(frame: Record<string, unknown>): ProviderTimelineEvent[] {
+    this.hooks?.onCompactionEnd?.()
     this.release()
     this.context.compacted(frame.result)
     const requested = this.requested
@@ -94,10 +101,33 @@ function piCompactionRow(
   ]
 }
 
+function piCompactRejection(
+  detail: ReturnType<typeof providerDiagnosticOf>
+): AgentSessionCommandAdmission {
+  return {
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('providerRejected', { detail }), {
+      agentName: 'Pi',
+      surface: 'rejection'
+    })
+  }
+}
+
 export async function compactPiRpcSession(
   session: PiRpcSession,
-  command: StructuredAgentSessionCommandRun
+  input: Parameters<NonNullable<StructuredAgentSessionAdapter['compact']>>[0]
 ): Promise<AgentSessionCommandAdmission> {
+  const { command } = input
+  // No wait for a compaction Pi runs on its own: /compact cancels that one and takes its place.
+  try {
+    const exited = await applyPiRpcInputOptions(session, input)
+    if (exited) {
+      return exited
+    }
+  } catch (error) {
+    return piCompactRejection(providerDiagnosticOf(error))
+  }
+  await session.backgroundCompaction.beforeTurnOrCompact()
   session.turns.beginCommand(command)
   session.turns.compaction.requested = true
   try {
@@ -124,15 +154,7 @@ export async function compactPiRpcSession(
       return { state: 'accepted', providerIdentity: null }
     }
     session.turns.commandRejected()
-    return {
-      state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('providerRejected', {
-          detail: providerDiagnostic(error.message, 'person')
-        }),
-        { agentName: 'Pi', surface: 'rejection' }
-      )
-    }
+    return piCompactRejection(providerDiagnostic(error.message, 'person'))
   } finally {
     session.turns.compaction.requested = false
   }

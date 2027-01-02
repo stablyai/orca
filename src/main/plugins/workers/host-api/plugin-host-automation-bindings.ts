@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import {
   bind,
   type BoundPluginHostMethod,
@@ -17,7 +17,8 @@ import {
 } from './plugin-host-runtime-call'
 import { resolvePluginProject } from './plugin-host-project-target'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { buildWorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
+import { buildWorkspaceRunContext } from '#shared/work-items/task-source-context'
+import { botGroupRoomSeatOfTarget } from '#shared/bots/groups/bot-group'
 import {
   automationAnswer,
   automationRunsElevated,
@@ -151,6 +152,12 @@ export const PLUGIN_AUTOMATION_HANDLERS = {
     const startsNewRun =
       prompt !== undefined || schedule !== undefined || timezone !== undefined || enabled === true
     const refused = await pluginAutomationRefusal(ctx, automationId, (current, own) => {
+      if (botGroupRoomSeatOfTarget(current.bot)) {
+        throw new PluginHostCallError(
+          'not_permitted',
+          'plugins cannot edit an automation that runs in a group room seat'
+        )
+      }
       const elevated = automationRunsElevated(current) && startsNewRun
       return own && !elevated
         ? null

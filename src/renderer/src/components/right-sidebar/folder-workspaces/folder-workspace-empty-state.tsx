@@ -2,15 +2,15 @@ import { memo, useMemo, useSyncExternalStore } from 'react'
 import { FolderGit2, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { recomputeOn } from '@/lib/recompute-on'
 import { findIndexedProjectGroupOwner } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import {
   getRepoExecutionHostId,
   getSshTargetIdForExecutionHost
-} from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
+} from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
 import {
   createFolderRepoWorktree,
   getFolderRepoCreatesVersion,
@@ -34,8 +34,8 @@ export const FolderWorkspaceEmptyState = memo(function FolderWorkspaceEmptyState
   showRepoActions = true
 }: FolderWorkspaceEmptyStateProps): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
-  const projectGroups = useAppStore((s) => s.projectGroups)
+  const repos = useAppStoreKey('repos')
+  const projectGroups = useAppStoreKey('projectGroups')
   const createsVersion = useSyncExternalStore(
     subscribeFolderRepoCreates,
     getFolderRepoCreatesVersion
@@ -56,7 +56,7 @@ export const FolderWorkspaceEmptyState = memo(function FolderWorkspaceEmptyState
   }, [projectGroupId, folderHostId, projectGroups, repos])
 
   return (
-    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 text-center">
+    <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-4 text-center">
       <div className="m-auto flex w-full flex-col items-center">
         <div className="px-4 text-sm font-medium text-foreground">{title}</div>
         <div className="mt-2 max-w-64 px-4 text-xs leading-5 text-muted-foreground">{copy}</div>

@@ -1,12 +1,10 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { toast, useSonner } from 'sonner'
+import { useMemo, useState } from 'react'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
-import { useAppStore } from '@/store'
+import { useCornerCardTurn } from '@/lib/notifications/corner-card-turns'
+import { trackPromoCard, useTrackPromoCardShown } from '@/lib/notifications/promo-card-telemetry'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
-import {
-  isNotificationCardStackOccupied,
-  useNotificationCardStackOccupied
-} from '@/lib/notifications/notification-card-layout-vars'
 import {
   deviceLanguageOffer,
   offerSummary,
@@ -14,136 +12,74 @@ import {
 } from './device-language-offer'
 import { useLanguageOfferAction } from './use-language-offer-action'
 import { useLanguagePackCatalog } from './use-language-pack-catalog'
-import { LanguagePackSuggestionToast } from './LanguagePackSuggestionToast'
-import {
-  useLanguageSuggestionSurfaceBlocked,
-  isLanguageSuggestionSurfaceBlocked
-} from './use-language-suggestion-surface'
-
-const SUGGESTION_ID = 'language-pack-discovery'
-let shownThisSession = false
+import { LanguagePackSuggestionCard } from './LanguagePackSuggestionCard'
 
 export function LanguagePackDiscoveryController({
-  onboardingKnown,
-  onboardingVisible,
-  suppressedForOnboarding
+  eligible
 }: {
-  onboardingKnown: boolean
-  onboardingVisible: boolean
-  suppressedForOnboarding: boolean
-}): null {
-  const settings = useAppStore((state) => state.settings)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
-  const activeModal = useAppStore((state) => state.activeModal)
-  const activeView = useAppStore((state) => state.activeView)
-  const detection = useLanguageReadiness((state) => state.detection)
-  const cardsVisible = useNotificationCardStackOccupied()
-  const surfaceBlocked = useLanguageSuggestionSurfaceBlocked()
-  const { toasts } = useSonner()
+  eligible: boolean
+}): React.JSX.Element | null {
+  const detectedTag = useLanguageReadiness((state) => state.detection?.detectedTag ?? null)
+  const activeModal = useAppStoreKey('activeModal')
+  const activeView = useAppStoreKey('activeView')
+  const tourActive = useAppStoreKey('activeContextualTourId', (id) => id !== null)
   const installed = usePluginLanguagePacks()
-  const activeToast = useRef(false)
-  const eligible =
-    onboardingKnown &&
-    persistedUIReady &&
-    !onboardingVisible &&
-    !settings?.languagePackSuggestionShown &&
-    settings?.uiLanguage === 'system' &&
-    settings.pluginSystemEnabled &&
-    detection?.status === 'unsupported'
   const catalog = useLanguagePackCatalog(eligible)
-  const detectedTag = detection?.detectedTag ?? null
-  // Why memoized: the offer gates the quiet-period timer, which must not restart every render.
   const recommendation = useMemo(
     () => deviceLanguageOffer(installed, catalog.packs, detectedTag),
     [installed, catalog.packs, detectedTag]
   )
   const action = useLanguageOfferAction()
-  // The offer the visible toast shows; null once it is closed.
-  const [shown, setShown] = useState<DeviceLanguageOffer | null>(null)
-  const [attempted, setAttempted] = useState(false)
-  const toastError = shown && attempted && !action.progress ? action.errorFor(shown) : null
-  // Why effect events: sonner holds the rendered toast, so its handlers must read current state.
-  const acceptOffer = useEffectEvent((offer: DeviceLanguageOffer) => {
-    setAttempted(true)
-    void action.accept(offer).then((switched) => {
-      // Why close on success: the "Now using" toast takes over from here.
-      if (switched) {
-        toast.dismiss(SUGGESTION_ID)
-      }
-    })
-  })
-  const anotherToast = toasts.some((entry) => entry.id !== SUGGESTION_ID)
-  const blocked =
-    surfaceBlocked ||
-    cardsVisible ||
-    anotherToast ||
-    activeModal !== 'none' ||
-    activeView === 'settings' ||
-    onboardingVisible
-
-  useEffect(() => {
-    // Why only the start is gated: once visible, the one-time suggestion stays until answered.
-    if (!eligible || blocked || !recommendation || shownThisSession || suppressedForOnboarding) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      const current = useAppStore.getState()
-      if (
-        current.settings?.languagePackSuggestionShown ||
-        current.settings?.uiLanguage !== 'system' ||
-        current.activeModal !== 'none' ||
-        current.activeView === 'settings' ||
-        isLanguageSuggestionSurfaceBlocked() ||
-        isNotificationCardStackOccupied() ||
-        toast.getToasts().some((entry) => entry.id !== SUGGESTION_ID)
-      ) {
-        return
-      }
-      shownThisSession = true
-      activeToast.current = true
-      setShown(recommendation)
-      void current.updateSettings({ languagePackSuggestionShown: true }).catch(() => undefined)
-    }, 15000)
-    return () => window.clearTimeout(timer)
-  }, [blocked, eligible, recommendation, suppressedForOnboarding])
-
-  // Re-issuing with the same id updates the visible toast in place with progress or an error.
-  useEffect(() => {
-    if (!shown) {
-      return
-    }
-    const summary = offerSummary(shown)
-    toast.custom(
-      (toastId) => (
-        <LanguagePackSuggestionToast
-          offer={summary}
-          progress={action.progress}
-          error={toastError}
-          onClose={() => toast.dismiss(toastId)}
-          onAccept={() => acceptOffer(shown)}
-        />
-      ),
-      {
-        id: SUGGESTION_ID,
-        // Why no timeout: it waits for a quiet moment and shows once, so let the user decide.
-        duration: Infinity,
-        closeButton: false,
-        unstyled: true,
-        onDismiss: () => {
-          activeToast.current = false
-          setShown(null)
-        }
-      }
-    )
-  }, [shown, action.progress, toastError])
-
-  useEffect(
-    () => () => {
-      if (activeToast.current) {
-        toast.dismiss(SUGGESTION_ID)
-      }
-    },
-    []
+  // Accepted and not yet switched: its card stays through the trust dialog, progress and errors.
+  const [accepted, setAccepted] = useState<DeviceLanguageOffer | null>(null)
+  const [closed, setClosed] = useState(false)
+  const blocked = activeModal !== 'none' || activeView === 'settings' || tourActive
+  const offer = closed
+    ? null
+    : eligible
+      ? (accepted ?? recommendation)
+      : action.progress
+        ? accepted
+        : null
+  const shown = useCornerCardTurn(
+    'language-pack',
+    offer !== null && (!blocked || action.progress !== null)
   )
-  return null
+  useTrackPromoCardShown('language-pack', shown)
+  const error = accepted && !action.progress ? action.errorFor(accepted) : null
+  // Work the user started, and how it failed, stays up whoever has the turn.
+  if (!offer || !(shown || action.progress || error)) {
+    return null
+  }
+  const close = (): void => {
+    setClosed(true)
+    setAccepted(null)
+    void appStoreActions.updateSettings({ languagePackSuggestionShown: true })
+  }
+  return (
+    <LanguagePackSuggestionCard
+      offer={offerSummary(offer)}
+      progress={action.progress}
+      error={error}
+      onClose={() => {
+        // Closing after a failed install is not a no.
+        if (!accepted) {
+          trackPromoCard('language-pack', 'dismissed')
+        }
+        close()
+      }}
+      onAccept={() => {
+        if (!accepted) {
+          trackPromoCard('language-pack', 'accepted')
+        }
+        setAccepted(offer)
+        // Why close on success: the "Now using" toast takes over from here.
+        void action.accept(offer).then((switched) => {
+          if (switched) {
+            close()
+          }
+        })
+      }}
+    />
+  )
 }

@@ -2,31 +2,32 @@ import React from 'react'
 import { Minus, Plus, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { ConflictResolution } from '#shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
 import {
   getDiscardAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry,
   type DiscardAllArea
-} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { ActionButton } from './action-button'
 import { SectionHeader } from './section-header'
 import { SourceControlSectionFileList } from './section-file-list'
-import { useSourceControlScope } from '../panel/worktree-scope'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 import {
   getSourceControlSectionViewAction,
   type SourceControlDisplaySection,
   type SourceControlDisplaySectionId,
   type SourceControlDisplaySectionArea,
   type SourceControlSectionViewAction
-} from '../../../../../../shared/source-control/listing/source-control-section-order'
+} from '#shared/source-control/listing/source-control-section-order'
 import type {
   RenderableSourceControlNode,
   RenderableSubmoduleListItem
 } from './submodule-expansion'
 import type { SourceControlRowOpenEvent } from './split-open'
+import { useRowActionFocusReturn } from './use-row-action-focus-return'
 
 const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fallback: string }> = {
   staged: {
@@ -88,11 +89,16 @@ export function SourceControlUncommittedSections(props: {
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
   requestDiscardEntry: (entry: GitStatusEntry) => void
-  diffCommentCountByPath: Map<string, number>
+  getDiffCommentCount: (path: string) => number
   workingTreeAbsentPaths: ReadonlySet<string>
 }): React.JSX.Element {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
+  const rememberRowAction = useRowActionFocusReturn(
+    props.currentWorktreeId,
+    props.fileListScrollElement,
+    props.displaySections
+  )
   return (
     <>
       {props.displaySections.map((section) => {
@@ -110,7 +116,7 @@ export function SourceControlUncommittedSections(props: {
         const sectionLabel = id === 'conflicts' ? CONFLICTS_SECTION_LABEL : SECTION_LABELS[area]
         const sectionViewAction = getSourceControlSectionViewAction(actionSection)
         return (
-          <div key={id}>
+          <div key={id} data-source-control-section={id} onClickCapture={rememberRowAction}>
             <SectionHeader
               label={t(sectionLabel.key, sectionLabel.fallback)}
               count={items.length}
@@ -212,7 +218,7 @@ export function SourceControlUncommittedSections(props: {
                   handleResolveConflict={props.handleResolveConflict}
                   handleUnstage={props.handleUnstage}
                   requestDiscardEntry={props.requestDiscardEntry}
-                  diffCommentCountByPath={props.diffCommentCountByPath}
+                  getDiffCommentCount={props.getDiffCommentCount}
                   workingTreeAbsentPaths={props.workingTreeAbsentPaths}
                 />
               </div>

@@ -1,5 +1,11 @@
 // Manages 1 outbound WebSocket Long Connection per Feishu/Lark Custom App via LarkWsClient.
-import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import {
+  larkAppOfKey,
+  larkEndpoints,
+  type LarkRegion,
+  type LarkWsFailureReason
+} from '#shared/connector-bot-lark-contract'
+import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'
 import { LarkWsClient } from './lark-ws-client'
@@ -36,14 +42,14 @@ export type LarkWsHistoryEntry = {
   detail?: string
 }
 
-export type LarkWsAppConfig = {
+type LarkWsAppConfig = {
   appId: string
   appSecret: string
   region: LarkRegion
   domainOverride?: string
 }
 
-export type LarkWsHandlers = {
+type LarkWsHandlers = {
   onMessage?: (event: LarkInboundMessageEvent) => void | Promise<void>
   onCardAction?: (
     event: LarkCardActionEvent
@@ -52,10 +58,12 @@ export type LarkWsHandlers = {
   onStateChange?: (appId: string, state: LarkWsConnectionState, detail?: string) => void
 }
 
-export type LarkWsManagerOptions = {
+type LarkWsManagerOptions = {
   stateStore: LarkStateStore
   handlers: LarkWsHandlers
   isEnabled?: () => boolean
+  /** Its bot is being moved: a message is refused, so that Lark sends it again, to whoever has the bot. */
+  turnsAway?: (appId: string) => boolean
   now?: () => number
   cardActionTimeoutMs?: number
   failedRestartDelayMs?: number
@@ -65,6 +73,7 @@ type ManagedApp = {
   config: LarkWsAppConfig
   client: LarkWsClient
   state: LarkWsConnectionState
+  failureReason?: LarkWsFailureReason
   history: LarkWsHistoryEntry[]
 }
 
@@ -75,11 +84,12 @@ export class LarkWsManager {
   private readonly now: () => number
   private readonly cardActionTimeoutMs: number
   private readonly apps = new Map<string, ManagedApp>()
+  private readonly configFailures = new Map<string, string>()
   private readonly historyByApp = new Map<string, LarkWsHistoryEntry[]>()
   private readonly restartTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly failedRestartDelayMs: number
 
-  constructor(options: LarkWsManagerOptions) {
+  constructor(private readonly options: LarkWsManagerOptions) {
     this.stateStore = options.stateStore
     this.handlers = options.handlers
     this.isEnabled = options.isEnabled ?? larkConnectorOn
@@ -89,27 +99,57 @@ export class LarkWsManager {
   }
 
   async connectApp(config: LarkWsAppConfig): Promise<boolean> {
+    return this.startAppClient(config)
+  }
+
+  private async startAppClient(
+    config: LarkWsAppConfig,
+    options: { preserveFailed?: LarkWsFailureReason } = {}
+  ): Promise<boolean> {
     if (!this.isEnabled()) {
       return false
     }
-    if (!LARK_APP_ID_PATTERN.test(config.appId)) {
+    const { appId: wireAppId, serverAddress } = larkAppOfKey(config.appId)
+    if (!LARK_APP_ID_PATTERN.test(wireAppId)) {
       console.warn('[lark-ws] refusing to connect: malformed app id')
       return false
     }
-    this.disconnectApp(config.appId)
+    const { preserveFailed } = options
+    if (preserveFailed) {
+      // Auto-retry after failure: close the old socket silently so the card stays failed until connect succeeds.
+      const prev = this.apps.get(config.appId)
+      clearTimeout(this.restartTimers.get(config.appId))
+      this.restartTimers.delete(config.appId)
+      if (prev) {
+        try {
+          prev.client.close()
+        } catch {}
+      }
+    } else {
+      this.disconnectApp(config.appId)
+    }
 
     const history = this.historyByApp.get(config.appId) ?? []
     this.historyByApp.set(config.appId, history)
 
-    const domain = config.domainOverride ?? larkEndpoints(config.region).openApiBaseUrl
+    const domain = serverAddress
+      ? `https://${serverAddress}`
+      : resolveLarkEndpoints(larkEndpoints(config.region).openApiBaseUrl, config.domainOverride)
+          .wsBaseUrl
+    this.configFailures.delete(config.appId)
 
-    const recordState = (next: LarkWsConnectionState, detail?: string): void => {
+    const recordState = (
+      next: LarkWsConnectionState,
+      detail?: string,
+      failureReason?: LarkWsFailureReason
+    ): void => {
       const current = this.apps.get(config.appId)
       // A replaced client's late callback must not write to the new connection's state.
       if (!current || current.client !== client) {
         return
       }
       current.state = next
+      current.failureReason = next === 'failed' ? failureReason : undefined
       history.push({ at: this.now(), state: next, ...(detail ? { detail } : {}) })
       if (history.length > MAX_HISTORY_ENTRIES) {
         history.shift()
@@ -118,29 +158,47 @@ export class LarkWsManager {
     }
 
     const client = new LarkWsClient({
-      appId: config.appId,
+      appId: wireAppId,
       appSecret: config.appSecret,
       domain,
+      serverAddress,
       onReady: () => recordState('connected'),
-      onReconnecting: () => recordState('reconnecting'),
+      onReconnecting: () => {
+        // An auto-retry after failure hitting a transient error must keep showing failed until connected.
+        if (this.apps.get(config.appId)?.state !== 'failed') {
+          recordState('reconnecting')
+        }
+      },
       onReconnected: () => recordState('connected', 'reconnected'),
-      onError: (err: Error) => {
-        recordState('failed', err.message)
-        this.restartAfterFailure(config, client)
+      onError: (err, info) => {
+        const reason: LarkWsFailureReason = info.authRejected ? 'auth_error' : 'other'
+        recordState('failed', err.message, reason)
+        this.restartAfterFailure(config, client, reason)
       },
       handshakeTimeoutMs: HANDSHAKE_TIMEOUT_MS,
       pingTimeoutSec: PING_TIMEOUT_SEC
     })
 
-    const managed: ManagedApp = { config, client, state: 'connecting', history }
+    const managed: ManagedApp = {
+      config,
+      client,
+      state: preserveFailed ? 'failed' : 'connecting',
+      ...(preserveFailed ? { failureReason: preserveFailed } : {}),
+      history
+    }
     this.apps.set(config.appId, managed)
-    recordState('connecting', larkEndpoints(config.region).openApiBaseUrl)
+    if (!preserveFailed) {
+      recordState('connecting', domain)
+    }
 
     client.start({
       'im.message.receive_v1': (raw: unknown) => {
         const decoded = decodeInboundMessageEvent(config.appId, raw)
         if (!decoded) {
           return
+        }
+        if (this.options.turnsAway?.(config.appId)) {
+          throw new Error('its bot is being moved')
         }
         // Official Feishu/Lark rule: deduplicate on message_id, NOT event_id.
         if (!this.stateStore.markMessageSeen(config.appId, decoded.messageId, this.now())) {
@@ -181,6 +239,7 @@ export class LarkWsManager {
   }
 
   disconnectApp(appId: string): void {
+    this.configFailures.delete(appId)
     const existing = this.apps.get(appId)
     if (!existing) {
       return
@@ -202,29 +261,56 @@ export class LarkWsManager {
   }
 
   disconnectAll(): void {
+    this.configFailures.clear()
     for (const appId of this.apps.keys()) {
       this.disconnectApp(appId)
     }
   }
 
   getConnectionState(appId: string): LarkWsConnectionState {
-    return this.apps.get(appId)?.state ?? 'disconnected'
+    return (
+      this.apps.get(appId)?.state ?? (this.configFailures.has(appId) ? 'failed' : 'disconnected')
+    )
   }
+
+  getFailureReason(appId: string): LarkWsFailureReason | undefined {
+    const managed = this.apps.get(appId)
+    if (managed) {
+      return managed.state === 'failed' ? managed.failureReason : undefined
+    }
+    return this.configFailures.has(appId) ? 'config_error' : undefined
+  }
+
+  getFailureDetail = (appId: string): string | undefined =>
+    this.apps.has(appId) ? undefined : this.configFailures.get(appId)
 
   getConnectionHistory(appId: string): LarkWsHistoryEntry[] {
     return [...(this.historyByApp.get(appId) ?? [])]
+  }
+
+  recordFailure(appId: string, detail: string): void {
+    this.configFailures.set(appId, detail)
+    const history = this.historyByApp.get(appId) ?? []
+    this.historyByApp.set(appId, history)
+    history.push({ at: this.now(), state: 'failed', detail })
+    history.splice(0, Math.max(0, history.length - MAX_HISTORY_ENTRIES))
+    this.handlers.onStateChange?.(appId, 'failed', detail)
   }
 
   connectedAppIds(): string[] {
     return [...this.apps.keys()]
   }
 
-  private restartAfterFailure(config: LarkWsAppConfig, client: LarkWsClient): void {
+  private restartAfterFailure(
+    config: LarkWsAppConfig,
+    client: LarkWsClient,
+    reason: LarkWsFailureReason
+  ): void {
     clearTimeout(this.restartTimers.get(config.appId))
     const timer = setTimeout(() => {
       this.restartTimers.delete(config.appId)
       if (this.apps.get(config.appId)?.client === client) {
-        void this.connectApp(config).catch(() => undefined)
+        void this.startAppClient(config, { preserveFailed: reason }).catch(() => undefined)
       }
     }, this.failedRestartDelayMs)
     timer.unref?.()

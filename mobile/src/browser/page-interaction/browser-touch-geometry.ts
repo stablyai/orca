@@ -62,6 +62,29 @@ export function computeBrowserFrameGeometry(
   }
 }
 
+export type BrowserTouchAnchor = { point: BrowserPoint; geometry: BrowserFrameGeometry }
+
+// Stay over the first scroller, even if the finger crosses a sticky header.
+export function latchBrowserTouchAnchor(
+  current: BrowserTouchAnchor | null,
+  point: BrowserPoint,
+  geometry: BrowserFrameGeometry | null
+): BrowserTouchAnchor | null {
+  if (current?.geometry === geometry) {
+    return current
+  }
+  if (
+    !geometry ||
+    point.x < geometry.offsetX ||
+    point.x > geometry.offsetX + geometry.renderedWidth ||
+    point.y < geometry.offsetY ||
+    point.y > geometry.offsetY + geometry.renderedHeight
+  ) {
+    return null
+  }
+  return { point, geometry }
+}
+
 export function mapScreenToBrowserPoint(
   x: number,
   y: number,
@@ -99,11 +122,10 @@ export function mapScreenToBrowserPoint(
   }
 }
 
-/** A scroll the page should receive, in its own CSS pixels, the way a wheel reports one. */
+/** Wheel distances in the browser's viewport before page zoom. */
 export type BrowserWheelDelta = { dx: number; dy: number }
 
-// Compose frame-to-pane fit, pinch zoom and page scale for every screen delta; omitting last factor produced only 41% scroll on no-meta page. Return null if unreadable.
-export function browserScreenToPageCssScale(
+function browserScreenToPageCssScale(
   geometry: BrowserFrameGeometry | null,
   zoomScale: number
 ): number | null {
@@ -111,20 +133,23 @@ export function browserScreenToPageCssScale(
   return Number.isFinite(scale) && scale > 0 ? scale : null
 }
 
-/** Accumulate screen-space gesture deltas in page CSS pixels, returning whole scroll pixels and fractional remainder. */
+/** Accumulate fractional movement across samples for the same scroller. */
 export function accumulateBrowserWheelDelta(
   screenDx: number,
   screenDy: number,
   remainder: BrowserWheelDelta,
   geometry: BrowserFrameGeometry | null,
   zoomScale: number
-): { delta: BrowserWheelDelta; remainder: BrowserWheelDelta } {
-  const scale = browserScreenToPageCssScale(geometry, zoomScale) ?? 1
+): { delta: BrowserWheelDelta; remainder: BrowserWheelDelta; scale: number } {
+  // CDP takes the anchor in page CSS pixels but applies page zoom to wheel distances itself.
+  const fit = (geometry?.scale ?? 1) * zoomScale
+  const scale = Number.isFinite(fit) && fit > 0 ? fit : 1
   const totalDx = remainder.dx + -screenDx / scale
   const totalDy = remainder.dy + -screenDy / scale
   const dx = Math.trunc(totalDx) || 0
   const dy = Math.trunc(totalDy) || 0
   return {
+    scale,
     delta: { dx, dy },
     remainder: { dx: totalDx - dx, dy: totalDy - dy }
   }

@@ -6,6 +6,10 @@ export type CsvCellEditSession = {
   value: string
   sourceRow: number
   source: string
+  baseValue: string
+  originSource: string
+  /** Previous `document.source` while React has not yet committed a staged edit. */
+  stagedFromSource?: string
   wasDirty: boolean
 }
 
@@ -19,8 +23,10 @@ export type CsvGridInteraction = {
   change: (value: string) => void
   commit: () => boolean
   cancel: () => void
-  save: () => void
-  keyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  onAppSwitch: () => () => void
+  /** Whether the edited cell was taken over, so its input closes. */
+  save: () => boolean
+  keyDown: (event: KeyboardEvent<HTMLDivElement>, scrollToTop: () => void) => void
   copy: (event: ClipboardEvent<HTMLDivElement>) => void
   paste: (event: ClipboardEvent<HTMLDivElement>) => void
 }

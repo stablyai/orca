@@ -1,5 +1,5 @@
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import type { OrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { WorkerDispatchState } from './worker-dispatch/worker-dispatch-state'
 import type { DispatchBriefRowFields } from './dispatch-context/dispatch-brief-record'
 
@@ -327,12 +327,16 @@ export type DispatchContextRow = DispatchBriefRowFields & {
   follow_up_mail_at: string | null
   /** 'connector' when started in a turn its creator chat's connector conversation woke. */
   creator_turn_source: 'connector' | null
+  creator_answer_delivery_id: string | null
   /** What its creator started it for, opaque here (bot items: `bot-item:<uid>`), and the question it
    *  answers (`worker-start --for`); retries inherit both. */
   origin_ref: string | null
   for_message_id: string | null
   /** 1 when this worker, and every worker it starts, starts as a chat wherever one can run. */
   chat_lineage: 1 | null
+  /** The one handoff mail it was started for, when certain; a retry or follow-up keeps its
+   *  predecessor's, none included. */
+  handoff_message_id: string | null
   /** Whom it acts for (JSON, as `bot_conversation_acts_for`), stamped when it was made from its
    *  creator: the creating Dispatch's stamp, else the creating chat's record. Null: the owner, as
    *  every Dispatch from before teammates. */

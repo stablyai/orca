@@ -1,6 +1,8 @@
-export const FILE_URL_PREFIX = /^file:\/\//i
-export const WSL_DECODED_PATH = /^\/\/wsl(?:\$|\.localhost)(?:[\\/]|$)/i
+/** A `file:` URL, also in the short forms `file:/Users/ada` and `file:C:/Users/ada`. */
+export const FILE_URL_PREFIX = /^file:(?=\/|[A-Za-z]:[\\/]|~|\$HOME)/i
 
+const SHORT_FILE_URL = /^file:(?!\/\/)/i
+const FILE_AUTHORITY_PREFIX = /^file:\/\//i
 const LOCAL_FILE_URL = /^file:\/\/(?:localhost(?=\/|$))?(?=\/|$)/i
 const DECODED_LOCALHOST_AUTHORITY = /^\/\/localhost(?=\/|$)/i
 const LEADING_DRIVE_SLASH = /^\/(?=[A-Za-z]:)/
@@ -37,11 +39,17 @@ export function decodedPathOf(target: string): string {
   if (!FILE_URL_PREFIX.test(target)) {
     return target
   }
+  if (SHORT_FILE_URL.test(target)) {
+    return decodePercentSequences(target.replace(SHORT_FILE_URL, '')).replace(
+      LEADING_DRIVE_SLASH,
+      ''
+    )
+  }
   if (LOCAL_FILE_URL.test(target)) {
     const decoded = decodePercentSequences(target.replace(LOCAL_FILE_URL, ''))
     return decoded.replace(LEADING_DRIVE_SLASH, '')
   }
-  const decoded = decodePercentSequences(target.replace(FILE_URL_PREFIX, '//'))
+  const decoded = decodePercentSequences(target.replace(FILE_AUTHORITY_PREFIX, '//'))
   if (DECODED_LOCALHOST_AUTHORITY.test(decoded)) {
     return decoded.replace(DECODED_LOCALHOST_AUTHORITY, '').replace(LEADING_DRIVE_SLASH, '')
   }

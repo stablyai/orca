@@ -2,19 +2,20 @@
 
 import { maybeSharedBotHost } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isSharedFolderWorkspaceId,
   shareIdOfSharedHostEnvironment
-} from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRemoteRuntimePtyEnvironmentId } from '../../hosted-terminals/identity/remote-runtime-pty-owner'
 import type { WebSessionTabsSyncState } from '../state'
 import { environmentIdsMirroringLocalTab } from './tracking-mappings'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 // Without a catalog, conservatively treat every runtime named by a row as live.
 export type RuntimeEnvironmentCatalogState = Partial<
@@ -30,7 +31,7 @@ export function isLiveEnvironment(
   state: RuntimeEnvironmentCatalogState,
   environmentId: string
 ): boolean {
-  if (state.removedRuntimeEnvironmentIds?.has(environmentId)) {
+  if (isRemovedRuntimeEnvironmentId(environmentId, state.removedRuntimeEnvironmentIds)) {
     return false
   }
   // A shared agent's host is on no paired-server list, yet live while the share lasts; until the

@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useSourceControlScope } from '../panel/worktree-scope'
+import { useIsSourceControlCard } from '../panel/worktree-scope'
 
 export function SectionHeader({
   label,
@@ -27,7 +27,7 @@ export function SectionHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   // Folder cards keep the gap above the first file equal to the one below the last.
-  const compact = useSourceControlScope() !== null
+  const compact = useIsSourceControlCard()
   // Share the rounded container so hover styling spans the whole row.
   return (
     <div className={cn('pl-1 pr-3 pt-3', compact ? 'pb-0' : 'pb-1')}>

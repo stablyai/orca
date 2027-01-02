@@ -1,45 +1,29 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
+import { broadcastToAllWindows } from '../../../host/full-window-broadcast-port'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
-import { runtimeHostKeyFingerprint } from '../catalog/runtime-environment-host-key'
-import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL,
   type RuntimeEnvironmentPortForwardsChanged
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
-import type { Store } from '../../../persistence/loading-store/store'
+} from '#shared/remote-runtime/host-catalog/runtime-environment-port-forward-channel'
 import {
   addPairedPortForward,
-  closePairedPortForwards,
-  configurePairedPortForwards,
   ensurePairedPortForward,
-  forgetPairedPortForwards,
   listPairedPortForwards,
-  pairedPortForwardEnvironmentIds,
   removePairedPortForward,
-  resetPairedPortForwardTunnel,
   updatePairedPortForward
 } from '../../../ports/paired-forwards/paired-port-forwards'
-import { wslHostSharesLoopback } from '../../../ports/paired-forwards/wsl-host-shared-loopback'
-import { restorePairedPortForwardsWhenVerified } from '../../../ports/paired-forwards/wsl-mirrored-forward-migration'
-import { readWslMirroredNetworking } from '../../../wsl/networking/wsl-mirrored-networking'
 import {
   endPairedForwardSession,
   endPairedForwardSessionOnAbort
 } from '../../../ports/paired-forwards/paired-port-forward-session-end'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
+import { takeRestoredPairedPortForwardMoves } from '../../../ports/paired-forwards/paired-port-forward-saved'
 import {
-  restoredPairedPortForwardMovesPending,
-  takeRestoredPairedPortForwardMoves
-} from '../../../ports/paired-forwards/paired-port-forward-saved'
-import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
-import {
-  isRuntimeEnvironmentManuallyDisconnected,
-  runtimeEnvironmentManualDisconnectReason
-} from '../connectivity/runtime-environment-manual-disconnect'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../connections/runtime-environment-transport-generation'
+  configureRuntimeEnvironmentPortForwards,
+  runtimeEnvironmentSharesLoopback,
+  type RuntimeEnvironmentPortForwardOptions
+} from '../../../runtime/environments/port-forwarding/runtime-environment-port-forwards'
 
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
 const EnvironmentId = lazyZodSchema(() => z.string().trim().min(1).max(256))
@@ -55,78 +39,23 @@ const ForwardSpec = lazyZodSchema(() =>
   })
 )
 
-// Set at registration, where the environment store's path is known.
-let sharesLoopback = async (_environmentId: string): Promise<boolean> => false
-let pairedHostKey = async (_environmentId: string): Promise<string> => {
-  throw new Error('Port forwarding is not ready')
-}
-
-// A person's disconnect stops the server's forwards; a transport swap only redials them.
-onRuntimeEnvironmentTransportGenerationRetired((environmentId) => {
-  if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-    void closePairedPortForwards(environmentId)
-    return
-  }
-  resetPairedPortForwardTunnel(environmentId)
-})
-
-onRuntimeEnvironmentStatusPublished(
-  restorePairedPortForwardsWhenVerified({
-    sharesLoopback: (environmentId) => sharesLoopback(environmentId),
-    hostKey: (environmentId) => pairedHostKey(environmentId)
-  })
-)
-
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */
-export function registerRuntimeEnvironmentPortForwardHandlers(options: {
-  getUserDataPath: () => string
-  store: Pick<Store, 'getPairedPortForwards' | 'setPairedPortForwards'>
-}): void {
-  pairedHostKey = async (environmentId) =>
-    runtimeHostKeyFingerprint(
-      getPreferredPairedRuntimeConnection(
-        await resolveEnvironment(options.getUserDataPath(), environmentId)
-      ).hostPublicKeyB64
-    )
-  sharesLoopback = (environmentId) =>
-    wslHostSharesLoopback({
-      platform: process.platform,
-      loadEnvironment: () => resolveEnvironment(options.getUserDataPath(), environmentId),
-      mirrored: () => readWslMirroredNetworking()
-    })
-  configurePairedPortForwards({
-    resolveConnection: async (environmentId, resolveOptions) => {
-      if (isRuntimeEnvironmentManuallyDisconnected(environmentId)) {
-        throw new Error(runtimeEnvironmentManualDisconnectReason(environmentId))
-      }
-      // Prepare managed SSH tunnels / WSL bridges only when dialing, not during lazy restore.
-      const environment = resolveOptions?.prepare
-        ? await resolveManagedRuntimeEnvironment(
-            options.getUserDataPath(),
-            environmentId,
-            undefined,
-            'network.portForward'
-          )
-        : await resolveEnvironment(options.getUserDataPath(), environmentId)
-      return getPreferredPairedRuntimeConnection(environment)
-    },
-    onChanged: publishPortForwardsChanged,
-    saved: {
-      all: () => options.store.getPairedPortForwards(),
-      set: (environmentId, record) => options.store.setPairedPortForwards(environmentId, record)
-    }
-  })
-  ipcMain.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
-  ipcMain.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
+export function registerRuntimeEnvironmentPortForwardHandlers(
+  options: RuntimeEnvironmentPortForwardOptions,
+  ipc: IpcHandleRegistrar
+): void {
+  configureRuntimeEnvironmentPortForwards(options, publishPortForwardsChanged)
+  ipc.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
+  ipc.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
     addPairedPortForward(ForwardSpec.parse(input))
   )
-  ipcMain.handle('runtimeEnvironments:updatePortForward', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:updatePortForward', (_event, input: unknown) =>
     updatePairedPortForward(ForwardSpec.extend({ id: z.string().min(1).max(64) }).parse(input))
   )
-  ipcMain.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:removePortForward', (_event, input: unknown) =>
     removePairedPortForward(z.object({ id: z.string().min(1).max(64) }).parse(input).id)
   )
-  ipcMain.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
+  ipc.handle('runtimeEnvironments:ensurePortForward', (event, input: unknown) => {
     const args = z
       .object({
         environmentId: EnvironmentId,
@@ -143,45 +72,19 @@ export function registerRuntimeEnvironmentPortForwardHandlers(options: {
     }
     return ensurePairedPortForward(args)
   })
-  ipcMain.handle('runtimeEnvironments:wslHostSharesLoopback', (_event, input: unknown) =>
-    sharesLoopback(z.object({ environmentId: EnvironmentId }).parse(input).environmentId)
+  ipc.handle('runtimeEnvironments:wslHostSharesLoopback', (_event, input: unknown) =>
+    runtimeEnvironmentSharesLoopback(
+      z.object({ environmentId: EnvironmentId }).parse(input).environmentId
+    )
   )
-  ipcMain.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
+  ipc.handle('runtimeEnvironments:endPortForwardSession', (_event, input: unknown) =>
     endPairedForwardSession(z.object({ session: Session }).parse(input).session)
   )
-  ipcMain.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>
+  ipc.handle('runtimeEnvironments:takeRestoredPortForwardMoves', () =>
     takeRestoredPairedPortForwardMoves()
   )
 }
 
-/** The CLI can remove a pairing from the registry directly, even while this desktop is closed; its
- *  forwards stop listening here and are forgotten too. `known` is null when removal is unproven. */
-export async function forgetPortForwardsOfRemovedEnvironments(
-  known: ReadonlySet<string> | null
-): Promise<void> {
-  if (!known) {
-    return
-  }
-  const removed = pairedPortForwardEnvironmentIds().filter((id) => !known.has(id))
-  await Promise.all(removed.map((id) => forgetPairedPortForwards(id))).catch((error: unknown) => {
-    console.warn("[runtime-environments] Forgetting removed servers' forwards failed:", error)
-  })
-}
-
-function publishPortForwardsChanged(environmentId: string): void {
-  const payload: RuntimeEnvironmentPortForwardsChanged = {
-    environmentId,
-    forwards: listPairedPortForwards(environmentId),
-    ...(restoredPairedPortForwardMovesPending() ? { movesPending: true as const } : {})
-  }
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window.isDestroyed()) {
-      continue
-    }
-    try {
-      window.webContents.send(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, payload)
-    } catch {
-      // A renderer can disappear between isDestroyed() and send().
-    }
-  }
+function publishPortForwardsChanged(change: RuntimeEnvironmentPortForwardsChanged): void {
+  broadcastToAllWindows(RUNTIME_ENVIRONMENT_PORT_FORWARDS_CHANGED_CHANNEL, change)
 }

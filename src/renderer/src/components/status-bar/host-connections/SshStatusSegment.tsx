@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -11,8 +11,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
 import {
   isOwnedSshTargetId,
@@ -30,8 +32,9 @@ import { moreSshHostsLabel } from './ssh-status-segment-copy'
 import { SshHostFindPopover } from './SshHostFindPopover'
 import { splitSshStatusMenuRows } from './ssh-status-menu-rows'
 import { SshTargetStatusRow } from './SshTargetStatusRow'
+import { sshHostShownStatus } from '@/ssh/ssh-host-shown-status'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
-import { connectRuntimeHostAndReloadProjects } from './runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import {
   runtimeHostBlockedCopy,
   runtimeHostBlockedRecovery,
@@ -43,21 +46,21 @@ import type { RuntimeHostBlockedRecovery } from './remote-host-connection-status
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { RuntimeRepairDialog } from '../../runtime-access/RuntimeRepairDialog'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import { appStoreActions } from '@/store/actions'
 
 export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JSX.Element | null {
   const t = useTranslate()
-  const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshConnectionStates = useAppStoreKey('sshConnectionStates')
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
-  const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
-  const hydrateRuntimeEnvironmentStatuses = useAppStore((s) => s.hydrateRuntimeEnvironmentStatuses)
-  const setActiveView = useAppStore((s) => s.setActiveView)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+  const hydrateRuntimeEnvironmentStatuses = appStoreActions.hydrateRuntimeEnvironmentStatuses
+  const setActiveView = appStoreActions.setActiveView
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [menuOpen, setMenuOpen] = useState(false)
   const [findOpen, setFindOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
@@ -106,11 +109,10 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
         // Hide runtime-owned per-workspace SSH targets from the user-managed host list.
         .filter(([id]) => !isOwnedSshTargetId(id) && visibleHosts.has(toSshExecutionHostId(id)))
         .map(([id, label]) => {
-          const state = sshConnectionStates.get(id)
           return {
             id,
             label: visibleHosts.get(toSshExecutionHostId(id))?.label || label,
-            status: state?.status ?? ('disconnected' satisfies SshConnectionStatus)
+            status: sshHostShownStatus(sshConnectionStates.get(id))
           }
         }),
     [sshConnectionStates, sshTargetLabels, visibleHosts]
@@ -137,7 +139,8 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
                     blockedReason,
                     registryHost?.compatibility,
                     repairRoute,
-                    t
+                    t,
+                    registryHost?.label || environment.name
                   ),
                   recovery: runtimeHostBlockedRecovery(blockedReason, repairRoute)
                 }
@@ -197,12 +200,11 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
         recordFeatureInteraction('ssh')
       } catch (err) {
         toast.error(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
-                'Disconnect failed'
-              )
+          readIpcErrorDetail(err) ??
+            translate(
+              'auto.components.status.bar.SshStatusSegment.runtime_disconnect_failed',
+              'Disconnect failed'
+            )
         )
       }
     },

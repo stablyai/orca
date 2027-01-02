@@ -1,26 +1,22 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   killWorkspacePortOnExecutionHost,
-  scanWorkspacePortsOnExecutionHost,
   type HostScopedPortHost
 } from '@/lib/workspace-ports/workspace-port-scan-client'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type {
-  WorkspacePort,
-  WorkspacePortHostScanResult
-} from '../../../../../shared/workspace/ports/workspace-ports'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalPortSection } from './local-port-section'
 import { LocalPortDetailsDialog } from './local-port-details-dialog'
-
-const HOST_SCOPED_PORT_SCAN_INTERVAL_MS = 30_000
+import { PortScanUnavailableNote } from './port-scan-unavailable-note'
+import { useHostPortScan } from './use-host-port-scan'
 
 function hostScopedPortHostKey(host: HostScopedPortHost): string {
   return JSON.stringify([host.route.target, host.executionHostId, host.worktreeId])
@@ -35,54 +31,34 @@ export function HostScopedPortsPanel({
   host: HostScopedPortHost
   isVisible: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
-  const hostKey = hostScopedPortHostKey(host)
-  // Key scan results so a late response cannot appear under a newly selected host.
-  const [scanned, setScanned] = useState<{ key: string; scan: WorkspacePortHostScanResult } | null>(
-    null
-  )
-  const [refreshing, setRefreshing] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
+  const toggleCollapsed = useCallback(() => setCollapsed((value) => !value), [])
+  // Keyed so a late scan or an open details dialog cannot carry over to a newly selected host.
+  return (
+    <HostScopedPortsView
+      key={hostScopedPortHostKey(host)}
+      host={host}
+      isVisible={isVisible}
+      collapsed={collapsed}
+      onToggleCollapsed={toggleCollapsed}
+    />
+  )
+}
+
+function HostScopedPortsView({
+  host,
+  isVisible,
+  collapsed,
+  onToggleCollapsed
+}: {
+  host: HostScopedPortHost
+  isVisible: boolean
+  collapsed: boolean
+  onToggleCollapsed: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { scan, refreshing, refresh } = useHostPortScan(host, isVisible)
   const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
-  const scan = scanned?.key === hostKey ? scanned.scan : null
-
-  const refresh = useCallback(async () => {
-    setRefreshing(true)
-    try {
-      const next = await scanWorkspacePortsOnExecutionHost(host)
-      setScanned({ key: hostKey, scan: next })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      setScanned({
-        key: hostKey,
-        scan: {
-          executionHostId: host.executionHostId,
-          platform: 'unknown',
-          scannedAt: Date.now(),
-          ports: [],
-          unavailableReason:
-            message ||
-            translate(
-              'auto.components.right.sidebar.PortsPanel.740aca88ab',
-              'Workspace port scan failed.'
-            )
-        }
-      })
-    } finally {
-      setRefreshing(false)
-    }
-  }, [host, hostKey])
-
-  useEffect(() => {
-    if (!isVisible) {
-      return
-    }
-    return installWindowVisibilityInterval({
-      run: () => void refresh(),
-      slowWhileUnfocused: true,
-      intervalMs: HOST_SCOPED_PORT_SCAN_INTERVAL_MS
-    })
-  }, [isVisible, refresh])
 
   const handleStopPort = useCallback(
     async (port: WorkspacePort) => {
@@ -95,7 +71,7 @@ export function HostScopedPortsPanel({
         port: port.port
       }).catch((error: unknown) => ({
         ok: false as const,
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       }))
       if (!result.ok) {
         toast.error(result.reason)
@@ -144,13 +120,7 @@ export function HostScopedPortsPanel({
       </div>
 
       {scan?.unavailableReason ? (
-        <div className="px-3 py-2 text-xs text-muted-foreground border-b border-border">
-          {t(
-            'auto.components.right.sidebar.PortsPanel.f59c783b7a',
-            'Port scan unavailable on {{value0}}: {{value1}}',
-            { value0: hostLabel, value1: scan.unavailableReason }
-          )}
-        </div>
+        <PortScanUnavailableNote subject={hostLabel} reason={scan.unavailableReason} />
       ) : scan && ports.length === 0 ? (
         <div className="flex flex-col items-center justify-center flex-1 px-4 text-center text-muted-foreground">
           <Server size={32} className="mb-3 opacity-50" />
@@ -169,7 +139,7 @@ export function HostScopedPortsPanel({
               : t('auto.components.right.sidebar.PortsPanel.0d63d94db3', 'Scanning...')
           }
           collapsed={collapsed}
-          onToggle={() => setCollapsed((value) => !value)}
+          onToggle={onToggleCollapsed}
           onStopPort={(port) => void handleStopPort(port)}
           onShowDetails={setDetailsPort}
         />

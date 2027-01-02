@@ -1,3 +1,4 @@
+import { orderLinearStatusSections } from '../../../../../../shared/linear/status-section-order'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type {
   LinearOrderBy,
@@ -36,7 +37,7 @@ export function compareLinearIssues(
   return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
 }
 
-export function getLinearIssueGroup(
+function getLinearIssueGroup(
   issue: LinearIssue,
   groupBy: LinearGroupBy,
   t: Translate = translate
@@ -105,5 +106,12 @@ export function groupLinearIssues(
       })
     }
   }
-  return [...sections.values()]
+  const groups = [...sections.values()]
+  if (groupBy === 'priority') {
+    return groups.sort(
+      (a, b) =>
+        getLinearPriorityRank(a.issues[0].priority) - getLinearPriorityRank(b.issues[0].priority)
+    )
+  }
+  return groupBy === 'status' ? orderLinearStatusSections(groups) : groups
 }

@@ -1,4 +1,7 @@
+import { isProseUrlTerminator } from '../text/prose-url-boundary'
+
 const URL_STOP = /[\s<>"'\x60]/
+const STARTS_CJK_WORD = /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u
 const MARKDOWN_URL_STOP = /\s/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
 
@@ -150,13 +153,42 @@ export function markdownReferenceEnd(
   return undefined
 }
 
-export function remoteUrlEnd(text: string, start: number): number {
+export function urlRunEnd(text: string, start: number): number {
   for (let index = start; index < text.length; index++) {
     if (URL_STOP.test(text[index])) {
       return index
     }
   }
   return text.length
+}
+
+// Chinese and Japanese put no space after a URL. Curly quotes, dashes and ellipses occur in other languages' URLs, so they count only before such text.
+function endsUrlInProse(text: string, index: number): boolean {
+  const char = text[index]
+  return (
+    char > '\x7f' &&
+    isProseUrlTerminator(char) &&
+    (char >= '\u3000' || STARTS_CJK_WORD.test(text.slice(index + 1, index + 3)))
+  )
+}
+
+// A link's destination stays whole, also when the link is glued to another URL.
+export function remoteUrlEnd(
+  text: string,
+  start: number,
+  runEnd: number,
+  validation: MarkdownValidation
+): number {
+  for (let index = start; index < runEnd; index++) {
+    if (endsUrlInProse(text, index)) {
+      return index
+    }
+    if (text.startsWith('](', index)) {
+      const link = markdownReferenceEnd(text, index + 2, index + 2, validation)
+      index = link ? link.end - 1 : index
+    }
+  }
+  return runEnd
 }
 
 export function escapedAt(text: string, index: number): boolean {
@@ -189,48 +221,43 @@ function stripMarkdownTitle(target: string): string {
   return target
 }
 
-const PATH_CONTINUATION_BREAK = /[\n\r<>'"`|=;,]/
+const PATH_CONTINUATION_BREAK = /[\n\r<>'"`|=;,\u3000-\u303f\uff00-\uff65\u2018-\u201d]/
 const NON_COMPONENT_BEFORE_SEP = /[\s\\/([{<>'"`|=;,]/
+const HOLDS_HOME = /~[\\/]|\$HOME[\\/]|[\\/](?:Users|home|root)[\\/]/i
+const MAX_CONTINUATION_CHARS = 4096
 
-/** True when a `/...` root immediately continues a preserved earlier path segment (e.g. `~/My Docs/(draft)/tmp/f.txt`). */
-export function isPathContinuation(text: string, start: number, minIndex = 0): boolean {
-  if (start <= minIndex || (text[start] !== '/' && text[start] !== '\\')) {
-    return false
-  }
-  const prev = text[start - 1]!
-  if (/[\s\\/([{<>'"`|=;,]/.test(prev) || prev === ']' || prev === '}') {
+/** True when a `/...` root continues a kept home path past a parenthesized folder (e.g. `~/My Docs/(draft)/tmp/f.txt`). */
+export function isPathContinuation(text: string, start: number, reducedEnd = 0): boolean {
+  const minIndex = Math.max(reducedEnd, start - MAX_CONTINUATION_CHARS)
+  if (start <= minIndex || !/[\\/]/.test(text[start]!) || text[start - 1] !== ')') {
     return false
   }
   let pos = start - 1
-  if (prev === ')') {
-    let depth = 0
-    while (pos >= minIndex && text[pos] !== '\n' && text[pos] !== '\r') {
-      if (text[pos] === ')') {
-        depth++
-      } else if (text[pos] === '(') {
-        depth--
-        if (depth === 0) {
-          break
-        }
-      }
-      pos--
+  let depth = 0
+  for (; pos >= minIndex && !/[\n\r]/.test(text[pos]!); pos--) {
+    depth += text[pos] === ')' ? 1 : text[pos] === '(' ? -1 : 0
+    if (depth === 0) {
+      break
     }
-    if (depth !== 0 || pos <= minIndex || text[pos - 1] === ']') {
+  }
+  if (depth !== 0 || pos <= minIndex || text[pos - 1] === ']') {
+    return false
+  }
+  for (pos--; pos >= minIndex && !/[\\/]/.test(text[pos]!); pos--) {
+    if (/\s/.test(text[pos]!) || PATH_CONTINUATION_BREAK.test(text[pos]!)) {
       return false
     }
+  }
+  const componentEnd = pos + 1
+  while (pos > minIndex && /[\\/]/.test(text[pos - 1]!)) {
     pos--
   }
-  while (pos >= minIndex && !PATH_CONTINUATION_BREAK.test(text[pos]!)) {
-    if (text[pos] === '/' || text[pos] === '\\') {
-      while (pos > minIndex && (text[pos - 1] === '/' || text[pos - 1] === '\\')) {
-        pos--
-      }
-      return pos > minIndex && !NON_COMPONENT_BEFORE_SEP.test(text[pos - 1]!)
-    }
-    if (/\s/.test(text[pos]!)) {
-      return false
-    }
-    pos--
+  if (pos <= minIndex || NON_COMPONENT_BEFORE_SEP.test(text[pos - 1]!)) {
+    return false
   }
-  return false
+  let runStart = pos
+  while (runStart > minIndex && !PATH_CONTINUATION_BREAK.test(text[runStart - 1]!)) {
+    runStart--
+  }
+  return HOLDS_HOME.test(text.slice(runStart, componentEnd))
 }

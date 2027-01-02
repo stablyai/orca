@@ -1,5 +1,5 @@
-import React from 'react'
-import { useAppStore } from '@/store'
+import React, { useMemo } from 'react'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { DropdownMenuCheckboxItem, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import SidebarRepositoryFilterSection from '@/components/sidebar/worktree-list/controls/SidebarRepositoryFilterSection'
@@ -9,24 +9,30 @@ import {
   shouldShowHostScopeControls
 } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
+import { useProjectFilterEntries } from '@/components/sidebar/worktree-list/controls/use-project-filter-entries'
+import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
+import { appStoreActions } from '@/store/actions'
 
 /** Persisted Agents scope is separate from workspace navigation filters; the parent owns the Filters label/separator. */
 export function ActivityScopeFilterMenuItems(): React.JSX.Element {
   const t = useTranslate()
-  const agentsVisibleHostIds = useAppStore((s) => s.agentsVisibleHostIds)
-  const setAgentsVisibleHostIds = useAppStore((s) => s.setAgentsVisibleHostIds)
-  const agentsFilterRepoIds = useAppStore((s) => s.agentsFilterRepoIds)
-  const setAgentsFilterRepoIds = useAppStore((s) => s.setAgentsFilterRepoIds)
-  const hideAutomationGenerated = useAppStore((s) => s.agentsHideAutomationGeneratedWorkspaces)
-  const setHideAutomationGenerated = useAppStore(
-    (s) => s.setAgentsHideAutomationGeneratedWorkspaces
-  )
-  const hideCliCreated = useAppStore((s) => s.agentsHideCliCreatedWorkspaces)
-  const setHideCliCreated = useAppStore((s) => s.setAgentsHideCliCreatedWorkspaces)
-  const hideFromOtherDevices = useAppStore((s) => s.agentsHideWorkspacesFromOtherDevices)
-  const setHideFromOtherDevices = useAppStore((s) => s.setAgentsHideWorkspacesFromOtherDevices)
+  const agentsVisibleHostIds = useAppStoreKey('agentsVisibleHostIds')
+  const setAgentsVisibleHostIds = appStoreActions.setAgentsVisibleHostIds
+  const agentsFilterRepoIds = useAppStoreKey('agentsFilterRepoIds')
+  const setAgentsFilterRepoIds = appStoreActions.setAgentsFilterRepoIds
+  const hideAutomationGenerated = useAppStoreKey('agentsHideAutomationGeneratedWorkspaces')
+  const setHideAutomationGenerated = appStoreActions.setAgentsHideAutomationGeneratedWorkspaces
+  const hideCliCreated = useAppStoreKey('agentsHideCliCreatedWorkspaces')
+  const setHideCliCreated = appStoreActions.setAgentsHideCliCreatedWorkspaces
+  const hideFromOtherDevices = useAppStoreKey('agentsHideWorkspacesFromOtherDevices')
+  const setHideFromOtherDevices = appStoreActions.setAgentsHideWorkspacesFromOtherDevices
   // Same gate as the workspace menu: other-client provenance only exists with paired runtimes.
-  const showOtherClientFilter = useAppStore(
+  const showOtherClientFilter = useAppStoreFields(
+    [
+      'runtimeEnvironmentCatalogHydrated',
+      'runtimeEnvironments',
+      'agentsHideWorkspacesFromOtherDevices'
+    ],
     (s) =>
       !s.runtimeEnvironmentCatalogHydrated ||
       s.runtimeEnvironments.length > 0 ||
@@ -110,12 +116,26 @@ export function ActivityScopeFilterMenuItems(): React.JSX.Element {
 
 /** Count persisted filters, including stale repo IDs, so hidden agents stay discoverable and resettable. */
 export function useActivityScopeFilterCount(): number {
-  return useAppStore(
+  const projects = useProjectFilterEntries(useUserManagedRepos())
+  const filterRepoIds = useAppStoreKey('agentsFilterRepoIds')
+  const projectFilterCount = useMemo(() => {
+    const projectKeyByRepoId = new Map(
+      projects.flatMap(({ key, repoIds }) => repoIds.map((id) => [id, key] as const))
+    )
+    return new Set(filterRepoIds.map((id) => projectKeyByRepoId.get(id) ?? id)).size
+  }, [projects, filterRepoIds])
+  const otherFilterCount = useAppStoreFields(
+    [
+      'agentsVisibleHostIds',
+      'agentsHideWorkspacesFromOtherDevices',
+      'agentsHideAutomationGeneratedWorkspaces',
+      'agentsHideCliCreatedWorkspaces'
+    ],
     (state) =>
       (state.agentsVisibleHostIds !== null ? 1 : 0) +
-      state.agentsFilterRepoIds.length +
       (state.agentsHideWorkspacesFromOtherDevices ? 1 : 0) +
       (state.agentsHideAutomationGeneratedWorkspaces ? 1 : 0) +
       (state.agentsHideCliCreatedWorkspaces ? 1 : 0)
   )
+  return projectFilterCount + otherFilterCount
 }

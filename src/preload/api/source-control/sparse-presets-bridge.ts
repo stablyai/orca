@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 
 export const sparsePresetsApi = {
@@ -10,7 +11,6 @@ export const sparsePresetsApi = {
 
   onChanged: (callback: (data: { repoId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { repoId: string }) => callback(data)
-    ipcRenderer.on('sparsePresets:changed', listener)
-    return () => ipcRenderer.removeListener('sparsePresets:changed', listener)
+    return subscribeToIpc('sparsePresets:changed', listener)
   }
 } satisfies PreloadApi['sparsePresets']

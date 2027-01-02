@@ -1,7 +1,7 @@
 import { BrowserError } from '../browser-error'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { session, type Cookies } from 'electron'
-import type { GoogleCookieClearResult } from '../../../shared/browser/cookies/browser-google-cookie-clear'
+import type { GoogleCookieClearResult } from '#shared/browser/cookies/browser-google-cookie-clear'
 import { withCookieMutationLock } from './mutation/cookie-mutation-lock'
 import { clearCookiesDurably } from './session-restore/browser-session-cookie-clear'
 import { snapshotPath } from './session-restore/browser-session-cookie-snapshot-file'
@@ -49,6 +49,28 @@ export async function clearGoogleCookies(
 }
 
 export async function clearGoogleCookiesFromPartition(
+  partition: string,
+  validate?: () => void,
+  filePath?: string
+): Promise<GoogleCookieClearResult> {
+  // Join or start the restore, then fence retries before yielding, through the snapshot commit.
+  const ready = browserSessionRegistry.ensureSessionInitialized?.(partition, {
+    readiness: 'cookies',
+    allowUnreadSnapshot: true
+  })
+  const release = browserSessionRegistry.beginCookieClear?.(partition)
+  try {
+    await ready
+    if (release === null) {
+      return 'unverified'
+    }
+    return await clearRestoredGoogleCookies(partition, validate, filePath)
+  } finally {
+    release?.()
+  }
+}
+
+async function clearRestoredGoogleCookies(
   partition: string,
   validate?: () => void,
   filePath?: string

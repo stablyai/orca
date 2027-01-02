@@ -3,8 +3,11 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
+import { OMP_CONTEXT_REPORT } from './omp-context-report'
+import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -32,9 +35,15 @@ const toolResultSchema = lazyZodSchema(() =>
       .optional()
   })
 )
-const steeringSupportSchema = lazyZodSchema(() =>
-  z.looseObject({ steering: z.looseObject({ supported: z.literal(true) }) })
+
+const writeInputSchema = lazyZodSchema(() =>
+  z.looseObject({ rawInput: z.looseObject({ path: z.string().min(1) }) })
 )
+// OMP also writes to URLs (incl. local:/x), SQLite rows (db:table:key) and archive members (zip:path).
+function isPlainFilePath(update: ToolCallUpdate): boolean {
+  const path = writeInputSchema.safeParse(update).data?.rawInput.path
+  return path !== undefined && /^(?:[a-z]:)?[^:]+$/i.test(path)
+}
 
 function contentText(block: ToolCallContent | undefined): string | undefined {
   return block?.type === 'content' && block.content.type === 'text' ? block.content.text : undefined
@@ -128,6 +137,7 @@ function compactionReplyTokens(reply: string): AgentSessionCompactionTokens | un
 
 // `/model` (builtin-modes.ts) says "Model set to p/id." only after the model and any :level apply.
 const MODEL_SET = /^Model set to (\S+)\.$/
+const UNKNOWN_MODEL = /^Unknown model: /
 
 function modelCommandReply(text: string): AcpModelCommandReply {
   const reply = text.trim()
@@ -135,10 +145,15 @@ function modelCommandReply(text: string): AcpModelCommandReply {
   if (applied) {
     return { applied }
   }
+  if (/\bNo API key\b/.test(reply)) {
+    return { refused: 'notSignedIn', detail: reply }
+  }
   // A failure after the switch still says "Failed to set model"; the value stays unapplied.
+  // OMP reads models.yml only at session/new, so "Unknown model" may name a model added since.
   return {
-    refused: /\bNo API key\b/.test(reply) ? 'notSignedIn' : 'modelUnavailable',
-    detail: reply
+    refused: 'modelUnavailable',
+    detail: reply,
+    ...(UNKNOWN_MODEL.test(reply) ? { unlisted: true as const } : {})
   }
 }
 
@@ -156,19 +171,84 @@ export function reportsNoApiKey(error: AcpAgentError): boolean {
   )
 }
 
+const MODEL_NOT_RESTORED = 'Could not restore model '
+const NO_API_KEY_FOR = /\bNo API key(?: found)? for (\S+)/
+// A saved selector may pin an upstream and a thinking level (`id@upstream:high`); `:free` is part of the id.
+const SAVED_MODEL_QUALIFIERS =
+  /^(?:@[^:]+)?(?::(?:off|auto|minimal|low|medium|high|xhigh|max|persistent))?$/
+
+function sameProvider(modelId: string, provider: string): boolean {
+  return modelId.toLowerCase().startsWith(`${provider.toLowerCase()}/`)
+}
+
+// session/load fails alike for a signed-out provider and a removed model; when `provider/` is
+// absent from the replacement list, `/model` on the replacement session tells them apart.
+const savedModelMayReturn: AcpDialect['savedModelMayReturn'] = async (
+  error,
+  listed,
+  picked,
+  probe
+) => {
+  const details = errorDetails(error)
+  if (!details?.startsWith(MODEL_NOT_RESTORED)) {
+    return undefined
+  }
+  const saved = details.slice(MODEL_NOT_RESTORED.length).trim()
+  const provider = saved.split('/', 1)[0]
+  if (listed.some((id) => sameProvider(id, provider))) {
+    const savedLower = saved.toLowerCase()
+    return listed.some(
+      (id) =>
+        savedLower.startsWith(id.toLowerCase()) &&
+        SAVED_MODEL_QUALIFIERS.test(saved.slice(id.length))
+    )
+      ? 'keep'
+      : undefined
+  }
+  // Picking a listed model from another provider is the user's choice to go on there.
+  if (picked !== undefined && listed.includes(picked)) {
+    return undefined
+  }
+  if (probe && saved.includes('/') && !/\s/.test(saved)) {
+    const probed = await probe(saved)
+    if (probed === 'inconclusive') {
+      return 'keep'
+    }
+    if (probed) {
+      if ('applied' in probed) {
+        return 'keep'
+      }
+      if (probed.refused === 'notSignedIn') {
+        const named = NO_API_KEY_FOR.exec(probed.detail)?.[1]?.replace(/^["']|["'.:,;]+$/g, '')
+        return !named || !named.includes('/') || sameProvider(named, provider)
+          ? 'signedOut'
+          : 'keep'
+      }
+      // Only an explicit "Unknown model" with another working provider proves the model is gone.
+      return probed.unlisted && listed.length > 0 ? undefined : 'keep'
+    }
+  }
+  return 'signedOut'
+}
+
 export const OMP_ACP_DIALECT: AcpDialect = {
-  sessionSteering: ({ _meta }) => steeringSupportSchema.safeParse(_meta).success,
+  // OMP 18.12.6+ advertises `_meta.steering.supported`; older supported versions stay queue-only.
+  sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
   normalizeToolUpdate,
+  // A file `write` ({path, content}) sends no diff block, so it renders as Claude's Write.
+  // Edits keep their name: OMP sends their diffs itself, except for files over its snapshot cap.
+  toolName: (update) => (update.name === 'write' && isPlainFilePath(update) ? 'Write' : undefined),
   toolIdleWork: ompToolIdleWork,
   toolBackgroundState: ompToolBackgroundState,
   promptBusy: (error) => error.code === -32003 && busyDataSchema.safeParse(error.data).success,
   compactionReply,
   compactionReplyTokens,
+  contextReport: OMP_CONTEXT_REPORT,
   // Skills arrive as `skill:<name>` when `skills.enableSkillCommands` is enabled.
   skillDescription: ({ name, description }) =>
     name.startsWith('skill:') && name.length > 'skill:'.length ? (description ?? '') : null,
@@ -179,10 +259,15 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     noModel: (error) => errorDetails(error)?.startsWith('No model selected.') === true,
     // Checked against published packages: 18.1.8's `/model` matches ids, 18.1.9's resolves roles.
     resolvesSelectorsFrom: '18.1.9',
+    // 19.3.0 awaits provider discovery before session/new answers, so "Unknown model" is authoritative.
+    probesSavedModelFrom: '19.3.0',
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },
+  notification: ompFailureNotification,
+  promptFailure: ompPromptFailure,
   authenticationRequired: reportsNoApiKey,
+  savedModelMayReturn,
   // A timed-out cancel cleanup closes the session; later prompts get "Unsupported ACP session".
   sessionLost: (error, sessionId) => {
     const details = errorDetails(error)

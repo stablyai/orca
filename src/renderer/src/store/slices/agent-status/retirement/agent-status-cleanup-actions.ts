@@ -1,4 +1,3 @@
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import { collectWorktreeIdsForConnection } from './agent-status-connection-worktree-scope'
@@ -75,23 +74,11 @@ export function createAgentStatusCleanupActions(
           changedPaneKeys.add(paneKey)
         }
         const processRetirement = agentProcessRetirementPatch(s, paneKey)
-        // Chat marks belong to the retained conversation, not its transient status row.
-        const markKeys = new Set(chatPaneKeySessionId(paneKey) === null ? [paneKey] : [])
-        const nextAck = removePaneKeys(s.acknowledgedAgentsByPaneKey, markKeys)
-        const nextClearedAt = removePaneKeys(s.activityClearedAtByPaneKey, markKeys)
-        const nextManualUnread = removePaneKeys(s.manuallyUnreadTurnsByPaneKey, markKeys)
+        // A completion can be projected again after its transient status row is gone, so read
+        // marks belong to the retained pane history. Explicit pane/tab retirement still cleans them.
         return {
           agentStatusByPaneKey: next,
           ...processRetirement.patch,
-          ...(nextAck !== s.acknowledgedAgentsByPaneKey
-            ? { acknowledgedAgentsByPaneKey: nextAck }
-            : {}),
-          ...(nextClearedAt !== s.activityClearedAtByPaneKey
-            ? { activityClearedAtByPaneKey: nextClearedAt }
-            : {}),
-          ...(nextManualUnread !== s.manuallyUnreadTurnsByPaneKey
-            ? { manuallyUnreadTurnsByPaneKey: nextManualUnread }
-            : {}),
           agentStatusEpoch: s.agentStatusEpoch + 1,
           sortEpoch: s.sortEpoch + 1
         }

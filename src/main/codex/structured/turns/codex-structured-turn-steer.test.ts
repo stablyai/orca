@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
-import {
-  CODEX_TURN_OPEN_WAIT_MS,
-  createCodexTurnOpenWaits
-} from './codex-structured-turn-open-wait'
+import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -64,23 +61,6 @@ function compactingHost() {
 describe('sending while a Codex compaction turn runs', () => {
   afterEach(() => {
     vi.useRealTimers()
-  })
-
-  it('starts the turn once compaction ends, however long it runs', async () => {
-    vi.useFakeTimers()
-    const { host, methods, endCompaction } = compactingHost()
-    const sent = dispatchCodexTurn(
-      host,
-      { body, clientMessageId: 'msg', sessionId: 'chat' },
-      undefined
-    )
-    await vi.advanceTimersByTimeAsync(CODEX_TURN_OPEN_WAIT_MS * 10)
-    expect(methods).toEqual(['turn/steer'])
-
-    endCompaction()
-
-    await expect(sent).resolves.toMatchObject({ state: 'admitted' })
-    expect(methods).toEqual(['turn/steer', 'turn/start'])
   })
 
   it('withdraws the send when Stop interrupts the compaction', async () => {

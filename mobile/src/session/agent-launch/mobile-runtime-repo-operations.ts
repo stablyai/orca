@@ -4,6 +4,7 @@ import { runtimeRepoListSchema } from './mobile-agent-detection-reply-schema'
 
 export type MobileRuntimeRepoSummary = {
   id: string
+  path?: string | null
   connectionId?: string | null
   executionHostId?: string | null
 }

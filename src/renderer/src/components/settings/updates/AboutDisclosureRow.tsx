@@ -13,7 +13,6 @@ type AboutDisclosureRowProps = {
   toggleRef?: React.Ref<HTMLButtonElement>
   /** The row's one trailing control; it stays outside the toggle so it never folds the row. */
   control?: React.ReactNode
-  nestedClassName?: string
   children: React.ReactNode
 }
 
@@ -25,7 +24,6 @@ export function AboutDisclosureRow({
   onOpenChange,
   toggleRef,
   control,
-  nestedClassName,
   children
 }: AboutDisclosureRowProps): React.JSX.Element {
   const summaryId = useId()
@@ -71,9 +69,7 @@ export function AboutDisclosureRow({
           ) : null}
         </div>
       </div>
-      {open ? (
-        <SettingsGroupNestedRows className={nestedClassName}>{children}</SettingsGroupNestedRows>
-      ) : null}
+      {open ? <SettingsGroupNestedRows>{children}</SettingsGroupNestedRows> : null}
     </>
   )
 }

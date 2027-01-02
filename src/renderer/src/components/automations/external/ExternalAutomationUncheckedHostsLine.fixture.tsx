@@ -71,8 +71,7 @@ function Rows(): React.JSX.Element {
         <AutomationListLocalRow
           key={row.key}
           row={row}
-          selectedRowKey={null}
-          isSelectedLocal={false}
+          isSelected={false}
           lastRunByAutomationId={new Map()}
           relativeNow={NOW}
           repoMap={new Map()}
@@ -86,6 +85,15 @@ function Rows(): React.JSX.Element {
           onRunNow={noop}
           onEdit={noop}
           onToggle={noop}
+          onSetEnabled={noop}
+          onDeleteBatch={noop}
+          inBatch={false}
+          batchRows={null}
+          stillOffered={(asked) => asked}
+          onSelectionGesture={() => false}
+          onOpenMenu={noop}
+          onMenuOpenChange={noop}
+          onClearSelection={noop}
           onDelete={noop}
         />
       ))}

@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
-export type HomeTabHostId = 'usage' | 'automations'
+type HomeTabHostId = 'usage' | 'automations'
 
 const HOME_TAB_HOST_IDS: readonly HomeTabHostId[] = ['usage', 'automations']
 const STORAGE_READ_TIMEOUT_MS = 3_000
@@ -21,7 +22,7 @@ type HomeTabHostEntry = {
   readonly sessionId: string | null
 }
 
-export type UseHomeTabHostOptions = {
+type UseHomeTabHostOptions = {
   /** Connectable paired desktops, in fallback preference order. */
   hosts: readonly HostProfile[]
   /** Currently connected desktops, preferred when picking an initial default. */
@@ -56,7 +57,7 @@ let snapshot: Record<HomeTabHostId, HomeTabHostEntry> = {
   automations: INITIAL_ENTRY
 }
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const writeRevision: Record<HomeTabHostId, number> = { usage: 0, automations: 0 }
 // Last value confirmed on disk per tab; stays stale after a rejected write so re-picking retries.
 const persistedId: Record<HomeTabHostId, string | null | undefined> = {
@@ -82,16 +83,7 @@ function setTabEntry(tab: HomeTabHostId, next: HomeTabHostEntry): void {
     return
   }
   snapshot = { ...snapshot, [tab]: next }
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
-function subscribeHomeTabHosts(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  listeners.notify()
 }
 
 function enqueueTabWrite(tab: HomeTabHostId, task: () => Promise<void>): Promise<void> {
@@ -282,7 +274,7 @@ export function useHomeTabHost(
   options: UseHomeTabHostOptions
 ): { host: HostProfile | null; loading: boolean; pick: (hostId: string) => void } {
   const getSnapshot = useCallback(() => snapshot[tab], [tab])
-  const entry = useSyncExternalStore(subscribeHomeTabHosts, getSnapshot)
+  const entry = useSyncExternalStore(listeners.subscribe, getSnapshot)
   useEffect(() => {
     void hydrateHomeTabHosts()
   }, [])

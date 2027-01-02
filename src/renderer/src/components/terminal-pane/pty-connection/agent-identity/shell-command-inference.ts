@@ -1,24 +1,60 @@
-import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '#shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import {
   readLiveRuntimePaneTitle,
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { AGENT_INTERRUPT_SETTLE_MS } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import { resolvePaneAgentOwner } from '../../../../../../shared/agent-status/identity/pane-agent-owner'
-import { titleAfterInferredInterrupt } from '../../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { AGENT_INTERRUPT_SETTLE_MS } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import { resolvePaneAgentOwner } from '#shared/agent-status/identity/pane-agent-owner'
+import { titleAfterInferredInterrupt } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 import {
   CURSOR_AGENT_REATTACH_HEADER,
-  terminalOwnsDomFocus,
   hasCursorAgentReattachPayloadScreenSignal
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function installShellCommandInference(session: ConnectPanePtySession): void {
+export type ShellCommandInference = {
+  reattachReplayPayloadHasCursorAgentSignal: boolean
+  observeAcceptedShellCommandInput: (data: string) => void
+  getAuthoritativePaneAgent: () => AgentType | undefined
+  getPaneScopedRendererOwner: () => AgentType | undefined
+  clearInferredInterruptWorkingTitle: () => void
+  titleOnlyInterruptTimer: ReturnType<typeof setTimeout> | null
+  clearTitleOnlyInterruptTimer: () => void
+  observeTitleOnlyInterrupt: () => void
+  clearReattachIdleAgentCursorResetTimer: () => void
+  getCurrentTerminalTitle: () => string | null
+  reattachReplayPayloadSignalGeneration: number
+  rememberReattachPayloadAgentSignal: (data: string, imageTitle?: string) => void
+  reattachReplayImageTitle?: string
+  isCursorAgentNativeTitle: (title: string) => boolean
+  hasLiveAgentReattachStatusOrTitleSignal: (imageTitle?: string) => boolean
+  hasLiveAgentReattachSignal: (imageTitle?: string) => boolean
+  shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
+}
+
+type ShellCommandInferenceSession = PaneSessionBase &
+  ShellCommandInference &
+  Pick<
+    ConnectPanePtySession,
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'commandInferredPaneAgent'
+    | 'hasFreshPaneAgentSurface'
+    | 'rememberCommandInferredPaneAgent'
+    | 'typedCommand'
+    | 'paneStartup'
+    | 'isFreshActivePaneAgentEntry'
+    | 'neutralTerminalTitle'
+    | 'manager'
+    | 'reattachIdleAgentCursorResetTimer'
+  >
+
+export function installShellCommandInference(session: ShellCommandInferenceSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {
@@ -35,32 +71,32 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     if (session.commandInferredPaneAgent) {
       return
     }
+    const typed = session.typedCommand
     // Why: bytes typed inside a live agent TUI are prompt text, not shell
     // commands, even if they spell another agent binary name.
     if (session.hasFreshPaneAgentSurface()) {
-      session.resetPendingShellCommandLine()
+      typed.clear()
       return
     }
-    if (session.shellCommandInferenceSuspendedUntilCommandEnd) {
+    if (typed.suspended) {
       if (data.includes('\x03') || data.includes('\x15')) {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
-        session.resetPendingShellCommandLine()
+        typed.suspended = false
+        typed.clear()
       }
       if (data.includes('\r') || data.includes('\n')) {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
+        typed.suspended = false
       }
       return
     }
     if (data.length > MANUAL_AGENT_COMMAND_MAX_CHARS) {
-      session.resetPendingShellCommandLine()
-      session.shellCommandInferenceSuspendedUntilCommandEnd =
-        !data.includes('\r') && !data.includes('\n')
+      typed.clear()
+      typed.suspended = !data.includes('\r') && !data.includes('\n')
       return
     }
     for (let index = 0; index < data.length; index += 1) {
       const char = data[index]!
       if (char === '\r' || char === '\n') {
-        session.shellCommandInferenceSuspendedUntilCommandEnd = false
+        typed.suspended = false
         session.rememberCommandInferredPaneAgent()
         if (session.commandInferredPaneAgent) {
           return
@@ -68,33 +104,33 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
         continue
       }
       if (char === '\x7f' || char === '\b') {
-        session.deletePendingShellCommandCharacter()
+        typed.deleteCharacter()
         continue
       }
       if (char === '\x17') {
-        session.deletePendingShellCommandWord()
+        typed.deleteWord()
         continue
       }
       if (char === '\x03' || char === '\x15') {
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char === '\x1b') {
-        const nextIndex = session.consumeShellCommandCsiSequence(data, index)
+        const nextIndex = typed.consumeCsi(data, index)
         if (nextIndex !== null) {
           index = nextIndex - 1
           continue
         }
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char < ' ') {
-        session.resetPendingShellCommandLine()
+        typed.clear()
         continue
       }
       if (char >= ' ') {
-        session.appendPendingShellCommandInput(char)
-        if (session.shellCommandInferenceSuspendedUntilCommandEnd) {
+        typed.insert(char)
+        if (typed.suspended) {
           return
         }
       }
@@ -221,19 +257,13 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
   session.reattachReplayPayloadHasCursorAgentSignal = false
   // Only the latest replay generation may judge post-parse agent-screen evidence.
   session.reattachReplayPayloadSignalGeneration = 0
-  session.rememberReattachPayloadAgentSignal = (
-    data: string,
-    opts: { fullScreenReplay: boolean; imageTitle?: string }
-  ): void => {
+  session.rememberReattachPayloadAgentSignal = (data: string, imageTitle?: string): void => {
     session.reattachReplayPayloadSignalGeneration += 1
     // Post-parse checks for this replay must judge the same title its reset did.
-    session.reattachReplayImageTitle = opts.imageTitle
+    session.reattachReplayImageTitle = imageTitle
     // Agent names in history are not liveness; require restored Cursor screen shape.
-    const signal = hasCursorAgentReattachPayloadScreenSignal(data)
-    // Incremental frames may add evidence; only authoritative full-screen repaint may clear it.
-    session.reattachReplayPayloadHasCursorAgentSignal = opts.fullScreenReplay
-      ? signal
-      : session.reattachReplayPayloadHasCursorAgentSignal || signal
+    session.reattachReplayPayloadHasCursorAgentSignal =
+      hasCursorAgentReattachPayloadScreenSignal(data)
   }
   session.isCursorAgentNativeTitle = (title: string): boolean => {
     return title.trim().toLowerCase() === CURSOR_AGENT_REATTACH_HEADER.toLowerCase()
@@ -258,11 +288,5 @@ export function installShellCommandInference(session: ConnectPanePtySession): vo
     // Why: ordinary shells can inherit stale ?25l/?1004h from replay bytes.
     // Preserve those modes only when reattach still looks agent-owned.
     return session.hasLiveAgentReattachSignal(imageTitle)
-  }
-  session.shouldSendFocusedAgentReattachFocusIn = (imageTitle?: string): boolean => {
-    return (
-      terminalOwnsDomFocus(session.pane.terminal) &&
-      session.shouldPreserveAgentReattachModes(imageTitle)
-    )
   }
 }

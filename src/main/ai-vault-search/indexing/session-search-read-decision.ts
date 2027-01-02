@@ -1,10 +1,15 @@
 import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { SessionParseReadRequirement } from '../../ai-vault/parse-cache/session-scanner-parse-cache'
+import { resumableStateFactoryFor } from '../../ai-vault/parse-cache/session-resume-state-factories'
 import {
   requiresWholeRead,
+  type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from '../storage/session-search-file-cursor'
-import type { SessionSearchFileRow } from '../storage/session-search-store-types'
+import type {
+  SessionSearchFileRow,
+  SessionSearchIndexStore
+} from '../storage/session-search-store-types'
 
 // Allow transient rewrite failures before holding out a file at an unchanged mtime.
 export const SESSION_SEARCH_FAILURES_BEFORE_HELD_OUT = 3
@@ -31,7 +36,8 @@ export function sessionSearchReadDecision(
     return 'skip'
   }
   if (!row) {
-    return 'any'
+    // A parse resume point can outlive the search row, and the index declines an append it holds no cursor for.
+    return resumableStateFactoryFor(candidate) ? 'whole' : 'any'
   }
   if (heldOut(row, file.mtimeMs)) {
     return 'skip'
@@ -52,6 +58,33 @@ export function sessionSearchReadDecision(
     return 'any'
   }
   return statMatches(row, file) ? 'skip' : 'any'
+}
+
+/** Compute the identity-checked cursor from a loaded row, falling back to SQLite only when omitted. */
+export function resolveSessionSearchIndexedFile(
+  store: Pick<SessionSearchIndexStore, 'indexedFile' | 'acceptingReads'>,
+  row: SessionSearchFileRow | undefined,
+  path: string,
+  identity: SessionSearchFileIdentity
+): SessionSearchIndexedFile | null {
+  if (!row || store.acceptingReads === false) {
+    return null
+  }
+  if (row.byteOffset === undefined) {
+    return store.indexedFile(path, identity)
+  }
+  if (
+    identity &&
+    row.identity &&
+    (row.identity.dev !== identity.dev || row.identity.ino !== identity.ino)
+  ) {
+    return null
+  }
+  return {
+    byteOffset: row.byteOffset,
+    mtimeMs: row.mtimeMs,
+    sizeBytes: row.sizeBytes
+  }
 }
 
 /** A skipped alias with a current row is the copy the index keeps, so outranked aliases are never read. */

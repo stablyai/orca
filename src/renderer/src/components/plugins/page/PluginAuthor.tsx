@@ -1,4 +1,6 @@
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
+// @protected-copy scope=file
+// Why: authorship claims and publisher bylines.
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

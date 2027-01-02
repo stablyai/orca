@@ -19,6 +19,9 @@ export async function resolveProvisionedRootSource(
     ...(signal ? { signal } : {})
   }
   const resolveHead = async (ref: string): Promise<string | null> => {
+    if (!ref || ref.startsWith('-')) {
+      return null
+    }
     try {
       const { stdout } = await gitExecFileAsync(
         ['rev-parse', '--verify', '--quiet', '--end-of-options', `${ref}^{commit}`],
@@ -73,7 +76,7 @@ async function resolveRemoteSource(
     if (!remote || !branch) {
       return null
     }
-    const { stdout: remoteUrl } = await gitExecFileAsync(['remote', 'get-url', remote], {
+    const { stdout: remoteUrl } = await gitExecFileAsync(['remote', 'get-url', '--', remote], {
       ...gitOptions,
       timeout: PROVISIONED_ROOT_SOURCE_REF_TIMEOUT_MS
     })

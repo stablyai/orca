@@ -1,3 +1,4 @@
+import { sendRemoteRuntimeHello } from '../remote-runtime-client-handshake'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
@@ -11,6 +12,7 @@ import { REMOTE_RUNTIME_MAX_WEBSOCKET_FRAME_BYTES } from '../remote-runtime-memo
 import { remoteRuntimeUnavailableError } from './remote-runtime-request-frames'
 import { relayOnlyEndpointRefusal } from '../pairing/runtime-relay-endpoint'
 import { readSealedFrame, type RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
+import { errorMessage } from '../../errors/error-message'
 
 export type RemoteRuntimeWebSocket = {
   ws: WebSocket
@@ -18,7 +20,7 @@ export type RemoteRuntimeWebSocket = {
   cleanup: () => void
 }
 
-export type RemoteRuntimeWebSocketCallbacks = {
+type RemoteRuntimeWebSocketCallbacks = {
   /** The opening handshake completed and the E2EE hello was sent. */
   onOpen?: (ws: WebSocket) => void
   onClose: (ws: WebSocket, code: number, reason: Buffer) => void
@@ -44,8 +46,9 @@ export function openRemoteRuntimeWebSocket(
 
   let cleanedUp = false
   const onOpen = (): void => {
-    ws.send(handshake.helloText())
-    callbacks.onOpen?.(ws)
+    if (sendRemoteRuntimeHello(ws, handshake, onError)) {
+      callbacks.onOpen?.(ws)
+    }
   }
   const onError = (error: Error): void => {
     callbacks.onError(
@@ -101,7 +104,7 @@ function createSocket(
   try {
     handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return {
       ok: false,
       error: new RemoteRuntimeClientError(
@@ -124,7 +127,7 @@ function createSocket(
       handshake
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return {
       ok: false,
       error: new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`)

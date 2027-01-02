@@ -1,15 +1,16 @@
 import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from './args'
 import { describeQuoteStrippedJsonFlag } from './quote-stripped-json-flag'
-import type { RepoKind } from '../../shared/repository/repo-types'
+import type { RepoKind } from '#shared/repository/repo-types'
 import {
   BROWSER_MOUSE_BUTTONS,
   isBrowserMouseButton,
   type BrowserMouseButton
-} from '../../shared/browser/browser-mouse-buttons'
+} from '#shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
-  const kind = getOptionalStringFlag(flags, 'kind')
+  // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
+  const kind = getOptionalStringFlagAllowingEmpty(flags, 'kind')
   if (kind === undefined || kind === 'git' || kind === 'folder') {
     return kind
   }
@@ -55,6 +56,17 @@ export function getRequiredStringFlag(flags: Map<string, string | boolean>, name
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+export function getRequiredNonBlankStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string {
+  const value = getRequiredStringFlag(flags, name)
+  if (value.trim().length > 0) {
+    return value
+  }
+  throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
+}
+
 export function getRequiredStringFlagAllowingEmpty(
   flags: Map<string, string | boolean>,
   name: string
@@ -67,6 +79,7 @@ export function getRequiredStringFlagAllowingEmpty(
   throw new RuntimeClientError('invalid_argument', `Missing required --${name}`)
 }
 
+/** Reads an empty value as absent. Where that would ignore what the user typed, use `getPresentStringFlag`, which refuses it. */
 export function getOptionalStringFlag(
   flags: Map<string, string | boolean>,
   name: string
@@ -144,7 +157,7 @@ export function getOptionalJsonFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }
@@ -266,16 +279,4 @@ export function getRequiredFiniteNumber(
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }
   return value
-}
-
-export function getOptionalNullableNumberFlag(
-  flags: Map<string, string | boolean>,
-  name: string
-): number | null | undefined {
-  const value = flags.get(name)
-  rejectValuelessFlag(value, name)
-  if (value === 'null') {
-    return null
-  }
-  return getOptionalNumberFlag(flags, name)
 }

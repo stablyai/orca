@@ -4,11 +4,21 @@ import {
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { readRecord } from '../../app-server/codex-item-field-readers'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import {
+  isCodexAppServerRequestError,
+  isCodexMethodRefusal
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import {
+  providerDiagnosticOf,
+  type ProviderDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 
-type Settings = { model?: string; effort?: string | null }
+type Settings = { model?: string; effort?: string | null; interactionMode?: string }
+
+const SETTING_KEYS = ['model', 'effort', 'interactionMode'] as const
 
 /** Only explicit method declarations permit compatibility fallback. */
 export function codexMethodUnavailable(error: unknown, method: string): boolean {
@@ -19,6 +29,8 @@ export function codexMethodUnavailable(error: unknown, method: string): boolean 
     isCodexAppServerRequestError(error) &&
     error.method === method &&
     (error.code === -32601 ||
+      // Codex < 0.133 refuses an unknown method as serde's unknown variant; other variants are bad params.
+      (isCodexMethodRefusal(error) && error.message.includes(`\`${method}\``)) ||
       (error.message.includes(method) &&
         /(?:method|capability).*(?:unavailable|unsupported|not found)/i.test(error.message)))
   )
@@ -32,16 +44,29 @@ export class CodexAppliedSettings {
   private ended = false
   private unsupported = false
 
+  /** Unknown until Codex names it: a resume before 0.156 doesn't, and only a change is echoed. */
+  get interactionModeKnown(): boolean {
+    return this.snapshot.interactionMode !== undefined
+  }
+
+  /** The mode Codex reports for the thread, unless a write it has not confirmed asks for another. */
+  get confirmedInteractionMode(): string | undefined {
+    const { interactionMode } = this.snapshot
+    return this.equivalent({ interactionMode }) ? interactionMode : undefined
+  }
+
   observe(value: unknown): void {
     const row = readRecord(value)
+    const { mode } = readRecord(row.collaborationMode)
     const previous = this.snapshot
     this.snapshot = {
       ...(typeof row.model === 'string' ? { model: row.model } : {}),
-      ...(typeof row.effort === 'string' || row.effort === null ? { effort: row.effort } : {})
+      ...(typeof row.effort === 'string' || row.effort === null ? { effort: row.effort } : {}),
+      ...(typeof row.model === 'string' && isAgentSessionInteractionMode(mode)
+        ? { interactionMode: mode }
+        : {})
     }
-    const changed = new Set(
-      (['model', 'effort'] as const).filter((key) => previous[key] !== this.snapshot[key])
-    )
+    const changed = new Set(SETTING_KEYS.filter((key) => previous[key] !== this.snapshot[key]))
     if (changed.size === 0) {
       return
     }
@@ -84,13 +109,19 @@ export class CodexAppliedSettings {
     if (this.equivalent(choices)) {
       return () => {}
     }
-    const write = { model: choices.model, effort: choices.effort }
+    const write = {
+      model: choices.model,
+      effort: choices.effort,
+      interactionMode: choices.interactionMode
+    }
     this.pending.add(write)
     return () => this.pending.delete(write)
   }
 
   private equivalent(choices: Settings): boolean {
-    const keys = ['model', 'effort'] as const
+    const keys = SETTING_KEYS.filter(
+      (key) => key !== 'interactionMode' || this.interactionModeKnown
+    )
     if (keys.some((key) => choices[key] !== undefined && choices[key] !== this.snapshot[key])) {
       return false
     }
@@ -107,6 +138,25 @@ export class CodexAppliedSettings {
     return true
   }
 
+  private updateParams({ interactionMode, ...choices }: Settings): Record<string, unknown> {
+    if (this.equivalent({ interactionMode })) {
+      return choices
+    }
+    return {
+      ...choices,
+      // Codex reads only these model and effort beside a mode.
+      collaborationMode: {
+        mode: interactionMode,
+        settings: {
+          model: choices.model ?? this.snapshot.model,
+          // An undefined effort is a pick its model lacks; it must not bring back the earlier one.
+          reasoning_effort: ('effort' in choices ? choices.effort : this.snapshot.effort) ?? null,
+          developer_instructions: null
+        }
+      }
+    }
+  }
+
   async install(
     connection: CodexAppServerConnection,
     threadId: string,
@@ -115,8 +165,9 @@ export class CodexAppliedSettings {
     signal?: AbortSignal,
     onApplied?: () => void,
     onRefused?: () => void,
-    onWriting?: () => void
-  ): Promise<{ ok: true } | { ok: false; rejected: string }> {
+    onWriting?: () => void,
+    awaitEcho = true
+  ): Promise<{ ok: true } | { ok: false; rejected: string; refusal?: ProviderDiagnostic }> {
     throwIfSignalAborted(signal)
     if (this.unsupported || this.equivalent(choices)) {
       return { ok: true }
@@ -133,6 +184,7 @@ export class CodexAppliedSettings {
     }
     void changed.promise.catch(() => {})
     this.listeners.add(check)
+    const earlier = [...this.pending]
     const discard = this.attempt(choices)
     const expired = Promise.withResolvers<never>()
     const timer = setTimeout(
@@ -140,13 +192,14 @@ export class CodexAppliedSettings {
       timeoutMs
     )
     let rejected = false
+    let refusal: ProviderDiagnostic | undefined
     try {
       const work = (async () => {
         try {
           onWriting?.()
           await connection.request(
             'thread/settings/update',
-            { threadId, ...choices },
+            { threadId, ...this.updateParams(choices) },
             {
               timeoutMs: Math.max(1, deadline - Date.now())
             }
@@ -163,10 +216,23 @@ export class CodexAppliedSettings {
               return
             }
             rejected = true
+            refusal = providerDiagnosticOf(error)
           }
           throw error
         }
         onApplied?.()
+        // Codex takes a thread's requests in order and echoes only a change, so this reply settles
+        // every earlier write of the same fields.
+        for (const write of earlier) {
+          for (const key of SETTING_KEYS) {
+            if (choices[key] !== undefined) {
+              delete write[key]
+            }
+          }
+        }
+        if (!awaitEcho) {
+          return
+        }
         replied = true
         check()
         await changed.promise
@@ -179,7 +245,8 @@ export class CodexAppliedSettings {
         ok: false,
         rejected: rejected
           ? AGENT_SESSION_GOAL_CONTROL_COPY.settingsRejected
-          : AGENT_SESSION_GOAL_CONTROL_COPY.settingsUnconfirmed
+          : AGENT_SESSION_GOAL_CONTROL_COPY.settingsUnconfirmed,
+        ...(refusal ? { refusal } : {})
       }
     } finally {
       clearTimeout(timer)

@@ -1,20 +1,23 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { agentSessionFailureFact } from '../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import {
+  agentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import {
   cutJournalConnectorReplies,
@@ -28,8 +31,8 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
@@ -81,9 +84,10 @@ export function assistantMessageItem(
   }
 }
 
-export function usageLimitStatusItem(
+export function accountFailureStatusItem(
   turnItemId: string,
-  at: number
+  at: number,
+  failure?: AgentSessionFailureFact
 ): Omit<AgentJournalRenderItem, 'revision' | 'sequence'> {
   return {
     itemId: `limit-${turnItemId}`,
@@ -91,7 +95,8 @@ export function usageLimitStatusItem(
     body: {
       kind: 'status',
       ...agentSessionFailureWords(
-        agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
+        failure ??
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
         { surface: 'row' }
       )
     }
@@ -224,25 +229,37 @@ export function openReportContinuationStore() {
     }
   }
 
-  function buildRealWorkerDoneBody(): AgentJournalMessageItem {
-    const run = orchDb.createRun({
+  function buildRealWorkerDoneBody(options?: {
+    turnSource?: 'connector' | null
+    answerDeliveryId?: string | null
+    workerHandle?: string
+    subject?: string
+  }): AgentJournalMessageItem {
+    const workerHandle = options?.workerHandle ?? 'worker_00000001'
+    const turnSource = options?.turnSource === undefined ? 'connector' : options.turnSource
+    const run = orchDb.runs.createRun({
       objective: 'Finish example task',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: SESSION_ID
     })
-    const task = orchDb.createTask({ runId: run.id, spec: 'Implement example change' })
-    const dispatch = orchDb.createDispatchContext({
+    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Implement example change' })
+    const dispatch = orchDb.dispatches.createDispatchContext({
       taskId: task.id,
-      assigneeHandle: 'worker_00000001',
-      creator: { kind: 'session', orcaSessionId: SESSION_ID, turnSource: 'connector' },
+      assigneeHandle: workerHandle,
+      creator: {
+        kind: 'session',
+        orcaSessionId: SESSION_ID,
+        ...(turnSource ? { turnSource } : {}),
+        ...(options?.answerDeliveryId ? { answerDeliveryId: options.answerDeliveryId } : {})
+      },
       maxDepth: Number.MAX_SAFE_INTEGER
     })
-    const message = orchDb.insertMessage({
+    const message = orchDb.messages.insertMessage({
       runId: run.id,
-      from: 'worker_00000001',
+      from: workerHandle,
       to: `run:${run.id}`,
-      subject: 'PR #123 ready for review',
+      subject: options?.subject ?? 'PR #123 ready for review',
       body: 'PR #123 checks passed on head abc1234.',
       type: 'worker_done',
       payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
@@ -254,7 +271,7 @@ export function openReportContinuationStore() {
       dispatchId: null,
       message,
       cliCommand: 'orca',
-      senderSnapshot: () => ({ name: 'worker_00000001', agent: 'antigravity' }),
+      senderSnapshot: () => ({ name: workerHandle, agent: 'antigravity' }),
       followUp: undefined,
       sessionId: SESSION_ID,
       conversationPlace: (from) => chatMailPlace(store, SESSION_ID, from)

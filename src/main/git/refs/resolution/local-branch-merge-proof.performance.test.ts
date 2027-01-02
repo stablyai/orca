@@ -1,3 +1,4 @@
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 // Perf contract (#56293): the hourly cleanup runner re-proved every unmerged branch against an
 // unchanged base, ~3.7s of merge-tree each; a repeat proof of the same commits now only resolves them.
 import { execFileSync } from 'node:child_process'
@@ -8,8 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   type GitBranchCleanupExec
-} from '../../../../shared/git/branches/git-branch-cleanup'
-import { GitCapabilityCache } from '../../../../shared/git/commands/git-capability-cache'
+} from '#shared/git/branches/git-branch-cleanup'
+import { GitCapabilityCache } from '#shared/git/commands/git-capability-cache'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
 import * as gitRunner from '../../command-runner/git-exec-file'
 import { localBranchHasNoUnmergedChanges } from './local-branch-merge-proof'
 
@@ -47,9 +49,65 @@ afterEach(async () => {
 })
 
 describe('local branch merge proof memo', () => {
-  it('answers a repeat "not landed" proof of unchanged commits without re-running it', async () => {
-    // Settle past the racy-write margin the object-store scope requires.
-    vi.setSystemTime(Math.max(Date.now(), vi.getRealSystemTime()) + 5_000)
+  it('keeps a timed-out merge unproven and retries the same commits', async () => {
+    vi.setSystemTime(vi.getRealSystemTime() + 5_000)
+    const original = gitRunner.gitExecFileAsync
+    const deadlines: (number | undefined)[] = []
+    vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
+      if (args.includes('merge-tree')) {
+        deadlines.push(options.timeout)
+        throw new GitCommandTimeoutError(options.timeout ?? 0)
+      }
+      return original(args, options)
+    })
+    for (const options of [
+      { backgroundBranchProof: true },
+      { backgroundBranchProof: true, timeout: 4_000 },
+      {}
+    ]) {
+      await expect(
+        localBranchHasNoUnmergedChanges({
+          cwd: root,
+          branchName: 'feature',
+          targetRefs: ['refs/heads/main'],
+          refreshRemoteTargets: false,
+          options
+        })
+      ).resolves.toBe(false)
+    }
+    expect(deadlines).toEqual([15_000, 4_000, undefined])
+  })
+
+  it('answers a repeat proof of an unmerged branch without another merge', async () => {
+    vi.setSystemTime(vi.getRealSystemTime() + 5_000)
+    const runs = vi.spyOn(gitRunner, 'gitExecFileAsync')
+    const countMerges = async () => {
+      runs.mockClear()
+      await expect(
+        localBranchHasNoUnmergedChanges({
+          cwd: root,
+          branchName: 'feature',
+          targetRefs: ['refs/heads/main'],
+          refreshRemoteTargets: false
+        })
+      ).resolves.toBe(false)
+      return runs.mock.calls.filter(([args]) => args.includes('merge-tree')).length
+    }
+    expect([await countMerges(), await countMerges()]).toEqual([1, 0])
+  })
+
+  // STA-34443 (#78313): a squash-merged row counted merges and listed its commits in two processes.
+  it('reads the history of a squash-merged branch in one Git process', async () => {
+    git(root, ['checkout', '-q', 'feature'])
+    git(root, ['reset', '-q', '--hard', 'main'])
+    for (const name of ['one.txt', 'two.txt']) {
+      await writeFile(join(root, name), name)
+      git(root, ['add', name])
+      git(root, ['commit', '-qm', name])
+    }
+    git(root, ['checkout', '-q', 'main'])
+    git(root, ['merge', '-q', '--squash', 'feature'])
+    git(root, ['commit', '-qm', 'squash'])
     const prove = () =>
       localBranchHasNoUnmergedChanges({
         cwd: root,
@@ -57,17 +115,17 @@ describe('local branch merge proof memo', () => {
         targetRefs: ['refs/heads/main'],
         refreshRemoteTargets: false
       })
-    await expect(prove()).resolves.toBe(false)
+    await expect(prove()).resolves.toBe(true)
 
     const original = gitRunner.gitExecFileAsync
     const spawned: string[] = []
     vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-      spawned.push(args[0] ?? '')
+      spawned.push(args[findGitSubcommandIndex(args)] ?? '')
       return original(args, options)
     })
-    await expect(prove()).resolves.toBe(false)
+    await expect(prove()).resolves.toBe(true)
 
-    expect(spawned).toEqual(['rev-parse', 'rev-parse'])
+    expect(spawned.slice(spawned.indexOf('merge-tree'))).toEqual(['merge-tree', 'rev-parse', 'log'])
   })
 
   // STA-22646 (#56293): an unsupported merge-tree must not add a tree read to each proof.
@@ -75,9 +133,13 @@ describe('local branch merge proof memo', () => {
     const capabilities = new GitCapabilityCache()
     const commands: string[] = []
     const runGit: GitBranchCleanupExec = async (args) => {
-      commands.push(args[0])
-      if (args[0] === 'merge-tree' && args[1] === '--write-tree') {
+      const command = args[findGitSubcommandIndex(args)]
+      commands.push(command)
+      if (command === 'merge-tree') {
         throw new Error('error: unknown option --write-tree')
+      }
+      if (command === 'config') {
+        throw Object.assign(new Error('no merge driver'), { code: 1 })
       }
       return { stdout: execFileSync('git', args, { cwd: root, encoding: 'utf8' }) }
     }

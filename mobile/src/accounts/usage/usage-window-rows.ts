@@ -1,15 +1,16 @@
-import { formatWindowLabel } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-window-label'
+import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
   getUsageWindowSections,
+  hasWindowsOrPrepaidBalance,
   WEEKLY_WINDOW_MINUTES,
   type UsageWindowSection
-} from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
 import {
   createPoolGroupLabelIndex,
   formatPoolLabel,
   isGroupedUsagePool,
   type PoolGroupLabelIndex
-} from '../../../../src/shared/agent-usage/display/grouped-usage-pool'
+} from '#shared/agent-usage/display/grouped-usage-pool'
 import type { ProviderRateLimits, RateLimitWindow } from '../accounts-snapshot'
 import type { Translate } from '../../i18n/mobile-i18n'
 
@@ -21,7 +22,7 @@ const EMPTY_SECTIONS: UsageWindowSection[] = [
   { kind: 'weekly', window: null }
 ]
 
-export type UsageWindowRow = {
+type UsageWindowRow = {
   key: string
   label: string
   window: RateLimitWindow | null
@@ -78,7 +79,8 @@ export function resolveUsageWindowRows(
   t: Translate,
   options: { showEmptyWindows?: boolean } = {}
 ): UsageWindowRow[] {
-  const showEmptyWindows = options.showEmptyWindows === true
+  const showEmptyWindows =
+    options.showEmptyWindows === true && (!limits || !hasWindowsOrPrepaidBalance(limits))
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
     (section) => showEmptyWindows || section.window !== null

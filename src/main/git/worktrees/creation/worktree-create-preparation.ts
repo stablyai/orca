@@ -1,7 +1,13 @@
+import { dirname } from 'node:path'
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
+import { readPreparedCheckoutConfig } from './worktree-cow-config-fingerprint'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
-import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
+import { getReadyCowTemplate } from './worktree-cow-template'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { getGitCurrentBranchNameStrict } from '#shared/git/refs/git-current-branch'
+import { resolveWorktreeAddBaseRef } from '#shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
   AddWorktreeResult,
@@ -18,7 +24,7 @@ import {
 } from '../catalog/worktree-scan-cache'
 import {
   gitCleanupOptions,
-  removeFailedFinalization,
+  performDiscardPreparedWorktree,
   reconcilePreparationLocation,
   discardPreparedWorktree as discardOwnedPreparation
 } from './worktree-preparation-discard'
@@ -30,28 +36,44 @@ import {
   unlockWorktreePreparation,
   verifyWorktreePreparationLockAtPath
 } from './worktree-preparation-lock'
-import { addLockedWorktreePreparation } from './worktree-preparation-add'
+import {
+  addLockedWorktreePreparation,
+  WORKTREE_PREPARATION_NO_HOOKS_ARGS
+} from './worktree-preparation-add'
 
-export async function prepareWorktreeCreateCheckout(
-  repoPath: string,
-  worktreePath: string,
-  baseBranch: string,
-  lockReason: string,
-  options: GitWorktreeExecOptions = {},
-  beforeMaterialization?: Promise<void>,
+type WorktreeCreateCheckout = {
+  repoPath: string
+  worktreePath: string
+  baseBranch: string
+  lockReason: string
+  options?: GitWorktreeExecOptions
+  beforeMaterialization?: Promise<void>
   operation?: WorktreePreparationOperation
-): Promise<void> {
+  onLockPathResolved?: (lockPath: string) => void
+}
+
+export async function prepareWorktreeCreateCheckout({
+  repoPath,
+  worktreePath,
+  baseBranch,
+  lockReason,
+  options = {},
+  beforeMaterialization,
+  operation,
+  onLockPathResolved
+}: WorktreeCreateCheckout): Promise<void> {
   if (!operation) {
     return runStandalonePreparation(options, (owned) =>
-      prepareWorktreeCreateCheckout(
+      prepareWorktreeCreateCheckout({
         repoPath,
         worktreePath,
         baseBranch,
         lockReason,
         options,
         beforeMaterialization,
-        owned
-      )
+        operation: owned,
+        onLockPathResolved
+      })
     )
   }
   options = operation.executionOptions()
@@ -77,6 +99,7 @@ export async function prepareWorktreeCreateCheckout(
           },
           operation
         )
+        onLockPathResolved?.(lockPath)
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
         let materializationBase = effectiveBase
         if (beforeMaterialization) {
@@ -89,14 +112,41 @@ export async function prepareWorktreeCreateCheckout(
           materializationBase = stdout.trim()
           await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
         }
+        // Read before the files are written, so a change during the checkout also counts as one.
+        operation.checkoutConfig = await readPreparedCheckoutConfig(worktreePath, lockPath, options)
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
-        // Materialize with reset to defer user post-checkout hooks until submission.
-        await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
-          ...gitExecOptions(worktreePath, options),
-          admissionClass: 'checkout',
-          timeout: resolveWorktreeAddTimeoutMs()
-        })
+        // Prepared paths live under `<workspaceRoot>/.orca-preparing/<id>`.
+        const workspaceRoot = dirname(dirname(worktreePath))
+        const readyTemplate = getReadyCowTemplate(repoPath, workspaceRoot)
+        const seededFromCow = readyTemplate
+          ? await seedPreparedCheckoutFromCowTemplate({
+              repoPath,
+              workspaceRoot,
+              worktreePath,
+              dstGitDir: dirname(lockPath),
+              materializationBase,
+              options
+            })
+          : false
+        if (!seededFromCow) {
+          // Materialize with hooks disabled to defer all repo hooks until user submission.
+          await gitExecFileAsync(
+            [
+              ...WORKTREE_PREPARATION_NO_HOOKS_ARGS,
+              ...workers,
+              'reset',
+              '--hard',
+              '--no-recurse-submodules',
+              materializationBase
+            ],
+            {
+              ...gitExecOptions(worktreePath, options),
+              admissionClass: 'checkout',
+              timeout: resolveWorktreeAddTimeoutMs()
+            }
+          )
+        }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })
     )
@@ -132,26 +182,44 @@ export type FinalizedPreparedWorktree = AddWorktreeResult & {
   preparedHeadReset: boolean
 }
 
+export { PreparedCheckoutBranchConfigError } from './worktree-preparation-finalization-work'
+
 export class PreparedWorktreeFinalizationPendingError extends Error {
   constructor(readonly originalError: unknown) {
-    super('The prepared checkout still has an unverified target writer.', { cause: originalError })
+    super('The prepared checkout stays at its target path.', { cause: originalError })
   }
 }
 
-export async function finalizePreparedWorktree(
-  repoPath: string,
-  preparedPath: string,
-  worktreePath: string,
-  branch: string,
-  baseBranch: string,
-  refreshLocalBaseRef = false,
-  options: AddWorktreeOptions = {},
-  expectedLockReason: string,
+type FinalizePreparedWorktreeArgs = {
+  repoPath: string
+  preparedPath: string
+  worktreePath: string
+  branch: string
+  baseBranch: string
+  refreshLocalBaseRef?: boolean
+  options?: AddWorktreeOptions
+  expectedLockReason: string
   operation?: WorktreePreparationOperation
-): Promise<FinalizedPreparedWorktree> {
+  knownLockPath?: string
+}
+
+export async function finalizePreparedWorktree({
+  repoPath,
+  preparedPath,
+  worktreePath,
+  branch,
+  baseBranch,
+  refreshLocalBaseRef = false,
+  options = {},
+  expectedLockReason,
+  operation,
+  knownLockPath
+}: FinalizePreparedWorktreeArgs): Promise<FinalizedPreparedWorktree> {
   const owner = operation ?? new WorktreePreparationOperation(options)
   let pendingTarget = false
-  const captured: { lockPath?: string; targetWriter: boolean } = { targetWriter: false }
+  const captured: { lockPath?: string; targetWriter: boolean; branchAttached?: boolean } = {
+    targetWriter: false
+  }
   if (!operation) {
     owner.setDiscard((cleanupOptions) =>
       discardOwnedPreparation(repoPath, preparedPath, cleanupOptions, expectedLockReason)
@@ -159,24 +227,28 @@ export async function finalizePreparedWorktree(
   }
   try {
     const result = await owner.supervise(options, (ownedOptions) =>
-      performPreparedWorktreeFinalization(
+      performPreparedWorktreeFinalization({
         repoPath,
         preparedPath,
         worktreePath,
         branch,
         baseBranch,
         refreshLocalBaseRef,
-        { ...options, ...ownedOptions },
+        options: { ...options, ...ownedOptions },
         expectedLockReason,
-        owner,
-        captured
-      )
+        operation: owner,
+        captured,
+        knownLockPath
+      })
     )
     await owner.physicalSettlement()
     owner.finishFinalization('disposed')
     return result
   } catch (error) {
-    const settled = await owner.waitForPhysicalSettlement()
+    // A timeout after the branch was attached has already waited for the hook.
+    const settled =
+      !(captured.branchAttached && error instanceof GitCommandTimeoutError) &&
+      (await owner.waitForPhysicalSettlement())
     if (captured.lockPath) {
       owner.setDiscard(async (cleanupOptions) => {
         if (!captured.lockPath) {
@@ -209,7 +281,13 @@ export async function finalizePreparedWorktree(
         expectedLockReason,
         options
       )
-      if (location === 'target') {
+      // Once the branch was attached, the files and commits may be a hook's.
+      captured.branchAttached ||=
+        location === 'target' &&
+        (await getGitCurrentBranchNameStrict((args) =>
+          gitExecFileAsync(args, gitCleanupOptions(worktreePath, options))
+        ).catch(() => branch)) !== null
+      if (location === 'target' && !captured.branchAttached) {
         let eligible = true
         const rollback = owner.supervise(
           {
@@ -218,11 +296,9 @@ export async function finalizePreparedWorktree(
             canStart: () => eligible && options.canStart?.() !== false
           },
           (rollbackOptions) =>
-            removeFailedFinalization(
+            performDiscardPreparedWorktree(
               repoPath,
               worktreePath,
-              branch,
-              true,
               rollbackOptions,
               expectedLockReason,
               captured.lockPath
@@ -234,7 +310,7 @@ export async function finalizePreparedWorktree(
           eligible = false
         }))
         eligible = false
-        if (!pendingTarget && (await rollback.catch(() => false))) {
+        if (!pendingTarget && (await rollback.catch(() => null)) === 'removed') {
           owner.finishFinalization('disposed')
         }
       }
@@ -245,7 +321,7 @@ export async function finalizePreparedWorktree(
     if (!operation) {
       await owner.discard()
     }
-    if (pendingTarget && operation) {
+    if ((pendingTarget || captured.branchAttached) && operation) {
       throw new PreparedWorktreeFinalizationPendingError(error)
     }
     throw error
