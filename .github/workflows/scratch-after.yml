@@ -30,6 +30,7 @@ jobs:
       {
         ARCH: '${{ matrix.job.arch }}',
         KIND: appimage,
+        GPU: '${{ matrix.job.gpu }}',
         ARMS: '${{ matrix.job.arms }}',
         V: '${{ fromJSON(needs.plan.outputs.j).version }}',
         JSFLAGS: '${{ matrix.job.js || fromJSON(needs.plan.outputs.j).js }}',

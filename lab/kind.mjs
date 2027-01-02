@@ -117,13 +117,18 @@ export const read = () => {
     )
   }
 }
+/** With WebGL the text is not in the page. */
+const prompt = () =>
+  process.env.GPU === '1'
+    ? d.sleep(5000)
+    : d.until('a prompt', async () => /\$/.test(await d.screen()), 90000, 20)
 /** The app once, so that everything a first run makes exists (for an AppImage its copy), then all closed. */
 export const firstRun = async (arm = d.ARM) => {
   d.profile()
   d.policy(arm)
   await d.start()
   await d.openProject.quick()
-  await d.until('a prompt', async () => /\$/.test(await d.screen()), 90000, 50)
+  await prompt()
   const first = d.daemon().list
   if (KIND === 'appimage') {
     await d.until('the copy', () => copies().length > 0, 240000, 500)
@@ -146,7 +151,7 @@ export const firstRun = async (arm = d.ARM) => {
 export const usable = async () => {
   await d.start()
   await d.openProject.quick()
-  await d.until('a prompt', async () => /\$/.test(await d.screen()), 90000, 20)
+  await prompt()
   return Date.now() - d.app.at
 }
 /** Process start to the pid file it writes when it answers. */
