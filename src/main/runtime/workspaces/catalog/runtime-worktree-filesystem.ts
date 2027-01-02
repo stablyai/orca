@@ -23,7 +23,10 @@ import {
   hostWorktreeTargetForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
-import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
+import {
+  compareFolderWorkspaces,
+  readFolderWorkspaceListing
+} from '../../../workspaces/catalog/folder-workspace-listing'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import {
@@ -69,7 +72,7 @@ function runtimeFolderWorkspaceRows(
   const ownership = repo.linkedFolderProjectId
     ? getProjectHostSetupWorktreeMeta([], repo)
     : undefined
-  return ids.map((worktreeId) => {
+  const rows = ids.map((worktreeId) => {
     const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
     const updates = ownership ? getWorkspaceOwnershipUpdates(ownership, existing) : undefined
     const repair = updates && Object.keys(updates).length > 0
@@ -87,6 +90,7 @@ function runtimeFolderWorkspaceRows(
       hostId: repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
     }
   })
+  return rows.sort(compareFolderWorkspaces)
 }
 
 export function listRuntimeFolderWorkspaces(

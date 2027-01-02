@@ -5,6 +5,7 @@ import {
   getRepoMainWorktreeId
 } from '../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { HostQualifiedWorktreeMetaStore } from '../../persistence/host-qualified-worktree-meta'
 import { getIndexedFolderWorkspaceInstanceIds } from '../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 
@@ -35,4 +36,14 @@ export function readFolderWorkspaceListing(
     }
   }
   return { ids, metadata }
+}
+
+export function compareFolderWorkspaces(a: Worktree, b: Worktree): number {
+  if (a.isMainWorktree) {
+    return -1
+  }
+  if (b.isMainWorktree) {
+    return 1
+  }
+  return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
 }

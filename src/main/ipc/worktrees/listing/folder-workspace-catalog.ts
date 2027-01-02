@@ -29,7 +29,10 @@ import {
   getWorkspaceOwnershipUpdates
 } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
+import {
+  compareFolderWorkspaces,
+  readFolderWorkspaceListing
+} from '../../../workspaces/catalog/folder-workspace-listing'
 import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
 import { hasConflictingStoredWorktreeOwner } from '../../../workspaces/catalog/worktree-host-ownership'
 import {
@@ -81,15 +84,7 @@ export function listFolderWorkspaces(store: Store, repo: Repo, persist = true): 
             })
       return mergeFolderWorkspace(repo, worktreeId, meta)
     })
-    .sort((a, b) => {
-      if (a.isMainWorktree) {
-        return -1
-      }
-      if (b.isMainWorktree) {
-        return 1
-      }
-      return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
-    })
+    .sort(compareFolderWorkspaces)
 }
 
 /** A folder project's stored rows, or null when another host's metadata claims one of them. */
