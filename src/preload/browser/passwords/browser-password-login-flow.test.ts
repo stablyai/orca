@@ -4,120 +4,28 @@ import {
   BrowserPasswordLoginTracker,
   type BrowserPasswordSucceededLogin
 } from '../../../main/browser-passwords/browser-password-login-tracker'
+import type { BrowserPasswordFormSummary } from '#shared/browser/passwords/browser-passwords-types'
 import {
-  readBrowserPasswordCapture,
-  readBrowserPasswordFormSummaries,
-  readBrowserPasswordNavigationInput,
-  readBrowserPasswordSubmitted,
-  readBrowserPasswordToken
-} from '#shared/browser/passwords/browser-password-guest-payloads'
-import {
-  BROWSER_PASSWORDS_GUEST_CHANNELS,
-  BROWSER_PASSWORDS_TO_GUEST_CHANNELS,
-  type BrowserPasswordFormSummary
-} from '#shared/browser/passwords/browser-passwords-types'
-import { installBrowserPasswordDetector } from './browser-password-detector'
-
-const ORIGIN = 'https://app.example.com'
-
-function isElementHidden(el: Element): boolean {
-  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
-    const { display, visibility } = getComputedStyle(cur)
-    if (
-      (cur instanceof HTMLElement && cur.hidden) ||
-      display === 'none' ||
-      visibility === 'hidden'
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-const dispatchTrusted = (target: EventTarget, event: Event): void => {
-  Object.defineProperty(event, 'isTrusted', { value: true })
-  target.dispatchEvent(event)
-}
-const typeInto = (input: HTMLInputElement, value: string): void => {
-  input.value = value
-  dispatchTrusted(input, new Event('input', { bubbles: true, composed: true }))
-}
-const submitForm = (form: HTMLFormElement): void =>
-  dispatchTrusted(form, new Event('submit', { bubbles: true, cancelable: true }))
-const fillAndSubmit = (form: HTMLFormElement, email: string | null, password: string): void => {
-  if (email !== null) {
-    typeInto(form.querySelector('input[type="email"]')!, email)
-  }
-  for (const pw of form.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
-    typeInto(pw, password)
-  }
-  submitForm(form)
-}
-const fieldOf = (form: HTMLFormElement, type: 'email' | 'password'): HTMLInputElement =>
-  form.querySelector<HTMLInputElement>(`input[type="${type}"]`)!
-const renderActionForms = (
-  container: HTMLElement,
-  specs: (string | { action: string; formAction?: string })[]
-): HTMLFormElement[] => {
-  container.innerHTML = specs
-    .map((spec, i) => {
-      const action = typeof spec === 'string' ? spec : spec.action
-      const formAction = typeof spec === 'string' ? undefined : spec.formAction
-      return `<form action="${ORIGIN}${action}"><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit"${formAction ? ` formaction="${ORIGIN}${formAction}"` : ''}>Submit ${i + 1}</button></form>`
-    })
-    .join('')
-  return Array.from(container.querySelectorAll('form'))
-}
-const submitWith = (form: HTMLFormElement, submitter: HTMLElement): void => {
-  const event = new Event('submit', { bubbles: true, cancelable: true })
-  Object.defineProperties(event, { isTrusted: { value: true }, submitter: { value: submitter } })
-  form.dispatchEvent(event)
-}
-const renderLogin = (
-  container: HTMLElement,
-  mode: 'named' | 'unnamed' | 'generated-id' | 'signup-2pw' = 'named',
-  idSeq = 0
-): HTMLFormElement => {
-  const html: Record<typeof mode, string> = {
-    named: `<form><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`,
-    unnamed: `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><button type="submit">Sign in</button></form>`,
-    'generated-id': `<form><label for=":r${idSeq === 1 ? 'a' : 'b'}:-email">Email</label><input id=":r${idSeq === 1 ? 'a' : 'b'}:-email" type="email"><label for=":r${idSeq === 1 ? 'a' : 'b'}:-password">Password</label><input id=":r${idSeq === 1 ? 'a' : 'b'}:-password" type="password"><button type="submit">Sign in</button></form>`,
-    'signup-2pw': `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><input type="password" placeholder="Confirm"><button type="submit">Create</button></form>`
-  }
-  container.innerHTML = html[mode]
-  return container.querySelector('form')!
-}
-const crossDocNavigate = (
-  t: BrowserPasswordLoginTracker,
-  forms?: BrowserPasswordFormSummary[],
-  url?: string
-): void => {
-  t.navigationStarted(true, url)
-  t.navigated(200)
-  t.documentReady()
-  if (forms) {
-    t.pageForms(forms)
-  }
-}
-const departAndNavigate = (
-  t: BrowserPasswordLoginTracker,
-  options?: { sourceElement?: Element | null; forms?: BrowserPasswordFormSummary[]; url?: string }
-): void => {
-  const controller = new AbortController()
-  const navEvent = new Event('navigate', { cancelable: true })
-  Object.defineProperties(navEvent, {
-    isTrusted: { value: true },
-    destination: { value: { sameDocument: false } },
-    sourceElement: { value: options?.sourceElement ?? null },
-    signal: { value: controller.signal }
-  })
-  window.navigation.dispatchEvent(navEvent)
-  dispatchTrusted(window, new Event('beforeunload'))
-  crossDocNavigate(t, options?.forms ?? [], options?.url)
-}
+  ORIGIN,
+  crossDocNavigate,
+  departAndNavigate,
+  dispatchTrusted,
+  fieldOf,
+  fillAndSubmit,
+  fillAndSubmitWith,
+  installFlowDetector,
+  isElementHidden,
+  renderActionForms,
+  renderLogin,
+  renderTwoButtonForm,
+  submitForm,
+  submitWith,
+  typeInto
+} from './browser-password-login-flow.test-support'
 
 describe('browser password login detection invariants', () => {
   let activeTracker: BrowserPasswordLoginTracker | null = null
+  let loadingMainFrame = false
   let activeOffer: BrowserPasswordSucceededLogin | null = null
   const latestOffer = (): BrowserPasswordSucceededLogin | null => activeOffer
   const offeredCreds = (): [string | null | undefined, string | null | undefined] => [
@@ -136,46 +44,16 @@ describe('browser password login detection invariants', () => {
   beforeAll(async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
-    const navigation = Object.assign(new EventTarget(), {
-      currentEntry: { id: 'entry-1' }
-    })
-    Object.defineProperty(window, 'navigation', { value: navigation, configurable: true })
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
       this: HTMLElement
     ) {
       const hidden = !this.isConnected || isElementHidden(this)
       return new DOMRect(0, 0, hidden ? 0 : 200, hidden ? 0 : 32)
     })
-
-    const listeners = new Map<string, ((payload: unknown) => void)[]>()
-    const ch = BROWSER_PASSWORDS_GUEST_CHANNELS
-    const forward =
-      <T>(read: (p: unknown) => T | null, apply: (t: BrowserPasswordLoginTracker, v: T) => void) =>
-      (tracker: BrowserPasswordLoginTracker, payload: unknown): void => {
-        const value = read(payload)
-        if (value) {
-          apply(tracker, value)
-        }
-      }
-    const readSig = (p: unknown): string | null => readBrowserPasswordToken(p, 'formSignature')
-    const handlers: Record<string, (t: BrowserPasswordLoginTracker, p: unknown) => void> = {
-      [ch.typed]: forward(readBrowserPasswordCapture, (t, c) => t.typed(ORIGIN, c)),
-      [ch.navigationInput]: forward(readBrowserPasswordNavigationInput, (t, n) =>
-        t.navigationInput(ORIGIN, n.username, n.action, n.formSignature)
-      ),
-      [ch.submitted]: forward(readBrowserPasswordSubmitted, (t, s) => t.submitted(ORIGIN, s)),
-      [ch.formGone]: forward(readSig, (t, sig) => t.formGone(sig)),
-      [ch.formReturned]: forward(readSig, (t, sig) => t.formReturned(sig)),
-      [ch.pageForms]: forward(readBrowserPasswordFormSummaries, (t, f) => t.pageForms(f))
-    }
-    installBrowserPasswordDetector({
-      send: (channel, payload) => activeTracker && handlers[channel]?.(activeTracker, payload),
-      on: (channel, listener) =>
-        void listeners.set(channel, [...(listeners.get(channel) ?? []), listener])
-    })
-    for (const listener of listeners.get(BROWSER_PASSWORDS_TO_GUEST_CHANNELS.enable) ?? []) {
-      listener({ reportPageForms: false })
-    }
+    installFlowDetector(
+      () => activeTracker,
+      () => loadingMainFrame
+    )
     await vi.advanceTimersByTimeAsync(1000)
   })
 
@@ -188,6 +66,7 @@ describe('browser password login detection invariants', () => {
   beforeEach(() => {
     vi.setSystemTime(Date.now() + 60_000)
     document.body.innerHTML = ''
+    loadingMainFrame = false
     ;[activeOffer, offers, retractions] = [null, [], 0]
     activeTracker = new BrowserPasswordLoginTracker({
       onLoginSucceeded: (login) => void ((activeOffer = login), offers.push(login)),
@@ -883,6 +762,137 @@ describe('browser password login detection invariants', () => {
       }
       await tick(400)
       await depart({ url: `${ORIGIN}/dashboard` })
+      expect(offers).toEqual([])
+    }
+  })
+
+  it('offers save on retry after a temporary form action change while still vetoing unsubmitted edits', async () => {
+    const app = document.body.appendChild(document.createElement('div'))
+
+    // Temporary form.action change (/step or blank) across the 300ms typing pause before restoring or rotating action.
+    for (const [tempAction, finalAction, retypeAfterRestore] of [
+      [`${ORIGIN}/step`, `${ORIGIN}/login`, false],
+      [null, `${ORIGIN}/login-v3`, false],
+      [`${ORIGIN}/step`, `${ORIGIN}/login`, true]
+    ] as const) {
+      reset()
+      const [form] = renderActionForms(app, ['/login'])
+      fillAndSubmit(form, 'alice@example.com', 'wrong-pass')
+      if (tempAction === null) {
+        form.removeAttribute('action')
+      } else {
+        form.action = tempAction
+      }
+      typeInto(fieldOf(form, 'password'), 'right-pass')
+      await tick(400)
+      form.action = finalAction
+      if (retypeAfterRestore) {
+        typeInto(fieldOf(form, 'password'), 'right-pass-2')
+      }
+      submitForm(form)
+      await depart({ sourceElement: form, url: finalAction })
+      expect(offeredCreds()).toEqual([
+        'alice@example.com',
+        retypeAfterRestore ? 'right-pass-2' : 'right-pass'
+      ])
+    }
+
+    // With a competing Form B, a temporary action change on Form A still offers on Form A's action and drops on Form B's.
+    for (const [dest, expected] of [
+      [`${ORIGIN}/login-v3`, ['alice@example.com', 'right-with-b']],
+      [`${ORIGIN}/second`, []]
+    ] as const) {
+      reset()
+      const [formA, formB] = renderActionForms(app, ['/login', '/second'])
+      fillAndSubmit(formA, 'alice@example.com', 'wrong-pass')
+      typeInto(fieldOf(formB, 'email'), 'bob@example.com')
+      typeInto(fieldOf(formB, 'password'), 'bob-pass')
+      await tick(400)
+      formA.action = `${ORIGIN}/step`
+      typeInto(fieldOf(formA, 'password'), 'right-with-b')
+      await tick(400)
+      formA.action = `${ORIGIN}/login-v3`
+      submitForm(formA)
+      await depart({ sourceElement: formA, url: dest })
+      expect(expected.length ? offeredCreds() : offers).toEqual(expected)
+    }
+
+    // Unsubmitted edit during a temporary action change still vetoes racing navigation even after typing Form B.
+    for (const typeB of [false, true]) {
+      reset()
+      const [formA, formB] = renderActionForms(app, typeB ? ['/login', '/second'] : ['/login'])
+      fillAndSubmit(formA, 'alice@example.com', 'stale-pass')
+      formA.action = `${ORIGIN}/step`
+      typeInto(fieldOf(formA, 'password'), 'unsubmitted-pass')
+      await tick(400)
+      if (formB) {
+        typeInto(fieldOf(formB, 'email'), 'bob@example.com')
+        typeInto(fieldOf(formB, 'password'), 'bob-pass')
+        await tick(400)
+      }
+      crossDocNavigate(activeTracker!, [], `${ORIGIN}/login`)
+      await tick(3000)
+      expect(offers).toEqual([])
+    }
+  })
+
+  it('offers save on two-button formaction retries while loading without skipping edit or destination guards', async () => {
+    const app = document.body.appendChild(document.createElement('div'))
+
+    // Single form with two formaction buttons while the first load is still in progress:
+    // (1) edited credentials on button 2 offer on /btn2 and drop if /btn1 completes;
+    // (2) repeating button 2 past SAME_GESTURE_MS after an unedited click still offers on /btn2.
+    for (const mode of ['edited-btn2-wins', 'edited-btn1-wins', 'repeat-btn2'] as const) {
+      reset()
+      loadingMainFrame = false
+      const [form, btn1, btn2] = renderTwoButtonForm(app, '/btn1')
+      fillAndSubmitWith(form, 'alice@example.com', 'pass-1', btn1)
+      activeTracker!.navigationStarted(true, `${ORIGIN}/btn1`)
+      loadingMainFrame = true
+      if (mode === 'repeat-btn2') {
+        submitWith(form, btn2)
+        await tick(1100)
+        submitWith(form, btn2)
+      } else {
+        typeInto(fieldOf(form, 'password'), 'pass-2')
+        await tick(400)
+        submitWith(form, btn2)
+      }
+      if (mode === 'edited-btn1-wins') {
+        activeTracker!.navigated(200)
+        activeTracker!.documentReady()
+        await tick(3000)
+        expect(offers).toEqual([])
+      } else {
+        await depart({ sourceElement: btn2, url: `${ORIGIN}/btn2` })
+        expect(offeredCreds()).toEqual([
+          'alice@example.com',
+          mode === 'repeat-btn2' ? 'pass-1' : 'pass-2'
+        ])
+      }
+    }
+
+    // Button 1 default action (/login) vs button 2 (/btn2) while loading:
+    // (1) unrestored edit on the form vetoes racing navigation to /btn2;
+    // (2) button 1 script-navigating to /btn2 blocks edited button 2 from claiming /btn2.
+    for (const collision of [false, true]) {
+      reset()
+      loadingMainFrame = false
+      const [form, btn1, btn2] = renderTwoButtonForm(app)
+      fillAndSubmitWith(form, 'alice@example.com', 'pass-default', btn1)
+      activeTracker!.navigationStarted(true, `${ORIGIN}${collision ? '/btn2' : '/login'}`)
+      loadingMainFrame = true
+      if (collision) {
+        typeInto(fieldOf(form, 'password'), 'right-2')
+        await tick(400)
+        submitWith(form, btn2)
+      } else {
+        submitWith(form, btn2)
+        typeInto(fieldOf(form, 'password'), 'unsubmitted-edit')
+        await tick(400)
+      }
+      crossDocNavigate(activeTracker!, [], `${ORIGIN}/btn2`)
+      await tick(3000)
       expect(offers).toEqual([])
     }
   })

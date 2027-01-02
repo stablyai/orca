@@ -239,7 +239,7 @@ export function MobileSessionBotItemsHost({
       leaveBotItemsPage(pageKey)
     }
     if (current && hostId) {
-      actionsRef.current.hostRouter.replace(hostStackHostRoute(hostId))
+      actionsRef.current.hostRouter.dismissTo(hostStackHostRoute(hostId))
     }
   }, [hostId, pageKey])
   const home = useMemo(

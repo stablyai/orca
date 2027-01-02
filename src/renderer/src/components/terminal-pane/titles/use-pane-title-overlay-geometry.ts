@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect } from 'react'
-import { isPaneMotionActive } from '@/lib/pane-manager/pane-layout/pane-motion'
 import { watchDevicePixelRatio } from '@/lib/dom/device-pixel-ratio-watch'
 import {
   arePaneTitleOverlayRectsEqual,
@@ -110,12 +109,7 @@ export function usePaneTitleOverlayGeometry({
         syncPaneTitleOverlayRects()
       })
     }
-    // The split installs its starting geometry in a microtask. Measuring now flashes the final header.
-    if (isPaneMotionActive(container)) {
-      scheduleSync()
-    } else {
-      syncPaneTitleOverlayRects()
-    }
+    syncPaneTitleOverlayRects()
     const resizeObserver = new ResizeObserver(scheduleSync)
     resizeObserver.observe(container)
     for (const pane of manager.getPanes()) {

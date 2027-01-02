@@ -22,6 +22,7 @@ export function structuredHostBotChatSweeps(
       void resumeBotDeletions(runtime)
         .catch((error: unknown) => console.warn('[bots] could not read cut deletes', error))
         .then(() => runtime.parts.bots.records.arrivals.resume())
+        .then(() => runtime.parts.bots.records.departures.resume())
         .catch((error: unknown) => console.warn('[bots] could not read cut moves', error))
         .then(() => syncDefaultBotHomePermissions(runtime))
         .catch((error: unknown) =>

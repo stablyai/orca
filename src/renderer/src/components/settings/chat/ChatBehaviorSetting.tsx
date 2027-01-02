@@ -25,6 +25,8 @@ import {
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
+import { needsPromptHistory } from '@/components/native-chat/prompt-history/prompt-history-offer'
+import { setPromptHistoryEnabled } from '@/components/native-chat/prompt-history/prompt-history'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
@@ -70,6 +72,7 @@ export function ChatBehaviorSetting({
       isAutomaticSwitchingOn(settings, provider)
     )
   const entries = getChatBehaviorEntriesByKey()
+  const promptHistoryOffered = needsPromptHistory(settings)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -90,6 +93,7 @@ export function ChatBehaviorSetting({
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
     entries.composerMarkdown,
+    ...(promptHistoryOffered ? [entries.promptHistory] : []),
     entries.composerDetails,
     entries.continueInTerminalButton,
     entries.promptSuggestions,
@@ -106,6 +110,7 @@ export function ChatBehaviorSetting({
   const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
+  const promptHistoryEnabled = settings.nativeChatPromptHistory !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton === true
   return (
@@ -348,6 +353,14 @@ export function ChatBehaviorSetting({
         onToggle={() => updateSettings({ nativeChatComposerMarkdown: !composerMarkdownEnabled })}
         forceVisible={forceVisible}
       />
+      {promptHistoryOffered ? (
+        <ChatSwitchSetting
+          entry={entries.promptHistory}
+          checked={promptHistoryEnabled}
+          onToggle={() => void setPromptHistoryEnabled(!promptHistoryEnabled)}
+          forceVisible={forceVisible}
+        />
+      ) : null}
       <SearchableSetting
         {...entries.composerDetails}
         id={entries.composerDetails.targetSectionId}

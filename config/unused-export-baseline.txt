@@ -191,7 +191,6 @@ testing-host.ts MockHostError
 testing-panel.ts StoredValue
 testing-plugin-data.ts MockPluginData
 use-mcp-host-workspaces.ts useMcpHostWorkspacesLoading
-use-phone-bot-item-question-steps.ts useBotItemHeldAnswers
 well-formed-uri-component.ts encodeWellFormedURI
 window-group-claims.ts diffGroupOwners
 window-group-claims.ts pruneGroupClaimsForLayouts

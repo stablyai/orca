@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert } from 'react-native'
-import { botDeleteText, copiesLeftText } from '#shared/bots/deletion/bot-delete-copy'
+import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { BOT_DELETE_REPLY_TIMEOUT_MS } from '#shared/bots/deletion/bot-delete-reply-timeout'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
@@ -81,7 +81,12 @@ export function useMobileBotDelete(props: {
       )
       if (copiesLeft?.length) {
         // The page and its messages close with the bot.
-        Alert.alert(bot.name, copiesLeftText(t, copiesLeft, nameAgents))
+        Alert.alert(
+          bot.name,
+          t('bots.delete.copiesLeft', 'Some chats may still be in {{agents}}.', {
+            agents: nameAgents(copiesLeft)
+          })
+        )
       }
       if (changed) {
         setDeleting({ plan: changed, again: true })

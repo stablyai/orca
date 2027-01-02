@@ -228,6 +228,17 @@ export type GetSnapshotRequest = {
   payload: { sessionId: string } & TerminalSnapshotReadOptions
 }
 
+/** Its own request, so large images never delay the text. An older daemon rejects it, so none come back. */
+export type GetImagesRequest = {
+  id: string
+  type: 'getImages'
+  payload: {
+    sessionId: string
+    /** The snapshot the images go with; cursor images may have moved since. */
+    paintedSeq?: number
+  }
+}
+
 // Read applied dimensions to detect dropped or coerced fire-and-forget resizes.
 export type GetSizeRequest = {
   id: string
@@ -307,6 +318,7 @@ export type DaemonRequest =
   | AsyncIoHealthRequest
   | FullDiskAccessStatusRequest
   | GetSnapshotRequest
+  | GetImagesRequest
   | GetSizeRequest
   | TakePendingOutputRequest
   | PtyOwnerQueryProtocol.CloseStartupQueryAuthorityRequest

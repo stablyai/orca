@@ -30,6 +30,7 @@ import {
   MobileNativeChatReplyRevealsContext,
   useMobileNativeChatReplyReveals
 } from './transcript/tool-results/mobile-native-chat-reply-reveals'
+import { MobileNativeChatReplySheetsProvider } from './transcript/message-actions/MobileNativeChatReplySheets'
 import { MobileNativeChatRowOverlaysHost } from './transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import type { MobileLinkOpenMode } from '../../storage/preferences'
 import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-chat/native-chat-agent-support'
@@ -434,7 +435,7 @@ export function MobileNativeChatOverlayContent({
       <MobileNativeChatInvocationsContext.Provider value={invocations}>
         <MobileNativeChatLiveSheetProvider>
           <MobileNativeChatLaunchedTasksProvider rows={messages}>
-            {chat}
+            <MobileNativeChatReplySheetsProvider>{chat}</MobileNativeChatReplySheetsProvider>
           </MobileNativeChatLaunchedTasksProvider>
         </MobileNativeChatLiveSheetProvider>
       </MobileNativeChatInvocationsContext.Provider>

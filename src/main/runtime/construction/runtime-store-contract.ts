@@ -130,6 +130,7 @@ export type RuntimeStore = {
   deleteAutomation: Store['deleteAutomation']
   getBots: Store['getBots']
   getBotsIncludingPending: Store['getBotsIncludingPending']
+  getBotsWithHome: Store['getBotsWithHome']
   saveBot: Store['saveBot']
   removeBot: Store['removeBot']
   saveBotOfferDraft: Store['saveBotOfferDraft']

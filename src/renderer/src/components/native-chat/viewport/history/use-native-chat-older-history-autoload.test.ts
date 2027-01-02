@@ -89,8 +89,12 @@ function keyEvent(
 
 function renderAutoloadHarness(initialProps: HarnessProps = {}) {
   const { root, sentinel, setScrollHeight } = createViewport()
-  const pendingReads: PendingRead[] = []
-  const loadCalls = vi.fn<() => Promise<NativeChatOlderPageResult>>()
+  const pendingReads: {
+    resolve: PendingRead
+    shouldStop?: () => boolean
+  }[] = []
+  const loadCalls =
+    vi.fn<(options?: { shouldStop?: () => boolean }) => Promise<NativeChatOlderPageResult>>()
   const retainHistory = vi.fn<() => () => void>(() => vi.fn())
   const trimHistory = vi.fn<() => void>()
 
@@ -98,16 +102,19 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
     ({ pausesFill = false, catchUp = null, hasMore = true, isVisible = true }: HarnessProps) => {
       const scrollRef = useRef<HTMLDivElement | null>(root)
       const [loadingEarlier, setLoadingEarlier] = useState(false)
-      const loadEarlier = useCallback(() => {
+      const loadEarlier = useCallback((options?: { shouldStop?: () => boolean }) => {
         setLoadingEarlier(true)
         const promise = new Promise<NativeChatOlderPageResult>((resolve) => {
-          pendingReads.push((result) => {
-            setLoadingEarlier(false)
-            resolve(result)
+          pendingReads.push({
+            shouldStop: options?.shouldStop,
+            resolve: (result) => {
+              setLoadingEarlier(false)
+              resolve(result)
+            }
           })
         })
         loadCalls.mockReturnValueOnce(promise)
-        return loadCalls()
+        return options ? loadCalls(options) : loadCalls()
       }, [])
 
       const retention = useNativeChatHistoryRetention({
@@ -126,6 +133,7 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
         hasMore,
         autoLoad: retention.autoLoadHistory,
         pausesFill: pausesFill || retention.selecting,
+        selectionRootRef: scrollRef,
         catchUp: retention.autoLoadCatchUp,
         fillsWhileWaiting: true,
         onManualLoad: retention.leaveEnd,
@@ -152,10 +160,10 @@ function renderAutoloadHarness(initialProps: HarnessProps = {}) {
   )
 
   const resolveNextRead = async (result: NativeChatOlderPageResult = 'applied') => {
-    const resolve = pendingReads.shift()
-    expect(resolve).toBeDefined()
+    const next = pendingReads.shift()
+    expect(next).toBeDefined()
     await act(async () => {
-      resolve?.(result)
+      next?.resolve(next.shouldStop?.() && result === 'applied' ? 'superseded' : result)
       await Promise.resolve()
     })
   }
@@ -421,5 +429,68 @@ describe('useNativeChatOlderHistoryAutoload top scroll intent', () => {
     expect(loadCalls).toHaveBeenCalledTimes(1)
     expect(hook.result.current.retention.autoLoadHistory).toBe(false)
     expect(retainHistory).not.toHaveBeenCalled()
+  })
+
+  it('cancels an in-flight short-page fill when selection pauses it without burning a fill page', async () => {
+    const { hook, loadCalls, resolveNextRead } = renderAutoloadHarness()
+    expect(loadCalls).toHaveBeenCalledTimes(1)
+    expect(loadCalls.mock.calls[0]?.[0]?.shouldStop).toBeTypeOf('function')
+
+    // Reader selects while the first fill page is in flight: shouldStop cancels it and refunds its slot.
+    hook.rerender({ pausesFill: true })
+    await resolveNextRead('applied')
+    expect(loadCalls).toHaveBeenCalledTimes(1)
+
+    hook.rerender({ pausesFill: false })
+    for (let page = 0; page < 4; page++) {
+      await resolveNextRead('applied')
+    }
+    expect(loadCalls).toHaveBeenCalledTimes(5)
+    expect(hook.result.current.olderHistory.isAutoLoadEnabled).toBe(false)
+
+    // Manual loads are never canceled by selection.
+    act(() => hook.result.current.olderHistory.loadEarlierManually())
+    expect(loadCalls.mock.calls[5]).toEqual([])
+  })
+
+  it('cancels an in-flight fill on live DOM selection before pausesFill rerenders, ignoring outside selections', async () => {
+    const { root, loadCalls, pendingReads, resolveNextRead } = renderAutoloadHarness()
+    const inside = document.createElement('span')
+    inside.textContent = 'selected text'
+    root.appendChild(inside)
+    const outside = document.createElement('span')
+    outside.textContent = 'outside text'
+    document.body.appendChild(outside)
+    const select = (node: Node) => {
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      const selection = document.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(range)
+    }
+    try {
+      // Selection outside the transcript does not cancel the read.
+      expect(loadCalls).toHaveBeenCalledTimes(1)
+      select(outside)
+      await resolveNextRead('applied')
+      expect(loadCalls).toHaveBeenCalledTimes(2)
+
+      // Selection inside the transcript cancels synchronously even before pausesFill rerenders.
+      select(inside)
+      expect(pendingReads[0]?.shouldStop?.()).toBe(true)
+      await resolveNextRead('applied')
+      act(() => {
+        document.getSelection()?.removeAllRanges()
+      })
+
+      // Refunded slot: 1 applied + 3 more applied reach the 4-page cap (total 5 calls incl. canceled).
+      for (let page = 0; page < 3; page++) {
+        await resolveNextRead('applied')
+      }
+      expect(loadCalls).toHaveBeenCalledTimes(5)
+    } finally {
+      document.getSelection()?.removeAllRanges()
+      outside.remove()
+    }
   })
 })
