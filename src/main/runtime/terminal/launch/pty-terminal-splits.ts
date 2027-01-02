@@ -62,6 +62,38 @@ type PtyTerminalSplitStarts = TerminalStarts & {
   pairedRendererTerminals: PairedRendererTerminals
 }
 
+type SpawnResult = Awaited<ReturnType<typeof spawnInAdmittedPane>>
+type SplitSource = NonNullable<ReturnType<TerminalSplitSources['resolve']>>
+
+/** Whether the pane still holds the terminal the split started from; a saved source must still be saved. */
+function isSameSource(source: SplitSource, current: SplitSource | null): boolean {
+  const incarnationId = source.liveIncarnationId ?? source.persistedIncarnationId
+  return (
+    current !== null &&
+    (current.persisted || !source.persisted) &&
+    (incarnationId === null ||
+      (current.liveIncarnationId ?? current.persistedIncarnationId) === incarnationId)
+  )
+}
+
+/** What the saved pane must still hold when the new process is bound beside it; nothing for an unsaved one. */
+function expectedSourceBinding(
+  source: SplitSource,
+  pane: { tabId: string; leafId: string; ptyId: string }
+): Pick<Parameters<typeof spawnInAdmittedPane>[2], 'expectedSourceBinding'> {
+  if (!source.persisted) {
+    return {}
+  }
+  return {
+    expectedSourceBinding: {
+      ...(source.persistedWorktreeId ? { worktreeId: source.persistedWorktreeId } : {}),
+      ...pane,
+      // Persisted maps cannot match live-only incarnations; isSameSource fences those separately.
+      ...(source.persistedIncarnationId ? { incarnationId: source.persistedIncarnationId } : {})
+    }
+  }
+}
+
 /** Splits a running terminal named by its handle, whoever owns its tab; undoes the split if its source moved meanwhile. */
 export class PtyTerminalSplits {
   constructor(
@@ -99,17 +131,12 @@ export class PtyTerminalSplits {
     await this.starts.launches.checkFreshStart(workspace, cwd, parentTabId, {
       command: opts.command
     })
-    const sourceAuthority = this.starts.splitSources.resolve(
-      list,
-      parentTabId,
-      parsedPaneKey.leafId,
-      pty.ptyId
-    )
+    const resolveSource = (): SplitSource | null =>
+      this.starts.splitSources.resolve(list, parentTabId, parsedPaneKey.leafId, pty.ptyId)
+    const sourceAuthority = resolveSource()
     if (!sourceAuthority) {
       throw new Error('terminal_split_source_not_found')
     }
-    const sourceIncarnationId =
-      sourceAuthority.liveIncarnationId ?? sourceAuthority.persistedIncarnationId
     const leafId = randomUUID()
     const preAllocatedHandle = opts.preAllocatedHandle ?? this.host.createHandle()
     const splitArgs: Parameters<typeof spawnInAdmittedPane>[2] = {
@@ -138,22 +165,11 @@ export class PtyTerminalSplits {
       placement: runtimeSplitPlacement(parsedPaneKey.leafId, direction),
       // Views mounting the pane from main's frame attach, never spawn.
       ...this.starts.paneStarts.spawnArgs({}),
-      ...(sourceAuthority.persisted
-        ? {
-            expectedSourceBinding: {
-              ...(sourceAuthority.persistedWorktreeId
-                ? { worktreeId: sourceAuthority.persistedWorktreeId }
-                : {}),
-              tabId: parentTabId,
-              leafId: parsedPaneKey.leafId,
-              ptyId: pty.ptyId,
-              // Persisted maps cannot match live-only incarnations; revalidateSourceAuthority fences those separately.
-              ...(sourceAuthority.persistedIncarnationId
-                ? { incarnationId: sourceAuthority.persistedIncarnationId }
-                : {})
-            }
-          }
-        : {})
+      ...expectedSourceBinding(sourceAuthority, {
+        tabId: parentTabId,
+        leafId: parsedPaneKey.leafId,
+        ptyId: pty.ptyId
+      })
     }
     const controller = this.host.getPtyController()
     if (!controller?.spawn) {
@@ -164,23 +180,7 @@ export class PtyTerminalSplits {
     this.starts.spawned.bind(result, preAllocatedHandle, list, workspace.connectionId)
     const createdPty = this.starts.spawned.record(result.id)
     if (createdPty) {
-      recordPtySurface(this.starts.identity, createdPty)
-      createdPty.runtimeSessionOwned = pty.runtimeSessionOwned
-      createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
-      if (!result.isReattach) {
-        recordFreshLaunch(createdPty)
-        this.starts.launchRecords.recordCustomCli(
-          createdPty,
-          customCliAgentIdFromEnv(opts.env),
-          launchStart
-        )
-        awaitTerminalLaunchPaint(createdPty, opts.command)
-      }
-      this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
-      this.starts.pairedRendererTerminals.setOwned(
-        createdPty.ptyId,
-        this.starts.pairedRendererTerminals.ptyIds.has(pty.ptyId)
-      )
+      this.recordSplitPty(createdPty, pty, { result, opts, launchStart })
     }
 
     // A teammate's own terminal splits in their workspace alone, which no window shows.
@@ -206,18 +206,7 @@ export class PtyTerminalSplits {
 
     try {
       const revalidateSourceAuthority = (): void => {
-        const current = this.starts.splitSources.resolve(
-          list,
-          parentTabId,
-          parsedPaneKey.leafId,
-          pty.ptyId
-        )
-        if (
-          !current ||
-          (sourceAuthority.persisted && !current.persisted) ||
-          (sourceIncarnationId !== null &&
-            (current.liveIncarnationId ?? current.persistedIncarnationId) !== sourceIncarnationId)
-        ) {
+        if (!isSameSource(sourceAuthority, resolveSource())) {
           throw new Error('terminal_split_source_not_found')
         }
       }
@@ -246,20 +235,9 @@ export class PtyTerminalSplits {
             deadlineMs: Date.now() + REJECTED_SPLIT_PTY_STOP_TIMEOUT_MS
           })) ?? false
       } catch {
-        // Best-effort fallback below preserves the original split authority error.
+        // Best effort; the kill below still runs and the original split authority error still throws.
       }
-      if (!stopped) {
-        try {
-          this.host.getPtyController()?.kill(result.id)
-        } catch {
-          // Best-effort cleanup; retirement below still runs and the original error still throws.
-        }
-      }
-      try {
-        this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
-      } catch {
-        // Best-effort cleanup; preserve the original split authority error.
-      }
+      this.retireRejectedPty(result, stopped)
       await withdrawRuntimePane(this.host.getStore(), splitArgs)
       throw error
     }
@@ -276,6 +254,52 @@ export class PtyTerminalSplits {
       tabId: parentTabId,
       paneRuntimeId: -1,
       leafId
+    }
+  }
+
+  /** Gives the new terminal's record what its start and the terminal it was split from say about it. */
+  private recordSplitPty(
+    createdPty: RuntimePtyWorktreeRecord,
+    source: RuntimePtyWorktreeRecord,
+    start: {
+      result: SpawnResult
+      opts: TerminalSplitOptions
+      launchStart: ReturnType<TerminalStarts['launchRecords']['startNow']>
+    }
+  ): void {
+    const { result, opts, launchStart } = start
+    recordPtySurface(this.starts.identity, createdPty)
+    createdPty.runtimeSessionOwned = source.runtimeSessionOwned
+    createdPty.launchCommandAgent = resolveLaunchCommandPaneAgent(opts.command)
+    if (!result.isReattach) {
+      recordFreshLaunch(createdPty)
+      this.starts.launchRecords.recordCustomCli(
+        createdPty,
+        customCliAgentIdFromEnv(opts.env),
+        launchStart
+      )
+      awaitTerminalLaunchPaint(createdPty, opts.command)
+    }
+    this.host.watchLaunchComposer(result.id, createdPty.launchCommandAgent)
+    this.starts.pairedRendererTerminals.setOwned(
+      createdPty.ptyId,
+      this.starts.pairedRendererTerminals.ptyIds.has(source.ptyId)
+    )
+  }
+
+  /** Ends the process of a refused split for good, by force when it did not stop. */
+  private retireRejectedPty(result: SpawnResult, stopped: boolean): void {
+    if (!stopped) {
+      try {
+        this.host.getPtyController()?.kill(result.id)
+      } catch {
+        // Best-effort cleanup; retirement below still runs and the original error still throws.
+      }
+    }
+    try {
+      this.host.getPtyController()?.retireRejectedPty?.(result.id, stopped, result.incarnationId)
+    } catch {
+      // Best-effort cleanup; preserve the original split authority error.
     }
   }
 }
