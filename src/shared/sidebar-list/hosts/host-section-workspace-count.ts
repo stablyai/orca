@@ -4,6 +4,8 @@ import type { Row } from '../row-types'
 import { isLineageRange } from '../worktree-lineage-range'
 import type { SidebarOccurrencePlan } from './sidebar-row-host'
 
+type HeaderRow = Extract<Row, { type: 'header' }>
+
 export function summarizeHostRows(
   rows: readonly Row[],
   collectHeaderKeys: boolean,
@@ -12,26 +14,14 @@ export function summarizeHostRows(
 ) {
   // Jump To needs the actual host copies, including headers placed by folder workspaces.
   const collapsedHeaderKeys: string[] | undefined = collectHeaderKeys ? [] : undefined
-  // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
-  let count = 0
   const seenWorktreeIds = new Set<string>()
-  let pendingHeader: Extract<Row, { type: 'header' }> | null = null
+  let countWithoutIds = 0
+  let pendingHeader: HeaderRow | null = null
   let pendingHeaderHadWorkspaces = false
+  // Collapsed groups have no item rows; count headers so populated projects do not show a zero host badge.
   const flushHeader = (): void => {
     if (pendingHeader && !pendingHeaderHadWorkspaces) {
-      if (pendingHeader.worktreeIds) {
-        const headerWorktreeIds = new Set(pendingHeader.worktreeIds)
-        for (const worktreeId of pendingHeader.worktreeIds) {
-          if (!seenWorktreeIds.has(worktreeId)) {
-            count += 1
-            seenWorktreeIds.add(worktreeId)
-          }
-        }
-        // Folder workspaces contribute to the header count but have no worktree id.
-        count += Math.max(0, pendingHeader.count - headerWorktreeIds.size)
-      } else {
-        count += pendingHeader.count
-      }
+      countWithoutIds += countCollapsedHeader(pendingHeader, seenWorktreeIds)
     }
     pendingHeader = null
     pendingHeaderHadWorkspaces = false
@@ -48,11 +38,9 @@ export function summarizeHostRows(
       continue
     }
     if (row.type === 'item' || row.type === 'folder-workspace') {
-      const id = row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
-      if (!seenWorktreeIds.has(id)) {
-        count += 1
-        seenWorktreeIds.add(id)
-      }
+      seenWorktreeIds.add(
+        row.type === 'item' ? row.worktree.id : folderWorkspaceKey(row.folderWorkspace.id)
+      )
       // A collapsed parent hides its nested workspaces' rows, but the host still has them.
       const nested = row.lineageCollapsed ? row.lineageDescendantIdentities : undefined
       if (nested && isLineageRange(nested)) {
@@ -61,8 +49,7 @@ export function summarizeHostRows(
           // A nested folder workspace is drawn under its own host, not its lineage root's.
           const drawnElsewhere =
             parseWorkspaceKey(worktree.id)?.type === 'folder' && hostIdOf(worktree) !== hostId
-          if (!drawnElsewhere && !seenWorktreeIds.has(worktree.id)) {
-            count += 1
+          if (!drawnElsewhere) {
             seenWorktreeIds.add(worktree.id)
           }
         }
@@ -71,5 +58,19 @@ export function summarizeHostRows(
     }
   }
   flushHeader()
+  const count = seenWorktreeIds.size + countWithoutIds
   return collapsedHeaderKeys ? { count, collapsedHeaderKeys } : { count }
+}
+
+/** Adds a collapsed header's worktrees to `seen`; returns how many of its workspaces have no worktree id. */
+function countCollapsedHeader(header: HeaderRow, seen: Set<string>): number {
+  if (!header.worktreeIds) {
+    return header.count
+  }
+  const worktreeIds = new Set(header.worktreeIds)
+  for (const worktreeId of worktreeIds) {
+    seen.add(worktreeId)
+  }
+  // Folder workspaces contribute to the header count but have no worktree id.
+  return Math.max(0, header.count - worktreeIds.size)
 }
