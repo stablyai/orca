@@ -800,7 +800,8 @@
         "update": "更新",
         "save": "儲存",
         "saveChip": "儲存密碼",
-        "updateChip": "更新密碼"
+        "updateChip": "更新密碼",
+        "targetChanged": "此網站儲存的登入資訊已變更。請確認以更新此項目。"
       },
       "fill": {
         "noUsername": "（沒有使用者名稱）",

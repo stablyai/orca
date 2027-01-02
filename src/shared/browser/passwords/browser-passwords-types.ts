@@ -159,16 +159,23 @@ export type BrowserPasswordFieldBlurEvent = {
 
 export type BrowserPasswordSavePromptMode = 'save' | 'update'
 
+export type BrowserPasswordSavePromptEntry = {
+  id: string
+  username: string
+}
+
 export type BrowserPasswordSavePrompt = {
   promptId: string
   browserPageId: string
   origin: string
   username: string
   mode: BrowserPasswordSavePromptMode
+  /** Exact saved entry targeted when `mode` is `'update'`. */
+  targetEntryId?: string
   /** True when the username was guessed rather than read from the page, so it stays editable. */
   usernameEditable?: boolean
-  /** Exact-origin saved usernames when editable, so the prompt shows Update vs Save accurately. */
-  savedUsernames?: string[]
+  /** Exact-origin saved entries when editable, so the prompt resolves Update vs Save and target IDs accurately. */
+  savedEntries?: BrowserPasswordSavePromptEntry[]
 }
 
 export type BrowserPasswordSavePromptAction = 'save' | 'never' | 'dismiss'
@@ -180,7 +187,19 @@ export type BrowserPasswordSavePromptResponse =
       /** Edited username from the prompt. */
       username?: string
       /** Mode the user confirmed so a concurrent vault change cannot overwrite or create silently. */
-      expectedMode: BrowserPasswordSavePromptMode
+      expectedMode: 'save'
+      /** Null when confirming a new Save so no existing entry may be overwritten. */
+      expectedEntryId: null
+    }
+  | {
+      promptId: string
+      action: 'save'
+      /** Edited username from the prompt. */
+      username?: string
+      /** Mode the user confirmed so a concurrent vault change cannot overwrite or create silently. */
+      expectedMode: 'update'
+      /** Exact saved entry ID the user confirmed updating. */
+      expectedEntryId: string
     }
   | {
       promptId: string

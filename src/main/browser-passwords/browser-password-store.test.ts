@@ -2,21 +2,54 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  createBrowserPasswordSaveDraft,
+  isSameBrowserPasswordSaveTarget,
+  resolveBrowserPasswordSaveDraftUsername,
+  resolveBrowserPasswordSaveTarget
+} from '#shared/browser/passwords/browser-password-save-target'
+import type { BrowserPasswordSavePrompt } from '#shared/browser/passwords/browser-passwords-types'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { decideBrowserPasswordSave } from './browser-password-save-decision'
 import {
+  BROWSER_PASSWORDS_RENDERER_EVENTS,
   closeBrowserPasswordSavePromptsForGuest,
   offerBrowserPasswordSave,
   respondToBrowserPasswordSavePrompt
 } from './browser-password-save-prompts'
 import { BrowserPasswordStore } from './browser-password-store'
 
+const emittedSavePrompts: BrowserPasswordSavePrompt[] = []
+
+function isBrowserPasswordSavePrompt(value: unknown): value is BrowserPasswordSavePrompt {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'promptId' in value &&
+    typeof value.promptId === 'string' &&
+    'origin' in value &&
+    typeof value.origin === 'string' &&
+    'mode' in value &&
+    (value.mode === 'save' || value.mode === 'update')
+  )
+}
+
 vi.mock('../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: {
     getRendererContextForGuest: (guestId: number) => ({
       browserPageId: `page-${guestId}`,
-      renderer: { isDestroyed: () => false, send: () => {} }
+      renderer: {
+        isDestroyed: () => false,
+        send: (channel: string, payload: unknown) => {
+          if (
+            channel === BROWSER_PASSWORDS_RENDERER_EVENTS.savePrompt &&
+            isBrowserPasswordSavePrompt(payload)
+          ) {
+            emittedSavePrompts.push(payload)
+          }
+        }
+      }
     })
   }
 }))
@@ -203,6 +236,7 @@ describe('browser password save prompts with inferred usernames', () => {
   let store: BrowserPasswordStore
 
   beforeEach(() => {
+    emittedSavePrompts.length = 0
     dir = mkdtempSync(join(tmpdir(), 'orca-browser-password-prompts-test-'))
     installFakeSecretStore()
     store = new BrowserPasswordStore(join(dir, 'vault.json'), { now: () => 1000 })
@@ -280,7 +314,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: switchToBob,
         action: 'save',
         username: 'bob',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: bobId
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-x' })
@@ -293,7 +328,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: switchToCarol,
         action: 'save',
         username: 'carol',
-        expectedMode: 'save'
+        expectedMode: 'save',
+        expectedEntryId: null
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-x' })
@@ -315,7 +351,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: switchToSpacedBob,
         action: 'save',
         username: ' bob ',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: spacedBobId
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(spacedBobId)).toEqual({ ok: true, value: 'pw-spaced-2' })
@@ -328,7 +365,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: keepInferred,
         action: 'save',
         username: 'alice',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: aliceId
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-alice-2' })
@@ -351,7 +389,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId,
         action: 'save',
         username: 'bob',
-        expectedMode: 'save'
+        expectedMode: 'save',
+        expectedEntryId: null
       })
     ).toEqual({ ok: false, reason: 'stale' })
     expect(store.getPassword(bobId)).toEqual({ ok: true, value: 'pw-bob-new' })
@@ -360,7 +399,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId,
         action: 'save',
         username: 'bob',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: bobId
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(bobId)).toEqual({ ok: true, value: 'pw-stale' })
@@ -373,7 +413,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: savePromptId,
         action: 'save',
         username: 'bob',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: bobId
       })
     ).toEqual({ ok: false, reason: 'stale' })
     const afterDelete = store.list()
@@ -385,7 +426,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: savePromptId,
         action: 'save',
         username: 'bob',
-        expectedMode: 'save'
+        expectedMode: 'save',
+        expectedEntryId: null
       })
     ).toEqual({ ok: true })
     const createdBob = store.list()
@@ -408,7 +450,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: spacedPromptId,
         action: 'save',
         username: ' bob ',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: spacedId
       })
     ).toEqual({ ok: false, reason: 'stale' })
     expect(store.getPassword(newBobId)).toEqual({ ok: true, value: 'pw-carol' })
@@ -424,7 +467,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: lockedUpdateId,
         action: 'save',
         username: 'alice',
-        expectedMode: 'update'
+        expectedMode: 'update',
+        expectedEntryId: aliceId
       })
     ).toEqual({ ok: false, reason: 'stale' })
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-a' })
@@ -433,7 +477,8 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: lockedUpdateId,
         action: 'save',
         username: 'alice',
-        expectedMode: 'save'
+        expectedMode: 'save',
+        expectedEntryId: null
       })
     ).toEqual({ ok: true })
     expect(store.getPassword(aliceId)).toEqual({ ok: true, value: 'pw-a' })
@@ -449,8 +494,91 @@ describe('browser password save prompts with inferred usernames', () => {
         promptId: tab1Prompt,
         action: 'save',
         username: 'dave',
-        expectedMode: 'save'
+        expectedMode: 'save',
+        expectedEntryId: null
       })
     ).toEqual({ ok: false, reason: 'failed' })
+  })
+
+  it('rejects overwriting a deleted-and-recreated login and keeps spaced drafts pinned to their confirmed target', () => {
+    const latestPromptFor = (promptId: string): BrowserPasswordSavePrompt => {
+      const prompt = emittedSavePrompts.toReversed().find((item) => item.promptId === promptId)
+      expect(prompt).toBeDefined()
+      return prompt!
+    }
+
+    // STA-44869 (case 2): deleting alice (entry A) and recreating alice (entry B) must reject an in-flight Update for entry A.
+    const aliceA = store.add({ origin: 'https://example.com', username: 'alice', password: 'pw-a' })
+    const aliceAId = aliceA.ok ? aliceA.value.entry.id : ''
+    const lockedPromptId = offerLogin({ username: 'alice', password: 'pw-old-prompt' })
+    expect(latestPromptFor(lockedPromptId).targetEntryId).toBe(aliceAId)
+
+    expect(store.remove(aliceAId).ok).toBe(true)
+    const aliceB = store.add({ origin: 'https://example.com', username: 'alice', password: 'pw-b' })
+    const aliceBId = aliceB.ok ? aliceB.value.entry.id : ''
+    expect(aliceBId).not.toBe(aliceAId)
+
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: lockedPromptId,
+        action: 'save',
+        username: 'alice',
+        expectedMode: 'update',
+        expectedEntryId: aliceAId
+      })
+    ).toEqual({ ok: false, reason: 'stale' })
+    expect(store.getPassword(aliceBId)).toEqual({ ok: true, value: 'pw-b' })
+
+    const refreshedLocked = latestPromptFor(lockedPromptId)
+    const refreshedTarget = resolveBrowserPasswordSaveTarget(
+      refreshedLocked,
+      createBrowserPasswordSaveDraft(refreshedLocked)
+    )
+    expect(refreshedTarget).toEqual({ mode: 'update', entryId: aliceBId, username: 'alice' })
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: lockedPromptId,
+        action: 'save',
+        username: refreshedTarget.username,
+        expectedMode: 'update',
+        expectedEntryId: aliceBId
+      })
+    ).toEqual({ ok: true })
+    expect(store.getPassword(aliceBId)).toEqual({ ok: true, value: 'pw-old-prompt' })
+
+    // STA-44869 (case 1): importing a spaced sibling ("bob ") while a draft ("bob ") already resolved to "bob" must not silently switch targets.
+    const bob = store.add({ origin: 'https://example.com', username: 'bob', password: 'pw-bob' })
+    const bobId = bob.ok ? bob.value.entry.id : ''
+    const editablePromptId = offerLogin({ username: 'carol', password: 'pw-for-bob' })
+    const initialEditable = latestPromptFor(editablePromptId)
+    const draft = {
+      value: 'bob ',
+      resolvedUsername: resolveBrowserPasswordSaveDraftUsername('bob ', initialEditable)
+    }
+    const targetBeforeImport = resolveBrowserPasswordSaveTarget(initialEditable, draft)
+    expect(targetBeforeImport).toEqual({ mode: 'update', entryId: bobId, username: 'bob' })
+
+    const bobSpaced = store.add({
+      origin: 'https://example.com',
+      username: 'bob ',
+      password: 'pw-bob-spaced'
+    })
+    const bobSpacedId = bobSpaced.ok ? bobSpaced.value.entry.id : ''
+    const refreshedAfterImport = latestPromptFor(editablePromptId)
+    const targetAfterImport = resolveBrowserPasswordSaveTarget(refreshedAfterImport, draft)
+    expect(targetAfterImport).toEqual({ mode: 'update', entryId: bobId, username: 'bob' })
+    expect(isSameBrowserPasswordSaveTarget(targetBeforeImport, targetAfterImport)).toBe(true)
+
+    expect(
+      respondToBrowserPasswordSavePrompt({
+        promptId: editablePromptId,
+        action: 'save',
+        username: targetAfterImport.username,
+        expectedMode: 'update',
+        expectedEntryId: bobId
+      })
+    ).toEqual({ ok: true })
+    expect(store.getPassword(bobId)).toEqual({ ok: true, value: 'pw-for-bob' })
+    expect(store.getPassword(bobSpacedId)).toEqual({ ok: true, value: 'pw-bob-spaced' })
   })
 })
