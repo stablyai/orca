@@ -131,6 +131,8 @@ export const DSH_ACP_DIALECT: AcpDialect = {
     toOrca: (value) => (value === '' ? DSH_PROVIDER_DEFAULT_EFFORT : value),
     toWire: (value) => (value === DSH_PROVIDER_DEFAULT_EFFORT ? '' : value)
   },
+  // Goal rounds, and reports of finished background work, go on after session/prompt resolves.
+  reactiveWakeups: true,
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
   // A goal's later rounds run after session/prompt resolved.
