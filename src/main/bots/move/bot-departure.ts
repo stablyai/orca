@@ -36,12 +36,12 @@ export function botDepartures(
     runKeyedSerializedOperation(lanes, botId, work)
 
   /** Lists leave its home out, and a chat still open in it can go along. It stays so when the bot comes back.
-   *  Only once the bot is gone for good: this closes the windows that show it. */
+   *  Only once the bot is gone for good: this closes the windows that show it. Its outside conversations went
+   *  along: here they would lead to a locked chat, and keep another bot with the same one from coming. */
   const hideHome = (saved: BotStore, { folderWorkspaceId }: Bot) => {
-    if (
-      saved.getFolderWorkspaces().some((each) => each.id === folderWorkspaceId && !each.isArchived)
-    ) {
-      saved.updateFolderWorkspace(folderWorkspaceId, { isArchived: true })
+    const home = saved.getFolderWorkspaces().find(({ id }) => id === folderWorkspaceId)
+    if (home && (!home.isArchived || home.externalConversations?.length)) {
+      saved.updateFolderWorkspace(home.id, { isArchived: true, externalConversations: [] })
     }
   }
 
