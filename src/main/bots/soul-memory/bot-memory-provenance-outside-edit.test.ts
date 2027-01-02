@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
-import { bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { SOUL, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 describe('a chat hears of MEMORY.md edited outside it', () => {
   const OLD = '# Memory\n- 2026-11-01 owner fact\n'
@@ -46,6 +46,31 @@ describe('a chat hears of MEMORY.md edited outside it', () => {
       expect(await chat.started()).toContain(OTHER)
     }
   )
+
+  it('tells who changed SOUL.md, and never the bot for what somebody else did', async () => {
+    const { conversation, editorSave, soulChanges, writeSoul } = bot(OLD)
+    const chat = conversation('s1')
+    await chat.started()
+    writeSoul('By the bot.')
+    await chat.ended(said('hi'), edits('By the bot.', SOUL))
+    await chat.started()
+    writeSoul('By its shell.')
+    await chat.ended(said('again'), shellAppend)
+    await chat.started()
+    const saved = await editorSave(SOUL)
+    writeSoul('By the owner.')
+    saved?.('By the owner.')
+    writeSoul('By another program.')
+    // This turn changed nothing itself.
+    await chat.ended(said('what now?'))
+    await chat.started()
+    expect(soulChanges).toEqual([
+      ['Be brief.', 'By the bot.', 'chat'],
+      ['By the bot.', 'By its shell.', 'chat'],
+      ['By its shell.', 'By the owner.', 'editor'],
+      ['By the owner.', 'By another program.', 'outside']
+    ])
+  })
 
   it('proceeds after a never-settling turn end times out and does not wait again on the next turn', async () => {
     vi.useFakeTimers()

@@ -47,6 +47,7 @@ import {
 } from '../workspaces/bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from '../connectors/bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from '../soul-memory/bot-memory-record'
+import { BotSoulRecord } from '../soul-memory/bot-soul-record'
 import { stampBotLinkOwners } from '../../../shared/bot-link-owners'
 import {
   BotAvatarUploadGate,
@@ -120,6 +121,8 @@ export class BotController {
 
   /** Each bot's MEMORY.md as Orca last recorded it: turn ends restore against it, Forget edits it. */
   readonly memory: BotMemoryRecord
+  /** Each bot's SOUL.md as Orca last saw it: every change goes through here or is found here. */
+  readonly soul: BotSoulRecord
   /** The drawn Slack icons of colored or dressed mascots, kept in Orca's app data. */
   readonly slackIcons: BotSlackIcons
 
@@ -130,6 +133,7 @@ export class BotController {
 
   constructor(private readonly deps: BotControllerDependencies) {
     this.memory = hostBotMemoryRecord(deps.filesystem)
+    this.soul = new BotSoulRecord(deps.filesystem)
     this.shareRoles = new BotShareRoles({
       file: deps.shareRolesFile,
       bots: () => this.listAsSaved(),

@@ -44,6 +44,7 @@ import {
 } from '../turns/bot-turn-rows'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
+import type { BotSoulRecord } from './bot-soul-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
@@ -55,6 +56,7 @@ export type BotTurnEndMemory = {
     BotMemoryRecord,
     'started' | 'version' | 'changedBesides' | 'removedSince' | 'after' | 'noted' | 'history'
   >
+  soul: Pick<BotSoulRecord, 'found' | 'isNew'>
   /** Per session, what the chat's agent was given. */
   given: ReadonlyMap<string, Given>
   update: (sessionId: string, fields: Partial<Omit<Given, 'botId' | 'folder'>>) => void
@@ -145,7 +147,7 @@ async function memoryWriter(
 // the turn's edit rows.
 /** The turn end's work, for the chat's next read to wait on; null when the session isn't a bot's. */
 export function endBotTurnMemory(
-  { fs, chats, record, given, update, readTopics, compactionGeneration }: BotTurnEndMemory,
+  { fs, chats, record, soul, given, update, readTopics, compactionGeneration }: BotTurnEndMemory,
   sessionId: string,
   turnId: string,
   readItems: (since: number | null) => Promise<TurnEndedRows>,
@@ -191,6 +193,14 @@ export function endBotTurnMemory(
         const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
         if (windowEdited) {
           notePromptEdits(entry, ownRows)
+        }
+        const soulNow = edited ? await fs.readText(join(entry.folder, 'SOUL.md')) : null
+        if (
+          soulNow !== null &&
+          soul.isNew(entry.botId, soulNow) &&
+          (writtenHomeFileText(ended, entry.folder, 'SOUL.md') || (await alone()))
+        ) {
+          soul.found(entry.botId, soulNow, { kind: 'chat', sessionId })
         }
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
