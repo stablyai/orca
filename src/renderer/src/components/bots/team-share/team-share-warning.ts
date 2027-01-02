@@ -7,8 +7,16 @@ export function teamShareWarning(
   t: ReturnType<typeof useTranslate>,
   name: string,
   host: string,
-  everyone: Pick<BotTeamEveryoneView, 'on'> | null
+  everyone: Pick<BotTeamEveryoneView, 'on'> | null,
+  levels: boolean
 ): string {
+  if (levels) {
+    return t(
+      'bots.teamShare.accessWarningLevels',
+      '{{name}} always uses your plan, files and accounts.',
+      { name }
+    )
+  }
   return everyone?.on
     ? t(
         'bots.teamShare.accessWarningTeam',

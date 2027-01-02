@@ -2,7 +2,13 @@
 // Slack and GitHub people are Who can ask's, not the Share dialog's.
 import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import type { useTranslate } from '@/i18n/use-translate'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
+import {
+  botShareOwnLevel,
+  isTeamShareId,
+  type BotShareLevel
+} from '#shared/bots/sharing/bot-share-role'
 import { teamAccessNow, type BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import {
   BotShareEmailSchema,
@@ -14,7 +20,12 @@ import {
 /** An Orca account's answer to the share: not yet, Accept, or Decline. */
 type TeamShareAnswer = 'pending' | 'accepted' | 'declined'
 
-export type TeamSharePerson =
+export type TeamSharePerson = {
+  /** What they may do; unset reads as a Member's. */
+  level?: BotShareLevel
+  /** They have it through the team alone, so there is nothing of theirs to remove. */
+  fromTeam?: true
+} & (
   | {
       kind: 'account'
       key: string
@@ -32,6 +43,19 @@ export type TeamSharePerson =
       /** The invite email went out; else only Resend sends it. */
       emailed: boolean
     }
+)
+
+/** What a row's menu does. */
+export type TeamSharePersonActions = {
+  /** Absent while the agent's computer knows no levels. */
+  onSetLevel?: (person: TeamSharePerson, level: BotShareLevel) => void
+  /** Share ids whose level is being saved. */
+  savingLevels: ReadonlySet<string>
+  onRemove: (person: TeamSharePerson) => void
+  onResend: (person: TeamSharePerson) => void
+  /** A declined account's row alone offers it. */
+  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
+}
 
 /** What the Add field offers: an invite for a typed email; the host links it to their Orca account. */
 export type TeamShareSuggestion = { kind: 'invite'; key: string; email: string }
@@ -81,6 +105,12 @@ export function teamAccessLabel(
       : ''
 }
 
+export function shareLevelName(t: ReturnType<typeof useTranslate>, level: BotShareLevel): string {
+  return level === 'admin'
+    ? t('bots.teamShare.level.admin', 'Admin')
+    : t('bots.teamShare.member', 'Member')
+}
+
 export function teamSharePersonName(person: TeamSharePerson): string {
   return person.kind === 'invite' ? person.email : person.name
 }
@@ -90,11 +120,32 @@ export function nameWithEmail(name: string, email: string): string {
   return email ? `${name} (${email})` : name
 }
 
+/** Somebody's name on a list; with the email where two people on it have one name. */
+export function teamSharePersonLabel(
+  person: TeamSharePerson,
+  people: readonly TeamSharePerson[]
+): string {
+  const name = teamSharePersonName(person)
+  const same = foldSearchText(name)
+  return name !== person.email &&
+    people.filter((other) => foldSearchText(teamSharePersonName(other)) === same).length > 1
+    ? nameWithEmail(name, person.email)
+    : name
+}
+
+/** The level of somebody's own, as the owner's lists take it. With the levels off, somebody from the
+ *  team stands there as before, whatever was saved while they were on. */
+export const listedOwnLevel = (share: BotShare): BotShareLevel | undefined =>
+  isBotLevelsReleased() || !isTeamShareId(share.shareId) ? botShareOwnLevel(share) : undefined
+
 /** The bot's share list as rows, keyed by shareId: an account with its answer, an invite for an email. */
 export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSharePerson[] {
-  return (shares ?? []).map((share) =>
-    share.kind === 'account'
+  return (shares ?? []).map((share): TeamSharePerson => {
+    const own = listedOwnLevel(share)
+    const level = own ? { level: own } : { level: 'member' as const, fromTeam: true as const }
+    return share.kind === 'account'
       ? {
+          ...level,
           kind: 'account',
           key: share.shareId,
           name: botAccountDisplayName(share) ?? share.email,
@@ -108,12 +159,13 @@ export function teamSharePeople(shares: readonly BotShare[] | undefined): TeamSh
           ...(botShareUnemailed(share) ? { emailed: false } : {})
         }
       : {
+          ...level,
           kind: 'invite',
           key: share.shareId,
           email: share.email,
           emailed: share.emailedAt !== undefined
         }
-  )
+  })
 }
 
 /** What the Add field offers: an invite for a typed email not on the list yet, else no match. */
@@ -129,7 +181,7 @@ export function teamShareSuggestions(
     return []
   }
   // Who has it through the team can still be given full access.
-  return (shares ?? []).some((share) => share.email === email && !isTeamShareId(share.shareId))
+  return (shares ?? []).some((share) => share.email === email && listedOwnLevel(share))
     ? []
     : [{ kind: 'invite', key: email, email }]
 }

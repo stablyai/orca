@@ -11,18 +11,21 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
+import { EveryoneLevelMenu, PersonLevelMenu } from './BotTeamShareLevels'
 import type { BotTeamEveryoneRow } from './use-bot-team-everyone'
 import {
+  teamSharePersonLabel,
   teamSharePersonName,
   teamSharePersonWaiting,
   teamShareResendable,
   teamShareWaitingStatus,
   type TeamShareOwner,
   type TeamSharePerson,
+  type TeamSharePersonActions,
   type TeamShareSuggestion
 } from './bot-team-share-people'
 
@@ -36,6 +39,17 @@ function PersonAvatar(): React.JSX.Element {
     <span className="size-8 shrink-0">
       <BotOwnerAvatar iconClassName="size-4" />
     </span>
+  )
+}
+
+/** As the People tab draws them: the first letter, or an envelope for an address nobody signed in with. */
+function PersonLetters({ name, invite = false }: { name: string; invite?: boolean }) {
+  return invite ? (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+      <Mail className="size-4" aria-hidden />
+    </span>
+  ) : (
+    <ConnectorAvatar avatarUrl={null} name={name} className="size-8 text-xs" />
   )
 }
 
@@ -68,13 +82,18 @@ function RowShell({
         <div
           className={cn(
             'text-[13px] leading-5 font-medium',
-            !wrap && 'truncate',
+            wrap ? 'wrap-anywhere' : 'truncate',
             muted && 'text-muted-foreground'
           )}
         >
           {name}
         </div>
-        <div className={cn('text-xs leading-4 text-muted-foreground', !wrap && 'truncate')}>
+        <div
+          className={cn(
+            'text-xs leading-4 text-muted-foreground',
+            wrap ? 'wrap-anywhere' : 'truncate'
+          )}
+        >
           {subline}
         </div>
       </div>
@@ -87,17 +106,23 @@ function RowShell({
 export function TeamShareEveryoneRow({
   everyone,
   agent,
-  hostName
+  hostName,
+  levels = false
 }: {
   everyone: BotTeamEveryoneRow
   agent: string
   hostName: string
+  levels?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { teamName: team, on, readable, paused, saving, onSwitch } = everyone
   const leftOut = everyone.leftOut ?? 0
   const tooMany = !on && leftOut > 0
-  const title = t('bots.teamShare.everyone.title', 'Everyone on the team')
+  const title =
+    levels && team.trim()
+      ? t('bots.teamShare.everyone.titleIn', 'Everyone in {{team}}', { team })
+      : t('bots.teamShare.everyone.title', 'Everyone on the team')
+  const count = everyone.peopleCount ?? 0
   const subline = !readable
     ? t(
         'bots.teamShare.everyone.unreadable',
@@ -128,11 +153,21 @@ export function TeamShareEveryoneRow({
                 '{{people}} people on {{team}} don’t have {{agent}} yet. A bot can be shared with up to {{max}}.',
                 { people: leftOut, team, agent, max: BOT_MAX_SHARES }
               )
-            : t(
-                'bots.teamShare.everyone.what',
-                'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
-                { team, agent, host: hostName }
-              )
+            : levels
+              ? count === 1
+                ? t('bots.teamShare.everyone.whoOne', '1 person, and whoever joins later')
+                : count > 1
+                  ? t(
+                      'bots.teamShare.everyone.whoMany',
+                      '{{count}} people, and whoever joins later',
+                      { count }
+                    )
+                  : ''
+              : t(
+                  'bots.teamShare.everyone.what',
+                  'Members of {{team}} can use {{agent}}. Its admins can also change it and use {{host}}.',
+                  { team, agent, host: hostName }
+                )
   return (
     <RowShell
       avatar={
@@ -144,23 +179,39 @@ export function TeamShareEveryoneRow({
       subline={subline}
       wrap
       trailing={
-        <Switch
-          checked={on}
-          disabled={saving || tooMany || !readable}
-          pending={saving ? 'saving' : undefined}
-          onCheckedChange={onSwitch}
-          aria-label={title}
-        />
+        levels ? (
+          <EveryoneLevelMenu
+            agent={agent}
+            title={title}
+            on={on}
+            disabled={saving || tooMany || !readable}
+            onSwitch={onSwitch}
+          />
+        ) : (
+          <Switch
+            checked={on}
+            disabled={saving || tooMany || !readable}
+            pending={saving ? 'saving' : undefined}
+            onCheckedChange={onSwitch}
+            aria-label={title}
+          />
+        )
       }
     />
   )
 }
 
-export function TeamShareOwnerRow({ owner }: { owner: TeamShareOwner }): React.JSX.Element {
+export function TeamShareOwnerRow({
+  owner,
+  letters = false
+}: {
+  owner: TeamShareOwner
+  letters?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <RowShell
-      avatar={<PersonAvatar />}
+      avatar={letters ? <PersonLetters name={owner.name} /> : <PersonAvatar />}
       name={t('bots.teamShare.you', '{{name}} (you)', { name: owner.name })}
       subline={owner.email}
       trailing={
@@ -173,119 +224,132 @@ export function TeamShareOwnerRow({ owner }: { owner: TeamShareOwner }): React.J
 }
 
 export function TeamSharePersonRow({
+  agent,
   person,
-  onRemove,
-  onResend,
-  onShareAgain
-}: {
+  label,
+  ...actions
+}: TeamSharePersonActions & {
+  agent: string
   person: TeamSharePerson
-  onRemove: (person: TeamSharePerson) => void
-  /** Only a row whose invite email can go out offers Resend. */
-  onResend?: (person: TeamSharePerson) => void
-  /** Only a declined account's row offers Share again. */
-  onShareAgain?: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
+  /** Their name, with the email where somebody else on the list has the same. */
+  label: string
 }): React.JSX.Element {
+  const { onSetLevel, onRemove, onResend, onShareAgain } = actions
   const t = useTranslate()
   const name = teamSharePersonName(person)
-  // Someone with access shows their email; anyone else, only where they stand.
-  const subline = teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email
+  // Someone with access shows their email; anyone else where they stand, and their email if a namesake is listed.
+  const subline = !teamSharePersonWaiting(person)
+    ? person.email
+    : label === name
+      ? teamShareWaitingStatus(person, t)
+      : `${teamShareWaitingStatus(person, t)} · ${person.email}`
   const removeLabel = t('bots.teamShare.remove', 'Remove')
   const answer = person.kind === 'account' ? (person.answer ?? 'accepted') : null
-  const trailing =
-    answer === 'pending' || answer === 'declined' ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name })}
-          >
-            <Ellipsis className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {teamShareResendable(person) && onResend ? (
-            <DropdownMenuItem onSelect={() => onResend(person)}>
-              <Mail />
-              {t('bots.teamShare.resendInvite', 'Resend invite')}
-            </DropdownMenuItem>
-          ) : null}
-          {answer === 'declined' && person.kind === 'account' && onShareAgain ? (
-            <DropdownMenuItem onSelect={() => onShareAgain(person)}>
-              <UserPlus />
-              {t('bots.teamShare.shareAgain', 'Share again')}
-            </DropdownMenuItem>
-          ) : null}
-          {isTeamShareId(person.key) ? null : (
-            <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
-              <Trash2 />
-              {removeLabel}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) : person.kind === 'invite' && onResend ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('bots.teamShare.inviteActions', 'Invite actions for {{name}}', { name })}
-          >
-            <Ellipsis className="size-3.5" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+  const trailing = onSetLevel ? (
+    <PersonLevelMenu {...actions} agent={agent} person={person} label={label} />
+  ) : answer === 'pending' || answer === 'declined' ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('bots.teamShare.personActions', 'Actions for {{name}}', { name: label })}
+        >
+          <Ellipsis className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {teamShareResendable(person) ? (
           <DropdownMenuItem onSelect={() => onResend(person)}>
             <Mail />
             {t('bots.teamShare.resendInvite', 'Resend invite')}
           </DropdownMenuItem>
+        ) : null}
+        {answer === 'declined' && person.kind === 'account' ? (
+          <DropdownMenuItem onSelect={() => onShareAgain(person)}>
+            <UserPlus />
+            {t('bots.teamShare.shareAgain', 'Share again')}
+          </DropdownMenuItem>
+        ) : null}
+        {person.fromTeam ? null : (
           <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
             <Trash2 />
             {removeLabel}
           </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) : isTeamShareId(person.key) ? null : (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name })}
-            onClick={() => onRemove(person)}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top">{removeLabel}</TooltipContent>
-      </Tooltip>
-    )
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : person.kind === 'invite' ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('bots.teamShare.inviteActions', 'Invite actions for {{name}}', { name })}
+        >
+          <Ellipsis className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onResend(person)}>
+          <Mail />
+          {t('bots.teamShare.resendInvite', 'Resend invite')}
+        </DropdownMenuItem>
+        <DropdownMenuItem variant="destructive" onSelect={() => onRemove(person)}>
+          <Trash2 />
+          {removeLabel}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : person.fromTeam ? null : (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={t('bots.teamShare.removePerson', 'Remove {{name}}', { name: label })}
+          onClick={() => onRemove(person)}
+        >
+          <X className="size-3.5" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{removeLabel}</TooltipContent>
+    </Tooltip>
+  )
   return (
     <RowShell
-      avatar={<PersonAvatar />}
+      avatar={
+        onSetLevel ? (
+          <PersonLetters name={name} invite={person.kind === 'invite'} />
+        ) : (
+          <PersonAvatar />
+        )
+      }
       name={name}
       subline={subline}
       trailing={trailing}
       muted={teamSharePersonWaiting(person)}
+      // Cut, the email that tells them apart could be gone.
+      wrap={label !== name}
     />
   )
 }
 
 /** The owner, then everyone the agent is shared with; nothing with nobody to list. */
 export function TeamSharePeopleList({
+  agent,
   owner,
   people,
+  onSetLevel,
+  savingLevels,
   onRemove,
   onResend,
   onShareAgain,
   className
-}: {
+}: TeamSharePersonActions & {
+  agent: string
   owner: TeamShareOwner | null
   people: readonly TeamSharePerson[]
-  onRemove: (person: TeamSharePerson) => void
-  onResend: (person: TeamSharePerson) => void
-  onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
   className?: string
 }): React.JSX.Element | null {
   const inset = useContext(TeamShareRowsInset)
@@ -294,11 +358,15 @@ export function TeamSharePeopleList({
   }
   return (
     <ul data-inset-row={inset ? '' : undefined} className={className}>
-      {owner ? <TeamShareOwnerRow owner={owner} /> : null}
+      {owner ? <TeamShareOwnerRow owner={owner} letters={!!onSetLevel} /> : null}
       {people.map((person) => (
         <TeamSharePersonRow
           key={person.key}
+          agent={agent}
           person={person}
+          label={onSetLevel ? teamSharePersonLabel(person, people) : teamSharePersonName(person)}
+          onSetLevel={onSetLevel}
+          savingLevels={savingLevels}
           onRemove={onRemove}
           onResend={onResend}
           onShareAgain={onShareAgain}

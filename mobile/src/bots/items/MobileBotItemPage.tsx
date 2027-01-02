@@ -106,6 +106,7 @@ export function MobileBotItemPage({
   stepper,
   rowOf,
   isNew,
+  onRead,
   showToast
 }: {
   client: RpcClient | null
@@ -126,6 +127,7 @@ export function MobileBotItemPage({
   rowOf: (uid: string) => BotItem | null
   /** It changed since the owner last looked. */
   isNew: (row: BotItem) => boolean
+  onRead: (item: BotItem) => void
   showToast: (message: string) => void
   reads: number
   online: boolean
@@ -152,7 +154,7 @@ export function MobileBotItemPage({
   const draftKey = botItemCommentDraftKey(itemKey)
   useSavedBotItemCommentDrafts(draftKey)
   const row = rowOf(uid)
-  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads })
+  const view = usePhoneBotItemView({ client, itemKey, uid, row, reads, isNew, onRead })
   const closes = useHeldItemCloses(hostKey)
   const { draw: drawMove } = useHeldBotItemMoves(hostKey)
   const afterClose = useMemo(

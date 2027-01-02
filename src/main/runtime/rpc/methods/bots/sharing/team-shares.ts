@@ -1,12 +1,14 @@
 // Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
-import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { botShareOwnLevel, isTeamShareId } from '#shared/bots/sharing/bot-share-role'
+import { isBotLevelsReleased } from '#shared/bots/sharing/bot-levels-release'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   botShareUnemailed,
   withBotShareInvites,
+  withBotShareLevel,
   withBotShareRenewed,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
@@ -14,7 +16,8 @@ import {
   BotTeamSharesAdd,
   BotTeamSharesEveryone,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetLevel
 } from '#shared/rpc-contract/bots-team-shares-params'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
@@ -117,7 +120,11 @@ export const BOT_TEAM_SHARES_METHODS = [
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
-          return { shareId, addedAt: Date.now() }
+          return {
+            shareId,
+            addedAt: Date.now(),
+            ...(isBotLevelsReleased() ? { level: 'member' as const } : {})
+          }
         })
       }))
       const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
@@ -145,7 +152,7 @@ export const BOT_TEAM_SHARES_METHODS = [
       const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
       if (saved && declined && !emailOnly) {
         const { records } = context.runtime.parts.bots
-        const renewedId = isTeamShareId(shareId)
+        const renewedId = !botShareOwnLevel(invite)
           ? renewedTeamShareId(records.shareRoles.offeringTeam(botId), invite.accountId)
           : randomUUID()
         const bot = await records.update(botId, (current) => ({
@@ -177,14 +184,52 @@ export const BOT_TEAM_SHARES_METHODS = [
     params: BotTeamSharesRemove,
     handler: async ({ botId, shareId }, context) => {
       sharerOnly(context)
-      const { shareRoles } = context.runtime.parts.bots.records
-      if (isTeamShareId(shareId) && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
+      const { records } = context.runtime.parts.bots
+      const { shareRoles } = records
+      const share = records
+        .list()
+        .find((entry) => entry.id === botId)
+        ?.shares?.find((entry) => entry.shareId === shareId)
+      const fromTeam = share ? !botShareOwnLevel(share) : isTeamShareId(shareId)
+      if (fromTeam && (shareRoles.teamOf(botId) || !shareRoles.readable())) {
         throw new InvalidArgumentError('They have this bot because everyone on the team has it.')
       }
       const bot = await endBotShare(context.runtime, botId, shareId)
       console.info('[bots] person removed from the share list', {
         botId,
         shareId,
+        deviceId: context.pairedDeviceId ?? null
+      })
+      return { bot }
+    }
+  }),
+  defineMethod({
+    name: 'bots.teamShares.setLevel',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesSetLevel,
+    handler: async ({ botId, shareId, level }, context) => {
+      sharerOnly(context)
+      if (!isBotLevelsReleased()) {
+        throw new InvalidArgumentError('Levels aren’t available yet.')
+      }
+      const { records } = context.runtime.parts.bots
+      const bot = await records.update(botId, ({ shares = [] }) => {
+        const share = shares.find((entry) => entry.shareId === shareId)
+        if (!share) {
+          throw new InvalidArgumentError('They are no longer on the share list.')
+        }
+        // Share again names the level it gives, so it must not change while that question is open.
+        if (share.kind === 'account' && share.declinedAt !== undefined) {
+          throw new InvalidArgumentError('They declined. Share it with them again first.')
+        }
+        return { shares: withBotShareLevel(shares, shareId, level) }
+      })
+      console.info('[bots] level changed on the share list', {
+        botId,
+        shareId,
+        level,
         deviceId: context.pairedDeviceId ?? null
       })
       return { bot }
