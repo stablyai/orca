@@ -260,6 +260,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'
   },
+  'chat fork': {
+    session: '--session <id>        Chat session id (defaults to the chat this runs in)',
+    split: '--split <right|down>  Open the fork in a split beside or below the source chat',
+    name: '--name <text>         Name for the forked chat',
+    prompt: '--prompt <text>       First prompt to send to the forked chat',
+    focus: '--focus               Focus the forked chat after opening it'
+  },
   'computer hotkey': {
     key: '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   },
