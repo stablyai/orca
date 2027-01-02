@@ -26,6 +26,7 @@ import {
   getVisibleFileExplorerWorktreePath
 } from '../navigation/file-explorer-reset'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
+import { canShowPasteFilesAction } from './file-explorer-row-action-visibility'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
@@ -414,6 +415,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
           worktreePath={displayRootPath ?? worktreePath}
           displayDepth={displayDepth}
           onStartNew={inlineInputState.startNew}
+          onPaste={canShowPasteFilesAction(owner) ? paneState.pasteFiles : undefined}
         />
       )}
     </>

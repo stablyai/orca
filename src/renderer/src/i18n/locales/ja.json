@@ -26307,6 +26307,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "ファイルの貼り付けに失敗しました。",
       "filesDropFailed": "ファイルをドロップできませんでした。",
       "filesUploadFailed": "ファイルをアップロードできませんでした。",
       "filesResolveDroppedFailed": "ドロップしたファイルを解決できませんでした。",
@@ -28671,6 +28672,8 @@
     "remove": "削除"
   },
   "fileExplorer": {
+    "paste": "貼り付け",
+    "pasteNoFiles": "貼り付けるコピー済みファイルがありません。",
     "root": {
       "label": "エクスプローラーのルート",
       "full": "リポジトリのルート",

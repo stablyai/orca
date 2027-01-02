@@ -1,4 +1,8 @@
-import { clipboardFilePathsFromUrls, clipboardFilePathsFromUriList } from './clipboard-file-urls'
+import {
+  clipboardFilePathsFromGnomeCopiedFiles,
+  clipboardFilePathsFromUrls,
+  clipboardFilePathsFromUriList
+} from './clipboard-file-urls'
 import {
   isFullyQualifiedWindowsPath,
   readWindowsCopiedFilePath
@@ -67,7 +71,11 @@ export async function readClipboardCopiedFilePaths(
       })
       return filePath ? [filePath] : []
     }
-    return []
+    // GNOME file managers (and Orca's own Linux copy) publish the copied-files payload instead of a URI list.
+    return clipboardFilePathsFromGnomeCopiedFiles(
+      await clipboard.readBuffer('x-special/gnome-copied-files'),
+      platform
+    )
   } catch {
     return []
   }

@@ -27537,6 +27537,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Impossible de coller les fichiers.",
       "filesDropFailed": "Impossible de déposer les fichiers.",
       "filesUploadFailed": "Impossible d'envoyer les fichiers.",
       "filesResolveDroppedFailed": "Impossible de résoudre les fichiers déposés.",
@@ -29218,6 +29219,8 @@
     "remove": "Supprimer"
   },
   "fileExplorer": {
+    "paste": "Coller",
+    "pasteNoFiles": "Aucun fichier copié à coller.",
     "root": {
       "label": "Racine de l’explorateur",
       "full": "Racine du dépôt",

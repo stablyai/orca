@@ -27643,6 +27643,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "貼上檔案失敗。",
       "filesDropFailed": "無法拖放檔案。",
       "filesUploadFailed": "無法上傳檔案。",
       "filesResolveDroppedFailed": "無法解析拖放的檔案。",
@@ -28956,6 +28957,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "貼上",
+    "pasteNoFiles": "剪貼簿中沒有可貼上的檔案。",
     "root": {
       "label": "檔案瀏覽器根目錄",
       "full": "存放庫根目錄",

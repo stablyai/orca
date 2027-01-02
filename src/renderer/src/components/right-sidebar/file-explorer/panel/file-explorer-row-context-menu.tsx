@@ -3,6 +3,7 @@ import { canWriteFileExplorerNode } from '@/lib/files/explorer/file-explorer-typ
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback, useRef } from 'react'
 import {
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
@@ -52,6 +53,7 @@ import {
   shouldShowCopyFileAction,
   shouldShowFindInFolderAction,
   shouldShowOpenInTerminalAction,
+  shouldShowPasteFilesAction,
   shouldShowRemoteDownloadAction,
   shouldShowViewFileAction
 } from './file-explorer-row-action-visibility'
@@ -74,6 +76,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'selectionSize'
   | 'onViewFile'
   | 'onCopyPaths'
+  | 'onPaste'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -126,6 +129,7 @@ function FileExplorerRowActions({
   selectionSize,
   onViewFile,
   onCopyPaths,
+  onPaste,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -150,6 +154,7 @@ function FileExplorerRowActions({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
+  const showPasteFilesAction = Boolean(onPaste) && shouldShowPasteFilesAction(node)
   const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
     filePreviewKeys,
     useShallow((state) => {
@@ -209,6 +214,12 @@ function FileExplorerRowActions({
         <ContextMenuItem onSelect={handleCopyFile}>
           <Copy />
           {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
+        </ContextMenuItem>
+      )}
+      {showPasteFilesAction && (
+        <ContextMenuItem {...writes} onSelect={() => onPaste?.(targetDir)}>
+          <ClipboardPaste />
+          {t('fileExplorer.paste', 'Paste')}
         </ContextMenuItem>
       )}
       <ContextMenuItem onSelect={() => onCopyPaths('absolute')}>

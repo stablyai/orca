@@ -18,3 +18,22 @@ export function clipboardFilePathsFromUriList(buffer: Buffer, platform: NodeJS.P
   }
   return clipboardFilePathsFromUrls(uriListLinks(buffer.toString('utf8')), platform)
 }
+
+/** GNOME copied-files payload: a copy/cut verb line, then one file URL per line. */
+export function clipboardFilePathsFromGnomeCopiedFiles(
+  buffer: Buffer,
+  platform: NodeJS.Platform
+): string[] {
+  if (buffer.byteLength > 256 * 1024) {
+    return []
+  }
+  const [verb, ...urls] = buffer
+    .toString('utf8')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+  if (verb !== 'copy' && verb !== 'cut') {
+    return []
+  }
+  return clipboardFilePathsFromUrls(urls, platform)
+}

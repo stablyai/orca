@@ -26223,6 +26223,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "파일을 붙여넣지 못했습니다.",
       "filesDropFailed": "파일을 놓지 못했습니다.",
       "filesUploadFailed": "파일을 업로드하지 못했습니다.",
       "filesResolveDroppedFailed": "놓은 파일을 확인하지 못했습니다.",
@@ -28683,6 +28684,8 @@
     "remove": "삭제"
   },
   "fileExplorer": {
+    "paste": "붙여넣기",
+    "pasteNoFiles": "붙여넣을 복사된 파일이 없습니다.",
     "root": {
       "label": "탐색기 루트",
       "full": "저장소 루트",

@@ -27646,6 +27646,7 @@
       }
     },
     "toastFallbacks": {
+      "filePasteFailed": "Dateien konnten nicht eingefügt werden.",
       "orcaRestartedMayBeDone": "Orca wurde neu gestartet, bevor es dies bestätigen konnte. Möglicherweise wurde es ausgeführt.",
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen aus“ einen vorhandenen Branch aus und versuche es erneut.",
@@ -28959,6 +28960,8 @@
     }
   },
   "fileExplorer": {
+    "paste": "Einfügen",
+    "pasteNoFiles": "Keine kopierten Dateien zum Einfügen.",
     "root": {
       "label": "Stammverzeichnis",
       "full": "Repository-Stammverzeichnis",

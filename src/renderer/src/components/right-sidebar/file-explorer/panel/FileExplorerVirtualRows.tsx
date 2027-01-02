@@ -29,6 +29,7 @@ type NodeActions = {
   onViewFile: (node: TreeNode) => void
   onContextMenuSelect: (node: TreeNode) => void
   onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  onPaste: (destinationDir: string) => void
   onAddFolderAsProject: (node: TreeNode) => void
   onOpenInTerminal: (node: TreeNode) => void
   onRequestDelete: (node: TreeNode) => void
@@ -161,6 +162,7 @@ const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
       onViewFile={() => props.onViewFile(node)}
       onContextMenuSelect={() => props.onContextMenuSelect(node)}
       onCopyPaths={(pathKind) => props.onCopyPaths(node, pathKind)}
+      onPaste={(destinationDir) => props.onPaste(destinationDir)}
       onAddFolderAsProject={() => props.onAddFolderAsProject(node)}
       onOpenInTerminal={() => props.onOpenInTerminal(node)}
       onRequestDelete={() => props.onRequestDelete(node)}
@@ -199,6 +201,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onViewFile,
     onContextMenuSelect,
     onCopyPaths,
+    onPaste,
     onStartNew,
     onStartRename,
     onDuplicate,
@@ -323,6 +326,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onViewFile={onViewFile}
               onContextMenuSelect={onContextMenuSelect}
               onCopyPaths={onCopyPaths}
+              onPaste={onPaste}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
