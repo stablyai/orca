@@ -25,17 +25,43 @@ import {
 } from '../bots/sharing/use-shared-bot-menu-reads'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
 import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
 import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
+import { TAB_STRIP_WINDOW_MIN_TABS } from './strip/tab-strip-window'
+import { TAB_PILL_MIN_WIDTH_PX, TAB_PINNED_ICON_ONLY_WIDTH_PX } from './strip/tab-width-rules'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
 const idOf = (id: string): string => id
+
+function computeCompactStripSlotWidths(
+  orderedItems: readonly TabBarItem[],
+  pinnedHomeCount: number,
+  pinnedBrowserTabsIconOnly: boolean
+): readonly number[] | undefined {
+  const stripCount = orderedItems.length - pinnedHomeCount
+  if (!pinnedBrowserTabsIconOnly || stripCount < TAB_STRIP_WINDOW_MIN_TABS) {
+    return undefined
+  }
+  let hasCompact = false
+  const widths: number[] = []
+  for (let i = 0; i < stripCount; i++) {
+    const item = orderedItems[i + pinnedHomeCount]
+    if (item.type === 'browser' && item.isPinned) {
+      widths.push(TAB_PINNED_ICON_ONLY_WIDTH_PX)
+      hasCompact = true
+    } else {
+      widths.push(TAB_PILL_MIN_WIDTH_PX)
+    }
+  }
+  return hasCompact ? widths : undefined
+}
 
 type TabBarSurfaceRef = (node: HTMLDivElement | null) => void
 
@@ -148,14 +174,28 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => [...stripSortableIds, ...clientHostedBrowserRows.map((row) => row.browserPageId)],
     [clientHostedBrowserRows, stripSortableIds]
   )
+  const pinnedBrowserTabsIconOnly = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pinnedBrowserTabsIconOnly === true
+  )
+  const stripSlotWidths = useMemo(
+    () =>
+      computeCompactStripSlotWidths(
+        orderedItems,
+        pinnedSortableIds.length,
+        pinnedBrowserTabsIconOnly
+      ),
+    [orderedItems, pinnedBrowserTabsIconOnly, pinnedSortableIds.length]
+  )
   // Why memoized: the key spans every tab, and a windowed strip re-renders as it scrolls.
   const stripLayoutKey = useMemo(
     () =>
       [
+        pinnedBrowserTabsIconOnly ? '1' : '0',
         itemProjection.tabStripLayoutKey,
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
-    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
+    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey, pinnedBrowserTabsIconOnly]
   )
   const tabStripNavigation = useTabStripOverflowNavigation({
     activeVisibleTabId: itemProjection.activeVisibleTabId,
@@ -163,6 +203,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     isFocused: props.isFocused,
     layoutKey: stripLayoutKey,
     slotIds,
+    slotWidths: stripSlotWidths,
     worktreeId
   })
   useTabStripScrollMemory(
@@ -189,6 +230,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
         itemProjection,
         pinnedSortableIds,
         stripSortableIds,
+        slotWidths: stripSlotWidths,
         clientHostedBrowserRows
       }),
       tabStripNavigation,

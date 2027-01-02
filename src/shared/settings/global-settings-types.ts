@@ -417,6 +417,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   confirmClosePinnedTab: boolean
   /** Why: preview tabs reuse one slot per group, so browsing replaces the open file; off makes every open its own tab. Defaults on. */
   editorPreviewTabsEnabled: boolean
+  /** Why: pinned browser tabs can shrink to their favicon so more tabs fit; off keeps full titles. Defaults off. */
+  pinnedBrowserTabsIconOnly: boolean
   /** macOS Option: auto uses keyboard layout (US → Meta, others compose); false composes; true sends Meta on both keys; left/right select one. */
   terminalMacOptionAsAlt: 'auto' | 'true' | 'false' | 'left' | 'right'
   /** First upgrade resets ambiguous old true defaults to auto, restoring non-US input; guarded so later choices persist. */

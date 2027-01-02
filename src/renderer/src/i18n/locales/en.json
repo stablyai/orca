@@ -2444,7 +2444,13 @@
           "dotfiles": "dotfiles",
           "sync": "sync",
           "backup": "backup",
-          "thread": "thread"
+          "thread": "thread",
+          "pinned": "pinned",
+          "browser": "browser",
+          "icon": "icon",
+          "icons": "icons",
+          "favicon": "favicon",
+          "compact": "compact"
         }
       },
       "cli": {
@@ -2462,6 +2468,10 @@
       "previewTabs": {
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
+      },
+      "pinnedBrowserTabsIconOnly": {
+        "title": "Show pinned browser tabs as icons only",
+        "description": "Shrink pinned browser tabs to their favicon so more tabs fit in the strip."
       },
       "autoSave": {
         "title": "Auto save",

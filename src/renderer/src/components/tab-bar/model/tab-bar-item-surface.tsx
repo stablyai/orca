@@ -46,7 +46,8 @@ export function renderTabBarItems({
   disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
   segments,
-  itemOffset = 0
+  itemOffset = 0,
+  slotWidths
 }: {
   items: TabBarItem[]
   homeBotFor: ChatTabBotLookup | null
@@ -55,6 +56,7 @@ export function renderTabBarItems({
   segments: readonly TabStripSegment[]
   /** Items before the strip, such as a pinned Home: segment indices start after them. */
   itemOffset?: number
+  slotWidths?: readonly number[]
   props: TabBarItemSurfaceProps
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
@@ -185,7 +187,9 @@ export function renderTabBarItems({
           data-tab-strip-gap-start={segment.start}
           data-tab-strip-gap-end={segment.end}
           className="flex-none"
-          style={{ width: computeTabStripGapWidthPx(segment.end - segment.start) }}
+          style={{
+            width: computeTabStripGapWidthPx(segment.end - segment.start, slotWidths, segment.start)
+          }}
         />
       )
       continue

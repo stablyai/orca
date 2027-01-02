@@ -37,6 +37,33 @@ const LazyBrowserTabContextMenu = lazyWithLocalRetry(
   { reloadKey: 'browser-tab-context-menu' }
 )
 
+function BrowserTabAudioButton({
+  audioMuted,
+  label,
+  className,
+  onToggle
+}: {
+  audioMuted: boolean
+  label: string
+  className: string
+  onToggle: () => void
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      className={className}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+    >
+      {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+    </button>
+  )
+}
+
 import { browserTabPreview, getBrowserTabLabel } from './browser-tab-label'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { appStoreActions } from '@/store/actions'
@@ -84,6 +111,11 @@ export default function BrowserTab({
   const audioMuted = useAppStoreKey('browserAudioMutedTabIds', (browserAudioMutedTabIds) =>
     Boolean(browserAudioMutedTabIds[tab.id])
   )
+  const pinnedBrowserTabsIconOnly = useAppStoreKey(
+    'settings',
+    (settings) => settings?.pinnedBrowserTabsIconOnly === true
+  )
+  const isIconOnly = isPinned && pinnedBrowserTabsIconOnly
   // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
   const showAudioControl = audible || audioMuted
   const setBrowserTabAudioMuted = appStoreActions.setBrowserTabAudioMuted
@@ -137,7 +169,7 @@ export default function BrowserTab({
     setMenuOpen,
     retirePendingActivation
   )
-  const slotProps = useTabStripSlotProps(tab.id, isActive)
+  const slotProps = useTabStripSlotProps(tab.id, isActive, { iconOnly: isIconOnly })
 
   const tabRoot = (
     <div
@@ -146,9 +178,10 @@ export default function BrowserTab({
       data-active={isActive ? 'true' : 'false'}
       data-closes-on-middle-click={!isPinned}
       data-pinned={isPinned ? 'true' : 'false'}
+      aria-label={isIconOnly ? tabLabel : undefined}
       {...attributes}
       {...listeners}
-      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
+      className={`w-full group relative flex items-center ${isIconOnly ? 'justify-center gap-1 ' : ''}h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
       onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
@@ -174,55 +207,72 @@ export default function BrowserTab({
       }}
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
-      <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
-      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
-        <span
-          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
-        >
-          {tabLabel}
-        </span>
-        {showAudioControl && (
+      <TabLeadingIcon spec={leadingIcon} isActive={isActive} compact={isIconOnly} />
+      {isIconOnly ? (
+        <>
+          {showAudioControl && (
+            <BrowserTabAudioButton
+              audioMuted={audioMuted}
+              label={toggleAudioMutedLabel}
+              className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+              onToggle={() => setBrowserTabAudioMuted(tab.id, !audioMuted)}
+            />
+          )}
+          {hasPendingPrompt && (
+            <span
+              data-browser-tab-prompt-badge=""
+              role="img"
+              aria-label={pendingPromptLabel}
+              className="size-1.5 shrink-0 rounded-full bg-unread"
+            />
+          )}
+        </>
+      ) : (
+        <>
+          {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
+          <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+            <span
+              className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+            >
+              {tabLabel}
+            </span>
+            {showAudioControl && (
+              <BrowserTabAudioButton
+                audioMuted={audioMuted}
+                label={toggleAudioMutedLabel}
+                className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+                onToggle={() => setBrowserTabAudioMuted(tab.id, !audioMuted)}
+              />
+            )}
+          </span>
+          {hasPendingPrompt && (
+            <span
+              data-browser-tab-prompt-badge=""
+              role="img"
+              aria-label={pendingPromptLabel}
+              className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
+            />
+          )}
           <button
             type="button"
-            aria-label={toggleAudioMutedLabel}
-            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
+            className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
+              isActive || isPinned
+                ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
+            }`}
+            data-tab-close-button="true"
+            {...keepFocusPressProps}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation()
-              setBrowserTabAudioMuted(tab.id, !audioMuted)
+              onClose()
             }}
           >
-            {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+            <TabCloseGlyph isPinned={isPinned} />
           </button>
-        )}
-      </span>
-      {hasPendingPrompt && (
-        <span
-          data-browser-tab-prompt-badge=""
-          role="img"
-          aria-label={pendingPromptLabel}
-          className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
-        />
+        </>
       )}
-      <button
-        type="button"
-        aria-label={t('auto.components.tab.bar.SortableTab.95db5f2f7d', 'Close tab')}
-        className={`flex items-center justify-center w-4 h-4 rounded-sm shrink-0 ${
-          isActive || isPinned
-            ? 'text-muted-foreground hover:text-foreground hover:bg-muted'
-            : INACTIVE_TAB_CLOSE_BUTTON_CLASSES
-        }`}
-        data-tab-close-button="true"
-        {...keepFocusPressProps}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose()
-        }}
-      >
-        <TabCloseGlyph isPinned={isPinned} />
-      </button>
     </div>
   )
 
