@@ -76,11 +76,13 @@ type Deps = {
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits:
     | (Pick<RateLimitService, 'cachedAccountUsage'> &
-        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+        Partial<Pick<RateLimitService, 'readOtherAccounts' | 'onUsageRevision'>>)
     | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
+  /** Whether a Claude launch on this home bills an API key or gateway, its login shell included. */
+  usesNonSubscriptionAuth?: (home: string) => Promise<boolean>
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
   hostLaunchHome?: () => Promise<AgentSessionAccountHome | null>
   transcript: RecoveryTranscriptReader
@@ -116,7 +118,14 @@ export async function switchAccountAfterLimit(
   const timed = <T>(p: Promise<T>) => withTimeoutResult(p, Math.max(1, deadlineAt - deps.now()))
   let accounts = deps.lane.accounts(settings) ?? []
   const checkHome =
-    provider === 'claude' ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)) : undefined
+    provider === 'claude'
+      ? (p: string) =>
+          timed(
+            hasClaudeNonSubscriptionSettingsEnv(p).then(
+              (inSettings) => inSettings || (deps.usesNonSubscriptionAuth?.(p) ?? false)
+            )
+          )
+      : undefined
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
     skipHome: checkHome && ((p) => checkHome(p).then((r) => !r.ok || r.value))
@@ -259,24 +268,36 @@ export async function switchAccountAfterLimit(
     }
     let next = await search()
     let reread: AutomaticAccountSwitchResult['reread']
-    const wait = Math.min(10_000, deadlineAt - deps.now())
+    // Leave time to select an account after a read that never answers.
+    const wait = Math.min(10_000, deadlineAt - deps.now() - 3_000)
     assertCurrent()
     const pending =
       !onward &&
-      'reason' in next &&
       next.unread &&
       wait > 0 &&
       deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
     if (pending) {
-      const settled = pending.catch(() => {})
-      const read = await withTimeoutResult(settled, wait)
+      const before = next
       // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
-      const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
-      settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      const syncCooldowns = () => {
+        const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+        settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      }
+      const room = Promise.withResolvers<void>()
+      const off = deps.rateLimits?.onUsageRevision?.(() => {
+        syncCooldowns()
+        const stopWaiting = (found: typeof next) =>
+          'candidate' in found && !found.unread && room.resolve()
+        void search().then(stopWaiting, () => room.resolve())
+      })
+      const settled = Promise.race([pending.catch(() => {}), room.promise])
+      const read = await withTimeoutResult(settled, wait).finally(off)
+      syncCooldowns()
       assertCurrent()
       next = await search()
       assertCurrent()
-      reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
+      const idOf = (found: typeof next) => ('candidate' in found ? found.candidate.id : undefined)
+      reread = !read.ok ? 'timeout' : idOf(next) === idOf(before) ? 'no_help' : 'helped'
     }
     // With nobody to take over, wait where usage comes back, not on an account without a plan.
     const waitOn =

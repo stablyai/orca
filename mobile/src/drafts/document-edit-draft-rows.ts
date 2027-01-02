@@ -1,11 +1,14 @@
+import { canonicalJson } from '#shared/json/canonical-json'
 import { decodeDeviceStoreValue } from '../device-store/device-store-value-codec'
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import {
   durableDraftRow,
+  fitsDeviceStore,
   keepDurableDraftRow,
   pageDraftRowBackend,
   releaseDurableDraftRow,
   resetDurableDraftRowsForTests,
+  splitDraftRowKey,
   workspaceDraftRowKey,
   type DurableDraftRow,
   type DurableDraftRowBackend,
@@ -55,6 +58,21 @@ const bumpDiscardVersion = (key: string): void => {
   }
 }
 
+type AdoptedListener = (before: DocumentEditDraft | null, now: DocumentEditDraft | null) => void
+const adoptedListeners = new Map<string, Set<AdoptedListener>>()
+
+/** Tells an open editor that another page changed its saved edits, so it decides again what to offer. */
+export function onDocumentEditDraftAdopted(key: string, listener: AdoptedListener): () => void {
+  const listeners = adoptedListeners.get(key) ?? new Set()
+  adoptedListeners.set(key, listeners.add(listener))
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      adoptedListeners.delete(key)
+    }
+  }
+}
+
 export const fileEditDraftKey = (scope: WorkspaceDraftScope, path: string): string =>
   workspaceDraftRowKey('fileEdit', scope, path)
 
@@ -89,6 +107,20 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
           const parsed = documentEditDraftSchema.safeParse(value)
           if (!created.saved && parsed.success) {
             created.draft = parsed.data
+          }
+        },
+        adopt: (value, before) => {
+          const ours = documentEditDraftSchema.safeParse(before).data ?? null
+          const theirs = documentEditDraftSchema.safeParse(value).data ?? null
+          // A draft past the store's cap comes back shrunk, which is no other page's doing.
+          const kept = ours && !fitsDeviceStore(ours) ? shrinkDocumentEditDraft(ours) : ours
+          if (
+            canonicalJson(created.draft) === canonicalJson(ours) &&
+            canonicalJson(theirs) !== canonicalJson(kept)
+          ) {
+            created.draft = theirs
+            created.offered = null
+            adoptedListeners.get(key)?.forEach((listener) => listener(ours, theirs))
           }
         }
       })
@@ -179,11 +211,12 @@ async function readStoredDraftValue(
   key: string,
   fallback?: DurableDraftRowBackend
 ): Promise<StoredDraftRead> {
-  const store = readPageDeviceStore()
+  const { hostId, storeKey } = splitDraftRowKey(key)
+  const store = readPageDeviceStore(hostId)
   if (!store?.available()) {
     return (fallback ?? pageDraftRowBackend(key)).read()
   }
-  const read = await store.read('draft', [key])
+  const read = await store.read('draft', [storeKey])
   if (read.status !== 'ok') {
     return { ok: false }
   }
@@ -207,6 +240,31 @@ function draftBehind({ draft, offered }: Slot, live?: string): DocumentEditDraft
   return offered && draft && !sameDocumentEditDraft(offered, draft)
     ? offered
     : (draft?.older ?? null)
+}
+
+/** Undoes a discard that storage did not confirm, saving the draft again unless storage still holds it. */
+function putDraftBack(
+  key: string,
+  slot: Slot,
+  prev: Pick<Slot, 'draft' | 'offered' | 'saved'>,
+  stored: StoredDraftRead
+): void {
+  const mustSave = prev.draft !== null && !storedDraftIs(stored, prev.draft)
+  const activeSlot = slots.get(key)
+  if (activeSlot === slot) {
+    Object.assign(slot, prev)
+    if (prev.draft !== null || prev.offered) {
+      keepDurableDraftRow(key)
+    }
+    if (mustSave) {
+      slot.row.save(stored.ok ? 'deferred' : 'immediate')
+    }
+  } else if (activeSlot === undefined && mustSave) {
+    saveDocumentEditDraft(key, prev.draft, slot.markdown)
+    if (!stored.ok) {
+      slots.get(key)?.row.save('immediate')
+    }
+  }
 }
 
 /**
@@ -274,22 +332,7 @@ export function discardMarkdownTabDraft(
       const superseded = tracker.version !== 0
       if (!cleared.ok || (cleared.value !== null && !storedDraftIs(cleared, older))) {
         if (!superseded) {
-          const storedMatchesPrev = storedDraftIs(cleared, prev.draft)
-          const activeSlot = slots.get(key)
-          if (activeSlot === liveSlot) {
-            Object.assign(liveSlot, prev)
-            if (prev.draft !== null || prev.offered) {
-              keepDurableDraftRow(key)
-            }
-            if (prev.draft !== null && !storedMatchesPrev) {
-              liveSlot.row.save(cleared.ok ? 'deferred' : 'immediate')
-            }
-          } else if (activeSlot === undefined && prev.draft !== null && !storedMatchesPrev) {
-            saveDocumentEditDraft(key, prev.draft, liveSlot.markdown)
-            if (!cleared.ok) {
-              slots.get(key)?.row.save('immediate')
-            }
-          }
+          putDraftBack(key, liveSlot, prev, cleared)
         }
         return false
       }

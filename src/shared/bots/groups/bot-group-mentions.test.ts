@@ -53,6 +53,10 @@ it.each([
 
 it.each([
   ['https://x.org/@Alice', false],
+  ['@Bob check https://x.org/issue-@everyone', false],
+  ['https://x.org/search?q=assignee:@Alice', false],
+  ['**https://x.org**@Alice check', true],
+  ['~~https://x.org~~@Alice check', true],
   ['https://x.org/search?q=ping+@Alice', false],
   [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
   [String.raw`{"message":"Say \"@Alice hello\""} @Alice check`, true],
@@ -168,11 +172,27 @@ it.each([
   '> the build is red\n@Alice please look',
   '~~~ @Bob ~~~\n@Alice go',
   'it`s broken @Alice\nisn`t it',
-  '- > log line\n@Alice check'
+  '- > log line\n@Alice check',
+  '@Alice review these examples:\n\n- > @everyone please reply',
+  '1. > @Bob check this\n2. @Alice review',
+  '@Alice review\n- > @Bob “example\n@everyone please reply\n”'
 ])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })
+})
+
+it('ignores mentions inside closed HTML comments while keeping unclosed or escaped ones', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  expect(botGroupAudience('<!-- @Bob --> <!--\n@everyone\n--> @Alice check', room, bots)).toEqual([
+    'bot-alice'
+  ])
+  const reply = 'Done <!-- @Alice --> ask @Alice'
+  expect(botGroupReplyMentions(reply, group, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: reply.lastIndexOf('@Alice') }
+  ])
+  expect(botGroupAudience('<!-- @Alice', group, bots)).toEqual(['bot-alice'])
+  expect(botGroupAudience('\\<!-- @Alice -->', group, bots)).toEqual(['bot-alice'])
 })
 
 it.each([

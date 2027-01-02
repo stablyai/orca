@@ -1,5 +1,9 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
+import {
+  claudeTerminalHost,
+  stubClaudeRows
+} from '../../../providers/foreground/process-rows.test-support'
 import { temporaryDirectories } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { RpcDispatcher } from '../../rpc/dispatcher'
 import { TERMINAL_SEND_METHODS } from '../../rpc/methods/terminal/terminal-send-method'
@@ -7,6 +11,7 @@ import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -20,6 +25,8 @@ const opencode = (text: string): string =>
 // pi-zentui frames Pi's editor and draws the model inside it.
 const pi = (text: string): string =>
   `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${RULE}\r\n| ${text}\x1b7\r\n|\r\n| GPT-5.5\r\n${RULE}\r\n~/repo\x1b8`
+// Claude's /model menu, cut to two models.
+const claudeMenu = `\x1b[?2004h\x1b[2J\x1b[H● Ready.\r\n${'▔'.repeat(80)}\r\n  Select model\r\n\r\n    1. Opus (default)  Opus 5.6\r\n  ❯ 2. Fable           Fable 5.2\r\n\r\n  ↑/↓ to navigate · enter to save · esc to cancel\x1b[?25l`
 const composers = { claude, opencode, pi }
 const rightOfCursor = (text: string): string => `\x1b7${text}\x1b8`
 
@@ -45,6 +52,8 @@ it.each<{
     idleScreen: claude('').replace('❯ ', '!\u00a0'),
     pastes: false
   },
+  // Regression: the Enter after a task chose the highlighted model, and the task was lost.
+  { agent: 'claude', holds: 'nothing under an open menu', idleScreen: claudeMenu, pastes: false },
   { agent: 'claude', holds: 'nothing', idleScreen: claude(''), pastes: true },
   {
     agent: 'claude',
@@ -161,6 +170,48 @@ it('refuses a CLI prompt over a draft a person typed, not over one the CLI typed
       refuseComposerDraft: 'person-typed'
     })
     expect(writes[1]).toContain('Build is green.')
+  } finally {
+    await pane.exit()
+  }
+})
+
+it('refuses a CLI prompt and a dispatch once the person opens an editor from Claude', async () => {
+  const pane = await startHeldPromptPane({
+    agent: 'claude',
+    idleScreen: claude(''),
+    afterPaste: `${claude('Build is green.')}\x1b[?25h`,
+    onEnter: () => claude('')
+  })
+  const { runtime, handle, writes } = pane
+  const { ptyHost } = runtime.parts
+  ptyHost.setPtyController({
+    ...ptyHost.ptyController!,
+    ...claudeTerminalHost('pty-claude', 'inc-1')
+  })
+  const dispatch = () =>
+    pane.send('Build is green.', { inputKind: 'orchestration', refuseComposerDraft: true })
+  try {
+    stubClaudeRows()
+    await dispatch()
+    expect(writes.splice(0)[0]).toContain('Build is green.')
+
+    stubClaudeRows('open')
+    await pane.paint('\x1b[?1049h\x1b[H\x1b[2Jplease review the login page\r\n~\x1b[H')
+    await expect(dispatch()).rejects.toMatchObject({ code: 'agent_prompt_composer_not_empty' })
+    const cliSend = await new RpcDispatcher({ runtime, methods: TERMINAL_SEND_METHODS }).dispatch({
+      id: 'send',
+      authToken: 'token',
+      method: 'terminal.send',
+      params: {
+        terminal: handle,
+        client: { id: 'orca-cli', type: 'desktop' },
+        text: 'Build is green.',
+        enter: true,
+        agentPrompt: true
+      }
+    })
+    expect(cliSend).toMatchObject({ result: { send: { accepted: false, bytesWritten: 0 } } })
+    expect(writes).toEqual([])
   } finally {
     await pane.exit()
   }

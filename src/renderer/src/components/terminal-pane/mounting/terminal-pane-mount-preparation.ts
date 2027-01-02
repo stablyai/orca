@@ -211,7 +211,9 @@ export function prepareTerminalPaneMount(
     getManager: () => deps.managerRef.current,
     getContainer: () => deps.containerRef.current,
     getPtyIdForPane: (paneId) => paneTransports.get(paneId)?.getPtyId() ?? null,
-    getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId
+    getTabWideAgentHintLeafId: deps.getTabWideAgentHintLeafId,
+    hasUndeliveredInput: () =>
+      [...paneTransports.values()].some((transport) => transport.hasUndeliveredInput?.() === true)
   })
   return {
     container,

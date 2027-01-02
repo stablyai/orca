@@ -1,3 +1,4 @@
+import { botOfTypedName } from '#shared/bot-roster'
 import type { Bot } from '#shared/bot-types'
 import type { BotConnectors } from '#shared/bot-event-sources'
 import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
@@ -37,6 +38,7 @@ type HostBot = Bot &
     | 'githubEvents2'
     | 'githubWorkflows'
     | 'githubCiFinished'
+    | 'githubReleases'
     | 'teamsEvents'
   > & {
     threadReplies: boolean | undefined
@@ -48,10 +50,7 @@ export async function findBot(
   selector: string
 ): Promise<HostBot> {
   const { result } = await callBots(client, 'bots.list')
-  const key = selector.toLowerCase()
-  const bot =
-    result.bots.find((entry) => entry.id === selector) ??
-    result.bots.find((entry) => entry.name.toLowerCase() === key)
+  const bot = botOfTypedName(result.bots, selector)
   if (!bot) {
     throw new RuntimeClientError('invalid_argument', `No bot named ${selector}`)
   }
@@ -62,6 +61,7 @@ export async function findBot(
     githubEvents2: result.githubEvents2 === true,
     githubWorkflows: result.githubWorkflows === true,
     githubCiFinished: result.githubCiFinished === true,
+    githubReleases: result.githubReleases === true,
     teamsEvents: result.teamsEvents === true,
     cloudSignedOut: orcaCloudNeedsSignIn(result.connectorStatus),
     ...(result.signInServer !== undefined ? { signInServer: result.signInServer } : {})

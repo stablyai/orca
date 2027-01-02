@@ -34,6 +34,7 @@ export {
   empty as useWindowVisibilityEffects,
   empty as runWslMoveRendererStoreRewrites,
   empty as runWslDriveUncRendererStoreRewrites,
+  empty as useOptionalShortcutLabel,
   empty as useShortcutLabel,
   empty as canGoBackWorktreeHistory,
   empty as canGoForwardWorktreeHistory,
@@ -49,6 +50,7 @@ export {
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}
 export function recordRendererCrashBreadcrumb() {}
+export const useShortcutKeyComboDetails = () => []
 export const useFloatingWorkspacePanel = () => ({})
 export const useOnboardingAndFeatureTips = () => ({})
 const state = { activePendingCreationId: null, pendingWorktreeCreations: {} }

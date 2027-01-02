@@ -18,6 +18,10 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import {
+  hasLocalUnsavedEdits,
+  hasUnsavedEdits
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
@@ -79,6 +83,8 @@ function desktopOnlyHandovers(
 export type ServerEditorHandover = {
   /** Whether a workspace not yet gated may gate now; if not, hands its desktop-only tabs over. */
   admits: (key: string) => boolean
+  /** Its tabs are handed over, with an answer still to come. */
+  isWaiting: (key: string) => boolean
   /** Asked before and kept on the mirror, with no answer still to come. */
   keepsOnMirror: (key: string) => boolean
   /** A workspace waits on a restored file with no route yet: closing or moving it may free the gate. */
@@ -107,7 +113,11 @@ function desktopOnlyEditorOpens(
       return []
     }
     const file = state.openFiles.find((open) => open.id === tab.entityId && open.worktreeId === key)
-    if (!file || file.mirroredFromRuntimeSession === true) {
+    if (!file || (file.mirroredFromRuntimeSession === true && !hasLocalUnsavedEdits(state, file))) {
+      return []
+    }
+    // The server had this tab and lists it no more: another client closed it. Unsaved edits keep it.
+    if (tab.serverEntityId === tab.entityId && !hasUnsavedEdits(file)) {
       return []
     }
     return [
@@ -305,6 +315,7 @@ export function createServerEditorHandover(options: {
       }
       return false
     },
+    isWaiting: (key) => waiting.has(key),
     keepsOnMirror: (key) => notGateable.has(key) || awaitingRoute.has(key),
     waitsOnFiles: () => awaitingRoute.size > 0,
     hasPending: () => waiting.size > 0 || notGateable.size > 0 || awaitingRoute.size > 0,

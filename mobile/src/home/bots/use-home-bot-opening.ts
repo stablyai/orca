@@ -11,6 +11,7 @@ import {
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useRouteHandoff } from '../../navigation/route-handoff'
 import { useAppScreenFocus, useAppScreenFocused } from '../../navigation/use-app-screen-focus'
+import { openInFeedMessage } from './home-bots-notice'
 import type { HomeBotRow } from './home-bot-rows'
 
 function useHomeFocus(cancelBot: () => void, onShow: () => void): boolean {
@@ -36,7 +37,10 @@ function useHomeFocus(cancelBot: () => void, onShow: () => void): boolean {
 
 /** Opens a bot, room or shared agent from Home. `openingBot`: its computer is still starting the chat to
  *  open, which leaving Home, another choice or `cancelBot` drops. */
-export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff>, 'push'>) {
+export function useHomeBotOpening(
+  router: Pick<ReturnType<typeof useRouteHandoff>, 'push'>,
+  onDemandHosts: ReadonlyMap<string, string>
+) {
   const t = useMobileTranslation()
   const openBotHome = useOpenBotHome({ standalone: true })
   const queryClient = useQueryClient()
@@ -71,10 +75,13 @@ export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff
           return
         }
         if (!stored) {
+          const host = onDemandHosts.get(row.pairedHostId)
           Alert.alert(
-            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-              host: row.hostLabel
-            })
+            host === undefined
+              ? t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+                  host: row.hostLabel
+                })
+              : openInFeedMessage(t, host)
           )
           return
         }
@@ -91,7 +98,7 @@ export function useHomeBotOpening(router: Pick<ReturnType<typeof useRouteHandoff
         openListedBotGroup(queryClient, router, row)
       }
     },
-    [openBotHome, queryClient, router, t, uncover]
+    [onDemandHosts, openBotHome, queryClient, router, t, uncover]
   )
   return { openBot, openingBot, cancelBot, focused }
 }

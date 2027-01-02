@@ -73,6 +73,7 @@ export function useDiffCommentDraftZone({
 
   // A save settling after unmount must not restore an undisposable retry card.
   const unmountedRef = useRef(false)
+  const draftKeyRef = useRef(draftKey)
   const onCreateCommentRef = useRef(onCreateComment)
   const onLegacyAddCommentClickRef = useRef(onAddCommentClick)
   const getEditorDomNode = useCallback(() => editor?.getDomNode?.() ?? null, [editor])
@@ -100,25 +101,27 @@ export function useDiffCommentDraftZone({
     }
   }, [])
   useEffect(() => {
+    // A key briefly missing during a refresh leaves the card, and its save, with the last one.
+    draftKeyRef.current = draftKey ?? draftKeyRef.current
     onCreateCommentRef.current = onCreateComment
     onLegacyAddCommentClickRef.current = onAddCommentClick
-  }, [onAddCommentClick, onCreateComment])
-  const keepUnmountedDraft = useUnmountedDiffCommentDrafts({
-    draftKey,
-    editor: canOpenDraft ? editor : null,
-    draftZoneRef,
-    pendingDraftRef,
-    inFlightSubmissionsRef,
-    failedSubmitQueueRef,
-    onCreateCommentRef
-  })
-  const isDraftOpen = useCallback((): boolean => draftZoneRef.current !== null, [])
-  const cancelReanchorFrame = useCallback((): void => {
+  }, [draftKey, onAddCommentClick, onCreateComment])
+  const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
+  // Keep the stash until mounting succeeds; the editor may still be refreshing on the first frame.
+  const scheduleReanchor = useCallback((): void => {
     if (reanchorFrameRef.current !== null) {
-      cancelAnimationFrame(reanchorFrameRef.current)
-      reanchorFrameRef.current = null
+      return
     }
-  }, [])
+    reanchorFrameRef.current = requestAnimationFrame(() => {
+      reanchorFrameRef.current = null
+      const pending = pendingDraftRef.current
+      if (pending && reopenDraftRef.current(pending)) {
+        pendingDraftRef.current = null
+        syncDraftProtection()
+      }
+    })
+  }, [syncDraftProtection])
+
   const disposeDraftZone = useCallback(
     (focusEditor = false): void => {
       const entry = draftZoneRef.current
@@ -132,10 +135,30 @@ export function useDiffCommentDraftZone({
     },
     [syncDraftProtection]
   )
-  const reopenDraftRef = useRef<(pending: CarriedDiffCommentDraft) => boolean>(() => false)
+  const { keepUnmountedDraft, restoreUnmountedDraft } = useUnmountedDiffCommentDrafts({
+    draftKey,
+    editor: canOpenDraft ? editor : null,
+    draftZoneRef,
+    pendingDraftRef,
+    inFlightSubmissionsRef,
+    failedSubmitQueueRef,
+    onCreateCommentRef,
+    disposeDraftZone,
+    scheduleReanchor,
+    syncDraftProtection
+  })
+  const isDraftOpen = useCallback((): boolean => draftZoneRef.current !== null, [])
+  const cancelReanchorFrame = useCallback((): void => {
+    if (reanchorFrameRef.current !== null) {
+      cancelAnimationFrame(reanchorFrameRef.current)
+      reanchorFrameRef.current = null
+    }
+  }, [])
   const { promoteNextFailedSubmit, restoreFailedSubmit } = useFailedDiffCommentSubmitQueue({
     unmountedRef,
+    draftKeyRef,
     keepUnmountedDraft,
+    restoreUnmountedDraft,
     draftZoneRef,
     pendingDraftRef,
     failedSubmitQueueRef,
@@ -210,6 +233,7 @@ export function useDiffCommentDraftZone({
             }
             return runProtectedDiffCommentSubmit({
               entry,
+              draftKey: draftKeyRef.current,
               lineNumber: draft.lineNumber,
               startLine: draft.startLine,
               body,
@@ -246,21 +270,6 @@ export function useDiffCommentDraftZone({
     reopenDraftRef.current = (pending) =>
       openDraft(pending.draft, pending.body, pending.createComment, pending)
   }, [openDraft])
-
-  // Keep the stash until mounting succeeds; the editor may still be refreshing on the first frame.
-  const scheduleReanchor = useCallback((): void => {
-    if (reanchorFrameRef.current !== null) {
-      return
-    }
-    reanchorFrameRef.current = requestAnimationFrame(() => {
-      reanchorFrameRef.current = null
-      const pending = pendingDraftRef.current
-      if (pending && reopenDraftRef.current(pending)) {
-        pendingDraftRef.current = null
-        syncDraftProtection()
-      }
-    })
-  }, [syncDraftProtection])
 
   const openDraftFromArgs = useCallback(
     (args: { lineNumber: number; startLine?: number; top: number }): void => {

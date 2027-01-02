@@ -12,7 +12,7 @@ import {
 } from '../targets/ssh-target-registry'
 import { initializeSshConnectionGenerationSession } from '../connection/authority/ssh-connection-generation'
 import { setSshHostServedListener } from '../host-server/ssh-host-server-status'
-import { setSshStartupReady } from '../../ipc/ssh/ssh-startup-ready'
+import { setSshStartupReady } from './ssh-startup-ready'
 import { awaitSignInForCredentialHosts } from '../../ipc/ssh/ssh-sign-in-requirement'
 import { holdLaunchReconnectOptOuts } from './ssh-host-user-disconnect'
 import { createSshConnectionCallbacks } from '../../ipc/ssh/ssh-connection-state-callbacks'

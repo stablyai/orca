@@ -9,6 +9,7 @@ import {
   DialogFooter
 } from '@/components/ui/dialog'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
@@ -24,7 +25,10 @@ import {
 } from '@/components/ui/command'
 import { getJiraProjectSelectionKey } from '@/components/task-page/jira/task-page-jira-project-selection'
 import { cn } from '@/lib/class-names'
-import { isJiraScalarUserCreateField } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
+import {
+  isJiraMultilineCreateField,
+  isJiraScalarUserCreateField
+} from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { TaskPageJiraIssueAssigneeField } from './IssueAssigneeField'
 import { TaskPageJiraIssueUserField } from './IssueUserField'
 import { JiraIssueCreateField } from './JiraIssueCreateField'
@@ -101,6 +105,10 @@ export function TaskPageJiraIssueDialog({
       <DialogContent
         scrollable
         className="sm:max-w-lg"
+        // Title and description come back on reopening; custom fields do not.
+        onInteractOutside={preventOutsideDismissWhenDirty(() =>
+          Object.values(newJiraIssueCustomFieldValues).some((value) => value.trim() !== '')
+        )}
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
@@ -261,7 +269,13 @@ export function TaskPageJiraIssueDialog({
                 const setFieldValue = (value: string): void =>
                   setNewJiraIssueCustomFieldValues((prev) => ({ ...prev, [field.key]: value }))
                 return (
-                  <div key={field.key} className="flex min-w-0 flex-col gap-1">
+                  <div
+                    key={field.key}
+                    className={cn(
+                      'flex min-w-0 flex-col gap-1',
+                      isJiraMultilineCreateField(field) && 'sm:col-span-2'
+                    )}
+                  >
                     <label
                       id={fieldLabelId}
                       className="text-[11px] font-medium text-muted-foreground"

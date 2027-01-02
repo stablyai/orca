@@ -12,7 +12,6 @@ type UseLinearAgentSkillSetupReminderToastInput = {
   localDismissStorageKey: string
   missingSetup: boolean
   setupDialogOpen: boolean
-  surface: 'inline' | 'modal'
   toastDescription: string
   toastTitle: string
   openSetupDialog: () => void
@@ -52,7 +51,6 @@ export function useLinearAgentSkillSetupReminderToast({
   localDismissStorageKey,
   missingSetup,
   setupDialogOpen,
-  surface,
   toastDescription,
   toastTitle,
   openSetupDialog
@@ -63,7 +61,7 @@ export function useLinearAgentSkillSetupReminderToast({
   }
 
   useEffect(() => {
-    if (surface !== 'modal' || !missingSetup) {
+    if (!missingSetup) {
       return
     }
     const state = getLinearAgentSkillSetupReminderState(localDismissStorageKey)
@@ -73,10 +71,10 @@ export function useLinearAgentSkillSetupReminderToast({
       state.lastToastActivationId = activationIdRef.current
       openSetupDialog()
     }
-  }, [localDismissStorageKey, missingSetup, openSetupDialog, surface])
+  }, [localDismissStorageKey, missingSetup, openSetupDialog])
 
   useEffect(() => {
-    if (surface !== 'modal' || !missingSetup || setupDialogOpen) {
+    if (!missingSetup || setupDialogOpen) {
       return
     }
     const state = getLinearAgentSkillSetupReminderState(localDismissStorageKey)
@@ -119,7 +117,6 @@ export function useLinearAgentSkillSetupReminderToast({
     missingSetup,
     openSetupDialog,
     setupDialogOpen,
-    surface,
     toastDescription,
     toastTitle
   ])
@@ -131,11 +128,8 @@ export function useLinearAgentSkillSetupReminderToast({
   }, [localDismissStorageKey, missingSetup])
 
   useEffect(() => {
-    if (surface !== 'modal') {
-      return
-    }
     return () => {
       dismissLinearAgentSkillSetupReminderToast(localDismissStorageKey)
     }
-  }, [localDismissStorageKey, surface])
+  }, [localDismissStorageKey])
 }

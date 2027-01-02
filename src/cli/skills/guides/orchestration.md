@@ -38,7 +38,7 @@ Never use heredocs (<<) or here-strings (<<<); they can hang the shell.
 If send, reply or worker-start fails, do only what the CLI prints and keep that file unchanged. Never retry on your own or with a new ID.
 
 ```text
-ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
+ORCA orchestration worker-start --environment local --spec '<task>' --worktree current --agent <agent>
 ```
 
 `--environment local` keeps a command on this machine's Orca whatever
@@ -198,8 +198,8 @@ machine" picked it, a new Task's spec ends with a second line, either a line
 break inside the quotes or the last line of a `--spec-file`:
 
 ```text
---spec "<task>
-Placement: <machine name> (<kind> <id>), <reason>."
+--spec '<task>
+Placement: <machine name> (<kind> <id>), <reason>.'
 ```
 
 This machine is `this machine (local)`; a reason is `the user named it`.

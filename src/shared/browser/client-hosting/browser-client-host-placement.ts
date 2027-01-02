@@ -32,7 +32,9 @@ export const BrowserClientHostPlacementPreparationRequest = lazyZodSchema(() =>
     /** Fail on an unanswered status probe; without it that answers server placement. */
     requireStatus: z.boolean().optional(),
     /** A tab is being opened: check an unanswered host once more, and never place it on a host without a browser. */
-    openingTab: z.boolean().optional()
+    openingTab: z.boolean().optional(),
+    /** Settings next-tab check: when local hosting is off and the host does not answer, keep server placement if it could stream. */
+    nextTab: z.boolean().optional()
   })
 )
 
