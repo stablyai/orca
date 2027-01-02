@@ -181,6 +181,20 @@ function synchronizeSelection(
   return result
 }
 
+/** A saved target goes with its review, or Push would still follow the removed one. */
+function deselectsReview(
+  existing: WorkspaceAttachmentMetadata | undefined,
+  next: WorkspaceAttachmentMetadata
+): boolean {
+  return WORKSPACE_ATTACHMENT_NUMBER_SLOTS.some(
+    ([slot, , type]) =>
+      type !== 'issue' &&
+      existing?.[slot] != null &&
+      next[slot] !== undefined &&
+      next[slot] !== existing[slot]
+  )
+}
+
 export function normalizeWorkspaceAttachmentUpdate(
   existing: WorkspaceAttachmentMetadata | undefined,
   mutation: Partial<WorktreeMeta> & WorkspaceAttachmentMutation
@@ -222,10 +236,7 @@ export function normalizeWorkspaceAttachmentUpdate(
       ...requested,
       ...synchronizeSelection(existing, merged, items, requested)
     }
-    // A saved target goes with its review, or Push would still follow the removed one.
-    const deselected = reviewSlots.some(
-      ([slot]) => existing?.[slot] != null && normalized[slot] !== existing[slot]
-    )
+    const deselected = deselectsReview(existing, normalized)
     if (!Object.hasOwn(updates, 'pushTarget')) {
       if (deselected) {
         normalized.pushTarget = undefined
@@ -302,6 +313,14 @@ export function normalizeWorkspaceAttachmentUpdate(
     if (previous && !items.some((item) => matchesWorkspaceAttachmentIdentity(item, previous))) {
       Object.assign(result, Object.fromEntries(fields.map((field) => [field, null])))
     }
+  }
+  // A branch switch clears every slot at once, and keeps a target saved after the switch.
+  if (
+    !selectionCleared &&
+    !Object.hasOwn(updates, 'pushTarget') &&
+    deselectsReview(existing, result)
+  ) {
+    result.pushTarget = undefined
   }
   return result
 }
