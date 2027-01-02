@@ -2186,7 +2186,7 @@
       },
       "codexAppVisibility": {
         "title": "Hide Codex chats from the ChatGPT app",
-        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists. Bot and worker chats always stay out."
+        "description": "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists, as bot and worker chats already are. Needs Codex 0.169 or later."
       },
       "codexHistorySharing": {
         "title": "Share Codex history across accounts",

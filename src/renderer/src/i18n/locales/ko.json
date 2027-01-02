@@ -840,7 +840,7 @@
       },
       "codexAppVisibility": {
         "title": "ChatGPT 앱에서 Codex 채팅 숨기기",
-        "description": "새 Codex 채팅을 Codex 및 ChatGPT 앱의 채팅 목록에 표시하지 않습니다. 봇과 워커 채팅은 항상 표시되지 않습니다."
+        "description": "봇과 워커 채팅처럼 새 Codex 채팅도 Codex 및 ChatGPT 앱의 채팅 목록에 표시하지 않습니다. Codex 0.169 이상이 필요합니다."
       },
       "codexHistorySharing": {
         "title": "계정 간 Codex 기록 공유",

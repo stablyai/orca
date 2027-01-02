@@ -382,7 +382,7 @@ export type GlobalSettings = GlobalSettingsBase & {
    *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
   codexShareHistoryAcrossAccounts?: boolean
   /** On keeps every new Codex chat out of the Codex and ChatGPT apps' lists (#47717); bot chats
-   *  and chat workers always stay out. Absent means off. */
+   *  and chat workers stay out either way. Absent means off. */
   codexHideChatsFromCodexApp?: boolean
   /** Custom CODEX_HOME for Codex session-history discovery (defaults to ~/.codex).
    *  History-only: does not change which account/config/hooks Orca uses. */

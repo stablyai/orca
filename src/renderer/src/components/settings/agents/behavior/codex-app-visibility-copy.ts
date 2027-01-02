@@ -9,7 +9,7 @@ export function getCodexAppVisibilityTitle(t: Translate = translate): string {
 export function getCodexAppVisibilityDescription(t: Translate = translate): string {
   return t(
     'settings.agents.codexAppVisibility.description',
-    "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists. Bot and worker chats always stay out."
+    "Keep new Codex chats out of the Codex and ChatGPT apps' chat lists, as bot and worker chats already are. Needs Codex 0.169 or later."
   )
 }
 

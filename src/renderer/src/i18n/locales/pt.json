@@ -3275,7 +3275,7 @@
       },
       "codexAppVisibility": {
         "title": "Ocultar chats do Codex no app do ChatGPT",
-        "description": "Novos chats do Codex não aparecem nas listas de chats dos apps Codex e ChatGPT. Chats de bots e workers nunca aparecem."
+        "description": "Novos chats do Codex não aparecem nas listas de chats dos apps Codex e ChatGPT, como já acontece com os de bots e workers. Requer Codex 0.169 ou posterior."
       },
       "codexHistorySharing": {
         "title": "Compartilhar o histórico do Codex entre contas",

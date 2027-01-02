@@ -2306,7 +2306,7 @@
       },
       "codexAppVisibility": {
         "title": "Скрывать чаты Codex в приложении ChatGPT",
-        "description": "Новые чаты Codex не появляются в списках чатов приложений Codex и ChatGPT. Чаты ботов и воркеров там никогда не появляются."
+        "description": "Новые чаты Codex не появляются в списках чатов приложений Codex и ChatGPT, как и чаты ботов и воркеров. Требуется Codex 0.169 или новее."
       },
       "codexHistorySharing": {
         "title": "Общая история Codex для всех аккаунтов",

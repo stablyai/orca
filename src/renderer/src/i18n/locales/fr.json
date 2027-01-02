@@ -1652,7 +1652,7 @@
       },
       "codexAppVisibility": {
         "title": "Masquer les chats Codex dans l’app ChatGPT",
-        "description": "Les nouveaux chats Codex n’apparaissent pas dans les listes de chats des apps Codex et ChatGPT. Les chats des bots et des workers n’y apparaissent jamais."
+        "description": "Les nouveaux chats Codex n’apparaissent pas dans les listes de chats des apps Codex et ChatGPT, comme c’est déjà le cas pour ceux des bots et des workers. Nécessite Codex 0.169 ou version ultérieure."
       },
       "codexHistorySharing": {
         "title": "Partager l'historique Codex entre les comptes",

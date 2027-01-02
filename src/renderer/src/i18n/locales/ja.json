@@ -861,7 +861,7 @@
       },
       "codexAppVisibility": {
         "title": "ChatGPT アプリに Codex チャットを表示しない",
-        "description": "新しい Codex チャットを Codex アプリと ChatGPT アプリのチャット一覧に表示しません。ボットとワーカーのチャットは常に表示されません。"
+        "description": "ボットやワーカーのチャットと同様に、新しい Codex チャットを Codex アプリと ChatGPT アプリのチャット一覧に表示しません。Codex 0.169 以降が必要です。"
       },
       "codexHistorySharing": {
         "title": "アカウント間で Codex の履歴を共有する",

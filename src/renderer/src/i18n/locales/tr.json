@@ -2185,7 +2185,7 @@
       },
       "codexAppVisibility": {
         "title": "Codex sohbetlerini ChatGPT uygulamasında gizle",
-        "description": "Yeni Codex sohbetleri, Codex ve ChatGPT uygulamalarının sohbet listelerinde görünmez. Bot ve worker sohbetleri hiçbir zaman görünmez."
+        "description": "Bot ve worker sohbetleri gibi yeni Codex sohbetleri de Codex ve ChatGPT uygulamalarının sohbet listelerinde görünmez. Codex 0.169 veya sonrası gerekir."
       },
       "codexHistorySharing": {
         "title": "Codex geçmişini hesaplar arasında paylaş",

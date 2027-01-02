@@ -2185,7 +2185,7 @@
       },
       "codexAppVisibility": {
         "title": "Codex-Chats in der ChatGPT-App ausblenden",
-        "description": "Neue Codex-Chats erscheinen nicht in den Chatlisten der Codex- und ChatGPT-App. Bot- und Worker-Chats bleiben immer ausgeblendet."
+        "description": "Hält neue Codex-Chats aus den Chatlisten der Codex- und ChatGPT-App heraus, wie es bei Bot- und Worker-Chats bereits der Fall ist. Erfordert Codex 0.169 oder neuer."
       },
       "codexHistorySharing": {
         "title": "Codex-Verlauf zwischen Konten teilen",
