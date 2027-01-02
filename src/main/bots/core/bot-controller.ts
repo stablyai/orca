@@ -4,6 +4,7 @@ import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-w
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
 import { BotShareRoles } from '../team-share/bot-share-roles'
+import type { TeamBotReports } from '../team-audit/team-bot-reports'
 import {
   type BotAllocationCheckpoint,
   type BotEdit,
@@ -106,6 +107,8 @@ export type BotControllerDependencies = {
   slackIconsRoot: () => string
   /** Where shares come from and their roles (bot-share-roles.ts). */
   shareRolesFile: () => string
+  /** Tells a team's audit log who has its bots. */
+  teamBotReports?: Pick<TeamBotReports, 'isOn' | 'add'> | undefined
   filesystem: BotHomeFilesystem
   /** The Orca account signed in now, recorded on the links a bot gets. */
   accountUserId?: () => string | null
@@ -138,7 +141,8 @@ export class BotController {
       file: deps.shareRolesFile,
       bots: () => this.listAsSaved(),
       changed: () => deps.notifyBotsWritten(false),
-      ...(deps.accountUserId ? { account: deps.accountUserId } : {})
+      ...(deps.accountUserId ? { account: deps.accountUserId } : {}),
+      ...(deps.teamBotReports ? { reports: deps.teamBotReports } : {})
     })
     this.slackIcons = botSlackIconsOf(this, deps, (work) => this.serialize(work))
     this.avatarUploads = new BotAvatarUploadGate(
@@ -503,7 +507,7 @@ export class BotController {
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)
       await this.shareRoles
-        .saveTeams(new Map([[bot.id, null]]))
+        .saveTeams(new Map([[bot.id, null]]), undefined, bot)
         .catch((error: unknown) => console.warn('[bots] a deleted bot’s team stayed', error))
       await this.deps.forgetBot?.(bot.id)
       this.deps.notifyBotsWritten(true)
