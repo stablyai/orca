@@ -29,8 +29,9 @@ export function renderMobileTasksChrome(
   tabLists: TaskTabLists
 ) {
   return (
-    <View ref={model.setTaskCopyFeedbackRootRef}>
-      <MobileTasksNavBar model={model} tabLists={tabLists} />
+    <View ref={model.setTaskCopyFeedbackRootRef} style={model.styles.topChrome}>
+      <MobileTasksNavBar model={model} />
+      <MobileTasksTabs model={model} tabLists={tabLists} />
     </View>
   )
 }
@@ -66,13 +67,7 @@ function MobileTasksTabs({
   )
 }
 
-function MobileTasksNavBar({
-  model,
-  tabLists
-}: {
-  model: ConnectionPresentationModel & BoardRefresh
-  tabLists: TaskTabLists
-}) {
+function MobileTasksNavBar({ model }: { model: ConnectionPresentationModel & BoardRefresh }) {
   const {
     githubProjectLoading,
     githubProjectRefreshing,
@@ -117,7 +112,6 @@ function MobileTasksNavBar({
           {fold ? <FoldListButton fold={fold} /> : null}
         </>
       }
-      accessory={<MobileTasksTabs model={model} tabLists={tabLists} />}
       // A pull has its own spinner on the list it pulled.
       refreshing={
         !(isGithubProjectSearch ? pullingBoard : pullingTasks) &&
@@ -128,5 +122,5 @@ function MobileTasksNavBar({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  tabs: { marginHorizontal: spacing.lg, marginTop: spacing.xs }
+  tabs: { marginHorizontal: spacing.lg, marginTop: spacing.xs, marginBottom: spacing.xs }
 }))

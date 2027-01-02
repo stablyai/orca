@@ -66,7 +66,7 @@ export function createManualScanBotHoldsPass(args: {
   )
   let ownInstallationIdPromise: Promise<string | undefined> | undefined
   let bots: readonly Bot[] | undefined
-  const readBots = () => (bots ??= args.store.getBots())
+  const readBots = () => (bots ??= args.store.getBotsWithHome())
   let botFoldersPromise: Promise<BotItemsBotFolders[]> | undefined
   let botHomeKeys: ReadonlySet<string> | undefined
   let existingBotItemsStorePromise:
