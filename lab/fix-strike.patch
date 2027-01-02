@@ -1,0 +1,16 @@
+diff --git i/src/main/daemon/launch/daemon-launched-child.ts w/src/main/daemon/launch/daemon-launched-child.ts
+index 212c9c1043b2..c895c0c067bd 100644
+--- i/src/main/daemon/launch/daemon-launched-child.ts
++++ w/src/main/daemon/launch/daemon-launched-child.ts
+@@ -243,7 +243,10 @@ async function launchDaemonChildAttempt(
+         ? new Error(`${error.message}\nDaemon stderr (tail):\n${stderrTail}`, { cause: error })
+         : error
+       try {
+-        await terminateLaunchedDaemonChild(child)
++        // Killed here, so its record would count as a crash; one that exited by itself keeps it.
++        if (await terminateLaunchedDaemonChild(child)) {
++          await removeBunDaemonRun(getDaemonRuntimeDirPath(), launchNonce)
++        }
+       } catch (cleanupError) {
+         reject(
+           new DaemonStartupCleanupError(
