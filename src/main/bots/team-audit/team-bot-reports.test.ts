@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -200,6 +200,17 @@ describe('what a team’s audit log is told of its bots', () => {
     )
     await offline.reports.send()
     offline.reports.stop()
+    await offline.reports.settled()
+    // Turned off while the file is read: it is not written.
+    const file = () => statSync(join(dir, 'team-bot-reports.json')).ino
+    const written = file()
+    const options = { on: true }
+    const turnedOff = serve(options)
+    const sending = turnedOff.reports.send()
+    options.on = false
+    await sending
+    await turnedOff.reports.settled()
+    expect([file(), turnedOff.sent]).toEqual([written, []])
     const again = serve()
     again.state.account = 'usr_other'
     expect(await again.lines()).toEqual([])
@@ -315,6 +326,9 @@ describe('what a team’s audit log is told of its bots', () => {
     as(undefined, () => host.edited({ ...connected, paused: true }, connected))
     host.edited(connected, { ...connected, members: [], linear: LINEAR })
     as(undefined, () => host.edited(connected, bot))
+    // Of two workspaces one goes, and somebody of the other.
+    const two = { ...connected, slackApps: [slack, { appId: 'A2', teamId: 'T2' }] }
+    as(undefined, () => host.edited(two, { ...two, slackApps: [slack], members: [] }))
     // What Orca keeps for itself is no setting.
     as(undefined, () => host.edited(bot, { ...bot, launchRevision: 3, sidebarOrder: 1 }))
     // Nor is a change that did not reach the disk one.
@@ -328,7 +342,9 @@ describe('what a team’s audit log is told of its bots', () => {
       { action: 'settings_changed', actor: OWNER, settings: ['resumed'] },
       { action: 'app_connected', app: 'linear' },
       { action: 'settings_changed', settings: ['who_can_ask'] },
-      { action: 'app_removed', actor: OWNER, app: 'slack' }
+      { action: 'app_removed', actor: OWNER, app: 'slack' },
+      { action: 'app_removed', actor: OWNER, app: 'slack' },
+      { action: 'settings_changed', actor: OWNER, settings: ['who_can_ask'] }
     ])
   })
 
