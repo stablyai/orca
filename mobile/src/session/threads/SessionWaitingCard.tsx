@@ -57,7 +57,6 @@ export function SessionWaitingCard({
   const styles = useThemedStyles(stylesSheet)
   const window = useWindowDimensions()
   const panelRef = useRef<unknown>(null)
-  const noAnchor = useRef(null)
   const age = useAgentAge(row.entry.agent.stateStartedAt)
   const sessionId = chatPaneKeySessionId(row.entry.agent.paneKey)
   const answers = sessionId === null ? null : client
@@ -92,12 +91,10 @@ export function SessionWaitingCard({
       {resolved || waited ? (
         <PullDownMenuPanel
           nodeRef={panelRef}
-          anchorRef={noAnchor}
           visible={visible}
           placement={{
             left: 0,
             width,
-            covers: null,
             bottom: 0,
             maxHeight: Math.min(MAX_HEIGHT, window.height - RAIL_BOTTOM_GAP - EDGE)
           }}
@@ -112,7 +109,9 @@ export function SessionWaitingCard({
             <View style={styles.head}>
               <AgentSpinner status="waiting" largeQuestion />
               <Text style={styles.where} numberOfLines={1}>
-                {[row.entry.workspaceName, age].filter(Boolean).join(' · ')}
+                {[row.entry.workspaceName, row.entry.executionHost?.label, age]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -173,7 +172,7 @@ export function SessionWaitingCard({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   layer: { position: 'absolute', bottom: 0 },
-  clip: { flexShrink: 1, borderRadius: radii.menu, overflow: 'hidden' },
+  clip: { flexShrink: 1, borderRadius: radii.surface, overflow: 'hidden' },
   head: {
     flexDirection: 'row',
     alignItems: 'center',

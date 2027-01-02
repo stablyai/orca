@@ -76,6 +76,7 @@ export function exportRequestOf(
     generation: plan.generation,
     repoIds: plan.repoIds,
     folderWorkspaceIds: plan.folderWorkspaceIds,
+    ...(plan.hostProjectGroupIds ? { hostProjectGroupIds: plan.hostProjectGroupIds } : {}),
     runHistoryAsBlob: !findUnsupportedMigrationBlobKind(
       [{ blobKind: 'automation-run-history' }],
       host.capabilities

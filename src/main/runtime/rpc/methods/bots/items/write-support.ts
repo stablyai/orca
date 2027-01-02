@@ -1,5 +1,6 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { join } from 'node:path'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
@@ -48,6 +49,8 @@ export type BotItemWriteResult = {
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
   slackQuestion?: string
+  /** Another bot's item whose chat is stopped at a usage limit: until when it waits. */
+  waits?: string
   /** A sentence for the owner, once per person. */
   intro?: string
 }
@@ -73,22 +76,41 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
   botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.lostItem
 
+/** `resolveItem` for a bot's own command. */
+export const itemOfBot = (context: RpcContext, bot: Bot | null, ref: string) =>
+  resolveItem(context.runtime.parts.bots.botItems.store(), ref, bot?.id, () =>
+    lostItemOf(context, bot)
+  )
+
+/** The bot whose own run a command came from, as the host verified it. */
+export const callerBotId = (context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>) =>
+  botOfCaller(
+    context.runtime,
+    sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined,
+    undefined
+  )?.id
+
 const ITEM_UID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
 
-/** The item a number or uid names on this host, or null. */
-export async function findItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord | null> {
+/** The item a number or uid names on this host, or null; `saidBy`: the bot that names it. */
+export async function findItem(
+  store: BotItemsRemote,
+  ref: string,
+  saidBy?: string
+): Promise<BotItemRecord | null> {
   const number = parseBotItemNumber(ref)
-  return number === null ? store.get(ref.trim()) : store.byNumber(number)
+  return number === null ? store.get(ref.trim()) : store.byNumber(number, saidBy)
 }
 
 /** `findItem`, refusing a ref that names none. */
 export async function resolveItem(
   store: BotItemsRemote,
   ref: string,
+  saidBy?: string,
   /** What an asking bot does about one nothing made (`lostItemOf`). */
   lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
 ): Promise<BotItemRecord> {
-  const item = await findItem(store, ref)
+  const item = await findItem(store, ref, saidBy)
   if (!item) {
     const trimmed = ref.trim()
     // Only a uid, which a request names before its item is there, can be one that was never made.
@@ -107,7 +129,8 @@ export async function resolveItem(
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
-  writer: BotItemWriter
+  writer: BotItemWriter,
+  linkCommand = false
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
   const store = runtime.parts.bots.botItems.store()
@@ -128,7 +151,8 @@ export async function writeResult(
       writer.sessionId,
       record,
       outcome.eventId,
-      item!.links
+      item!.links,
+      linkCommand
     )
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
@@ -164,7 +188,7 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
+/** `dispatch:<id>`, `automation:<id>`, `item:<n>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
  *  path. One form per thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
@@ -172,6 +196,13 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   const body = rest.join(':')
   if ((scheme === 'dispatch' || scheme === 'automation') && body) {
     return { kind: scheme, ref: body }
+  }
+  if (scheme === 'item') {
+    const number = parseBotItemNumber(value)
+    if (number === null) {
+      throw new BotItemError('invalid_argument', `${value}: an item link is item:<number>.`)
+    }
+    return { kind: 'item', ref: String(number) }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {
@@ -194,6 +225,15 @@ export function parseItemLink(ref: string): BotItemLinkInput {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Refuses a link to an item this computer doesn't have. */
+export async function assertLinkedItemsExist(
+  store: BotItemsRemote,
+  links: readonly BotItemLinkInput[]
+): Promise<void> {
+  const numbers = links.flatMap((link) => (link.kind === 'item' ? [link.ref] : []))
+  await Promise.all(numbers.map((number) => resolveItem(store, number)))
 }
 
 /** A file in the folder of the item's bot, by its path there: one form, from whichever folder it was linked. */

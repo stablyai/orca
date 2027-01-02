@@ -34,7 +34,7 @@ import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-c
 import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
-  state: PersistedState
+  runtime: { readonly state: PersistedState }
   scheduleSave: (domains: ProfileSaveDomains, options?: StateWriteOptions) => void
   removeWorkspaceLineageForRemovedFolder: (folderWorkspaceId: string) => void
   pruneMobileClientTabSelections: (matchesWorktreeId: (worktreeId: string) => boolean) => void
@@ -45,7 +45,7 @@ export class FolderWorkspacePersistenceOperations {
   constructor(private readonly operations: FolderWorkspaceMutationOperations) {}
 
   private get state(): PersistedState {
-    return this.operations.state
+    return this.operations.runtime.state
   }
 
   getFolderWorkspaces(): FolderWorkspace[] {
@@ -268,6 +268,8 @@ export class FolderWorkspacePersistenceOperations {
     workspace.updatedAt = Date.now()
     this.operations.scheduleSave(['folderWorkspaces'], {
       ...folderWorkspaceWriteOptions(workspace, updates, { isUnread, isArchived, folderPath }),
+      // Folder updates never change id, projectGroupId, connectionId, or executionHostId.
+      preservesRoutingCatalog: true,
       background: setsOnly(BACKGROUND_WORKSPACE_FIELDS, updates)
     })
     return workspace
@@ -317,7 +319,8 @@ export class FolderWorkspacePersistenceOperations {
       typeof order === 'number' && Number.isFinite(order)
         ? order
         : getNextProjectGroupOrder(siblingRepos, normalizedGroupId)
-    this.operations.scheduleSave(['repos'])
+    // Moving a repo between sidebar groups leaves its id and execution host unchanged.
+    this.operations.scheduleSave(['repos'], { preservesRoutingCatalog: true })
     return this.operations.hydrateRepo(repo)
   }
 }

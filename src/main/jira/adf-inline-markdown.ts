@@ -2,6 +2,9 @@ import type { PhrasingContent } from 'mdast'
 import { jiraInlineCode } from '#shared/jira/jira-table-code'
 import { escapeMarkdownTextLinkDestination } from './adf-media-destination'
 
+// The `&` of text that Markdown would read as a character entity.
+const ENTITY_START = /&(?=(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][\da-fA-F]+);)/g
+
 function escapeLiteral(value: string, inLink: boolean): string {
   return value
     .replace(/[\\`*_~[<>]/g, (char, index: number) =>
@@ -12,7 +15,7 @@ function escapeLiteral(value: string, inLink: boolean): string {
         : `\\${char}`
     )
     .replace(/]/g, inLink ? '\\]' : ']')
-    .replace(/&(?=(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][\da-fA-F]+);)/g, '\\&')
+    .replace(ENTITY_START, '\\&')
 }
 
 function escapeBlockMarkers(value: string, lineStart: boolean): string {
@@ -29,7 +32,7 @@ function escapeBlockMarkers(value: string, lineStart: boolean): string {
 }
 
 function escapeDestinationEntities(value: string): string {
-  return value.replace(/&(?=(?:[a-zA-Z][a-zA-Z0-9]*|#\d+|#[xX][\da-fA-F]+);)/g, '&amp;')
+  return value.replace(ENTITY_START, '&amp;')
 }
 
 type InlineToken = {
@@ -123,23 +126,29 @@ function supportsUriAutolink(value: string): boolean {
   return true
 }
 
-export function renderInlineMarkdown(
-  nodes: PhrasingContent[],
-  inTable: boolean,
-  heading: boolean
-): string {
-  const tokens: InlineToken[] = []
-  inlineTokens(nodes, false, inTable, tokens)
-  const rightBoundary: boolean[] = []
+/** Per token, whether whitespace or the end follows it: a bare address may only end there. */
+function rightBoundaries(tokens: InlineToken[]): boolean[] {
+  const boundaries: boolean[] = []
   let boundary = true
   for (let index = tokens.length - 1; index >= 0; index--) {
-    rightBoundary[index] = boundary
+    boundaries[index] = boundary
     if (tokens[index].value) {
       boundary = /^\s/u.test(tokens[index].value)
     }
   }
+  return boundaries
+}
+
+function explicitLink(label: string, destination: string): string | null {
+  const url = escapeMarkdownTextLinkDestination(destination)
+  return url ? `[${escapeLiteral(label, true)}](${escapeDestinationEntities(url)})` : null
+}
+
+/** Escape literal text and write each address in the shortest form that reads back as the same link. */
+function escapeTokens(tokens: InlineToken[], heading: boolean): InlineToken[] {
+  const rightBoundary = rightBoundaries(tokens)
   const rendered: InlineToken[] = []
-  boundary = true
+  let boundary = true
   let lineStart = true
   for (const [index, token] of tokens.entries()) {
     if (!token.value) {
@@ -149,35 +158,44 @@ export function renderInlineMarkdown(
     if (token.literal) {
       value = heading ? value.replace(/#/g, '\\#') : escapeBlockMarkers(value, lineStart)
     }
-    let explicit = token.explicitLink
+    let opensBracket = token.explicitLink
     if (token.url && !(boundary && rightBoundary[index] && supportsBareAutolink(value))) {
       if (/^https?:\/\//i.test(value) && supportsUriAutolink(value)) {
         value = `<${value}>`
       } else {
-        const url = escapeMarkdownTextLinkDestination(token.url)
-        if (url) {
-          value = `[${escapeLiteral(value, true)}](${escapeDestinationEntities(url)})`
-          explicit = true
-        }
+        const link = explicitLink(value, token.url)
+        value = link ?? value
+        opensBracket ||= link !== null
       }
     }
     const previous = rendered.at(-1)
-    if (explicit && previous?.value.endsWith('!')) {
+    if (opensBracket && previous?.value.endsWith('!')) {
       previous.value = `${previous.value.slice(0, -1)}\\!`
     }
     rendered.push({ ...token, value })
     boundary = /\s$/u.test(value)
     lineStart = value.endsWith('\n')
   }
-  const nextCharacters: string[] = []
+  return rendered
+}
+
+/** Per token, the first character that comes after it. */
+function followingCharacters(tokens: InlineToken[]): string[] {
+  const following: string[] = []
   let next = ''
-  for (let index = rendered.length - 1; index >= 0; index--) {
-    nextCharacters[index] = next
-    next = firstCharacter(rendered[index].value)
+  for (let index = tokens.length - 1; index >= 0; index--) {
+    following[index] = next
+    next = firstCharacter(tokens[index].value)
   }
+  return following
+}
+
+/** Join the tokens, writing a letter beside a style marker as an entity where the marker would stay literal. */
+function joinStyledTokens(tokens: InlineToken[]): string {
+  const following = followingCharacters(tokens)
   const output: string[] = []
   let encodeNext = false
-  for (const [index, token] of rendered.entries()) {
+  for (const [index, token] of tokens.entries()) {
     let value = token.value
     if (encodeNext) {
       const first = firstCharacter(value)
@@ -186,7 +204,7 @@ export function renderInlineMarkdown(
     encodeNext = false
     const previous = output.at(-1) ?? ''
     const before = lastCharacter(previous)
-    const after = nextCharacters[index]
+    const after = following[index]
     if (
       token.style === 'open' &&
       needsFlankingBoundary(before, token.value !== '~~') &&
@@ -206,6 +224,16 @@ export function renderInlineMarkdown(
   return output.join('')
 }
 
+export function renderInlineMarkdown(
+  nodes: PhrasingContent[],
+  inTable: boolean,
+  heading: boolean
+): string {
+  const tokens: InlineToken[] = []
+  inlineTokens(nodes, false, inTable, tokens)
+  return joinStyledTokens(escapeTokens(tokens, heading))
+}
+
 function firstCharacter(value: string): string {
   return /^./u.exec(value)?.[0] ?? ''
 }
@@ -216,7 +244,7 @@ function lastCharacter(value: string): string {
 }
 
 function needsFlankingBoundary(char: string, cjkAttention: boolean): boolean {
-  // Only attention delimiters get the shared CJK grammar's relaxed word boundary.
+  // `~~` keeps the strict word boundary, as older desktop apps read it without the CJK grammar.
   return (
     !!char &&
     !/[\s\p{P}\p{S}]/u.test(char) &&

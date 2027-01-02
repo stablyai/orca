@@ -3,7 +3,7 @@ import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/view
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 
 /** Bound absent restored pages beyond the first create ceiling; later four-page recovery batches may outlast it, so placement must revoke the notice. */
-export const RESTORED_CLIENT_HOSTED_RECOVERY_WINDOW_MS = 45_000
+const RESTORED_CLIENT_HOSTED_RECOVERY_WINDOW_MS = 45_000
 
 /** Offer an unavailable notice after the window; keep the row until the user chooses to close or reopen it. */
 export function useRestoredClientHostedRecoveryWindow({

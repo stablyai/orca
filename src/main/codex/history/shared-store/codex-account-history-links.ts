@@ -91,6 +91,97 @@ export async function isCodexAccountHistoryLinked(
   return linked.every(Boolean)
 }
 
+/** Answers a home whose links Codex can't follow on this machine; null when it can. */
+async function refuseUnreadableJunctions(
+  args: CodexAccountHistoryShareArgs,
+  storeLocks: string
+): Promise<CodexAccountHistoryShareResult | null> {
+  const refusal = await junctionRefusal(args.accountHome, storeLocks)
+  if (!refusal) {
+    return null
+  }
+  for (const name of HISTORY_DIRECTORIES) {
+    if (await storeLinkState(args.accountHome, args.storeHome, name)) {
+      // Another session that can follow the links set this home up and may be using it.
+      throw refusal
+    }
+  }
+  // Codex can't go through the links either and fails to start on them.
+  args.onWarning(refusal)
+  return (await replaceUnreadableLinks(args.accountHome, args.storeHome)) ? 'private' : 'busy'
+}
+
+/** Moves one of the home's folders into the store and leaves a link in its place. */
+function linkFolderIntoStore(
+  args: CodexAccountHistoryShareArgs,
+  name: string,
+  onWarning: (error: unknown) => void
+): ReturnType<typeof mergeDirectoryIntoLink> {
+  return mergeDirectoryIntoLink({
+    source: join(args.accountHome, name),
+    destination: join(args.storeHome, name),
+    platform: args.platform,
+    onWarning,
+    beforeShare: HISTORY_DIRECTORIES.has(name)
+      ? (path) => recordIndexPending(args.indexPendingDir, path)
+      : undefined,
+    ...(HISTORY_DIRECTORIES.has(name) && {
+      setAsidePath: async (from: string, to: string) =>
+        (await isRolloutTwinKeptFromStore(from, to))
+          ? join(
+              args.accountHome,
+              SET_ASIDE_ROLLOUTS_DIR,
+              name,
+              relative(join(args.storeHome, name), to)
+            )
+          : null,
+      movesWhole: async (folder: string) => !(await holdsRolloutTwins(folder)),
+      // The `.zst` reaches the store first, so its `.jsonl` is set aside only beside it.
+      entryOrder: compressedRolloutsFirst
+    }),
+    // A thread lock is never dropped unproven; only an empty coordination file is.
+    dropEmptyConflicts: name.endsWith('-locks')
+      ? (path) => name !== WRITER_LOCKS || basename(path) === COORDINATION_LOCK
+      : undefined
+  })
+}
+
+/** Links the thread locks before any history; null once both homes use the store's lock folder. */
+async function shareThreadLocks(
+  args: CodexAccountHistoryShareArgs,
+  storeLocks: string,
+  keptLocks: string,
+  onWarning: (error: unknown) => void
+): Promise<CodexAccountHistoryShareResult | null> {
+  const accountLocks = join(args.accountHome, WRITER_LOCKS)
+  // Once linked, both names are one folder: no twin can exist, so there is nothing to hold.
+  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
+    try {
+      // A held lock file moves by hard link, so its inode keeps guarding the thread.
+      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, () =>
+        linkFolderIntoStore(args, WRITER_LOCKS, onWarning)
+      )
+      if (moved !== 'moved') {
+        const shared =
+          moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
+        return shared ? 'shared' : moved === 'held' ? 'busy' : moved
+      }
+    } catch (error) {
+      onWarning(error)
+      return 'private'
+    }
+  }
+  // A user's own link elsewhere would split the lock namespace from the history's.
+  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
+    return 'private'
+  }
+  // A thread locked in both homes since the check: history stays apart until that lock is free.
+  if (await keepsThreadLock(keptLocks)) {
+    return 'busy'
+  }
+  return null
+}
+
 /**
  * Replaces the account home's folders with links into the store (the user's ~/.codex), moving
  * the home's own entries there first; the store's copy wins a name conflict and the home's copy
@@ -131,23 +222,14 @@ export async function shareCodexAccountHistory(
   if ((await keepsThreadLock(keptLocks)) && (await holdsThreadLock(keptLocks))) {
     return 'busy'
   }
-  const accountLocks = join(args.accountHome, WRITER_LOCKS)
   const storeLocks = join(args.storeHome, WRITER_LOCKS)
   await Promise.all(
     [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) => ensureDirectory(join(args.storeHome, name)))
   )
   if (args.platform === 'win32') {
-    const refusal = await junctionRefusal(args.accountHome, storeLocks)
-    if (refusal) {
-      for (const name of HISTORY_DIRECTORIES) {
-        if (await storeLinkState(args.accountHome, args.storeHome, name)) {
-          // Another session that can follow the links set this home up and may be using it.
-          throw refusal
-        }
-      }
-      // Codex can't go through the links either and fails to start on them.
-      args.onWarning(refusal)
-      return (await replaceUnreadableLinks(args.accountHome, args.storeHome)) ? 'private' : 'busy'
+    const refused = await refuseUnreadableJunctions(args, storeLocks)
+    if (refused) {
+      return refused
     }
   }
   let failed = false
@@ -156,58 +238,9 @@ export async function shareCodexAccountHistory(
     failed ||= !(error instanceof DirectoryLinkError && error.code === 'retained-conflict')
     args.onWarning(error)
   }
-  const link = (name: string) =>
-    mergeDirectoryIntoLink({
-      source: join(args.accountHome, name),
-      destination: join(args.storeHome, name),
-      platform: args.platform,
-      onWarning,
-      beforeShare: HISTORY_DIRECTORIES.has(name)
-        ? (path) => recordIndexPending(args.indexPendingDir, path)
-        : undefined,
-      ...(HISTORY_DIRECTORIES.has(name) && {
-        setAsidePath: async (from: string, to: string) =>
-          (await isRolloutTwinKeptFromStore(from, to))
-            ? join(
-                args.accountHome,
-                SET_ASIDE_ROLLOUTS_DIR,
-                name,
-                relative(join(args.storeHome, name), to)
-              )
-            : null,
-        movesWhole: async (folder: string) => !(await holdsRolloutTwins(folder)),
-        // The `.zst` reaches the store first, so its `.jsonl` is set aside only beside it.
-        entryOrder: compressedRolloutsFirst
-      }),
-      // A thread lock is never dropped unproven; only an empty coordination file is.
-      dropEmptyConflicts: name.endsWith('-locks')
-        ? (path) => name !== WRITER_LOCKS || basename(path) === COORDINATION_LOCK
-        : undefined
-    })
-  // Once linked, both names are one folder: no twin can exist, so there is nothing to hold.
-  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
-    try {
-      // A held lock file moves by hard link, so its inode keeps guarding the thread.
-      const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, () =>
-        link(WRITER_LOCKS)
-      )
-      if (moved !== 'moved') {
-        const shared =
-          moved === 'held' && (await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))
-        return shared ? 'shared' : moved === 'held' ? 'busy' : moved
-      }
-    } catch (error) {
-      onWarning(error)
-      return 'private'
-    }
-  }
-  // A user's own link elsewhere would split the lock namespace from the history's.
-  if (!(await isLinkedDirectory(accountLocks, storeLocks))) {
-    return 'private'
-  }
-  // A thread locked in both homes since the check: history stays apart until that lock is free.
-  if (await keepsThreadLock(keptLocks)) {
-    return 'busy'
+  const lockOutcome = await shareThreadLocks(args, storeLocks, keptLocks, onWarning)
+  if (lockOutcome) {
+    return lockOutcome
   }
   if (
     !(await migrateStaleMemoriesLinks({
@@ -221,7 +254,7 @@ export async function shareCodexAccountHistory(
   }
   for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
     try {
-      await link(name)
+      await linkFolderIntoStore(args, name, onWarning)
     } catch (error) {
       onWarning(error)
     }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { belongsToAnotherBranch } from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { clearEffectiveUpstreamStatusCaches } from '../../../git/source-control/upstream/effective-upstream-status-cache'
 import { invalidateGitUpstreamStatusReads } from '../../../git/source-control/upstream/upstream'
@@ -197,5 +198,44 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     expect(await s.sync.getRuntimeGitUpstreamStatus(s.sel)).toEqual(noUp)
     await expect(s.sync.pushRuntimeGit(s.sel)).rejects.toThrow()
     expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+  })
+
+  it('refuses an explicit pushTarget saved for a branch that is no longer checked out', async () => {
+    const s = setupForkPrWorktree()
+    const saved = { ...FORK_PUSH_TARGET, localBranchName: 'fix-typo' }
+    s.git(s.wt, 'checkout', '-q', '-b', 'followup')
+    s.commit(s.wt, 'follow-up work')
+    const followup = s.git(s.wt, 'rev-parse', 'HEAD').trim()
+    await expect(s.sync.pullRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.fastForwardRuntimeGit(s.sel, saved)).rejects.toThrow()
+    await expect(s.sync.pushRuntimeGit(s.sel, false, saved)).rejects.toThrow()
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+
+    s.git(s.wt, 'checkout', '-q', 'fix-typo')
+    s.git(s.wt, 'merge', '-q', '--ff-only', 'followup')
+    await s.sync.pushRuntimeGit(s.sel, false, saved)
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(followup)
+  })
+
+  // macOS Git composes both spellings to one branch.
+  it.skipIf(process.platform === 'darwin').each([
+    ['caf\u00e9', 'cafe\u0301'],
+    ['cafe\u0301', 'caf\u00e9']
+  ])('keeps a look-alike branch out of the PR saved for %j', async (own, lookAlike) => {
+    const s = setupForkPrWorktree()
+    s.git(s.wt, 'checkout', '-q', '-b', own)
+    const saved = { ...FORK_PUSH_TARGET, localBranchName: own }
+    await s.sync.pushRuntimeGit(s.sel, false, saved)
+    s.git(s.wt, 'checkout', '-q', '-b', lookAlike)
+    s.commit(s.wt, 'other work')
+    await expect(s.sync.pullRuntimeGit(s.sel, saved)).rejects.toThrow('belongs to')
+    await expect(s.sync.pushRuntimeGit(s.sel, false, saved)).rejects.toThrow('belongs to')
+    expect(s.git(s.fork, 'rev-parse', 'refs/heads/fix-typo').trim()).toBe(s.prHeadSha)
+    for (const review of [
+      { linkedPR: 7, pushTarget: saved },
+      { linkedPR: 7, reviewLinkBranch: own }
+    ]) {
+      expect(belongsToAnotherBranch(review, lookAlike)).toBe(true)
+    }
   })
 })

@@ -104,6 +104,10 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 
 const MAX_REMEMBERED = 32
 
+// A script or version manager's shim stays the same file when the Claude behind it changes.
+const INSTALLED_VERSION_TTL_MS = 10_000
+const UNREAD_VERSION_RETRY_MS = 10 * 60_000
+
 export type ClaudeCliLaunch = {
   command: string
   prefixArgs?: readonly string[]
@@ -142,6 +146,10 @@ export type ClaudeCliFlagSupport = {
   ) => Promise<ClaudeCliFlagFact>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
+  /** The version this launch would start, read again after a moment or an update. */
+  installed: (launch: ClaudeCliLaunch) => Promise<{ program: string; version: string | null }>
+  /** An update ended, so `installed` trusts no read that began before now. */
+  noteCliUpdateFinished: () => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
   observeExit: (
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
@@ -176,6 +184,8 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 
 type BinaryFacts = {
   version?: string
+  /** The last `--version` read, null when it failed; `version` outlives a failed one. */
+  read?: { version: string | null; at: number }
   refused: Set<string>
   refusedByAccount: Map<string, Map<string, number>>
 }
@@ -200,6 +210,7 @@ export function createClaudeCliFlagSupport(
     return key === null ? null : JSON.stringify([key, launch.prefixArgs ?? []])
   }
   const known = new Map<string, BinaryFacts>()
+  let updatedAt = -Infinity
   const probing = new Map<string, { settled: Promise<void>; startedAt: number }>()
   const touch = (key: string): BinaryFacts => {
     const facts = known.get(key) ?? {
@@ -217,10 +228,10 @@ export function createClaudeCliFlagSupport(
     return facts
   }
   // Failed probes stay retryable; cache only versions and explicit flag rejections.
-  const settle = (key: string, version: string | null): void => {
-    if (version !== null) {
-      touch(key).version = version
-    }
+  const settle = (key: string, version: string | null, at: number): void => {
+    const facts = touch(key)
+    facts.read = { version, at }
+    facts.version = version ?? facts.version
   }
   const versionOf = (key: string): string | undefined =>
     known.has(key) ? touch(key).version : undefined
@@ -257,6 +268,7 @@ export function createClaudeCliFlagSupport(
     return claudeVersionReaches(facts.version, flag.firstVersion) ? 'supported' : 'unsupported'
   }
   const probe = (key: string, launch: ClaudeCliLaunch) => {
+    const startedAt = deps.now()
     const settled = deps
       .probe(launch.command, {
         cwd: launch.cwd,
@@ -265,11 +277,11 @@ export function createClaudeCliFlagSupport(
         timeoutMs: CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
       })
       .then(
-        (version) => settle(key, version),
-        () => settle(key, null)
+        (version) => settle(key, version, startedAt),
+        () => settle(key, null, startedAt)
       )
       .finally(() => probing.delete(key))
-    const started = { settled, startedAt: deps.now() }
+    const started = { settled, startedAt }
     probing.set(key, started)
     return started
   }
@@ -302,6 +314,25 @@ export function createClaudeCliFlagSupport(
         },
         () => {}
       )
+    },
+    noteCliUpdateFinished: () => {
+      updatedAt = deps.now()
+    },
+    installed: async (launch) => {
+      const key = await keyOf(launch)
+      if (key === null) {
+        return { program: launch.command, version: null }
+      }
+      const current = () => {
+        const read = known.get(key)?.read
+        const ttl = read?.version ? INSTALLED_VERSION_TTL_MS : UNREAD_VERSION_RETRY_MS
+        return read && read.at >= updatedAt && deps.now() - read.at <= ttl ? read : null
+      }
+      // A second read replaces one that was already running when an update ended.
+      for (let reads = 0; reads < 2 && !current(); reads += 1) {
+        await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
+      }
+      return { program: key, version: current()?.version ?? null }
     },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)

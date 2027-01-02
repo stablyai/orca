@@ -3,9 +3,7 @@ import {
   Fragment,
   createContext,
   isValidElement,
-  useCallback,
   useContext,
-  useState,
   type ComponentType,
   type ReactNode,
   type Ref
@@ -19,36 +17,29 @@ import {
   type ViewStyle
 } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MOVES_ON } from '../../platform/repeat-tap'
 import { SwapFace } from '../motion/ControlSwap'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { pressFeedbackStyle } from '../controls/press-feedback'
-import { glassSurface } from '../glass/glass-surface'
-import { MotionView } from '../motion/css-transition'
 import { useSideRailButton } from '../../layout/side-rail-button-size'
-import { registerCoverable } from './menu-button-cover'
 
-export const NAV_BAR_BUTTON_SIZE = 44
+export const NAV_BAR_BUTTON_SIZE = 36
 /** The icon grid: a 22 pt box with a 2 pt line, as the tab count's square. */
 export const NAV_BAR_ICON_SIZE = 22
 const ICON_STROKE = 2
 /** Lucide's chevron fills half its box, so this size draws it 9 x 16 pt. */
 const BACK_ICON_SIZE = 28
 const LUCIDE_BOX = 24
-/** The pad around the button that makes a 44 pt target; pages ignore hitSlop. Negative margins keep the layout. */
+/** The pad around the button that makes a 44 pt target; pages ignore hitSlop. Negative margins keep the 36 pt layout. */
 const TARGET_PAD = (44 - NAV_BAR_BUTTON_SIZE) / 2
 
-/** Set by a bar on light grey (a sheet's header, a grouped page), whose buttons need a white face. */
+/** Set by a bar on light grey (a sheet's header, a grouped page). Nothing reads it since the buttons lost their fill; removed separately. */
 export const NavBarButtonOnSheetContext = createContext(false)
-/** Where the button sits: `bar` gives it glass of its own, `group` a share of the capsule; elsewhere it is a bare icon. */
-const ButtonPlaceContext = createContext<'bar' | 'group' | null>(null)
+/** In the side strip: a button on its own has its own face, and one in the shared capsule none. */
+const AloneInRailContext = createContext(false)
 /** In the side strip, whose buttons are a size larger; `main` is its last one, filled in the accent. */
 const InRailContext = createContext<'rail' | 'main' | null>(null)
-/** Hides the capsule a `group` button shares, for a menu that stands over it. */
-const CoverCapsuleContext = createContext<((covered: boolean) => void) | null>(null)
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number }
 
@@ -69,8 +60,6 @@ type NavBarButtonProps = {
   busy?: boolean
   /** The icon's colour, e.g. a PR state's. */
   iconColor?: string
-  /** The screen's one commit, e.g. Save: filled in the accent, on its own. */
-  prominent?: boolean
   /** A hold offers more; its hint tells a screen reader what. */
   onLongPress?: () => void
   accessibilityHint?: string
@@ -79,8 +68,8 @@ type NavBarButtonProps = {
 }
 
 /**
- * A top-bar button: an icon on a round piece of glass that swells under the finger.
- * `ref` is the button itself, so menus anchor to what the eye sees, not the larger target.
+ * A top-bar button: a bare icon, filled only while what it opens is showing.
+ * `ref` is the 36 pt button, so menus anchor to what the eye sees, not the larger target.
  */
 export function NavBarButton({
   ref,
@@ -96,36 +85,17 @@ export function NavBarButton({
   toggle = false,
   disabled = false,
   busy = false,
-  iconColor,
-  prominent: ownProminent = false
+  iconColor
 }: NavBarButtonProps) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const reduceMotion = useReduceMotion()
-  const place = useContext(ButtonPlaceContext)
+  const alone = useContext(AloneInRailContext)
   const inRail = useContext(InRailContext)
   const railButton = useSideRailButton()
-  const prominent = ownProminent || inRail === 'main'
+  const main = inRail === 'main'
   // The main action keeps its colour while its work runs, as a page's own button does.
-  const dimmed = disabled && !(busy && inRail === 'main')
+  const dimmed = disabled && !(busy && main)
   const size = ownSize ?? (inRail ? railButton.size : NAV_BAR_BUTTON_SIZE)
-  const coverCapsule = useContext(CoverCapsuleContext)
-  const [covered, setCovered] = useState(false)
-  const attach = useCallback(
-    (node: HostInstance | null) => {
-      if (node) {
-        registerCoverable(node, coverCapsule ?? setCovered)
-      }
-      if (typeof ref === 'function') {
-        return ref(node)
-      }
-      if (ref) {
-        ref.current = node
-      }
-      return undefined
-    },
-    [ref, coverCapsule]
-  )
   const iconSize = Icon === ChevronLeft ? BACK_ICON_SIZE : NAV_BAR_ICON_SIZE
   const draw = (Drawn: ComponentType<IconProps>) => (
     <Drawn
@@ -134,7 +104,7 @@ export function NavBarButton({
         // As the strip's picked tab.
         inRail && active
           ? colors.accentBlue
-          : (iconColor ?? (prominent && !dimmed ? colors.onAccent : colors.textPrimary))
+          : (iconColor ?? (main && !dimmed ? colors.onAccent : colors.textPrimary))
       }
       strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
     />
@@ -143,7 +113,7 @@ export function NavBarButton({
     <Pressable
       {...(Icon === ChevronLeft && MOVES_ON)}
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
-      style={[styles.target, dimmed && styles.disabled, covered && styles.covered]}
+      style={({ pressed }) => [styles.target, pressed && styles.pressed, dimmed && styles.disabled]}
       onPress={onPress}
       onLongPress={onLongPress}
       accessibilityHint={accessibilityHint}
@@ -166,34 +136,32 @@ export function NavBarButton({
       // react-native-web maps aria-busy but not accessibilityState.busy.
       aria-busy={busy || undefined}
     >
-      {({ pressed }) => (
-        <MotionView
-          ref={attach}
-          collapsable={false}
-          style={[
-            styles.button,
-            size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
-            place === 'bar' && styles.glass,
-            active && (inRail ? { backgroundColor: colors.translucentFill } : styles.active),
-            prominent && (dimmed ? styles.prominentOff : styles.prominent),
-            pressFeedbackStyle('glass', pressed, { fill: colors.translucentFill, reduceMotion })
-          ]}
-        >
-          {swap ? (
-            <>
-              <SwapFace shown={!swap.shown} style={styles.swapFace}>
-                {draw(Icon)}
-              </SwapFace>
-              <SwapFace shown={swap.shown} style={styles.swapFace}>
-                {draw(swap.icon)}
-              </SwapFace>
-            </>
-          ) : (
-            draw(Icon)
-          )}
-          {badge ? <View style={styles.badge}>{badge}</View> : null}
-        </MotionView>
-      )}
+      <View
+        ref={ref}
+        collapsable={false}
+        style={[
+          styles.button,
+          size !== NAV_BAR_BUTTON_SIZE && { width: size, height: size },
+          inRail && styles.round,
+          alone && styles.face,
+          active && (inRail ? { backgroundColor: colors.translucentFill } : styles.active),
+          main && (dimmed ? styles.mainOff : styles.main)
+        ]}
+      >
+        {swap ? (
+          <>
+            <SwapFace shown={!swap.shown} style={styles.swapFace}>
+              {draw(Icon)}
+            </SwapFace>
+            <SwapFace shown={swap.shown} style={styles.swapFace}>
+              {draw(swap.icon)}
+            </SwapFace>
+          </>
+        ) : (
+          draw(Icon)
+        )}
+        {badge ? <View style={styles.badge}>{badge}</View> : null}
+      </View>
     </Pressable>
   )
 }
@@ -206,8 +174,9 @@ export function useRailButtonStyle(filled = false): StyleProp<ViewStyle> | null 
   return (
     inRail && [
       styles.button,
-      styles.glass,
-      filled && styles.prominent,
+      styles.round,
+      styles.face,
+      filled && styles.main,
       { width: size, height: size }
     ]
   )
@@ -244,7 +213,7 @@ export function fitsOneButton(side: ReactNode): boolean {
   )
 }
 
-/** A bar's side: two or more buttons share one capsule of glass, as iOS groups them; anything else stands alone. */
+/** The buttons at one side of a bar. In the side strip two or more share a capsule, and one has its own face. */
 export function NavBarButtonGroup({
   children,
   rail = false,
@@ -257,30 +226,26 @@ export function NavBarButtonGroup({
   main?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const [covered, setCovered] = useState(false)
   const parts = flatten(children)
   const railButton = useSideRailButton()
   const shared =
+    rail &&
     parts.length > 1 &&
-    parts.every(
-      (part) =>
-        isValidElement<{ prominent?: boolean }>(part) &&
-        barButtonTypes.has(part.type) &&
-        !part.props.prominent
-    )
+    parts.every((part) => isValidElement(part) && barButtonTypes.has(part.type))
   // One tree either way, so a button that gains a neighbour keeps its state, such as an open menu.
   return (
     <View
       collapsable={false}
-      style={[
-        shared ? [styles.group, styles.glass, covered && styles.covered] : styles.apart,
-        rail && (shared ? [styles.railGroup, { gap: railButton.gap }] : styles.railApart)
-      ]}
+      style={
+        !rail
+          ? styles.row
+          : shared
+            ? [styles.face, styles.round, styles.railGroup, { gap: railButton.gap }]
+            : styles.railApart
+      }
     >
       <InRailContext value={main ? 'main' : rail ? 'rail' : null}>
-        <CoverCapsuleContext value={shared ? setCovered : null}>
-          <ButtonPlaceContext value={shared ? 'group' : 'bar'}>{parts}</ButtonPlaceContext>
-        </CoverCapsuleContext>
+        <AloneInRailContext value={rail && !shared}>{parts}</AloneInRailContext>
       </InRailContext>
     </View>
   )
@@ -290,7 +255,7 @@ export function NavBarButtonGroup({
 export function RailTool({ children }: { children: ReactNode }) {
   return (
     <InRailContext value="rail">
-      <ButtonPlaceContext value="group">{children}</ButtonPlaceContext>
+      <AloneInRailContext value={false}>{children}</AloneInRailContext>
     </InRailContext>
   )
 }
@@ -308,47 +273,39 @@ export function RailCapsule({
   const styles = useThemedStyles(stylesSheet)
   const { gap } = useSideRailButton()
   return (
-    <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }, style]}>
+    <View ref={ref} style={[styles.face, styles.round, styles.railGroup, { gap }, style]}>
       {children}
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors, scheme) => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   target: { padding: TARGET_PAD, margin: -TARGET_PAD },
   button: {
     width: NAV_BAR_BUTTON_SIZE,
     height: NAV_BAR_BUTTON_SIZE,
-    borderRadius: radii.button,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  glass: glassSurface('bar', scheme, {
+  round: { borderRadius: radii.pill },
+  face: {
     backgroundColor: colors.sheetGroup,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.composerBorder
-  }),
-  group: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    // No side padding, so one button left alone in it is a circle again.
-    gap: spacing.xs,
-    borderRadius: radii.button
   },
-  apart: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     flexShrink: 1,
     minWidth: 0
   },
-  railGroup: { flexDirection: 'column' },
-  railApart: { flexDirection: 'column', gap: spacing.md },
+  railGroup: { flexDirection: 'column', alignItems: 'center' },
+  railApart: { flexDirection: 'column', alignItems: 'center', gap: spacing.md },
   badge: { position: 'absolute', top: -3, right: -3 },
-  // Clear, not gone: it gets the focus back when the menu closes.
-  covered: { opacity: 0 },
-  prominent: { backgroundColor: colors.accentBlue, borderColor: 'transparent' },
-  prominentOff: { backgroundColor: colors.translucentFill, borderColor: 'transparent' },
+  main: { backgroundColor: colors.accentBlue, borderColor: 'transparent' },
+  mainOff: { backgroundColor: colors.translucentFill, borderColor: 'transparent' },
   swapFace: { position: 'absolute' },
   active: {
     backgroundColor: colors.cardPillFill

@@ -2,13 +2,32 @@ import { useAppStore } from '@/store/index'
 import {
   currentWindowKey,
   focusWindowByKey,
+  isCurrentTabWindowWorkspace,
   routeWorkspaceSelectionToOwner,
   selectInOwnerWindow,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { getProjectMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  getProjectMarkerWindowKey,
+  getWorkspaceMarkerWindowKey
+} from '@/lib/workspace/ownership/window-ownership-index'
+import type { WindowOwnershipLookup } from '#shared/window-ownership/window-ownership-lookup'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { PaletteItem } from '../worktree-jump-palette-model'
+
+/** The other window a listed tab opens in; null when it is one of this window's own tabs. */
+export function getJumpTabWindowKey(
+  tab: { worktreeId: string; ownerWindowKey?: string },
+  executionHostId: ExecutionHostId | null | undefined,
+  lookup: WindowOwnershipLookup
+): string | null {
+  if (tab.ownerWindowKey && tab.ownerWindowKey !== currentWindowKey()) {
+    return tab.ownerWindowKey
+  }
+  return isCurrentTabWindowWorkspace(tab.worktreeId, executionHostId, lookup.snapshot)
+    ? null
+    : getWorkspaceMarkerWindowKey(tab.worktreeId, executionHostId, lookup)
+}
 
 export function routeJumpWorkspaceToOwner(
   workspaceId: string,
@@ -43,6 +62,10 @@ function routeJumpTabToOwner(
     }
     dismissForSelection()
     return true
+  }
+  // A tab window holds tabs of a workspace that another window owns.
+  if (isCurrentTabWindowWorkspace(workspaceId, executionHostId)) {
+    return false
   }
   return routeJumpWorkspaceToOwner(workspaceId, executionHostId, dismissForSelection, metric)
 }

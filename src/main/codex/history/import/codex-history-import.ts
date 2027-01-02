@@ -162,6 +162,115 @@ async function importFolder(
   }
 }
 
+/** The ledger's entry for this folder; a replaced one starts afresh but keeps what was handled. */
+function sourceToImport(
+  known: ImportedSource | undefined,
+  identity: string,
+  ledgerRecovered: boolean | undefined
+): ImportedSource {
+  return known?.identity === identity
+    ? known
+    : {
+        identity,
+        handled: known?.handled ?? [],
+        folders: {},
+        // After a damaged ledger, passes only record what a folder it lost holds until one finishes.
+        ...(known?.seeding || (ledgerRecovered && !known) ? { seeding: true } : {})
+      }
+}
+
+/** True when the folder's result leaves the ledger something to save. */
+function recordFolder(
+  source: ImportedSource,
+  folder: string,
+  result: FolderResult,
+  hasNewNames: boolean
+): boolean {
+  const entry: ImportedFolder = result.mtimeNs ? { mtimeNs: result.mtimeNs } : {}
+  // A stop that changed nothing writes nothing, so the waiting launch isn't held by a save.
+  const needsSave =
+    result.copied > 0 ||
+    hasNewNames ||
+    JSON.stringify(entry) !== JSON.stringify(source.folders[folder] ?? {})
+  source.folders[folder] = entry
+  return needsSave
+}
+
+type ImportPass = {
+  args: CodexHistoryImportArgs
+  source: ImportedSource
+  /** The ledger had this import folder before this pass. */
+  wasKnown: boolean
+  handled: Set<string>
+  store: StoreNames
+  writeCheckpoint: () => Promise<void>
+  /** Some folder waits for a later pass. */
+  unread: boolean
+}
+
+/** Imports the folders one by one and keeps the ledger saved, also after a stop or an error. */
+async function importFolders(
+  pass: ImportPass,
+  folders: readonly string[]
+): Promise<{ copied: number; stopped: boolean }> {
+  const { args, source, handled, store } = pass
+  const seedOnly = source.seeding === true
+  let copied = 0
+  let unsaved = 0
+  let stopped = false
+  const save = async (): Promise<void> => {
+    await pass.writeCheckpoint()
+    unsaved = 0
+  }
+  try {
+    for (const folder of folders) {
+      if (!args.isCurrent()) {
+        stopped = true
+        break
+      }
+      let result: FolderResult | null
+      const handledBefore = handled.size
+      try {
+        result = await importFolder(args, folder, source, handled, store, seedOnly)
+      } catch (error) {
+        pass.unread = true
+        // Names this folder copied before failing are kept: they must stay handled.
+        unsaved += 1
+        // One unreadable folder must not hold back the rest; the next pass reads it again.
+        console.warn(
+          `[codex-history-import] Could not read ${join(args.importHome, folder)}:`,
+          error
+        )
+        continue
+      }
+      if (!result) {
+        continue
+      }
+      if (recordFolder(source, folder, result, handled.size !== handledBefore)) {
+        unsaved += 1
+      }
+      copied += result.copied
+      stopped = result.stopped
+      if (result.stopped || result.halt) {
+        break
+      }
+      if (unsaved >= LEDGER_SAVE_EVERY) {
+        await save()
+      }
+    }
+  } finally {
+    // Saved here, not by the caller: a stop must not wait before its progress is written.
+    if (unsaved > 0 || !pass.wasKnown || hasUnsavedImportLedger(args.ledgerPath)) {
+      await save()
+    }
+  }
+  if (seedOnly && !stopped && !pass.unread) {
+    delete source.seeding
+    await save()
+  }
+  return { copied, stopped }
+}
+
 /**
  * Copies the import folder's rollouts that `~/.codex` lacks into it, never replacing one, so
  * /resume lists them; the ledger keeps each name handled, so one the user deleted stays deleted.
@@ -184,88 +293,24 @@ export async function importCodexHistory(args: CodexHistoryImportArgs): Promise<
   const sourceKey = normalizeRuntimePathForComparison(await realpath(args.importHome))
   const ledger = await readImportLedger(args.ledgerPath)
   const known = ledger.sources[sourceKey]
-  // A replaced folder (restored from a backup, say) is read afresh but keeps what was handled.
-  const source: ImportedSource =
-    known?.identity === identity
-      ? known
-      : {
-          identity,
-          handled: known?.handled ?? [],
-          folders: {},
-          // After a damaged ledger, passes only record what a folder it lost holds until one finishes.
-          ...(known?.seeding || (ledger.recovered && !known) ? { seeding: true } : {})
-        }
+  const source = sourceToImport(known, identity, ledger.recovered)
   ledger.sources[sourceKey] = source
-  const seedOnly = source.seeding === true
   const listing = await listDayFolders(args.importHome)
-  // Days under an unreadable year or month wait for a later pass.
-  let unread = !listing.complete
   const handled = new Set(source.handled)
   source.handled = [...handled]
-  const folders = [ARCHIVED, ...listing.days]
-  const store = new StoreNames(args.storeHome, args.runId)
-  let copied = 0
-  let unsaved = 0
-  let stopped = false
-  const writeCheckpoint = createImportLedgerCheckpoint(args.ledgerPath, ledger, sourceKey)
-  const save = async (): Promise<void> => {
-    await writeCheckpoint()
-    unsaved = 0
-  }
-  try {
-    for (const folder of folders) {
-      if (!args.isCurrent()) {
-        stopped = true
-        break
-      }
-      let result: FolderResult | null
-      const handledBefore = handled.size
-      try {
-        result = await importFolder(args, folder, source, handled, store, seedOnly)
-      } catch (error) {
-        unread = true
-        // Names this folder copied before failing are kept: they must stay handled.
-        unsaved += 1
-        // One unreadable folder must not hold back the rest; the next pass reads it again.
-        console.warn(
-          `[codex-history-import] Could not read ${join(args.importHome, folder)}:`,
-          error
-        )
-        continue
-      }
-      if (result) {
-        const entry: ImportedFolder = result.mtimeNs ? { mtimeNs: result.mtimeNs } : {}
-        // A stop that changed nothing writes nothing, so the waiting launch isn't held by a save.
-        if (
-          result.copied > 0 ||
-          handled.size !== handledBefore ||
-          JSON.stringify(entry) !== JSON.stringify(source.folders[folder] ?? {})
-        ) {
-          unsaved += 1
-        }
-        source.folders[folder] = entry
-        copied += result.copied
-        if (result.stopped) {
-          stopped = true
-          break
-        }
-        if (result.halt) {
-          break
-        }
-        if (unsaved >= LEDGER_SAVE_EVERY) {
-          await save()
-        }
-      }
-    }
-  } finally {
-    if (unsaved > 0 || !known || hasUnsavedImportLedger(args.ledgerPath)) {
-      await save()
-    }
-  }
-  if (seedOnly && !stopped && !unread) {
-    delete source.seeding
-    await save()
-  }
+  const { copied, stopped } = await importFolders(
+    {
+      args,
+      source,
+      wasKnown: known !== undefined,
+      handled,
+      store: new StoreNames(args.storeHome, args.runId),
+      writeCheckpoint: createImportLedgerCheckpoint(args.ledgerPath, ledger, sourceKey),
+      // Days under an unreadable year or month wait for a later pass.
+      unread: !listing.complete
+    },
+    [ARCHIVED, ...listing.days]
+  )
   if (copied > 0) {
     console.info(`[codex-history-import] Imported ${copied} conversations from ${args.importHome}`)
   }

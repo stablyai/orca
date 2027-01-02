@@ -56,6 +56,18 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   removeCommandUnanswered: '{{distro}} didn’t answer in time while Orca was stopping its server.',
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
+  restartChatsRunning: {
+    one: 'Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.',
+    other:
+      'Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.'
+  },
+  restartCountUnanswered:
+    'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.',
+  removeChatsRunning: {
+    one: 'Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Close the chat, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.',
+    other:
+      'Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Close the chats, then remove it again. If the host is disconnected, connect it first. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”. If that is set to Never, change it first.'
+  },
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
   serverIdentityReset:
     'It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.',

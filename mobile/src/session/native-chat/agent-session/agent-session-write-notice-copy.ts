@@ -1,4 +1,5 @@
 import { expiredAttachmentsSentence } from '../../../../../src/shared/agent-session/failures/agent-session-attachment-failure-words'
+import { promptAnswerProblemSentence } from '#shared/agent-session/failures/agent-session-prompt-answer-words'
 import { agentSessionFailureSentence } from '../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentSessionWriteNoticePart,
@@ -228,10 +229,10 @@ function baseWriteNoticeSentences(
         'session.writeNotice.shrinkQueue',
         'Delete a queued message, or wait for one to go through, then try again.'
       ),
-    messageTooLarge: () =>
-      t('session.writeNotice.messageTooLarge', 'It is over the 256 KB limit for one message.'),
-    shortenMessage: () =>
-      t('session.writeNotice.shortenMessage', 'Shorten or split it, then send it again.'),
+    messageTooLarge: () => t('session.writeNotice.messageTooLarge', 'Message too long.'),
+    shortenMessage: () => t('session.writeNotice.shortenMessage', 'Shorten or split it.'),
+    promptAnswerInvalid: () =>
+      t('session.writeNotice.promptAnswerInvalid', "This answer isn't valid."),
     optionRejected: () =>
       t('session.writeNotice.optionRejected', "The agent didn't accept this setting."),
     pickDropsApprovals: () =>
@@ -300,7 +301,9 @@ export function mobileAgentSessionWriteNoticeText(
           ? part.text
           : 'expiredAttachmentNames' in part
             ? expiredAttachmentsSentence(part.expiredAttachmentNames, say)
-            : agentSessionFailureSentence(part.failure, part.surface, part.context, say)
+            : 'answerProblem' in part
+              ? promptAnswerProblemSentence(part.answerProblem, say)
+              : agentSessionFailureSentence(part.failure, part.surface, part.context, say)
     )
   )
 }

@@ -1,4 +1,5 @@
 import { isEditableKeyboardTarget } from '@/components/browser-pane/host-guest/input/browser-keyboard'
+import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 type TerminalPastePaneIdentity = {
   id: number
@@ -9,12 +10,10 @@ type TerminalPastePaneManager = {
   getPanes: () => readonly TerminalPastePaneIdentity[]
 }
 
-type TerminalPasteTransport = {
-  getPtyId: () => string | null
-  isConnected: () => boolean
-  isHoldingInput?: () => boolean
-  takesInput?: () => boolean
-}
+type TerminalPasteTransport = Pick<
+  PtyTransport,
+  'getPtyId' | 'isConnected' | 'isHoldingInput' | 'takesInput'
+>
 
 type TerminalPasteTargetState = {
   manager: TerminalPastePaneManager | null

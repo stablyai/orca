@@ -12,6 +12,14 @@ import {
   type SttWorkerProcess
 } from './stt-worker-process'
 
+function forkedSttWorkerEnv(options: { cpuOnly: boolean }): NodeJS.ProcessEnv {
+  return {
+    ...nodeModeEnv(sttWorkerEnv(options)),
+    // macOS malloc otherwise keeps the recognizer's freed buffers resident. Intel, which decodes on the CPU, is unmeasured.
+    ...(process.platform === 'darwin' && process.arch === 'arm64' ? { MallocLargeCache: '0' } : {})
+  }
+}
+
 /** For orcad, which has no Electron utility processes. */
 export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerProcess {
   const modulePath = getSttWorkerPath()
@@ -22,7 +30,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
         cwd: dirname(process.execPath),
         serialization: 'advanced',
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: nodeModeEnv(sttWorkerEnv(options))
+        env: forkedSttWorkerEnv(options)
       })
     : forkProcess({
         modulePath,
@@ -31,7 +39,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
         serialization: 'advanced',
         execArgv: isBunStandaloneRuntime() ? [] : ['--max-semi-space-size=4'],
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: nodeModeEnv(sttWorkerEnv(options))
+        env: forkedSttWorkerEnv(options)
       })
   const kill = (): void => {
     child.kill('SIGKILL')

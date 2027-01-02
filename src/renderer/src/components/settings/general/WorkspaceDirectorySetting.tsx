@@ -12,6 +12,7 @@ import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
+import { runOnFieldLeave } from '../../ui/run-on-field-leave'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
@@ -156,7 +157,7 @@ function LocalWorkspaceDirectorySetting({
           onChange={(e) => {
             setDraft(e.target.value)
           }}
-          onBlur={handleBlur}
+          onBlur={(e) => runOnFieldLeave(e.currentTarget, handleBlur)}
           onKeyDown={(e) => {
             // IME candidate-confirming Enter must not commit; wait for a noncomposition Enter.
             if (isImeCompositionKeyDown(e)) {

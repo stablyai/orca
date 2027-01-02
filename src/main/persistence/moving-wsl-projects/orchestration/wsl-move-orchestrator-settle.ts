@@ -3,7 +3,7 @@
  * that move and whether or not Orca's own moves are on, and never starts one. Its host is reached
  * only while the distro runs.
  */
-import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/setup-failures/wsl-host-failure-reason'
 import type { WslMoveRefusal, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,

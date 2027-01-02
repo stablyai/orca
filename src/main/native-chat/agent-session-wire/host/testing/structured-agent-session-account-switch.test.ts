@@ -599,7 +599,7 @@ it('re-checks the selected account at final admission right before enqueue when 
       await chat.moveChats()
     }
     const admission = await input.admitFreshInput?.(
-      () => ({ kind: 'sent', response: Promise.resolve() }),
+      () => ({ kind: 'write', send: () => Promise.resolve() }),
       input.signal,
       'steer'
     )

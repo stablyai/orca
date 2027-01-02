@@ -33,6 +33,7 @@ export class RequiredTeamRestart {
     this.restart = new TeamUpdateRestartController({
       scope: () => this.scope(),
       deadlineHours: (version) =>
+        settings.areAutomaticUpdatesKnown() &&
         status.current.state === 'downloaded' &&
         !status.current.installing &&
         status.current.version === version &&

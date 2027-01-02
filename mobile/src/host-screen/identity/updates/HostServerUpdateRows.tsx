@@ -32,7 +32,8 @@ import {
 import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
-import { hostOrcaUpdateKey } from './host-orca-update-transport'
+import { hostOrcaUpdateKey, hostOrcaUpdateTarget } from './host-orca-update-transport'
+import { mobileAgentHostKey } from '../../../agents/mobile-agent-host-context'
 import { offeredOrcaVersion } from './host-orca-update-snapshot'
 import { hostOrcaUpdateSheetActions, openHostOrcaUpdate } from './host-orca-update-run'
 import {
@@ -382,6 +383,10 @@ export function useHostServerUpdates(props: {
     }
     setOpen(null)
   }
+  const openTarget = open ? hostOrcaUpdateTarget(open.key) : null
+  const openHostScope = openTarget
+    ? mobileAgentHostKey(openTarget.hostId, openTarget.server)
+    : undefined
   return {
     anyDue: dueHosts.length > 0,
     rows: dueHosts.map((host) => (
@@ -401,6 +406,7 @@ export function useHostServerUpdates(props: {
     sheet: (
       <HostOrcaUpdateSheet
         visible={open !== null}
+        hostId={openHostScope}
         hostName={open?.name ?? ''}
         update={sheetUpdate}
         online={online}

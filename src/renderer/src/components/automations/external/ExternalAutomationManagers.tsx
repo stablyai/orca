@@ -227,7 +227,7 @@ export function ExternalAutomationManagers({
                       {t(
                         'auto.components.automations.ExternalAutomationManagers.5820648765',
                         'Last'
-                      )}
+                      )}{' '}
                       {formatExternalDate(job.lastRunAt, now, t, intlLocale)}
                       {job.lastStatus ? ` · ${job.lastStatus}` : null}
                     </div>
