@@ -20,6 +20,7 @@ export type WorkspaceCleanupRules = {
   automationRuns: { enabled: boolean }
   orchestrationWorkers: { enabled: boolean }
   keepWhen: WorkspaceCleanupKeepWhen
+  includeHiddenExternalWorktrees?: boolean
 }
 
 /** Wire input shape accepted from both current and older 5-rule paired clients. */
@@ -29,7 +30,12 @@ export type WorkspaceCleanupRulesInput = Omit<WorkspaceCleanupRules, 'botWorkspa
 
 export type HostWorkspaceCleanupRulesRead =
   | { supported: false }
-  | { supported: true; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
+  | {
+      supported: true
+      rules: WorkspaceCleanupRules
+      supportsBotWorkspaces: boolean
+      supportsHiddenExternalWorktrees: boolean
+    }
 
 export type WorkspaceCleanupPolicySettings = {
   /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
@@ -61,7 +67,10 @@ export const WORKSPACE_CLEANUP_RULE_KEYS = [
   'inactive',
   'automationRuns',
   'orchestrationWorkers'
-] as const satisfies readonly Exclude<keyof WorkspaceCleanupRules, 'keepWhen'>[]
+] as const satisfies readonly Exclude<
+  keyof WorkspaceCleanupRules,
+  'keepWhen' | 'includeHiddenExternalWorktrees'
+>[]
 
 export const GENERAL_WORKSPACE_CLEANUP_RULE_KEYS = [
   'merged',
@@ -69,7 +78,10 @@ export const GENERAL_WORKSPACE_CLEANUP_RULE_KEYS = [
   'inactive',
   'automationRuns',
   'orchestrationWorkers'
-] as const satisfies readonly Exclude<keyof WorkspaceCleanupRules, 'keepWhen' | 'botWorkspaces'>[]
+] as const satisfies readonly Exclude<
+  keyof WorkspaceCleanupRules,
+  'keepWhen' | 'botWorkspaces' | 'includeHiddenExternalWorktrees'
+>[]
 
 export function hasEnabledWorkspaceCleanupRule(rules: WorkspaceCleanupRules): boolean {
   return WORKSPACE_CLEANUP_RULE_KEYS.some((key) => rules[key].enabled)
@@ -90,7 +102,8 @@ export function getDefaultWorkspaceCleanupRules(): WorkspaceCleanupRules {
     inactive: { enabled: false, afterDays: 30, action: 'delete' },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
-    keepWhen: 'uncommitted'
+    keepWhen: 'any-local-files',
+    includeHiddenExternalWorktrees: false
   }
 }
 
@@ -124,7 +137,8 @@ const WORKSPACE_CLEANUP_POLICY_KEYS = new Set([
   'inactive',
   'automationRuns',
   'orchestrationWorkers',
-  'keepWhen'
+  'keepWhen',
+  'includeHiddenExternalWorktrees'
 ])
 
 const hasExactKeys = (v: unknown, allowed: readonly string[]): v is Record<string, unknown> => {
@@ -157,16 +171,20 @@ const isStrictInactiveRule = (
   isStrictDays(v.afterDays) &&
   includesValue(WORKSPACE_CLEANUP_INACTIVE_ACTIONS, v.action)
 
-/** Omits `botWorkspaces` when talking to an older 5-rule host whose strict schema rejects the new key. */
+/** Omits newer keys when talking to an older host whose strict schema rejects them. */
 export function serializeWorkspaceCleanupRulesForHost(
   rules: WorkspaceCleanupRules,
-  supportsBotWorkspaces: boolean
+  supportsBotWorkspaces: boolean,
+  supportsHiddenExternalWorktrees = supportsBotWorkspaces
 ): WorkspaceCleanupRulesInput {
-  if (supportsBotWorkspaces) {
-    return rules
+  const { botWorkspaces, includeHiddenExternalWorktrees, ...legacyRules } = rules
+  return {
+    ...legacyRules,
+    ...(supportsBotWorkspaces ? { botWorkspaces } : {}),
+    ...(supportsHiddenExternalWorktrees
+      ? { includeHiddenExternalWorktrees: includeHiddenExternalWorktrees === true }
+      : {})
   }
-  const { botWorkspaces: _omit, ...legacyRules } = rules
-  return legacyRules
 }
 
 /** Validates wire `settings.workspaceCleanupPolicy` strictly; fails closed on absent or malformed values. */
@@ -181,9 +199,13 @@ export function readHostWorkspaceCleanupRules(
     return { supported: false }
   }
   const bot = Object.hasOwn(raw, 'botWorkspaces') ? raw.botWorkspaces : undefined
+  const includeHidden = Object.hasOwn(raw, 'includeHiddenExternalWorktrees')
+    ? raw.includeHiddenExternalWorktrees
+    : undefined
   const { merged, unchanged, inactive, automationRuns, orchestrationWorkers, keepWhen } = raw
   if (
     (bot !== undefined && !isStrictBoolRule(bot)) ||
+    (includeHidden !== undefined && typeof includeHidden !== 'boolean') ||
     !isStrictBoolRule(merged) ||
     !isStrictUnchangedRule(unchanged) ||
     !isStrictInactiveRule(inactive) ||
@@ -201,9 +223,15 @@ export function readHostWorkspaceCleanupRules(
     inactive: { enabled: inactive.enabled, afterDays: inactive.afterDays, action: inactive.action },
     automationRuns: { enabled: automationRuns.enabled },
     orchestrationWorkers: { enabled: orchestrationWorkers.enabled },
-    keepWhen
+    keepWhen,
+    includeHiddenExternalWorktrees: includeHidden === true
   }
-  return { supported: true, supportsBotWorkspaces: bot !== undefined, rules }
+  return {
+    supported: true,
+    supportsBotWorkspaces: bot !== undefined,
+    supportsHiddenExternalWorktrees: includeHidden !== undefined,
+    rules
+  }
 }
 
 /** Repairs each field on its own; a missing or invalid field takes its default value. */
@@ -242,24 +270,32 @@ export function normalizeWorkspaceCleanupRules(value: unknown): WorkspaceCleanup
     },
     keepWhen: includesValue(WORKSPACE_CLEANUP_KEEP_WHEN_VALUES, keepWhen)
       ? keepWhen
-      : defaults.keepWhen
+      : defaults.keepWhen,
+    includeHiddenExternalWorktrees:
+      isPlainRecord(value) && value.includeHiddenExternalWorktrees === true
   }
 }
 
-/** Preserves an existing `botWorkspaces` choice when an older paired client writes the 5-rule shape. */
+/** Preserves existing newer choices when an older paired client writes an older rule shape. */
 export function mergeWorkspaceCleanupRulesInput(
   existing: WorkspaceCleanupRules | undefined,
   incoming: unknown
 ): WorkspaceCleanupRules {
   const normalized = normalizeWorkspaceCleanupRules(incoming)
-  if (
-    existing !== undefined &&
-    isPlainRecord(incoming) &&
-    (!Object.hasOwn(incoming, 'botWorkspaces') || incoming.botWorkspaces === undefined)
-  ) {
-    return { ...normalized, botWorkspaces: { enabled: existing.botWorkspaces.enabled } }
+  if (existing === undefined || !isPlainRecord(incoming)) {
+    return normalized
   }
-  return normalized
+  const keepBot = !Object.hasOwn(incoming, 'botWorkspaces') || incoming.botWorkspaces === undefined
+  const keepHidden =
+    !Object.hasOwn(incoming, 'includeHiddenExternalWorktrees') ||
+    incoming.includeHiddenExternalWorktrees === undefined
+  return {
+    ...normalized,
+    botWorkspaces: keepBot ? { enabled: existing.botWorkspaces.enabled } : normalized.botWorkspaces,
+    includeHiddenExternalWorktrees: keepHidden
+      ? existing.includeHiddenExternalWorktrees === true
+      : normalized.includeHiddenExternalWorktrees
+  }
 }
 
 export function normalizeRepoWorkspaceCleanupPolicy(
@@ -295,7 +331,8 @@ export function withEveryRuleOff(rules: WorkspaceCleanupRules): WorkspaceCleanup
     inactive: { ...rules.inactive, enabled: false },
     automationRuns: { enabled: false },
     orchestrationWorkers: { enabled: false },
-    keepWhen: rules.keepWhen
+    keepWhen: rules.keepWhen,
+    includeHiddenExternalWorktrees: rules.includeHiddenExternalWorktrees === true
   }
 }
 

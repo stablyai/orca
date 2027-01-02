@@ -54,6 +54,7 @@ const WORKTREE_PS_LIMIT = 100_000
 export type WorkspaceCleanupWorkspace = {
   ref: WorkspaceCleanupWorkspaceRef
   repo: Repo
+  includeHiddenExternalWorktrees?: boolean
   policy: ResolvedWorkspaceCleanupPolicy
   input: WorkspaceCleanupEvaluationInput
   paneAgentStates: WorkspaceCleanupPaneAgentStates
@@ -130,7 +131,11 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         WORKTREE_PS_LIMIT,
         true,
         false,
-        scopedWorktreeId
+        scopedWorktreeId,
+        {
+          viewer: 'owner',
+          includeHiddenExternalWorktrees: globalRules.includeHiddenExternalWorktrees === true
+        }
       )
       if (ps.truncated) {
         throw new Error('Could not list every workspace on this host.')
@@ -270,6 +275,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
           path: summary.path
         },
         repo,
+        includeHiddenExternalWorktrees: globalRules.includeHiddenExternalWorktrees === true,
         policy: policies.get(summary.repoId)!,
         input,
         paneAgentStates: workspaceCleanupPaneAgentStates(summary),

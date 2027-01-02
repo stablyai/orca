@@ -27,7 +27,8 @@ describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHos
       { ...six, unchanged: { enabled: false, afterDays: 1, extra: true } },
       { ...six, inactive: { enabled: false, afterDays: 30, action: 'delete', extra: true } },
       { ...six, automationRuns: { enabled: false, extra: true } },
-      { ...six, orchestrationWorkers: { enabled: false, extra: true } }
+      { ...six, orchestrationWorkers: { enabled: false, extra: true } },
+      { ...six, includeHiddenExternalWorktrees: 'yes' }
     ]
     expect(readHostWorkspaceCleanupRules(undefined)).toEqual({ supported: false })
     expect(readHostWorkspaceCleanupRules({})).toEqual({ supported: false })
@@ -40,15 +41,31 @@ describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHos
     expect(readHostWorkspaceCleanupRules(withExtraSibling)).toEqual({
       supported: true,
       supportsBotWorkspaces: true,
+      supportsHiddenExternalWorktrees: true,
       rules: six
     })
     expect(serializeWorkspaceCleanupRulesForHost(six, true)).toEqual(six)
 
-    const { botWorkspaces: _omit, ...five } = six
+    const { includeHiddenExternalWorktrees: _omitHidden, ...sixWithoutHidden } = six
+    expect(readHostWorkspaceCleanupRules({ workspaceCleanupPolicy: sixWithoutHidden })).toEqual({
+      supported: true,
+      supportsBotWorkspaces: true,
+      supportsHiddenExternalWorktrees: false,
+      rules: six
+    })
+    expect(
+      Object.hasOwn(
+        serializeWorkspaceCleanupRulesForHost(six, true, false),
+        'includeHiddenExternalWorktrees'
+      )
+    ).toBe(false)
+
+    const { botWorkspaces: _omit, ...five } = sixWithoutHidden
     const parsed5 = readHostWorkspaceCleanupRules({ workspaceCleanupPolicy: five })
     expect(parsed5).toEqual({
       supported: true,
       supportsBotWorkspaces: false,
+      supportsHiddenExternalWorktrees: false,
       rules: { ...six, botWorkspaces: { enabled: false } }
     })
     const wire5 = serializeWorkspaceCleanupRulesForHost(
@@ -56,6 +73,7 @@ describe('readHostWorkspaceCleanupRules and serializeWorkspaceCleanupRulesForHos
       false
     )
     expect(Object.hasOwn(wire5, 'botWorkspaces')).toBe(false)
+    expect(Object.hasOwn(wire5, 'includeHiddenExternalWorktrees')).toBe(false)
     expect(wire5.inactive.action).toBe('archive')
   })
 })

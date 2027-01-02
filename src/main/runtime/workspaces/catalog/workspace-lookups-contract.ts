@@ -71,7 +71,8 @@ export type WorkspaceLookups = {
   visibleResolvedWorktreeSnapshot(
     snapshot: ResolvedWorktreeSnapshot,
     sourceDefaultsSupported?: boolean,
-    includeSidebarHidden?: boolean
+    includeSidebarHidden?: boolean,
+    includeHiddenExternalWorktrees?: boolean
   ): ResolvedWorktreeSnapshot
   isWorkspaceNotificationMuted(workspaceId: string): boolean
   resolveHostedReviewTarget: HostedReviewCheckouts['targetOf']

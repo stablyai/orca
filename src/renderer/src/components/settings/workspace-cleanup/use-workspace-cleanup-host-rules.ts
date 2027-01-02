@@ -20,7 +20,12 @@ type WorkspaceCleanupHostRules =
   | { state: 'loading' }
   | { state: 'unsupported' }
   | { state: 'error'; message: string }
-  | { state: 'ready'; rules: WorkspaceCleanupRules; supportsBotWorkspaces: boolean }
+  | {
+      state: 'ready'
+      rules: WorkspaceCleanupRules
+      supportsBotWorkspaces: boolean
+      supportsHiddenExternalWorktrees: boolean
+    }
 
 const HOST_SETTINGS_TIMEOUT_MS = 15_000
 
@@ -34,7 +39,8 @@ export function readWorkspaceCleanupHostRules(
   return {
     state: 'ready',
     rules: parsed.rules,
-    supportsBotWorkspaces: parsed.supportsBotWorkspaces
+    supportsBotWorkspaces: parsed.supportsBotWorkspaces,
+    supportsHiddenExternalWorktrees: parsed.supportsHiddenExternalWorktrees
   }
 }
 
@@ -107,7 +113,12 @@ export function useWorkspaceCleanupHostRules(
       : null
     return {
       hostRules: localRules
-        ? { state: 'ready', rules: localRules, supportsBotWorkspaces: true }
+        ? {
+            state: 'ready',
+            rules: localRules,
+            supportsBotWorkspaces: true,
+            supportsHiddenExternalWorktrees: true
+          }
         : { state: 'loading' },
       // The store follows this app's settings as they change, so its copy is current.
       readLatest: () => Promise.resolve(localRules),
@@ -126,6 +137,8 @@ export function useWorkspaceCleanupHostRules(
   const currentRemote = remote?.environmentId === environmentId ? remote.hostRules : null
   const supportsBotWorkspaces =
     currentRemote?.state === 'ready' ? currentRemote.supportsBotWorkspaces : true
+  const supportsHiddenExternalWorktrees =
+    currentRemote?.state === 'ready' && currentRemote.supportsHiddenExternalWorktrees
   return {
     hostRules: currentRemote ?? { state: 'loading' },
     readLatest: async () => {
@@ -152,7 +165,8 @@ export function useWorkspaceCleanupHostRules(
           {
             workspaceCleanupPolicy: serializeWorkspaceCleanupRulesForHost(
               rules,
-              supportsBotWorkspaces
+              supportsBotWorkspaces,
+              supportsHiddenExternalWorktrees
             )
           },
           { timeoutMs: HOST_SETTINGS_TIMEOUT_MS }

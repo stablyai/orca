@@ -5,7 +5,11 @@ import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { buildRuntimeWorktreeVisibilityMatchers } from './runtime-worktree-visibility'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../shared/worktree/types'
+import type {
+  DetectedWorktreeListResult,
+  Worktree,
+  WorktreeOwnership
+} from '../../../../shared/worktree/types'
 import {
   runtimeHiddenHostIds,
   runtimeHiddenRepos,
@@ -26,6 +30,7 @@ import {
   toDetectedWorktree
 } from '../../../../shared/worktree/visibility/ownership'
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
+import { isForgottenWorktreePath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import {
   createWorktreeVisibilitySourceMatcher,
@@ -245,17 +250,34 @@ export class RuntimeManagedWorktreeQueries {
     settingsOverride?: ReturnType<RuntimeStore['getSettings']>,
     repoLookup = createRepoRowExecutionHostLookup(this.deps.getStore()?.getRepos() ?? [])
   ): boolean {
+    return this.detectVisibility(worktree, matcher, defaultsSupported, settingsOverride, repoLookup)
+      .visible
+  }
+
+  detectVisibility(
+    worktree: Worktree,
+    matcher?: WorktreeVisibilitySourceMatcher,
+    defaultsSupported = true,
+    settingsOverride?: ReturnType<RuntimeStore['getSettings']>,
+    repoLookup = createRepoRowExecutionHostLookup(this.deps.getStore()?.getRepos() ?? [])
+  ): { visible: boolean; ownership: WorktreeOwnership; forgotten: boolean } {
     const routing = resolveWorktreeHostRouting<Repo>([], worktree, repoLookup)
     const repo = routing.kind === 'resolved' ? routing.repo : undefined
-    return repo
-      ? this.toDetected(repo, worktree, {
-          matcher,
-          defaultsSupported,
-          settingsOverride,
-          repoOwnerCount: repoLookup.rowsFor(repo.id).length,
-          selectedCheckoutCanonicalPath: peekSelectedCheckoutCanonicalPath(repo)
-        }).visible
-      : true
+    if (!repo) {
+      return { visible: true, ownership: 'unknown-legacy', forgotten: false }
+    }
+    const detected = this.toDetected(repo, worktree, {
+      matcher,
+      defaultsSupported,
+      settingsOverride,
+      repoOwnerCount: repoLookup.rowsFor(repo.id).length,
+      selectedCheckoutCanonicalPath: peekSelectedCheckoutCanonicalPath(repo)
+    })
+    return {
+      visible: detected.visible,
+      ownership: detected.ownership,
+      forgotten: isForgottenWorktreePath(worktree.path, repo)
+    }
   }
 
   buildVisibilityMatchers(

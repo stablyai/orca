@@ -8,13 +8,23 @@ import { resolveWorktreeHostRouting } from './worktree-launch-host-repo'
 
 /**
  * Match desktop visibility, including imported worktrees, through the worktree.list gate.
- * `includeSidebarHidden` skips only the sidebar filter; hidden repos and ambiguous owners stay out.
+ * `includeSidebarHidden` skips the sidebar filter completely; `includeHiddenExternalWorktrees`
+ * admits only hidden `external` worktrees (leaving forgotten checkouts, `agent-scratch`, and
+ * other hidden rows out). Hidden repos and ambiguous owners stay out in all modes.
  */
 export function visibleWorktreeSnapshot(
   store: RuntimeStore | null,
   queries: RuntimeManagedWorktreeQueries,
   snapshot: ResolvedWorktreeSnapshot,
-  { sourceDefaultsSupported = true, includeSidebarHidden = false }
+  {
+    sourceDefaultsSupported = true,
+    includeSidebarHidden = false,
+    includeHiddenExternalWorktrees = false
+  }: {
+    sourceDefaultsSupported?: boolean
+    includeSidebarHidden?: boolean
+    includeHiddenExternalWorktrees?: boolean
+  } = {}
 ): ResolvedWorktreeSnapshot {
   const settings = store?.getSettings()
   const matchers = includeSidebarHidden
@@ -37,7 +47,17 @@ export function visibleWorktreeSnapshot(
         owner.kind === 'resolved'
           ? matchers?.get(getRepoHostIdentityForParts(worktree.repoId, owner.hostId))
           : undefined
-      return queries.isVisible(worktree, matcher, sourceDefaultsSupported, settings, repoOwners)
+      if (!includeHiddenExternalWorktrees) {
+        return queries.isVisible(worktree, matcher, sourceDefaultsSupported, settings, repoOwners)
+      }
+      const visibility = queries.detectVisibility(
+        worktree,
+        matcher,
+        sourceDefaultsSupported,
+        settings,
+        repoOwners
+      )
+      return visibility.visible || (!visibility.forgotten && visibility.ownership === 'external')
     })
   }
 }

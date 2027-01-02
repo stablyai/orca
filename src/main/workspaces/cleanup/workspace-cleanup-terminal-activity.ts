@@ -189,15 +189,21 @@ export type WorkspaceCleanupRemovalEvidence = {
 export async function readWorkspaceCleanupRemovalEvidence(
   runtime: WorkspaceCleanupTerminalRuntime,
   overview: Pick<WorkspaceOverviewPart, 'getWorktreePs'>,
-  worktreeId: string
+  worktreeId: string,
+  includeHiddenExternalWorktrees = false
 ): Promise<WorkspaceCleanupRemovalEvidence | null> {
   const inspection = await inspectWorkspaceCleanupTerminals(runtime, worktreeId)
   // Read after the inspections, closest to the answer. Scoped to one worktree, so the default page holds
   // its row on every host; cleanup removes this host's.
-  const ps = await overview.getWorktreePs(undefined, true, false, worktreeId).catch((error) => {
-    console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
-    return null
-  })
+  const ps = await overview
+    .getWorktreePs(undefined, true, false, worktreeId, {
+      viewer: 'owner',
+      includeHiddenExternalWorktrees
+    })
+    .catch((error) => {
+      console.warn('[workspace-cleanup] worktree.ps unreadable; keeping workspace', error)
+      return null
+    })
   const summary = ps?.worktrees.find(
     (row) => row.worktreeId === worktreeId && summaryHostId(row) === LOCAL_EXECUTION_HOST_ID
   )

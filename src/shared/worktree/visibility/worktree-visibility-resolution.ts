@@ -1,4 +1,7 @@
-import { isExplicitlyImportedExternalWorktreePath } from './external-worktree-inbox'
+import {
+  isExplicitlyImportedExternalWorktreePath,
+  isForgottenWorktreePath
+} from './external-worktree-inbox'
 import {
   effectiveAgentWorktreeVisibility,
   effectiveExternalWorktreeVisibility
@@ -39,11 +42,7 @@ export function shouldShowWorktree(args: {
     return true
   }
   // Removed from Orca with its files kept: an import or a re-create brings it back.
-  if (
-    isExplicitlyImportedExternalWorktreePath(args.worktree.path, {
-      importedExternalWorktreePaths: args.repo.forgottenWorktreePaths
-    })
-  ) {
+  if (isForgottenWorktreePath(args.worktree.path, args.repo)) {
     return false
   }
   if (args.visibilitySource) {

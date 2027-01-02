@@ -104,7 +104,11 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       {
         ...snapshot,
-        result: serializeWorkspaceCleanupRulesForHost(parsed.rules, parsed.supportsBotWorkspaces)
+        result: serializeWorkspaceCleanupRulesForHost(
+          parsed.rules,
+          parsed.supportsBotWorkspaces,
+          parsed.supportsHiddenExternalWorktrees
+        )
       },
       json,
       () => formatRules(parsed.rules, parsed.supportsBotWorkspaces)
@@ -137,10 +141,15 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     const runtimeId = snapshot._meta.runtimeId
     const worktreeIds: string[] = []
     const params = {
-      rules: serializeWorkspaceCleanupRulesForHost(nextRules, parsed.supportsBotWorkspaces),
+      rules: serializeWorkspaceCleanupRulesForHost(
+        nextRules,
+        parsed.supportsBotWorkspaces,
+        parsed.supportsHiddenExternalWorktrees
+      ),
       expectedRules: serializeWorkspaceCleanupRulesForHost(
         parsed.rules,
-        parsed.supportsBotWorkspaces
+        parsed.supportsBotWorkspaces,
+        parsed.supportsHiddenExternalWorktrees
       ),
       worktreeIds,
       timeoutMs: WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS
