@@ -16,7 +16,10 @@ import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { foldTypedName } from '../projects/project-selector'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { normalizeWorktreeSelector } from '../workspace-selection/workspace-selector'
+import {
+  normalizeWorktreeSelector,
+  resolveCurrentWorktreeSelector
+} from '../workspace-selection/workspace-selector'
 import { resolveCallerDistroPathSelector } from '../workspace-selection/wsl-caller-path-selector'
 import {
   matchRepos,
@@ -58,7 +61,7 @@ async function tryResolveWorktreeShow(
       client
     )
     const params = { worktree, matchFolderWorkspaces: true as const }
-    const shown = await client.call('worktree.show', params).catch((error: unknown) => {
+    const shown = await client.call('worktree.show', params).catch(async (error: unknown) => {
       if (
         hostFilter &&
         error instanceof RuntimeClientError &&
@@ -66,7 +69,13 @@ async function tryResolveWorktreeShow(
       ) {
         return client.call('worktree.show', { ...params, hostId: hostFilter })
       }
-      throw error
+      // Why: `current` from a subdirectory names the enclosing workspace, not one rooted at cwd.
+      const isAlias = selector === 'current' || selector === 'active'
+      if (!isAlias || client.isRemote || !isSelectorNotFound(error)) {
+        throw error
+      }
+      const enclosing = await resolveCurrentWorktreeSelector(cwd, client, 'current')
+      return client.call('worktree.show', { ...params, worktree: enclosing })
     })
     const wt = shown.result.worktree
     if (wt.isArchived) {
@@ -75,11 +84,15 @@ async function tryResolveWorktreeShow(
     const hostId = normalizeExecutionHostId(wt.hostId) ?? LOCAL_EXECUTION_HOST_ID
     return hostFilter && hostId !== hostFilter ? null : wt
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'selector_not_found') {
+    if (isSelectorNotFound(error)) {
       return null
     }
     throw error
   }
+}
+
+function isSelectorNotFound(error: unknown): boolean {
+  return error instanceof RuntimeClientError && error.code === 'selector_not_found'
 }
 
 function matchBots(bots: readonly Bot[], selector: string): Bot[] {
