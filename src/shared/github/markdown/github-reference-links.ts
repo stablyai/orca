@@ -27,6 +27,9 @@ const ANCHOR_TAG_NAME_PATTERN = /^a[\t\n\f\r />]/i
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
+// `Image #1`, `[Pasted text #1 +9 lines]`, `[Paste #1 - 9 lines]` and `[Pasted Content 900 chars] #2` count attachments, not issues.
+const ATTACHMENT_LABEL_PATTERN = /(?:\bimages?|\[paste(?:d text)?|\[pasted content \d+ chars\]) $/i
+const MAX_ATTACHMENT_LABEL_LENGTH = 40
 export const INLINE_PHRASING_WRAPPERS: ReadonlySet<string> = new Set([
   'emphasis',
   'strong',
@@ -178,6 +181,15 @@ function scanInlineHtml(html: string, state: InlineHtml): void {
   }
 }
 
+function isAttachmentNumber(value: string, index: number): boolean {
+  return (
+    value[index - 1] === ' ' &&
+    ATTACHMENT_LABEL_PATTERN.test(
+      value.slice(Math.max(0, index - MAX_ATTACHMENT_LABEL_LENGTH), index)
+    )
+  )
+}
+
 function splitGitHubReferenceText(
   value: string,
   defaultRepo: GitHubRepoReference | null
@@ -194,7 +206,10 @@ function splitGitHubReferenceText(
     }
     const isBare = match[1] === undefined
     const afterReferenceSlash = previousWasBare && isBare
-    if (isEmbeddedGitHubReference(value, index, index + label.length, afterReferenceSlash)) {
+    if (
+      isEmbeddedGitHubReference(value, index, index + label.length, afterReferenceSlash) ||
+      (isBare && isAttachmentNumber(value, index))
+    ) {
       continue
     }
 

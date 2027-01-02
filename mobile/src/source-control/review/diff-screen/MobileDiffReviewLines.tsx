@@ -284,7 +284,7 @@ export function MobileDiffReviewLines({
         .onFinalize((_event, success) => {
           const picked = dragRangeRef.current
           updateDragRange(null)
-          if (picked) {
+          if (picked && success) {
             pickConsumedTapRef.current = true
           }
           // A cancelled drag (the browser took the touch, say) picks nothing.

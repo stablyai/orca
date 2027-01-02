@@ -10,8 +10,8 @@ import { parseWslUncPath, wslUncDrivePathToWindows } from '#shared/file-access/w
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
 import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
-import { useWslBridgeOfflineSubject } from '../wsl-move/use-wsl-bridge-offline-distro'
-import { wslBridgeOfflineProjectRepoIds } from '../wsl-move/wsl-bridge-offline'
+import { useWslBridgeOfflineSubject } from '../wsl-move/distro-offline/use-wsl-bridge-offline-distro'
+import { wslBridgeOfflineProjectRepoIds } from '../wsl-move/distro-offline/wsl-bridge-offline'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 /**

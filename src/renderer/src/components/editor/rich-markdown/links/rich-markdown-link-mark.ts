@@ -19,7 +19,7 @@ import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
-import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
+import { createBareLinkSyncPlugin, createCodeUrlPlugin } from './rich-markdown-bare-link-sync'
 import { createRichMarkdownLinkEdgePlugin } from './rich-markdown-link-edge'
 
 function isFileUri(href: unknown): href is string {
@@ -132,6 +132,25 @@ export function linksOnlyUrls(doc: Node, from: number, to: number, type: MarkTyp
         ['', 'http://', 'mailto:'].some((prefix) => `${prefix}${text}`.startsWith(link.attrs.href)))
   })
   return onlyUrls
+}
+
+// A label often omits the scheme, www. or final slash of the same address.
+const canonicalUrl = (url: string): string =>
+  (URL.parse(url)?.href ?? url).replace(/^https?:\/\/(?:www\.)?/, 'https://').replace(/\/$/, '')
+
+function hasExplicitLink(content: Fragment, type: MarkType, href: string): boolean {
+  const normalizedHref = canonicalUrl(href)
+  return content.content.some((node) => {
+    const link = type.isInSet(node.marks)
+    if (
+      link &&
+      ((typeof link.attrs.href === 'string' && canonicalUrl(link.attrs.href) !== normalizedHref) ||
+        link.attrs.title)
+    ) {
+      return true
+    }
+    return node.childCount > 0 && hasExplicitLink(node.content, type, href)
+  })
 }
 
 function withTextMarks(content: Fragment, marks: readonly Mark[]): Fragment {
@@ -283,10 +302,12 @@ export const RichMarkdownLink = Link.extend({
   addProseMirrorPlugins() {
     const { editor, type } = this
     const { defaultProtocol, shouldAutoLink } = this.options
+    let plainPaste = false
     return [
       ...[
         ...(this.parent?.() ?? []),
-        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink })
+        createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink }),
+        createCodeUrlPlugin({ type, defaultProtocol, shouldAutoLink })
       ].map(skipAutolinkAfterBulkPaste),
       createRichMarkdownLinkEdgePlugin(type),
       new Plugin({
@@ -338,6 +359,7 @@ export const RichMarkdownLink = Link.extend({
         props: {
           // ProseMirror ignores stored marks here, so text pasted after a typed link would join it.
           transformPasted: (slice, { state }, plain) => {
+            plainPaste = plain
             const { storedMarks, selection } = state
             return plain &&
               storedMarks &&
@@ -365,11 +387,22 @@ export const RichMarkdownLink = Link.extend({
             const link = findLinks(text, { defaultProtocol }).find(
               (item) => item.isLink && item.value === text
             )
-            return (
-              link !== undefined &&
-              shouldLinkUrl(link.value) &&
-              editor.commands.setMark(type, { href: link.href })
-            )
+            if (!link || !shouldLinkUrl(link.value)) {
+              return false
+            }
+            // Plain text inherits the selection's marks, including its old destination.
+            if (!plainPaste && hasExplicitLink(slice.content, type, link.href)) {
+              // Omit uiEvent so Tiptap's paste rule cannot relink the label.
+              view.dispatch(
+                view.state.tr
+                  .replaceSelection(slice)
+                  .scrollIntoView()
+                  .setMeta('paste', true)
+                  .setMeta('preventAutolink', true)
+              )
+              return true
+            }
+            return editor.commands.setMark(type, { href: link.href })
           }
         }
       })

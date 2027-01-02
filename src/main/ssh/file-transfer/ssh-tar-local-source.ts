@@ -1,9 +1,10 @@
 /** Stream a validated local directory tree as a POSIX ustar/PAX tar (optionally gzipped) with O_NOFOLLOW + containment checks. */
-import { constants as fsConstants } from 'node:fs'
+import { constants as fsConstants, type Stats } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import { extname, join as pathJoin } from 'node:path'
 import { PassThrough, type Readable } from 'node:stream'
 import { createGzip } from 'node:zlib'
+import { isSameLocalFile } from './local-file-identity'
 import { assertInsideLocalUploadRoot } from './local-upload-root'
 import {
   encodeTarEntryHeaders,
@@ -186,7 +187,7 @@ async function writeValidatedFile(
   rootRealPath: string,
   fullPath: string,
   relPath: string,
-  expectedStat: Awaited<ReturnType<typeof lstat>>,
+  expectedStat: Stats,
   signal: AbortSignal
 ): Promise<void> {
   const handle = await open(fullPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0))
@@ -199,12 +200,8 @@ async function writeValidatedFile(
       !opened.isFile() ||
       verified.isSymbolicLink() ||
       !verified.isFile() ||
-      opened.size !== expectedStat.size ||
-      opened.size !== verified.size ||
-      (expectedStat.ino !== 0 && opened.ino !== 0 && opened.ino !== expectedStat.ino) ||
-      (verified.ino !== 0 && opened.ino !== 0 && opened.ino !== verified.ino) ||
-      (expectedStat.dev !== 0 && opened.dev !== 0 && opened.dev !== expectedStat.dev) ||
-      (verified.dev !== 0 && opened.dev !== 0 && opened.dev !== verified.dev)
+      !isSameLocalFile(opened, expectedStat) ||
+      !isSameLocalFile(opened, verified)
     ) {
       throw new Error(`File changed during upload: ${fullPath}`)
     }

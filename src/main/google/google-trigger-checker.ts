@@ -23,6 +23,7 @@ import {
   currentGoogleRuleTargets,
   gmailRuleMatches,
   gmailRunEvent,
+  googleRuleTargets,
   googleTargetStillAllowed,
   groupGoogleTargets,
   isCalendarTarget,
@@ -31,7 +32,7 @@ import {
   type GoogleRuleSources,
   type GoogleRuleTarget
 } from './google-trigger-match'
-import { listenerKey, type GoogleTriggerState } from './google-trigger-state'
+import { listenerAccount, listenerKey, type GoogleTriggerState } from './google-trigger-state'
 
 const MAX_BACKOFF_MS = 30 * 60_000
 const RATE_LIMIT_BACKOFF_MS = 60_000
@@ -66,6 +67,8 @@ export class GoogleTriggerChecker {
     { target: GoogleRuleTarget<CalendarRule>; event: AutomationRunEvent }
   >()
   private warnedUnreadableDefault = false
+  /** The default account when last readable; undefined until then. */
+  private lastDefault: string | null | undefined
 
   constructor(private readonly deps: GoogleTriggerCheckerDeps) {}
 
@@ -105,7 +108,7 @@ export class GoogleTriggerChecker {
   }
 
   private async check(): Promise<void> {
-    const { fallback, targets } = await currentGoogleRuleTargets(this.deps)
+    const { fallback, signedIn, targets } = await currentGoogleRuleTargets(this.deps)
     // Once per stretch, not every tick: rules without an account wait for a readable default.
     const paused = accountlessRulesPausedBy(fallback, this.deps.automations(), this.deps.bots())
     if (paused && !this.warnedUnreadableDefault) {
@@ -115,7 +118,17 @@ export class GoogleTriggerChecker {
     const state = this.deps.readState()
     const before = JSON.stringify(state)
     const now = this.deps.now()
-    this.trackListeners(state, targets, now)
+    // No default beside signed-in accounts means the list failed under that read, not that there is none.
+    if ('email' in fallback && (fallback.email !== null || signedIn?.length === 0)) {
+      this.lastDefault = fallback.email
+    }
+    const waiting = this.waitingGmailTargets(
+      signedIn ?? [
+        ...Object.keys(state.accounts),
+        ...Object.keys(state.listeners).map(listenerAccount)
+      ]
+    )
+    this.trackListeners(state, targets, waiting, now)
     this.dropStaleTimers(targets)
     this.schedules.prune(now)
     for (const [id, { target, event }] of this.owed) {
@@ -127,20 +140,26 @@ export class GoogleTriggerChecker {
       }
     }
     const accounts = groupGoogleTargets(targets, (target) => target.account)
+    const waitingAccounts = new Set(waiting.map((target) => target.account))
     // A checker runs only while a rule listens; with none, the next one starts from now.
-    for (const account of Object.keys(state.accounts)) {
+    for (const [account, saved] of Object.entries(state.accounts)) {
       if (!accounts.has(account)) {
-        for (const id of Object.keys(state.accounts[account].calendars ?? {})) {
+        for (const id of Object.keys(saved.calendars ?? {})) {
           this.schedules.forget(account, id)
         }
-        delete state.accounts[account]
+        delete saved.calendars
+        if (!saved.historyId || !waitingAccounts.has(account)) {
+          delete state.accounts[account]
+        }
       }
     }
     for (const [account, mine] of accounts) {
       const gmail = mine.filter(isGmailTarget)
       const calendar = mine.filter(isCalendarTarget)
       if (gmail.length === 0) {
-        delete state.accounts[account]?.historyId
+        if (!waitingAccounts.has(account)) {
+          delete state.accounts[account]?.historyId
+        }
       } else {
         await this.guarded(account, 'gmail', now, () => this.checkGmail(account, gmail, state, now))
       }
@@ -170,13 +189,32 @@ export class GoogleTriggerChecker {
     }
   }
 
-  private trackListeners(state: GoogleTriggerState, targets: GoogleRuleTarget[], now: number) {
-    const listening = new Set(targets.map((target) => listenerKey(target.botId, target.account)))
+  /** Where Gmail rules would listen if every signed-in account worked now. These keep their place, so
+   *  mail that comes while an account waits for Reconnect or can't be read still starts a run later. */
+  private waitingGmailTargets(signedIn: string[]): GoogleRuleTarget[] {
+    // With the default never read, any account may be it. This only keeps places, it reads nothing.
+    const defaults = this.lastDefault === undefined ? signedIn : [this.lastDefault]
+    return defaults
+      .flatMap((email) =>
+        googleRuleTargets(this.deps.automations(), this.deps.bots(), signedIn, { email })
+      )
+      .filter(isGmailTarget)
+  }
+
+  private trackListeners(
+    state: GoogleTriggerState,
+    targets: GoogleRuleTarget[],
+    waiting: GoogleRuleTarget[],
+    now: number
+  ) {
+    const keyOf = (target: GoogleRuleTarget) => listenerKey(target.botId, target.account)
+    const listening = new Set(targets.map(keyOf))
+    const kept = new Set(waiting.map(keyOf))
     for (const key of listening) {
       state.listeners[key] ??= now
     }
     for (const key of Object.keys(state.listeners)) {
-      if (!listening.has(key)) {
+      if (!listening.has(key) && !kept.has(key)) {
         delete state.listeners[key]
       }
     }

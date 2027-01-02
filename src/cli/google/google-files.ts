@@ -25,7 +25,12 @@ import {
 import { cliFlagArgument, cliPositionalArgument } from './google-read-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callGoogle, downloadFromGoogle, googleCallParams } from './google-call'
-import { attachedFile, refuseForwardedShell, saveDownload } from '../slack/slack-action-files'
+import {
+  attachedFile,
+  refuseForwardedShell,
+  refuseOutWithoutDownload,
+  saveDownload
+} from '../slack/slack-action-files'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 
 type Flags = HandlerContext['flags']
@@ -76,8 +81,11 @@ function exactInteger(_key: string, value: unknown, context?: { source?: string 
   if (/^-?\d+$/.test(source)) {
     return source
   }
-  // A finite value also bounds the expansion to 309 digits.
-  return Number.isFinite(value) ? (wholeNumberDigits(source) ?? value) : value
+  // JSON would send infinity as null, which Sheets skips.
+  if (!Number.isFinite(value)) {
+    throw new RangeError('non-finite number')
+  }
+  return wholeNumberDigits(source) ?? value
 }
 
 async function values(flags: Flags, cwd: string): Promise<unknown[][]> {
@@ -169,6 +177,7 @@ export const GOOGLE_FILES_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'drive read': async ({ flags, client, json, cwd }) => {
+    refuseOutWithoutDownload(flags)
     // `--download <file>`, as gmail and slack read take it; a bare --download after the file works too.
     const download = flags.get('download')
     if (download !== undefined) {

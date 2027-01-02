@@ -27,6 +27,8 @@ export type PluginCliUpdateOutcome =
       reason: string
       /** Set when `--approve` enabled the current version. */
       approval?: string
+      /** The copy `--approve` applied to (a loaded development copy hides the installed one). `enabled` holds even if its worker failed. */
+      approvedCopy?: { version: string; isDev: boolean; enabled: boolean }
     }
 
 export type PluginCliUpdateAllResult = {

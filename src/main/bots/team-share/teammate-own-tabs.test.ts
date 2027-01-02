@@ -195,6 +195,82 @@ describe('teammate own tabs', () => {
   })
 })
 
+describe('a Member’s own tabs', () => {
+  withTeamSharingOn()
+
+  afterEach(async () => {
+    setTeammateViewHost(null)
+    await settleTeammateRig()
+  })
+
+  it('shows a Member no tab of a chat they may not see, whoever opened it there, and keeps its place', async () => {
+    const r = await rig({ firstOpen: true })
+    vi.spyOn(r.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('member')
+    const frames = await r.subscribe('mate-member')
+    const home = r.homeOf()!
+    // The owner, looking at their workspace.
+    setTeammateViewHost({
+      runtime: r.runtime,
+      dispatcher: new RpcDispatcher({ runtime: r.runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+    })
+    const view = async (method: string, params: object) =>
+      answerTeammateViewCall({ selector: `teammate-view:${r.listOf()}`, method, params }, true)
+    for (const sessionId of [B, O, C]) {
+      expect(await view('agentSession.reveal', { sessionId, navigation: 'caller' })).toMatchObject({
+        ok: true,
+        result: { ok: true }
+      })
+    }
+    await vi.waitFor(() => expect(sessions(frames.at(-1)!)).toEqual([home, B, C]))
+    expect(frames.flatMap(sessions)).not.toContain(O)
+    expect(sessions(await r.list('mate-member'))).toEqual([home, B, C])
+
+    await chatTabCommandsSettled()
+    const order = async () =>
+      z
+        .looseObject({
+          tabGroups: z.array(z.looseObject({ id: z.string(), tabOrder: z.array(z.string()) }))
+        })
+        .parse(await r.list('mate-member')).tabGroups[0]!
+    const { id: targetGroupId, tabOrder } = await order()
+    expect(tabOrder).toEqual([home, B, C].map((chat) => `agent-session:${chat}`))
+    const [homeTab, tabB, tabC] = tabOrder
+    await r.call('mate-member', 'session.tabs.move', {
+      worktree: `id:${r.home}`,
+      targetGroupId,
+      kind: 'reorder',
+      tabId: tabC,
+      tabOrder: [homeTab, tabC, tabB]
+    })
+    await chatTabCommandsSettled()
+    expect((await order()).tabOrder).toEqual([homeTab, tabC, tabB])
+    expect(r.mine().order).toEqual([home, C, O, B])
+
+    // With only that chat's tab left, nothing names it as the open or a recent one either.
+    for (const chat of [home, B, C]) {
+      await r.close('mate-member', chat)
+    }
+    await chatTabCommandsSettled()
+    expect(r.mine().chats).toEqual([O])
+    const emptied = await r.list('mate-member')
+    expect(emptied).toMatchObject({ tabs: [], activeTabId: null })
+    expect(JSON.stringify(emptied)).not.toContain(O)
+  })
+
+  it('refuses a Member a worker’s result from a chat they may not see', async () => {
+    const r = await rig()
+    vi.spyOn(r.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('member')
+    const result = (chat: string) =>
+      r.send('mate-member', 'orchestration.workerDockResult', {
+        party: `orca_session_id:${chat}`,
+        dispatch: 'ctx_1'
+      })
+    expect(await result(O)).toMatchObject({ ok: false, error: { code: 'not_found' } })
+    // Their own passes the gate; it has no such worker.
+    expect(await result(B)).toMatchObject({ ok: false, error: { code: 'dispatch_not_found' } })
+  })
+})
+
 describe('teammate chat tabs', () => {
   // A teammate's chat tabs live in their own workspace in a shared agent's Home: each open, close and
   // rename there leaves the owner's window, chat tabs and the chat's host tab row as they were, and a
