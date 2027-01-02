@@ -59,7 +59,7 @@ def judge(directory):
         bun, node = [s for s in servers if s[0] == 'bun'], [s for s in servers if s[0] == 'node']
         gaveup = up['how'] == 'gaveup'
         takers = [e for d in desks.values() for e in d if e['kind'] == 'console' and ('gave up its start' if gaveup else 'hung in its start') + '; running the Node server' in e['text']]
-        facts |= {'node starts': len(node), 'stops told by the new path': len(takers)}
+        facts |= {'node starts': len(node), 'stops told by the new path': len(takers), 'from that to the Node start': round(node[0][2] - takers[0]['t'], 1) if node and takers else None}
         before_back = [t for t in asked if second['began'] + 0.01 < t < max(back['at'].values(), default=1e12)]
         held = terminals(up, events, up['health'] or {})
         facts['terminals'] = {k: v for k, v in held.items() if v is not True}

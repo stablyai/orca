@@ -187,12 +187,12 @@ hang: FAILED on arm64 (3 of 152 single checks missed; x64 152/152). Code kept, b
 
 # The desktop's own retry
 
-Written during pilots 53272777875, 53274726000, 53277524920 and 53280341553, which are not counted, and before the counted run. Judged by `judge_retry.py` from the raw files.
+Written during pilots 53272777875, 53274726000, 53277524920, 53280341553, 53284214268 and 53286257266, which are not counted, and before the counted runs. Judged by `judge_retry.py` from the raw files.
 
 ## Subject
 
-- Product: `fix(ssh): replace a hung server start after the desktop lost its connection`, on top of pull request 103260. The check itself is unchanged.
-- Servers: v1.4.329 with `self-exit.patch` (built in run 53254612494) and its published Node server, on fresh x64 and arm64 machines.
+- Product: the three `fix(ssh)` commits up to `af1167e86df7`, on main `253157407669`, which has pull request 103260. The check itself is unchanged.
+- Servers: the Bun and Node server of that same main, full builds of run 53284214268, on fresh x64 and arm64 machines. So the server's own exit after 60 s and the sweep gate are the merged ones.
 - Desktop: `desktop.ts`, the product's own SSH connection, tunnel, environment store, status owner and control connection with one open stream. No window, and no browser connection.
 
 ## Forced miss
@@ -207,6 +207,7 @@ Counted from the start of the server that hangs until the desktop is verified an
 - **75 s more for each miss**: one look, the wait of up to 60 s and its overhead. So 555 s and 630 s.
 - A second desktop gets 60 s more for its own redial.
 - A miss that nobody forced also adds 75 s. It is listed as such.
+- A server that gives up by itself: 65 s to its own exit, 15 s to shut down, up to 60 s to the next retry, 35 s for the lock, the rest for the Node start: **240 s**, and 300 s with two desktops.
 
 ## Rows, per chip
 
@@ -220,19 +221,29 @@ Counted from the start of the server that hangs until the desktop is verified an
 | `stopped_hand`, `stopped_button`, `stopped_hung-killed` | Server ended by signal, by the product's own stop, or killed during the check              | 3 each                                             |
 | `lost`                                                  | Healthy server whose port refuses this desktop for 8 minutes                               | 5                                                  |
 | `slow_lease`, `slow_starved`                            | A start that works but is held up for at least 305 s: the minimum age and one whole check  | 3 each                                             |
+| `gap`                                                   | A click on Stop 5 s after the recovery began its 35 s wait for the lock                    | 3                                                  |
+
+In a second run of their own, per chip:
+
+| Row                | What happens                                                                                    | Cases |
+| ------------------ | ----------------------------------------------------------------------------------------------- | ----- |
+| `before_gaveup_0`  | As above, but the server cannot publish its port and ends itself after 60 s                     | 5     |
+| `two_gaveup`       | The same with two desktops                                                                      | 2     |
+| `stopped_old-line` | A server killed by signal, its lock left behind, the log holding a give-up line of an older run | 3     |
 
 ## Pass
 
 - Recovery rows: every desktop is back within the limit with nobody asking, and its signed-in request is answered. The check named the hung server and nothing was stopped before that. One desktop made the stop. One Node server is left, at most one Node start was repeated, and no two servers ever ran at once. The terminals survive, by the same list as above. Status never `blocked`. One SSH connection per desktop for the whole case.
 - Stopped rows: no start for 10 minutes, while at least 8 retries of the new path ran.
 - `lost`: the same process all the time, connected again once the port is open, at least 6 retries ran.
+- `gap`: the host is as the answer says. Refused: one Node server runs and a second Stop ends it. Done: nothing runs, nothing is active and nothing starts in the 150 s after. Never more than one comeback.
+- Give-up rows: as recovery rows, but without the two terms on finding and stopping. Instead the server ended itself 55 to 95 s after its start, no desktop sent a kill and no check said HUNG.
 - Slow rows: the same process publishes after the slowness is lifted and the desktop connects. No check called it hung.
 
 One FAIL fails the change. INVALID is neither; a row with fewer valid cases than planned is run again in full on fresh servers and both results are reported. A lost terminal, a stopped working server, a start of a stopped server or two servers at once counts as FAIL even in a case that is otherwise INVALID.
 
 ## Known limits, not tested as recoveries
 
-- A server that ended itself leaves no process, so a desktop that had been connected does not start it again by itself.
 - If SSH drops or the app quits between the stop and the Node start, or both Node starts fail, the server stays stopped until somebody connects.
 - A host reached only through the system's `ssh` program is not covered.
 
@@ -243,6 +254,13 @@ One FAIL fails the change. INVALID is neither; a row with fewer valid cases than
 - The Connect step first ran only one of its two parts, so no server started. Script fault, fixed.
 - `slow_starved` ended after 325 to 347 s by itself, so the slow rows ask for 305 s instead of 7 minutes.
 
-## The counted run
+- The first two gap cases (53284214268) clicked after a `loop-mid` hang, when the Node server had already started, and the script lacked a part that Stop needs. Script faults, fixed; the row now uses a server that gave up, where the wait always happens. In 53286257266 Stop was refused in all 4 cases, the server came back once and the second Stop ended it.
+- After a `loop-mid` hang the 35 s wait happens only sometimes: the server renews its lock every 60 s and is killed about 360 s after its start, so half a second decides. Both are a pass. The time from the stop to the Node start is listed for each case.
 
-The run of the commit that adds this line, all 8 parts, 81 cases per chip. Nothing is left out or repeated by choice.
+## The counted runs
+
+- **Changed before any result was seen:** counted run 53283246780 was cancelled after about 5 minutes, its results unread, because the servers had to come from merged main instead of v1.4.329 with the patch. It is replaced by the first run below and counts for nothing.
+- First: the run of the commit that adds this line, all 8 parts, 84 cases per chip.
+- Second, after the first has ended: the give-up rows, 10 cases per chip, by a commit that changes only `plan.json` and `MODE`.
+
+Nothing is left out or repeated by choice.

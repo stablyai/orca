@@ -1,15 +1,57 @@
 [
   {
     "arch": "x64",
-    "part": "pilot-e",
-    "rows": "gap",
+    "part": "a",
+    "rows": "before_main-early_0+before_publish-main_0+before_loop-mid_0+before_loop-mid_2+new_loop-mid_2+lost",
+    "rounds": 5,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "a",
+    "rows": "before_main-early_0+before_publish-main_0+before_loop-mid_0+before_loop-mid_2+new_loop-mid_2+lost",
+    "rounds": 5,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "b",
+    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_1+new_main-early_1+new_publish-main_1+new_loop-mid_1",
+    "rounds": 5,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "b",
+    "rows": "before_main-early_1+before_publish-main_1+before_loop-mid_1+new_main-early_1+new_publish-main_1+new_loop-mid_1",
+    "rounds": 5,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "c",
+    "rows": "stopped_hand+stopped_button+stopped_hung-killed+slow_lease+slow_starved+gap",
+    "rounds": 3,
+    "first": 1
+  },
+  {
+    "arch": "arm64",
+    "part": "c",
+    "rows": "stopped_hand+stopped_button+stopped_hung-killed+slow_lease+slow_starved+gap",
+    "rounds": 3,
+    "first": 1
+  },
+  {
+    "arch": "x64",
+    "part": "d",
+    "rows": "two_main-early+two_publish-main+two_loop-mid",
     "rounds": 2,
     "first": 1
   },
   {
     "arch": "arm64",
-    "part": "pilot-e",
-    "rows": "gap",
+    "part": "d",
+    "rows": "two_main-early+two_publish-main+two_loop-mid",
     "rounds": 2,
     "first": 1
   }
