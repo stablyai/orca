@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { ONBOARDING_FINAL_STEP } from '#shared/onboarding/onboarding-defaults'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
-import type { AppState } from '@/store/types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getGitHubTaskSourceStatus,
   getLinearTaskSourceStatus,
@@ -16,26 +15,25 @@ type OnboardingTelemetryArgs = {
   settings: GlobalSettings | null
   remappedLastCompletedStep: number
   currentStep: (typeof STEPS)[number]
-  paintedThemeRef: { current: GlobalSettings['theme'] }
-  preflightStatus: AppState['preflightStatus']
-  preflightStatusLoading: boolean
-  linearStatus: AppState['linearStatus']
-  linearStatusChecked: boolean
   /** A treatment remount waiting on settings shows a loading screen, not the step. */
   waitingForSettings: boolean
 }
 
+export type OnboardingFlowTelemetry = ReturnType<typeof useOnboardingFlowTelemetry>
+
+/** Reports the flow's progress, and knows when the flow and its current step began. */
 export function useOnboardingFlowTelemetry({
   settings,
   remappedLastCompletedStep,
   currentStep,
-  paintedThemeRef,
-  preflightStatus,
-  preflightStatusLoading,
-  linearStatus,
-  linearStatusChecked,
   waitingForSettings
 }: OnboardingTelemetryArgs) {
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const [flowStartedAt] = useState(() => Date.now())
+  const flowStartedAtRef = useRef<number>(flowStartedAt)
   const startedTrackedRef = useRef(false)
   useEffect(() => {
     if (startedTrackedRef.current) {
@@ -72,15 +70,6 @@ export function useOnboardingFlowTelemetry({
   const consumeStepDurationMs = useCallback((): number => {
     return Math.max(0, Date.now() - stepStartedAtRef.current)
   }, [])
-
-  const setLifecycleRootRef = useCallback(
-    (node: HTMLElement | null): void => {
-      if (node === null) {
-        applyDocumentTheme(paintedThemeRef.current)
-      }
-    },
-    [paintedThemeRef]
-  )
 
   const trackTaskSourcesSnapshot = useCallback(
     (
@@ -138,8 +127,8 @@ export function useOnboardingFlowTelemetry({
     ]
   )
   return {
+    flowStartedAtRef,
     consumeStepDurationMs,
-    setLifecycleRootRef,
     trackTaskSourcesSnapshot,
     trackCurrentStepCompleted
   }

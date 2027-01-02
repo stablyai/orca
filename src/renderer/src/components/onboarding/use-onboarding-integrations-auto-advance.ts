@@ -3,32 +3,25 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { persistStep } from './use-onboarding-flow-persistence'
 import { STEPS } from './use-onboarding-flow-types'
+import type { OnboardingSteps } from './use-onboarding-steps'
 
 type OnboardingIntegrationsAutoAdvance = {
   canNavigate: () => boolean
   waitingForSettings: boolean
-  currentStep: (typeof STEPS)[number]
-  getNextStepIndex: (index: number) => number
+  steps: OnboardingSteps
   onOnboardingChange: (state: OnboardingState) => void
-  preflightStatusChecked: boolean
-  skipIntegrations: boolean
-  stepIndex: number
-  setStepIndex: (index: number) => void
 }
 
 export function useOnboardingIntegrationsAutoAdvance({
   canNavigate,
   waitingForSettings,
-  currentStep,
-  getNextStepIndex,
-  onOnboardingChange,
-  preflightStatusChecked,
-  skipIntegrations,
-  stepIndex,
-  setStepIndex
+  steps: { currentStep, getNextStepIndex, skipIntegrations, stepIndex, setStepIndex },
+  onOnboardingChange
 }: OnboardingIntegrationsAutoAdvance): void {
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   useEffect(() => {
     if (
       waitingForSettings ||
