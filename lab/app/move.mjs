@@ -1,0 +1,167 @@
+/* Diagnosis, no verdict: one app update after another with terminals open, until the time is up. FILES="A B" AppImages, PLAN=swap|oneway, COPY=ready|late|mix, SLOW="reads writes". */
+import fs from 'node:fs'
+import * as d from './drive.mjs'
+import * as k from './kind.mjs'
+const { FILES, PLAN, COPY, SLOW, APPFILE, MINUTES } = process.env,
+  files = FILES.split(' '),
+  kept = files.map((_, i) => `${d.HOME}/kept-${i}.AppImage`),
+  end = Date.now() + +MINUTES * 60000,
+  { sleep, type, sh } = d
+let now = -1
+// Renames only, as the updater does: the file keeps its identity, so its copy stays valid.
+const install = (i) => {
+  if (now >= 0) {
+    fs.renameSync(APPFILE, kept[now])
+  }
+  fs.renameSync(kept[i], APPFILE)
+  now = i
+}
+const key = () => k.copies()
+const copyOf = []
+const DONE =
+  /\[daemon\] (?:Live handover completed.*|Cross-protocol live handover .*|Keeping the running terminal daemon.*|Replaced idle daemon.*|Preserving daemon.*|STARTUP FAILED.*)/g
+const text = (f) => {
+  try {
+    return fs.readFileSync(f, 'utf8')
+  } catch {
+    return ''
+  }
+}
+const log = () => text(`${d.OUT}/app-${d.app.n}.log`)
+const who = () => {
+  const x = d.daemon()
+  return [
+    ...x.list.map((p) => `${p.pid} ${p.exe.replace(d.HOME, '~')}`),
+    ...x.hosts.map((p) => `host ${p.pid}`)
+  ]
+}
+const fresh = async () => {
+  d.stopDaemon()
+  sh('rm -f /tmp/tick', false)
+  await k.usable()
+  await k.five()
+  await d.pick(1)
+  await type('while :; do date +%s.%N; sleep 0.03; done')
+  await sleep(500)
+  await d.pick(0)
+  await type('i=0; while :; do i=$((i+1)); echo "tick $i"; echo $i > /tmp/tick; sleep 0.2; done')
+  await sleep(1500)
+}
+d.profile()
+d.policy('node')
+for (const [i, f] of files.entries()) {
+  fs.copyFileSync(f, kept[i])
+  fs.chmodSync(kept[i], 0o755)
+}
+// One run per version, so that each has its copy.
+for (const i of files.keys()) {
+  install(i)
+  const had = key()
+  await d.start()
+  await d.until('the copy', () => key().length > had.length, 240000, 500)
+  copyOf[i] = key().find((c) => !had.includes(c))
+  await sleep(2000)
+  await d.quit()
+  d.stopDaemon()
+}
+install(0)
+await fresh()
+const slow = (on) => {
+  if (!SLOW) {
+    return
+  }
+  const disk = `/dev/${sh('lsblk -no PKNAME $(findmnt -no SOURCE /) | head -1')}`,
+    [r, w] = SLOW.split(' '),
+    u = `user@${process.getuid()}.service`
+  const x = k.root(
+    `systemctl set-property --runtime ${u} 'IOReadIOPSMax=${disk} ${on ? r : 'infinity'}' 'IOWriteBandwidthMax=${disk} ${on ? w : 'infinity'}'`
+  )
+  d.must(x.ok, x.err)
+}
+let n = 0,
+  bad = 0
+while (Date.now() < end) {
+  const r = { n: ++n },
+    to = (now + 1) % files.length,
+    late = COPY === 'late' || (COPY === 'mix' && n % 2 === 0)
+  try {
+    await d.quit()
+    r.from = now
+    install(to)
+    r.to = to
+    r.late = late
+    if (late) {
+      fs.rmSync(copyOf[to], { recursive: true, force: true })
+    }
+    r.was = who()
+    const shells = d.pids(),
+      a = d.tick()
+    if (SLOW) {
+      k.dropCaches()
+    }
+    slow(true)
+    const t = Date.now()
+    await d.start({ foreground: false })
+    await d.until('a decision', () => log().match(DONE)?.length, 90000, 50)
+    r.ms = Date.now() - t
+    await sleep(1500)
+    r.said = log().match(DONE)
+    await sleep(1000)
+    r.is = who()
+    r.same = d.pids().startsWith(shells) || d.pids() === shells
+    r.ticks = d.tick() - a
+    r.ok =
+      r.said.some((l) => /ompleted/.test(l)) &&
+      !r.said.some((l) => /Keeping|skipped|FAILED/.test(l))
+    if (!r.ok) {
+      bad++
+      const at = `${d.OUT}/bad-${n}`
+      await sleep(25000)
+      r.later = who()
+      r.shells = [shells, d.pids()]
+      fs.mkdirSync(at)
+      fs.copyFileSync(`${d.OUT}/app-${d.app.n}.log`, `${at}/app.log`)
+      sh(
+        `cp -r ${d.UD}/logs ${at}/; ls -la ${d.UD}/daemon > ${at}/daemon-dir.txt; cat ${d.UD}/daemon/pty-host-v2.owner >> ${at}/daemon-dir.txt; ls -la /tmp/cores >> ${at}/daemon-dir.txt`,
+        false
+      )
+      fs.writeFileSync(
+        `${at}/journal.txt`,
+        k.root('journalctl --since -3min --no-pager | tail -400; dmesg | tail -60').out
+      )
+      await d.shot(`bad-${n}`)
+    }
+    slow(false)
+    await d.until('the copy', () => key().length >= files.length, 240000, 500)
+  } catch (e) {
+    r.error = String(e.message ?? e).slice(0, 400)
+    bad++
+  }
+  slow(false)
+  d.log(r)
+  fs.appendFileSync(`${d.OUT}/moves.jsonl`, `${JSON.stringify(r)}\n`)
+  if (!process.env.KEEP && r.ok) {
+    fs.rmSync(`${d.OUT}/app-${d.app.n}.log`, { force: true })
+  }
+  if (r.error || !r.ok || !r.same || PLAN === 'oneway') {
+    try {
+      await d.quit().catch(() => {})
+      if (PLAN === 'oneway') {
+        install(0)
+      }
+      await fresh()
+    } catch (e) {
+      d.log('no fresh start', e.message)
+      sh(`pkill -9 -f ${d.UD}`, false)
+      await sleep(3000)
+      if (bad > 25) {
+        break
+      }
+      await fresh()
+    }
+  }
+}
+d.log({ moves: n, bad })
+await d.quit().catch(() => {})
+d.stopDaemon()
+process.exit(0)
