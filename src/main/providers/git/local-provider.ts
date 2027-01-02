@@ -1,13 +1,14 @@
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import { checkIgnoredPaths } from '../../git/source-control/ignores/check-ignored-paths'
 import { checkoutBranch, listLocalBranches } from '../../git/worktrees/checkout/checkout'
 import { getHistory, getHistoryRefs } from '../../git/source-control/history'
 import { gitFastForward, gitFetch, gitPull, gitPush } from '../../git/remotes/remote'
 import { getRemoteCommitUrl, getRemoteFileUrl } from '../../git/remotes/repo-remote-queries'
+import type { ForgeRemoteResolvers } from '../../git/remotes/self-hosted-remote'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {
@@ -46,6 +47,7 @@ import type { GitDiffContentOptions } from '../../git/source-control/diffs/git-b
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
 export type LocalGitProviderOptions = GitRuntimeOptions & {
   diffContent?: GitDiffContentOptions
+  forgeRemotes?: ForgeRemoteResolvers
   /** Shared symlinks Git cannot ignore. Lazy: only status and stage-all read the repo config. */
   getSharedLinkPaths?: (purpose: 'read' | 'stage') => readonly string[] | Promise<readonly string[]>
 }
@@ -70,7 +72,7 @@ const remoteRebaseModule = () => import('../../git/remotes/remote-rebase')
 const rebaseContinueModule = () => import('../../git/source-control/mutations/rebase-continue')
 
 export function createLocalGitProvider(options: LocalGitProviderOptions = {}): LocalGitProvider {
-  const { getSharedLinkPaths = () => [], diffContent, ...base } = options
+  const { getSharedLinkPaths = () => [], diffContent, forgeRemotes, ...base } = options
   const interactive = { ...base, admissionTier: 'interactive' as const }
   return {
     getStatus: async (worktreePath, statusOptions) => {
@@ -137,9 +139,10 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     },
     bulkUnstageFiles: (worktreePath, filePaths) =>
       bulkUnstageFiles(worktreePath, filePaths, interactive),
-    discardChanges: (worktreePath, filePath) => discardChanges(worktreePath, filePath, interactive),
-    bulkDiscardChanges: (worktreePath, filePaths) =>
-      bulkDiscardChanges(worktreePath, filePaths, interactive),
+    discardChanges: (worktreePath, filePath, otherProjects) =>
+      discardChanges(worktreePath, filePath, interactive, otherProjects),
+    bulkDiscardChanges: (worktreePath, filePaths, otherProjects) =>
+      bulkDiscardChanges(worktreePath, filePaths, interactive, otherProjects),
     discardStagedChanges: (worktreePath, filePaths) =>
       discardStagedChanges(worktreePath, filePaths, interactive),
     detectConflictOperation: (worktreePath) => detectConflictOperation(worktreePath, base),
@@ -171,6 +174,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
+        pushLease: pushOptions?.pushLease,
         ...interactive
       }),
     pullBranch: (worktreePath, pushTarget, afterFetch) =>
@@ -199,11 +203,14 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       }),
     getRemoteFileUrl: async (worktreePath, relativePath, line, endLine) => {
       await awaitWindowsHostGitEnvironmentReady({ ...base, cwd: worktreePath })
-      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, base)
+      return getRemoteFileUrl(worktreePath, relativePath, line, endLine, {
+        ...base,
+        forgeRemotes
+      })
     },
     getRemoteCommitUrl: async (worktreePath, sha) => {
       await awaitWindowsHostGitEnvironmentReady({ cwd: worktreePath })
-      return getRemoteCommitUrl(worktreePath, sha)
+      return getRemoteCommitUrl(worktreePath, sha, { forgeRemotes })
     }
   }
 }

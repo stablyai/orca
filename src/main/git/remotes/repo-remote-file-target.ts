@@ -9,14 +9,16 @@ import {
   type DeadlineGit,
   type ExactRefRow
 } from './remote-file-target-reads'
-import { resolveSelfHostedRemote } from './self-hosted-remote'
+import { resolveSelfHostedRemote, type WebRemoteOptions } from './self-hosted-remote'
 import { resolveSshAliasRemote } from './ssh-alias-remote'
 import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '#shared/git/branches/git-branch-cleanup-fetch'
 import { DEFAULT_BASE_REF_PROBES } from '#shared/git/refs/git-default-base-ref'
-import type { LocalGitExecOptions } from '../refs/resolution/repo-default-base-ref'
 
 const REMOTE_FILE_TARGET_TIMEOUT_MS = 5_000
+const ORIGIN_DEFAULT_REFS = DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref).filter((ref) =>
+  ref.startsWith('refs/remotes/origin/')
+)
 
 /** `atBranch` names the branch when `ref` is a commit linked in its place. */
 type RemoteFileTarget = { remote: HostedRemote; ref: string; atBranch?: string }
@@ -34,7 +36,7 @@ type Upstream = { remote: string; source: string; trackingRef: string }
 /** Links HEAD once a remote has it, else the upstream or default branch. A given `commit` never falls back to a branch. */
 export async function getRemoteFileTarget(
   repoPath: string,
-  options: LocalGitExecOptions,
+  options: WebRemoteOptions,
   commit?: string,
   timeoutMs = REMOTE_FILE_TARGET_TIMEOUT_MS
 ): Promise<RemoteFileTarget | null> {
@@ -58,17 +60,22 @@ export async function getRemoteFileTarget(
     await readExactRefs(
       git,
       clone.refs,
-      commit ? [branch] : [branch, ...remoteHeads, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)]
+      commit ? [branch] : [branch, ...remoteHeads, ...ORIGIN_DEFAULT_REFS]
     )
     const upstream = await readUpstream(git, clone.refs, branch)
     // Keep origin for shared commits. File links follow the checked-out branch.
     const preferred = commit ? ['origin', upstream.remote] : [upstream.remote, 'origin']
     const preference = [...new Set([...preferred, ...urls.keys()])]
     const onlyRemote = urls.size === 1 ? [...urls.keys()][0] : ''
+    // An unrelated remote's default branch must not replace origin's, but may be all there is.
+    const defaultRemotes = () => {
+      const known = ['origin', upstream.remote].filter((name) => clone.hostedRemotes.has(name))
+      return known.length > 0 ? known : preference
+    }
     const unpublishedTarget = () =>
       commit
         ? linkTarget(clone, onlyRemote, commit)
-        : branchTarget(clone, upstream, preference, onlyRemote)
+        : branchTarget(clone, upstream, defaultRemotes(), onlyRemote)
 
     fallback = unpublishedTarget()
     if (!commit) {
@@ -214,7 +221,7 @@ function trackedBranchTarget(
 function branchTarget(
   clone: CloneRemotes,
   upstream: Upstream,
-  preference: string[],
+  defaultRemotes: string[],
   onlyRemote: string
 ): RemoteFileTarget | null {
   const upstreamTarget =
@@ -230,7 +237,7 @@ function branchTarget(
   if (upstreamTarget && clone.refs.has(upstream.trackingRef)) {
     return upstreamTarget
   }
-  const defaultTarget = defaultBranchTarget(clone, preference)
+  const defaultTarget = defaultBranchTarget(clone, defaultRemotes)
   if (defaultTarget) {
     return defaultTarget
   }
@@ -245,8 +252,11 @@ function branchTarget(
   return hosted === undefined ? null : linkTarget(clone, hosted, 'HEAD')
 }
 
-function defaultBranchTarget(clone: CloneRemotes, preference: string[]): RemoteFileTarget | null {
-  for (const remote of ['origin', ...preference.filter((name) => name !== 'origin')]) {
+function defaultBranchTarget(
+  clone: CloneRemotes,
+  defaultRemotes: string[]
+): RemoteFileTarget | null {
+  for (const remote of defaultRemotes) {
     clone.checkpoint()
     const remoteHead = clone.refs.get(`refs/remotes/${remote}/HEAD`)?.symref
     const target =
@@ -269,10 +279,8 @@ function guessedOriginDefault(clone: CloneRemotes): RemoteFileTarget | null {
   ) {
     return null
   }
-  for (const { ref } of DEFAULT_BASE_REF_PROBES) {
-    const target = clone.refs.has(ref)
-      ? trackedBranchTarget(clone, ref.replace('refs/heads/', 'refs/remotes/origin/'), 'origin')
-      : null
+  for (const ref of ORIGIN_DEFAULT_REFS) {
+    const target = clone.refs.has(ref) ? trackedBranchTarget(clone, ref, 'origin') : null
     if (target) {
       return target
     }

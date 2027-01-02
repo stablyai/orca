@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store/index'
 import { ensureAgentStartupInTerminal } from '@/lib/workspace/creation/new-workspace'
@@ -27,6 +27,7 @@ export async function completeWorktreeCreation(args: {
   skipRemovePending?: boolean
 }): Promise<void> {
   const { request } = args
+  const creationHostId = request.workspaceRunContext?.hostId ?? request.executionHostId
   let delivery: Promise<boolean> | undefined
   if (!args.ownedElsewhere) {
     // Why: an agent the host planned but did not start has no tab to seed and is not the window's to start.
@@ -45,8 +46,7 @@ export async function completeWorktreeCreation(args: {
       })
     }
     const paired =
-      parseExecutionHostId(request.workspaceRunContext?.hostId ?? request.executionHostId)?.kind ===
-        'runtime' ||
+      parseExecutionHostId(creationHostId)?.kind === 'runtime' ||
       Boolean(runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), args.worktreeId))
     const deferred =
       !args.structuredLaunchAccepted &&
@@ -83,7 +83,15 @@ export async function completeWorktreeCreation(args: {
   // Why: note persistence is cosmetic and should not delay the visible workspace handoff.
   if (request.note) {
     try {
-      await useAppStore.getState().updateWorktreeMeta(args.worktreeId, { comment: request.note })
+      const store = useAppStore.getState()
+      // Why: an SSH workspace behind a paired server keeps its SSH host, not the requested server's.
+      const executionHostId =
+        store.getKnownWorktreeById(args.worktreeId, creationHostId)?.hostId ?? creationHostId
+      await store.updateWorktreeMeta(
+        args.worktreeId,
+        { comment: request.note },
+        { executionHostId }
+      )
     } catch {
       console.error('Failed to update worktree meta after creation')
     }

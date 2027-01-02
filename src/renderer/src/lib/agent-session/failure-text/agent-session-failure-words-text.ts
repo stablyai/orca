@@ -6,7 +6,7 @@ import {
   type AgentSessionFailureCopyId,
   type AgentSessionFailureCopyValues,
   type AgentSessionFailureSay
-} from '../../../../../shared/agent-session/failures/agent-session-failure-copy'
+} from '#shared/agent-session/failures/agent-session-failure-copy'
 import { AVAILABILITY_PIECES } from './agent-session-availability-words-text'
 import { ATTACHMENT_FAILURE_PIECES } from './agent-session-failure-attachment-words-text'
 import { STOP_FAILURE_PIECES } from './agent-session-failure-stop-words-text'
@@ -142,6 +142,12 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
         COPY.agentCommandNotRunnable,
         values
       ),
+    agentCommandNotPlain: (values) =>
+      translate(
+        'components.native-chat.failureWords.agentCommandNotPlain',
+        COPY.agentCommandNotPlain,
+        values
+      ),
     agentCommandFailed: (values) =>
       translate(
         'components.native-chat.failureWords.agentCommandFailed',
@@ -169,7 +175,7 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     conversationOpenElsewhere: () =>
       translate(
         'components.native-chat.failureWords.conversationOpenElsewhere',
-        COPY.conversationOpenElsewhere
+        'This chat is open in another app, terminal or chat. Close it there and try again.'
       ),
     conversationOpenInTerminal: (values) =>
       translate(
@@ -227,7 +233,10 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     cancelled: () => translate('components.native-chat.failureWords.cancelled', COPY.cancelled),
     chatClosed: () => translate('components.native-chat.failureWords.chatClosed', COPY.chatClosed),
     hostRestarted: () =>
-      translate('components.native-chat.failureWords.hostRestarted', COPY.hostRestarted),
+      translate(
+        'components.native-chat.failureWords.hostRestarted',
+        'The app restarted before this message was sent.'
+      ),
     notDelivered: () =>
       translate('components.native-chat.failureWords.notDelivered', COPY.notDelivered),
     notDeliveredSendAgain: () =>
@@ -308,6 +317,24 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     ...STOP_FAILURE_PIECES,
     answerUnconfirmed: () =>
       translate('components.native-chat.failureWords.answerUnconfirmed', COPY.answerUnconfirmed),
+    promptAnswerInvalidDate: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidDate',
+        COPY.promptAnswerInvalidDate,
+        values
+      ),
+    promptAnswerInvalidDateTime: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidDateTime',
+        COPY.promptAnswerInvalidDateTime,
+        values
+      ),
+    promptAnswerInvalidValue: (values) =>
+      translate(
+        'components.native-chat.failureWords.promptAnswerInvalidValue',
+        COPY.promptAnswerInvalidValue,
+        values
+      ),
     ...HOST_STOP_PIECES,
     ...PROVIDER_RETRY_PIECES,
     ...USAGE_LIMIT_PIECES,

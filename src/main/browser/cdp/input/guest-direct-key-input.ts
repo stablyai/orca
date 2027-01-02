@@ -6,6 +6,9 @@ import { withAgentInputInjection } from './agent-input-injection'
 import { resolveFocusedFrameRoute } from './guest-focused-frame-route'
 import { prepareGuestTextInsertion } from './guest-renderer-text-insertion'
 import {
+  readRecord,
+  readString,
+  settle,
   settleWithin,
   type GuestSessionCdpSender,
   sendFrameSessionInput
@@ -37,13 +40,42 @@ async function waitForPageToHandleInput(send: GuestSessionCdpSender): Promise<vo
   )
 }
 
-function runEditCommand(webContents: WebContents, command: GuestEditCommand): void {
+/** Asks, once the page has handled the next key, whether it left the key's default action to the browser. */
+async function watchKeyDefault(
+  send: GuestSessionCdpSender,
+  contextId: number | undefined
+): Promise<() => Promise<boolean>> {
+  const watching = await settleWithin(
+    send('Runtime.evaluate', {
+      // awaitPromise takes only a native promise, which an async function returns even if the page replaced Promise.
+      expression:
+        '(async () => await new Promise((resolve) => addEventListener("keydown", function seen(event) { if (!event.isTrusted) return; removeEventListener("keydown", seen, true); const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(event.defaultPrevented); channel.port2.postMessage(0) }, true)))()',
+      ...(contextId ? { contextId } : {})
+    }),
+    null
+  )
+  const promiseObjectId = readString(readRecord(watching, 'result'), 'objectId')
+  return async () => {
+    const answer = promiseObjectId
+      ? await settleWithin(
+          send('Runtime.awaitPromise', { promiseObjectId, returnByValue: true }),
+          null
+        )
+      : null
+    // No answer means that the page kept the key from the listener, so it is the page's own.
+    return readRecord(answer, 'result')?.value === false
+  }
+}
+
+async function runEditCommand(
+  webContents: WebContents,
+  command: GuestEditCommand,
+  send: GuestSessionCdpSender,
+  contextId: number | undefined
+): Promise<void> {
   // Access may be revoked while awaiting page input handling.
   assertRemoteCliPageAccess(webContents.id)
   switch (command) {
-    case 'selectAll':
-      webContents.selectAll()
-      return
     case 'copy':
       webContents.copy()
       return
@@ -53,14 +85,17 @@ function runEditCommand(webContents: WebContents, command: GuestEditCommand): vo
     case 'paste':
       webContents.paste()
       return
-    case 'undo':
-      webContents.undo()
-      return
-    case 'redo':
-      webContents.redo()
-      return
     case 'delete':
       webContents.delete()
+      return
+    case 'undo':
+    case 'redo':
+    case 'selectAll': {
+      // Electron's own methods edit nothing in a page without focus, where an agent usually works.
+      const expression = `document.execCommand(${JSON.stringify(command)})`
+      const params = { expression, userGesture: true, ...(contextId ? { contextId } : {}) }
+      await settle(send('Runtime.evaluate', params))
+    }
   }
 }
 
@@ -183,6 +218,7 @@ export async function dispatchPageKeyEvents(
   const remaining = events.slice(start)
   const plans = remaining.map((params) => planCdpKeyEvent(params))
   if (route.kind === 'widget' && plans.every((plan) => plan !== null)) {
+    const { contextId } = route
     // Tab from the last page field can escape into Orca's window.
     const release = remaining.some(isTabDown) ? await guardFocus() : () => {}
     try {
@@ -196,15 +232,20 @@ export async function dispatchPageKeyEvents(
             'Input.dispatchKeyEvent',
             remaining[index],
             async () => {
+              const isLeftToBrowser =
+                plan.commands.length > 0 ? await watchKeyDefault(send, contextId) : null
               for (const event of plan.events) {
                 webContents.sendInputEvent(event)
               }
               unsettled ||= plan.events.length > 0
-              if (plan.commands.length > 0) {
+              if (isLeftToBrowser) {
                 await waitForPageToHandleInput(send)
                 unsettled = false
-                for (const command of plan.commands) {
-                  runEditCommand(webContents, command)
+                // An editor with its own shortcut would lose what it just selected or undid.
+                if (await isLeftToBrowser()) {
+                  for (const command of plan.commands) {
+                    await runEditCommand(webContents, command, send, contextId)
+                  }
                 }
               }
             }

@@ -73,7 +73,7 @@ function ensureMirrorSubscription(): void {
   })
 }
 
-export function adoptShellTerminalDisplayModesSnapshot(shellRaw: string | null): void {
+function adoptShellTerminalDisplayModesSnapshot(shellRaw: string | null): void {
   ensureMirrorSubscription()
   if (shellRaw === lastAdoptedShellRaw) {
     return

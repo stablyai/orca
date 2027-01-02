@@ -1,8 +1,11 @@
+import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
 import {
   BackendWindowVisibilityStateSchema,
+  type BackendStatusBarVisibilitySnapshot,
   type BackendWindowTableRow
 } from '#shared/backend/backend-window-host-contract'
 import {
@@ -31,6 +34,7 @@ import type {
 } from '../window/runtime-notifier/runtime-notifier-targets'
 import { setWorkspaceOwnerWindowResolver } from '../window/workspace-window-owner'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { createStarNagWindows } from './backend-star-nag-windows'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 
 type WindowEntry = {
@@ -71,13 +75,13 @@ function createWindowDirectory(
   const markCrashed = (e: WindowEntry): void => {
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
     e.notifications.onRendererProcessGone()
-    coreIpcHost.cleanupSender(e.row.rendererId)
+    coreIpcHost.windowSenders.cleanup(e.row.rendererId)
   }
   const closeEntry = (e: WindowEntry): void => {
     if (!e.destroyed) {
       e.destroyed = true
       e.notifications.close()
-      coreIpcHost.cleanupSender(e.row.rendererId)
+      coreIpcHost.windowSenders.cleanup(e.row.rendererId)
       e.emitter.emit('closed')
       e.emitter.removeAllListeners()
       byKey.delete(e.row.windowKey)
@@ -86,14 +90,34 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
+    if (row.focused && !existing?.row.focused) {
+      onSpeechWindowFocus()
+    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&
       existing.row.rendererId === row.rendererId
     ) {
-      const wasCrashed = existing.row.crashed
+      const previous = existing.row
       existing.row = row
-      if (!wasCrashed && row.crashed) {
+      if (row.windowKey === MAIN_WINDOW_KEY) {
+        const wasVisible = previous.visible && !previous.minimized
+        const visible = row.visible && !row.minimized
+        if (visible && !wasVisible) {
+          existing.emitter.emit(previous.minimized ? 'restore' : 'show')
+        } else if (wasVisible && !visible) {
+          existing.emitter.emit(row.minimized ? 'minimize' : 'hide')
+        } else if (
+          visible &&
+          row.focused &&
+          (!previous.focused || previous.focusRank !== row.focusRank)
+        ) {
+          existing.emitter.emit('focus')
+        } else if (visible && previous.focused && !row.focused) {
+          existing.emitter.emit('blur')
+        }
+      }
+      if (!previous.crashed && row.crashed) {
         markCrashed(existing)
       } else if (row.loading && !row.crashed) {
         markReload(row.windowId)
@@ -114,13 +138,13 @@ function createWindowDirectory(
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.getExistingOrEphemeralSender(state.row.rendererId)
-          : coreIpcHost.getSender(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
+          : coreIpcHost.windowSenders.get(state.row.rendererId)
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
-      isVisible: () => !state.destroyed && anyVisible,
-      isMinimized: () => false,
+      isVisible: () => !state.destroyed && (state.row.visible ?? anyVisible),
+      isMinimized: () => !state.destroyed && (state.row.minimized ?? false),
       on: (ev, fn) => emitter.on(ev, fn),
       removeListener: (ev, fn) => emitter.removeListener(ev, fn)
     }
@@ -220,12 +244,16 @@ function createWindowDirectory(
   }
 }
 
+export type BackendWindowDirectory = ReturnType<typeof createWindowDirectory>
+
 /** Wires backend runtime notifier, desktop window surface, and reveal/sleeping-mail relays. */
 export function installBackendWindowRelays(deps: {
   readonly runtime: OrcaRuntimeService
   readonly coreIpcHost: BackendCoreIpcHost
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   readonly notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  readonly applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
+  readonly syncLimitsWindows?: (main: RuntimeNotifierWindow | null, hasWindows: boolean) => void
   readonly setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
 }) {
   const { runtime, coreIpcHost, callHost, notifyHost, setWindowSurface } = deps
@@ -281,7 +309,12 @@ export function installBackendWindowRelays(deps: {
       } else {
         clearProcessRuntimeNotifier(runtime)
       }
+      deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
+      if (!awaitingRestore) {
+        reminder.sync()
+      }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -314,7 +347,14 @@ export function installBackendWindowRelays(deps: {
     }
   }
 
+  const reminder = createStarNagWindows(dir, windowsPort)
+
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {
@@ -369,12 +409,17 @@ export function installBackendWindowRelays(deps: {
     if (parsed.data.reconnected && !restoreFinished) {
       awaitingRestore = true
     }
+    if (parsed.data.statusBarVisible) {
+      deps.applyStatusBarVisibility?.(parsed.data.statusBarVisible)
+    }
     dir.applyVisibility(parsed.data.windows, parsed.data.visible)
     syncNotifier()
   }
   registrar.on('window:visibility', onVisibility)
 
   return {
+    starNagWindows: reminder.windows,
+    afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,
     onWindowLifecycle: dir.onLifecycle,
     onRestoreFinished(): void {
@@ -395,6 +440,7 @@ export function installBackendWindowRelays(deps: {
         clearProcessRuntimeNotifier(runtime)
         loggedFailures.clear()
         dir.dispose()
+        deps.syncLimitsWindows?.(null, false)
       }
     }
   }

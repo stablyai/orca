@@ -124,7 +124,12 @@ export function BotGroupApprovalDock({
         </div>
       )}
       {prompt ? (
-        <Request key={member.sessionId} session={session} prompt={prompt} />
+        <Request
+          key={member.sessionId}
+          sessionId={member.sessionId}
+          session={session}
+          prompt={prompt}
+        />
       ) : asyncQuestion && cardKeys ? (
         <NativeChatQuestionCard
           key={cardKeys.promptKey}
@@ -146,9 +151,11 @@ export function BotGroupApprovalDock({
 }
 
 function Request({
+  sessionId,
   session,
   prompt
 }: {
+  sessionId: string
   session: BotGroupSession
   prompt: StructuredPromptItem
 }): React.JSX.Element | null {
@@ -162,6 +169,7 @@ function Request({
   if (prompt.body.kind === 'approval') {
     return (
       <NativeChatApprovalCard
+        key={`${prompt.itemId}:${prompt.revision}`}
         approval={chatApprovalFromJournal(prompt.body, sayNativeChatApprovalTranslated)}
         onChoose={(optionId) => void hold.respond(prompt, { kind: 'option', optionId })}
         isSubmitting={hold.holds(prompt)}
@@ -171,9 +179,11 @@ function Request({
     )
   }
   if (prompt.body.kind === 'question') {
+    const key = JSON.stringify([sessionId, session.epoch, prompt.itemId, prompt.revision])
     return (
       <NativeChatStructuredQuestionCard
-        key={`${prompt.itemId}:${prompt.revision}`}
+        key={key}
+        memoryKey={key}
         questions={agentSessionPromptQuestions(prompt.body)}
         onAnswer={(response) => void hold.respond(prompt, response)}
         isSubmitting={hold.holds(prompt)}

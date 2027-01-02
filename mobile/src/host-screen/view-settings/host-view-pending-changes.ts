@@ -1,5 +1,5 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
 import {
   normalizeLegacyMobileLineageGroupKey,
   type MobileViewPatch,

@@ -1,4 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
+import type { BotRequestPerson } from '#shared/bots/access/bot-acts-for'
 import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { OrchestrationError } from '../../orchestration-error'
@@ -20,7 +21,8 @@ const PEER_MAIL_MESSAGE_COLUMNS = everyColumnOf<PeerMailMessageRow>()([
   'message_id',
   'conversation_id',
   'sender_label',
-  'remote_party'
+  'remote_party',
+  'teammate_asker'
 ])
 
 export type PeerMailConversationRow = {
@@ -38,6 +40,7 @@ export type PeerMailMessageRow = {
   conversation_id: string
   sender_label: string
   remote_party: string | null
+  teammate_asker: string | null
 }
 
 // Every pull rereads this on each wake, and any write here is a wake. Nothing waiting is one seek of the
@@ -56,6 +59,9 @@ ${pendingReplyArm('to_home', "c.role = 'peer' AND c.environment_id IS NULL")}
 UNION ALL
 ${pendingReplyArm('to_worker', "c.role = 'home' AND c.environment_id = ?2")}
 ORDER BY conversation_id`
+
+const storedAsker = (asker: BotRequestPerson | undefined): string | null =>
+  asker ? JSON.stringify(asker) : null
 
 export class PeerMailStore {
   constructor(
@@ -203,14 +209,20 @@ export class PeerMailStore {
     messageId: string
     senderLabel: string
     environmentId?: string
+    teammateAsker?: BotRequestPerson
   }): void {
     this.openPeerConversation(params.conversationId, params.peerFingerprint, params.environmentId)
     this.db
       .prepare(
-        `INSERT OR IGNORE INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party)
-       VALUES (?, ?, ?, NULL)`
+        `INSERT OR IGNORE INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party, teammate_asker)
+       VALUES (?, ?, ?, NULL, ?)`
       )
-      .run(params.messageId, params.conversationId, params.senderLabel)
+      .run(
+        params.messageId,
+        params.conversationId,
+        params.senderLabel,
+        storedAsker(params.teammateAsker)
+      )
   }
 
   /** Stores mail that crossed from a paired Orca once; a replayed id is a duplicate, even after a reset removed its row. */
@@ -221,6 +233,8 @@ export class PeerMailStore {
     /** With `peerFingerprint`: the server this Orca dials that opened it. */
     environmentId?: string
     remoteParty: string | null
+    /** The teammate whose share it came over, never as the mail itself says; read after `onFirstStore`. */
+    teammateAsker?: BotRequestPerson | (() => BotRequestPerson | undefined)
     message: MessageInsert & { id: string; from: string }
     /** Resolve the first delivery's payload inside the savepoint. A duplicate skips it. */
     onFirstStore?: () => Pick<MessageInsert, 'payload'> | undefined
@@ -257,10 +271,20 @@ export class PeerMailStore {
       })
       this.db
         .prepare(
-          `INSERT INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party)
-         VALUES (?, ?, ?, ?)`
+          `INSERT INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party, teammate_asker)
+         VALUES (?, ?, ?, ?, ?)`
         )
-        .run(message.id, params.conversationId, params.message.from, params.remoteParty)
+        .run(
+          message.id,
+          params.conversationId,
+          params.message.from,
+          params.remoteParty,
+          storedAsker(
+            typeof params.teammateAsker === 'function'
+              ? params.teammateAsker()
+              : params.teammateAsker
+          )
+        )
       this.db.exec('RELEASE peer_mail_insert')
       return { message, duplicate: false }
     } catch (error) {

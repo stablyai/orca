@@ -1,6 +1,6 @@
 import type { DiskMatch } from '@/store/slices/editor/types/pending-editor-reveal'
 
-export type MonacoRevealRange = {
+type MonacoRevealRange = {
   startLineNumber: number
   startColumn: number
   endLineNumber: number

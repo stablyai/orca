@@ -1,13 +1,13 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
-import { buildPaletteTabDocument } from '../../../../../shared/palette-match/tab-document'
-import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
+import { buildPaletteTabDocument } from '#shared/palette-match/tab-document'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   buildSearchableBrowserPageDocument,
   type SearchableBrowserPage
@@ -30,7 +30,7 @@ import {
 } from '@/lib/workspace/display/worktree-default-display-name'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 
-export type BuildOtherWindowPaletteEntriesArgs = {
+type BuildOtherWindowPaletteEntriesArgs = {
   readonly overview: readonly OtherWindowTabOverview[]
   readonly resolveWorktree: (
     worktreeId: string,
@@ -235,7 +235,12 @@ export function buildOtherWindowPaletteEntries({
       }),
       agentMetadata: [],
       occupantAgent:
-        contentType === 'agent-session' ? agentTypeToIconAgent(entry.agentSessionAgent) : null,
+        contentType === 'agent-session'
+          ? (agentTypeToIconAgent(entry.agentSessionAgent) ??
+            (entry.agentSessionAgent && entry.agentSessionAgent !== 'unknown'
+              ? entry.agentSessionAgent
+              : null))
+          : null,
       ownerWindowKey: entry.windowKey,
       isCurrentTab: false,
       isCurrentWorktree

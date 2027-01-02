@@ -71,6 +71,7 @@ export class StructuredStatusIngest {
       childWork,
       turnOutcome: summary.turnOutcome,
       ...(summary.stopping ? { stopping: summary.stopping } : {}),
+      ...(summary.retrying ? { retrying: summary.retrying } : {}),
       ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
       ...(summary.attentionAsksOnlyQuestions
         ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
@@ -112,6 +113,9 @@ export class StructuredStatusIngest {
       ...(summary.toolInput ? { toolInput: summary.toolInput } : {}),
       ...(summary.lastAssistantMessage
         ? { lastAssistantMessage: summary.lastAssistantMessage }
+        : {}),
+      ...(state === 'done' && summary.attentionTurnAt !== undefined
+        ? { attentionTurnAt: summary.attentionTurnAt }
         : {}),
       receivedAt: observedAt,
       // Child-held work needs a live observation clock; the stopped main-agent journal would make it expire.

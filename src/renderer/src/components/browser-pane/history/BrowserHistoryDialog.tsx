@@ -18,16 +18,18 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { returnFocusFromBody, typingFocusTarget } from '@/components/languages/focus-return'
 import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
-import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
-import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
-import type { RemovedBrowserHistory } from '@/store/slices/browser/browser-slice-contract'
+import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import { formatKeybinding } from '#shared/keybindings/formatting'
+import type { RemovedBrowserHistory } from '#shared/workspace-session/browser-history-edit'
 import {
   listBrowserHistoryRecents,
   type BrowserAddressBarSuggestion
@@ -140,6 +142,18 @@ function BrowserHistoryDialogContent({
   const remainingCount = rows.length - visibleRows.length
   const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
   const { dateFormat, timeFormat } = useMemo(() => getHistoryFormats(intlLocale), [intlLocale])
+  const [opener] = useState(typingFocusTarget)
+  // The address bar selects all of its text on focus, so the next key would replace a half-typed address.
+  const [openerSelection] = useState(() =>
+    // Number fields have no selection to keep.
+    opener instanceof HTMLInputElement && opener.selectionStart !== null
+      ? ([
+          opener.selectionStart,
+          opener.selectionEnd,
+          opener.selectionDirection ?? undefined
+        ] as const)
+      : null
+  )
   const openedRowRef = useRef(false)
   const close = useCallback(() => setBrowserHistoryPageId(null), [setBrowserHistoryPageId])
 
@@ -158,7 +172,12 @@ function BrowserHistoryDialogContent({
 
   const clear = (range: BrowserHistoryClearRange): void => {
     const removed = clearBrowserHistory(browserHistoryClearSince(range))
-    if (removed.browserUrlHistory.length === 0 && removed.workspaceDocHistory.length === 0) {
+    // A range can have matches only in another window.
+    if (
+      removed.browserUrlHistory.length === 0 &&
+      removed.workspaceDocHistory.length === 0 &&
+      getWindowOwnershipSnapshot().claims.length === 0
+    ) {
       return
     }
     setCleared(removed)
@@ -171,7 +190,15 @@ function BrowserHistoryDialogContent({
       onOpenChange={(next) => !next && close()}
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
-        if (!openedRowRef.current) {
+        if (!openedRowRef.current && opener) {
+          returnFocusFromBody(opener)
+          if (
+            openerSelection &&
+            opener instanceof HTMLInputElement &&
+            document.activeElement === opener
+          ) {
+            opener.setSelectionRange(...openerSelection)
+          }
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.
@@ -323,11 +350,13 @@ function BrowserHistoryDialogContent({
           </DropdownMenu>
         )}
         <div className="flex items-center gap-2">
-          <FooterKey>{t('browser.history.enterKey', 'Enter')}</FooterKey>
+          <FooterKeyHint>{t('browser.history.enterKey', 'Enter')}</FooterKeyHint>
           <span>{t('browser.history.open', 'Open')}</span>
-          <FooterKey>{formatKeybinding('Shift+Delete', getShortcutPlatform()).join(' ')}</FooterKey>
+          <FooterKeyHint>
+            {formatKeybinding('Shift+Delete', getShortcutPlatform()).join(' ')}
+          </FooterKeyHint>
           <span>{t('browser.history.removeShort', 'Remove')}</span>
-          <FooterKey>{t('browser.history.escKey', 'Esc')}</FooterKey>
+          <FooterKeyHint>{t('browser.history.escKey', 'Esc')}</FooterKeyHint>
           <span>{t('browser.history.close', 'Close')}</span>
         </div>
       </div>

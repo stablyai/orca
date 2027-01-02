@@ -3,7 +3,7 @@ import { BrowserError } from '../../../browser/browser-error'
 
 type StagedResult = { chunks: Buffer[]; bytes: number }
 
-export type TakenStagedResult = { ok: true; value: unknown } | { ok: false; errorCode: string }
+type TakenStagedResult = { ok: true; value: unknown } | { ok: false; errorCode: string }
 
 /** Holds a result's JSON chunks, sent ahead of its settlement, until the sender settles it. */
 export class StagedResultChunks<Key> {

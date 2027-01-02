@@ -5,7 +5,7 @@ import {
   openGitHubInstall,
   resetGitHubInstallForTests,
   useGitHubInstallRecord
-} from '@/lib/bot-github-install-record'
+} from '@/lib/bots/connectors/bot-github-install-record'
 import { BotGitHubSetupDialog } from '../github/BotGitHubSetupDialog'
 import { BotLinearSetupDialog } from '../linear/BotLinearSetupDialog'
 import { BotShareFlow } from '../sharing/BotShareFlow'

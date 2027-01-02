@@ -1,12 +1,14 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
+import { setTimeout as delay } from 'node:timers/promises'
 import { access } from 'node:fs/promises'
-import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
+import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
-import { parseOrcaYaml, parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
-import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
+import { parseOrcaYaml, parseOrcaYamlFile } from '#shared/workspace-setup/orca-yaml'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, hookWslDistro, resolveHookWslPaths } from './hook-runtime-target'
 import { getSetupEnvVars, type HookWorkspaceIdentity } from './setup-hook-env-vars'
@@ -14,14 +16,16 @@ import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript } from './setup-runner-script-text'
 import { resolveHookCommand } from './windows-hook-command'
 import { applyHostHookOrcaCliEnv, wslHookOrcaCliEnv } from './hook-orca-cli-env'
+import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-process-env'
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
+import { overlayEnvironmentKeepingNames } from '#shared/shell/launch/environment-overlay'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
 import { orcaYamlPath } from './orca-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
-import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
@@ -101,11 +105,11 @@ export async function readHooksFileAsync(
       options
     )
     const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
-    const hooks =
-      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
+    const text = buffer.toString('utf-8')
+    const hooks = invalidVersion === version ? undefined : parseOrcaYamlFile(text)
     return hooks === undefined
       ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
-      : { exists: true, hooks }
+      : { exists: true, hooks, text }
   } catch (error) {
     return isENOENT(error)
       ? { exists: false, hooks: null }
@@ -163,13 +167,14 @@ export async function runHook(
   options: {
     identity?: HookWorkspaceIdentity
     timeoutMs?: number
+    requireStoppedOnTimeout?: boolean
     hooks?: OrcaHooks
     extraEnv?: Record<string, string>
     projectStore?: ArchiveProjectStore
     verifyCheckout?: () => Promise<void>
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
-): Promise<{ success: boolean; output: string; exitCode?: number }> {
+): Promise<HookProcessOutcome> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
@@ -222,9 +227,16 @@ export async function runHook(
       cwd: toShellPath(cwd),
       env: guestEnv,
       timeoutMs: Math.max(0, deadline - Date.now())
-    })
-      .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
-      .catch((error: unknown) => hookSpawnFailure(error, { hookName, cwd }))
+    }).then(
+      (result) => {
+        // Stopping wsl.exe cannot prove the guest command stopped.
+        if (options.requireStoppedOnTimeout && result.timedOut) {
+          throw new Error(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)
+        }
+        return classifyHookProcessResult(result, { hookName, cwd, timeoutMs })
+      },
+      (error: unknown) => hookSpawnFailure(error, { hookName, cwd })
+    )
   }
 
   let grant: Awaited<ReturnType<typeof archiveProjectEnv>>
@@ -236,7 +248,11 @@ export async function runHook(
     return PROJECT_ENV_FAILURE
   }
   const hideOutput = Object.keys(grant?.env ?? {}).length > 0
-  const shellHookEnv: NodeJS.ProcessEnv = { ...process.env, ...grant?.env, ...options.extraEnv }
+  const shellHookEnv = overlayEnvironmentKeepingNames(
+    overlayEnvironmentKeepingNames(process.env, grant?.env),
+    options.extraEnv
+  )
+  removeOrcaVirtualDisplayEnv(shellHookEnv, { ...grant?.env, ...options.extraEnv })
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
@@ -253,8 +269,10 @@ export async function runHook(
         await hookCommand.cleanup?.()
         throw error
       }
-      return new Promise<HookProcessOutcome>((resolve) => {
-        // Settle at the deadline even if the hook traps SIGTERM or keeps running (#19334).
+      let stopped: Promise<boolean> | undefined
+      const closed = Promise.withResolvers<boolean>()
+      const outcome = await new Promise<HookProcessOutcome>((resolve) => {
+        // Keep the timeout verdict even when a TERM handler exits successfully.
         let settled = false
         let deadline: NodeJS.Timeout | undefined
         const settle = (result: HookProcessOutcome): void => {
@@ -315,6 +333,7 @@ export async function runHook(
           )
         })
         child.on('close', (code, signal) => {
+          closed.resolve(true)
           settle(
             classifyHookProcessResult(
               {
@@ -337,13 +356,25 @@ export async function runHook(
               )
             )
             // Terminate descendants too, with a SIGTERM grace period for cooperative hooks to clean up.
-            void signalProcessTree(child, 'SIGTERM')
+            const term = signalProcessTree(child, 'SIGTERM')
+            if (options.requireStoppedOnTimeout) {
+              stopped =
+                process.platform === 'win32'
+                  ? term
+                  : delay(SIGTERM_GRACE_MS).then(() => forceTerminateProcessTree(child))
+              return
+            }
             setTimeout(() => {
               void forceTerminateProcessTree(child)
             }, SIGTERM_GRACE_MS).unref?.()
           }, timeoutMs)
         }
       })
+      const drained = () => Promise.race([closed.promise, delay(1000, false, { ref: false })])
+      if (stopped && (!(await stopped) || !(await drained()))) {
+        throw new Error(ARCHIVE_HOOK_UNCONFIRMED_STOP_ERROR)
+      }
+      return outcome
     },
     // Writing the runner failed; runHook still reports a failed hook rather than rejecting.
     (error: unknown) => hookSpawnFailure(error, { hookName, cwd })

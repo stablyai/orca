@@ -65,7 +65,7 @@ import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-wo
 import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
 
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
-export type ResolvedWorktreeCatalogHost = {
+type ResolvedWorktreeCatalogHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }
@@ -142,6 +142,15 @@ export class ResolvedWorktreeCatalog {
     return { worktrees, platformByRepoId }
   }
 
+  /** Counts every change to the listed workspaces; a snapshot whose scan it moved past may be stale. */
+  revision(): number {
+    return this.cache.generation + getWorktreeScanMutationRevision()
+  }
+
+  isCurrent(): boolean {
+    return this.cache.isCurrent(getWorktreeScanMutationRevision())
+  }
+
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
   isFresh(): boolean {
     return this.cache.isFresh(getWorktreeScanMutationRevision())
@@ -193,12 +202,11 @@ export class ResolvedWorktreeCatalog {
     return resolved
   }
 
-  /** Each named agent's worker workspaces on this host, from one walk of the cached worktree snapshot. */
+  /** Each named agent's worker workspaces on this host, read from store metadata and lineage without scanning Git repos. */
   async readAgentWorkerWorkspaces(
     botIds: readonly string[]
   ): Promise<Map<string, AgentWorkerWorkspace[]>> {
-    const { worktrees } = await this.snapshot()
-    return collectAgentWorkerWorkspaces(this.store, worktrees, botIds)
+    return collectAgentWorkerWorkspaces(this.store, botIds)
   }
 
   /** A shared agent's workspaces on this host, from the cached worktree snapshot; null for no such bot. */
@@ -318,5 +326,15 @@ export class ResolvedWorktreeCatalog {
    *  that host's metadata. Null when no repo is registered on that host. */
   forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
+  }
+
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
+  savedLocal(worktreeId: string): ResolvedWorktree | null {
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    const row =
+      owner?.hostId === LOCAL_EXECUTION_HOST_ID
+        ? this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+        : null
+    return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
   }
 }

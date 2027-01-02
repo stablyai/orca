@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import { withWslStopTripwire } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { wslStopTripwireForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -8,9 +8,9 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import {
   isAbsentLocalCleanupWorkspace,
   isOutsideLocalGitRepository
-} from './git-checkpoint-cleanup'
-import { checkpointCleanupDistroState } from './git-checkpoint-cleanup-distro'
-import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
+} from './git/git-checkpoint-cleanup'
+import { checkpointCleanupDistroState } from './git/git-checkpoint-cleanup-distro'
+import { deleteGitCheckpointRefs } from './git/git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
   CLEANUP_TIMEOUT_MS,
@@ -21,6 +21,7 @@ import {
   workspaceLockKey,
   type WorkspaceLockMap
 } from './rewind-checkpoint-budget'
+import { withCheckpointGitCause } from './rewind-checkpoint-git-cause'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
 const EMPTY_CHECKPOINT_ROWS: RewindCheckpointRow[] = []
@@ -199,7 +200,7 @@ export class RewindCheckpointCleaner {
     })
   }
 
-  async deleteGroupedRefsAndRows(
+  deleteGroupedRefsAndRows(
     sessionId: string,
     rows: readonly RewindCheckpointRow[],
     options: {
@@ -208,6 +209,21 @@ export class RewindCheckpointCleaner {
       onlyDeleting?: boolean
       onLocked?: () => Promise<void>
     } = {}
+  ): Promise<void> {
+    return withCheckpointGitCause('checkpoint-cleanup', () =>
+      this.deleteGroupedRefsAndRowsInner(sessionId, rows, options)
+    )
+  }
+
+  private async deleteGroupedRefsAndRowsInner(
+    sessionId: string,
+    rows: readonly RewindCheckpointRow[],
+    options: {
+      removeScopeIndexes?: readonly string[]
+      sweepScopePrefix?: string
+      onlyDeleting?: boolean
+      onLocked?: () => Promise<void>
+    }
   ): Promise<void> {
     const rowsByItemId = new Map(rows.map((row) => [row.itemId, row]))
     for (const group of groupCheckpointRefsByWorkspace(rows)) {

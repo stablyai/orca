@@ -1,7 +1,8 @@
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '#shared/file-review/diff-comment-mutation'
+import { mobileDiffNoteBody } from './mobile-diff-comments'
 
-export type UpdateMobileDiffCommentInput = {
+type UpdateMobileDiffCommentInput = {
   id: string
   body: string
   updatedAt: number
@@ -11,7 +12,7 @@ export function updateMobileDiffComment(
   comments: readonly DiffComment[],
   input: UpdateMobileDiffCommentInput
 ): { comments: DiffComment[]; comment: DiffComment | null } {
-  const body = input.body.trim()
+  const body = mobileDiffNoteBody(input.body)
   if (!body) {
     return { comments: [...comments], comment: null }
   }

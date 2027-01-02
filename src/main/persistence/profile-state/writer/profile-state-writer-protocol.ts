@@ -2,7 +2,7 @@ import type { ProfileStateDomainReplacement } from '../../loading-store/profile-
 import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
 import { isProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { ProfileStateDomainPatch } from '../documents/profile-state-domain-patches'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ProfileStateWriterInitialization = {
   databasePath: string
@@ -46,6 +46,8 @@ export type ProfileStateWriterErrorData = {
   outcome: ProfileStateWriterFailureOutcome
   expectedRevision?: number
   actualRevision?: number
+  rowRevision?: number
+  sqliteCode?: number | null
   domain?: string | null
   /** Preserve SQLite causes that the outer open-error class cannot identify. */
   cause?: { code?: string; errcode?: number; message: string }
@@ -54,7 +56,7 @@ export type ProfileStateWriterResponse =
   | { id: number; ok: true; revision: number }
   | { id: number; ok: false; error: ProfileStateWriterErrorData }
 
-export function isProfileStateRevision(value: unknown): value is number {
+function isProfileStateRevision(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
@@ -130,6 +132,10 @@ function isErrorData(value: unknown): value is ProfileStateWriterErrorData {
     (value.outcome === 'known-failure' || value.outcome === 'indeterminate') &&
     (value.expectedRevision === undefined || isProfileStateRevision(value.expectedRevision)) &&
     (value.actualRevision === undefined || isProfileStateRevision(value.actualRevision)) &&
+    (value.rowRevision === undefined || isProfileStateRevision(value.rowRevision)) &&
+    (value.sqliteCode === undefined ||
+      value.sqliteCode === null ||
+      Number.isInteger(value.sqliteCode)) &&
     (value.domain === undefined || value.domain === null || typeof value.domain === 'string') &&
     (value.cause === undefined || isErrorCauseData(value.cause))
   )

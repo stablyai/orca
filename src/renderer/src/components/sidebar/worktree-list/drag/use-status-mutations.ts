@@ -1,13 +1,12 @@
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useCallback, useEffect } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { toastWorkspaceChangeNotSaved } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
@@ -27,14 +26,7 @@ const commands = createLazyEventBridge(
 )
 // Writes made before the commands load run in arrival order once they do; a reload would lose them.
 const runCommand = (run: (module: Commands) => unknown): void =>
-  commands.runConsumed(run, () =>
-    toast.error(
-      translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again."),
-      {
-        id: 'workspace-change-not-saved'
-      }
-    )
-  )
+  commands.runConsumed(run, () => toastWorkspaceChangeNotSaved())
 
 export function useWorktreeStatusMutations(args: {
   workspaceStatuses: readonly WorkspaceStatusDefinition[]

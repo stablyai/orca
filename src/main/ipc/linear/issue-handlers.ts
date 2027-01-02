@@ -1,13 +1,14 @@
+import { commentBodyKeepingBlockIndent } from '#shared/github/comments/comment-body-indent'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { getIssue, searchIssues } from '../../linear/issues/linear-issue-lookups'
 import { listIssues, type LinearListFilter } from '../../linear/issues/linear-issue-listing'
 import { createIssue, updateIssue } from '../../linear/issues/linear-issue-mutations'
 import { addIssueComment, getIssueComments } from '../../linear/issues/linear-issue-comments'
 import { normalizeIdList, normalizeWorkspaceId, normalizeWorkspaceSelection } from './ipc-args'
-import { clampLinearIssueListLimit } from '../../../shared/linear/issue-read-limits'
-import { optionalParsedLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import type { LinearWorkspaceSelection } from '../../../shared/linear/workspace-types'
+import { clampLinearIssueListLimit } from '#shared/linear/issue-read-limits'
+import { optionalParsedLinearIssueAttributeFilter } from '#shared/linear/issue-attribute-filter'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 const VALID_FILTERS = new Set<LinearListFilter>(['assigned', 'created', 'all', 'completed'])
 
@@ -16,13 +17,20 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
     'linear:searchIssues',
     async (
       _event,
-      args: { query: string; limit?: number; workspaceId?: LinearWorkspaceSelection }
+      args: {
+        query: string
+        limit?: number
+        workspaceId?: LinearWorkspaceSelection
+        teamIds?: unknown
+      }
     ) => {
       if (typeof args?.query !== 'string') {
         return []
       }
       const limit = Math.min(Math.max(1, args.limit ?? 20), 50)
-      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId))
+      return searchIssues(args.query, limit, normalizeWorkspaceSelection(args.workspaceId), {
+        teamIds: normalizeIdList(args.teamIds, 'team IDs')
+      })
     }
   )
 
@@ -131,7 +139,14 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       if (u.title !== undefined && (typeof u.title !== 'string' || !u.title.trim())) {
         return { ok: false, error: 'Title is required' }
       }
-      if (u.description !== undefined && typeof u.description !== 'string') {
+      if (
+        [u.description, u.baseDescription].some(
+          (text) => text !== undefined && typeof text !== 'string'
+        ) ||
+        (u.unconfirmedDescriptions !== undefined &&
+          (!Array.isArray(u.unconfirmedDescriptions) ||
+            !u.unconfirmedDescriptions.every((text: unknown) => typeof text === 'string')))
+      ) {
         return { ok: false, error: 'Description must be a string' }
       }
       if (
@@ -178,7 +193,7 @@ export function registerLinearIssueHandlers(ipc: IpcHandleRegistrar): void {
       }
       return addIssueComment(
         args.issueId.trim(),
-        args.body.trim(),
+        commentBodyKeepingBlockIndent(args.body),
         normalizeWorkspaceId(args.workspaceId)
       )
     }

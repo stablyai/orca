@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   readTerminalLeafAgentTypes,
   stageTerminalLeafAgentTypes
@@ -11,7 +11,7 @@ import type {
 } from '../contracts/agent-status-contract'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
-import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
+import type { WorktreeAttention } from '#shared/sidebar-list/sorting/smart-attention'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import {
   EMPTY_KEYS,
@@ -40,9 +40,10 @@ import { publishProjectionArrangement } from './agent-status-projection-publish-
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
 import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
+const EMPTY_ENTRIES: AgentStatusEntry[] = []
 type PreparedAgentProjection = { changed: boolean; commit: () => void }
 const UNCHANGED: PreparedAgentProjection = { changed: false, commit: () => {} }
 
@@ -170,8 +171,17 @@ export class AgentStatusProjection {
     this.data.fullRows.set(worktreeId, { revision, rows })
     return rows
   }
+  /** Cached by revision alone, so `statuses` must be this projection's own map. */
   entries(worktreeId: string, statuses: ReadonlyMap<string, AgentStatusEntry>): AgentStatusEntry[] {
     const keys = this.keys(worktreeId)
+    if (keys.length === 0) {
+      return EMPTY_ENTRIES
+    }
+    const revision = this.revision(worktreeId),
+      cached = this.data.fullEntries.get(worktreeId)
+    if (cached?.revision === revision) {
+      return cached.entries
+    }
     const result: AgentStatusEntry[] = []
     for (let i = 0; i < keys.length; i += 1) {
       const row = statuses.get(keys[i])
@@ -179,6 +189,7 @@ export class AgentStatusProjection {
         result.push(row)
       }
     }
+    this.data.fullEntries.set(worktreeId, { revision, entries: result })
     return result
   }
   attention(worktreeId: string, lastActivityAt = 0, now = Date.now()): WorktreeAttention {

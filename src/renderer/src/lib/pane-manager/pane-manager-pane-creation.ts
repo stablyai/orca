@@ -12,11 +12,6 @@ import { applyPaneRootFillStyle } from './pane-layout/pane-tree-ops'
 import { createPaneDOM } from '@/lib/pane-manager/pane-dom-creation'
 import { shouldFollowMouseFocus } from './pane-focus/focus-follows-mouse'
 import { toPublicPane } from './pane-public-view'
-import { maybeStartTerminalRenderDesyncSentinel } from '@/lib/pane-manager/render-health/terminal-render-desync-trigger'
-import { shouldUseTerminalWebgl } from './terminal-rendering/pane-webgl-renderer'
-
-// A restored terminal may become clickable before the startup import finishes.
-maybeStartTerminalRenderDesyncSentinel()
 
 export function applyManagedPaneStyles(host: PaneManagerHost): void {
   applyActivePaneStyles(host.panes.values(), host.getActivePaneId(), host.getStyleOptions())
@@ -104,7 +99,6 @@ export function createManagedPaneInternal(
   )
   // A pane mounted behind a hidden surface defers WebGL, so its DOM blink stays focus-gated and needs no suspension.
   pane.webglAttachmentDeferred = host.isRenderingSuspended()
-  pane.lastFitUsedWebgl = shouldUseTerminalWebgl(pane)
   host.panes.set(id, pane)
   host.identities.register(id, leafId)
   return pane

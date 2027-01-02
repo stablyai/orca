@@ -35,6 +35,13 @@ function normalizeRel(raw: string): string {
   return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '')
 }
 
+function discoveryLimits({ maxDepth = 2, maxRepos = 32 }: NestedGitDiscoveryOptions) {
+  return {
+    maxDepth: Math.max(0, Math.min(maxDepth, 6)),
+    maxRepos: Math.max(1, Math.min(maxRepos, 128))
+  }
+}
+
 async function probeGitMarker(
   dirPath: string,
   canonicalRoot: string,
@@ -80,6 +87,31 @@ async function probeGitMarker(
   }
 }
 
+type QueuedFolder = { dirPath: string; relPath: string; depth: number }
+
+function enqueueChildFolders(
+  queue: QueuedFolder[],
+  parent: QueuedFolder,
+  entries: Dirent[],
+  ignoreSet: ReadonlySet<string>
+): void {
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.isSymbolicLink() || DEFAULT_SKIP_DIRS.has(entry.name)) {
+      continue
+    }
+    const relPath = parent.relPath === '.' ? entry.name : `${parent.relPath}/${entry.name}`
+    if (ignoreSet.has(relPath)) {
+      continue
+    }
+    queue.push({
+      dirPath: path.join(parent.dirPath, entry.name),
+      relPath,
+      depth: parent.depth + 1
+    })
+  }
+}
+
 /** Discover Git repositories (both `.git` dirs and `.git` worktree/submodule files) inside a workspace folder
  * using bounded async BFS so large monorepo/nested-repo trees stay fast and predictable. */
 export async function discoverNestedGitRoots(
@@ -97,16 +129,13 @@ export async function discoverNestedGitRoots(
     return []
   }
 
-  const maxDepth = Math.max(0, Math.min(options.maxDepth ?? 2, 6))
-  const maxRepos = Math.max(1, Math.min(options.maxRepos ?? 32, 128))
+  const { maxDepth, maxRepos } = discoveryLimits(options)
   const ignoreSet = new Set(
     (options.ignoreRelativePaths ?? []).map(normalizeRel).filter((entry) => entry.length > 0)
   )
 
   const results: DiscoveredGitRepoRoot[] = []
-  const queue: { dirPath: string; relPath: string; depth: number }[] = [
-    { dirPath: workspaceRoot, relPath: '.', depth: 0 }
-  ]
+  const queue: QueuedFolder[] = [{ dirPath: workspaceRoot, relPath: '.', depth: 0 }]
 
   while (queue.length > 0 && results.length < maxRepos) {
     const current = queue.shift()!
@@ -142,25 +171,47 @@ export async function discoverNestedGitRoots(
       continue
     }
 
-    entries.sort((a, b) => a.name.localeCompare(b.name))
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.isSymbolicLink()) {
-        continue
-      }
-      if (DEFAULT_SKIP_DIRS.has(entry.name)) {
-        continue
-      }
-      const nextRel = current.relPath === '.' ? entry.name : `${current.relPath}/${entry.name}`
-      if (ignoreSet.has(nextRel)) {
-        continue
-      }
-      queue.push({
-        dirPath: path.join(current.dirPath, entry.name),
-        relPath: nextRel,
-        depth: current.depth + 1
-      })
-    }
+    enqueueChildFolders(queue, current, entries, ignoreSet)
   }
 
   return results
+}
+
+/** The named folders that discovery would list as repositories, found without scanning the workspace folder. */
+export async function resolveNestedGitRoots(
+  workspaceRoot: string,
+  rootPaths: readonly string[],
+  options: Omit<NestedGitDiscoveryOptions, 'ignoreRelativePaths'> = {},
+  /** Repositories already listed besides the named ones. */
+  unnamedCount = 0
+): Promise<DiscoveredGitRepoRoot[]> {
+  const canonicalRoot = await fs.realpath(workspaceRoot).catch(() => null)
+  if (!canonicalRoot) {
+    return []
+  }
+  const { maxDepth, maxRepos } = discoveryLimits(options)
+  const candidates = rootPaths.filter((rootPath) => {
+    const segments = path.relative(workspaceRoot, rootPath).split(path.sep).filter(Boolean)
+    return segments.length <= maxDepth && !segments.some((name) => DEFAULT_SKIP_DIRS.has(name))
+  })
+  const roots = await Promise.all(
+    candidates.map(async (rootPath): Promise<DiscoveredGitRepoRoot | null> => {
+      const real = await fs.realpath(rootPath).catch(() => null)
+      // Discovery follows no link below the workspace folder.
+      const unlinked = path.join(canonicalRoot, path.relative(workspaceRoot, rootPath))
+      if (real !== unlinked || !isCanonicalPathContained(real, canonicalRoot)) {
+        return null
+      }
+      const marker = await probeGitMarker(rootPath, canonicalRoot, options.authorizedRoots)
+      return marker
+        ? {
+            rootPath,
+            relativePath: normalizeRel(path.relative(workspaceRoot, rootPath)) || '.',
+            displayName: path.basename(rootPath),
+            isWorktreeOrSubmodule: marker === 'file'
+          }
+        : null
+    })
+  )
+  return roots.filter((root) => root !== null).slice(0, Math.max(0, maxRepos - unnamedCount))
 }

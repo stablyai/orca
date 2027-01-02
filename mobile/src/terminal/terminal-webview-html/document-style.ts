@@ -1,7 +1,7 @@
 import { paletteForScheme, radii, spacing, typography } from '../../theme/mobile-theme'
 
 // Only native WebViews own document roots; injecting these rules on the page would restyle the app beyond terminal unmount.
-export const TERMINAL_DOCUMENT_ROOT_STYLE = `  * { margin: 0; padding: 0; box-sizing: border-box; }
+const TERMINAL_DOCUMENT_ROOT_STYLE = `  * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body {
     background: ${paletteForScheme('dark').terminalBg};
     overflow: hidden;
@@ -28,7 +28,8 @@ export const TERMINAL_DOCUMENT_ELEMENT_STYLE = `  #terminal-container {
     pointer-events: none;
     background-image: var(--terminal-bottom-row-backdrop, none);
   }
-  #terminal-surface {
+  /* Every surface, not the id: a rebuilt grid takes the id while the old one still shows. */
+  #terminal-container > div {
     transform-origin: top left;
     display: inline-block;
   }

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   BranchAutoRenameOutcome,
   BranchAutoRenameRetryResult
-} from '../../../../../../shared/worktree/branch-auto-rename-attempt'
+} from '#shared/worktree/branch-auto-rename-attempt'
 import {
   getAutoNameRetryAvailability,
   retryAutoName,
@@ -14,11 +14,11 @@ import {
  * How long the dialog waits on one attempt before handing its controls back. The attempt itself keeps
  * running in main, and its verdict still applies if it arrives later.
  */
-export const BRANCH_AUTO_RENAME_OBSERVATION_MS = 90_000
+const BRANCH_AUTO_RENAME_OBSERVATION_MS = 90_000
 
 const INTERRUPTED: BranchAutoRenameOutcome = { kind: 'deferred', reason: 'interrupted' }
 
-export type BranchAutoRenameRetryState = {
+type BranchAutoRenameRetryState = {
   /** Resolved before the footer paints so Try again never flashes in and out. */
   availability: 'pending' | 'available' | 'unavailable'
   running: boolean

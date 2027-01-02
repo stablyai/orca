@@ -152,7 +152,7 @@ export function CombinedSearchResults({
  * an equal message from a newer scan is announced again; an edit, option write, owner change or seed
  * in between cancels it.
  */
-export function TextSearchAnnouncer({
+function TextSearchAnnouncer({
   announcement,
   revision,
   worktreeId

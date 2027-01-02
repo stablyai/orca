@@ -1,6 +1,6 @@
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import { qoderCnModelKey } from '#shared/agent-session/options/model-catalog/qoder-cn-model-key'
-import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
   AgentModelCatalogRelisting,
@@ -145,6 +145,8 @@ export function mergedAgentModelCatalogModels(
     } = model
     return {
       ...rest,
+      // A running chat's rows cannot say this; only the listing knows the CLI.
+      ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
       ...(chatEfforts && efforts === keptEfforts
         ? { chatEfforts, ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel } : {}) }
         : {}),

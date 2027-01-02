@@ -6,6 +6,7 @@ import type { MarkdownDocument } from '../../../../../../shared/file-listing/fil
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { syncDocLinkMenu, type DocLinkMenuState } from '../doc-links/rich-markdown-commands'
 import { replaceChangedRichMarkdown } from '../document/rich-markdown-changed-ranges'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import {
   readRichMarkdownSelection,
   setClampedRichMarkdownSelection
@@ -17,6 +18,7 @@ import {
   setRichMarkdownImageResolverContext
 } from '../images/rich-markdown-image-context'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { notifyStaleViewEditRejected } from '../../save/flush/editor-stale-view-edit'
 
@@ -141,6 +143,7 @@ export function useRichMarkdownProgrammaticSync({
       lastCommittedMarkdownRef.current = content
       originalSourceRef.current = content
       baseCanonicalRef.current = content
+      setRichMarkdownCommittedSource(editor, content)
       if (pendingTimer !== null) {
         onContentChangeRef.current(content)
       }
@@ -198,11 +201,15 @@ function applyExternalRichMarkdownContent(
     lastCommittedMarkdownRef.current = content
     // Adopt external source style so later edits cannot revive the pre-reload formatting.
     originalSourceRef.current = content
+    keepLoadedCodeEmphasis(editor.state.doc)
     baseCanonicalRef.current = editor.getMarkdown()
+    setRichMarkdownCommittedSource(editor, content)
+    const { anchor, head } = selection
     setClampedRichMarkdownSelection(editor, {
       ...selection,
-      anchor: followText(selection.anchor),
-      head: followText(selection.head)
+      // Words added right before the selected ones stay outside the selection.
+      anchor: followText(anchor, anchor < head ? 1 : -1),
+      head: followText(head, head < anchor ? 1 : -1)
     })
     if (hadFocus) {
       editor.commands.focus()

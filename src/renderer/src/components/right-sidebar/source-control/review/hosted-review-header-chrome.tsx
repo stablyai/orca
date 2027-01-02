@@ -1,6 +1,6 @@
 import type React from 'react'
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
@@ -11,7 +11,7 @@ import { useAppStore } from '@/store/index'
 import { useSourceControlScope } from '../panel/worktree-scope'
 
 export function hostedReviewLabel(review: Pick<HostedReviewInfo, 'provider' | 'number'>): string {
-  return `${review.provider === 'gitlab' ? 'MR' : 'PR'} #${review.number}`
+  return `${review.provider === 'gitlab' ? 'MR !' : 'PR #'}${review.number}`
 }
 
 export function formatHostedReviewHeaderLabel(

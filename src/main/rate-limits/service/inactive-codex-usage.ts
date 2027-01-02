@@ -1,11 +1,11 @@
-import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { isRetryAfterActive } from './failure-backoff'
 import type { FetchCycles } from './fetch-cycles'
 import { pruneInactiveUsage } from './inactive-account-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
-import { applyStalePolicy } from './service-result-policy'
+import { applyStalePolicy, keepKnownFullReading } from './service-result-policy'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
@@ -15,7 +15,7 @@ import {
 } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 
-/** Usage of the saved Codex accounts that are not selected. */
+/** Usage of the saved Codex accounts other than the one the poll reads. */
 export class InactiveCodexUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
   readonly fetching = new Set<string>()
@@ -203,7 +203,8 @@ export class InactiveCodexUsage {
         return
       }
       const cached = this.cache.get(account.id) ?? null
-      const applied = applyStalePolicy(fresh, cached)
+      const merged = applyStalePolicy(fresh, cached)
+      const applied = plain ? keepKnownFullReading(merged, cached) : merged
       if (plain && fresh.status === 'ok' && fresh.rateLimitResetCredits === undefined) {
         applied.rateLimitResetCredits = cached?.rateLimitResetCredits
       }

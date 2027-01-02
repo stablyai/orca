@@ -5,7 +5,7 @@ import {
 } from '../launch/codex-configured-launch-defaults'
 import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import type { NamedCheck } from '../launch/codex-structured-launch-account'
 import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'

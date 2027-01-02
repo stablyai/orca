@@ -1,4 +1,4 @@
-import { structuredAgentSessionSettledSends } from '../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
+import { structuredAgentSessionSettledSends } from '#shared/agent-session/requests/structured-agent-session-send-settlement'
 import { launchStructuredAgentSession } from './structured-agent-session-launch-create-call'
 import type { StructuredLaunchHostSeedListener } from './structured-agent-session-launch-create-call'
 import {
@@ -6,11 +6,12 @@ import {
   StructuredAgentSessionCreateUnknownOutcomeError
 } from './structured-agent-session-launch-errors'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { structuredAgentSessionFirstPageRequest } from '@/runtime/native-chat/session-read/structured-agent-session-read-hydrate'
 import { readStructuredSessionTabInventory } from '@/runtime/native-chat/tab-inventory/structured-session-tab-inventory'
 import { publishStructuredAgentSessionCreateHydration } from './structured-agent-session-create-hydration'
-import type { AgentSessionWriteFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionLaunchIntent } from '@/lib/agent-session/launch/structured-agent-session-launch-intent'
 
 export type StructuredAgentLaunchReceipt = {
@@ -59,14 +60,18 @@ async function verifyPublishedSession(state: StructuredLaunchRecoveryState): Pro
 }
 
 export async function recoverPublishedSessionReceipt(
-  state: StructuredLaunchRecoveryState
+  state: StructuredLaunchRecoveryState,
+  /** The caller holds a listing that names this chat's tab. */
+  listed = false
 ): Promise<StructuredAgentLaunchReceipt> {
-  await verifyPublishedSession(state)
-  const history = await callStructuredAgentSession(state.intent.target, 'agentSession.history', {
-    sessionId: state.intent.sessionId,
-    direction: 'tail',
-    limit: 1
-  })
+  if (!listed) {
+    await verifyPublishedSession(state)
+  }
+  const history = await callStructuredAgentSession(
+    state.intent.target,
+    'agentSession.history',
+    structuredAgentSessionFirstPageRequest(state.intent.sessionId)
+  )
   throwIfLaunchCancelled(state)
   const fence = history.page.fence ?? (!history.ok ? history.fence : undefined)
   if (typeof fence !== 'number') {

@@ -1,5 +1,5 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
-import { formatEditorText } from '../../editor/format-editor-text'
+import { formatEditorText } from './format-editor-text'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
@@ -11,13 +11,13 @@ import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
+import type { FileBytesWritePrecondition } from '#shared/file-write/file-bytes-write'
 import { replaceLocalFileBytesIfUnchanged } from '../../filesystem/local-file-io/local-disk-bytes-replace'
 import { assertWindowsUsableNewPath } from '../../filesystem/windows-entry-name'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
@@ -56,9 +56,7 @@ export class RuntimeFileMutations {
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
-    diskPrecondition?: FileWriteDiskPrecondition,
-    /** A teammate's save: never the owner's memory change, which only the owner makes. */
-    teammate = false
+    diskPrecondition?: FileWriteDiskPrecondition
   ): Promise<FileWriteResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -75,7 +73,7 @@ export class RuntimeFileMutations {
       content,
       diskPrecondition,
       async (path) => {
-        saved = teammate ? null : await this.host.beforeEditorSave?.(path)
+        saved = await this.host.beforeEditorSave?.(path)
       }
     )
     if (result.ok) {

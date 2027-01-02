@@ -70,10 +70,10 @@ export function deferred(
   empty: boolean
 ): Promise<HostServerOnConnectResult> {
   console.warn(`[ssh] Managed Orca server setup deferred (${result.code}):`, result.reason)
-  // The watcher can recover without an app update.
+  // Keep the concise watcher timeout + inotify hint in Details.
   const timeout =
     result.code === 'orcad_candidate_preflight_failed' ? watcherTimeoutDetail(result.reason) : null
-  const unavailable = timeout ? null : classifyOrcadHostUnavailable({ code: result.code })
+  const unavailable = timeout ? null : classifyOrcadHostUnavailable(result)
   return unfinished(target, deps, unavailable, empty, 'deferred', {
     detail: timeout ?? result.reason,
     code: result.code

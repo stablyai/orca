@@ -15,7 +15,7 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
-import { resolveItem } from '../../bots/items/write-support'
+import { findItem, resolveItem } from '../../bots/items/write-support'
 import {
   creatorSession,
   refuse,
@@ -24,7 +24,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 
-export type BotStatusNoteReceipt = {
+type BotStatusNoteReceipt = {
   recorded: { item: number; bot: string }
   /** Empty, so an older CLI that knows only sent mail prints this receipt's `next` too. */
   messages: []
@@ -64,13 +64,22 @@ export async function recordedStatusSender(
   if (mail.params.type !== 'status' || mail.messageId !== undefined) {
     return null
   }
+  const { bot, sessionId } = await senderBot(runtime, sender, callerSessionId)
+  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+}
+
+/** The bot that sends, a worker's being the one that made it. */
+export async function senderBot(
+  runtime: OrcaRuntimeService,
+  sender: OrchestrationPartyIdentity,
+  callerSessionId: string | undefined
+) {
   // Which chat is a bot's is read from the session host, so it is up before the sender is placed.
   await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   const sessionId =
     creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
     callerSessionId
-  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
-  return bot && isRecordedStatus(mail, sessionId) ? bot : null
+  return { bot: sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null, sessionId }
 }
 
 /** A recorded status takes no files: refused before any is claimed. */
@@ -183,12 +192,11 @@ async function statusItem(
       limit
     })
   if (named !== undefined) {
-    const trimmed = named.trim()
-    const item = /^\d+$/.test(trimmed) ? await store.byNumber(Number(trimmed)) : undefined
+    const item = await findItem(store, named)
     if (!item) {
       throw new OrchestrationError(
         'not_found',
-        `No item ${trimmed} on this computer, so nothing was recorded. \`orca bot item list\` lists yours.`
+        `No item ${named.trim()} on this computer, so nothing was recorded. \`orca bot item list\` lists yours.`
       )
     }
     if (!isOpenBotItemStatus(item.status)) {

@@ -39,7 +39,7 @@ export function resolveGuestNoOpenerPopup(input: ResolveReq) {
   }
 }
 
-export type GuestNoOpenerPopupResolution = ReturnType<typeof resolveGuestNoOpenerPopup>
+type GuestNoOpenerPopupResolution = ReturnType<typeof resolveGuestNoOpenerPopup>
 
 type Opts = PopupChildWindowOptions
 type ManagedPopupInput = NavFields &

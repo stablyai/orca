@@ -1,3 +1,4 @@
+import { NO_MOVING_BOTS } from '../move/no-moving-bots.test-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionLaunchContinuation } from '../../runtime/agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { wakeRestartHeldBotChats } from './bot-chat-restart-wake'
@@ -39,7 +40,7 @@ function runtimeAfter(
   return {
     runtime: {
       parts: {
-        bots: { records: { list: () => [], enabled } },
+        bots: { records: { departures: NO_MOVING_BOTS, list: () => [], enabled } },
         orchestration: {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
           getOrchestrationDb: () => ({}) as never

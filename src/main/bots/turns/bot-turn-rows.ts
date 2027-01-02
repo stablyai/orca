@@ -141,6 +141,65 @@ export function ownerOnlyTurns(
   return ownerTurns
 }
 
+/** The items of every turn a message `matches` picks opened or joined, and of the turns after it up to
+ *  the next one a message `persons` picks opened: what goes on between may be for the same person. Of a
+ *  turn with a message `mayMatch` picks, only those after it. With `unseenStart`, also all before the
+ *  first message `matches` or `persons` picks. */
+export function itemsOfTurnsWith(
+  { items, submissions }: Pick<NativeChatTurnJournal, 'items' | 'submissions'>,
+  {
+    matches,
+    mayMatch,
+    persons,
+    unseenStart
+  }: {
+    matches: (body: AgentJournalItemBody) => boolean
+    mayMatch: (body: AgentJournalItemBody) => boolean
+    persons: (item: AgentJournalRenderItem) => boolean
+    unseenStart: boolean
+  }
+): ReadonlySet<string> {
+  const idsOf = (picks: (item: AgentJournalRenderItem) => boolean) =>
+    new Set(items.flatMap((item) => (picks(item) ? item.itemId : [])))
+  const found = idsOf(({ body }) => matches(body))
+  if (found.size === 0 && !unseenStart) {
+    return found
+  }
+  const placed = new Map([
+    ...submissions.map(
+      (sent) =>
+        [agentJournalSubmissionKey(sent.clientMessageId), sent.answeredInTurn?.turnItemId] as const
+    ),
+    ...items.flatMap(({ itemId, turnScope }) =>
+      turnScope?.kind === 'turn' ? [[itemId, turnScope.turnItemId] as const] : []
+    )
+  ])
+  const anchors = structuredAgentTurnAnchors(items, submissions)
+  const messages = [...anchors].map(([turnId, id]) => [id, turnId] as const)
+  const turnsWith = (ids: ReadonlySet<string>) =>
+    new Set(
+      [...placed, ...messages].flatMap(([id, turnId]) => (turnId && ids.has(id) ? turnId : []))
+    )
+  const turns = turnsWith(found)
+  const mayBe = turnsWith(idsOf(({ body }) => mayMatch(body)))
+  const seen = idsOf(persons)
+  let goesOn = unseenStart
+  for (const [turnId, openerId] of anchors) {
+    if (goesOn && !seen.has(openerId)) {
+      turns.add(turnId)
+    }
+    goesOn = turns.has(turnId) || mayBe.has(turnId)
+  }
+  const theirs = [...placed, ...messages].filter(([, turnId]) => turnId && turns.has(turnId))
+  const first = items.findIndex(({ itemId }) => seen.has(itemId) || found.has(itemId))
+  const unseen = unseenStart ? items.slice(0, first === -1 ? undefined : first) : []
+  return new Set([
+    ...found,
+    ...theirs.map(([itemId]) => itemId),
+    ...unseen.map(({ itemId }) => itemId)
+  ])
+}
+
 /** A bot's conversations as a turn end reads them, never more of a chat than the end needs. */
 export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null or when it

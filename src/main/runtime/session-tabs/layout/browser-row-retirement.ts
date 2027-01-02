@@ -3,7 +3,7 @@ import { publicationEpochAfterHeadlessBrowserClose } from '../restoration/mobile
 import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
-export type BrowserRowRetirementHost = {
+type BrowserRowRetirementHost = {
   /** Whether a saved tab held the page and closed with it. */
   closeSaved(worktreeId: string, pageId: string): boolean
   republishClientRows(worktreeId: string): void

@@ -1,4 +1,4 @@
-import type { CommitMessageModel } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import type { CommitMessageModel } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import {
   compilePathSegments,
   pathSegmentsMatch,

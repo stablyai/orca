@@ -6,8 +6,8 @@ import { WORKTREE_OWNER_NOT_READY_ERROR } from '../loading/editor-panel-content-
 import type { Dispatch, SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { errorMessage } from '#shared/errors/error-message'
 import type { FileContent } from '../loading/editor-panel-content-types'
 
 // IPC/RPC preserve fs syscall/path text; match through the last quote because filenames can contain apostrophes.
@@ -49,7 +49,11 @@ export function applyEditorFileLoadFailure(args: {
   }
   args.setFileContents((prev) => {
     const existing = prev[args.fileId]
-    if (!existing || existing.loadError !== undefined) {
+    if (
+      !existing ||
+      existing.loadError !== undefined ||
+      (existing.contentByteLength !== undefined && !(tab.readOnly && tab.liveTail))
+    ) {
       // Why stale: the tab shows its draft, and the disk is read again once the file may be back.
       const draftOnly: FileContent = { content: '', isBinary: false, isStale: true }
       return { ...prev, [args.fileId]: hasDraft ? draftOnly : args.failure }

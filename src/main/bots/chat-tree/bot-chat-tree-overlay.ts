@@ -1,7 +1,8 @@
 // A bot's chats as a read shows them: its base's chats with live status, tabs, read state and seen
 // marks laid over them, read fresh on every read.
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { BotChatHostFacts } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
+import type { BotChatHostFacts } from '#shared/bots/chat-tree/bot-chat-tree-model'
 import type { BotChatBaseChat, BotChatInputs } from './bot-chat-tree-base'
 import { chatLive, terminalRunChats, type BotChatUnread } from './bot-chat-tree-rows'
 
@@ -23,6 +24,7 @@ export function overlayBotChats(
   return [
     ...shown.map((chat): BotChatHostFacts => {
       const status = live.rowByPaneKey.get(chat.paneKey)
+      const turnDoneAt = status?.state === 'done' ? agentAttentionTurnAt(status) : 0
       return {
         chatId: chat.chatId,
         ...(chat.whoseHome ? { whoseHome: chat.whoseHome } : {}),
@@ -33,9 +35,7 @@ export function overlayBotChats(
         ...(chat.liveSessionId ? { liveSessionId: chat.liveSessionId } : {}),
         lastActiveAt: chat.lastActiveAt,
         unread: live.isUnread?.(chat.paneKey, status) ?? false,
-        ...(status?.state === 'done' && status.stateStartedAt
-          ? { turnDone: { paneKey: chat.paneKey, at: status.stateStartedAt } }
-          : {}),
+        ...(turnDoneAt ? { turnDone: { paneKey: chat.paneKey, at: turnDoneAt } } : {}),
         closed: chat.closed,
         ...(chat.closed ? { closedAt: chat.lastActiveAt } : {}),
         ...(chat.preview ? { preview: chat.preview } : {}),

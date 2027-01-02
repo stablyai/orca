@@ -1,9 +1,7 @@
-import type {
-  Automation,
-  AutomationBotResultsTo
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { Bot } from '../../shared/bot-types'
+import { reportLimitRun } from './observation/limit-continuation'
+import type { Automation, AutomationBotResultsTo } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
 import type { BotRunCompletion } from '../bots/runs/bot-run-results'
 import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
@@ -50,7 +48,8 @@ export async function watchAndDeliverBotRun({
       turns.dispose()
       signal.throwIfAborted()
     }
-    const ended = await turns.next(send)
+    const outcome = runsIn === 'chat' ? await turns.next(send, true) : await turns.next(send)
+    const { claudeChatTurn, ...ended } = outcome
     signal?.throwIfAborted()
     // A run that timed out before its prompt landed has already failed; nothing posts for it.
     if (isOpen && !isOpen()) {
@@ -66,13 +65,28 @@ export async function watchAndDeliverBotRun({
       target: {
         runsIn,
         resultsTo,
-        letBotReact: automation.bot?.letBotReact === true,
+        // The choice the run was made with: an edit since then is for later runs.
+        letBotReact:
+          (run.resultsTo ?? automation.bot?.resultsTo) !== 'thread' &&
+          automation.bot?.letBotReact === true,
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
       ended
     })
+    if (ended.followedLimit) {
+      const answered = 'outcome' in ended && ended.outcome === 'success'
+      reportLimitRun(
+        bot.agent,
+        'bot',
+        delivered.status === 'completed' ? 'completed' : answered ? 'not_delivered' : 'failed',
+        ended.followedLimit
+      )
+    }
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
+    if (completionSucceeded && !ended.followedLimit && claudeChatTurn) {
+      return { ...delivered, claudeChatTurn }
+    }
     return delivered
   } finally {
     signal?.removeEventListener('abort', onAbort)

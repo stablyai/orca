@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useWindowDimensions, type LayoutChangeEvent, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useWholeWindow } from '../../layout/screen-side-area'
+import { BRIDGE_SIDE_STRIP_GRANT } from '../../layout/side-strip-grant'
 import { useSideRailStrip, useSideRailDirectionPadAvailable } from '../../layout/side-rail'
 import {
   pageOcclusions,
+  pageSideStrip,
   type BridgePageGeometry
 } from '../bridge/page-geometry/bridge-page-geometry'
 import { getFoldSplit } from '../../layout/fold-division'
@@ -17,9 +20,9 @@ type WindowFrame = { x: number; y: number; width: number; height: number }
 /**
  * The fold splitting the page's WebView, in the page's px. The regions come in window points, so
  * the view is measured in the window: `rootRef` and `onRootLayout` go on its container,
- * and `onShellLayout` on the WebView itself.
+ * and `onShellLayout` on the WebView itself. A route granted the side strip is laid out over it too.
  */
-export function usePageFoldDivision(): {
+export function usePageFoldDivision(routeGrants: readonly string[]): {
   division: BridgeFoldDivision | null
   geometry: BridgePageGeometry
   safeAreaInsets: BridgeSafeAreaInsets
@@ -27,6 +30,7 @@ export function usePageFoldDivision(): {
   onRootLayout: () => void
   onShellLayout: (event: LayoutChangeEvent) => void
 } {
+  useWholeWindow(routeGrants.includes(BRIDGE_SIDE_STRIP_GRANT))
   const { divisions, windowSafeArea } = useReservedRegions()
   // The page only reads these for its header; its side rail comes from the native strip.
   const occlusions = useTopChromeOcclusions()
@@ -87,9 +91,10 @@ export function usePageFoldDivision(): {
     () => ({
       sideRail,
       directionPadAvailable,
-      occlusions: pageOcclusions(occlusions, frame)
+      occlusions: pageOcclusions(occlusions, frame),
+      strip: pageSideStrip(strip, { width: windowSize.width, height: windowSize.height }, frame)
     }),
-    [frame, occlusions, sideRail, directionPadAvailable]
+    [frame, occlusions, sideRail, directionPadAvailable, strip, windowSize.width, windowSize.height]
   )
   const safeAreaInsets = useMemo(
     () => measuredPageSafeAreaInsets(windowSafeArea, frame, insets),

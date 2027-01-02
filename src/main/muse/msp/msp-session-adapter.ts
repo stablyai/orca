@@ -1,3 +1,4 @@
+import { withInputOffer } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 // StructuredAgentSessionAdapter implementation for Muse Code over native MSP (`muse serve`).
 
 import { randomUUID } from 'node:crypto'
@@ -5,13 +6,13 @@ import { homedir } from 'node:os'
 import { isAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionBackgroundTaskStops } from '#shared/agent-status/child-work/agent-child-work-stop-targets'
 import { agentConversationCopyRefusal } from '../../native-chat/conversation-adoption/agent-conversation-copy-error'
+import { providerTimelineKeyPart } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import * as providerErrors from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput,
   StructuredAgentSessionAdapter
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import type { StructuredAgentSessionAtRestCommands } from '../../native-chat/agent-session-wire/options/structured-agent-session-at-rest-commands'
 import type { StructuredAgentCommandSettings } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
@@ -26,11 +27,36 @@ import {
 import { listMuseMspMcpServers, runMuseMspMcpOperation } from './msp-mcp'
 import { isMspRecord, mintMspCommandId, mspSessionResumeResultSchema } from './msp-protocol'
 import { MuseMspSession, type MuseMspSessionDeps } from './msp-session'
+import { museResumeCursor } from './msp-session-lifecycle'
 
 const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
 
-export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
+function resolveMuseForkTurnId(providerSessionId: string, turnId?: string): string | null {
+  const raw = turnId?.trim()
+  if (!raw || raw.startsWith('m:')) {
+    return null
+  }
+  if (!raw.startsWith('p:')) {
+    return raw
+  }
+  const [, namespace, encoded, extra] = raw.split(':')
+  if (
+    extra !== undefined ||
+    namespace !== providerTimelineKeyPart(providerSessionId) ||
+    !encoded ||
+    encoded.includes('#')
+  ) {
+    return null
+  }
+  try {
+    return decodeURIComponent(encoded).trim() || null
+  } catch {
+    return null
+  }
+}
+
+type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveLaunch: (input: {
     identity: StructuredAgentSessionAcquireInput['identity']
     spawnToken: string
@@ -42,17 +68,13 @@ export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   readProcessStartTime?: (pid: number) => Promise<number | null>
-  atRestCommands?: StructuredAgentSessionAtRestCommands
 }
 
 export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   private readonly sessions = new Map<string, MuseMspSession>()
   private readonly acquiring = new Set<string>()
-  readonly atRestCommands: StructuredAgentSessionAtRestCommands | undefined
 
-  constructor(private readonly deps: MuseMspSessionAdapterDeps) {
-    this.atRestCommands = deps.atRestCommands
-  }
+  constructor(private readonly deps: MuseMspSessionAdapterDeps) {}
 
   supportsLocation = supportsSupervisedProviderChildLocation
 
@@ -124,10 +146,10 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
   }
 
-  dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+  dispatch = withInputOffer(async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.dispatch(input)
-  }
+  })
 
   compact: NonNullable<StructuredAgentSessionAdapter['compact']> = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
@@ -160,14 +182,12 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
 
   routePromptCancel = (): { kind: 'dismiss' } => ({ kind: 'dismiss' })
 
-  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.answerPrompt(input)
+  answerPrompt: StructuredAgentSessionAdapter['answerPrompt'] = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).answerPrompt(input)
   }
 
-  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = (input) => {
-    const session = this.requireSession(input.sessionId, input.fence)
-    return session.dismissPrompt(input)
+  dismissPrompt: NonNullable<StructuredAgentSessionAdapter['dismissPrompt']> = async (input) => {
+    await this.requirePromptSession(input.sessionId, input.fence, input.itemId).dismissPrompt(input)
   }
 
   setOption: StructuredAgentSessionAdapter['setOption'] = (input) => {
@@ -260,7 +280,9 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     input
   ) => {
     input.signal?.throwIfAborted()
-    const lastTurnId = input.checkpoint ? input.checkpoint.turnId?.trim() : undefined
+    const lastTurnId = input.checkpoint
+      ? resolveMuseForkTurnId(input.providerSessionId, input.checkpoint.turnId)
+      : undefined
     if (input.checkpoint && !lastTurnId) {
       const refusal = agentConversationCopyRefusal(
         'agent_session_operation_invalid',
@@ -303,7 +325,7 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
       return {
         agent: 'muse',
         sessionId: parsed.session.sessionId,
-        resumeCursor: parsed.viewCursor
+        ...museResumeCursor(parsed.viewCursor)
       }
     } finally {
       if (ephemeral) {
@@ -445,16 +467,21 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
   async closeAll(): Promise<void> {
     const live = [...this.sessions.values()]
     this.sessions.clear()
-    await Promise.allSettled([
-      ...live.map((session) => session.close(true)),
-      ...(this.atRestCommands?.closeAll ? [this.atRestCommands.closeAll()] : [])
-    ])
+    await Promise.allSettled(live.map((session) => session.close(true)))
   }
 
   private requireSession(sessionId: string, fence: number): MuseMspSession {
     const session = this.sessions.get(sessionId)
     if (!session || session.input.fence !== fence) {
       throw new Error(`No active Muse MSP session for ${sessionId} at fence ${fence}`)
+    }
+    return session
+  }
+
+  private requirePromptSession(sessionId: string, fence: number, itemId: string): MuseMspSession {
+    const session = this.sessions.get(sessionId)
+    if (!session || session.input.fence !== fence || !session.mspSessionId) {
+      throw new providerErrors.AgentSessionPromptUnavailableError(itemId)
     }
     return session
   }

@@ -1,22 +1,22 @@
 // Broadcast only child facts and minute-scale freshness; per-tick usage/clocks stay on the chat’s background channel.
 
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionBackgroundTask } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { agentChildWorkViewsEqual } from '../../../../shared/agent-status/child-work/agent-status-child-work-view-wire'
-import { structuredChildWorkLegacyTasks } from '../../../../shared/agent-session/background-tasks/structured-agent-session-child-work-legacy'
-import { structuredRunningChildWork } from '../../../../shared/agent-status/child-work/agent-child-work-listing'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import { agentChildWorkViewsEqual } from '#shared/agent-status/child-work/agent-status-child-work-view-wire'
+import { structuredChildWorkLegacyTasks } from '#shared/agent-session/background-tasks/structured-agent-session-child-work-legacy'
+import { structuredRunningChildWork } from '#shared/agent-status/child-work/agent-child-work-listing'
 
 /** Summary readers show minute-level staleness; index-wise comparison requires stable insertion order. */
-export const SUMMARY_CHILD_CLOCK_TOLERANCE_MS = 60_000
+const SUMMARY_CHILD_CLOCK_TOLERANCE_MS = 60_000
 
-export type StructuredStatusChildWork = {
+type StructuredStatusChildWork = {
   children?: AgentChildWorkView[]
   backgroundTasks?: AgentSessionBackgroundTask[]
 }
 
 /** Derive running views and legacy tasks together, excluding usage from global summaries. */
-export function structuredStatusChildWork(
+function structuredStatusChildWork(
   views: readonly AgentChildWorkView[] | undefined,
   provider: StructuredAgentId
 ): StructuredStatusChildWork {

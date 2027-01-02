@@ -4,11 +4,11 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { collectTabPtyIds } from '../../terminal/tab-lifecycle/terminal-close-ptys'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
-} from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {

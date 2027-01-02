@@ -6,9 +6,9 @@ import {
   buildDiffEditorFileId,
   buildOwnedEditorFileId
 } from '@/store/slices/editor/file-ids/editor-file-ids'
-import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PureClientDesktopOverlayPatch } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ENV,
   WT,
@@ -66,7 +66,7 @@ it('shows moved unsaved text when a starting host lists its tab again', () => {
   expect(state.editorDrafts[FILE_ID]).toBe('disk + moved')
   const patches: PureClientDesktopOverlayPatch[] = []
   createPureClientDesktopOverlaySync(ENV, {
-    sendPatch: (_environmentId, patch) => patches.push(patch)
+    sendPatch: (_environmentId, patch) => (patches.push(patch), true)
   }).sync(state, true)
   const saved = patches[0]?.draftsSet?.[pureClientDraftTabKey(WT, PATH)]
   expect(saved?.dirtyDraftContent).toBe('disk + moved')
