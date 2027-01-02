@@ -1,7 +1,7 @@
 // A shared agent's People tab, built like Connectors: who has access, each opening their own workspace
 // here, and who was asked; your row brings your own tabs back. Unshared, it offers the Share dialog.
-// A teammate sees the same people by name and opens their workspaces as the owner does, a team's Member
-// the names alone; asking and removing people is the owner's alone.
+// A teammate sees the same people and opens their workspaces as the owner does, a Member only the list;
+// asking and removing people is the owner's and the Admins'.
 import { useMemo, useState } from 'react'
 import { Search, Share2, Trash2 } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -165,7 +165,7 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
 }
 
 /** A teammate's People: the same people by name, each workspace opening here. An Admin's host sends the
- *  share list too, so they add and remove Members; a Member sees no emails or invites. */
+ *  share list too, so they add and remove Members; a Member's only to read. */
 function TeammatesPeople({
   bot,
   viewer
@@ -198,7 +198,7 @@ function TeammatesPeople({
         : []
     )
   }, [bot, viewer, listed, lastActive, t])
-  const manages = listed !== undefined
+  const manages = listed !== undefined && viewer.role !== 'member'
   // As `useBotPanelSharing` closes it: made an Admin again, they don't find it open.
   if (!manages && sharing === 'people') {
     setSharing(null)
@@ -223,11 +223,11 @@ function TeammatesPeople({
         lastActiveAt: lastActive.get(OWNER_VIEW_ACCOUNT) ?? 0
       }}
       manage={
-        manages
+        listed
           ? {
               list,
               waiting: list.people.filter(teamSharePersonWaiting),
-              onShare: sharingOffered ? () => setSharing('people') : null,
+              onShare: manages && sharingOffered ? () => setSharing('people') : null,
               dialog:
                 sharing === 'people' ? (
                   <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
@@ -259,7 +259,7 @@ function PeopleList({
   you: { name: string; searchName: string; description: string }
   /** On a teammate's window: the owner, whose own workspace opens as anyone's does. */
   owner?: { name: string; lastActiveAt: number } | null
-  /** Inviting and removing people: the owner's alone. */
+  /** The share list, with what its viewer may do to it. */
   manage: PeopleManage | null
 }): React.JSX.Element {
   const t = useTranslate()
