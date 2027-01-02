@@ -15,6 +15,9 @@ import {
 } from '../tools/bot-tool-credentials'
 import { changeBotToolServers, readBotToolServers } from '../tools/bot-tools-file'
 import { botHomeFolder } from '../workspaces/bot-home'
+import { composioUserOfBot } from '#shared/composio/composio-apps'
+import { saveComposioKey } from '../../composio/composio-key-store'
+import { setMainHttpClient } from '../../network/http-client'
 import { closeForOldOwner } from './bot-old-owner-close'
 
 const gh: { login: string | null } = vi.hoisted(() => ({ login: 'maya-gh' }))
@@ -34,6 +37,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   useBotToolCredentialsRoot(null)
+  setMainHttpClient(null)
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
   await closeTestStores()
@@ -87,6 +91,36 @@ it('leaves the new owner none of the sign-ins and keys the bot had', async () =>
   await closeForOldOwner(runtime, bot.id, OLD)
   await closed()
   expect(now().pastOwners?.[0]?.gh).toBe('maya-gh')
+})
+
+it('ends the bot’s own connections at Composio, whose user stays the same, and no other bot’s', async () => {
+  const { runtime, bots, bot } = await office()
+  const other = await bots.records.create({ name: 'Ledger', agent: 'claude' })
+  const gone: string[] = []
+  const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (init?.method === 'DELETE') {
+      gone.push(url.pathname.split('/').at(-1)!)
+      return Response.json({})
+    }
+    const user = url.searchParams.get('user_ids')
+    const isTrigger = url.pathname.includes('trigger')
+    const item = isTrigger
+      ? { id: `trigger-${user}`, trigger_name: 'GMAIL_NEW' }
+      : { id: `mail-${user}`, status: 'ACTIVE', toolkit: { slug: 'gmail' } }
+    return Response.json({ items: [item] })
+  })
+  setMainHttpClient({ fetch, proxySession: () => null })
+  await saveComposioKey('mayas-key')
+  await closeForOldOwner(runtime, bot.id, OLD)
+  expect(gone).toEqual([
+    `trigger-${composioUserOfBot(bot.id)}`,
+    `mail-${composioUserOfBot(bot.id)}`
+  ])
+  expect(gone.join()).not.toContain(other.id)
+  // A failure keeps the bot at rest until it is done.
+  fetch.mockImplementation(async () => Response.json({}, { status: 500 }))
+  await expect(closeForOldOwner(runtime, bot.id, OLD)).rejects.toThrow()
 })
 
 it('keeps the bot’s team under its key, as the new owner’s', async () => {
