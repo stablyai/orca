@@ -96,6 +96,27 @@ function makeDevice(overrides: Partial<DeviceEntry> & { deviceId: string }): Dev
   }
 }
 
+function makeNav(
+  store: ClientSessionTabSelectionStore,
+  snapshot: RuntimeMobileSessionTabsResult,
+  listenerIds: string[] = []
+) {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners.
+  const listeners = listenerIds.map((clientNavigationId) => ({ clientNavigationId }) as never)
+  return new ClientTabNavigation({
+    getSelections: () => store,
+    tabListOf: () => 'host',
+    getListeners: () => listeners,
+    getListenersOf: () => listeners,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
+    createDelivery: () => ({}) as never,
+    emitToClient: vi.fn(),
+    withHolds: (frame) => frame,
+    readListOfClient: async () => snapshot,
+    resolveChatRowsKey: (id) => id
+  })
+}
+
 function callPhonePickFor(
   targetStore: ClientSessionTabSelectionStore,
   snap: RuntimeMobileSessionTabsResult,
@@ -188,21 +209,7 @@ describe('phone continuation selection state and boundaries', () => {
   it('keeps selectedAt unchanged on project, follow broadcasts, and close fallback', () => {
     const store = new ClientSessionTabSelectionStore()
     const snapshot = makeSnapshot()
-    const emitToClient = vi.fn()
-    const nav = new ClientTabNavigation({
-      getSelections: () => store,
-      tabListOf: () => 'host',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
-      getListeners: () => [{ clientNavigationId: 'phone-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
-      getListenersOf: () => [{ clientNavigationId: 'phone-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
-      createDelivery: () => ({}) as never,
-      emitToClient,
-      withHolds: (frame) => frame,
-      readListOfClient: async () => snapshot,
-      resolveChatRowsKey: (id) => id
-    })
+    const nav = makeNav(store, snapshot, ['phone-1'])
 
     // Local desktop explicitly picked A at t=1000.
     nav.apply(snapshot, TAB_A, 'caller', undefined, false, undefined, { selectedAt: 1000 })
@@ -440,21 +447,7 @@ describe('phone continuation selection state and boundaries', () => {
   it('rejects out-of-order older explicit completions even after passive follow (5115314253)', () => {
     const store = new ClientSessionTabSelectionStore()
     const snapshot = makeSnapshot()
-    const emitToClient = vi.fn()
-    const nav = new ClientTabNavigation({
-      getSelections: () => store,
-      tabListOf: () => 'host',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
-      getListeners: () => [{ clientNavigationId: 'phone-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId on listeners in this test.
-      getListenersOf: () => [{ clientNavigationId: 'phone-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
-      createDelivery: () => ({}) as never,
-      emitToClient,
-      withHolds: (frame) => frame,
-      readListOfClient: async () => snapshot,
-      resolveChatRowsKey: (id) => id
-    })
+    const nav = makeNav(store, snapshot, ['phone-1'])
 
     // B (t=2000) completes first; delayed A (t=1000) arrives after it.
     nav.apply(snapshot, TAB_B, 'caller', 'phone-1', false, undefined, { selectedAt: 2000 })
@@ -480,19 +473,7 @@ describe('phone continuation selection state and boundaries', () => {
   it('uses RPC entry requestedAt and never stamps host desktop for watched owner activations (5115314251, 5115314257)', async () => {
     const store = new ClientSessionTabSelectionStore()
     const snapshot = makeSnapshot()
-    const emitToClient = vi.fn()
-    const nav = new ClientTabNavigation({
-      getSelections: () => store,
-      tabListOf: () => 'host',
-      getListeners: () => [],
-      getListenersOf: () => [],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
-      createDelivery: () => ({}) as never,
-      emitToClient,
-      withHolds: (frame) => frame,
-      readListOfClient: async () => snapshot,
-      resolveChatRowsKey: (id) => id
-    })
+    const nav = makeNav(store, snapshot)
     const activation = new ListedTabActivation(
       {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-terminal owner activation only reads these collaborators.
@@ -636,18 +617,7 @@ describe('phone continuation selection state and boundaries', () => {
   it('keeps the later same-millisecond pick when an earlier RPC completes last (900ms A vs B)', async () => {
     const store = new ClientSessionTabSelectionStore()
     const snapshot = makeSnapshot()
-    const nav = new ClientTabNavigation({
-      getSelections: () => store,
-      tabListOf: () => 'host',
-      getListeners: () => [],
-      getListenersOf: () => [],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked and never inspects the delivery token.
-      createDelivery: () => ({}) as never,
-      emitToClient: vi.fn(),
-      withHolds: (frame) => frame,
-      readListOfClient: async () => snapshot,
-      resolveChatRowsKey: (id) => id
-    })
+    const nav = makeNav(store, snapshot)
     const activation = new ListedTabActivation(
       {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: non-terminal path only reads these fields.
@@ -867,20 +837,7 @@ describe('phone continuation selection state and boundaries', () => {
       clientSessionTabSelections: store,
       notifyMobileSessionTabsChanged: vi.fn()
     }
-    const nav = new ClientTabNavigation({
-      getSelections: () => store,
-      tabListOf: () => 'host',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId.
-      getListeners: () => [{ clientNavigationId: 'desktop-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ClientTabNavigation only reads clientNavigationId.
-      getListenersOf: () => [{ clientNavigationId: 'desktop-1' } as never],
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: emitToClient is mocked.
-      createDelivery: () => ({}) as never,
-      emitToClient: vi.fn(),
-      withHolds: (frame) => frame,
-      readListOfClient: async () => snapshot,
-      resolveChatRowsKey: (id) => id
-    })
+    const nav = makeNav(store, snapshot, ['desktop-1'])
     const restart = (target: ClientSessionTabSelectionStore) => {
       const next = new ClientSessionTabSelectionStore()
       next.hydrate(normalizePersistedMobileClientTabSelections(target.serialize()))
@@ -918,5 +875,33 @@ describe('phone continuation selection state and boundaries', () => {
 
     store.activate(snapshot, 'phone-1', TAB_C)
     expect(await callPhonePickFor(restart(store), snapshot, 'desktop-2', TAB_A)).toBeNull()
+  })
+
+  it('accepts first fresh sequenced pick after hydrate even if clock rolled back (5120523671)', () => {
+    const store = new ClientSessionTabSelectionStore()
+    const snapshot = makeSnapshot()
+    store.hydrate({
+      'phone-1': {
+        [BOT_WORKTREE]: {
+          activeTabId: TAB_A,
+          activeGroupId: 'g1',
+          activeTabIdByGroupId: { g1: TAB_A },
+          selectedAt: 1000
+        }
+      }
+    })
+    const seqB = nextExplicitPickSeq()
+    const after = store.activate(snapshot, 'phone-1', TAB_B, { selectedAt: 900, seq: seqB })
+    expect(after.activeTabId).toBe(TAB_B)
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]).toMatchObject({
+      activeTabId: TAB_B,
+      selectedAt: 900
+    })
+    // A later-completing older sequence in the same process must still be rejected.
+    store.activate(snapshot, 'phone-1', TAB_C, { selectedAt: 950, seq: seqB - 1 })
+    expect(store.serialize()['phone-1']?.[BOT_WORKTREE]).toMatchObject({
+      activeTabId: TAB_B,
+      selectedAt: 900
+    })
   })
 })

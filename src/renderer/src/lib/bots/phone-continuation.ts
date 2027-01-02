@@ -25,6 +25,7 @@ type PhoneContinuationOffer = {
 let currentOffer: PhoneContinuationOffer | null = null
 let requestSeq = 0
 const dismissedKeys = new Set<string>()
+const localPickAtByWorktree = new Map<string, number>()
 const listeners = new Set<() => void>()
 
 const emit = (): void => {
@@ -51,6 +52,12 @@ export function clearPhoneContinuationForWorktree(workspaceId: string): void {
     currentOffer = null
     emit()
   }
+}
+
+/** Records an explicit local non-chat desktop tab pick so older phone chats aren't offered over it. */
+export function recordDesktopLocalTabPick(workspaceId: string): void {
+  localPickAtByWorktree.set(workspaceId, Date.now())
+  clearPhoneContinuationForWorktree(workspaceId)
 }
 
 export function dismissPhoneContinuation(bot: BotRef): void {
@@ -115,6 +122,7 @@ export async function acceptPhoneContinuation(
     if (
       intent.moved() ||
       !latest ||
+      latest.selectedAt <= (localPickAtByWorktree.get(offer.workspaceId) ?? 0) ||
       latest.sessionId !== offer.sessionId ||
       latest.selectedAt !== offer.selectedAt
     ) {
@@ -163,7 +171,11 @@ export async function checkPhoneContinuation(
       activeTabId,
       ...(activeSessionId ? { activeSessionId } : {})
     })
-    if (!pick || seq !== requestSeq) {
+    if (
+      !pick ||
+      seq !== requestSeq ||
+      pick.selectedAt <= (localPickAtByWorktree.get(workspaceId) ?? 0)
+    ) {
       return
     }
     if (dismissedKeys.has(dismissKey(workspaceId, pick.sessionId, pick.selectedAt))) {
@@ -249,5 +261,6 @@ export function resetPhoneContinuationStateForTests(): void {
   currentOffer = null
   requestSeq = 0
   dismissedKeys.clear()
+  localPickAtByWorktree.clear()
   listeners.clear()
 }

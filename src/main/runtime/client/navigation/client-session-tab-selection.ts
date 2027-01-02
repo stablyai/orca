@@ -49,7 +49,7 @@ export function nextExplicitPickSeq(): number {
   return ++explicitPickSeq
 }
 
-type ExplicitPickMark = { selectedAt: number; seq?: number }
+type ExplicitPickMark = { selectedAt: number; seq?: number; hydrated?: true }
 
 function findWorktreeEntry<T>(
   byClient: ReadonlyMap<string, ReadonlyMap<string, T>>,
@@ -122,7 +122,7 @@ export class ClientSessionTabSelectionStore {
       (clientId, worktreeId) => {
         const selectedAt = this.statesByClient.get(clientId)?.get(worktreeId)?.selection.selectedAt
         if (typeof selectedAt === 'number' && Number.isFinite(selectedAt) && selectedAt > 0) {
-          this.recordExplicitWatermark(clientId, worktreeId, selectedAt)
+          this.recordExplicitWatermark(clientId, worktreeId, { selectedAt, hydrated: true })
         }
         if (this.closedIndex.identitiesByClient.has(clientId)) {
           this.syncClosedWorktree(clientId, worktreeId, false)
@@ -142,7 +142,7 @@ export class ClientSessionTabSelectionStore {
     incoming: ExplicitPickMark,
     previous: ExplicitPickMark | undefined
   ): boolean {
-    if (!previous) {
+    if (!previous || (previous.hydrated && incoming.seq !== undefined)) {
       return true
     }
     return incoming.seq !== undefined && previous.seq !== undefined
@@ -153,15 +153,13 @@ export class ClientSessionTabSelectionStore {
   private recordExplicitWatermark(
     clientNavigationId: string,
     worktreeId: string,
-    selectedAt: number,
-    seq?: number
+    incoming: ExplicitPickMark
   ): void {
     let byWorktree = this.latestExplicitPickByClient.get(clientNavigationId)
     if (!byWorktree) {
       byWorktree = new Map()
       this.latestExplicitPickByClient.set(clientNavigationId, byWorktree)
     }
-    const incoming: ExplicitPickMark = seq !== undefined ? { selectedAt, seq } : { selectedAt }
     if (this.isNewerOrEqualPick(incoming, byWorktree.get(worktreeId))) {
       byWorktree.set(worktreeId, incoming)
     }
@@ -275,12 +273,7 @@ export class ClientSessionTabSelectionStore {
       if (!this.isNewerOrEqualPick(incoming, previous)) {
         return this.project(snapshot, clientNavigationId)
       }
-      this.recordExplicitWatermark(
-        clientNavigationId,
-        snapshot.worktree,
-        options.selectedAt,
-        options.seq
-      )
+      this.recordExplicitWatermark(clientNavigationId, snapshot.worktree, incoming)
     }
     const nextSelection = activateClientSessionTabSelection(
       snapshot,
@@ -518,7 +511,7 @@ export class ClientSessionTabSelectionStore {
             const oldMark = this.latestExplicitPickByClient.get(clientId)?.get(oldWorktreeId)
             if (oldMark !== undefined) {
               this.latestExplicitPickByClient.get(clientId)?.delete(oldWorktreeId)
-              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark.selectedAt, oldMark.seq)
+              this.recordExplicitWatermark(clientId, newWorktreeId, oldMark)
             }
             this.syncClosedWorktree(clientId, oldWorktreeId, false)
             this.syncClosedWorktree(clientId, newWorktreeId, state.closedTabIds.size > 0)

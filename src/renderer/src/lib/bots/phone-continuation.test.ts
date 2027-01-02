@@ -81,6 +81,7 @@ const {
   clearPhoneContinuationForWorktree,
   getPhoneContinuationOffer,
   markPhoneContinuationShown,
+  recordDesktopLocalTabPick,
   resetPhoneContinuationStateForTests
 } = await import('./phone-continuation')
 
@@ -391,5 +392,43 @@ describe('phone continuation renderer controller', () => {
     markPhoneContinuationShown(shownOffer!)
     await checkPhoneContinuation(bot, workspaceId, 'agent-session:chat-a', 'chat-a')
     expect(getPhoneContinuationOffer()).toBeNull()
+  })
+
+  it('suppresses older phone chat offers after a newer local non-chat desktop pick (5120523677)', async () => {
+    vi.useFakeTimers()
+    const prevActive = storeState.groupsByWorktree[workspaceId][0].activeTabId
+    const tabs = storeState.unifiedTabsByWorktree[workspaceId]
+    try {
+      vi.setSystemTime(6000)
+      tabs.push({ id: 'term-1', contentType: 'terminal', entityId: 'term-1', groupId: 'g1' })
+      storeState.groupsByWorktree[workspaceId][0].activeTabId = 'term-1'
+      recordDesktopLocalTabPick(workspaceId)
+
+      callRuntimeRpc.mockResolvedValue({
+        tabId: 'agent-session:chat-b',
+        sessionId: 'chat-b',
+        title: 'Chat B',
+        selectedAt: 5000
+      })
+      await checkPhoneContinuation(bot, workspaceId, 'term-1')
+      expect(getPhoneContinuationOffer()).toBeNull()
+
+      // A newer phone pick after the local desktop pick is still offered.
+      callRuntimeRpc.mockResolvedValue({
+        tabId: 'agent-session:chat-b',
+        sessionId: 'chat-b',
+        title: 'Chat B',
+        selectedAt: 7000
+      })
+      await checkPhoneContinuation(bot, workspaceId, 'term-1')
+      expect(getPhoneContinuationOffer()).toMatchObject({
+        sessionId: 'chat-b',
+        selectedAt: 7000
+      })
+    } finally {
+      tabs.pop()
+      storeState.groupsByWorktree[workspaceId][0].activeTabId = prevActive
+      vi.useRealTimers()
+    }
   })
 })
