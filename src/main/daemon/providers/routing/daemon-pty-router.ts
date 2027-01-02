@@ -57,7 +57,8 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     this.targetInspection = new DaemonPtyTargetInspection(
       this.allAdapters,
       this.sessionAdapters,
-      (id) => this.ownerResolver.getRouteIncarnation(id)
+      (id) => this.ownerResolver.getRouteIncarnation(id),
+      (id) => this.ownerResolver.getVerifiedRoute(id)
     )
     this.subscriptions = new DaemonPtyAdapterSubscriptionFanout(
       this.allAdapters(),

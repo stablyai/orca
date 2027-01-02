@@ -200,6 +200,8 @@ export function createDaemonPtyPhysicalOwner(proc: pty.IPty, shellPath: string) 
       }
     },
     hasExited: () => exit !== null,
+    hasObservedExit: () =>
+      exit !== null && !('wasHostLost' in nativeProc && nativeProc.wasHostLost === true),
     kill,
     forceKill,
     dispose,

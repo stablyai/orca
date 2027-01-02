@@ -55,7 +55,7 @@ export class Session extends SessionProcessInspection {
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
   constructor(opts: SessionOptions) {
-    super(opts.subprocess)
+    super(opts.subprocess, opts.handoverShellLifecycle)
     this.initialOutput = createSessionInitialOutput(opts)
     this.sessionId = opts.sessionId
     this.inputHistoryIncomplete = opts.incarnationId !== undefined
@@ -98,7 +98,7 @@ export class Session extends SessionProcessInspection {
         }
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
-          this.shellReady.ingestSubprocessData(data)
+          this.shellReady.ingestSubprocessData(this.shellLifecycle.accept(data))
         }
       })
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
@@ -171,6 +171,7 @@ export class Session extends SessionProcessInspection {
 
   /** Orca's own startup command: held by the shell-ready barrier until the shell can read it. */
   writeStartupCommand(data: string): void {
+    this.shellLifecycle.invalidateInput()
     if (this._state !== 'exited' && !this._disposed && !this.shellReady.tryEnqueue(data)) {
       this.writeInput(data)
     }

@@ -1,3 +1,19 @@
+import {
+  type PreparedExport,
+  exportPreparedRecord,
+  preparedSessions,
+  invalidateLifecycleOnGap,
+  abortTerminalHostHandover
+} from './terminal-host-handover-ownership'
+export {
+  abortTerminalHostHandover,
+  detachTerminalHostSessionsForHandover
+} from './terminal-host-handover-ownership'
+import {
+  registerImportedShellLifecycleStateLease,
+  releaseShellLifecycleStateFile,
+  type ShellLifecycleLeaseReceipt
+} from '../../managed-shell-lifecycle-state-file'
 import { randomBytes } from 'node:crypto'
 import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import { open, rm } from 'node:fs/promises'
@@ -93,17 +109,49 @@ export async function exportTerminalHostHandover(
 
   void removeLeftoverHandoverBundles(bundleDir, false)
   const handoverId = randomBytes(16).toString('hex')
+  const prepared: PreparedExport = { sessions: liveSessions }
+  preparedSessions.set(access.sessions, prepared)
   const fenced = await rustClient.prepareHandover(handoverId)
   if (requireFence && !fenced) {
-    await rustClient.abortHandover()
+    await abortTerminalHostHandover(rustClient, access)
     return { ok: false, reason: 'provider_relays_active' }
   }
+  let cancelled = false
+  const result = await writePreparedHandover(access, bundleDir, handoverId, fenced, prepared, {
+    endpoint: rustClient.endpoint,
+    abortHandover: async () => {
+      cancelled = preparedSessions.get(access.sessions) !== prepared
+      if (!cancelled) {
+        await abortTerminalHostHandover(rustClient, access)
+      }
+    }
+  })
+  if (!result.ok && cancelled) {
+    return { ok: false, reason: 'handover_aborted' }
+  }
+  return result
+}
+
+async function writePreparedHandover(
+  access: TerminalHostHandoverAccess,
+  bundleDir: string,
+  handoverId: string,
+  fenced: boolean,
+  prepared: PreparedExport,
+  rustClient: { endpoint: RustPtyHostEndpoint; abortHandover(): Promise<void> }
+): Promise<ExportHandoverStateResult & { handoverId?: string }> {
+  const liveSessions = prepared.sessions.map((session) => ({
+    sessionId: session.sessionId,
+    shellLifecycle: session.shellLifecycle,
+    exportHandoverRecord: () => exportPreparedRecord(access, prepared, session)
+  }))
   if (access.pendingCreations.size > 0) {
     await rustClient.abortHandover()
     return { ok: false, reason: 'spawns_in_flight' }
   }
   const header: TerminalHostHandoverBundle = {
-    version: 2,
+    // Older readers must reject bound sessions before claiming the controller.
+    version: liveSessions.some((s) => s.shellLifecycle?.exportHandoverState()) ? 3 : 2,
     ...(fenced ? { handoverId, sourcePid: process.pid } : {}),
     killedTombstones: access.getKilledTombstoneIds(),
     automaticSessionIds: liveSessions
@@ -126,23 +174,6 @@ export async function exportTerminalHostHandover(
 
 export function removeExportedBundle(bundlePath: string): Promise<void> {
   return rm(bundlePath, { force: true }).catch(() => {})
-}
-
-export async function abortTerminalHostHandover(
-  rustClient: ReturnType<typeof getActiveRustPtyHostClient>
-): Promise<boolean> {
-  if (!rustClient?.isDetachedHost || rustClient !== getActiveRustPtyHostClient()) {
-    return false
-  }
-  await rustClient.abortHandover()
-  return true
-}
-
-export function detachTerminalHostSessionsForHandover(access: TerminalHostHandoverAccess): void {
-  for (const session of access.sessions.values()) {
-    session.detachForHandover()
-  }
-  access.sessions.clear()
 }
 
 export async function importTerminalHostHandover(
@@ -173,7 +204,7 @@ export async function importTerminalHostHandover(
     }
     rustClient = await adoptSharedRustPtyHostClient(rustHostEndpoint, {
       claimController: true,
-      handoverId: bundle.version === 2 ? bundle.handoverId : undefined,
+      handoverId: bundle.version !== 1 ? bundle.handoverId : undefined,
       startBuffered: true
     })
   } catch (error) {
@@ -192,6 +223,7 @@ export async function importTerminalHostHandover(
   const scrollback = resolveDaemonSessionScrollbackRows()
   const adoptedForGate: { sessionId: string; automatic: boolean }[] = []
   let importedCount = 0
+  const unadopted: ShellLifecycleLeaseReceipt[] = []
   let failedCount = 0
   const adoptRecord = (record: HandoverSessionRecord): void => {
     const outcome = adoptHandoverSessionRecord({
@@ -208,8 +240,15 @@ export async function importTerminalHostHandover(
         automatic: automaticSessions.has(record.sessionId)
       })
       importedCount += 1
-    } else if (outcome === 'failed') {
-      failedCount += 1
+    } else {
+      if (outcome === 'failed') {
+        failedCount += 1
+      }
+      // After the controller claim the exporter can retire even on partial failure.
+      // No receiver session will run exit cleanup for this private state file.
+      if (!access.sessions.has(record.sessionId) && record.shellLifecycle?.lease) {
+        unadopted.push(record.shellLifecycle.lease)
+      }
     }
   }
   try {
@@ -241,17 +280,22 @@ export async function importTerminalHostHandover(
   }
   try {
     access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
-    if (bundle.version === 2 && bundle.handoverId && 'sourcePid' in bundle) {
+    if (bundle.version !== 1 && bundle.handoverId && 'sourcePid' in bundle) {
       HostTerminalLedger.consume(access.ledgerDir, bundle.sourcePid, bundle.handoverId)
     }
   } catch (error) {
     console.warn('[daemon] Failed to notify adopted handover sessions:', error)
   }
+  for (const lease of unadopted) {
+    registerImportedShellLifecycleStateLease(lease)
+    await releaseShellLifecycleStateFile(lease.path)
+  }
+  const onGap = invalidateLifecycleOnGap([...access.sessions.values()])
   // Drain every byte and exit event buffered by orca-terminal-host during the handover window.
   try {
-    await rustClient.resumeStream()
+    await rustClient.resumeStream(5000, onGap)
   } catch (firstError) {
-    await rustClient.resumeStream().catch((err) => {
+    await rustClient.resumeStream(5000, onGap).catch((err) => {
       console.warn('[daemon] Failed to resume terminal host stream:', err, firstError)
     })
   }

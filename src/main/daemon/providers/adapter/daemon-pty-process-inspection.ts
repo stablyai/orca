@@ -58,6 +58,7 @@ export class DaemonPtyProcessInspection {
       'inspectProcess',
       {
         sessionId: id,
+        ...(options?.includeShellLifecycle === true ? { includeShellLifecycle: true } : {}),
         ...(options?.expectedIncarnationId
           ? { expectedIncarnationId: options.expectedIncarnationId }
           : {}),

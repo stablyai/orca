@@ -192,6 +192,7 @@ export type RuntimePtyController = {
     options?: {
       expectedIncarnationId?: PtyIncarnationId
       scanChildProcesses?: boolean
+      includeShellLifecycle?: boolean
       includeForegroundCommandLines?: boolean
       foregroundOnly?: boolean
     }

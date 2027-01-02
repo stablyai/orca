@@ -1,3 +1,7 @@
+import {
+  BASH_SHELL_LIFECYCLE_INIT,
+  BASH_SHELL_LIFECYCLE_EMITTER
+} from '../../bash-shell-lifecycle-integration'
 import { BASH_CWD_REPORT_BLOCK } from '../../pty/shell-startup/shell-cwd-report'
 import { getPosixOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
 import { ORCA_CLI_POSIX_PATH_RESTORE } from '#shared/shell/launch/orca-cli-shell-path'
@@ -18,11 +22,13 @@ export function getDaemonBashShellReadyRcfileContent(): string {
   return `# Orca daemon bash shell-ready wrapper
 ${BASH_FEATURE_CHANNEL_BLOCK}
 ${SHELL_STARTUP_IDENTITY_MARKER_BLOCK}
+${BASH_SHELL_LIFECYCLE_INIT}
 # Consume the feature channel before profiles so child processes cannot inherit the selection.
 __orca_ready_marker=""
 __orca_want_markers=""
 __orca_has_feature ready && __orca_ready_marker=1
 __orca_has_feature markers && __orca_want_markers=1
+__orca_public_markers="$__orca_want_markers$__orca_ready_marker"
 unset _orca_shell_features
 unset -f __orca_has_feature
 ${getBashStartupExecGuardArmBlock({ zshFeatures: 'overlay${__orca_want_markers:+,markers}' })}
@@ -60,10 +66,16 @@ ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
 ${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
-if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
+__orca_prompt_declaration="$(declare -p PROMPT_COMMAND 2>/dev/null)" || :
+case "\${__orca_prompt_declaration%% PROMPT_COMMAND=*}" in
+  "declare -"*r*) __orca_lifecycle_enabled="" ;;
+esac
+unset __orca_prompt_declaration
+if [[ -n "$__orca_public_markers" || -n "$__orca_lifecycle_enabled" ]]; then
 ${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.
 __orca_initializing_wrapper=1
+${BASH_SHELL_LIFECYCLE_EMITTER}
 __orca_osc133_precmd() {
   local exit_code=$?
   __orca_in_prompt_command=1
@@ -71,18 +83,20 @@ __orca_osc133_precmd() {
     PS1="\${PS1%'\\[\\e]777;orca-shell-ready\\a\\]'}"
     unset __orca_restore_ready_ps1
   fi
-  __orca_osc133_cwd_report
+  [[ -z "$__orca_public_markers" ]] || __orca_osc133_cwd_report
   __orca_osc133_command_end "$exit_code"
-  printf "\\033]133;A\\007"
+  [[ -z "\${__orca_ble_lifecycle:-}" ]] || __orca_osc133_observe prompt
+  [[ -z "$__orca_public_markers" ]] || printf "\\033]133;A\\007"
   return "$exit_code"
 }
 __orca_osc133_command_end() {
   if [[ -n "\${__orca_in_command:-}" ]]; then
-    printf "\\033]133;D;%s\\007" "$1"
+    [[ -z "$__orca_public_markers" ]] || printf "\\033]133;D;%s\\007" "$1"
     unset __orca_in_command
   fi
 }
 __orca_osc133_preexec() {
+  local __orca_preexec_status=$?
   if [[ -n "\${__orca_prompt_status_capture_command:-}" && "$BASH_COMMAND" == "$__orca_prompt_status_capture_command" ]]; then
     unset __orca_initial_prompt
     __orca_in_legacy_prompt_wrapper=1
@@ -116,7 +130,11 @@ __orca_osc133_preexec() {
     # The prefix is only special while bash-preexec prompt hooks run.
     __bp_*) [[ -n "\${__orca_in_prompt_command:-}" ]] && return 0 ;;
   esac
-  __orca_run_user_debug_trap
+  [[ -n "\${__orca_in_command:-}" ]] || __orca_osc133_observe running
+  __orca_run_user_debug_trap "$__orca_preexec_status" || {
+    local __orca_debug_result=$?
+    if shopt -q extdebug; then return "$__orca_debug_result"; fi
+  }
   # Chain the framework trap captured before each prompt's lifecycle re-arm.
   if [[ -n "\${__orca_chained_debug_trap:-}" ]]; then
     eval "$__orca_chained_debug_trap" || true
@@ -129,13 +147,15 @@ __orca_osc133_preexec() {
   __orca_osc133_command_start
 }
 __orca_osc133_command_start() {
-  printf "\\033]133;C\\007"
+  [[ -z "\${__orca_ble_lifecycle:-}" ]] || __orca_osc133_observe running
+  [[ -z "$__orca_public_markers" ]] || printf "\\033]133;C\\007"
   __orca_in_command=1
 }
 # Adopt the latest user trap before reclaiming lifecycle ownership.
 __orca_osc133_epilogue() {
   # functrace runs DEBUG inside the adoption helpers; keep the prompt flag set so they cannot emit C.
   __orca_adopt_outer_debug_trap
+  __orca_osc133_observe prompt
   unset __orca_in_prompt_command
   trap '__orca_osc133_preexec "$_"' DEBUG
   __orca_osc133_ready
@@ -162,6 +182,7 @@ unset __orca_want_markers
 # Finish at POSTEXEC, before ble.sh re-enables prompt input modes that would trigger recovery.
 if [[ -n "\${_ble_attached-}" ]] && declare -F blehook >/dev/null &&
   blehook PREEXEC+=__orca_osc133_command_start POSTEXEC+='__orca_osc133_command_end "$?"' PRECMD+=__orca_osc133_precmd; then
+  __orca_ble_lifecycle=1
   __orca_osc133_precmd
   __orca_osc133_ready
 else

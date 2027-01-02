@@ -1,3 +1,4 @@
+import type { SessionProcessInspection } from './session-process-inspection'
 import { openCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '#shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -103,7 +104,7 @@ export async function exportSessionHandoverRecord(
     readonly launchNote: { forHandover: DaemonLaunchNote | null }
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
-  },
+  } & Pick<SessionProcessInspection, 'prepareShellLifecycleHandoverLease' | 'shellLifecycle'>,
   meta: RustPtySubprocessMeta | undefined,
   isDisposed: boolean,
   outputPlane: SessionOutputPlane
@@ -117,23 +118,28 @@ export async function exportSessionHandoverRecord(
   ) {
     return null
   }
+  // Finish disk I/O before capturing the output and its private frame filter together.
+  const lease = await session.prepareShellLifecycleHandoverLease()
   await outputPlane.flushParsedWrites()
   const output = outputPlane.exportHandoverState()
-  return output
-    ? buildHandoverSessionRecord({
-        sessionId: session.sessionId,
-        incarnationId: session.incarnationId,
-        terminalHandle: session.terminalHandle,
-        ...openCodeTerminalProfile(session),
-        launchAgent: session.launchAgent,
-        launchNote: session.launchNote.forHandover,
-        wslDistro: session.wslDistro,
-        ownerBackend: session.ownerBackend,
-        appliedSize: outputPlane.getAppliedSize(),
-        output,
-        meta
-      })
-    : null
+  if (!output) {
+    return null
+  }
+  const record = buildHandoverSessionRecord({
+    sessionId: session.sessionId,
+    incarnationId: session.incarnationId,
+    terminalHandle: session.terminalHandle,
+    ...openCodeTerminalProfile(session),
+    launchAgent: session.launchAgent,
+    launchNote: session.launchNote.forHandover,
+    wslDistro: session.wslDistro,
+    ownerBackend: session.ownerBackend,
+    appliedSize: outputPlane.getAppliedSize(),
+    output,
+    meta
+  })
+  const filter = session.shellLifecycle.exportHandoverState()
+  return filter ? { ...record, shellLifecycle: { filter, ...(lease ? { lease } : {}) } } : record
 }
 
 export function detachSessionResourcesForHandover(ctx: {

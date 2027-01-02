@@ -11,7 +11,7 @@ export type ShellReadySignal = {
 
 export function writeStartupCommandWhenShellReady(
   readyPromise: Promise<void | ShellReadySignal>,
-  proc: pty.IPty,
+  proc: Pick<pty.IPty, 'write' | 'onData'>,
   startupCommand: string,
   onExit: (cleanup: () => void) => void,
   // Only shells with active bracketed paste accept its escape wrapper without echoing it.

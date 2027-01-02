@@ -31,7 +31,7 @@ function runInteractiveBash(
   extraEnv: NodeJS.ProcessEnv = {}
 ): string {
   const rcfile = join(tempHome, 'rcfile')
-  writeFileSync(join(tempHome, '.bash_profile'), profile)
+  writeFileSync(join(tempHome, '.bash_profile'), `unset PROMPT_COMMAND; PS0=''\n${profile}`)
   writeFileSync(rcfile, rcfileContent)
   // Why: the launcher must not source the test profile or a runner's BASH_ENV itself.
   const { BASH_ENV: _bashEnv, ENV: _env, ...inheritedEnv } = process.env
@@ -70,7 +70,7 @@ function expectLifecycle(output: string, secondExitCode = 1): void {
   ])
 }
 
-describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND composition', () => {
+describe.skipIf(process.platform === 'win32')('bash PROMPT_COMMAND composition', () => {
   let tempHome: string
 
   beforeEach(() => {
@@ -79,6 +79,129 @@ describe.skipIf(process.platform === 'win32')('daemon bash PROMPT_COMMAND compos
 
   afterEach(() => {
     rmSync(tempHome, { recursive: true, force: true })
+  })
+
+  itWithBash.each([
+    ['local PTY', 'false', getBashShellReadyRcfileContent],
+    ['local PTY', 'true', getBashShellReadyRcfileContent],
+    ['daemon', 'false', getDaemonBashShellReadyRcfileContent],
+    ['daemon', 'true', getDaemonBashShellReadyRcfileContent]
+  ] as const)(
+    'keeps set -e alive after a DEBUG trap in %s returns %s',
+    (_name, result, getRcfile) => {
+      const output = runInteractiveBash(
+        `trap 'if [[ "$BASH_COMMAND" == ": probe" ]]; then echo TRAP_RAN; ${result}; fi' DEBUG`,
+        tempHome,
+        'set -e\n: probe\necho SURVIVED\nexit 0\n',
+        getRcfile()
+      )
+      expect(output).toContain('TRAP_RAN\n')
+      expect(output.replaceAll('\x07', '\n').split('\n')).toContain('SURVIVED')
+      expect(output).not.toContain('pop_var_context')
+    }
+  )
+
+  itWithBash.each([
+    ['local PTY', getBashShellReadyRcfileContent],
+    ['daemon', getDaemonBashShellReadyRcfileContent]
+  ])('honors extdebug command vetoes in %s with lifecycle hooks', (_name, getRcfile) => {
+    const output = runInteractiveBash(
+      `shopt -s extdebug
+trap 'if [[ "$BASH_COMMAND" == "echo SKIP_ME" ]]; then false; fi' DEBUG`,
+      tempHome,
+      'echo SKIP_ME\necho CONTROL\nexit 0\n',
+      getRcfile(),
+      'bash',
+      {
+        ORCA_SHELL_FEATURES: 'codex',
+        _ORCA_SHELL_LIFECYCLE_BINDING: 'extdebug',
+        _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
+      }
+    )
+    const lines = output.replaceAll('\x07', '\n').split('\n')
+    expect(lines).toContain('CONTROL')
+    expect(lines).not.toContain('SKIP_ME')
+  })
+
+  itWithBash('keeps private lifecycle frames independent of public ble.sh markers', () => {
+    const output = runInteractiveBash(
+      '_ble_attached=1\nblehook() { return 0; }',
+      tempHome,
+      '__orca_osc133_command_start\n__orca_osc133_command_end 0\n__orca_osc133_precmd\nexit 0\n',
+      getDaemonBashShellReadyRcfileContent(),
+      'bash',
+      {
+        ORCA_SHELL_FEATURES: 'codex',
+        _ORCA_SHELL_LIFECYCLE_BINDING: 'ble-fixture',
+        _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
+      }
+    )
+    expect(output.match(LIFECYCLE_MARKER)).toBeNull()
+    expect(output).toContain('ble-fixture;1;prompt')
+    expect(output).toContain('ble-fixture;2;running')
+    expect(output).toContain('ble-fixture;3;prompt')
+  })
+
+  itWithBash.each([
+    ['local', false, false],
+    ['codex', false, false],
+    ['codex', true, false],
+    ['ready', false, false],
+    ['ready', true, false],
+    ['codex', false, true],
+    ['codex', true, true]
+  ] as const)(
+    'preserves incoming DEBUG status (%s legacy=%s functrace=%s)',
+    (features, legacy, functrace) => {
+      const legacyGate = 'BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1)'
+      const profile = `unset HISTFILE; PS1='DEBUG_PROMPT> '\n${functrace ? 'set -T' : ''}\ntrap 'printf "DEBUG_STATUS:%s:%s\\n" "$?" "$BASH_COMMAND"' DEBUG`
+      const wrapper =
+        features === 'local'
+          ? getBashShellReadyRcfileContent()
+          : getDaemonBashShellReadyRcfileContent()
+      const output = runInteractiveBash(
+        profile,
+        tempHome,
+        'false; : __orca_nonzero_probe\ntrue; : __orca_zero_probe\nexit 0\n',
+        legacy ? wrapper.replaceAll(legacyGate, '0') : wrapper,
+        'bash',
+        {
+          ORCA_SHELL_FEATURES: features === 'local' ? 'ready' : features,
+          _ORCA_SHELL_LIFECYCLE_BINDING: 'debug-status-fixture',
+          _ORCA_SHELL_LIFECYCLE_STATE: join(tempHome, 'state')
+        }
+      )
+      expect(output).toContain('DEBUG_STATUS:1:: __orca_nonzero_probe')
+      expect(output).toContain('DEBUG_STATUS:0:: __orca_zero_probe')
+    }
+  )
+
+  itWithBash('normalizes trailing separators with errexit enabled', () => {
+    const output = runInteractiveBash(
+      'set -e\nPROMPT_COMMAND=\'printf "PROMPT_ERREXIT\\n"; ;\t\n;;  \'\n',
+      tempHome,
+      'true\ntrue\nexit 0\n'
+    )
+
+    expect(output.match(/PROMPT_ERREXIT\r?\n/g)).toHaveLength(3)
+    expectLifecycle(output, 0)
+  })
+
+  itWithBash('finishes lifecycle after a top-level return in an inherited hook', () => {
+    const output = runInteractiveBash(
+      'PROMPT_COMMAND=\'printf "PROMPT_RETURN\\n"; true && return 0\'\n',
+      tempHome
+    )
+
+    expect(output.match(/PROMPT_RETURN\r?\n/g)).toHaveLength(3)
+    expectLifecycle(output)
+  })
+
+  itWithBash('composes an unset PROMPT_COMMAND with nounset enabled', () => {
+    const output = runInteractiveBash('set -u\nunset PROMPT_COMMAND\n', tempHome)
+
+    expect(output).not.toContain('unbound variable')
+    expectLifecycle(output)
   })
 
   itWithBash('passes the foreground status to every array element', () => {
