@@ -71,7 +71,7 @@ export function createCodexHookTrustEntry(
 }
 
 /** An `mcp_tool` hook as declared. Orca only carries over the hash Codex recorded for it. */
-export type CodexMcpToolHookEntry = CodexHookPosition & {
+type CodexMcpToolHookEntry = CodexHookPosition & {
   command?: undefined
   declaration: string
 }

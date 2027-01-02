@@ -160,10 +160,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       entries.map((chat) => {
         const loaded = byChat[chat.chatId]
         const { turnDone } = chat
+        // Shared with them and not opened yet.
+        const isNew = chat.unseen === true && chat.sharedWith !== undefined
         return {
           ...chat,
           // The host can't see this client's acks, so unread is read against them here.
-          unread: turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread,
+          unread:
+            isNew || (turnDone ? (ackOf.get(turnDone.paneKey) ?? 0) < turnDone.at : chat.unread),
           ...(loaded
             ? {
                 finished: mergeShownFinished(chat.finished, loaded, runningKeys)

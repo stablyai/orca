@@ -237,12 +237,17 @@ function sharedNotTheirs(
   const work = placement
     .dispatches()
     .toSorted((a, b) => (a.startedAt ?? a.at) - (b.startedAt ?? b.at))
-  // A worker used again is its last Run's.
+  // A worker used again is its last Run's, whichever chat started that.
   for (const dispatch of work) {
     const { id, chatId } = dispatch
     const session = workerSessionOf(dispatch)
-    if (session && chatId && shared.has(chatId)) {
+    if (!session) {
+      continue
+    }
+    if (chatId && shared.has(chatId)) {
       personOf.set(session, people.dispatches.get(id) ?? people.chats.get(chatId))
+    } else {
+      personOf.delete(session)
     }
   }
   return [...personOf].flatMap(([id, person]) => {

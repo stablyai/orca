@@ -19,13 +19,13 @@ export type RustPtyHostEndpoint = {
   pidPath: string
 }
 
-export type RustPtyHostLaunchSpec = {
+type RustPtyHostLaunchSpec = {
   program: string
   args: string[]
   env?: NodeJS.ProcessEnv
 }
 
-export type RustPtyHostLaunchWrapper = (program: string, args: string[]) => RustPtyHostLaunchSpec
+type RustPtyHostLaunchWrapper = (program: string, args: string[]) => RustPtyHostLaunchSpec
 
 export type DetachedRustPtyHostOptions = {
   wrapLaunch?: RustPtyHostLaunchWrapper
@@ -59,7 +59,7 @@ export type DetachedRustPtyExitedSummary = {
   signal?: number
 }
 
-export type DetachedRustPtyHelloResult = {
+type DetachedRustPtyHelloResult = {
   controllerEpoch: number
   nextPtyId: number
   pid: number

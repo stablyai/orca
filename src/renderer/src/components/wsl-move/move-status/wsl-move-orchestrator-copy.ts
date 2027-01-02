@@ -3,7 +3,8 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   WslMoveNewHostFailure,
-  WslMoveOrchestratorRecord
+  WslMoveOrchestratorRecord,
+  WslMoveOrchestratorState
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMovePausedNextStep, wslMovePausedReason } from './wsl-move-paused-copy'
 import { wslFailureWithoutCommand } from './wsl-failure-reason'
@@ -23,6 +24,8 @@ export type WslMoveOrchestratorLine =
   /** The distro is gone (Remove), or replaced or restored (Move to its host, or Remove). */
   | { kind: 'distro-gone'; text: string }
   | { kind: 'distro-replaced'; text: string }
+
+type WslMoveBackoff = Extract<WslMoveOrchestratorState, { kind: 'backoff' }>
 
 export type WslMoveLineHost = {
   connection: 'connected' | 'connecting' | 'off'
@@ -48,66 +51,79 @@ export function wslMoveOrchestratorLine(
     // The row's status shows the connecting; the move goes on by itself after it.
     return host?.connection === 'connecting' ? null : waiting
   }
-  if (state.kind === 'deferred') {
-    return {
-      kind: 'deferred',
-      text: t(
-        'wslMove.orchestrator.deferred',
-        'Finishing your move to the {{distro}} host: some terminals or chats are still busy.',
-        { distro: record.distro }
-      )
-    }
+  switch (state.kind) {
+    case 'deferred':
+      return {
+        kind: 'deferred',
+        text: t(
+          'wslMove.orchestrator.deferred',
+          'Finishing your move to the {{distro}} host: some terminals or chats are still busy.',
+          { distro: record.distro }
+        )
+      }
+    case 'distro-gone':
+      return {
+        kind: 'distro-gone',
+        text: t(
+          'wslMove.orchestrator.distroGone',
+          "{{distro}} isn't installed any more, so projects moved to its host can't open. Remove the host to remove them from Orca, or install {{distro}} again to move to its new host.",
+          { distro: record.distro }
+        )
+      }
+    case 'distro-replaced':
+      return { kind: 'distro-replaced', text: distroReplacedText(state, record.distro, t) }
+    case 'parked':
+      return parkedLine(state, record.distro, t)
+    case 'idle':
+    case 'pending':
+    case 'moving':
+    case 'waiting-for-host':
+    case 'backoff':
+    case 'done':
+      break
   }
-  if (state.kind === 'distro-gone') {
-    return {
-      kind: 'distro-gone',
-      text: t(
-        'wslMove.orchestrator.distroGone',
-        "{{distro}} isn't installed any more, so projects moved to its host can't open. Remove the host to remove them from Orca, or install {{distro}} again to move to its new host.",
-        { distro: record.distro }
-      )
-    }
+  return null
+}
+
+/** Why the user's Move to the new distro's host stopped; before any Move, what to choose. */
+function distroReplacedText(
+  state: Extract<WslMoveOrchestratorState, { kind: 'distro-replaced' }>,
+  distro: string,
+  t: Translate
+): string {
+  if (state.error) {
+    return t(
+      'wslMove.orchestrator.distroReplacedConnectFailed',
+      "Couldn't connect to the {{distro}} host: {{error}}",
+      { distro, error: state.error }
+    )
   }
-  if (state.kind === 'distro-replaced' && state.error) {
-    return {
-      kind: 'distro-replaced',
-      text: t(
-        'wslMove.orchestrator.distroReplacedConnectFailed',
-        "Couldn't connect to the {{distro}} host: {{error}}",
-        { distro: record.distro, error: state.error }
-      )
-    }
+  if (state.failed) {
+    return newHostFailureText(state.failed, distro, t)
   }
-  if (state.kind === 'distro-replaced' && state.failed) {
-    return { kind: 'distro-replaced', text: newHostFailureText(state.failed, record.distro, t) }
+  if (state.unreachable) {
+    return t(
+      'wslMove.orchestrator.distroReplacedUnreachable',
+      "Couldn't reach {{distro}}. Start it, then choose Move to host again.",
+      { distro }
+    )
   }
-  if (state.kind === 'distro-replaced' && state.unreachable) {
-    return {
-      kind: 'distro-replaced',
-      text: t(
-        'wslMove.orchestrator.distroReplacedUnreachable',
-        "Couldn't reach {{distro}}. Start it, then choose Move to host again.",
-        { distro: record.distro }
-      )
-    }
-  }
-  if (state.kind === 'distro-replaced') {
-    return {
-      kind: 'distro-replaced',
-      text: t(
-        'wslMove.orchestrator.distroReplacedOrImported',
-        '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
-        { distro: record.distro }
-      )
-    }
-  }
-  if (state.kind !== 'parked') {
-    return null
-  }
+  return t(
+    'wslMove.orchestrator.distroReplacedOrImported',
+    '{{distro}} was replaced, restored or imported again since Orca last used it. If it is the distro you want, choose Move to host and your projects go on there. If not, remove the host from Orca. Nothing in the distro is deleted.',
+    { distro }
+  )
+}
+
+function parkedLine(
+  state: Extract<WslMoveOrchestratorState, { kind: 'parked' }>,
+  distro: string,
+  t: Translate
+): WslMoveOrchestratorLine | null {
   switch (state.reason) {
     case 'stuck':
       // Never "failed": the projects moved; only an earlier move's settling did not finish.
-      return { kind: 'stuck', text: earlierMoveSettlingText(record.distro, t) }
+      return { kind: 'stuck', text: earlierMoveSettlingText(distro, t) }
     case 'declined':
       // A removed host has no row to show this on; re-adding it clears the decline. "Don't ask
       // again" is a choice the user just made, and the row's own Move still offers the move.
@@ -120,7 +136,7 @@ export function wslMoveOrchestratorLine(
             text: t(
               'wslMove.orchestrator.stateLost',
               "Orca lost your earlier choice for {{distro}}, so it won't move these projects on its own.",
-              { distro: record.distro }
+              { distro }
             )
           }
         : {
@@ -140,9 +156,9 @@ export function wslMoveOrchestratorLine(
           t(
             'wslMove.orchestrator.paused',
             'Moving projects to the {{distro}} host is paused: {{reason}}.',
-            { distro: record.distro, reason: wslMovePausedReason(state.reason, t) }
+            { distro, reason: wslMovePausedReason(state.reason, t) }
           ),
-          ...wslMovePausedNextStep(state.reason, record.distro, t),
+          ...wslMovePausedNextStep(state.reason, distro, t),
           ...(state.openTerminals?.length ? [wslMoveOpenAtLastTry(state.openTerminals, t)] : [])
         ].join(' ')
       }
@@ -153,12 +169,12 @@ export function wslMoveOrchestratorLine(
           ? t(
               'wslMove.orchestrator.pathConflict',
               'Moving projects to the {{distro}} host is paused: {{path}} is already on the host as a different project. Remove one of them, then Check again.',
-              { distro: record.distro, path: shortPath(state.conflictPath) }
+              { distro, path: shortPath(state.conflictPath) }
             )
           : t(
               'wslMove.orchestrator.pathConflictUnnamed',
               'Moving projects to the {{distro}} host is paused: a project is already on the host as a different project. Remove one of them, then Check again.',
-              { distro: record.distro }
+              { distro }
             )
       }
     case 'finish-pending':
@@ -168,7 +184,7 @@ export function wslMoveOrchestratorLine(
         text: t(
           'wslMove.orchestrator.finishPending',
           'An earlier move to the {{distro}} host is done there. Orca finishes it here when it restarts, or now with Check again.',
-          { distro: record.distro }
+          { distro }
         )
       }
     // The host row already explains a pending Remove; Retry would only park again.
@@ -205,29 +221,7 @@ function waitingLine(
   // `waits`: an earlier move or the window held this one up, so no try of it failed.
   const heldUp = state.kind === 'backoff' && state.waits !== undefined
   if (state.kind === 'backoff' && !heldUp) {
-    const connectFailed = !connected && state.reason === 'wsl_move_host_unavailable'
-    const detail =
-      connectFailed && host.failure !== undefined
-        ? host.failure
-        : connected || state.reason === 'wsl_move_distro_unverified'
-          ? wslMoveFailureReason(state, distro, t)
-          : state.error && wslFailureWithoutCommand(state.error)
-    return {
-      kind: 'waiting',
-      text:
-        connectFailed && record.userAsked
-          ? t(
-              'wslMove.orchestrator.waitingConnectFailed',
-              "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
-              { distro }
-            )
-          : t(
-              'wslMove.orchestrator.waitingTryFailed',
-              "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
-              { distro }
-            ),
-      ...(detail ? { detail } : {})
-    }
+    return failedTryLine(record, state, host, t)
   }
   if (connected && state.kind === 'backoff' && state.reason === 'wsl_move_already_in_flight') {
     return { kind: 'waiting', text: earlierMoveSettlingText(distro, t) }
@@ -247,6 +241,50 @@ function waitingLine(
       { distro }
     )
   }
+}
+
+function failedTryLine(
+  { distro, userAsked }: WslMoveOrchestratorRecord,
+  state: WslMoveBackoff,
+  host: WslMoveLineHost,
+  t: Translate
+): WslMoveOrchestratorLine {
+  const connectFailed =
+    host.connection !== 'connected' && state.reason === 'wsl_move_host_unavailable'
+  const detail = failedTryDetail(state, distro, host, t)
+  return {
+    kind: 'waiting',
+    text:
+      connectFailed && userAsked
+        ? t(
+            'wslMove.orchestrator.waitingConnectFailed',
+            "Your move to the {{distro}} host is waiting because Orca couldn't connect to it.",
+            { distro }
+          )
+        : t(
+            'wslMove.orchestrator.waitingTryFailed',
+            "The last try to move to the {{distro}} host didn't work. Choose Check again to try again.",
+            { distro }
+          ),
+    ...(detail ? { detail } : {})
+  }
+}
+
+/** The host's own failure where it did not connect, else what the try itself reported. */
+function failedTryDetail(
+  state: WslMoveBackoff,
+  distro: string,
+  host: WslMoveLineHost,
+  t: Translate
+): string | null | undefined {
+  const connected = host.connection === 'connected'
+  if (!connected && state.reason === 'wsl_move_host_unavailable' && host.failure !== undefined) {
+    return host.failure
+  }
+  if (connected || state.reason === 'wsl_move_distro_unverified') {
+    return wslMoveFailureReason(state, distro, t)
+  }
+  return state.error && wslFailureWithoutCommand(state.error)
 }
 
 const earlierMoveSettlingText = (distro: string, t: Translate): string =>

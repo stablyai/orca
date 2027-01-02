@@ -211,7 +211,7 @@ function observeAnchor(
 
   const unsubscribe = anchor.subscribe?.(update)
   update()
-  const startPage = anchor.element.closest('[data-start-page]')
+  const startPage = anchor.element?.closest('[data-start-page]') ?? null
   startPage?.setAttribute('data-dictation-open', '')
   if (startPage || anchor.placement === 'field') {
     document.addEventListener('scroll', update, true)

@@ -253,7 +253,11 @@ it('never submits a draft the person left unsent before Orca quit, however long 
 
   const claude = await claudeWithMail()
   try {
+    const restoredAt = Date.now()
     await claude.runtime.parts.output.restorePersonTyping()
+    // Idle sleep and account switches end the process, and the draft with it, unless this is recent.
+    const { lastInputAt } = claude.runtime.parts.views.getTerminalAttention(PTY_ID)
+    expect(lastInputAt).toBeGreaterThanOrEqual(restoredAt)
     await claude.paint(claudeComposer('do not deploy unless '))
     const deliveredAt = claude.sendMail()
 

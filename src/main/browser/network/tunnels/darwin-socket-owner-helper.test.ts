@@ -23,13 +23,16 @@ afterEach(async () => {
   setDarwinSocketOwnerHelperPathForTests(null)
 })
 
-it('finds the socket owner in the outer app from both main and a nested utility', () => {
-  const app = '/Applications/Orca.app/Contents'
-  const utility = `${app}/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper`
-  const expected = `${app}/MacOS/orca-socket-owner`
-  expect(darwinSocketOwnerHelperPath(utility, `${app}/Resources`)).toBe(expected)
-  expect(darwinSocketOwnerHelperPath(`${app}/MacOS/Orca`, undefined)).toBe(expected)
-})
+it.skipIf(process.platform === 'win32')(
+  'finds the socket owner in the outer app from both main and a nested utility',
+  () => {
+    const app = '/Applications/Orca.app/Contents'
+    const utility = `${app}/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper`
+    const expected = `${app}/MacOS/orca-socket-owner`
+    expect(darwinSocketOwnerHelperPath(utility, `${app}/Resources`)).toBe(expected)
+    expect(darwinSocketOwnerHelperPath(`${app}/MacOS/Orca`, undefined)).toBe(expected)
+  }
+)
 
 describe.skipIf(process.platform !== 'darwin')('the macOS connection owner check', () => {
   let dir = ''

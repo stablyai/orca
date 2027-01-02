@@ -1,6 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
+import { overlapCutoutMask } from '@/lib/dom/overlap-cutout-mask'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   BOT_GROUP_FACE_GAP,

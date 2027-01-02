@@ -180,104 +180,63 @@ function stripDashReasoningTiers(model: string): string {
   return current
 }
 
+/** These keep their price whatever `-suffix` follows; the longest known name wins. */
+const MODEL_FAMILIES: ReadonlySet<string> = new Set([
+  'gpt-5.1-codex-max',
+  'gpt-5.1-codex-mini',
+  'gpt-5.1-codex',
+  'gpt-5.1',
+  'gpt-5.2-pro',
+  'gpt-5.2-codex',
+  'gpt-5.2',
+  'gpt-5.3-codex-spark',
+  'gpt-5.3-codex',
+  'gpt-5.3',
+  'gpt-5.4-mini',
+  'gpt-5.4-nano',
+  'gpt-5.4-pro',
+  'gpt-5.4',
+  'gpt-5.5-pro',
+  'gpt-5.5',
+  'gpt-5.6-sol',
+  'gpt-5.6-terra',
+  'gpt-5.6-luna',
+  'gpt-6-astra',
+  'gpt-6-sol',
+  'gpt-6.1-sol',
+  'gpt-6-luna'
+])
+
+const LONGEST_FAMILY = Math.max(...[...MODEL_FAMILIES].map((name) => name.length))
+
+/** Exact names only, so a future cheaper variant never gets their rates. */
+const EXACT_MODELS: ReadonlyMap<string, string> = new Map([
+  ['gpt-5', 'gpt-5'],
+  ['gpt-5-codex', 'gpt-5'],
+  ['gpt-5.6', 'gpt-5.6-sol'],
+  ['gpt-6.1-terra', 'gpt-6.1-terra'],
+  ['gpt-6.2-astra', 'gpt-6.2-astra'],
+  ['gpt-6.2-sol', 'gpt-6.2-sol'],
+  ['gpt-6.3-astra', 'gpt-6.3-astra']
+])
+
 export function normalizeModelForPricing(model: string | null): string | null {
   if (!model) {
     return null
   }
-
   const lower = stripParenthesizedReasoningTier(model.toLowerCase().trim())
   if (!lower) {
     return null
   }
-
-  const normalized = stripDashReasoningTiers(lower).replace(DATED_SNAPSHOT_SUFFIX, '')
-  if (normalized === 'gpt-5' || normalized === 'gpt-5-codex') {
-    return 'gpt-5'
+  const name = stripDashReasoningTiers(lower).replace(DATED_SNAPSHOT_SUFFIX, '')
+  // One more character than the longest family keeps the dash that may follow it.
+  let family = name.slice(0, LONGEST_FAMILY + 1)
+  while (!MODEL_FAMILIES.has(family)) {
+    const dash = family.lastIndexOf('-')
+    if (dash === -1) {
+      return EXACT_MODELS.get(name) ?? null
+    }
+    family = family.slice(0, dash)
   }
-  if (normalized === 'gpt-5.1-codex-max' || normalized.startsWith('gpt-5.1-codex-max-')) {
-    return 'gpt-5.1-codex-max'
-  }
-  if (normalized === 'gpt-5.1-codex-mini' || normalized.startsWith('gpt-5.1-codex-mini-')) {
-    return 'gpt-5.1-codex-mini'
-  }
-  if (normalized === 'gpt-5.1-codex' || normalized.startsWith('gpt-5.1-codex-')) {
-    return 'gpt-5.1-codex'
-  }
-  if (normalized === 'gpt-5.1' || normalized.startsWith('gpt-5.1-')) {
-    return 'gpt-5.1'
-  }
-  if (normalized === 'gpt-5.2-pro' || normalized.startsWith('gpt-5.2-pro-')) {
-    return 'gpt-5.2-pro'
-  }
-  if (normalized === 'gpt-5.2-codex' || normalized.startsWith('gpt-5.2-codex-')) {
-    return 'gpt-5.2-codex'
-  }
-  if (normalized === 'gpt-5.2' || normalized.startsWith('gpt-5.2-')) {
-    return 'gpt-5.2'
-  }
-  if (normalized === 'gpt-5.3-codex-spark' || normalized.startsWith('gpt-5.3-codex-spark-')) {
-    return 'gpt-5.3-codex-spark'
-  }
-  if (normalized === 'gpt-5.3-codex' || normalized.startsWith('gpt-5.3-codex-')) {
-    return 'gpt-5.3-codex'
-  }
-  if (normalized === 'gpt-5.3' || normalized.startsWith('gpt-5.3-')) {
-    return 'gpt-5.3'
-  }
-  if (normalized === 'gpt-5.4-mini' || normalized.startsWith('gpt-5.4-mini-')) {
-    return 'gpt-5.4-mini'
-  }
-  if (normalized === 'gpt-5.4-nano' || normalized.startsWith('gpt-5.4-nano-')) {
-    return 'gpt-5.4-nano'
-  }
-  if (normalized === 'gpt-5.4-pro' || normalized.startsWith('gpt-5.4-pro-')) {
-    return 'gpt-5.4-pro'
-  }
-  if (normalized === 'gpt-5.4' || normalized.startsWith('gpt-5.4-')) {
-    return 'gpt-5.4'
-  }
-  if (normalized === 'gpt-5.5-pro' || normalized.startsWith('gpt-5.5-pro-')) {
-    return 'gpt-5.5-pro'
-  }
-  if (normalized === 'gpt-5.5' || normalized.startsWith('gpt-5.5-')) {
-    return 'gpt-5.5'
-  }
-  if (normalized === 'gpt-5.6-sol' || normalized.startsWith('gpt-5.6-sol-')) {
-    return 'gpt-5.6-sol'
-  }
-  if (normalized === 'gpt-5.6-terra' || normalized.startsWith('gpt-5.6-terra-')) {
-    return 'gpt-5.6-terra'
-  }
-  if (normalized === 'gpt-5.6-luna' || normalized.startsWith('gpt-5.6-luna-')) {
-    return 'gpt-5.6-luna'
-  }
-  if (normalized === 'gpt-6.1-terra') {
-    return 'gpt-6.1-terra'
-  }
-  if (normalized === 'gpt-6.2-astra') {
-    return 'gpt-6.2-astra'
-  }
-  if (normalized === 'gpt-6.2-sol') {
-    return 'gpt-6.2-sol'
-  }
-  if (normalized === 'gpt-6.3-astra') {
-    return 'gpt-6.3-astra'
-  }
-  if (normalized === 'gpt-6-astra' || normalized.startsWith('gpt-6-astra-')) {
-    return 'gpt-6-astra'
-  }
-  if (normalized === 'gpt-6-sol' || normalized.startsWith('gpt-6-sol-')) {
-    return 'gpt-6-sol'
-  }
-  if (normalized === 'gpt-6.1-sol' || normalized.startsWith('gpt-6.1-sol-')) {
-    return 'gpt-6.1-sol'
-  }
-  if (normalized === 'gpt-6-luna' || normalized.startsWith('gpt-6-luna-')) {
-    return 'gpt-6-luna'
-  }
-  // Exact alias match avoids assigning Sol rates to future cheaper variants.
-  if (normalized === 'gpt-5.6') {
-    return 'gpt-5.6-sol'
-  }
-  return null
+  return family
 }

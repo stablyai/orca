@@ -16,7 +16,13 @@ export function readMobileHomeReconnectAttempts(
   let changed = false
   for (const entry of clients) {
     const attempts = entry.client.getReconnectAttempt()
-    if (next[entry.hostId] !== attempts) {
+    // A healthy release leaves no retry record. Even zero can be a failed Relay connection.
+    if (entry.state === 'connected' && attempts === 0) {
+      if (Object.hasOwn(next, entry.hostId)) {
+        delete next[entry.hostId]
+        changed = true
+      }
+    } else if (next[entry.hostId] !== attempts) {
       next[entry.hostId] = attempts
       changed = true
     }

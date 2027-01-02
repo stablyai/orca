@@ -233,6 +233,9 @@ export class TerminalUsageLimit {
           if (isHostShuttingDown()) {
             return UNMOVED
           }
+          if (!isRestored && eligibleRow.mainAgent?.outcome === 'failure') {
+            next.liveFailureAt = eligibleRow.turnEndedAt ?? eligibleRow.mainAgent.stateStartedAt
+          }
           next.dispatchId =
             entry?.unhydrated &&
             entry.turnEndedAt === next.turnEndedAt &&
@@ -272,6 +275,19 @@ export class TerminalUsageLimit {
     if (isAgentPaneIdlePhase(phase)) {
       this.observe(outcomes.seededLocalPaneChange(paneKey, phase, this.deps.now()))
     }
+  }
+
+  withLimitSwitch<T extends Pick<AgentStatusIpcPayload, 'paneKey' | 'turnEndedAt' | 'mainAgent'>>(
+    row: T
+  ): T {
+    if (row.mainAgent?.outcome !== 'failure') {
+      return row
+    }
+    const entry = this.outcomeByPane.get(row.paneKey)
+    return entry?.liveFailureAt === (row.turnEndedAt ?? row.mainAgent.stateStartedAt) &&
+      !entry.superseded
+      ? { ...row, mainAgent: { ...row.mainAgent, limitSwitchRegistered: true } }
+      : row
   }
 
   awaitLimitSwitch(

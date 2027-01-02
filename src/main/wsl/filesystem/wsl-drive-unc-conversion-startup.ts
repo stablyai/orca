@@ -28,7 +28,7 @@ import { rewriteWslDriveUncState } from './wsl-drive-unc-state-rewrite'
 import { errorMessage } from '#shared/errors/error-message'
 import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
-export type WslDriveUncConversionStartupDeps = {
+type WslDriveUncConversionStartupDeps = {
   /** Where the journal lives. */
   userDataPath: string
   /** Where the profiles live. */
@@ -44,7 +44,7 @@ export type WslDriveUncConversionStartupDeps = {
 // A drive still missing after a week isn't coming back for this conversion.
 const WORKTREE_LINKS_PENDING_LIMIT_MS = 7 * 24 * 60 * 60 * 1000
 
-export type WslDriveUncConversionOutcome =
+type WslDriveUncConversionOutcome =
   | { migrationId: string; outcome: 'converted'; repoIds: string[]; folderWorkspaceIds: string[] }
   /** The profile could not be rewritten; nothing changed, and the panes stay asleep. */
   | { migrationId: string; outcome: 'rolled-back'; detail: string }

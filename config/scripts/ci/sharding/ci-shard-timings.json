@@ -3359,7 +3359,7 @@
       "src/renderer/src/lib/files/access/unc-host-confirmation.test.ts": 18250,
       "src/renderer/src/lib/files/drop/workspace-file-drag.test.ts": 93,
       "src/renderer/src/lib/files/explorer/fileExplorerUndoRedo.test.ts": 37,
-      "src/renderer/src/lib/kagi-private-initial-navigation.test.ts": 35,
+      "src/renderer/src/lib/browser/kagi-private-initial-navigation.test.ts": 35,
       "src/renderer/src/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment.test.ts": 42,
       "src/renderer/src/lib/markdown/markdown-code-highlight-ranges.test.ts": 314,
       "src/renderer/src/lib/monaco-languages/markdown-pierre-tokens.performance.test.ts": 120,

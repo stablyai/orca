@@ -200,6 +200,15 @@ export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   requestsPerSecond: { pty: 1024, terminalPreview: 512, 'terminalPreview:input': 512 }
 }
 
+/** Exact Claude transcript anchors observed for the automation's own completed chat turn. */
+export type AutomationClaudeChatTurn = {
+  sessionId: string
+  promptUuid: string
+  replyUuid: string
+  startedAt: number
+  completedAt: number
+}
+
 export type AutomationUsageInput = {
   worktreeId: string | null
   terminalSessionId: string | null
@@ -207,6 +216,8 @@ export type AutomationUsageInput = {
   providerSessionId?: string | null
   startedAt: number | null
   completedAt: number | null
+  /** Null asks for exact turn evidence when the reused chat's turn couldn't be proved. */
+  claudeChatTurn?: AutomationClaudeChatTurn | null
 }
 export type AutomationUsageClient = {
   getAutomationRunUsage(input: AutomationUsageInput): Promise<AutomationRunUsage>

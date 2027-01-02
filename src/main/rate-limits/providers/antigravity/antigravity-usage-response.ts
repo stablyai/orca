@@ -91,34 +91,87 @@ function formatBucketName(groupName: string, bucketName: string | null, siblings
   return `${groupName} · ${label}`
 }
 
-function parseBucket(
-  raw: RawBucket,
+function buildBucket(
+  id: string,
   groupName: string,
-  siblings: number
-): AntigravityUsageBucket | null {
-  const id = readString(raw.id)
-  const fraction = raw.remaining_fraction
-  if (!id || typeof fraction !== 'number' || !Number.isFinite(fraction)) {
-    return null
-  }
-  // Disabled means unmetered; drawing it as unused could invent headroom beside an exhausted pool (#22511).
-  if (raw.disabled === true) {
-    return null
-  }
-  const usedPercent = Math.min(100, Math.max(0, Math.round((1 - fraction) * 100)))
-  const windowName = readString(raw.name)
+  windowName: string | null,
+  usedPercent: number,
+  windowMinutes: number,
+  resetsAt: number | null
+): AntigravityUsageBucket {
   return {
     id,
-    name: formatBucketName(groupName, windowName, siblings),
+    name: groupName,
     // Structured fields let renderers label without parsing display names.
     group: groupName,
     ...(windowName ? { windowName } : {}),
     usedPercent,
-    // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
-    windowMinutes: windowMinutesFor(readString(raw.window)) ?? 0,
-    resetsAt: parseResetsAt(raw.reset_time),
+    windowMinutes,
+    resetsAt,
     resetDescription: null
   }
+}
+
+function parseEnabledBucket(raw: RawBucket, groupName: string): AntigravityUsageBucket | null {
+  const id = readString(raw.id)
+  const fraction = raw.remaining_fraction
+  if (!id || typeof fraction !== 'number' || !Number.isFinite(fraction) || raw.disabled === true) {
+    return null
+  }
+  return buildBucket(
+    id,
+    groupName,
+    readString(raw.name),
+    Math.min(100, Math.max(0, Math.round((1 - fraction) * 100))),
+    // Preserve unknown-window quota as a named bucket; RateLimitWindow requires numeric duration.
+    windowMinutesFor(readString(raw.window)) ?? 0,
+    parseResetsAt(raw.reset_time)
+  )
+}
+
+function parseDisabledSessionBucket(
+  raw: RawBucket,
+  groupName: string,
+  exhaustedWeekly: AntigravityUsageBucket
+): AntigravityUsageBucket | null {
+  const id = readString(raw.id)
+  const fraction = raw.remaining_fraction
+  const hasFraction = fraction !== undefined && fraction !== null
+  if (
+    !id ||
+    raw.disabled !== true ||
+    windowMinutesFor(readString(raw.window)) !== SESSION_WINDOW_MINUTES ||
+    (hasFraction && (typeof fraction !== 'number' || !Number.isFinite(fraction)))
+  ) {
+    return null
+  }
+  return buildBucket(
+    id,
+    groupName,
+    readString(raw.name),
+    100,
+    SESSION_WINDOW_MINUTES,
+    exhaustedWeekly.resetsAt
+  )
+}
+
+function findExhaustedWeekly(
+  entries: readonly { bucket: AntigravityUsageBucket | null }[]
+): AntigravityUsageBucket | null {
+  let exhausted: AntigravityUsageBucket | null = null
+  for (const { bucket } of entries) {
+    if (!bucket || bucket.windowMinutes !== WEEKLY_WINDOW_MINUTES || bucket.usedPercent < 100) {
+      continue
+    }
+    if (
+      !exhausted ||
+      (bucket.resetsAt !== null &&
+        (exhausted.resetsAt === null || bucket.resetsAt > exhausted.resetsAt))
+    ) {
+      exhausted = bucket
+    }
+  }
+  return exhausted
 }
 
 function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
@@ -128,18 +181,32 @@ function parseGroups(groups: unknown[]): AntigravityUsageBucket[] {
       continue
     }
     const groupName = readString(group.name)
-    const buckets = Array.isArray(group.buckets) ? group.buckets : []
+    const rawBuckets = Array.isArray(group.buckets) ? group.buckets : []
     if (!groupName) {
       continue
     }
-    const enabled = buckets.filter(
-      (bucket): bucket is RawBucket => isRecord(bucket) && bucket.disabled !== true
-    )
-    for (const bucket of enabled) {
-      const result = parseBucket(bucket, groupName, enabled.length)
-      if (result) {
-        parsed.push(result)
+    const records = rawBuckets.filter(isRecord)
+    const entries = records.map((raw) => ({ raw, bucket: parseEnabledBucket(raw, groupName) }))
+    // agy marks a group's 5h bucket disabled while its weekly cap is spent (#22511, #56466);
+    // keep it spent until the weekly reset so cached readings keep 5h after weekly resets.
+    const exhaustedWeekly = findExhaustedWeekly(entries)
+    let hasSession = entries.some(({ bucket }) => bucket?.windowMinutes === SESSION_WINDOW_MINUTES)
+    const groupBuckets: AntigravityUsageBucket[] = []
+    for (const { raw, bucket } of entries) {
+      if (bucket) {
+        groupBuckets.push(bucket)
+      } else if (exhaustedWeekly && !hasSession) {
+        const disabledSession = parseDisabledSessionBucket(raw, groupName, exhaustedWeekly)
+        if (disabledSession) {
+          groupBuckets.push(disabledSession)
+          hasSession = true
+        }
       }
+    }
+    const siblings = groupBuckets.length
+    for (const bucket of groupBuckets) {
+      bucket.name = formatBucketName(groupName, bucket.windowName ?? null, siblings)
+      parsed.push(bucket)
     }
   }
   return parsed
