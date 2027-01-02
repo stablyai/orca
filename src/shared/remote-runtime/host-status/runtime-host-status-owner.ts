@@ -23,6 +23,8 @@ type StatusOwnerOptions = {
   /** A shared agent's host: listed with no paired server's, so readers keep it by this mark. */
   sharedHost?: true
   isUnanswered?: () => boolean
+  /** Asked while a verified server stays lost, when nothing probes it; must not start a stopped one. */
+  recoverHungStart?: () => Promise<unknown>
 }
 
 /** One verification and one retry slot, shared by all readers of this connection. */
@@ -36,6 +38,8 @@ export class RuntimeHostStatusOwner {
   /** A failed verdict stands until then: background refreshes reuse it and the owner retries at it. */
   private nextProbeAt = 0
   private failedSendAt?: number
+  private recoveries = 0
+  private recovering = false
   private request: {
     controller: AbortController
     outage?: RuntimeHostStatusResponse
@@ -170,6 +174,11 @@ export class RuntimeHostStatusOwner {
         this.update({ verification: 'unavailable' })
       }
     }
+    if (transport === 'ready') {
+      this.recoveries = 0
+    } else if (transport === 'disconnected') {
+      this.armRecovery()
+    }
     if (transport === 'ready' && this.snapshot.verification !== 'blocked') {
       // A pre-reconnect answer cannot verify the new socket's runtime; check now without resetting the backoff.
       this.retireRequest()
@@ -299,7 +308,11 @@ export class RuntimeHostStatusOwner {
   }
 
   private armRetry(): void {
-    if (this.retry || !this.active || (this.persistent && this.snapshot.transport !== 'ready')) {
+    if (this.persistent && this.snapshot.transport !== 'ready') {
+      this.armRecovery()
+      return
+    }
+    if (this.retry || !this.active) {
       return
     }
     this.retry = setTimeout(
@@ -309,6 +322,35 @@ export class RuntimeHostStatusOwner {
       },
       Math.max(0, this.nextProbeAt - Date.now())
     )
+  }
+
+  /** The control connection redials a lost server, but only this replaces one that hangs in its start. */
+  private armRecovery(): void {
+    const recover = this.options.recoverHungStart
+    const lost = (): boolean =>
+      this.active &&
+      this.persistent &&
+      this.snapshot.transport !== 'ready' &&
+      this.snapshot.verification !== 'blocked'
+    if (!recover || this.retry || this.recovering || !lost()) {
+      return
+    }
+    const delay = RETRY_DELAYS_MS[Math.min(this.recoveries, RETRY_DELAYS_MS.length - 1)]
+    this.recoveries++
+    this.retry = setTimeout(async () => {
+      this.retry = null
+      if (!lost()) {
+        return
+      }
+      this.recovering = true
+      try {
+        await recover()
+      } catch (error) {
+        console.warn('Could not check a lost server for a hung start:', error)
+      }
+      this.recovering = false
+      this.armRecovery()
+    }, delay)
   }
 
   private retireRequest(): void {

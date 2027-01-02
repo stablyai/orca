@@ -40,7 +40,8 @@ const MAY_STILL_START_SECONDS = 180
  */
 export async function leaveFailedBunServer(
   options: OrcadSlotOptions,
-  cause: { reason: string; silent: boolean }
+  /** `hungStartOnly`: leaves a server that did get ready, however silent it is now. */
+  cause: { reason: string; silent: boolean; hungStartOnly?: true }
 ): Promise<boolean> {
   if (options.host.os !== 'linux') {
     return false
@@ -53,6 +54,11 @@ export async function leaveFailedBunServer(
   }
   const bunDir = orcadSlotDir(options, pair.bun)
   const nodeDir = orcadSlotDir(options, pair.node)
+  const stopHungStart =
+    cause.hungStartOnly && active === pair.bun && (await stopOfHungStart(options, bunDir, nodeDir))
+  if (cause.hungStartOnly && !stopHungStart) {
+    return false
+  }
   // Proved again now: this host may have changed since the pair was installed.
   await preflightInstalledOrcad({
     ...options,
@@ -60,7 +66,8 @@ export async function leaveFailedBunServer(
     fullVersion: pair.node,
     expectedRuntimeIdentity: { runtime: 'node', runtimeVersion: '*' }
   })
-  const stopStuck = cause.silent ? await stopOfStuckBunServer(options, bunDir, nodeDir) : null
+  const stopStuck =
+    stopHungStart || (cause.silent ? await stopOfStuckBunServer(options, bunDir, nodeDir) : null)
   if (cause.silent && !stopStuck) {
     return false
   }
@@ -129,9 +136,14 @@ async function stopOfStuckBunServer(
   if (pid) {
     return () => stopOrcadSlotKillingStuckBun(options, bunDir, Number(pid))
   }
-  const hung =
-    output.trim() === 'NO PORT'
-      ? await findHungUnpublishedServer(options, bunDir, nodeDir, MAY_STILL_START_SECONDS)
-      : null
+  return output.trim() === 'NO PORT' ? stopOfHungStart(options, bunDir, nodeDir) : null
+}
+
+async function stopOfHungStart(
+  options: OrcadSlotOptions,
+  bunDir: string,
+  nodeDir: string
+): Promise<(() => Promise<OrcadStopOutcome>) | null> {
+  const hung = await findHungUnpublishedServer(options, bunDir, nodeDir, MAY_STILL_START_SECONDS)
   return hung && (() => stopNeverReadyOrcadSlot(options, bunDir, hung))
 }

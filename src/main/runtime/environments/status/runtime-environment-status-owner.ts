@@ -7,6 +7,7 @@ import { isHostKeyMismatchError } from '#shared/remote-runtime/requests/remote-r
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
+  getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
@@ -178,6 +179,16 @@ export function createRuntimeEnvironmentStatusOwner(
       ? answerRefusedPairing(environment, response)
       : response
   }
+  const recoverHungStart = async (): Promise<void> => {
+    if (await isRecipeVmEnvironmentAsleep(userDataPath, environment.id)) {
+      return
+    }
+    const { recoverHungManagedOrcadStart } =
+      await import('../../../managed-server/lifecycle/orcad-managed-tunnel')
+    if (await recoverHungManagedOrcadStart(userDataPath, environment.id)) {
+      transport.establish()
+    }
+  }
   const isSharedHost =
     !isTeammateViewOwner(environment.id) && Boolean(sharedHostEnvironment(environment.id))
   const isWslHost = isWslHostRuntimeEnvironment(environment)
@@ -186,6 +197,9 @@ export function createRuntimeEnvironmentStatusOwner(
     environmentId: environment.id,
     pairingRevision: environment.pairingRevision ?? environment.createdAt,
     ...(isSharedHost ? { sharedHost: true } : {}),
+    ...(environment.connectionDependency === 'ssh-tunnel' && getOrcadSshDeployment(environment)
+      ? { recoverHungStart }
+      : {}),
     // A WSL host is dialed over loopback, so a lost network never reads as its silence.
     ...(isWslHost ? { isUnanswered: () => isRuntimeEnvironmentUnanswered(environment.id) } : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).

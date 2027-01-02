@@ -101,6 +101,14 @@ export function rebuildOrcadManagedTunnelOverLiveSsh(
   )
 }
 
+export async function recoverHungManagedOrcadStart(
+  userDataPath: string,
+  environmentId: string
+): Promise<boolean> {
+  const environment = await resolveEnvironmentOrNull(userDataPath, environmentId)
+  return environment !== null && managedTunnels.recoverHungStartOverLiveSsh(environment)
+}
+
 /** Reprove pinned-server refusal before repair; foreign servers must fail identity validation. */
 export function recoverRefusedManagedOrcadPairing(
   userDataPath: string,
